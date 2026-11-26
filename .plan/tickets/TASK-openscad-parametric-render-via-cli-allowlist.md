@@ -3,7 +3,8 @@
 
 # TASK: OpenSCAD parametric render via CLI allowlist
 
-**Status:** Not Started
+**Status:** In Progress
+**Scope:** Implement honkbox OpenSCAD typed submit, capability gate, manifest/artifact consumer
 **Priority:** low
 **Effort:** Small
 **Epic:** epic-external-creative-tool-bridge
