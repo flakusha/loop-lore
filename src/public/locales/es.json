@@ -2260,7 +2260,9 @@
     "sound": "Generate a sound effect from a text prompt (/sound <prompt>) — alias for /sfx",
     "video": "Generate a video from a text prompt (/video <prompt>)",
     "doctor": "Show setup health and next steps (/doctor)",
-    "imgedit": "Edit the latest chat image with a template (/imgedit <template> [prompt])"
+    "imgedit": "Edit the latest chat image with a template (/imgedit <template> [prompt])",
+    "ctx": "Call a lean-ctx tool from chat (/ctx <tool> <json-args>)",
+    "rtk": "Run a read-only rtk command from chat (/rtk <subcommand> [args...])"
   },
   "participants": {
     "title": "Participants",

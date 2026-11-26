@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * /rtk and /ctx — chat commands for the opt-in rtk/lean-ctx tools.
+ *
+ * Both commands reuse the ToolDefinitions registered for the model tool loop,
+ * so argv, allowlists, path scope, env scrubbing and timeouts cannot drift.
+ * Output comes back as a system message: dispatchCommand inserts it into the
+ * chat row set, which is what the web assistant and TUI both render.
+ */
+import { ctxCallTool, externalToolsEnabled, rtkRunTool, } from "../../harness/external-tools";
+import { executePluginTool, } from "../../plugins/tool-executor";
+import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
+import { safeJsonParse, } from "../../utils";
+import {
+  type CommandContext,
+  type CommandHandler,
+  type CommandResult,
+  registerCommand,
+} from "./registry";
+
+/** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
+const CHAT_OUTPUT_LIMIT = 8000;
+
+/** Injection seams so tests never spawn rtk/lean-ctx or depend on process env. */
+export interface ExternalCommandDeps {
+  readonly enabled?: () => boolean;
+  readonly rtkTool?: ToolDefinition;
+  readonly ctxTool?: ToolDefinition;
+  readonly execute?: (
+    tool: ToolDefinition,
+    params: Record<string, unknown>,
+    ctx?: ToolExecutionContext,
+  ) => Promise<ToolResult>;
+}
+
+function toolContext(ctx: CommandContext,): ToolExecutionContext | undefined {
+  if (!ctx.db) { return undefined; }
+  return { db: ctx.db, actorId: ctx.userId ?? ctx.chatId, chatId: ctx.chatId, };
+}
+
+function formatResult(label: string, result: ToolResult,): CommandResult {
+  const raw = result.content;
+  const body = raw.length > CHAT_OUTPUT_LIMIT
+    ? `${raw.slice(0, CHAT_OUTPUT_LIMIT,)}\n… truncated after ${CHAT_OUTPUT_LIMIT} characters`
+    : raw;
+
+  const prefix = result.isError === true ? `**${label} failed**` : `**${label}**`;
+  return { systemMessage: `${prefix}\n${body}`, handled: true, };
+}
+
+function disabledResult(name: string,): CommandResult {
+  return {
+    systemMessage: `\`/${name}\` is unavailable. Set LOOP_LORE_EXTERNAL_TOOLS=1 to enable it.`,
+    handled: true,
+  };
+}
+
+/** Build both handlers; defaults use the real registered tools. */
+export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
+  readonly rtk: CommandHandler;
+  readonly ctx: CommandHandler;
+} {
+  const enabled = deps.enabled ?? externalToolsEnabled;
+  const rtkTool = deps.rtkTool ?? rtkRunTool;
+  const ctxTool = deps.ctxTool ?? ctxCallTool;
+  const execute = deps.execute ?? executePluginTool;
+
+  const rtk: CommandHandler = async (args, ctx,) => {
+    if (!enabled()) { return disabledResult("rtk",); }
+    if (args.length === 0) {
+      return {
+        systemMessage: "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.",
+        handled: true,
+      };
+    }
+
+    return formatResult(
+      `rtk ${args[0]}`,
+      await execute(rtkTool, { argv: [...args,], }, toolContext(ctx,),),
+    );
+  };
+
+  const ctx: CommandHandler = async (args, ctx,) => {
+    if (!enabled()) { return disabledResult("ctx",); }
+    const [tool, ...rest] = args;
+    if (!tool || rest.length === 0) {
+      return {
+        systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}',
+        handled: true,
+      };
+    }
+
+    const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
+    if (!parsedResult.ok) {
+      return { systemMessage: "Invalid JSON args for /ctx.", handled: true, };
+    }
+
+    const parsed = parsedResult.value;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed,)) {
+      return { systemMessage: "/ctx args must be a JSON object.", handled: true, };
+    }
+
+    return formatResult(
+      tool,
+      await execute(ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx,),),
+    );
+  };
+
+  return { rtk, ctx, };
+}
+
+const commands = createExternalToolCommands();
+
+// Hidden from the palette like other opt-in commands: direct slash input still
+// reaches the handlers, which fail closed until the operator sets the flag.
+registerCommand("rtk", commands.rtk, {
+  available: false,
+  requiredRole: "owner",
+  capabilities: ["admin-only", "read-lore",],
+  limits: { timeoutMs: 25_000, memoryMb: 256, },
+},);
+
+registerCommand("ctx", commands.ctx, {
+  available: false,
+  requiredRole: "owner",
+  capabilities: ["admin-only", "read-lore", "write-lore",],
+  limits: { timeoutMs: 25_000, memoryMb: 256, },
+},);
