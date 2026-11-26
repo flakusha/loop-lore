@@ -7,14 +7,18 @@
  * Extracted from tool-execution.ts to keep that module under the size budget.
  */
 
+import { CTX_CALL, externalToolsEnabled, RTK_RUN, } from "../../harness/external-tools";
 import { getLogger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import type { ToolDefinition, } from "../../plugins/types";
 
+/** Tools that require explicit role assignment even when globally enabled. */
+const EXTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([RTK_RUN, CTX_CALL,],);
+
 /**
  * Gate plugin tools by the actor's assigned agent role.
  *
- * UNASSIGNED (`null`) keeps every registered tool: `agent_role` is a per-character
+ * UNASSIGNED (`null`) keeps the ordinary registered tools: `agent_role` is a per-character
  * plugin persona (`actors.agent_role`), not an authz principal. The INVARIANT that
  * makes this safe is upstream, not here: `validateGenerateRequest`
  * (`./validate.ts`) rejects any `actorId` that is not a participant of the very
@@ -22,6 +26,9 @@ import type { ToolDefinition, } from "../../plugins/types";
  * (`./provider-request.ts:56`) can only MISS for a character that genuinely has
  * no plugin persona — the benign case. If that check is ever relaxed, a missing
  * or failed lookup returns `null` again and this branch becomes an authz bypass.
+ * The opt-in external tools are the exception: an unassigned persona never
+ * inherits rtk/lean-ctx just because the operator enabled them globally; an
+ * explicit role that lists them still receives them.
  * An ASSIGNED role that does not resolve DENIES instead — a typo or a disabled
  * plugin's role must never widen the surface (BUG-plugin-tool-authorization-fails-open).
  * @param agentRole - The actor's assigned plugin agent role id (or null)
@@ -29,7 +36,12 @@ import type { ToolDefinition, } from "../../plugins/types";
  */
 export function gatePluginToolsByRole(agentRole: string | null,): ToolDefinition[] {
   const pluginTools = registry.getAllTools();
-  if (!agentRole) { return pluginTools; }
+  if (!agentRole) {
+    // External tools are privileged: an unassigned persona keeps the ordinary
+    // tool surface but never inherits rtk/lean-ctx from the global opt-in flag.
+    if (!externalToolsEnabled()) { return pluginTools; }
+    return pluginTools.filter((tool,) => !EXTERNAL_TOOL_NAMES.has(tool.name,));
+  }
 
   const role = registry.getAgentRole(agentRole,);
   // Fail CLOSED — an unresolvable id must never yield MORE tools than a resolvable one.

@@ -22,6 +22,7 @@ import "./detail";
 import "./dice";
 import "./doctor";
 import "./duplicate";
+import "./external-tools";
 import "./gm-guidance";
 import "./harness-turn";
 import "./harness-verbs";
