@@ -7,7 +7,8 @@
  * The assistant must not reinvent shell output filtering or anchored file
  * edits. These definitions delegate to the installed binaries through argv
  * only (no shell string), scrub loop-lore secrets from the child env, and
- * rely on `executePluginTool` for role gating, path scoping and the timeout.
+ * rely on `executePluginTool` for path scoping and the timeout; model-visible
+ * role gating happens in the generation tool loop.
  * Registration is opt-in via LOOP_LORE_EXTERNAL_TOOLS=1: a production chat
  * server must not expose repository file editing by default.
  */
