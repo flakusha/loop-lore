@@ -98,7 +98,16 @@ export type FacadeOutputSchema = {
 export interface FacadeOp {
   /** Namespaced name (`chat.send`, `generation.generate`, ...). */
   readonly name: string;
-  readonly domain: "chat" | "generation" | "repo-access" | "assets" | "characters" | "memory" | "rpg" | "delegation";
+  readonly domain:
+    | "chat"
+    | "generation"
+    | "repo-access"
+    | "harness"
+    | "assets"
+    | "characters"
+    | "memory"
+    | "rpg"
+    | "delegation";
   /** Short summary — the future `tools/list` + docs-table single source. */
   readonly summary: string;
   readonly description: string;
@@ -121,7 +130,16 @@ export interface FacadeOp {
 /** Manifest entry — schemas stay internal; descriptors feed discovery/docs. */
 export interface FacadeOpDescriptor {
   readonly name: string;
-  readonly domain: "chat" | "generation" | "repo-access" | "assets" | "characters" | "memory" | "rpg" | "delegation";
+  readonly domain:
+    | "chat"
+    | "generation"
+    | "repo-access"
+    | "harness"
+    | "assets"
+    | "characters"
+    | "memory"
+    | "rpg"
+    | "delegation";
   readonly summary: string;
   readonly description: string;
   readonly scope: FacadeScope;
