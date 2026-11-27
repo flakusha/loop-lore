@@ -566,4 +566,11 @@ describe("discoverAllLoras", () => {
     expect(getCacheStatus().entries,).toBe(1,);
     clearDiscoveryCache();
   });
+
+  it("reports an unknown backend instead of fetching it", async () => {
+    const result = await discoverLoras("bogus" as "comfyui", "http://localhost:1",);
+
+    expect(result.models,).toEqual([],);
+    expect(result.error,).toContain("Unknown backend",);
+  });
 });
