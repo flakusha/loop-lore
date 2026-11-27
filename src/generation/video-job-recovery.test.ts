@@ -136,8 +136,8 @@ describe("restoreVideoJob", () => {
     };
 
     const snap = toVideoJobRecord(job,);
-    expect(snap.cancel,).toBeUndefined();
-    expect(snap.resume,).toBeUndefined();
+    expect("cancel" in snap ? snap.cancel : undefined,).toBeUndefined();
+    expect("resume" in snap ? snap.resume : undefined,).toBeUndefined();
     expect("apiKey" in snap.providers[0]!,).toBe(false,);
     expect(reviveVideoJob(snap,).id,).toBe("vr-record",);
 

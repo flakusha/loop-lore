@@ -81,7 +81,7 @@ export interface DiscardOnCancelHandle {
   isDiscarded(): boolean;
 }
 
-const NEVER_DISCARDED: DiscardOnCancelHandle = { isDiscarded: () => false, };
+export const NEVER_DISCARDED: DiscardOnCancelHandle = { isDiscarded: () => false, };
 const ALWAYS_DISCARDED: DiscardOnCancelHandle = { isDiscarded: () => true, };
 
 /**
