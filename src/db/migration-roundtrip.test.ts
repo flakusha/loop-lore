@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the 19-file baseline", () => {
-    expect(migrationNames,).toHaveLength(20,);
+    expect(migrationNames,).toHaveLength(21,);
   });
 
   test("provider order matches the shared migration comparator", async () => {

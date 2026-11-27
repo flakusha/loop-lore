@@ -16,7 +16,7 @@ import type {
   IvssWorkflowLoader,
 } from "../../generation/ivss/run-pipeline";
 import { startIvssFragmentRun, } from "../../generation/ivss/run-pipeline";
-import { ComfyUIClient, } from "../../generation/providers/comfyui";
+import { createComfyUIClient, } from "../../generation/providers/comfyui-client-factory";
 import {
   HttpStatus,
   type HttpStatusCode,
@@ -121,11 +121,7 @@ export function ivssRunRoutes(opts: {
 
       const client = opts.createClient
         ? opts.createClient(video,)
-        : new ComfyUIClient({
-          baseUrl: video.baseUrl,
-          timeout: video.timeout,
-          ...(video.apiKey ? { apiKey: video.apiKey, } : {}),
-        },);
+        : createComfyUIClient(video,);
 
       try {
         const handle = await startIvssFragmentRun({

@@ -3,7 +3,9 @@
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
-import { mkdir, rm, } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 
 import type { Kysely, } from "kysely";
 import {
@@ -22,6 +24,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import type { IvssProviderVerdict, IvssRestartProvider, } from "./restart-provider";
 import {
   reconcileInterruptedFragments,
   RESTART_INTERRUPTED_REASON,
@@ -104,7 +107,7 @@ describe("IVSS restart fragment reconciliation", () => {
 
     const summary = await reconcileInterruptedFragments(fixture.db, { now: () => now, },);
 
-    expect(summary,).toEqual({ interrupted: 2, scenesFailed: 2, },);
+    expect(summary,).toEqual({ interrupted: 2, adopted: 0, scenesFailed: 2, },);
     for (const id of [queued, running,]) {
       const row = await fragmentRow(id,);
       expect(row.status,).toBe(FragmentStatus.Failed,);
@@ -134,7 +137,7 @@ describe("IVSS restart fragment reconciliation", () => {
 
     const summary = await reconcileInterruptedFragments(fixture.db,);
 
-    expect(summary,).toEqual({ interrupted: 0, scenesFailed: 0, },);
+    expect(summary,).toEqual({ interrupted: 0, adopted: 0, scenesFailed: 0, },);
     expect(await fixture.db.selectFrom("scenario_fragments",).selectAll().execute(),).toEqual(beforeFragments,);
     expect(await fixture.db.selectFrom("scenario_scenes",).selectAll().execute(),).toEqual(beforeScenes,);
   });
@@ -150,7 +153,7 @@ describe("IVSS restart fragment reconciliation", () => {
 
     const summary = await reconcileInterruptedFragments(fixture.db,);
 
-    expect(summary,).toEqual({ interrupted: 0, scenesFailed: 0, },);
+    expect(summary,).toEqual({ interrupted: 0, adopted: 0, scenesFailed: 0, },);
     expect(await fixture.db.selectFrom("scenario_fragments",).selectAll().execute(),).toEqual(beforeFragments,);
     expect(await fixture.db.selectFrom("scenario_scenes",).selectAll().execute(),).toEqual(beforeScenes,);
   });
@@ -220,6 +223,16 @@ describe("IVSS restart fragment reconciliation", () => {
   test("storage failure inside the transaction propagates", async () => {
     const failure = new Error("store gone",);
     const stub = {
+      selectFrom() {
+        const qb: { execute: () => Promise<unknown[]> } & Record<string, unknown> = {
+          select: () => qb,
+          where: () => qb,
+          $if: () => qb,
+          execute: async () => [{ id: "f1", scene_id: "s1", provider_job_id: null, },],
+        };
+
+        return qb;
+      },
       transaction() {
         return {
           async execute<T,>(_cb: (tx: unknown,) => Promise<T>,): Promise<T> {
@@ -368,6 +381,222 @@ describe("IVSS restart fragment reconciliation", () => {
       }
 
       expect((await fragmentRow(fragmentId,)).owner_slug,).toBeNull();
+    });
+  });
+
+  describe("provider adoption", () => {
+    let uploadDir: string;
+
+    beforeEach(async () => {
+      uploadDir = await mkdtemp(join(tmpdir(), "ivss-adopt-",),);
+    },);
+
+    afterEach(async () => {
+      await rm(uploadDir, { recursive: true, force: true, },);
+    },);
+
+    const doneRefs: IvssProviderVerdict = {
+      done: true,
+      refs: [
+        { kind: "video", file: { filename: "clip.webm", }, },
+        { kind: "other", file: { filename: "h3-state.safetensors", }, },
+      ],
+    };
+
+    const makeProvider = (
+      verdict: IvssProviderVerdict | Error,
+    ): IvssRestartProvider => ({
+      poll: async () => {
+        if (verdict instanceof Error) { throw verdict; }
+        return verdict;
+      },
+      downloadFile: async (file,) => Buffer.from(`bytes:${file.filename}`,),
+      uploadDir,
+    });
+
+    const seedInFlight = async (ownerSlug: string | null,): Promise<{
+      fragmentId: string;
+      sceneId: string;
+      worldId: string;
+      ownerId: string;
+    }> => {
+      const db = fixture.db;
+      const ownerId = await insertUsers(db, `owner-${randomUUID()}`, "Owner",);
+      const worldId = await insertWorlds(db, ownerId, "World",);
+      const scenarioId = await insertScenarios(db, worldId, ownerId, "Scenario",);
+      const sceneId = await insertScenarioScenes(db, scenarioId, {
+        mode: SceneMode.Image,
+        status: SceneStatus.Rendering,
+      },);
+
+      const fragmentId = await insertScenarioFragments(
+        db,
+        sceneId,
+        FragmentOperation.Render,
+        "h3-local",
+        "sha256:abc",
+        {
+          status: FragmentStatus.Running,
+          owner_slug: ownerSlug,
+          provider_job_id: `prompt-${randomUUID()}`,
+        },
+      );
+
+      return { fragmentId, sceneId, worldId, ownerId, };
+    };
+
+    test("a finished verdict is adopted with assets, links and status updates", async () => {
+      const { db, } = { db: fixture.db, };
+      const seeded = await seedInFlight("instance-b",);
+
+      const summary = await reconcileInterruptedFragments(db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider(doneRefs,),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 0, adopted: 1, scenesFailed: 0, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Completed,);
+      expect(fragment.output_asset_id,).not.toBeNull();
+      expect(fragment.latent_asset_id,).not.toBeNull();
+
+      const scene = await fixture.db.selectFrom("scenario_scenes",).selectAll()
+        .where("id", "=", seeded.sceneId,).executeTakeFirstOrThrow();
+
+      expect(scene.status,).toBe(SceneStatus.Ready,);
+      expect(scene.generated_asset_id,).toBe(fragment.output_asset_id,);
+
+      const assets = await fixture.db.selectFrom("assets",).selectAll().execute();
+      expect(assets,).toHaveLength(2,);
+      for (const asset of assets) {
+        expect(asset.owner_id,).toBe(seeded.ownerId,);
+      }
+
+      const links = await fixture.db.selectFrom("asset_links",).selectAll().execute();
+      expect(links,).toHaveLength(1,);
+      expect(links[0]?.entity_type,).toBe("world",);
+      expect(links[0]?.entity_id,).toBe(seeded.worldId,);
+      expect(links[0]?.asset_id,).toBe(fragment.output_asset_id ?? "",);
+    });
+
+    test("an unfinished verdict fails the fragment as today", async () => {
+      const seeded = await seedInFlight("instance-b",);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider({ done: false, },),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Failed,);
+      expect(fragment.error,).toBe(RESTART_INTERRUPTED_REASON,);
+    });
+
+    test("a rejecting poll fails the fragment and does not adopt", async () => {
+      const seeded = await seedInFlight("instance-b",);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider(new Error("comfyui unreachable",),),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Failed,);
+      expect(await fixture.db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
+    });
+
+    test("without a seam every in-flight fragment is failed", async () => {
+      const seeded = await seedInFlight("instance-b",);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, {
+        instanceSlug: "instance-b",
+      },);
+
+      expect(summary,).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Failed,);
+    });
+
+    test("a fragment without a provider job id is failed even with a seam", async () => {
+      const db = fixture.db;
+      const ownerId = await insertUsers(db, `owner-${randomUUID()}`, "Owner",);
+      const worldId = await insertWorlds(db, ownerId, "World",);
+      const scenarioId = await insertScenarios(db, worldId, ownerId, "Scenario",);
+      const sceneId = await insertScenarioScenes(db, scenarioId, {
+        mode: SceneMode.Image,
+        status: SceneStatus.Rendering,
+      },);
+
+      const fragmentId = await insertScenarioFragments(
+        db,
+        sceneId,
+        FragmentOperation.Render,
+        "h3-local",
+        "sha256:abc",
+        { status: FragmentStatus.Running, owner_slug: "instance-b", },
+      );
+
+      const summary = await reconcileInterruptedFragments(db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider(doneRefs,),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Failed,);
+      expect(await fixture.db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
+    });
+
+    test("a settling failure joins the failure batch without asset rows", async () => {
+      const seeded = await seedInFlight("instance-b",);
+      // No latent in the refs → settleFragmentOutputs raises the 502 gate.
+      const clipOnly: IvssProviderVerdict = {
+        done: true,
+        refs: [{ kind: "video", file: { filename: "clip.webm", }, },],
+      };
+
+      const summary = await reconcileInterruptedFragments(fixture.db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider(clipOnly,),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
+      const fragment = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      expect(fragment.status,).toBe(FragmentStatus.Failed,);
+      expect(await fixture.db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
+    });
+
+    test("a sibling-owned fragment with a provider job id is untouched", async () => {
+      const seeded = await seedInFlight("instance-a",);
+      const before = await fixture.db.selectFrom("scenario_fragments",).selectAll()
+        .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+      const summary = await reconcileInterruptedFragments(fixture.db, {
+        instanceSlug: "instance-b",
+        provider: makeProvider(doneRefs,),
+      },);
+
+      expect(summary,).toEqual({ interrupted: 0, adopted: 0, scenesFailed: 0, },);
+      expect(
+        await fixture.db.selectFrom("scenario_fragments",).selectAll()
+          .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow(),
+      ).toEqual(before,);
+
+      expect(await fixture.db.selectFrom("assets",).selectAll().execute(),).toHaveLength(0,);
     });
   });
 });

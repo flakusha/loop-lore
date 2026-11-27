@@ -419,6 +419,19 @@ export async function startIvssFragmentRun(
           const submitted = await renderClient.submitWorkflow(workflow,);
           promptId = submitted.prompt_id;
 
+          // Durable provider handle for the boot adoption sweep. A failed
+          // stamp is fatal for the run: without it a restart could never
+          // tell a finished render from a dead one.
+          try {
+            await db.updateTable("scenario_fragments",).set({
+              provider_job_id: promptId,
+              updated_at: timestamp(),
+            },).where("id", "=", fragment.id,).execute();
+          } catch (error) {
+            await tryCancelRemote();
+            throw error;
+          }
+
           const remainingMs = Math.max(0, absoluteDeadline - now(),);
           if (remainingMs === 0) {
             await tryCancelRemote();

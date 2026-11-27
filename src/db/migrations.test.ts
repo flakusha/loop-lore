@@ -239,11 +239,10 @@ describe("migration numbering is sequential from 001", () => {
 
     expect(prefixes[0],).toBe(1,);
 
-    // The baseline plus honeypot, mesh intel, plugin-origin, harness exec-log,
-    // restart-sweep-owner and background-job-journal appends: 001..020.
-    const expected = Array.from({ length: 20, }, (_, i,) => i + 1,);
-    expect(MIGRATION_NAMES,).toHaveLength(20,);
-    expect(prefixes, "prefixes must be 001..020 with no gaps",).toEqual(expected,);
+    // The baseline plus the appends through provider-job-id: 001..021.
+    const expected = Array.from({ length: 21, }, (_, i,) => i + 1,);
+    expect(MIGRATION_NAMES,).toHaveLength(21,);
+    expect(prefixes, "prefixes must be 001..021 with no gaps",).toEqual(expected,);
 
     // No parked numbers: every slot in the baseline is shipped.
     const parked = expected.filter((n,) => !prefixes.includes(n,));

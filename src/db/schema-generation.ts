@@ -132,6 +132,7 @@ export interface ScenarioFragments {
   created_at: Generated<string>;
   updated_at: Generated<string>;
   owner_slug: string | null;
+  provider_job_id: string | null;
 }
 
 // ── scenario_references ────────────────────────────────────────────

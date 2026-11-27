@@ -3726,6 +3726,7 @@ export const ScenarioFragmentsSchema = t.Object({
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
   owner_slug: t.Optional(t.String(),),
+  provider_job_id: t.Optional(t.String(),),
 },);
 
 // ── scenario_references ────────────────────────────────────────────

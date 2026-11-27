@@ -4,25 +4,50 @@
 /**
  * Startup reconciliation for IVSS scenario fragments orphaned by a restart.
  *
- * A crash or restart mid-render leaves `queued` / `running` rows in
- * `scenario_fragments` that no live process owns. Interrupted renders are
- * TERMINAL, never resumed: at boot every still-`queued` / `running` fragment
- * is marked `failed` with the explicit `restart_interrupted` reason, and its
- * scene is moved to `failed` the same way the run pipeline's own failure
+ * Per-subsystem verdict (TASK-validate-interrupted-work-against-provider-
+ * completion-before): IVSS fragments — provider completion IS observable
+ * once the run pipeline has stamped the ComfyUI prompt id
+ * (`scenario_fragments.provider_job_id`), so a render that finished while
+ * the process was down is ADOPTED at boot: the sweep polls the provider,
+ * and on a finished verdict persists the clip + latent and marks the
+ * fragment Completed / scene Ready via `settleFragmentOutputs`. A render
+ * that is still running, failed, unknown to the provider, or unreachable at
+ * boot is failed (terminal) exactly as before, and a honkbox-offloaded
+ * render carries a honkbox job id ComfyUI does not know, so it always
+ * fails. Emotion-avatar jobs — NOT observable (synchronous per-slot
+ * provider await; `generation_jobs` keeps no provider handle): failed
+ * without asking. Harness queue turns — NOT observable (no session
+ * survives the restart and the turn row has no resumable handle): failed
+ * without asking.
+ *
+ * Interrupted renders without adoption are TERMINAL, never resumed: they
+ * are marked `failed` with the explicit `restart_interrupted` reason and
+ * their scenes move to `failed` the same way the run pipeline's own failure
  * transition does. Marked this way the fragments become re-runnable again —
  * the pipeline's claim admits exactly `planned | failed` rows — so the
  * operator or the scheduler can queue a fresh take. The sweep is
  * instance-scoped: `scenario_fragments.owner_slug` records the instance
- * that claimed the fragment, and the booting instance fails only its own
+ * that claimed the fragment, and the booting instance touches only its own
  * fragments plus ownerless ones (written before owner scoping, or by a
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight fragments are live work there and are
  * never touched.
+ *
+ * Transaction discipline: the in-flight rows are read OUTSIDE any
+ * transaction and the provider poll/adoption happens before the failure
+ * transaction, so no transaction is ever held open across a provider call.
+ * A rejected poll or adoption logs one warn and that row joins the failure
+ * batch; a storage error from our own statements still propagates (boot
+ * must not continue on a dead store).
  */
 import type { Kysely, } from "kysely";
+import { randomUUID, } from "node:crypto";
 
 import { FragmentStatus, SceneStatus, } from "../../db/enums-generation";
 import type { DB, } from "../../db/schema";
+import { getChildLogger, } from "../../logger";
+import type { IvssRestartProvider, } from "./restart-provider";
+import { settleFragmentOutputs, } from "./settle-outputs";
 
 /** Failure reason recorded on fragments orphaned by a process restart. */
 export const RESTART_INTERRUPTED_REASON = "restart_interrupted";
@@ -31,58 +56,126 @@ export const RESTART_INTERRUPTED_REASON = "restart_interrupted";
 export interface FragmentReconcileSummary {
   /** Fragments moved out of `queued` / `running` into `failed`. */
   interrupted: number;
-  /** Distinct scenes of those fragments moved to `SceneStatus.Failed`. */
+  /** Fragments whose finished provider outputs were adopted at boot. */
+  adopted: number;
+  /** Distinct scenes of the failed fragments moved to `SceneStatus.Failed`. */
   scenesFailed: number;
 }
 
 /** Options for one reconciliation pass. */
 export interface ReconcileInterruptedFragmentsOptions {
-  /** Clock used for `updated_at`; defaults to the real clock. */
+  /** Clock used for `updated_at` stamps; defaults to the real clock. */
   readonly now?: () => Date;
   /**
-   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
-   * fragments with this slug OR no owner; null/undefined fails ownerless
+   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string sweeps
+   * fragments with this slug OR no owner; null/undefined sweeps ownerless
    * fragments only.
    */
   readonly instanceSlug?: string | null;
+  /**
+   * Provider seam for adoption. Absent or null: every in-flight fragment is
+   * failed exactly as before — no boot ever waits on a provider without a
+   * configured ComfyUI video backend.
+   */
+  readonly provider?: IvssRestartProvider | null;
 }
 
 /**
- * Sweep fragments left `queued` / `running` by a dead process into `failed`.
+ * Sweep fragments left `queued` / `running` by a dead process: adopt the
+ * ones the provider finished, fail the rest.
  * @param database Kysely database handle.
- * @param options Optional injected clock for `updated_at` stamps.
- * @returns Counts of interrupted fragments and distinct failed scenes.
+ * @param options Optional clock, instance slug and provider seam.
+ * @returns Counts of adopted, failed and scene-failed rows.
  * @throws Propagates database failures — boot must not continue on a dead store.
  */
 export async function reconcileInterruptedFragments(
   database: Kysely<DB>,
   options: ReconcileInterruptedFragmentsOptions = {},
 ): Promise<FragmentReconcileSummary> {
-  return await database.transaction().execute(async (tx,) => {
-    const inFlight = await tx.selectFrom("scenario_fragments",)
-      .select(["id", "scene_id",],)
-      .where("status", "in", [FragmentStatus.Queued, FragmentStatus.Running,],)
-      .$if(options.instanceSlug != null, (qb,) =>
-        qb.where((eb,) =>
-          eb.or([
-            eb("owner_slug", "=", options.instanceSlug ?? null,),
-            eb("owner_slug", "is", null,),
-          ],)
-        ),)
-      .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
-      .execute();
+  const log = getChildLogger("ivss-restart",);
+  const clock = options.now ?? (() => new Date());
 
-    if (inFlight.length === 0) { return { interrupted: 0, scenesFailed: 0, }; }
+  // Read outside any transaction: the provider calls below must never run
+  // while a transaction is open.
+  const inFlight = await database.selectFrom("scenario_fragments",)
+    .select(["id", "scene_id", "provider_job_id",],)
+    .where("status", "in", [FragmentStatus.Queued, FragmentStatus.Running,],)
+    .$if(options.instanceSlug != null, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("owner_slug", "=", options.instanceSlug ?? null,),
+          eb("owner_slug", "is", null,),
+        ],)
+      ),)
+    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .execute();
 
-    const clock = options.now ?? (() => new Date());
+  if (inFlight.length === 0) { return { interrupted: 0, adopted: 0, scenesFailed: 0, }; }
+
+  let adopted = 0;
+  const failedIds: string[] = [];
+
+  for (const row of inFlight) {
+    const provider = options.provider;
+    if (!provider || !row.provider_job_id) {
+      failedIds.push(row.id,);
+      continue;
+    }
+
+    try {
+      const verdict = await provider.poll(row.provider_job_id,);
+      if (!verdict.done) {
+        failedIds.push(row.id,);
+        continue;
+      }
+
+      const lineage = await database.selectFrom("scenario_scenes",)
+        .innerJoin("scenarios", "scenarios.id", "scenario_scenes.scenario_id",)
+        .select(["scenarios.world_id", "scenarios.owner_id",],)
+        .where("scenario_scenes.id", "=", row.scene_id,).executeTakeFirstOrThrow();
+
+      await settleFragmentOutputs({
+        database,
+        client: provider,
+        uploadDir: provider.uploadDir,
+        ownerId: lineage.owner_id,
+        fragmentId: row.id,
+        sceneId: row.scene_id,
+        worldId: lineage.world_id,
+        fileKey: randomUUID(),
+        refs: verdict.refs,
+        ...(options.now ? { now: () => clock().getTime(), } : {}),
+      },);
+
+      adopted += 1;
+    } catch (error) {
+      log?.warn("IVSS restart adoption failed", {
+        fragmentId: row.id,
+        reason: error instanceof Error ? error.message : String(error,),
+      },);
+
+      failedIds.push(row.id,);
+    }
+  }
+
+  if (failedIds.length === 0) {
+    return { interrupted: 0, adopted, scenesFailed: 0, };
+  }
+
+  const summary = await database.transaction().execute(async (tx,) => {
     const now = clock().toISOString();
     const interruptedResult = await tx.updateTable("scenario_fragments",).set({
       status: FragmentStatus.Failed,
       error: RESTART_INTERRUPTED_REASON,
       updated_at: now,
-    },).where("id", "in", inFlight.map((row,) => row.id),).executeTakeFirst();
+    },).where("id", "in", failedIds,).executeTakeFirst();
 
-    const sceneIds = [...new Set(inFlight.map((row,) => row.scene_id),),];
+    const sceneIds = [
+      ...new Set(
+        inFlight.filter((row,) => failedIds.includes(row.id,)).map((row,) => row.scene_id),
+      ),
+    ];
+
     await tx.updateTable("scenario_scenes",).set({
       status: SceneStatus.Failed,
       updated_at: now,
@@ -94,4 +187,6 @@ export async function reconcileInterruptedFragments(
       scenesFailed: sceneIds.length,
     };
   },);
+
+  return { ...summary, adopted, };
 }

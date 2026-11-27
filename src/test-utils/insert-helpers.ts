@@ -5841,6 +5841,7 @@ export async function insertScenarioFragments(
     created_at?: string;
     updated_at?: string;
     owner_slug?: string | null;
+    provider_job_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

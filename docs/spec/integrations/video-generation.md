@@ -98,6 +98,19 @@ next status read or submit (lazy pump in `src/generation/video-jobs.ts`), with
 no background daemon. A running job cannot be deferred: no suspend/resume seam
 exists. The Web caller is `videoJobControls()` under `src/frontend/alpine/`.
 
+## Restart behaviour
+
+While a fragment render runs, the pipeline stamps the ComfyUI prompt id on
+the fragment row (`scenario_fragments.provider_job_id`). If the process
+dies mid-render, boot reconciliation (`src/generation/ivss/restart-reconcile.ts`)
+asks the configured ComfyUI backend whether that prompt finished: a finished
+render is adopted — its clip and latent are persisted and the fragment/scene
+are marked Completed/Ready — while a render that is still running, failed,
+unknown to the provider, unreachable (10s boot poll budget), or offloaded to
+honkbox (whose job id ComfyUI does not know) is failed with `restart_interrupted`
+and becomes re-runnable. Without a configured ComfyUI video provider every
+interrupted fragment is failed, exactly as before adoption existed.
+
 ## References
 
 - Gate: `src/generation/video-dispatch-gate.ts`
