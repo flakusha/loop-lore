@@ -5,10 +5,11 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   cleanupHonkboxArtifact,
   DEFAULT_HONKBOX_ARTIFACT_MAX_BYTES,
@@ -291,10 +292,10 @@ describe("artifact store client", () => {
     ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
   });
 
-  test("putHonkboxArtifact returns the server descriptor", async () => {
+  test("putHonkboxArtifact returns the locally computed digest and size", async () => {
     await withMockFetch(async () =>
       new Response(
-        JSON.stringify({ artifact_id: "a1", sha256: GLB_SHA256, size_bytes: GLB_BYTES.length, },),
+        JSON.stringify({ artifact_id: "a1", sha256: GLB_SHA256.toUpperCase(), size_bytes: GLB_BYTES.length, },),
         { headers: { "content-type": "application/json", }, },
       ), async () => {
       const stored = await putHonkboxArtifact(
@@ -306,6 +307,71 @@ describe("artifact store client", () => {
       expect(stored.artifactId,).toBe("a1",);
       expect(stored.sha256,).toBe(GLB_SHA256,);
       expect(stored.sizeBytes,).toBe(GLB_BYTES.length,);
+    },);
+  });
+
+  test("putHonkboxArtifact rejects missing or mismatched descriptor fields", async () => {
+    const wrongHash = createHash("sha256",).update("other-bytes",).digest("hex",);
+    const descriptors: readonly Record<string, unknown>[] = [
+      { artifact_id: "a1", sha256: GLB_SHA256, },
+      { artifact_id: "a1", sha256: GLB_SHA256, size_bytes: "24", },
+      { artifact_id: "a1", sha256: GLB_SHA256, size_bytes: GLB_BYTES.length + 1, },
+      { artifact_id: "a1", sha256: wrongHash, size_bytes: GLB_BYTES.length, },
+      { artifact_id: "a1", sha256: 42, size_bytes: GLB_BYTES.length, },
+    ];
+
+    for (const descriptor of descriptors) {
+      await withMockFetch(async () =>
+        new Response(JSON.stringify(descriptor,), {
+          headers: { "content-type": "application/json", },
+        },), async () => {
+        await expect(putHonkboxArtifact(
+          { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 1024, },
+          GLB_BYTES,
+          "model/gltf-binary",
+        ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
+      },);
+    }
+  });
+
+  test("putHonkboxArtifact accepts empty bytes with a zero-size descriptor", async () => {
+    const empty = Buffer.alloc(0,);
+    const digest = createHash("sha256",).update(empty,).digest("hex",);
+    await withMockFetch(async () =>
+      new Response(
+        JSON.stringify({ artifact_id: "a0", size_bytes: 0, },),
+        { headers: { "content-type": "application/json", }, },
+      ), async () => {
+      const stored = await putHonkboxArtifact(
+        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 1024, },
+        empty,
+        "text/plain",
+      );
+
+      expect(stored.artifactId,).toBe("a0",);
+      expect(stored.sha256,).toBe(digest,);
+      expect(stored.sizeBytes,).toBe(0,);
+    },);
+  });
+
+  test("putHonkboxArtifact rejects disallowed MIME types before any request", async () => {
+    let calls = 0;
+    await withMockFetch(() => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({ artifact_id: "a1", sha256: GLB_SHA256, size_bytes: GLB_BYTES.length, },),
+        { headers: { "content-type": "application/json", }, },
+      );
+    }, async () => {
+      for (const mime of ["image/svg+xml", "text/html", "IMAGE/SVG+XML; charset=utf-8", "text/html; charset=utf-8",]) {
+        await expect(putHonkboxArtifact(
+          { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 1024, },
+          GLB_BYTES,
+          mime,
+        ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
+      }
+
+      expect(calls,).toBe(0,);
     },);
   });
 
@@ -360,6 +426,54 @@ describe("artifact store client", () => {
 
       await cleanupHonkboxArtifact(downloaded,);
       expect(existsSync(join(downloaded.path, "..",),),).toBe(false,);
+    },);
+  });
+
+  test("download rejects a chunk crossing the cap with no staged bytes left behind", async () => {
+    const before = readdirSync(appTmpRoot("honkbox",),).sort();
+    await withMockFetch(async () =>
+      new Response(Buffer.from("abcdefgh",), {
+        headers: { "content-type": "model/gltf-binary", },
+      },), async () => {
+      await expect(downloadHonkboxArtifactToTempFile(
+        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 6, },
+        "a1",
+      ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
+    },);
+
+    expect(readdirSync(appTmpRoot("honkbox",),).sort(),).toEqual(before,);
+  });
+
+  test("download accepts a body exactly at the byte cap", async () => {
+    const bytes = Buffer.alloc(8, 0x61,);
+    const hash = createHash("sha256",).update(bytes,).digest("hex",);
+    await withMockFetch(async () =>
+      new Response(bytes, {
+        headers: {
+          "content-type": "model/gltf-binary",
+          "content-range": `bytes 0-${bytes.length - 1}/${bytes.length}`,
+        },
+      },), async () => {
+      const downloaded = await downloadHonkboxArtifactToTempFile(
+        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: bytes.length, },
+        "a1",
+      );
+
+      expect(downloaded.sizeBytes,).toBe(bytes.length,);
+      expect(downloaded.sha256,).toBe(hash,);
+      await cleanupHonkboxArtifact(downloaded,);
+    },);
+  });
+
+  test("download rejects an empty body", async () => {
+    await withMockFetch(async () =>
+      new Response(Buffer.alloc(0,), {
+        headers: { "content-type": "model/gltf-binary", },
+      },), async () => {
+      await expect(downloadHonkboxArtifactToTempFile(
+        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 64, },
+        "a1",
+      ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
     },);
   });
 });
