@@ -16,6 +16,8 @@
 import { spawn, } from "bun";
 import { createHash, } from "node:crypto";
 import fs from "node:fs";
+import { mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
 import { join, relative, resolve, sep, } from "node:path";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 
@@ -84,6 +86,8 @@ export type PythonJobResult =
 const PROBE_EXPR = "import sys,json;print('PY_CAP='+json.dumps({'version':sys.version.split()[0]}))";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
+
+const STREAM_GRACE_MS = 100;
 const tails = new Map<string, Promise<void>>();
 
 /** @returns a JSON digest that pins the exact recipe invoked. */
@@ -125,12 +129,61 @@ export function __resetPythonLocks(): void {
   tails.clear();
 }
 
+/** Drained bytes survive a cancelled read so timeout results keep partial output. */
+interface StreamCollector {
+  done: Promise<void>;
+  text: () => string;
+  stop: () => void;
+}
+
+function collectStream(stream: ReadableStream<Uint8Array> | null,): StreamCollector {
+  if (!stream) {
+    // No pipe to drain; stop is a deliberate no-op.
+    const noop = () => {/* nothing to cancel */};
+    return { done: Promise.resolve(), text: () => "", stop: noop, };
+  }
+
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let stopped = false;
+  const done = (async () => {
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done || stopped) { break; }
+        text += decoder.decode(chunk.value, { stream: true, },);
+      }
+
+      if (!stopped) { text += decoder.decode(); }
+    } catch {
+      // A killed child can close a pipe mid-read; keep bytes already read.
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch { /* reader already cancelled */ }
+    }
+  })();
+
+  return {
+    done,
+    text: () => text,
+    stop: () => {
+      stopped = true;
+      try {
+        void reader.cancel().catch(() => undefined);
+      } catch { /* already drained */ }
+    },
+  };
+}
+
 interface ProcessOutcome {
   stdout: string;
   stderr: string;
   exitCode: number | null;
   timedOut: boolean;
   provenance: PythonProvenance;
+  spawnError?: string;
 }
 
 async function runProcess(
@@ -152,33 +205,85 @@ async function runProcess(
     timedOut,
   });
 
+  const detached = process.platform !== "win32";
   let proc;
+  let spawnError: string | undefined;
   try {
-    proc = spawn({ cmd: argv, stdout: "pipe", stderr: "pipe", cwd, },);
-  } catch {
-    return { stdout: "", stderr: "", exitCode: null, timedOut: false, provenance: stamp(null, false,), };
+    proc = spawn({
+      cmd: argv,
+      stdout: "pipe",
+      stderr: "pipe",
+      cwd,
+      detached,
+      onExit(_child, _exitCode, _signal, error,) {
+        if (error) { spawnError ??= error.message ?? String(error,); }
+      },
+    },);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err,);
+    return {
+      stdout: "",
+      stderr: "",
+      exitCode: null,
+      timedOut: false,
+      provenance: stamp(null, false,),
+      spawnError: message,
+    };
   }
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<boolean>((resolve,) => {
-    timer = setTimeout(() => {
+  const killTree = () => {
+    if (detached && proc.pid !== undefined) {
+      try {
+        process.kill(-proc.pid, "SIGKILL",);
+        return;
+      } catch { /* fall back to the direct child */ }
+    }
+
+    try {
       proc.kill();
-      resolve(true,);
-    }, timeoutMs,);
-  },);
+    } catch { /* already gone */ }
+  };
+
+  const stdout = collectStream(proc.stdout,);
+  const stderr = collectStream(proc.stderr,);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = Promise.withResolvers<boolean>();
+  timer = setTimeout(() => {
+    killTree();
+    timedOut.resolve(true,);
+  }, timeoutMs,);
 
   try {
-    const stdoutText = new Response(proc.stdout,).text();
-    const stderrText = new Response(proc.stderr,).text();
-    const expired = await Promise.race([proc.exited.then(() => false), timedOut,],);
-    const stdout = await stdoutText;
-    const stderr = await stderrText;
+    const expired = await Promise.race([
+      proc.exited.then(() => false, () => false,),
+      timedOut.promise,
+    ],);
+
+    if (expired) {
+      // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
+      const grace = Promise.withResolvers<void>();
+      timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
+      await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
+      stdout.stop();
+      stderr.stop();
+      return {
+        stdout: stdout.text(),
+        stderr: stderr.text(),
+        exitCode: null,
+        timedOut: true,
+        provenance: stamp(null, true,),
+        spawnError,
+      };
+    }
+
+    await Promise.allSettled([stdout.done, stderr.done,],);
     return {
-      stdout,
-      stderr,
-      exitCode: expired ? null : proc.exitCode,
-      timedOut: expired,
-      provenance: stamp(expired ? null : proc.exitCode, expired,),
+      stdout: stdout.text(),
+      stderr: stderr.text(),
+      exitCode: proc.exitCode,
+      timedOut: false,
+      provenance: stamp(proc.exitCode, false,),
+      spawnError,
     };
   } finally {
     clearTimeout(timer,);
@@ -218,6 +323,15 @@ export async function probePython(options: PythonProbeOptions = {},): Promise<Py
 
   const info = parsePythonCapabilities(out.stdout,);
   const provenance = { ...out.provenance, ...(info ? { version: info.version, } : {}), };
+  if (out.spawnError) {
+    return {
+      ok: false,
+      status: "unavailable",
+      message: `Cannot start Python probe: ${out.spawnError}`,
+      provenance,
+    };
+  }
+
   if (out.timedOut) {
     return { ok: false, status: "timeout", message: "Python capability probe timed out", provenance, };
   }
@@ -238,16 +352,49 @@ export async function probePython(options: PythonProbeOptions = {},): Promise<Py
   return { ok: true, info, provenance, };
 }
 
+function withinRoot(root: string, candidate: string,): boolean {
+  const scoped = relative(root, candidate,);
+  return scoped === "" || (scoped !== ".." && !scoped.startsWith(`..${sep}`,));
+}
+
 function validateJob(spec: PythonJobSpec,): string | null {
   if (!spec.scriptPath.endsWith(".py",)) { return "recipe must be a .py file"; }
   if (spec.venvPath && !venvBinary(spec.venvPath, undefined,)) {
     return `venv python not found at ${join(spec.venvPath, "bin", "python",)}`;
   }
 
+  if (spec.workdir !== undefined && spec.root === undefined) {
+    return "workdir requires an operator-configured root";
+  }
+
+  if (spec.root === undefined) { return null; }
+
+  const root = resolve(spec.root,);
+  let realRoot: string;
+  try {
+    realRoot = fs.realpathSync(root,);
+  } catch (err) {
+    return `Cannot resolve configured root: ${err instanceof Error ? err.message : String(err,)}`;
+  }
+
   if (spec.workdir !== undefined) {
-    if (spec.root === undefined) { return "workdir requires an operator-configured root"; }
-    const scoped = relative(resolve(spec.root,), resolve(spec.root, spec.workdir,),);
-    if (scoped === ".." || scoped.startsWith(`..${sep}`,)) { return "workdir is outside the configured root"; }
+    const workdir = resolve(root, spec.workdir,);
+    if (!withinRoot(root, workdir,)) { return "workdir is outside the configured root"; }
+    try {
+      if (!withinRoot(realRoot, fs.realpathSync(workdir,),)) {
+        return "workdir is outside the configured root";
+      }
+    } catch (err) {
+      return `Cannot resolve workdir: ${err instanceof Error ? err.message : String(err,)}`;
+    }
+  }
+
+  try {
+    if (!withinRoot(realRoot, fs.realpathSync(resolve(spec.scriptPath,),),)) {
+      return "recipe is outside the configured root";
+    }
+  } catch {
+    // Unreadable recipes are reported by the read step in runPythonJob.
   }
 
   return null;
@@ -278,26 +425,49 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
       };
     }
 
-    const out = await runProcess(
-      [binary, spec.scriptPath, "--", serialized.value,],
-      timeoutMs,
-      digest(recipe,),
-      spec.workdir,
-    );
+    let tempDir: string | undefined;
+    try {
+      tempDir = await mkdtemp(join(tmpdir(), "loop-lore-python-",),);
+      const executedPath = join(tempDir, "recipe.py",);
+      await writeFile(executedPath, recipe,);
+      const out = await runProcess(
+        [binary, executedPath, "--", serialized.value,],
+        timeoutMs,
+        digest(recipe,),
+        spec.workdir,
+      );
 
-    if (out.timedOut) {
-      return { ok: false, status: "timeout", message: "Python job timed out", provenance: out.provenance, };
-    }
+      if (out.spawnError) {
+        return {
+          ok: false,
+          status: "unavailable",
+          message: `Cannot start python: ${out.spawnError}`,
+          provenance: out.provenance,
+        };
+      }
 
-    if (out.exitCode !== 0) {
+      if (out.timedOut) {
+        return { ok: false, status: "timeout", message: "Python job timed out", provenance: out.provenance, };
+      }
+
+      if (out.exitCode !== 0) {
+        return {
+          ok: false,
+          status: "failed",
+          message: `Python job exited with ${out.exitCode ?? "unknown"}: ${out.stderr.trim().slice(-500,)}`,
+          provenance: out.provenance,
+        };
+      }
+
+      return { ok: true, stdout: out.stdout, provenance: out.provenance, };
+    } catch (err) {
       return {
         ok: false,
-        status: "failed",
-        message: `Python job exited with ${out.exitCode ?? "unknown"}: ${out.stderr.trim().slice(-500,)}`,
-        provenance: out.provenance,
+        status: "unavailable",
+        message: `Cannot stage recipe: ${err instanceof Error ? err.message : String(err,)}`,
       };
+    } finally {
+      if (tempDir) { await rm(tempDir, { recursive: true, force: true, },).catch(() => undefined); }
     }
-
-    return { ok: true, stdout: out.stdout, provenance: out.provenance, };
   },);
 }
