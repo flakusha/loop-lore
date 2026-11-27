@@ -13,12 +13,8 @@
  */
 import type { Kysely, } from "kysely";
 import { createHash, randomUUID, } from "node:crypto";
-import { extensionForMime, mimeFromExtension, } from "../../assets/service/detect";
-import { persistGeneratedImages, } from "../../assets/service/persist-generated";
 import type { VideoProviderConfig, } from "../../config/schema";
 import { resolveInstanceSlugOrNull, } from "../../config/state-dir";
-import { AssetType, } from "../../db/enums";
-import { AssetLinkEntity, } from "../../db/enums-content";
 import { FragmentStatus, SceneStatus, } from "../../db/enums-generation";
 import type { DB, } from "../../db/schema";
 import { canonicalJSON, } from "../../hash/record-hash";
@@ -27,7 +23,6 @@ import { safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { cachedDiscovery, } from "../discovery-cache";
 import type { ComfyUINodeInfo, ComfyUIOutputFile, ComfyUIOutputKind, ComfyUIWorkflow, } from "../providers/comfyui";
-import { pickVideoSink, } from "../providers/comfyui-poll";
 import type { ComfyUIMaskOriginalRef, } from "../providers/comfyui-upload";
 import { dispatchThroughVideoGate, VIDEO_QUEUE_WAIT_MS, type VideoGateDispatchOptions, } from "../video-dispatch-gate";
 import { cancelVideoJob, completeVideoJob, failVideoJob, getVideoJob, storeVideoJob, } from "../video-jobs";
@@ -35,6 +30,7 @@ import { getWorkflowLoader, } from "../workflow-loader";
 import { hasTerminalSink, } from "../workflow-loader/workflow-validation";
 import { uploadIvssReferences, } from "./reference-upload";
 import { resolveRetakeLatent, } from "./retake";
+import { settleFragmentOutputs, } from "./settle-outputs";
 import { compileShotGrammar, } from "./shot-grammar";
 
 /** Subset of `ComfyUIClient` the pipeline needs; the real client satisfies it. */
@@ -154,9 +150,6 @@ export interface IvssRunHandle {
   done: Promise<IvssRunResult>;
   cancel(): Promise<void>;
 }
-
-/** H3 checkpoints and latent packages land in non-video output buckets. */
-const LATENT_FILE_RE = /\.(latent|safetensors)$/i;
 
 /**
  * Fail a fragment whose pinned workflow cannot render. The shipped H3
@@ -465,89 +458,28 @@ export async function startIvssFragmentRun(
 
           const refs = raced.files;
 
-          const latentRef = refs.find((ref,) => LATENT_FILE_RE.test(ref.file.filename,));
-
-          // H2 mitigation (loud failure, not a silent null): every fragment
-          // operation depends on the latent package for resume/retake, and
-          // the fragment schema pins only workflow_id/hash — no opt-out
-          // exists, so a missing latent fails the run unconditionally with a
-          // named error before any asset is persisted. The gate is now the
-          // safety net only: package_path capture (operator option (b),
-          // 2026-11-19) serves a MiniMaxH3LQPackageSave package via GET
-          // /view, and files-bucket entries are captured as before. The gate
-          // fires only when the graph produced neither source.
-          if (!latentRef) {
-            const error = new Error(
-              `latent_not_captured: fragment workflow ${fragment.workflow_id} completed without a captured latent package (.latent/.safetensors); ` +
-                "the graph produced neither a files-bucket latent entry nor a package_path output. " +
-                "Wire MiniMaxH3LQPackageSave (samples ← the sampled latent) into the fragment graph — loop-lore fetches its package via GET /view " +
-                "(or, fallback, a wrapper node re-emitting the package as a ui files entry).",
-            ) as Error & { status: number };
-
-            error.status = 502;
-            throw error;
-          }
-
-          const clipRef = pickVideoSink(refs,);
-          if (!clipRef) { throw new Error("ComfyUI workflow produced no video output",); }
-          const clipBuffer = await renderClient.downloadFile(clipRef.file,);
-          const mimeType = mimeFromExtension(clipRef.file.filename,);
-          const extension = extensionForMime(mimeType,);
-          const [persisted,] = await persistGeneratedImages({
+          const settledOutputs = await settleFragmentOutputs({
             database: db,
+            client: renderClient,
             uploadDir: opts.uploadDir,
-            images: [clipBuffer,],
-            mimeType,
             ownerId: opts.ownerId,
-            altText: `IVSS fragment ${fragment.id}`,
-            links: [{ entityType: AssetLinkEntity.World, entityId: scenario.world_id, label: "ivss", },],
-            assetType: "video",
-            makeFilename: () => `${fragment.id}-${jobId}.${extension}`,
+            fragmentId: fragment.id,
+            sceneId: scene.id,
+            worldId: scenario.world_id,
+            fileKey: jobId,
+            refs,
+            now,
           },);
-
-          const asset = persisted?.asset;
-          if (!asset) { throw new Error("IVSS video asset persistence failed",); }
-
-          let latentAssetId: string | undefined;
-          if (latentRef) {
-            const latentBuffer = await renderClient.downloadFile(latentRef.file,);
-            const [latentPersisted,] = await persistGeneratedImages({
-              database: db,
-              uploadDir: opts.uploadDir,
-              images: [latentBuffer,],
-              mimeType: "application/octet-stream",
-              ownerId: opts.ownerId,
-              altText: `IVSS latent ${fragment.id}`,
-              links: [],
-              assetType: AssetType.Other,
-              makeFilename: () => `${fragment.id}-${jobId}.latent`,
-            },);
-
-            latentAssetId = latentPersisted?.asset.id;
-          }
-
-          await db.updateTable("scenario_fragments",).set({
-            status: FragmentStatus.Completed,
-            output_asset_id: asset.id,
-            latent_asset_id: latentAssetId ?? null,
-            updated_at: timestamp(),
-          },).where("id", "=", fragment.id,).execute();
-
-          await db.updateTable("scenario_scenes",).set({
-            status: SceneStatus.Ready,
-            generated_asset_id: asset.id,
-            updated_at: timestamp(),
-          },).where("id", "=", scene.id,).execute();
 
           settled = {
             ok: true,
             jobId,
             fragmentId: fragment.id,
             promptId: promptId!,
-            assetId: asset.id,
-            filename: asset.filename,
-            mimeType: asset.mime_type,
-            latentAssetId,
+            assetId: settledOutputs.asset.id,
+            filename: settledOutputs.asset.filename,
+            mimeType: settledOutputs.asset.mime_type,
+            latentAssetId: settledOutputs.latentAssetId,
             ...(retake ? { resumedFromTake: retake.parentTake, } : {}),
             truncated: compiled.truncated,
           };
