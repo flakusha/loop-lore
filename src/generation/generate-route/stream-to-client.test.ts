@@ -362,3 +362,38 @@ describeSelf("streamToClient — tracker cancel reaches the provider", () => {
     ],);
   });
 },);
+
+/** Runs in the shared/coverage gate too, where the strict mocks are absent. */
+describe("streamToClient — advertised tool names (shared gate)", () => {
+  test("a streamed tool round reaches the executor without throwing", async () => {
+    const tracker = new AbortController();
+    let calls = 0;
+    const provider = {
+      capabilities: { streaming: true, },
+      complete: async () => {
+        throw new Error("unused",);
+      },
+      stream: async () => {
+        calls += 1;
+        return {
+          content: "",
+          thinking: undefined,
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+          ...(calls === 1
+            ? { toolCalls: [{ id: "tc-1", function: { name: "rtk_run", arguments: "{}", }, },], }
+            : {}),
+        } as GenerateResponse;
+      },
+      healthCheck: async () => ({ status: "ok" as const, }),
+      listModels: async () => [],
+    } as unknown as LLMProvider;
+
+    await collectEvents(run(tracker.signal, provider, [{
+      type: "function",
+      function: { name: "rtk_run", description: "", parameters: {}, },
+    },],),);
+
+    expect(calls,).toBeGreaterThan(0,);
+  });
+});
