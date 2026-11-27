@@ -34,3 +34,7 @@ not shipped — unconfigured matting answers 400
 (`packages/assets/src/assets/matting-routes.ts:176-180`, asserted at
 `packages/assets/src/assets/matting-routes.test.ts:201-208`) instead of 501,
 and non-PNG input is converted rather than named 400.
+
+## 2026-11-27 reachability addendum
+
+- The T5-op premise is stale; the blocker moved to reachability (verified 2026-11-27): the factory reads only env `HONKBOX_BASE_URL`, not the config-file provider entry; it uses a cached probe only and never probes, so honkbox is picked only if another component probed first; and the matting `backend` enum has no `"honkbox"` value, so only `"auto"` can select it. Scope the remaining work to: probe once + read the config-file provider entry + add `"honkbox"` to the matting backend enum. Index/md drift noted (index open vs md In Progress) reconciles post-merge.

@@ -52,3 +52,7 @@ git issue: 9368a8d
 
 - Current code already selects and reconciles metadata from enriched frames; do not file a duplicate single-artifact consumer.
 - Bounded snapshot replay is telemetry, not publication proof; all-manifest multi-artifact ingest is a separate gated candidate (P6).
+
+## 2026-11-27 records addendum
+
+- `reconcileJobResult` reads liveness-only `GET /v1/jobs` (registry evicts finished jobs), so post-finish reconcile finds nothing; honkbox ships durable `GET /v1/jobs/records{,/{id}}` + `bundle.zip` + per-content download that loop-lore never calls. Point the remaining reconcile work at the records route; the live-snapshot ACs above stay valid for the in-flight window. New ticket TASK-honkbox-kind-aware-multi-artifact-ingest.md covers the multi-artifact half.

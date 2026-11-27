@@ -3,7 +3,7 @@
 
 # TASK: Honkbox audio routes for TTS STT VAD
 
-**Status:** Blocked
+**Status:** Not Started
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-tts-foundation
@@ -22,3 +22,7 @@ Scope: narration and voice dispatch plus voices admin surface; local and no-op f
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## 2026-11-27 verification addendum
+
+- Unblocked from Blocked: the audio engine + VAD ship in the honkbox release feature set (`crates/server/Cargo.toml`: `release = ["ocr-ocrs", "audio-vad", "audio-cpp"]`, built via `bun run install:local`; streaming STT additionally runs on fixed bounded windows without VAD). Remaining work is loop-lore-side: narration/voice dispatch, voices admin surface, local and no-op fallback with capability-off byte-identical.
