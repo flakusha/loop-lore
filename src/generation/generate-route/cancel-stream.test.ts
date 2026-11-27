@@ -27,6 +27,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { registry, } from "../../plugins/registry";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertMessages, } from "../../test-utils/insert-helpers";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
@@ -74,6 +75,9 @@ beforeEach(async () => {
 afterEach(() => {
   activeGenerations.clear();
   chatToAttempt.clear();
+  // The tool-gate test registers a plugin in the shared registry; drop only
+  // that one so parallel suites keep their own registrations.
+  registry.unregister("tool-gate-stream-test",);
   sqlite.close();
 },);
 
@@ -466,6 +470,27 @@ test("streamToClient refuses a provider-named tool the role did not advertise", 
   const chatId = `chat-toolgate-${Date.now()}-${Math.random()}`;
   const { attemptId, } = await startAttempt(chatId,);
 
+  // Seed the registry with the very tool the provider will name: the
+  // advertised set is empty, so only the gate can refuse it — on pre-gate
+  // code the handler would run and `invoked` would be true.
+  registry.unregister("tool-gate-stream-test",);
+  registry.register({
+    manifest: { name: "tool-gate-stream-test", version: "1.0.0", description: "", author: "t", },
+    origin: "local",
+    directory: "/tmp/tool-gate-stream-test",
+  },);
+
+  let invoked = false;
+  registry.addTools("tool-gate-stream-test", [{
+    name: "not-advertised",
+    description: "tool the role never advertised",
+    parameters: { type: "object", properties: {}, },
+    handler: async () => {
+      invoked = true;
+      return { content: "SHOULD NOT RUN", };
+    },
+  },],);
+
   let calls = 0;
   const provider: LLMProvider = {
     capabilities: { streaming: true, },
@@ -532,6 +557,7 @@ test("streamToClient refuses a provider-named tool the role did not advertise", 
     .execute();
 
   expect(rows.some((row,) => row.content.includes("Tool not found: not-advertised",)),).toBe(true,);
+  expect(invoked,).toBe(false,);
 
   removeBuffer(chatId,);
 });
