@@ -7,6 +7,7 @@
  */
 import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "@loop-lore/core/config/sections/menu-data";
 import { describe, expect, test, } from "bun:test";
+import { SUPPORTED_AGE_GATE_MODES, } from "../age-gate/service";
 import { decorateConfigEntry, isSecretConfigKeyName, validateEditableConfigValue, } from "./config-keys";
 
 describe("decorateConfigEntry", () => {
@@ -91,5 +92,29 @@ describe("validateEditableConfigValue", () => {
     }
 
     expect(validateEditableConfigValue("ageGate.minimumAge", "18",),).toBeNull();
+  });
+
+  test("rejects unsupported ageGate.mode but accepts the service's modes", () => {
+    const expected = "Invalid ageGate.mode: expected one of: none, self-declaration";
+    for (const value of ["verification", "invalid", 18, null,]) {
+      expect(validateEditableConfigValue("ageGate.mode", value,),).toBe(expected,);
+    }
+
+    for (const mode of SUPPORTED_AGE_GATE_MODES) {
+      expect(validateEditableConfigValue("ageGate.mode", mode,),).toBeNull();
+    }
+
+    expect(validateEditableConfigValue("ageGate.mode", "self-declaration",),).toBeNull();
+  });
+
+  test("rejects non-boolean ageGate.enabled", () => {
+    const expected = "Invalid ageGate.enabled: expected true or false";
+    for (const value of ["yes", "1", "0", "", null, 1, {},]) {
+      expect(validateEditableConfigValue("ageGate.enabled", value,),).toBe(expected,);
+    }
+
+    for (const value of [true, false, "true", "false",]) {
+      expect(validateEditableConfigValue("ageGate.enabled", value,),).toBeNull();
+    }
   });
 });

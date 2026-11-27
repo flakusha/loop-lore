@@ -37,13 +37,22 @@ const BUDGET_CONFIG_KEYS: ReadonlySet<string> = new Set([
   EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget,
 ],);
 
-/** The generic PATCH route can write this hot path directly, bypassing the
- * dedicated age-gate route's 1..150 clamp — validate it at the shared boundary. */
+/** The generic PATCH route can write these hot paths directly, bypassing the
+ * dedicated age-gate route's validation — validate them at the shared boundary. */
 const AGE_GATE_MIN_AGE_KEY = "ageGate.minimumAge";
+const AGE_GATE_ENABLED_KEY = "ageGate.enabled";
+const AGE_GATE_MODE_KEY = "ageGate.mode";
+
+/** Mirrors `AgeGateService.SUPPORTED_AGE_GATE_MODES`; kept local so this pure
+ * classifier does not import the service at runtime. */
+const SUPPORTED_AGE_GATE_MODES: ReadonlySet<string> = new Set([
+  "none",
+  "self-declaration",
+],);
 
 /**
- * Validate an admin-editable config write. Budget keys and the age-gate minimum
- * carry numeric/range rules; other keys keep their consumer-side rules.
+ * Validate an admin-editable config write. Budget keys and age-gate keys carry
+ * explicit rules; other keys keep their consumer-side rules.
  * @param key - flat system_config key
  * @param raw - incoming value (string from either PATCH surface)
  * @returns stable error message, or null when the value is acceptable
@@ -53,6 +62,22 @@ export function validateEditableConfigValue(key: string, raw: unknown,): string 
     const minimumAge = Number(raw,);
     if (!Number.isInteger(minimumAge,) || minimumAge < 1 || minimumAge > 150) {
       return `Invalid ${key}: expected an integer between 1 and 150`;
+    }
+
+    return null;
+  }
+
+  if (key === AGE_GATE_ENABLED_KEY) {
+    if (raw !== true && raw !== false && raw !== "true" && raw !== "false") {
+      return `Invalid ${key}: expected true or false`;
+    }
+
+    return null;
+  }
+
+  if (key === AGE_GATE_MODE_KEY) {
+    if (typeof raw !== "string" || !SUPPORTED_AGE_GATE_MODES.has(raw,)) {
+      return `Invalid ${key}: expected one of: ${[...SUPPORTED_AGE_GATE_MODES,].join(", ",)}`;
     }
 
     return null;
