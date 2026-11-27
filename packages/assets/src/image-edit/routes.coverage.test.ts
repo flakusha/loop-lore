@@ -520,6 +520,32 @@ describe("POST /api/v1/image-edit/run", () => {
       templateRegistry.unregister(template.id,);
     }
   });
+
+  test("honkbox backend resolves to the honkbox adapter", async () => {
+    const template: WorkflowTemplate = {
+      id: `honkbox-coverage-${uid()}`,
+      name: "Honkbox Coverage Only",
+      category: "img2img",
+      backends: ["honkbox",],
+      description: "Registered by routes.coverage.test.ts",
+      required_nodes: [],
+      parameters: [],
+      build: () => ({}),
+    };
+    templateRegistry.register(template,);
+
+    try {
+      const res = await authedApp.handle(
+        jsonRequest(`${BASE}/run`, "POST", { template_id: template.id, backend: "honkbox", params: {}, },),
+      );
+      // Before the fix getProvider threw here, so the body named the backend
+      // instead of reaching the adapter's missing-input-image guard.
+      expect(res.status,).toBe(500,);
+      expect(await res.text(),).toContain("honkbox image edit requires an input image parameter",);
+    } finally {
+      templateRegistry.unregister(template.id,);
+    }
+  });
 });
 
 describe("exported handlers", () => {
