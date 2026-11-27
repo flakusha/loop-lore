@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Five cohesive edit endpoints + wiring; handlers stay with their route table.
-// size-allow: 372
+// size-allow: 430
 
 /**
  * Image Edit API Routes — ComfyUI + sd-server unified endpoints
@@ -36,6 +36,7 @@ import {
 } from "../../../../src/validation/schemas";
 import { resolveEditApiKey, } from "./credentials";
 import type { NodeDiscovery, } from "./node-availability";
+import { createHonkboxEditProvider, } from "./provider-selection";
 import { ComfyUIEditProvider, } from "./providers/comfyui-provider";
 import { ensureWorkflowFileTemplates, } from "./providers/comfyui-workflow-template";
 import { SDServerEditProvider, } from "./providers/sd-server-provider";
@@ -72,7 +73,7 @@ const sdServerProvider = new SDServerEditProvider();
 /**
  * @param backend
  * @returns the shared provider instance for the backend
- * @throws {Error} when the backend is neither `comfyui` nor `sd-server`
+ * @throws {Error} when the backend is unknown
  */
 function getProvider(backend: ImageEditBackend,): ImageEditProvider {
   switch (backend) {
@@ -82,6 +83,11 @@ function getProvider(backend: ImageEditBackend,): ImageEditProvider {
 
     case "sd-server": {
       return sdServerProvider;
+    }
+
+    case "honkbox": {
+      // Explicit backend selection: reuse the chat command's adapter factory.
+      return createHonkboxEditProvider(undefined,);
     }
 
     default: {
