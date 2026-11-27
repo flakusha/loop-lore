@@ -259,6 +259,7 @@ Detailed UX specifications for the htmx + Alpine.js web UI.
 | [`guide/state-and-instances.md`](./guide/state-and-instances.md) | Runtime state, backup and restore  |
 | [`guide/local-models.md`](./guide/local-models.md)           | Browser models, download policy, GGUF splits |
 | [`guide/editor-lsp.md`](./guide/editor-lsp.md)             | Harness completions in helix, mitos, nvim via `loop-lore-lsp` |
+| [`guide/honkbox-openscad.md`](./guide/honkbox-openscad.md) | Typed Honkbox OpenSCAD prop jobs and verified STL ingest |
 
 ---
 

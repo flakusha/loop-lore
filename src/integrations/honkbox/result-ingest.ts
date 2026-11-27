@@ -303,6 +303,8 @@ export interface IngestHonkboxJobResultOptions {
   readonly links: readonly AssetLinkInput[];
   /** Optional cancellation signal for the download. */
   readonly signal?: AbortSignal;
+  /** Optional lower byte ceiling for this ingest, capped by provider limits. */
+  readonly maxBytes?: number;
   /** Optional jobs-snapshot override for reconciliation. */
   readonly listJobs?: () => Promise<unknown>;
   /** Optional progress sink for `job_progress` frames. */
@@ -558,10 +560,19 @@ export async function ingestHonkboxJobResult(
     throw new HonkboxArtifactDeliveryUnavailableError("honkbox capabilities are unavailable",);
   }
 
+  const capabilityCap = honkboxArtifactByteCap(capabilities,);
+  if (
+    opts.maxBytes !== undefined &&
+    (!Number.isSafeInteger(opts.maxBytes,) || opts.maxBytes <= 0)
+  ) {
+    throw new HonkboxArtifactValidationError("artifact maxBytes must be a positive safe integer",);
+  }
+
+  const maxBytes = Math.min(capabilityCap, opts.maxBytes ?? capabilityCap,);
   const client = {
     baseUrl: opts.baseUrl,
     ...(opts.apiKey ? { apiKey: opts.apiKey, } : {}),
-    maxBytes: honkboxArtifactByteCap(capabilities,),
+    maxBytes,
   };
 
   // Download and validate EVERY selected artifact before the first asset row

@@ -53,6 +53,7 @@ export type {
   HonkboxFeatureKey,
   HonkboxFormatLimits,
   HonkboxFormats,
+  HonkboxOpenScadLimits,
   HonkboxOutputFormat,
   HonkboxProbeFailure,
   HonkboxProbeReason,
@@ -64,6 +65,28 @@ export type {
   HonkboxVisionFeature,
   ProbeHonkboxOptions,
 } from "./capabilities";
+export {
+  submitHonkboxOpenScadJob,
+  validateHonkboxOpenScadRequest,
+} from "./openscad";
+export { HonkboxOpenScadConflictError, } from "./openscad";
+export type {
+  OpenScadCompletionArtifact,
+  OpenScadJobAccepted,
+  OpenScadJobCompletion,
+  OpenScadJobRequest,
+  OpenScadProp,
+  OpenScadRequestValidation,
+  SubmitHonkboxOpenScadJobOptions,
+} from "./openscad";
+export {
+  fetchHonkboxOpenScadManifest,
+  HonkboxOpenScadManifestError,
+  ingestHonkboxOpenScadJobResult,
+} from "./openscad-ingest";
+export type {
+  IngestHonkboxOpenScadJobResultOutcome,
+} from "./openscad-ingest";
 export {
   cancelHonkboxJob,
   getHonkboxJobs,
