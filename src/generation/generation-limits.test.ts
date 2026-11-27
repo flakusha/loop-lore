@@ -18,14 +18,20 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { envMap, } from "../config/schema-class/env-map";
-import { GENERATION_LIMITS_DEFAULTS, } from "../config/sections/generation/defaults";
+import {
+  GENERATION_LIMITS_DEFAULTS,
+  GENERATION_QUEUE_HOLD_DEFAULTS,
+  GENERATION_REQUEST_RATE_DEFAULTS,
+} from "../config/sections/generation/defaults";
 import { createRateLimiter, } from "../middleware/rate-limit";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker/state";
 import {
   acquireConcurrency,
   concurrencyRejection,
+  destroyGenerationRequestLimiters,
   gateConcurrency,
   gateRequestRate,
+  getGenerationRequestLimiter,
   holdForScope,
   LIMITS_DEFAULTS,
   rateLimitRejection,
@@ -53,6 +59,7 @@ function seedActive(chatId: string, actorId: string,): string {
 afterEach(() => {
   activeGenerations.clear();
   chatToAttempt.clear();
+  destroyGenerationRequestLimiters();
 },);
 
 describe("resolveLimitsPolicy", () => {
@@ -87,6 +94,12 @@ describe("resolveLimitsPolicy", () => {
 
   test("request rate is disabled by default", () => {
     expect(resolveLimitsPolicy(undefined,).requestRate.maxRequests,).toBe(0,);
+  });
+
+  test("request-rate and queue-hold slices match their documented constants", () => {
+    const policy = resolveLimitsPolicy(undefined,);
+    expect(policy.requestRate,).toEqual(GENERATION_REQUEST_RATE_DEFAULTS,);
+    expect(policy.queueHold,).toEqual(GENERATION_QUEUE_HOLD_DEFAULTS,);
   });
 });
 
@@ -330,5 +343,29 @@ describe("config defaults", () => {
     expect(map.GENERATION_LIMITS_HOLD_GLOBAL,).toBe("generation.limits.queueHold.global",);
     expect(map.GENERATION_LIMITS_HOLD_PER_CHAT,).toBe("generation.limits.queueHold.perChat",);
     expect(map.GENERATION_LIMITS_HOLD_PER_USER,).toBe("generation.limits.queueHold.perUser",);
+  });
+});
+
+describe("getGenerationRequestLimiter", () => {
+  test("same signature returns the identical instance", () => {
+    const first = getGenerationRequestLimiter(60_000, 2,);
+    const second = getGenerationRequestLimiter(60_000, 2,);
+
+    expect(second,).toBe(first,);
+  });
+
+  test("different signature returns a different instance", () => {
+    const base = getGenerationRequestLimiter(60_000, 2,);
+    const other = getGenerationRequestLimiter(30_000, 2,);
+
+    expect(other,).not.toBe(base,);
+  });
+
+  test("destroy then re-get yields a fresh instance", () => {
+    const before = getGenerationRequestLimiter(60_000, 2,);
+    destroyGenerationRequestLimiters();
+    const after = getGenerationRequestLimiter(60_000, 2,);
+
+    expect(after,).not.toBe(before,);
   });
 });

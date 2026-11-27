@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-26T14:28:16.111Z",
-  "count": 1390,
+  "generatedAt": "2026-11-27T11:42:06.678Z",
+  "count": 1389,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -701,7 +701,6 @@
     "src/generation/comfyui-converter/wire.ts#wireReport",
     "src/generation/context-window-config.ts#defaultTokenCount",
     "src/generation/discovery-cache.ts#DISCOVERY_TTL_MS",
-    "src/generation/discovery-cache.ts#cachedDiscovery",
     "src/generation/discovery-cache.ts#cachedValues",
     "src/generation/generate-route/tool-execution.ts#sanitizeToolOutput",
     "src/generation/generation-routes/quota-state.ts#backupResourceId",
