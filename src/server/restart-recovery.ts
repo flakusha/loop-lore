@@ -27,11 +27,14 @@ import { reconcileInterruptedRequests, } from "../async/restart-reconcile";
 import { reconcileInterruptedJobs, } from "../characters/services/emotion-avatar-service/restart-reconcile";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
+import { isChainRunJobRecord, restoreChainRunJob, } from "../generation/builder/run-job-recovery";
 import { reconcileInterruptedAttempts, } from "../generation/cancellation-tracker/restart-reconcile";
 import { reconcileInterruptedFragments, } from "../generation/ivss/restart-reconcile";
+import { isMattingJobRecord, restoreMattingJob, } from "../generation/matting/job-recovery";
 import { isVideoJobRecord, } from "../generation/video-job-record";
 import { restoreVideoJob, } from "../generation/video-job-recovery";
 import type { Logger, } from "../logger";
+import { isExportJobRecord, restoreExportJob, } from "../routes/export-sse/job-recovery";
 import { reconcileJournaledJobs, } from "../services/job-journal-recovery";
 
 /** Per-reconciler counts, keyed by counter name. */
@@ -144,6 +147,34 @@ export function createBootReconcilers(options: { config: Config },): readonly Re
               return isVideoJobRecord(payload,) && payload.id === job.id && payload.ownerId === job.ownerId
                 ? restoreVideoJob(payload, { config, database, },)
                 : "invalid";
+            },
+            matting: (job,) => {
+              const payload: unknown = job.payload;
+              return isMattingJobRecord(payload,) && payload.id === job.id && payload.ownerId === job.ownerId
+                ? restoreMattingJob(payload, { database, },).then(() => "interrupted" as const)
+                : Promise.resolve("invalid" as const,);
+            },
+            builder_run: (job,) => {
+              const payload: unknown = job.payload;
+              if (
+                !isChainRunJobRecord(payload,) || payload.id !== job.id || payload.ownerId !== job.ownerId
+              ) {
+                return "invalid";
+              }
+
+              restoreChainRunJob(payload,);
+              return "interrupted";
+            },
+            export_sse: (job,) => {
+              const payload: unknown = job.payload;
+              if (
+                !isExportJobRecord(payload,) || payload.id !== job.id || payload.userId !== job.ownerId
+              ) {
+                return "invalid";
+              }
+
+              restoreExportJob(payload,);
+              return "interrupted";
             },
           },
         },);

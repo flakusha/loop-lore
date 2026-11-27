@@ -14,13 +14,20 @@
  * truth for the live process. `flush()` resolves when the queue is empty.
  * A row exists only while the job is in flight.
  *
- * Decision table for this commit (one journaled store at a time):
+ * Decision table for all four journaled stores:
  *
- * | store | durable? | boot behaviour (`interrupted-jobs` sweep)                  |
- * |-------|----------|------------------------------------------------------------|
- * | video | yes      | a parked deferred job is resumed from its row at boot; any  |
- * |       |          | other in-flight job reappears as failed with                |
- * |       |          | `INTERRUPTED_BY_RESTART`.                                   |
+ * | store       | durable? | boot behaviour (`interrupted-jobs` sweep)              |
+ * |-------------|----------|--------------------------------------------------------|
+ * | video       | yes      | a parked deferred job is resumed from its row at boot;  |
+ * |             |          | any other in-flight job reappears as failed with        |
+ * |             |          | `INTERRUPTED_BY_RESTART`.                               |
+ * | matting     | yes      | never resumable (provider call gone): the job comes     |
+ * |             |          | back as failed and the raw asset is healed out of       |
+ * |             |          | `matting_pending` with the `#run` failure fallback.     |
+ * | builder_run | yes      | never resumable: the run reappears as failed under its  |
+ * |             |          | durable id with empty `results`.                        |
+ * | export_sse  | yes      | never resumable (zip buffer gone): the job reappears    |
+ * |             |          | as failed so the status poll reads terminal, not 404.   |
  */
 import { type Kysely, } from "kysely";
 import { resolveInstanceSlugOrNull, } from "../config/state-dir";

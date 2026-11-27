@@ -17,6 +17,8 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createJobJournal, getJobJournal, INTERRUPTED_BY_RESTART, setJobJournal, } from "../services/job-journal";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { NEVER_DISCARDED, } from "./cancellation-actions/side-effects";
+import { handleVideoGenerationStatus, } from "./video-gen-status";
 import {
   isVideoJobRecord,
   journalVideoJob,
@@ -155,6 +157,10 @@ describe("restoreVideoJob", () => {
     setJobJournal(undefined,);
   });
 
+  test("the shared never-discarded handle never reports discarded", () => {
+    expect(NEVER_DISCARDED.isDiscarded(),).toBe(false,);
+  });
+
   test("the guard rejects malformed payloads", () => {
     expect(isVideoJobRecord(null,),).toBe(false,);
     expect(isVideoJobRecord({},),).toBe(false,);
@@ -174,5 +180,32 @@ describe("restoreVideoJob", () => {
     expect(failVideoJob("vr-latefail", "boom", 500,),).toBe(true,);
     await getJobJournal()!.flush();
     expect(await durableRow(fixture.db, "vr-latefail",),).toBeUndefined();
+  });
+});
+
+describe("the status poll after a restart", () => {
+  let fixture: TestDb;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    __resetVideoJobsForTests();
+    setJobJournal(createJobJournal(fixture.db,),);
+  },);
+
+  afterEach(async () => {
+    setJobJournal(undefined,);
+    await destroyTestDb(fixture,);
+  },);
+
+  test("returns terminal failed for a restored running job", async () => {
+    const outcome = restoreVideoJob(record("vr-poll",), { config, database: fixture.db, },);
+    await getJobJournal()!.flush();
+    expect(outcome,).toBe("interrupted",);
+
+    const res = handleVideoGenerationStatus("vr-poll", fixture.db, "user-1",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { data: { status: string; code?: number; error?: string } };
+    expect(body.data.status,).toBe("failed",);
+    expect(body.data.code,).toBe(500,);
   });
 });

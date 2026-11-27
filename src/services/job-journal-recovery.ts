@@ -33,7 +33,7 @@ export interface JournaledJobRow {
 export type RestoreOutcome = "resumed" | "interrupted" | "invalid";
 
 /** Per-store restore hook, keyed by {@link BackgroundJobKind}. */
-export type RestoreJournaledJob = (job: JournaledJobRow,) => RestoreOutcome;
+export type RestoreJournaledJob = (job: JournaledJobRow,) => RestoreOutcome | Promise<RestoreOutcome>;
 
 /** Summary counts of one reconciliation pass. */
 export interface JournaledReconcileSummary {
@@ -108,7 +108,7 @@ export async function reconcileJournaledJobs(
 
   for (const row of rows) {
     const outcome = (BACKGROUND_JOB_KINDS as readonly string[]).includes(row.kind,) && row.payload !== undefined
-      ? restore[row.kind as BackgroundJobKind]?.(row,) ?? "invalid"
+      ? await restore[row.kind as BackgroundJobKind]?.(row,) ?? "invalid"
       : "invalid";
 
     summary[outcome] += 1;

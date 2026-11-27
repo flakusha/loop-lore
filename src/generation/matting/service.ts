@@ -21,7 +21,7 @@ import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { uid, } from "../../utils";
 import { safeFromUint8Array, } from "../../utils/safe-buffer";
-import { getJob, listJobs, storeJob, } from "./job-store";
+import { getJob, listJobs, settleJob, storeJob, } from "./job-store";
 import type {
   MattingJob,
   MattingJobId,
@@ -143,7 +143,7 @@ export class MattingService {
       await this.#setAlphaStatus(job.assetId, fallback,).catch(() => undefined);
       getLogger().warn({ event: "matting.job_failed", jobId: job.id, error: job.error, },);
     } finally {
-      job.completedAt = new Date().toISOString();
+      settleJob(job,);
     }
   }
 

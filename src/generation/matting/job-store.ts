@@ -2,9 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Matting — in-memory job store (persists until server restart).
- * Mirrors the emotion-avatar batch job store pattern.
+ * Matting — job store with a durable write-through journal.
+ *
+ * In-memory Map for the live process, mirrored into `background_jobs`
+ * (kind `matting`) so a restart loses nothing in flight: the boot sweep
+ * (src/generation/matting/job-recovery.ts) reappears every in-flight job as
+ * terminal `failed`, so polls return a terminal state instead of a 404.
+ * A durable row exists only while the job is in flight — created by
+ * `storeJob`, released by `settleJob` (every terminal transition goes
+ * through it).
  */
+import { getJobJournal, } from "../../services/job-journal";
 import { parseExpiryMs, } from "../../utils/date";
 import type { MattingJob, MattingJobId, } from "./types";
 
@@ -50,13 +58,20 @@ function pruneJobs(now = new Date(),): void {
 }
 
 /**
- * Store a job in the in-memory store.
+ * Store a job in the in-memory store and journal its in-flight row.
  * @param job
  * @returns {void}
  */
 export function storeJob(job: MattingJob,): void {
   pruneJobs();
   activeJobs.set(job.id, job,);
+  getJobJournal()?.put({
+    id: job.id,
+    kind: "matting",
+    ownerId: job.ownerId,
+    status: job.status,
+    payload: job,
+  },);
 }
 
 /**
@@ -87,6 +102,27 @@ export function listJobs(ownerId: string,): MattingJob[] {
 }
 
 /**
+ * Settle a job: stamp `completedAt` when missing and release its durable
+ * row — the single choke point every terminal transition goes through
+ * (`MattingService.#run` and `cancelJob`).
+ * @param job - the job that reached a terminal state
+ * @returns {void}
+ */
+export function settleJob(job: MattingJob,): void {
+  if (!job.completedAt) { job.completedAt = new Date().toISOString(); }
+  releaseJob(job.id,);
+}
+
+/**
+ * Release a job's durable journal row.
+ * @param jobId - the job that reached a terminal state
+ * @returns {void}
+ */
+export function releaseJob(jobId: MattingJobId,): void {
+  getJobJournal()?.release(jobId, "matting",);
+}
+
+/**
  * Cancel a pending/running matting job.
  * @param jobId
  * @returns true if cancelled, false if not found or already finished
@@ -101,5 +137,6 @@ export function cancelJob(jobId: MattingJobId,): boolean {
   job.status = "cancelled";
   job.completedAt = new Date().toISOString();
   job.error = "Cancelled by user";
+  settleJob(job,);
   return true;
 }
