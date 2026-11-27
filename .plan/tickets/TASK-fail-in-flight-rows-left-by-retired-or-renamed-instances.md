@@ -6,6 +6,7 @@
 **Status:** Not Started
 **Priority:** low
 **Effort:** Medium
+**Epic:** epic-restart-recovery
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 
 **Summary:**
@@ -18,9 +19,7 @@ Acceptance Criteria:
 - a regression test
 - the procedure documented in docs/guide/state-and-instances.md beside the restart-recovery rule
 
-**Context:**
-
-(fill in before starting: why this change, constraints, alternatives considered.)
+**Context:** Owner scoping (migration `019_restart_sweep_owner_slug`) fixed the sibling-collision bug but introduced this gap: the former global sweep covered the rows of an instance that never boots again, and the owner-scoped sweep deliberately leaves them. Constraints: no instance liveness registry exists; the runtime is SQLite-only and sharing a database path across processes is warn-only, so the configuration is reachable but rare; the operator must stay in control — nothing is failed automatically. Alternatives considered: a per-instance heartbeat or lease column (needs a migration and a writer on every request path); falling back to a global sweep when an instance has been absent for a while (risks failing a slow sibling's live work); manual SQL (error-prone and unaudited). Chosen: an explicit operator command, dry-run by default.
 
 **Acceptance Criteria:**
 
