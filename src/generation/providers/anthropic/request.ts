@@ -161,4 +161,6 @@ const STANDARD_KEYS: Record<string, true> = {
   dynatempRange: true,
   dynatempExponent: true,
   reasoningBudget: true,
+  reasoningEffort: true,
+  chatTemplateKwargs: true,
 };

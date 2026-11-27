@@ -46,6 +46,7 @@ function applyParams(body: Record<string, unknown>, params: GenerateRequest["par
   if (params.xtcProbability !== undefined) { options.xtc_probability = params.xtcProbability; }
   if (params.dynatempRange !== undefined) { options.dynatemp_range = params.dynatempRange; }
   if (params.dynatempExponent !== undefined) { options.dynatemp_exponent = params.dynatempExponent; }
+  if (params.reasoningEffort !== undefined) { body.think = params.reasoningEffort; }
   if (Object.keys(options,).length > 0) { body.options = options; }
 }
 

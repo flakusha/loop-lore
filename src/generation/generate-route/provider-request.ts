@@ -90,6 +90,8 @@ export async function buildProviderRequest(opts: {
       dynatempRange: input.dynatempRange,
       dynatempExponent: input.dynatempExponent,
       reasoningBudget: input.reasoningBudget,
+      reasoningEffort: input.reasoningEffort,
+      chatTemplateKwargs: input.chatTemplateKwargs,
       cachePrompt: input.cachePrompt,
       grammar: input.grammar,
       responseFormat: input.responseFormat,

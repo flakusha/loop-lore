@@ -56,6 +56,8 @@ function applyLlamaParams(body: Record<string, unknown>, params: GenerateRequest
   if (params.dynatempRange !== undefined) { body.dynatemp_range = params.dynatempRange; }
   if (params.dynatempExponent !== undefined) { body.dynatemp_exponent = params.dynatempExponent; }
   if (params.reasoningBudget !== undefined) { body.reasoning_budget = params.reasoningBudget; }
+  if (params.reasoningEffort !== undefined) { body.reasoning_effort = params.reasoningEffort; }
+  if (params.chatTemplateKwargs !== undefined) { body.chat_template_kwargs = params.chatTemplateKwargs; }
   if (params.cachePrompt !== undefined) { body.cache_prompt = params.cachePrompt; }
   if (params.grammar !== undefined) { body.grammar = params.grammar; }
   if (params.responseFormat !== undefined) { body.response_format = params.responseFormat; }

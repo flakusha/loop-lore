@@ -251,6 +251,8 @@ describe("buildBody", () => {
           dynatempRange: 0.5,
           dynatempExponent: 1.0,
           reasoningBudget: 1024,
+          reasoningEffort: "low",
+          chatTemplateKwargs: { enable_thinking: false, },
         },
       },),
       false,
@@ -279,6 +281,8 @@ describe("buildBody", () => {
         "dynatempRange",
         "dynatempExponent",
         "reasoningBudget",
+        "reasoningEffort",
+        "chatTemplateKwargs",
         "stop",
       ]
     ) {
