@@ -20,4 +20,16 @@ export interface StoryModeOpts {
   gmConfig: string | null;
   worldId: string | null;
   deps: GenDeps;
+  /**
+   * Internal: cascade re-entry actor (set by triggerGroupCascade via
+   * resolveMode). The next GM turn speaks as this actor instead of running
+   * turn selection, mirroring the battle path honoring `_cascadeActorId`.
+   */
+  _cascadeActorId?: string;
+  /**
+   * Internal: current cascade depth (set by triggerGroupCascade via
+   * resolveMode). Threaded into the follow-up cascade call so `max_turns`
+   * keeps bounding story-mode re-entry instead of restarting at depth 0.
+   */
+  _cascadeDepth?: number;
 }
