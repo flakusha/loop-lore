@@ -18,8 +18,16 @@
  * own rows plus ownerless rows (written before owner scoping, or by a
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight rows are live work there and are never touched.
+ *
+ * Journaled-job carve-out: the video request mirror uses the video job id as
+ * the request id, and a journaled job that the `interrupted-jobs` sweep kept
+ * alive is a PARKED job that will resume — so its still-in-flight
+ * `request_results` row must stay `pending`. The WHERE clause therefore also
+ * requires NOT EXISTS a `background_jobs` row of the same id. This ordering
+ * is a registry contract: `interrupted-jobs` runs before `request-results`
+ * (it deletes the rows of jobs it failed, so only live jobs remain mirrored).
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../db/schema";
 
 /** Failure reason recorded on requests orphaned by a process restart. */
@@ -63,6 +71,14 @@ export async function reconcileInterruptedRequests(
       completed_at: completedAt,
     },)
     .where("status", "in", ["pending", "in_progress",],)
+    .where((eb,) =>
+      eb.not(
+        eb.exists(
+          database.selectFrom("background_jobs",).select("id",)
+            .whereRef("background_jobs.id", "=", sql.ref("request_results.id",),),
+        ),
+      )
+    )
     .$if(options.instanceSlug != null, (qb,) =>
       qb.where((eb,) =>
         eb.or([

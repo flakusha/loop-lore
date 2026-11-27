@@ -34,6 +34,7 @@ import {
   seedConfiguredUsers,
   seedHarnessModelCapabilities,
 } from "../seeding";
+import { createJobJournal, setJobJournal, } from "../services/job-journal";
 import { ServerExternalManager, } from "../services/server-external-manager";
 import { resolveBindHost, } from "./bind-host";
 import { seedDynamicContent, } from "./boot-seed";
@@ -248,12 +249,16 @@ export async function start() {
   // The boot verdict is emitted once, after the stored-provider rescan below,
   // so failures from both scans aggregate into a single structured warning.
 
+  // Wire the durable background-job journal before any request can create an
+  // in-flight job; stores write through it fire-and-forget from here on.
+  setJobJournal(createJobJournal(database,),);
+
   // Sweep every durable in-flight store to a terminal state before seeding
   // and serving: no crash-orphaned row may stay in flight (never resumed).
   // Registry and failure semantics: ./restart-recovery.
   await runRestartRecovery(
     { database, logger: serverLogger, instanceSlug: resolveInstanceSlugOrNull(), },
-    createBootReconcilers(),
+    createBootReconcilers({ config, },),
   );
 
   await seedDefaultActors(database, config,);

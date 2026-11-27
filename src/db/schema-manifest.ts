@@ -261,6 +261,16 @@ export const SCHEMA = new SchemaManifest()
     window_count: col("integer", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("background_jobs", {
+    id: col("text", { primaryKey: true, },),
+    kind: col("text", { notNull: true, },),
+    owner_id: col("text", { notNull: true, },),
+    owner_slug: col("text",),
+    status: col("text", { notNull: true, },),
+    payload: col("text", { notNull: true, hasDefault: true, },),
+    created_at: col("text", { notNull: true, },),
+    updated_at: col("text", { notNull: true, },),
+  },)
   .table("backup_records", {
     id: col("text", { primaryKey: true, },),
     resource_type: col("text", { notNull: true, },),

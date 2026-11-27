@@ -12,12 +12,17 @@
  * a queued render is never dropped to make room). When every entry is still
  * pending, the oldest pending entry is dropped instead — the cap is a
  * memory bound, not a queue, and unbounded growth under a burst would be the
- * worse failure. Settled eviction keeps the poll window for recent jobs
- * while a restart clears everything anyway (durable state is out of scope).
+ * worse failure; an evicted pending job also releases its durable journal row
+ * so no ghost row survives. Settled eviction keeps the poll window for recent
+ * jobs; the in-flight window itself now SURVIVES a restart through the
+ * write-through journal (src/services/job-journal.ts + src/generation/
+ * video-job-recovery.ts): a parked deferred job resumes at boot, any other
+ * in-flight job reappears as failed.
  */
 import { getStore, } from "../async/store-registry";
 import type { VideoProviderConfig, } from "../config/schema";
 import type { VideoGenRequest, } from "./video-engine";
+import { journalVideoJob, releaseVideoJob, } from "./video-job-record";
 
 /** Terminal-pending lifecycle of one video render. */
 export type VideoJobStatus = "pending" | "done" | "failed";
@@ -88,6 +93,9 @@ function evictPastCap(): void {
     }
 
     videoJobs.delete(victim,);
+    // A dropped pending job never settles in this process — drop its durable
+    // row too, or boot would sweep a job the store cannot account for.
+    releaseVideoJob(victim,);
   }
 }
 
@@ -100,6 +108,7 @@ export function storeVideoJob(job: VideoJob,): void {
   videoJobs.delete(job.id,);
   videoJobs.set(job.id, job,);
   evictPastCap();
+  journalVideoJob(job,);
 }
 
 /**
@@ -140,6 +149,7 @@ export function completeVideoJob(jobId: string, asset: VideoJobAsset,): boolean 
   job.status = "done";
   job.asset = asset;
   job.completedAt = Date.now();
+  releaseVideoJob(jobId,);
   return true;
 }
 
@@ -158,6 +168,7 @@ export function failVideoJob(jobId: string, error: string, errorStatus: number,)
   job.error = error;
   job.errorStatus = errorStatus;
   job.completedAt = Date.now();
+  releaseVideoJob(jobId,);
   return true;
 }
 
@@ -179,6 +190,7 @@ export function cancelVideoJob(jobId: string, ownerId: string, reason = "cancell
   job.error = reason;
   job.errorStatus = 499;
   job.completedAt = Date.now();
+  releaseVideoJob(jobId,);
   return true;
 }
 
@@ -198,6 +210,7 @@ export function deferVideoJob(jobId: string, ownerId: string, scheduledFor: numb
   job.deferred = true;
   job.scheduledFor = scheduledFor;
   job.deadline += Math.max(0, scheduledFor - Date.now(),);
+  journalVideoJob(job,);
   return true;
 }
 
@@ -216,6 +229,7 @@ export function resumeVideoJob(jobId: string, ownerId: string,): boolean {
 
   job.deferred = false;
   job.scheduledFor = null;
+  journalVideoJob(job,);
   return true;
 }
 
@@ -235,6 +249,7 @@ export function pumpDueVideoJobs(now = Date.now(),): void {
   for (const job of listDueVideoJobs(now,)) {
     job.deferred = false;
     job.scheduledFor = null;
+    journalVideoJob(job,);
     getStore()?.resume?.(job.id, { userId: job.ownerId, },);
     job.resume?.();
   }
