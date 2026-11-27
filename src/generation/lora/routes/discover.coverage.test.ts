@@ -312,4 +312,37 @@ describe("POST /api/lora/discover — all backends", () => {
       await stub.stop();
     }
   });
+
+  test("the aggregate branch probes only configured families", async () => {
+    // Only a ComfyUI provider is configured: sd.cpp's localhost fallback must
+    // not be probed just because the backend list used to be unconditional.
+    const stub = startStub((path,) =>
+      path === "/object_info" ? Response.json(COMFY_OBJECT_INFO,) : new Response("not found", { status: 404, },)
+    );
+
+    try {
+      const app = authedApp(configWithSd([provider("comfyui", stub.origin,),],),);
+      const res = await app.handle(post("/api/lora/discover", {},),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as DiscoverBody;
+      expect(body.ok,).toBe(true,);
+      expect(body.results?.map((r,) => r.backend),).toEqual(["comfyui",],);
+      expect(body.models?.map((m,) => m.backend),).toEqual(["comfyui", "comfyui",],);
+      expect(body.errors,).toBeUndefined();
+      expect(stub.paths,).toEqual(["/object_info",],);
+    } finally {
+      await stub.stop();
+    }
+  });
+
+  test("returns ok with empty results when no sd provider is configured", async () => {
+    const app = authedApp(configWithSd([],),);
+    const res = await app.handle(post("/api/lora/discover", {},),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as DiscoverBody;
+    expect(body.ok,).toBe(true,);
+    expect(body.models,).toEqual([],);
+    expect(body.results,).toEqual([],);
+    expect(body.errors,).toBeUndefined();
+  });
 });

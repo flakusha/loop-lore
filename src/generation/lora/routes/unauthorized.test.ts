@@ -200,4 +200,32 @@ describe("LoRA routes — authenticated in-memory paths", () => {
     const body = await res.json() as { ok: boolean; cleared: string };
     expect(body.cleared,).toBe("all",);
   });
+
+  test("POST /api/lora/clear with no backend leaves foreign cache keys intact", async () => {
+    const key = "ivss:lora-clear-probe";
+    await cachedDiscovery(key, async () => "sentinel",);
+    const app = managementApp();
+    const res = await app.handle(post("/api/lora/clear", {},),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { ok: boolean; cleared: string };
+    expect(body.cleared,).toBe("all",);
+    const after = await cachedDiscovery(key, async () => "replaced",);
+    expect(after,).toBe("sentinel",);
+  });
+
+  test("GET /api/lora/status counts only LoRA-owned entries", async () => {
+    clearDiscoveryCache();
+    try {
+      await cachedDiscovery("comfyui:status-probe", async () => ({ models: [], timestamp: 0, backend: "comfyui", }),);
+      await cachedDiscovery("ivss:status-probe", async () => ({ models: [], timestamp: 0, backend: "comfyui", }),);
+      const app = managementApp();
+      const res = await app.handle(get("/api/lora/status",),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as { entries: number; nextExpiration: number | null };
+      expect(body.entries,).toBe(1,);
+      expect(body.nextExpiration,).not.toBeNull();
+    } finally {
+      clearDiscoveryCache();
+    }
+  });
 });

@@ -91,8 +91,17 @@ export async function discoverAllLoras(
   );
 
   const results: LoRADiscoveryResult[] = [];
-  for (const r of settled) {
+  for (const [index, r,] of settled.entries()) {
     if (r.status === "fulfilled") { results.push(r.value,); }
+    else {
+      const { backend, baseUrl, } = backends[index]!;
+      results.push({
+        models: [],
+        backend,
+        timestamp: Date.now(),
+        error: `Discovery failed for ${backend} at ${baseUrl}: ${String(r.reason,)}`,
+      },);
+    }
   }
 
   return results;
@@ -115,13 +124,20 @@ export function getCachedLoras(): LoRAModel[] {
  * @returns {void}
  */
 export function clearDiscoveryCache(backend?: "comfyui" | "sd-server",): void {
-  clearCachedDiscovery(backend ? `${backend}:` : undefined,);
+  if (backend) {
+    clearCachedDiscovery(`${backend}:`,);
+    return;
+  }
+
+  // The shared cache also owns ivss: snapshots; LoRA owns only these prefixes.
+  clearCachedDiscovery("comfyui:",);
+  clearCachedDiscovery("sd-server:",);
 }
 
 /**
  * Get cache status for debugging.
- * @returns Cache entry count and expiration info
+ * @returns LoRA-owned cache entry count and soonest expiration
  */
 export function getCacheStatus(): { entries: number; nextExpiration: number | null } {
-  return getSharedCacheStatus();
+  return getSharedCacheStatus(["comfyui:", "sd-server:",],);
 }
