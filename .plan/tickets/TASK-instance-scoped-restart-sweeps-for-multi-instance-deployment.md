@@ -3,7 +3,8 @@
 
 # TASK: Instance-scoped restart sweeps for multi-instance deployments
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `34df85c13` (`019_restart_sweep_owner_slug`, `resolveInstanceSlugOrNull()`, owner-scoped sweeps, sibling regression test, documented rule); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-restart-recovery
@@ -18,9 +19,9 @@ Reachability (2026-11-27): the runtime database is always SQLite (`src/config/lo
 
 **Acceptance Criteria:**
 
-- [ ] a durable owner or lease column for each swept store
-- [ ] sweeps restricted to the booting instance's rows
-- [ ] sibling instances' in-flight rows untouched (regression test modelled on the harness-queue bug)
-- [ ] the deployment rule is documented
+- [x] a durable owner or lease column for each swept store
+- [x] sweeps restricted to the booting instance's rows
+- [x] sibling instances' in-flight rows untouched (regression test modelled on the harness-queue bug)
+- [x] the deployment rule is documented
 
-**Related:** `epic-multi-instance-reconciliation.md`, `epic-deployment-topologies.md`, `BUG-harness-queue-boot-recovery-fails-other-instances-inflight-t.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`, `TASK-generation-attempts-interrupted-by-restart-fail-at-boot.md`, `TASK-async-request-results-interrupted-by-restart-fail-at-boot.md`, `TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`
+**Related:** `epic-multi-instance-reconciliation.md`, `epic-deployment-topologies.md`, `BUG-harness-queue-boot-recovery-fails-other-instances-inflight-t.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`, `TASK-generation-attempts-interrupted-by-restart-fail-at-boot.md`, `TASK-async-request-results-interrupted-by-restart-fail-at-boot.md`, `TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`, `TASK-fail-in-flight-rows-left-by-retired-or-renamed-instances.md`

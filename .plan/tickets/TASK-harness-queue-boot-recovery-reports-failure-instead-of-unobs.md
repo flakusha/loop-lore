@@ -3,7 +3,8 @@
 
 # TASK: Harness queue boot recovery reports failure instead of unobserved rejection
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `4ca4b3320`/`b485abf0b` (caught and logged rejection, harness recovery stays out of the registry, rejection-path tests); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-restart-recovery
@@ -15,8 +16,8 @@
 
 **Acceptance Criteria:**
 
-- [ ] a recovery rejection is caught and logged with the queue logger without blocking boot
-- [ ] decided and documented whether harness recovery registers with the restart-recovery registry as an instance-scoped reconciler
-- [ ] queue tests cover the rejection path
+- [x] a recovery rejection is caught and logged with the queue logger without blocking boot
+- [x] decided and documented whether harness recovery registers with the restart-recovery registry as an instance-scoped reconciler
+- [x] queue tests cover the rejection path
 
 **Related:** `epic-harness-integration.md`, `BUG-harness-queue-boot-recovery-fails-other-instances-inflight-t.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`
