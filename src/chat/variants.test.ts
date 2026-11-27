@@ -104,6 +104,12 @@ describe("VARIANT_DEFAULTS — 12-variant canonical taxonomy", () => {
     }
   });
 
+  it("multi-assistant story rows (2, 8, 10, 11) grant auto_advance=1 for the story cascade", () => {
+    for (const v of ["assistant_group", "llm_only_group_gm", "character_group", "rpg",] as const) {
+      expect(VARIANT_DEFAULTS[v].auto_advance,).toBe(1,);
+    }
+  });
+
   it("LLM-validation variants (6, 7) auto_advance=1 and have prompt_override_default", () => {
     for (const v of ["llm_only", "llm_only_group",] as const) {
       const d = VARIANT_DEFAULTS[v];

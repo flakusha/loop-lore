@@ -46,11 +46,14 @@ export type ResolveModeResult =
 export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeResult> {
   const { d, database, config, chatId, parentMessageId, userId, chat, } = opts;
 
-  // Cascade re-entry: the next actor is pre-selected, so the story
-  // diversion must not fire again (it would recurse story-mode
-  // forever). Fall through to the normal single-reply path as that
-  // actor.
-  if (opts._cascadeActorId) {
+  // Cascade re-entry into a non-story chat: the next actor is pre-selected,
+  // so fall through to the normal single-reply path as that actor.
+  // A story chat re-runs story mode instead: each cascade depth is a fresh GM
+  // turn (the selected actor arrives via `_cascadeActorId`, which story mode
+  // forces through the GM), and story mode threads the depth back into the
+  // follow-up cascade call so `max_turns` keeps bounding the round instead of
+  // restarting at depth 0.
+  if (opts._cascadeActorId && chat?.mode !== "story") {
     return { handled: false, systemPromptOverride: undefined, };
   }
 
@@ -65,6 +68,8 @@ export async function resolveMode(opts: ResolveModeOpts,): Promise<ResolveModeRe
       gmConfig: chat?.gm_config ?? null,
       worldId: chat?.world_id ?? null,
       deps: d,
+      _cascadeActorId: opts._cascadeActorId,
+      _cascadeDepth: opts._cascadeDepth,
     },);
 
     return { handled: true, };

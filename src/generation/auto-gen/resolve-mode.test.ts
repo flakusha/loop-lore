@@ -4,7 +4,8 @@
 /**
  * Coverage for resolveMode's cascade + GM-role-override paths
  * (src/generation/auto-gen/resolve-mode.ts). Neither path touches the DB:
- * cascade re-entry short-circuits on the actor id, the override reads only
+ * non-story cascade re-entry short-circuits on the actor id (story chats
+ * re-enter story mode instead), the override reads only
  * the chat row subset + config templates. Uses in-memory stubs in the
  * colocated-test style of resolve-actor-rotation.test.ts.
  */
