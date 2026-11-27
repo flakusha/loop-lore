@@ -188,6 +188,21 @@ describe("admin system-config routes", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("PATCH rejects an ageGate.minimumAge write that would admit minors", async () => {
+    const app = makeApp(db, "admin",);
+    const res = await app.handle(
+      new Request("http://localhost/api/admin/system-config", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ key: "ageGate.minimumAge", value: "0", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error?: string };
+    expect(body.error,).toContain("ageGate.minimumAge",);
+  });
+
   test("PATCH hot path returns requires_restart false and applies live", async () => {
     setGlobalLogger(createLogger({ level: "debug", },),);
     initConfigHotApply(structuredClone(createConfigSchema().defaults,),);

@@ -37,14 +37,27 @@ const BUDGET_CONFIG_KEYS: ReadonlySet<string> = new Set([
   EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget,
 ],);
 
+/** The generic PATCH route can write this hot path directly, bypassing the
+ * dedicated age-gate route's 1..150 clamp — validate it at the shared boundary. */
+const AGE_GATE_MIN_AGE_KEY = "ageGate.minimumAge";
+
 /**
- * Validate an admin-editable config write. Only the two budget keys carry a
- * numeric/range rule; scenario and model_roles keep their consumer-side rules.
+ * Validate an admin-editable config write. Budget keys and the age-gate minimum
+ * carry numeric/range rules; other keys keep their consumer-side rules.
  * @param key - flat system_config key
  * @param raw - incoming value (string from either PATCH surface)
  * @returns stable error message, or null when the value is acceptable
  */
 export function validateEditableConfigValue(key: string, raw: unknown,): string | null {
+  if (key === AGE_GATE_MIN_AGE_KEY) {
+    const minimumAge = Number(raw,);
+    if (!Number.isInteger(minimumAge,) || minimumAge < 1 || minimumAge > 150) {
+      return `Invalid ${key}: expected an integer between 1 and 150`;
+    }
+
+    return null;
+  }
+
   if (!BUDGET_CONFIG_KEYS.has(key,)) { return null; }
 
   const budget = Number(raw,);

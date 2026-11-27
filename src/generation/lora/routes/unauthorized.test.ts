@@ -14,6 +14,8 @@
 import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Config, } from "../../../config/schema";
+import { cachedDiscovery, } from "../../discovery-cache";
+import { clearDiscoveryCache, } from "../discovery";
 import { discoverRoutes, } from "./discover";
 import { loraManagementRoutes, } from "./management";
 import { loraValidateRoutes, } from "./validate";
@@ -145,6 +147,35 @@ describe("LoRA routes — authenticated in-memory paths", () => {
     expect(Array.isArray(body.models,),).toBe(true,);
   });
 
+  test("GET /api/lora/list without a filter includes every backend", async () => {
+    clearDiscoveryCache();
+    try {
+      await cachedDiscovery("comfyui:list-all", async () => ({
+        backend: "comfyui",
+        models: [{ name: "c-model", filename: "c.safetensors", path: "c.safetensors", backend: "comfyui", },],
+        timestamp: Date.now(),
+      }),);
+
+      await cachedDiscovery("sd-server:list-all", async () => ({
+        backend: "sd-server",
+        models: [{ name: "s-model", filename: "s.safetensors", path: "s.safetensors", backend: "sd-server", },],
+        timestamp: Date.now(),
+      }),);
+
+      const app = managementApp();
+      const all = await app.handle(get("/api/lora/list",),);
+      expect(all.status,).toBe(200,);
+      const allBody = await all.json() as { models: { backend: string }[] };
+      expect(allBody.models.map((m,) => m.backend),).toEqual(["comfyui", "sd-server",],);
+
+      const filtered = await app.handle(get("/api/lora/list?backend=sd-server",),);
+      const filteredBody = await filtered.json() as { models: { backend: string }[] };
+      expect(filteredBody.models.map((m,) => m.backend),).toEqual(["sd-server",],);
+    } finally {
+      clearDiscoveryCache();
+    }
+  });
+
   test("GET /api/lora/status returns cache status", async () => {
     const app = managementApp();
     const res = await app.handle(get("/api/lora/status",),);
@@ -162,14 +193,11 @@ describe("LoRA routes — authenticated in-memory paths", () => {
     expect(body.cleared,).toBe("comfyui",);
   });
 
-  test("POST /api/lora/clear defaults a missing backend", async () => {
+  test("POST /api/lora/clear with no backend clears all backends", async () => {
     const app = managementApp();
     const res = await app.handle(post("/api/lora/clear", {},),);
     expect(res.status,).toBe(200,);
-    // Elysia fills a missing optional UnionEnum with its first member, so
-    // the route reports "comfyui"; the `?? "all"` fallback is unreachable
-    // via HTTP and stays as defensive dead code.
     const body = await res.json() as { ok: boolean; cleared: string };
-    expect(body.cleared,).toBe("comfyui",);
+    expect(body.cleared,).toBe("all",);
   });
 });
