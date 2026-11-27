@@ -99,6 +99,7 @@ describe("buildBody", () => {
           reasoningBudget: 2048,
           reasoningEffort: "high",
           chatTemplateKwargs: { enable_thinking: false, },
+          reasoningFormat: "deepseek",
         },
       },),
       false,
@@ -119,6 +120,8 @@ describe("buildBody", () => {
     expect(body.chat_template_kwargs,).toEqual({ enable_thinking: false, },);
     expect("reasoningEffort" in body,).toBe(false,);
     expect("chatTemplateKwargs" in body,).toBe(false,);
+    expect(body.reasoning_format,).toBe("deepseek",);
+    expect("reasoningFormat" in body,).toBe(false,);
   });
 
   test("passes tools through when present", () => {
@@ -152,7 +155,13 @@ describe("buildBody", () => {
     const body = buildBody(
       state,
       baseReq({
-        params: { minP: undefined, reasoningEffort: undefined, chatTemplateKwargs: undefined, vendor_flag: undefined, },
+        params: {
+          minP: undefined,
+          reasoningEffort: undefined,
+          chatTemplateKwargs: undefined,
+          reasoningFormat: undefined,
+          vendor_flag: undefined,
+        },
       },),
       false,
     );
@@ -162,6 +171,7 @@ describe("buildBody", () => {
     expect("min_p" in body,).toBe(false,);
     expect("reasoning_effort" in body,).toBe(false,);
     expect("chat_template_kwargs" in body,).toBe(false,);
+    expect("reasoning_format" in body,).toBe(false,);
   });
 
   test("ignores __proto__ params instead of corrupting the body prototype", () => {

@@ -92,6 +92,7 @@ export async function buildProviderRequest(opts: {
       reasoningBudget: input.reasoningBudget,
       reasoningEffort: input.reasoningEffort,
       chatTemplateKwargs: input.chatTemplateKwargs,
+      reasoningFormat: input.reasoningFormat,
       cachePrompt: input.cachePrompt,
       grammar: input.grammar,
       responseFormat: input.responseFormat,
