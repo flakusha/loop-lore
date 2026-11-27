@@ -51202,7 +51202,7 @@
       "auto-generation"
     ],
     "source": ".plan/tickets/TASK-make-the-multi-assistant-and-multi-llm-chat-rows-actually-pr.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-MAKE-WORLD-ITEM-TRANSFER-ATOMIC-WHEN-THE-DESTINATION-ACTOR-I": {
     "hash": "1beccfa",
