@@ -11,8 +11,10 @@ import { resolveBackendUrls, } from "./urls";
 
 // ── Validation Schema ───────────────────────────────────
 
+// Literal union so an omitted backend stays undefined and selects all backends.
+// Optional(UnionEnum) silently injects "comfyui" instead.
 const DiscoverBody = t.Object({
-  backend: t.Optional(t.UnionEnum(["comfyui", "sd-server",],),),
+  backend: t.Optional(t.Union([t.Literal("comfyui",), t.Literal("sd-server",),],),),
   baseUrl: t.Optional(t.String(),),
   forceRefresh: t.Optional(t.Boolean(),),
 },);

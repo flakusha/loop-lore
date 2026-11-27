@@ -83,4 +83,13 @@ describe("validateEditableConfigValue", () => {
     expect(validateEditableConfigValue("model_roles", "abc",),).toBeNull();
     expect(validateEditableConfigValue("api_token", "abc",),).toBeNull();
   });
+
+  test("rejects ageGate.minimumAge values that would disable the age check", () => {
+    const expected = "Invalid ageGate.minimumAge: expected an integer between 1 and 150";
+    for (const value of [0, -1, 151, 18.5, "abc", "0", null,]) {
+      expect(validateEditableConfigValue("ageGate.minimumAge", value,),).toBe(expected,);
+    }
+
+    expect(validateEditableConfigValue("ageGate.minimumAge", "18",),).toBeNull();
+  });
 });
