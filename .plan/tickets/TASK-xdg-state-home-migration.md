@@ -6,7 +6,7 @@
 **Status:** Not Started
 **Priority:** high
 **Effort:** Large
-**Epic:** epic-multi-instance-reconciliation.md
+**Epic:** epic-multi-instance-reconciliation
 **Tags:** instance, xdg, state-dir, data-dir, migration, packaging
 **Caveats:** default-path change relocates existing installs, sqlite single-writer constraint, windows path shapes
 
