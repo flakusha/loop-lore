@@ -50,6 +50,8 @@ export interface HandleGenerateOpts {
   config?: Config;
   userId?: string;
   userRole?: string | null;
+  /** Client IP for the per-IP request-rate fallback (per-user key wins). */
+  clientIp?: string;
 }
 
 /**
@@ -68,11 +70,12 @@ export async function handleGenerate({
   config: _config,
   userId,
   userRole,
+  clientIp,
 }: HandleGenerateOpts,): Promise<Response> {
   const cfg = _config ?? loadConfig();
   const input = body as GenerateRequest;
 
-  const rejected = await validateGenerateRequest({ input, database, userId, userRole, config: cfg, },);
+  const rejected = await validateGenerateRequest({ input, database, userId, userRole, config: cfg, clientIp, },);
   if (rejected !== null) { return rejected; }
 
   // ── Provisioned-resource path ───────────────────────

@@ -85,6 +85,51 @@ export interface MattingConfig {
   autoEnqueue?: boolean;
 }
 
+/** Sliding-window request-rate budget for generation endpoints. */
+export interface GenerationRequestRate {
+  /** Trailing window in milliseconds. */
+  windowMs?: number;
+  /**
+   * Max requests per window per key (caller user, else client IP).
+   * 0 = disabled — the v1 governance guard already caps authenticated HTTP
+   * callers, so this stays off unless an operator needs IP-keyed cover for
+   * surfaces the guard skips.
+   */
+  maxRequests?: number;
+}
+
+/** Queue-hold policy: wait for a slot instead of reject-fast, per contended scope. */
+export interface GenerationQueueHold {
+  /** Held requests wait for a global slot instead of refusing with 409. */
+  global?: boolean;
+  /** Held requests wait for a per-chat slot instead of refusing with 409. */
+  perChat?: boolean;
+  /** Held requests wait for a per-user slot instead of refusing with 409. */
+  perUser?: boolean;
+}
+
+/** Rate + concurrency regulation for generation endpoints. */
+export interface GenerationLimits {
+  /** Max simultaneous tracked generations server-wide. 0 = unbounded. */
+  maxConcurrentGlobal?: number;
+  /** Max simultaneous tracked generations per chat. 0 = unbounded. */
+  maxConcurrentPerChat?: number;
+  /**
+   * Max simultaneous tracked generations per user. Ownership key is the
+   * tracker actorId (a user actor row uses the user id — the same invariant
+   * GET /api/v1/generation/active/me counts on). Entries tracked without a
+   * user actor (system/auto-gen) never count toward any caller.
+   * 0 = unbounded.
+   */
+  maxConcurrentPerUser?: number;
+  /** Request-rate budget (disabled by default). */
+  requestRate?: GenerationRequestRate;
+  /** Queue-hold mode per scope (all reject-fast by default). */
+  queueHold?: GenerationQueueHold;
+  /** Max ms a held request waits for a slot before refusing. */
+  queueTimeoutMs?: number;
+}
+
 /** Rate + concurrency regulation for generation endpoints. */
 export interface GenerationFlowControl {
   /** Max simultaneous tracked generations server-wide. 0 = unbounded. */
@@ -168,6 +213,13 @@ export interface GenerationConfig {
   chatDefaults?: GenerationChatDefaults;
   /** Rate + concurrency regulation for generation endpoints. */
   flowControl?: GenerationFlowControl;
+  /**
+   * Unified rate + concurrency regulation (per-user / per-chat / global
+   * semaphore, request-rate budget, queue-hold mode). When set, its
+   * concurrency caps win over `flowControl`; unset caps fall back to the
+   * `flowControl` values so existing configs keep working.
+   */
+  limits?: GenerationLimits;
 }
 
 /** Server-wide defaults applied when a chat/user doesn't override. */

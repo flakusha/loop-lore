@@ -190,6 +190,15 @@ export const envMap = (): EnvMap => {
   map.LLM_DEFAULT_PROVIDER = "generation.defaultProvider";
   map.LLM_MAX_CONCURRENT_GLOBAL = "generation.flowControl.maxConcurrentGlobal";
   map.LLM_MAX_CONCURRENT_PER_CHAT = "generation.flowControl.maxConcurrentPerChat";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_GLOBAL = "generation.limits.maxConcurrentGlobal";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_PER_CHAT = "generation.limits.maxConcurrentPerChat";
+  map.GENERATION_LIMITS_MAX_CONCURRENT_PER_USER = "generation.limits.maxConcurrentPerUser";
+  map.GENERATION_LIMITS_REQUEST_WINDOW_MS = "generation.limits.requestRate.windowMs";
+  map.GENERATION_LIMITS_REQUEST_MAX = "generation.limits.requestRate.maxRequests";
+  map.GENERATION_LIMITS_QUEUE_TIMEOUT_MS = "generation.limits.queueTimeoutMs";
+  map.GENERATION_LIMITS_HOLD_GLOBAL = "generation.limits.queueHold.global";
+  map.GENERATION_LIMITS_HOLD_PER_CHAT = "generation.limits.queueHold.perChat";
+  map.GENERATION_LIMITS_HOLD_PER_USER = "generation.limits.queueHold.perUser";
   map.LLM_TRANSLATOR_PROVIDER = "generation.modelRoles.translator.provider";
   map.LLM_TRANSLATOR_MODEL = "generation.modelRoles.translator.model";
   map.BYO_KEY_ENABLED = "byoKey.enabled";

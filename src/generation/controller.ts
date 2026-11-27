@@ -27,6 +27,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
+import { getClientIp, } from "../routes/auth/shared";
 import { handleAmbientGeneration, } from "./audio-gen-route";
 import { handleAudioGeneration, } from "./audio-prompt-route";
 import { handleImageCaption, } from "./caption-route";
@@ -85,12 +86,20 @@ export function generationRoutes(
 
   app.post(`${prefix}/generation/generate`, async (ctx,) => {
     const auth = ctx as unknown as { userId?: string; userRole?: string | null };
+    // Peer address for the per-IP request-rate fallback (per-user key wins
+    // downstream) — sourced from the server, never from headers alone.
+    const net = ctx as unknown as {
+      server?: { requestIP?: (request: Request,) => { address?: string } | null };
+    };
+
+    const peerIp = net.server?.requestIP?.(ctx.request,)?.address ?? null;
     return handleGenerate({
       body: readBody(ctx,),
       database,
       config,
       userId: auth.userId,
       userRole: auth.userRole,
+      clientIp: getClientIp(ctx.request, config, peerIp,),
     },);
   },);
 
