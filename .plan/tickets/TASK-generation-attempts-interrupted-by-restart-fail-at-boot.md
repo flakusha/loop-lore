@@ -4,6 +4,7 @@
 # TASK: Generation attempts interrupted by restart fail at boot
 
 **Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `e8f1f8863` (sweeps); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-restart-recovery
@@ -15,10 +16,10 @@
 
 **Acceptance Criteria:**
 
-- [ ] `pending`/`processing`/`streaming` attempts move to `failed` with `error_message = restart_interrupted` and `completed_at` set
-- [ ] terminal rows are untouched; the sweep is idempotent
-- [ ] `hasInFlightGeneration` no longer reports a restarted attempt as in flight, so an idempotent retry is no longer answered with 409
-- [ ] storage failures propagate
-- [ ] the sweep is registered in the boot registry
+- [x] `pending`/`processing`/`streaming` attempts move to `failed` with `error_message = restart_interrupted` and `completed_at` set
+- [x] terminal rows are untouched; the sweep is idempotent
+- [x] `hasInFlightGeneration` no longer reports a restarted attempt as in flight, so an idempotent retry is no longer answered with 409
+- [x] storage failures propagate
+- [x] the sweep is registered in the boot registry
 
 **Related:** `epic-generation-flow-control.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`

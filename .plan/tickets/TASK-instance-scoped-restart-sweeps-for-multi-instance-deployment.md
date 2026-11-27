@@ -13,6 +13,9 @@
 
 **Context:** `request_results`, `generation_attempts`, `scenario_fragments` and emotion-avatar jobs have no owner column; their boot sweeps are global and assume one writer per database. Multi-instance deployments need sibling in-flight rows untouched — regression modelled on `BUG-harness-queue-boot-recovery-fails-other-instances-inflight-t.md`.
 
+
+Reachability (2026-11-27): the runtime database is always SQLite (`src/config/load/safety.ts` ignores an unsupported `db.type`; `src/db/index.ts` opens only bun:sqlite), so the Postgres topologies D/E are not operational yet. A shared database is reachable today only by pinning `LOOP_LORE_DB_PATH` for several processes, which boot flags with the `shared-database-path` warning but does not reject. In that configuration a booting instance fails its siblings' in-flight rows in `generation_attempts`, `request_results` and `scenario_fragments` (and emotion-avatar jobs, pre-existing). This ticket is therefore a precondition for supporting any shared-database deployment.
+
 **Acceptance Criteria:**
 
 - [ ] a durable owner or lease column for each swept store
