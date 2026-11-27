@@ -36,6 +36,8 @@ describe("external tool chat commands", () => {
     expect(result.handled,).toBe(true,);
     expect(calls,).toEqual([{ name: "rtk_run", params: { argv: ["status", "--short",], }, },],);
     expect(result.systemMessage,).toContain("ok output",);
+    // Untrusted tool output must not replay as system-priority chat history.
+    expect(result.untrusted,).toBe(true,);
   });
 
   test("ctx parses a JSON object into tool args", async () => {

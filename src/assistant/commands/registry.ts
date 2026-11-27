@@ -58,6 +58,12 @@ export interface CommandResult {
   /** Whether to prevent sending the message to the LLM */
   handled: boolean;
   /**
+   * Set for handlers that display untrusted output (tool/file contents).
+   * Such rows stay visible in chat but are stored as `tool_result`, which the
+   * prompt history excludes, so they cannot be replayed as system instructions.
+   */
+  untrusted?: boolean;
+  /**
    * What this command pipes into the next `|` stage's `{{pipe}}` macro.
    * Omitted = the system message pipes through (empty when none).
    */
