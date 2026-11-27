@@ -102,11 +102,18 @@ export const systemSection: SectionBuilder = {
       trusted = false;
     } else {
       content = ctx.actor.system_prompt ?? "";
+      // The assistant's create_character tool is model-authored text, not an
+      // operator-authored character contract; mark it untrusted at render time.
+      trusted = ctx.actor.import_spec !== "assistant-wizard";
     }
 
     if (!content) { return []; }
     const wrapped = trusted ? content : wrapUntrusted(
-      ctx.chat.prompt_override ? "chat.prompt_override" : "world.system_prompt_override",
+      ctx.chat.prompt_override
+        ? "chat.prompt_override"
+        : ctx.chat.world_system_prompt_override
+        ? "world.system_prompt_override"
+        : "actor.system_prompt",
       content,
     );
 
