@@ -7,7 +7,7 @@
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-image-video-scenario-studio
-**Related:** `TASK-ivss-shot-grammar-assembler.md`, `FEAT-DIRECTOR-TIMELINE-SCENE-MAPPING.md`, `TASK-ivss-continuation-and-assembly.md`, `epic-video-generation.md`
+**Related:** `TASK-ivss-shot-grammar-assembler.md`, `FEAT-DIRECTOR-TIMELINE-SCENE-MAPPING.md`, `TASK-ivss-continuation-and-assembly.md`, `epic-video-generation.md`, `TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`
 **Tags:** ivss, comfyui, video
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 

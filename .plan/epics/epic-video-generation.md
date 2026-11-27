@@ -141,6 +141,7 @@ build-time device assumption.
 
 ## Related
 
+- [`TASK-durable-video-matting-builder-and-export-job-stores-survive-.md`](../tickets/TASK-durable-video-matting-builder-and-export-job-stores-survive-.md) — durable-vs-ephemeral decision for the video job store
 - [`TASK-video-template-schema.md`](../tickets/TASK-video-template-schema.md)
 - [`TASK-video-gen-route.md`](../tickets/TASK-video-gen-route.md)
 - [`TASK-video-provider-minimax-h3.md`](../tickets/TASK-video-provider-minimax-h3.md)

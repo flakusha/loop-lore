@@ -10,7 +10,7 @@
 **Caveats:** evidence verified at commit time; re-verify if the video route or provider config changes
 **Effort:** Medium
 **Epic:** epic-video-generation
-**Related:** `TASK-video-provider-minimax-h3.md`, `TASK-video-template-schema.md`, `FEAT-065-sub-video.md`
+**Related:** `TASK-video-provider-minimax-h3.md`, `TASK-video-template-schema.md`, `FEAT-065-sub-video.md`, `TASK-durable-video-matting-builder-and-export-job-stores-survive-.md`
 **Summary:** See ## Summary below.
 **Context:** See ## Context below.
 **Acceptance Criteria:** See ## Acceptance Criteria below.
