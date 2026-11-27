@@ -198,6 +198,29 @@ describe("image job and observability", () => {
     );
   });
 
+  test("events stream carries the resume cursor as ?since= and Last-Event-ID", async () => {
+    const headers: unknown[] = [];
+    await withMockFetch(
+      (_url, init,) => {
+        headers.push(init?.headers,);
+        return new Response("{}", { status: 200, },);
+      },
+      async (urls,) => {
+        const stream = await openHonkboxEventStream({
+          config: config(),
+          probe: liveProbe(),
+          since: "evt-9",
+        },);
+
+        expect(stream.status,).toBe(200,);
+        expect(urls,).toEqual(["http://127.0.0.1:9010/v1/events?since=evt-9",],);
+
+        const sent = headers[0] as Headers;
+        expect(sent.get("Last-Event-ID",),).toBe("evt-9",);
+      },
+    );
+  });
+
   test("admission denial also guards the image path", async () => {
     await withMockFetch(
       () => new Response("{}", { status: 200, },),

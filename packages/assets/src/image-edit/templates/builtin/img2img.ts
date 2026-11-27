@@ -16,7 +16,7 @@ export const img2img: WorkflowTemplate = {
   name: "Image to Image",
   description: "Transform an existing image guided by a text prompt",
   category: "img2img",
-  backends: ["comfyui", "sd-server",],
+  backends: ["comfyui", "sd-server", "honkbox",],
   required_nodes: ["KSampler", "CheckpointLoaderSimple", "LoadImage", "VAEEncode", "VAEDecode", "SaveImage",],
   parameters: [
     { name: "prompt", type: "string", label: "Prompt", default: "", required: true, },
