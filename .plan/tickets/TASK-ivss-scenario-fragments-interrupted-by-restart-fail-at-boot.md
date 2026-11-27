@@ -4,6 +4,7 @@
 # TASK: IVSS scenario fragments interrupted by restart fail at boot
 
 **Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `e8f1f8863` (sweeps); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-restart-recovery
@@ -15,10 +16,10 @@
 
 **Acceptance Criteria:**
 
-- [ ] `queued`/`running` fragments move to `failed` with `error = restart_interrupted` and their scenes to `SceneStatus.Failed`, in one transaction
-- [ ] other rows untouched; idempotent
-- [ ] swept fragments satisfy the run pipeline's claim predicate (`planned`/`failed`) and are runnable again
-- [ ] storage failures propagate
-- [ ] registered in the boot registry
+- [x] `queued`/`running` fragments move to `failed` with `error = restart_interrupted` and their scenes to `SceneStatus.Failed`, in one transaction
+- [x] other rows untouched; idempotent
+- [x] swept fragments satisfy the run pipeline's claim predicate (`planned`/`failed`) and are runnable again
+- [x] storage failures propagate
+- [x] registered in the boot registry
 
 **Related:** `TASK-ivss-video-run-pipeline.md`, `epic-image-video-scenario-studio.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`, `TASK-validate-interrupted-work-against-provider-completion-before.md`

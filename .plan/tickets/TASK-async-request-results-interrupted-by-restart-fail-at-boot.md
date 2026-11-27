@@ -4,6 +4,7 @@
 # TASK: Async request results interrupted by restart fail at boot
 
 **Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `e8f1f8863` (sweeps); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-restart-recovery
@@ -15,11 +16,11 @@
 
 **Acceptance Criteria:**
 
-- [ ] `pending`/`in_progress` rows move to `failed` writing the same three columns as the store's `fail` write (`status`, `error = restart_interrupted`, `completed_at`)
-- [ ] progress and response columns are untouched; terminal rows are untouched; idempotent
-- [ ] the request status endpoint reports `failed` with the reason
-- [ ] the idempotency table backend never turns a swept row into a replay entry or an in-flight marker
-- [ ] storage failures propagate
-- [ ] registered in the boot registry
+- [x] `pending`/`in_progress` rows move to `failed` writing the same three columns as the store's `fail` write (`status`, `error = restart_interrupted`, `completed_at`)
+- [x] progress and response columns are untouched; terminal rows are untouched; idempotent
+- [x] the request status endpoint reports `failed` with the reason
+- [x] the idempotency table backend never turns a swept row into a replay entry or an in-flight marker
+- [x] storage failures propagate
+- [x] registered in the boot registry
 
 **Related:** `TASK-async-request-response-result-store-separate-table-offload.md`, `TASK-async-store-complete-fail-lifecycle-hooks.md`, `TASK-middleware-in-progress-status-endpoint-for-long-running-requ.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`

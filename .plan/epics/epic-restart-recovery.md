@@ -4,7 +4,7 @@
 # EPIC: Restart Recovery — Post-Crash Reconciliation of In-Flight Work
 
 **Status:** In Progress
-**Status Note:** boot registry and three new boot sweeps implemented on branch `restart-recovery`, not yet landed; follow-up tickets open
+**Status Note:** implemented on branch `restart-recovery` (`e8f1f8863`, `20f98822b`; plan `12c9dbe20`), not landed; follow-up tickets open
 **Priority:** High
 **Effort:** Medium
 **Type:** Feature Epic
@@ -37,7 +37,7 @@ After a crash or restart a durable row can stay in an in-flight state that no li
 
 ## Design
 
-Contract `RestartReconciler { id, run(context) -> Promise<ReconcileCounts> }`. Reconcilers run sequentially and are awaited; a rejection propagates — boot must not continue on a dead store. The registry runs in `src/server/start.ts` after migrations and before seeding/serve. Sweeps are terminal, never resumed: no provider job id is durable for emotion-avatar or IVSS, and the request store holds no job descriptor. Sweeps are global — they assume one writer per database; the harness queue is the instance-scoped exception.
+Contract `RestartReconciler { id, run(context) -> Promise<ReconcileCounts> }`. Reconcilers run sequentially and are awaited; a rejection propagates — boot must not continue on a dead store. The registry runs in `src/server/start.ts` after migrations and before seeding/serve. Sweeps are terminal, never resumed: no provider job id is durable for emotion-avatar or IVSS, and the request store holds no job descriptor. Sweeps are global — they assume one writer per database; the harness queue is the instance-scoped exception. That assumption holds for every configuration the runtime boots as a single-writer database: the runtime is always SQLite and a declared multi-instance setup is rejected. It is not enforced for processes that pin one `LOOP_LORE_DB_PATH` (warn-only), which is why owner scoping (ticket 8) gates shared-database support.
 
 ## Non-goals
 
@@ -69,6 +69,10 @@ The review note `.tmp/restart-review.md` got these wrong:
 - **(c) "no boot pump for deferred video jobs"** — moot, deferred video jobs exist only in an in-memory Map.
 - **(d) "async store has no pump of pending rows"** — the store only records status and has no durable re-entry; the missing piece is the terminal sweep.
 - **(e) missed by the review:** `generation_attempts` zombies answer every idempotent retry with a permanent 409.
+
+## Independent review
+
+No blocking findings. Residuals: `scenesFailed` reports distinct scene ids rather than affected rows; the `restart_interrupted` token can surface verbatim through progress panels that print a failed request's `error`; `docs/spec/deployment.md` still lists the Postgres topologies D/E as available although the runtime is SQLite-only (pre-existing).
 
 ## Linked Tasks
 

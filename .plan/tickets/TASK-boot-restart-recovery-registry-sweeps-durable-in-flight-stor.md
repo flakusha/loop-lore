@@ -4,6 +4,7 @@
 # TASK: Boot restart-recovery registry sweeps durable in-flight stores
 
 **Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `20f98822b` (registry); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-restart-recovery
@@ -15,11 +16,11 @@
 
 **Acceptance Criteria:**
 
-- [ ] `src/server/restart-recovery.ts` exports `RestartReconciler`, `runRestartRecovery(context, reconcilers)` and `createBootReconcilers()`
-- [ ] every reconciler is awaited in list order and a rejection propagates — nothing is fire-and-forget
-- [ ] one structured summary log line carries every reconciler id and its counts, plus a warn when any reconciler interrupted rows
-- [ ] `src/server/start.ts` runs the registry exactly once after migrations and before seeding/serve, replacing the direct `reconcileInterruptedJobs` call, with the emotion-avatar sweep registered unchanged
-- [ ] the harness turn queue keeps its own instance-scoped recovery in `initHarnessTurnQueue` and the module header documents why it is not registered
-- [ ] unit tests cover ordering, error propagation, summary reporting and the real boot list against a migrated test DB; `start.test.ts` stays green
+- [x] `src/server/restart-recovery.ts` exports `RestartReconciler`, `runRestartRecovery(context, reconcilers)` and `createBootReconcilers()`
+- [x] every reconciler is awaited in list order and a rejection propagates — nothing is fire-and-forget
+- [x] one structured summary log line carries every reconciler id and its counts, plus a warn when any reconciler interrupted rows
+- [x] `src/server/start.ts` runs the registry exactly once after migrations and before seeding/serve, replacing the direct `reconcileInterruptedJobs` call, with the emotion-avatar sweep registered unchanged
+- [x] the harness turn queue keeps its own instance-scoped recovery in `initHarnessTurnQueue` and the module header documents why it is not registered
+- [x] unit tests cover ordering, error propagation, summary reporting and the real boot list against a migrated test DB; `start.test.ts` stays green
 
 **Related:** `TASK-emotion-avatar-job-restart-reconciliation.md`, `BUG-harness-queue-boot-recovery-fails-other-instances-inflight-t.md`, `TASK-generation-attempts-interrupted-by-restart-fail-at-boot.md`, `TASK-async-request-results-interrupted-by-restart-fail-at-boot.md`, `TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`, `TASK-harness-queue-boot-recovery-reports-failure-instead-of-unobs.md`
