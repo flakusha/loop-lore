@@ -5,7 +5,6 @@ import { serve, } from "bun";
 import { join, } from "node:path";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
 import { initAssistantQuota, } from "../assistant/quota/engine";
-import { reconcileInterruptedJobs, } from "../characters/services/emotion-avatar-service/restart-reconcile";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
@@ -41,6 +40,7 @@ import { seedDynamicContent, } from "./boot-seed";
 import { createRequestHandler, handleApiRequest, } from "./handler";
 import { initAssetCompression, } from "./init-asset-compression";
 import { initBackgroundServices, } from "./init-background-services";
+import { createBootReconcilers, runRestartRecovery, } from "./restart-recovery";
 import { registerShutdownHandlers, } from "./shutdown";
 import { createNonApiHandler, } from "./static-files";
 import { createTerminalGateway, type TerminalSocketData, } from "./terminal-ws";
@@ -248,11 +248,14 @@ export async function start() {
   // The boot verdict is emitted once, after the stored-provider rescan below,
   // so failures from both scans aggregate into a single structured warning.
 
-  // Orphaned emotion-avatar jobs from a previous process are terminal, never
-  // resumed: mark them failed with an explicit reason and rebuild the
-  // in-memory job cache from the durable rows, so no list/status/SSE consumer
-  // can observe a zombie `running` job after a restart.
-  await reconcileInterruptedJobs(database,);
+  // Sweep every durable in-flight store to a terminal state before seeding
+  // and serving: no crash-orphaned row may stay in flight (never resumed).
+  // Registry and failure semantics: ./restart-recovery.
+  await runRestartRecovery(
+    { database, logger: serverLogger, },
+    createBootReconcilers(),
+  );
+
   await seedDefaultActors(database, config,);
   await seedHarnessModelCapabilities(database,); // codex/* + claude/* enrichment rows (idempotent)
   const effectiveSeeding = applyEnvironmentOverrides(config.seeding,);

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import type { RestartContext, } from "./restart-recovery";
 
 // ── Mutable config ───────────────────────────────────────────
 
@@ -43,6 +44,8 @@ let bootScanCalls: (Kysely<DB> | undefined)[] = [];
 let bootRegisteredProviders: string[] = [];
 let bootStoredProvider: string | undefined;
 let bootWarnings: { message: string; meta: Record<string, unknown> }[] = [];
+// Contexts the mocked recovery registry received during boot (per-test reset).
+let recoveryContexts: RestartContext[] = [];
 
 // Real seams captured BEFORE the module mocks below replace their specifiers.
 const { createSqliteDialect, } = await import("../db/index");
@@ -128,10 +131,14 @@ if (ISOLATED) {
   }),);
 
   mock.module("../db/seed", () => ({ seedDefaultActors: async () => {}, }),);
-  mock.module(
-    "../characters/services/emotion-avatar-service/restart-reconcile",
-    () => ({ reconcileInterruptedJobs: async () => ({ cached: 0, interrupted: 0, }), }),
-  );
+  recoveryContexts = [];
+  mock.module("./restart-recovery", () => ({
+    createBootReconcilers: () => [],
+    runRestartRecovery: async (context: RestartContext,) => {
+      recoveryContexts.push(context,);
+      return {};
+    },
+  }),);
 
   mock.module("../elysia-app", () => ({ createApp: () => fakeApp, }),);
   mock.module("../generation", () => ({ initializeProviders: () => {}, }),);
@@ -474,6 +481,7 @@ describeOrSkip("start", () => {
 
     bootDb = db;
     bootScanProvider = provider;
+    recoveryContexts.length = 0;
     currentConfig = { ...previousConfig, server: { port: 0, host: "127.0.0.1", tls: undefined, }, };
     try {
       await start();
@@ -484,6 +492,10 @@ describeOrSkip("start", () => {
 
       expect(rows.length,).toBe(1,);
       expect(rows[0]!.model_id,).toBe("boot-scan-model",);
+      // Recovery ran once, awaited, with the boot database, before the first
+      // request was answered (the listener answers 503 until boot completes).
+      expect(recoveryContexts.length,).toBe(1,);
+      expect(recoveryContexts[0]?.database,).toBe(db,);
     } finally {
       bootDb = undefined;
       bootScanProvider = "boot-scan-test-provider";
