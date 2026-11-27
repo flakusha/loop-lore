@@ -5,8 +5,11 @@
  * Boot registry for restart reconciliation sweeps.
  *
  * After a crash, no durable row may stay in an in-flight state that no live
- * process owns: every registered sweep moves such rows to a terminal state
- * (never resumed) before seeding and serving begin. Sweeps run SEQUENTIALLY
+ * process owns: every registered sweep resolves such rows before seeding and
+ * serving begin — usually to a terminal state, but resumed or adopted where
+ * the work is recoverable: the `interrupted-jobs` sweep resumes a parked
+ * deferred video job from its durable row, and the IVSS sweep adopts a render
+ * the provider already finished. Sweeps run SEQUENTIALLY
  * in list order and every call is awaited; a rejection propagates immediately
  * and aborts boot — a dead store must not be served. The sweeps are
  * instance-scoped: each in-flight row carries the `owner_slug` of the
