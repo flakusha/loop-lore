@@ -457,3 +457,81 @@ test("client disconnect persists Cancelled with the AbortError detail", async ()
 
   removeBuffer(chatId,);
 });
+
+test("streamToClient refuses a provider-named tool the role did not advertise", async () => {
+  // F1 gate (model tool execution gate): the streaming path must forward the
+  // advertised tool set into executeToolCalls, so a provider naming a tool
+  // outside `providerReq.tools` gets the "Tool not found" error result
+  // instead of execution — even when the registry knows the name.
+  const chatId = `chat-toolgate-${Date.now()}-${Math.random()}`;
+  const { attemptId, } = await startAttempt(chatId,);
+
+  let calls = 0;
+  const provider: LLMProvider = {
+    capabilities: { streaming: true, },
+    complete: async () => {
+      throw new Error("unused",);
+    },
+    stream: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: "",
+          toolCalls: [{ id: "tc-1", function: { name: "not-advertised", arguments: "{}", }, },],
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+        };
+      }
+
+      return {
+        content: "done",
+        finishReason: "stop",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+      };
+    },
+    healthCheck: async () => ({ status: "ok" as const, }),
+    listModels: async () => [],
+  } as unknown as LLMProvider;
+
+  const response = streamToClient({
+    input: {
+      chatId,
+      actorId: "actor-ai-1",
+      parentMessageId: `msg-${chatId}`,
+      continuationNumber: 0,
+    } as unknown as Parameters<typeof streamToClient>[0]["input"],
+    database: db,
+    messages: [],
+    cfg: {} as Config,
+    userId,
+    attemptId,
+    modelId: "m",
+    providerName: "p",
+    providerReq: {
+      model: "m",
+      params: { stream: true, },
+      tools: [],
+      signal: new AbortController().signal,
+    } as unknown as ProviderRequest,
+    failoverList: [{ name: "p", provider, },],
+  },);
+
+  const reader = response.body!.getReader();
+  for (;;) {
+    const { done, } = await reader.read();
+    if (done) { break; }
+  }
+
+  // Tool round ran, then the loop continued to a text round.
+  expect(calls,).toBe(2,);
+
+  const rows = await db
+    .selectFrom("messages",)
+    .select(["content",],)
+    .where("chat_id", "=", chatId,)
+    .execute();
+
+  expect(rows.some((row,) => row.content.includes("Tool not found: not-advertised",)),).toBe(true,);
+
+  removeBuffer(chatId,);
+});
