@@ -8,6 +8,7 @@
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration.md
+**Related:** `TASK-harness-queue-boot-recovery-reports-failure-instead-of-unobs.md`, `TASK-instance-scoped-restart-sweeps-for-multi-instance-deployment.md`
 **Tags:** harness, queue, boot, recovery, multi-instance, data-loss
 
 **Summary:**

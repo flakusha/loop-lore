@@ -221,6 +221,7 @@ package's fork list:
 
 ## Related
 
+- [`TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`](../tickets/TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md) — boot sweep over the fragment run pipeline
 - [`TASK-ivss-scenario-schema.md`](../tickets/TASK-ivss-scenario-schema.md)
 - [`FEAT-DIRECTOR-TIMELINE-SCENE-MAPPING.md`](../tickets/FEAT-DIRECTOR-TIMELINE-SCENE-MAPPING.md) — workflow-agnostic fragment manifest (no hard H3 Director dependency)
 - [`TASK-ivss-scenario-crud-and-pages.md`](../tickets/TASK-ivss-scenario-crud-and-pages.md)

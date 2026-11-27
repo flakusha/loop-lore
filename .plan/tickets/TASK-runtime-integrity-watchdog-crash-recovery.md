@@ -12,6 +12,7 @@
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-runtime-integrity-fail-safes
+**Related:** `epic-restart-recovery.md`
 
 ## Summary
 

@@ -9,6 +9,7 @@
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-avatar-regeneration-control
+**Related:** `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`
 
 **Summary:**
 
