@@ -17,6 +17,11 @@ import { RESTART_INTERRUPTED_REASON, } from "../generation/cancellation-tracker/
 import type { Logger, } from "../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
+  insertActors,
+  insertChats,
+  insertGenerationAttempts,
+  insertMessages,
+  insertRequestResults,
   insertScenarioFragments,
   insertScenarios,
   insertScenarioScenes,
@@ -175,75 +180,29 @@ describe("createBootReconcilers", () => {
 
   test("sweeps one seeded in-flight row per store to a terminal failed state", async () => {
     // FK parents for generation_attempts: users → chats → actors → messages.
-    await db.insertInto("users",).values({
-      id: "user-1",
-      username: "test",
-      display_name: "Test",
-      role: "user",
-      status: "active",
-      settings: "{}",
-    },).execute();
+    const userId = await insertUsers(db, "test", "Test",);
+    const chatId = await insertChats(db, "Test Chat", userId,);
+    const actorId = await insertActors(db, "AI",);
+    const messageId = await insertMessages(db, chatId, actorId, "assistant", "",);
+    const attemptId = await insertGenerationAttempts(
+      db,
+      chatId,
+      messageId,
+      actorId,
+      "key-1",
+      "test-model",
+      "test",
+      { status: GenerationStatus.Streaming, step_index: 0, total_steps: 1, },
+    );
 
-    await db.insertInto("chats",).values({
-      id: "chat-1",
-      name: "Test Chat",
-      type: "direct",
-      mode: "direct",
-      created_by: "user-1",
-    },).execute();
-
-    await db.insertInto("actors",).values({
-      id: "actor-1",
-      actor_type: "character",
-      display_name: "AI",
-      agent_type: "ai",
-      settings: "{}",
-      row_version: 0,
-      import_spec: "{}",
-    },).execute();
-
-    await db.insertInto("messages",).values({
-      id: "msg-1",
-      chat_id: "chat-1",
-      actor_id: "actor-1",
-      role: "assistant",
-      content: "",
-      content_type: "text",
-      content_format: "markdown",
-      content_encoding: "identity",
-      status: "confirmed",
-      visibility: "visible",
-    },).execute();
-
-    await db.insertInto("generation_attempts",).values({
-      id: "attempt-1",
-      chat_id: "chat-1",
-      parent_message_id: "msg-1",
-      actor_id: "actor-1",
-      idempotency_key: "key-1",
-      model_id: "test-model",
-      provider: "test",
-      status: GenerationStatus.Streaming,
-      step_index: 0,
-      total_steps: 1,
-    },).execute();
-
-    await db.insertInto("request_results",).values({
-      id: "request-1",
-      method: "POST",
-      route_pattern: "/api/x",
-      user_id: "user-1",
-      status: "pending",
-      progress: null,
-      response_status: null,
-      response_headers: null,
-      response_body: null,
-      error: null,
-      started_at: new Date().toISOString(),
-      completed_at: null,
-      offloaded_at: null,
-      offload_path: null,
-    },).execute();
+    const requestId = await insertRequestResults(
+      db,
+      "POST",
+      "/api/x",
+      "pending",
+      new Date().toISOString(),
+      { user_id: userId, },
+    );
 
     const ownerId = await insertUsers(db, "owner-1", "Owner",);
     const worldId = await insertWorlds(db, ownerId, "World",);
@@ -266,12 +225,12 @@ describe("createBootReconcilers", () => {
     const report = await runRestartRecovery({ database: db, logger, }, createBootReconcilers(),);
 
     const attempt = await db.selectFrom("generation_attempts",).selectAll()
-      .where("id", "=", "attempt-1",).executeTakeFirstOrThrow();
+      .where("id", "=", attemptId,).executeTakeFirstOrThrow();
 
     expect(attempt.status,).toBe(GenerationStatus.Failed,);
     expect(attempt.error_message,).toBe(RESTART_INTERRUPTED_REASON,);
     const request = await db.selectFrom("request_results",).selectAll()
-      .where("id", "=", "request-1",).executeTakeFirstOrThrow();
+      .where("id", "=", requestId,).executeTakeFirstOrThrow();
 
     expect(request.status,).toBe("failed",);
     expect(request.error,).toBe(RESTART_INTERRUPTED_REASON,);

@@ -15,6 +15,13 @@ import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import {
+  insertActors,
+  insertChats,
+  insertGenerationAttempts,
+  insertMessages,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
 import { hasInFlightGeneration, } from "../cancellation-actions/inflight";
 import {
   reconcileInterruptedAttempts,
@@ -35,45 +42,10 @@ afterEach(async () => {
 
 /** Seed the FK parent rows (users → chats → actors → messages). */
 async function seedParents(): Promise<void> {
-  await db.insertInto("users",).values({
-    id: "user-1",
-    username: "test",
-    display_name: "Test",
-    role: "user",
-    status: "active",
-    settings: "{}",
-  },).execute();
-
-  await db.insertInto("chats",).values({
-    id: "chat-1",
-    name: "Test Chat",
-    type: "direct",
-    mode: "direct",
-    created_by: "user-1",
-  },).execute();
-
-  await db.insertInto("actors",).values({
-    id: "actor-1",
-    actor_type: "character",
-    display_name: "AI",
-    agent_type: "ai",
-    settings: "{}",
-    row_version: 0,
-    import_spec: "{}",
-  },).execute();
-
-  await db.insertInto("messages",).values({
-    id: "msg-1",
-    chat_id: "chat-1",
-    actor_id: "actor-1",
-    role: "assistant",
-    content: "",
-    content_type: "text",
-    content_format: "markdown",
-    content_encoding: "identity",
-    status: "confirmed",
-    visibility: "visible",
-  },).execute();
+  const userId = await insertUsers(db, "test", "Test", { id: "user-1", },);
+  const chatId = await insertChats(db, "Test Chat", userId, { id: "chat-1", },);
+  const actorId = await insertActors(db, "AI", { id: "actor-1", },);
+  await insertMessages(db, chatId, actorId, "assistant", "", { id: "msg-1", },);
 }
 
 /** Insert one generation_attempts row with the given id, key and status. */
@@ -82,18 +54,12 @@ async function seedAttempt(
   idempotencyKey: string,
   status: GenerationStatus,
 ): Promise<void> {
-  await db.insertInto("generation_attempts",).values({
+  await insertGenerationAttempts(db, "chat-1", "msg-1", "actor-1", idempotencyKey, "test-model", "test", {
     id,
-    chat_id: "chat-1",
-    parent_message_id: "msg-1",
-    actor_id: "actor-1",
-    idempotency_key: idempotencyKey,
-    model_id: "test-model",
-    provider: "test",
     status,
     step_index: 0,
     total_steps: 1,
-  },).execute();
+  },);
 }
 
 async function selectAttempt(id: string,): Promise<Record<string, unknown>> {
