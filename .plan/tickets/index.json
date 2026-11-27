@@ -45453,7 +45453,7 @@
     "label": "task",
     "priority": "High",
     "source": ".plan/tickets/TASK-generation-rate-limiting-and-concurrency-limits.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "generation",
       "rate-limit",
