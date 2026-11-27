@@ -24,9 +24,13 @@ export async function listModelsDispatch(state: OpenAiCompatibleState,): Promise
   }
 
   const data = (await response.json()) as { data?: Record<string, unknown>[] };
-  return data.data
-    ? Array.from(data.data, (m,) => modelInfoFromOpenAi(m,),)
-    : [];
+  if (!data.data) { return []; }
+
+  // Honkbox catalogs mix LLMs with SD/LoRA/etc entries. Only LLMs may answer
+  // chat and pass this provider's health probe; generic servers omit `kind`.
+  const chatEntries = data.data.filter((m,) => m.kind === undefined || m.kind === null || m.kind === "llm");
+
+  return Array.from(chatEntries, (m,) => modelInfoFromOpenAi(m,),);
 }
 
 /**
