@@ -11590,6 +11590,64 @@
     "title": "WsHandler.send queues messages while disconnected but never flushes the queue on reconnect",
     "type": "BUG"
   },
+  "BUG-XDG-INSTANCE-SLUG-COLLIDES-ON-SAME-PORT-DIFFERENT-HOST": {
+    "hash": "pending",
+    "extid": "BUG-XDG-INSTANCE-SLUG-COLLIDES-ON-SAME-PORT-DIFFERENT-HOST",
+    "type": "BUG",
+    "title": "XDG instance slug collides on the same port with a different host, and on port 0",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "epic-multi-instance-reconciliation",
+    "project": "",
+    "tags": [
+      "instance",
+      "xdg",
+      "state-dir",
+      "port",
+      "host"
+    ],
+    "source": ".plan/tickets/BUG-xdg-instance-slug-collides-on-same-port-different-host.md",
+    "status": "open"
+  },
+  "BUG-XDG-INSTANCE-SLUG-NOT-DERIVED-FROM-CONFIGURED-PORT": {
+    "hash": "pending",
+    "extid": "BUG-XDG-INSTANCE-SLUG-NOT-DERIVED-FROM-CONFIGURED-PORT",
+    "type": "BUG",
+    "title": "XDG instance slug is not derived from the effective configured port",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-multi-instance-reconciliation",
+    "project": "",
+    "tags": [
+      "instance",
+      "xdg",
+      "config",
+      "port",
+      "state-dir",
+      "data-loss"
+    ],
+    "source": ".plan/tickets/BUG-xdg-instance-slug-not-derived-from-configured-port.md",
+    "status": "open"
+  },
+  "BUG-XDG-LEGACY-DB-DETECTION-POINTS-AT-NON-LEGACY-PATH": {
+    "hash": "pending",
+    "extid": "BUG-XDG-LEGACY-DB-DETECTION-POINTS-AT-NON-LEGACY-PATH",
+    "type": "BUG",
+    "title": "XDG legacy-db detection points at a non-legacy path and never fires",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-multi-instance-reconciliation",
+    "project": "",
+    "tags": [
+      "instance",
+      "xdg",
+      "data-continuity",
+      "legacy",
+      "warning"
+    ],
+    "source": ".plan/tickets/BUG-xdg-legacy-db-detection-points-at-non-legacy-path.md",
+    "status": "open"
+  },
   "BUG-XSS-FAIL-OPEN-WHEN-DOMPURIFY-MISSING": {
     "epic": "",
     "extid": "BUG-XSS-FAIL-OPEN-WHEN-DOMPURIFY-MISSING",
@@ -19011,6 +19069,27 @@
     ],
     "title": "Social Interaction Systems",
     "type": "EPIC"
+  },
+  "EPIC-STATE-FOLDER-DB-MAINTENANCE": {
+    "hash": "pending",
+    "extid": "EPIC-STATE-FOLDER-DB-MAINTENANCE",
+    "type": "EPIC",
+    "title": "State Folder + DB Maintenance",
+    "label": "epic",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "state-dir",
+      "database",
+      "retention",
+      "vacuum",
+      "backup",
+      "xdg",
+      "maintenance"
+    ],
+    "source": ".plan/tickets/epic-state-folder-db-maintenance.md",
+    "status": "open"
   },
   "EPIC-STEALTH-CRIME": {
     "epic": "",
@@ -37607,6 +37686,20 @@
     "title": "Config Migration Tool",
     "type": "TASK"
   },
+  "TASK-CONFIG-UPGRADE-MERGE-ON-VERSION-BUMP-DEFAULTSDEEP-STYLE": {
+    "hash": "a53c504",
+    "git_issue": "a53c504",
+    "extid": "TASK-CONFIG-UPGRADE-MERGE-ON-VERSION-BUMP-DEFAULTSDEEP-STYLE",
+    "type": "TASK",
+    "title": "Config upgrade merge on version bump (defaultsDeep-style)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "first-run-auto-setup",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-config-upgrade-merge-on-version-bump-defaultsdeep-style.md",
+    "status": "open"
+  },
   "TASK-CONNECTION-HARDENING-FOR-HONKBOX-DISPATCH": {
     "hash": "197ed90",
     "git_issue": "197ed90",
@@ -43724,6 +43817,20 @@
     "source": ".plan/tickets/TASK-finalize-phase-2-unit-suite-flakes-on-hard-5000ms-budgets-un.md",
     "status": "open"
   },
+  "TASK-FIRST-RUN-WELCOME-SURFACE-BANNER-OR-SETUP-ROUTE": {
+    "hash": "7461482",
+    "git_issue": "7461482",
+    "extid": "TASK-FIRST-RUN-WELCOME-SURFACE-BANNER-OR-SETUP-ROUTE",
+    "type": "TASK",
+    "title": "First-run welcome surface (banner or /setup route)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "first-run-auto-setup",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-first-run-welcome-surface-banner-or-setup-route.md",
+    "status": "open"
+  },
   "TASK-FIRST-RUN-WELCOME-SURFACE-GETTING-STARTED-BANNER": {
     "hash": "f6db84a",
     "git_issue": "f6db84a",
@@ -46305,6 +46412,24 @@
     "source": ".plan/tickets/TASK-harness-approval-flow-operability-alpine-tui-approve-deny-ca.md",
     "status": "done"
   },
+  "TASK-HARNESS-ASSISTANT-BUDGET-LOOP-GUARDS": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-ASSISTANT-BUDGET-LOOP-GUARDS",
+    "type": "TASK",
+    "title": "Assistant budget and loop guards (per-session counters, repeat-call detection)",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-agentic-integration-mcp-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "assistant",
+      "budget",
+      "loop-prevention"
+    ],
+    "source": ".plan/tickets/TASK-harness-assistant-budget-loop-guards.md",
+    "status": "open"
+  },
   "TASK-HARNESS-ASSISTANT-PERSONALITIES": {
     "hash": "949aa8a",
     "extid": "TASK-HARNESS-ASSISTANT-PERSONALITIES",
@@ -46317,6 +46442,25 @@
     "source": ".plan/tickets/TASK-harness-assistant-personalities.md",
     "status": "Not Started",
     "git_issue": "949aa8a"
+  },
+  "TASK-HARNESS-ASSISTANT-TOOL-REGISTRY-DISCOVERY": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-ASSISTANT-TOOL-REGISTRY-DISCOVERY",
+    "type": "TASK",
+    "title": "Assistant tool registry, discovery, and minimal-context loader",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-agentic-integration-mcp-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "assistant",
+      "tool-registry",
+      "discovery",
+      "context-budget"
+    ],
+    "source": ".plan/tickets/TASK-harness-assistant-tool-registry-discovery.md",
+    "status": "open"
   },
   "TASK-HARNESS-BACKLOG-JIRA": {
     "hash": "7ab14da",
@@ -46612,6 +46756,25 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-injection-trust-boundaries.md",
+    "status": "open"
+  },
+  "TASK-HARNESS-INTER-AGENT-MESSAGING-LANES": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-INTER-AGENT-MESSAGING-LANES",
+    "type": "TASK",
+    "title": "Inter-agent messaging lanes (claim/release, scoped subagents, ACP fan-out)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-agentic-integration-mcp-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "assistant",
+      "subagent",
+      "messaging",
+      "coordination"
+    ],
+    "source": ".plan/tickets/TASK-harness-inter-agent-messaging-lanes.md",
     "status": "open"
   },
   "TASK-HARNESS-IRC-TTSR": {
@@ -53118,6 +53281,20 @@
     "source": ".plan/tickets/TASK-model-rankings-storage-foundation.md",
     "status": "Not Started"
   },
+  "TASK-MODEL-RECOMMENDER-PASSIVE-BADGES-IN-PROVIDER-WIZARD": {
+    "hash": "13f8e3b",
+    "git_issue": "13f8e3b",
+    "extid": "TASK-MODEL-RECOMMENDER-PASSIVE-BADGES-IN-PROVIDER-WIZARD",
+    "type": "TASK",
+    "title": "Model recommender passive badges in provider wizard",
+    "label": "task",
+    "priority": "low",
+    "epic": "provider-connection-wizard",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-model-recommender-passive-badges-in-provider-wizard.md",
+    "status": "open"
+  },
   "TASK-MODEL-STORAGE-DUPLICATE-REVIEW": {
     "hash": "5a28d20",
     "git_issue": "5a28d20",
@@ -53565,6 +53742,20 @@
     "tags": [],
     "title": "Native AWS Bedrock Adapter",
     "type": "TASK"
+  },
+  "TASK-NATIVE-MODULE-PREBUILD-INFO-MESSAGE-NO-CI-MATRIX-YET": {
+    "hash": "cd2af66",
+    "git_issue": "cd2af66",
+    "extid": "TASK-NATIVE-MODULE-PREBUILD-INFO-MESSAGE-NO-CI-MATRIX-YET",
+    "type": "TASK",
+    "title": "Native module prebuild info message (no CI matrix yet)",
+    "label": "task",
+    "priority": "low",
+    "epic": "first-run-auto-setup",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-native-module-prebuild-info-message-no-ci-matrix-yet.md",
+    "status": "open"
   },
   "TASK-NATURAL-LANGUAGE-PICTURE-OF-THE-CHARACTER-DISPATCHES-TO-AVAT": {
     "hash": "6e2d4a2",
@@ -55209,6 +55400,20 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-orchestrator-queue-visibility-borrow.md",
+    "status": "open"
+  },
+  "TASK-OS-LEVEL-BACKEND-DETECTION-CUSTOM-BINARY-PATHS-IN-CONFIGS": {
+    "hash": "d137b48",
+    "git_issue": "d137b48",
+    "extid": "TASK-OS-LEVEL-BACKEND-DETECTION-CUSTOM-BINARY-PATHS-IN-CONFIGS",
+    "type": "TASK",
+    "title": "OS-level backend detection + custom binary paths in configs",
+    "label": "task",
+    "priority": "high",
+    "epic": "backend-auto-provisioner",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-os-level-backend-detection-custom-binary-paths-in-configs.md",
     "status": "open"
   },
   "TASK-OTLP-SINK-DECIDE-BACKEND-SIGNALS-AND-WHETHER-TO-BUILD": {
@@ -60275,6 +60480,20 @@
     "title": "Research — Creative Content Systems Landscape",
     "type": "TASK"
   },
+  "TASK-RESEARCH-LLAMA-CPP-ATOMIC-TURBOQUANT-PATCHES": {
+    "hash": "55e2a2c",
+    "git_issue": "55e2a2c",
+    "extid": "TASK-RESEARCH-LLAMA-CPP-ATOMIC-TURBOQUANT-PATCHES",
+    "type": "TASK",
+    "title": "Research: llama.cpp.atomic (turboquant + patches)",
+    "label": "task",
+    "priority": "low",
+    "epic": "backend-auto-provisioner",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-research-llama-cpp-atomic-turboquant-patches.md",
+    "status": "open"
+  },
   "TASK-RESEARCH-WORLD-LOCATION-SYSTEMS-LANDSCAPE": {
     "epic": "epic-world-locations",
     "extid": "TASK-RESEARCH-WORLD-LOCATION-SYSTEMS-LANDSCAPE",
@@ -60629,6 +60848,24 @@
     "title": "Add one real-click responsive canary at desktop + mobile widths",
     "type": "TASK"
   },
+  "TASK-RESTART-INMEMORY-JOB-STORE-DURABILITY": {
+    "hash": "pending",
+    "extid": "TASK-RESTART-INMEMORY-JOB-STORE-DURABILITY",
+    "type": "TASK",
+    "title": "In-memory job store durability decision (video / matting / builder / export-sse)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-state-folder-db-maintenance",
+    "project": "",
+    "tags": [
+      "restart-recovery",
+      "durability",
+      "state-dir",
+      "reliability"
+    ],
+    "source": ".plan/tickets/TASK-restart-inmemory-job-store-durability.md",
+    "status": "open"
+  },
   "TASK-RESTART-REQUIRED-INDICATOR-ON-SYSTEM-CONFIG-CHANGES": {
     "epic": "epic-frontend-admin",
     "extid": "TASK-RESTART-REQUIRED-INDICATOR-ON-SYSTEM-CONFIG-CHANGES",
@@ -60641,6 +60878,60 @@
     "tags": [],
     "title": "Restart-required indicator on system_config changes",
     "type": "TASK"
+  },
+  "TASK-RESTART-SWEEP-ASYNC-REQUEST-RESULTS": {
+    "hash": "pending",
+    "extid": "TASK-RESTART-SWEEP-ASYNC-REQUEST-RESULTS",
+    "type": "TASK",
+    "title": "Boot sweep for stranded async `request_results` rows",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-runtime-integrity-fail-safes",
+    "project": "",
+    "tags": [
+      "restart-recovery",
+      "async-store",
+      "boot",
+      "reliability"
+    ],
+    "source": ".plan/tickets/TASK-restart-sweep-async-request-results.md",
+    "status": "open"
+  },
+  "TASK-RESTART-SWEEP-IVSS-SCENARIO-FRAGMENTS": {
+    "hash": "pending",
+    "extid": "TASK-RESTART-SWEEP-IVSS-SCENARIO-FRAGMENTS",
+    "type": "TASK",
+    "title": "Boot sweep for orphaned IVSS `scenario_fragments` rows",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-runtime-integrity-fail-safes",
+    "project": "",
+    "tags": [
+      "restart-recovery",
+      "ivss",
+      "boot",
+      "reliability"
+    ],
+    "source": ".plan/tickets/TASK-restart-sweep-ivss-scenario-fragments.md",
+    "status": "open"
+  },
+  "TASK-RESTART-VIDEO-DEFERRED-BOOT-PUMP": {
+    "hash": "pending",
+    "extid": "TASK-RESTART-VIDEO-DEFERRED-BOOT-PUMP",
+    "type": "TASK",
+    "title": "Boot pump for deferred video jobs",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-runtime-integrity-fail-safes",
+    "project": "",
+    "tags": [
+      "restart-recovery",
+      "video-jobs",
+      "boot",
+      "reliability"
+    ],
+    "source": ".plan/tickets/TASK-restart-video-deferred-boot-pump.md",
+    "status": "open"
   },
   "TASK-RESTORE-ACCEPTANCE-EXTERNAL-ARCHIVES-ROW-COUNT-TABLE-PRESENC": {
     "hash": "a329812",
@@ -63413,6 +63704,61 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-startup-preparedness-for-all-application-parts.md",
+    "status": "open"
+  },
+  "TASK-STATE-FOLDER-GROWTH-BUDGET-GIT-CLEAN-SAFETY": {
+    "hash": "pending",
+    "extid": "TASK-STATE-FOLDER-GROWTH-BUDGET-GIT-CLEAN-SAFETY",
+    "type": "TASK",
+    "title": "State-folder growth budget + git-clean safety",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-state-folder-db-maintenance",
+    "project": "",
+    "tags": [
+      "state-dir",
+      "gitignore",
+      "observability",
+      "maintenance"
+    ],
+    "source": ".plan/tickets/TASK-state-folder-growth-budget-git-clean-safety.md",
+    "status": "open"
+  },
+  "TASK-STATE-FOLDER-RETENTION-TTL-POLICY-PER-SCOPE": {
+    "hash": "pending",
+    "extid": "TASK-STATE-FOLDER-RETENTION-TTL-POLICY-PER-SCOPE",
+    "type": "TASK",
+    "title": "State-folder retention/TTL policy per scope",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-state-folder-db-maintenance",
+    "project": "",
+    "tags": [
+      "state-dir",
+      "retention",
+      "ttl",
+      "maintenance"
+    ],
+    "source": ".plan/tickets/TASK-state-folder-retention-ttl-policy-per-scope.md",
+    "status": "open"
+  },
+  "TASK-STATE-FOLDER-VACUUM-ONLINE-BACKUP-SCHEDULE": {
+    "hash": "pending",
+    "extid": "TASK-STATE-FOLDER-VACUUM-ONLINE-BACKUP-SCHEDULE",
+    "type": "TASK",
+    "title": "State-folder VACUUM / online-backup schedule",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-state-folder-db-maintenance",
+    "project": "",
+    "tags": [
+      "database",
+      "vacuum",
+      "backup",
+      "wal",
+      "maintenance"
+    ],
+    "source": ".plan/tickets/TASK-state-folder-vacuum-online-backup-schedule.md",
     "status": "open"
   },
   "TASK-STATE-MANAGEMENT-MODE-TRANSITIONS": {
@@ -67560,6 +67906,20 @@
     "source": ".plan/tickets/TASK-windows-launch-scripts-bat-ps1.md",
     "status": "open"
   },
+  "TASK-WINDOWS-LAUNCH-SCRIPTS-START-BAT-START-PS1-UNDER-SCRIPTS": {
+    "hash": "1a78a1c",
+    "git_issue": "1a78a1c",
+    "extid": "TASK-WINDOWS-LAUNCH-SCRIPTS-START-BAT-START-PS1-UNDER-SCRIPTS",
+    "type": "TASK",
+    "title": "Windows launch scripts (start.bat + start.ps1) under scripts/",
+    "label": "task",
+    "priority": "medium",
+    "epic": "first-run-auto-setup",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-windows-launch-scripts-start-bat-start-ps1-under-scripts.md",
+    "status": "done"
+  },
   "TASK-WIRE-ACHIEVEMENTS-ROUTES": {
     "epic": "epic-achievements",
     "extid": "TASK-WIRE-ACHIEVEMENTS-ROUTES",
@@ -68647,6 +69007,26 @@
     "tags": [],
     "source": ".plan/tickets/TASK-x3-federated-otp-carry-but-reverify-phase-1-matrix-dm-send-v.md",
     "status": "Not Started"
+  },
+  "TASK-XDG-STATE-HOME-MIGRATION": {
+    "hash": "pending",
+    "extid": "TASK-XDG-STATE-HOME-MIGRATION",
+    "type": "TASK",
+    "title": "Migrate runtime state root to XDG state-home with per-instance subdirectories",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-multi-instance-reconciliation",
+    "project": "",
+    "tags": [
+      "instance",
+      "xdg",
+      "state-dir",
+      "data-dir",
+      "migration",
+      "packaging"
+    ],
+    "source": ".plan/tickets/TASK-xdg-state-home-migration.md",
+    "status": "open"
   },
   "TASK-XMPP-INTEGRATION": {
     "epic": "epic-communications-integrations",
