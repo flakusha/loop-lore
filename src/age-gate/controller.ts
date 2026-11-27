@@ -18,6 +18,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getConfigValue, setConfig, } from "../admin/config";
+import { validateEditableConfigValue, } from "../admin/config-keys";
 import type { AgeGateConfig, } from "../config/schema";
 import { AgeGateSection, } from "../config/sections/age-gate";
 import type { DB, } from "../db/schema";
@@ -37,30 +38,40 @@ import { jsonError, jsonResponse, } from "../routes/http-utils";
 class AgeGateConfigStore {
   // Seed from the config-section defaults — the single place the default-off
   // (`enabled: false`) is defined (BUG-two-gates-age-gate-keys).
-  private config: AgeGateConfig = new AgeGateSection();
+  private file: AgeGateConfig = new AgeGateSection();
+  private override: Partial<AgeGateConfig> = {};
 
   /**
    * Initialize the store with config.
    * @param config - Age-gate configuration.
    */
   init(config: AgeGateConfig,): void {
-    this.config = { ...config, };
+    this.file = { ...config, };
+    this.override = {};
   }
 
   /**
-   * Get the current config.
+   * Get the current config, with admin overrides winning over the file layer.
    * @returns Current configuration.
    */
   get(): AgeGateConfig {
-    return { ...this.config, };
+    return { ...this.file, ...this.override, };
   }
 
   /**
-   * Update the config partially.
-   * @param partial - Partial config to merge.
+   * Admin override, persisted in `system_config` and re-applied at startup.
+   * @param partial - Partial config to merge into the override layer.
    */
   update(partial: Partial<AgeGateConfig>,): void {
-    this.config = { ...this.config, ...partial, };
+    this.override = { ...this.override, ...partial, };
+  }
+
+  /**
+   * Config-file value: never touches an admin override.
+   * @param partial - Partial config to merge into the file layer.
+   */
+  updateFile(partial: Partial<AgeGateConfig>,): void {
+    this.file = { ...this.file, ...partial, };
   }
 }
 
@@ -72,6 +83,24 @@ export const ageGateConfig = new AgeGateConfigStore();
  */
 export function initAgeGate(config: AgeGateConfig,): void {
   ageGateConfig.init(config,);
+}
+
+/**
+ * Apply a partial update to the live runtime age-gate config (admin path).
+ * @param partial - Age-gate fields to override.
+ * @returns void
+ */
+export function updateRuntimeAgeGateConfig(partial: Partial<AgeGateConfig>,): void {
+  ageGateConfig.update(partial,);
+}
+
+/**
+ * Apply a config-file update without touching persisted admin overrides.
+ * @param partial - Age-gate fields from the file layer.
+ * @returns void
+ */
+export function updateRuntimeAgeGateFileConfig(partial: Partial<AgeGateConfig>,): void {
+  ageGateConfig.updateFile(partial,);
 }
 
 const AGE_GATE_ENABLED_KEY = "ageGate.enabled";
@@ -94,8 +123,11 @@ export async function applyStoredAgeGateConfig(db: Kysely<DB>,): Promise<void> {
 
   const minAgeRaw = await getConfigValue(db, AGE_GATE_MIN_AGE_KEY,);
   if (minAgeRaw !== undefined) {
-    const parsed = Number(minAgeRaw,);
-    if (Number.isFinite(parsed,) && parsed >= 1 && parsed <= 150) { patch.minimumAge = parsed; }
+    if (validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, minAgeRaw,) === null) {
+      patch.minimumAge = Number(minAgeRaw,);
+    } else {
+      getLogger().warn(`Ignoring invalid ageGate.minimumAge=${minAgeRaw} from system_config`,);
+    }
   }
 
   const modeRaw = await getConfigValue(db, AGE_GATE_MODE_KEY,);
@@ -265,9 +297,8 @@ export async function handleAdminUpdateConfig(
   }
 
   if (typeof input.minimumAge === "number") {
-    if (input.minimumAge < 1 || input.minimumAge > 150) {
-      return jsonError("minimumAge must be between 1 and 150", 400,);
-    }
+    const invalid = validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, input.minimumAge,);
+    if (invalid !== null) { return jsonError(invalid, 400,); }
 
     updated.minimumAge = input.minimumAge;
   }

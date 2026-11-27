@@ -357,6 +357,7 @@ describe("age-gate controller", () => {
       ["returns 400 for invalid body", null,],
       ["returns 400 for minimumAge = 0", { minimumAge: 0, },],
       ["returns 400 for minimumAge = 151", { minimumAge: 151, },],
+      ["returns 400 for minimumAge = 18.5", { minimumAge: 18.5, },],
       ["returns 400 for invalid mode", { mode: "invalid-mode", },],
     ],)("%s", async (_name, body,) => {
       const res = await handleAdminUpdateConfig(mockDb, "admin", body,);
@@ -386,6 +387,16 @@ describe("age-gate controller", () => {
       expect(data.enabled,).toBe(true,);
       expect(data.minimumAge,).toBe(21,);
       expect(data.mode,).toBe(AgeGateMode.SelfDeclaration,);
+    });
+
+    test("rejects a non-integer minimumAge without changing the runtime", async () => {
+      initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+
+      const res = await handleAdminUpdateConfig(mockDb, "admin", { minimumAge: 18.5, },);
+
+      expect(res.status,).toBe(400,);
+      expect(await res.text(),).toContain("expected an integer between 1 and 150",);
+      expect(getRuntimeConfig().minimumAge,).toBe(18,);
     });
 
     test("rejects verification mode with a clear error", async () => {
@@ -516,6 +527,25 @@ describe("admin age-gate config persistence (RA-13)", () => {
       await applyStoredAgeGateConfig(tdb.db,);
 
       expect(getRuntimeConfig().mode,).toBe(AgeGateMode.SelfDeclaration,);
+    } finally {
+      await tdb.db.destroy();
+    }
+  });
+
+  test("ignores a persisted non-integer minimumAge", async () => {
+    createLogger({ level: "error", },);
+    const tdb = await createTestDb();
+    try {
+      await tdb.db.insertInto("system_config",).values({
+        key: "ageGate.minimumAge",
+        value: "18.5",
+        description: "invalid",
+      },).execute();
+
+      initAgeGate({ enabled: true, minimumAge: 21, mode: AgeGateMode.SelfDeclaration, },);
+      await applyStoredAgeGateConfig(tdb.db,);
+
+      expect(getRuntimeConfig().minimumAge,).toBe(21,);
     } finally {
       await tdb.db.destroy();
     }

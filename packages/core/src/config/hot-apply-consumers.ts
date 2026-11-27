@@ -8,7 +8,10 @@
 // so an unrelated reload never clobbers an admin override (e.g. the NSFW
 // toggle) with the on-disk value.
 
-import { ageGateConfig, } from "../../../../src/age-gate/controller";
+import {
+  updateRuntimeAgeGateConfig,
+  updateRuntimeAgeGateFileConfig,
+} from "../../../../src/age-gate/controller";
 import { initAssistantQuota, } from "../../../../src/assistant/quota/engine";
 import {
   type NsfwRuntimeConfig,
@@ -35,11 +38,7 @@ export function applyHotConfig(change: ConfigChange,): void {
       applyNsfwHotPath(path, config, change.domain,);
     } else if (path.startsWith("ageGate.",)) {
       // Chat creation reads the runtime store on every request.
-      ageGateConfig.update({
-        enabled: config.ageGate.enabled,
-        minimumAge: config.ageGate.minimumAge,
-        mode: config.ageGate.mode,
-      },);
+      applyAgeGateHotPath(path, config, change.domain,);
     } else if (path === "assistant.quotaWindowMs" || path === "assistant.quotaLimitPerWindow") {
       // Commands read the quota window through enforceQuota on every call;
       // re-applying drops in-flight counters, matching the configure contract.
@@ -78,5 +77,28 @@ function applyNsfwHotPath(path: string, config: ConfigChange["config"], domain: 
     updateRuntimeNsfwConfig(patch,);
   } else {
     updateRuntimeNsfwFileConfig(patch,);
+  }
+}
+
+/**
+ * Apply one age-gate hot path without touching sibling fields.
+ *
+ * `system_config` writes are admin overrides; a file reload only refreshes
+ * the file layer, so a persisted override survives it.
+ * @param path
+ * @param config
+ * @param domain
+ * @returns void
+ */
+function applyAgeGateHotPath(path: string, config: ConfigChange["config"], domain: string,): void {
+  const patch: Partial<ConfigChange["config"]["ageGate"]> = {};
+  if (path === "ageGate.enabled") { patch.enabled = config.ageGate.enabled; }
+  if (path === "ageGate.minimumAge") { patch.minimumAge = config.ageGate.minimumAge; }
+  if (path === "ageGate.mode") { patch.mode = config.ageGate.mode; }
+
+  if (domain === "system_config") {
+    updateRuntimeAgeGateConfig(patch,);
+  } else {
+    updateRuntimeAgeGateFileConfig(patch,);
   }
 }
