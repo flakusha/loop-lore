@@ -13,7 +13,7 @@
 
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 import type { AdaptEntityKind, } from "../adapter/entity";
-import { wrapSection, } from "../xml-utils";
+import { escapeXml, wrapSection, } from "../xml-utils";
 
 /** One context-aware field change proposed by the adaptation model. */
 export interface FieldChange {
@@ -54,7 +54,7 @@ export function buildAdaptationPrompt(request: AdaptationRequestInput,): string 
     .join("\n",);
 
   return [
-    `Target world: ${request.targetWorldName}`,
+    `Target world: ${escapeXml(request.targetWorldName,)}`,
     wrapSection("target_world", request.targetWorldContext,),
     "",
     `Adapt the "${request.kind}" "${request.sourceName}" to fit this world.`,

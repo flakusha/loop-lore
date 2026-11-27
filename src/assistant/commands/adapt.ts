@@ -17,6 +17,7 @@
 import { ChatParticipantRole, } from "../../db/enums";
 import { resolveProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, } from "../../generation/providers/types";
+import { requireWorldOwner, } from "../../routes/worlds/access";
 import { jsonStringifyOr, } from "../../utils";
 import { ENTITY_ADAPTERS, } from "../adapter/adapters";
 import { ADAPT_ENTITY_KINDS, type AdaptEntityKind, } from "../adapter/entity";
@@ -89,6 +90,14 @@ export async function runAdaptation(
   const { db, userId, } = ctx;
   if (!db) {
     return { systemMessage: "**Adapt unavailable:** command context missing database.", handled: true, };
+  }
+
+  const worldGuard = await requireWorldOwner(db, targetWorldId, userId ?? null, ctx.userRole ?? null,);
+  if (worldGuard) {
+    return {
+      systemMessage: `**Adapt rejected:** target world ${targetWorldId} not found or not owned by you.`,
+      handled: true,
+    };
   }
 
   const target = await loadTargetWorldContext(db, targetWorldId,);
