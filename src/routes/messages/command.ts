@@ -127,7 +127,14 @@ export async function dispatchCommand(
 
     auditCommandInvocation({ args: [], command: "workflow", result: workflowResult, userId: actorId, },);
     if (workflowResult.systemMessage) {
-      await insertCommandSystemMessage(database, config, chatId, actorId, workflowResult.systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        workflowResult.systemMessage,
+        workflowResult.untrusted === true,
+      );
     }
 
     log().info("Command dispatched", { command: "workflow", handled: true, },);
@@ -160,7 +167,14 @@ export async function dispatchCommand(
     // The handler already ran its side effects; a failed system-message insert
     // must not surface as an unhandled 500 that hides the completed command.
     try {
-      await insertCommandSystemMessage(database, config, chatId, actorId, result.systemMessage,);
+      await insertCommandSystemMessage(
+        database,
+        config,
+        chatId,
+        actorId,
+        result.systemMessage,
+        result.untrusted === true,
+      );
     } catch (error) {
       log().warn("command system message insert failed", {
         command: commandName,

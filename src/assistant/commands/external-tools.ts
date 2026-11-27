@@ -47,7 +47,7 @@ function formatResult(label: string, result: ToolResult,): CommandResult {
     : raw;
 
   const prefix = result.isError === true ? `**${label} failed**` : `**${label}**`;
-  return { systemMessage: `${prefix}\n${body}`, handled: true, };
+  return { systemMessage: `${prefix}\n${body}`, handled: true, untrusted: true, };
 }
 
 function disabledResult(name: string,): CommandResult {
