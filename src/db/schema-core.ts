@@ -2444,3 +2444,15 @@ export interface HarnessCalls {
   ended_at: string | null;
   created_at: Generated<string>;
 }
+
+// ── background_jobs ────────────────────────────────────────────
+export interface BackgroundJobs {
+  id: string;
+  kind: string;
+  owner_id: string;
+  owner_slug: string | null;
+  status: string;
+  payload: Generated<string>;
+  created_at: string;
+  updated_at: string;
+}

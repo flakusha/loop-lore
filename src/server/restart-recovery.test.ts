@@ -12,10 +12,13 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { EMOTION_AVATAR_JOB_KIND, } from "../characters/services/emotion-avatar-service/job-records";
+import type { Config, } from "../config/schema";
 import { FragmentOperation, FragmentStatus, GenerationStatus, SceneMode, SceneStatus, } from "../db/enums-generation";
 import type { DB, } from "../db/schema";
 import { RESTART_INTERRUPTED_REASON, } from "../generation/cancellation-tracker/restart-reconcile";
+import { __resetVideoJobsForTests, getVideoJob, } from "../generation/video-jobs";
 import type { Logger, } from "../logger";
+import { INTERRUPTED_BY_RESTART, } from "../services/job-journal";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
   insertActors,
@@ -174,10 +177,11 @@ describe("createBootReconcilers", () => {
     await destroyTestDb(fixture,);
   },);
 
-  test("registers exactly the four boot sweeps in order", () => {
-    expect(createBootReconcilers().map((reconciler,) => reconciler.id),).toEqual([
+  test("registers exactly the five boot sweeps in order", () => {
+    expect(createBootReconcilers({ config: {} as Config, },).map((reconciler,) => reconciler.id),).toEqual([
       "emotion-avatar-jobs",
       "generation-attempts",
+      "interrupted-jobs",
       "request-results",
       "ivss-fragments",
     ],);
@@ -229,7 +233,7 @@ describe("createBootReconcilers", () => {
     const logger = makeLogger();
     const report = await runRestartRecovery(
       { database: db, logger, instanceSlug: null, },
-      createBootReconcilers(),
+      createBootReconcilers({ config: {} as Config, },),
     );
 
     const attempt = await db.selectFrom("generation_attempts",).selectAll()
@@ -256,7 +260,7 @@ describe("createBootReconcilers", () => {
 
     const second = await runRestartRecovery(
       { database: db, logger, instanceSlug: null, },
-      createBootReconcilers(),
+      createBootReconcilers({ config: {} as Config, },),
     );
 
     expect(second["emotion-avatar-jobs"]?.interrupted,).toBe(0,);
@@ -378,7 +382,7 @@ describe("createBootReconcilers", () => {
 
     await runRestartRecovery(
       { database: db, logger: makeLogger(), instanceSlug: "instance-b", },
-      createBootReconcilers(),
+      createBootReconcilers({ config: {} as Config, },),
     );
 
     // a's rows untouched, every counter intact.
@@ -431,7 +435,7 @@ describe("createBootReconcilers", () => {
 
     await runRestartRecovery(
       { database: db, logger: makeLogger(), instanceSlug: "instance-a", },
-      createBootReconcilers(),
+      createBootReconcilers({ config: {} as Config, },),
     );
 
     expect((await snapshot("att-a",)).status,).toBe(GenerationStatus.Failed,);
@@ -447,5 +451,116 @@ describe("createBootReconcilers", () => {
     expect(
       (await db.selectFrom("generation_jobs",).selectAll().where("id", "=", "job-a",).executeTakeFirstOrThrow()).status,
     ).toBe("failed",);
+  });
+});
+
+// ── Five-sweep order + journaled-video end-to-end ────────────
+
+// The `interrupted-jobs` sweep must sit between `generation-attempts` and
+// `request-results` (a resumed parked video job keeps its mirrored
+// request_results row pending; ordering is the contract that makes the
+// NOT EXISTS carve-out in src/async/restart-reconcile.ts see live rows).
+describe("interrupted-jobs sweep", () => {
+  let fixture: TestDb;
+  let db: Kysely<DB>;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+  },);
+
+  afterEach(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  const reconcilers = () =>
+    createBootReconcilers({ config: { assets: { uploadDir: "/tmp/test-uploads", }, } as Config, },);
+
+  test("registers exactly the five boot sweeps in order", () => {
+    expect(reconcilers().map((reconciler,) => reconciler.id),).toEqual([
+      "emotion-avatar-jobs",
+      "generation-attempts",
+      "interrupted-jobs",
+      "request-results",
+      "ivss-fragments",
+    ],);
+  });
+
+  const seedJournalRow = async (id: string, payload: unknown,): Promise<void> => {
+    await db.insertInto("background_jobs",).values({
+      id,
+      kind: "video",
+      owner_id: "user-1",
+      owner_slug: null,
+      status: "pending",
+      payload: JSON.stringify(payload,),
+      created_at: "2026-11-27T11:00:00.000Z",
+      updated_at: "2026-11-27T11:00:00.000Z",
+    },).execute();
+  };
+
+  const parkedRecord = (id: string,): Record<string, unknown> => ({
+    id,
+    ownerId: "user-1",
+    status: "pending",
+    request: { prompt: "a cat", },
+    providers: [],
+    deadline: Date.now() + 60_000,
+    createdAt: Date.now(),
+    deferred: true,
+    scheduledFor: Date.now() + 60_000,
+  });
+
+  const runningRecord = (id: string,): Record<string, unknown> => ({
+    id,
+    ownerId: "user-1",
+    status: "pending",
+    request: { prompt: "a dog", },
+    providers: [],
+    deadline: Date.now() + 60_000,
+    createdAt: Date.now(),
+  });
+
+  test("a parked journaled job resumes and keeps its request row pending; a running one fails both", async () => {
+    __resetVideoJobsForTests();
+    // Request rows mirrored by the video job ids (video request mirror).
+    await insertRequestResults(db, "POST", "/api/v1/generation/video", "pending", "2026-11-27T11:00:00.000Z", {
+      id: "e2e-parked",
+      user_id: "user-1",
+    },);
+
+    await insertRequestResults(db, "POST", "/api/v1/generation/video", "pending", "2026-11-27T11:00:01.000Z", {
+      id: "e2e-running",
+      user_id: "user-1",
+    },);
+
+    await seedJournalRow("e2e-parked", parkedRecord("e2e-parked",),);
+    await seedJournalRow("e2e-running", runningRecord("e2e-running",),);
+
+    await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: null, },
+      reconcilers(),
+    );
+
+    // Parked job: back in the store, still deferred, request row still pending.
+    const parked = getVideoJob("e2e-parked",);
+    expect(parked?.status,).toBe("pending",);
+    expect(parked?.deferred,).toBe(true,);
+    expect(typeof parked?.resume,).toBe("function",);
+    const parkedRequest = await db.selectFrom("request_results",).selectAll()
+      .where("id", "=", "e2e-parked",).executeTakeFirstOrThrow();
+
+    expect(parkedRequest.status,).toBe("pending",);
+
+    // Running job: terminal failed, request row failed.
+    const running = getVideoJob("e2e-running",);
+    expect(running?.status,).toBe("failed",);
+    expect(running?.error,).toBe(INTERRUPTED_BY_RESTART,);
+    const runningRequest = await db.selectFrom("request_results",).selectAll()
+      .where("id", "=", "e2e-running",).executeTakeFirstOrThrow();
+
+    expect(runningRequest.status,).toBe("failed",);
+
+    __resetVideoJobsForTests();
   });
 });

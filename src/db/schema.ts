@@ -275,4 +275,5 @@ export interface DB {
   mesh_intel_reports: import("./schema-core").MeshIntelReports;
   harness_runs: import("./schema-core").HarnessRuns;
   harness_calls: import("./schema-core").HarnessCalls;
+  background_jobs: import("./schema-core").BackgroundJobs;
 }

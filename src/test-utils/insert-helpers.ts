@@ -7034,3 +7034,27 @@ export async function insertHarnessCalls(
   } as any,).execute();
   return id;
 }
+
+/** Insert a background_jobs row. */
+export async function insertBackgroundJobs(
+  db: Db,
+  kind: string,
+  owner_id: string,
+  status: string,
+  created_at: string,
+  updated_at: string,
+  opts?: { id?: string; owner_slug?: string | null; payload?: string },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("background_jobs",).values({
+    id,
+    kind,
+    owner_id,
+    status,
+    created_at,
+    updated_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}

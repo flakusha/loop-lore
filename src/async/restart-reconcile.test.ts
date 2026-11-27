@@ -301,3 +301,64 @@ describe("reconcileInterruptedRequests", () => {
     expect((await readRawRow(db, "req-unstable",))?.owner_slug,).toBeNull();
   });
 });
+
+// ── Journaled-job carve-out ──────────────────────────────────
+
+// A still-in-flight request row whose id also has a `background_jobs` row is
+// a PARKED journaled job the `interrupted-jobs` sweep kept alive — it must
+// stay `pending`. Without the journal row it fails as today. Per-test DB via
+// `createTestDb`/`destroyTestDb` (see the resource contract at the top).
+describe("reconcileInterruptedRequests background_jobs carve-out", () => {
+  let fixture: TestDb;
+  let db: Kysely<DB>;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+  },);
+
+  afterEach(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  const seedInFlight = async (id: string,): Promise<void> => {
+    await seedRow(db, { id, status: "pending", started_at: "2026-11-27T11:00:00.000Z", },);
+  };
+
+  const seedJournalRow = async (id: string,): Promise<void> => {
+    await db.insertInto("background_jobs",).values({
+      id,
+      kind: "video",
+      owner_id: "user-1",
+      owner_slug: null,
+      status: "pending",
+      payload: "{}",
+      created_at: "2026-11-27T11:00:00.000Z",
+      updated_at: "2026-11-27T11:00:00.000Z",
+    },).execute();
+  };
+
+  test("an in-flight row mirrored by a background_jobs row stays pending", async () => {
+    await seedInFlight("carve-parked",);
+    await seedJournalRow("carve-parked",);
+    await seedInFlight("carve-run",);
+
+    const summary = await reconcileInterruptedRequests(db,);
+    // Only the un-mirrored row is failed.
+    expect(summary.interrupted,).toBe(1,);
+
+    const parked = await readRawRow(db, "carve-parked",);
+    expect(parked?.status,).toBe("pending",);
+    expect(parked?.error,).toBeNull();
+    const run = await readRawRow(db, "carve-run",);
+    expect(run?.status,).toBe("failed",);
+    expect(run?.error,).toBe(RESTART_INTERRUPTED_REASON,);
+  });
+
+  test("without a journal row the sweep fails the row as today", async () => {
+    await seedInFlight("carve-plain",);
+    const summary = await reconcileInterruptedRequests(db,);
+    expect(summary.interrupted,).toBe(1,);
+    expect((await readRawRow(db, "carve-plain",))?.status,).toBe("failed",);
+  });
+});

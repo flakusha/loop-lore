@@ -17,14 +17,22 @@
  *
  * The harness turn queue keeps its own instance-scoped, owner-scoped
  * recovery in `initHarnessTurnQueue` and is deliberately not registered here.
+ * The `interrupted-jobs` sweep (journaled background jobs) either resumes a
+ * parked job — whose mirrored `request_results` row must stay pending — or
+ * fails the job; it therefore runs BEFORE the `request-results` sweep, which
+ * skips rows still mirrored by a live `background_jobs` row.
  */
 import type { Kysely, } from "kysely";
 import { reconcileInterruptedRequests, } from "../async/restart-reconcile";
 import { reconcileInterruptedJobs, } from "../characters/services/emotion-avatar-service/restart-reconcile";
+import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { reconcileInterruptedAttempts, } from "../generation/cancellation-tracker/restart-reconcile";
 import { reconcileInterruptedFragments, } from "../generation/ivss/restart-reconcile";
+import { isVideoJobRecord, } from "../generation/video-job-record";
+import { restoreVideoJob, } from "../generation/video-job-recovery";
 import type { Logger, } from "../logger";
+import { reconcileJournaledJobs, } from "../services/job-journal-recovery";
 
 /** Per-reconciler counts, keyed by counter name. */
 export interface ReconcileCounts {
@@ -98,10 +106,16 @@ export async function runRestartRecovery(
 
 /**
  * Builds the boot reconciler list: every durable in-flight store that a
- * crash can orphan, in registration order.
- * @returns A fresh array with the four boot sweeps.
+ * crash can orphan, in registration order. The `interrupted-jobs` sweep MUST
+ * run before `request-results`: a journaled job kept alive (a parked video
+ * job that will resume) mirrors onto a still-pending `request_results` row
+ * which the later request sweep must not fail (see src/async/
+ * restart-reconcile.ts).
+ * @param options - config for restoring video jobs (API key resolution, upload dir)
+ * @returns A fresh array with the five boot sweeps.
  */
-export function createBootReconcilers(): readonly RestartReconciler[] {
+export function createBootReconcilers(options: { config: Config },): readonly RestartReconciler[] {
+  const { config, } = options;
   return [
     {
       id: "emotion-avatar-jobs",
@@ -115,6 +129,26 @@ export function createBootReconcilers(): readonly RestartReconciler[] {
       run: async ({ database, instanceSlug, },) => {
         const summary = await reconcileInterruptedAttempts(database, { instanceSlug, },);
         return { interrupted: summary.interrupted, };
+      },
+    },
+    {
+      id: "interrupted-jobs",
+      run: async ({ database, instanceSlug, logger, },) => {
+        const summary = await reconcileJournaledJobs({
+          database,
+          instanceSlug,
+          logger,
+          restore: {
+            video: (job,) => {
+              const payload: unknown = job.payload;
+              return isVideoJobRecord(payload,) && payload.id === job.id && payload.ownerId === job.ownerId
+                ? restoreVideoJob(payload, { config, database, },)
+                : "invalid";
+            },
+          },
+        },);
+
+        return { interrupted: summary.interrupted, resumed: summary.resumed, invalid: summary.invalid, };
       },
     },
     {

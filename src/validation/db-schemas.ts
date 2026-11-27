@@ -4317,3 +4317,14 @@ export const HarnessCallsSchema = t.Object({
   ended_at: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
 },);
+
+// ── background_jobs ────────────────────────────────────────────
+export const BackgroundJobsSchema = t.Object({
+  kind: t.String(),
+  owner_id: t.String(),
+  status: t.String(),
+  created_at: t.String(),
+  updated_at: t.String(),
+  owner_slug: t.Optional(t.String(),),
+  payload: t.Optional(t.String(),),
+},);

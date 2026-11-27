@@ -13,6 +13,7 @@ import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { getJobJournal, setJobJournal, } from "../services/job-journal";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type { RestartContext, } from "./restart-recovery";
 
@@ -271,6 +272,7 @@ if (ISOLATED) {
   mock.module("../logger/transports/db", () => ({ DBTransport: class {}, }),);
   mock.module("../config/hot-reload", () => ({
     watchDomainConfigs: () => ({ close() {}, __close() {}, }),
+    watchDomainConfigs: () => ({ close() {}, __close() {}, }),
     stopWatchingDomainConfigs: () => {},
   }),);
 }
@@ -336,6 +338,17 @@ describeOrSkip("start", () => {
     expect(await res.text(),).toBe("ok",);
   });
 
+  test("wires the durable job journal for the process", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    try {
+      await start();
+      expect(typeof getJobJournal()!.put,).toBe("function",);
+      expect(typeof getJobJournal()!.flush,).toBe("function",);
+    } finally {
+      setJobJournal(undefined,);
+    }
+  });
   test("registers graceful-shutdown process handlers", async () => {
     const port = findFreePort();
     currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
