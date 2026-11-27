@@ -102,6 +102,24 @@ describe("initHarnessTurnQueue boot recovery", () => {
     expect(JSON.stringify(logEntries[0],),).toContain("dead store",);
   });
 
+  test("a non-Error rejection still reaches the log via metadata", async () => {
+    const brokenDb = {
+      updateTable(): never {
+        throw "string failure";
+      },
+    } as unknown as Kysely<DB>;
+
+    initHarnessTurnQueue({ database: brokenDb, runtime: () => null as unknown as HarnessRuntime, },);
+
+    // The catch reports through the logger: the entry IS the settlement signal.
+    await firstEntry?.promise;
+
+    expect(logEntries,).toHaveLength(1,);
+    expect(logEntries[0]?.level,).toBe(40,);
+    expect(logEntries[0]?.message,).toContain("harness queue boot recovery failed",);
+    expect(JSON.stringify(logEntries[0],),).toContain("string failure",);
+  });
+
   test("a resolving recovery emits no error log", () => {
     initHarnessTurnQueue({ database: fixture.db, runtime: () => null as unknown as HarnessRuntime, },);
     const queue = getHarnessTurnQueue();
