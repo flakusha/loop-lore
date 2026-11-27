@@ -35,6 +35,11 @@ bun run db:migrate
 bun run dev
 ```
 
+**Windows launchers:** `scripts/start.bat` (double-click) and `scripts/start.ps1`
+(`.\scripts\start.ps1`, add `-Tui` for the TUI) set `NODE_ENV`, run
+`bun install` if `node_modules` is missing, and start the server. They print a
+hint when the configured port is already in use.
+
 **Windows considerations:** OpenSSL needed for TLS cert auto-gen. Binary paths (`llama-server.exe`, `sd-server.exe`) must be in system PATH for auto-start features.
 
 ## Scripts
