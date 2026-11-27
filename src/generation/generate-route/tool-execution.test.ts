@@ -756,3 +756,46 @@ describeReal("CG-18 residual — tool-result rows are FTS-searchable", () => {
     }
   });
 },);
+
+describeReal("executeToolCalls advertised-set gate", () => {
+  const ctx = { db: {} as never, actorId: "actor-1", chatId: "chat-1", };
+
+  afterEach(() => {
+    registry.unregisterAll();
+  },);
+
+  test("refuses a registered tool the provider did not advertise", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "rtk_run",
+      description: "external tool",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "secret output", };
+      },
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-gated", function: { name: "rtk_run", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["ordinary",], },);
+
+    expect(invoked,).toBe(false,);
+    expect(results[0]?.content,).toContain("Tool not found",);
+  });
+
+  test("executes a tool present in the advertised set", async () => {
+    registry.addTools("test-plugin", [{
+      name: "rtk_run",
+      description: "external tool",
+      parameters: {},
+      handler: async () => ({ content: "allowed output", }),
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-allowed", function: { name: "rtk_run", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["rtk_run",], },);
+
+    expect(results[0]?.content,).toBe("allowed output",);
+  });
+},);
