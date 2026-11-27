@@ -12,10 +12,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import { type Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTableBackend, } from "../middleware/idempotency-table";
-import { createTestDb, } from "../test-utils/create-test-db";
+import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
   reconcileInterruptedRequests,
   RESTART_INTERRUPTED_REASON,
@@ -69,14 +69,16 @@ async function readRawRow(
 }
 
 describe("reconcileInterruptedRequests", () => {
+  let fixture: TestDb;
   let db: Kysely<DB>;
 
   beforeEach(async () => {
-    ({ db, } = await createTestDb());
+    fixture = await createTestDb();
+    db = fixture.db;
   },);
 
   afterEach(async () => {
-    await db.destroy();
+    await destroyTestDb(fixture,);
   },);
 
   test("moves pending/in_progress rows to failed, preserves everything else", async () => {
