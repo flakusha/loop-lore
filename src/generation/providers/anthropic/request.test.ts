@@ -253,6 +253,7 @@ describe("buildBody", () => {
           reasoningBudget: 1024,
           reasoningEffort: "low",
           chatTemplateKwargs: { enable_thinking: false, },
+          reasoningFormat: "deepseek",
         },
       },),
       false,
@@ -283,6 +284,7 @@ describe("buildBody", () => {
         "reasoningBudget",
         "reasoningEffort",
         "chatTemplateKwargs",
+        "reasoningFormat",
         "stop",
       ]
     ) {

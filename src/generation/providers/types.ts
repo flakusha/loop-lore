@@ -110,6 +110,8 @@ export interface GenerateRequest {
     reasoningEffort?: string;
     /** llama-server chat-template kwargs passthrough (`chat_template_kwargs`) */
     chatTemplateKwargs?: Record<string, unknown>;
+    /** llama-server thinking-tag extraction (`reasoning_format`, e.g. `deepseek`) */
+    reasoningFormat?: string;
     /** Reuse cached prompt prefix (llama-server `cache_prompt`) */
     cachePrompt?: boolean;
     /** GBNF grammar for constrained generation (llama-server `grammar`) */

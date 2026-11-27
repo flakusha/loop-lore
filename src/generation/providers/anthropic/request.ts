@@ -163,4 +163,5 @@ const STANDARD_KEYS: Record<string, true> = {
   reasoningBudget: true,
   reasoningEffort: true,
   chatTemplateKwargs: true,
+  reasoningFormat: true,
 };

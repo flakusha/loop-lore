@@ -38,6 +38,7 @@ Note: the table above describes the server's API. On our side, chat completions 
 | --------------------------------------- | --------------------------------------------- | ----------------------------------------------------- |
 | `reasoning_content` (response) | Thinking tokens (from streaming deltas) | Parsed in `providers/openai-compatible/core.ts` → `thinking` |
 | `reasoning_budget` | Max thinking tokens before visible output | Typed end-to-end: route `reasoningBudget` → body `reasoning_budget` |
+| `reasoning_format` | Thinking-tag extraction (`deepseek` splits thinking into `message.reasoning_content`) | Typed end-to-end: route `reasoningFormat` → body `reasoning_format`; pair with `reasoning_effort` levels + `timings.predicted_n` for per-level token counts |
 | `grammar` | GBNF grammar for constrained generation | Typed end-to-end: route `grammar` → body `grammar` |
 | `response_format` | `{ type: "json_schema", json_schema: {...} }` | Typed end-to-end: route `responseFormat` → body `response_format` |
 | `dry_multiplier/base/allowed_length` | DRY repetition penalty | Typed end-to-end (`dryMultiplier/dryBase/dryAllowedLength`) |

@@ -91,6 +91,7 @@ describe("buildProviderRequest", () => {
         stop: ["</s>",],
         reasoningEffort: "medium",
         chatTemplateKwargs: { enable_thinking: true, },
+        reasoningFormat: "deepseek",
       },),
       resolved: makeResolved(),
       messages,
@@ -110,6 +111,7 @@ describe("buildProviderRequest", () => {
     expect(req.params.stop,).toEqual(["</s>",],);
     expect(req.params.reasoningEffort,).toBe("medium",);
     expect(req.params.chatTemplateKwargs,).toEqual({ enable_thinking: true, },);
+    expect(req.params.reasoningFormat,).toBe("deepseek",);
   });
 
   test("exposes no plugin tools for an actor without an agent role", async () => {
