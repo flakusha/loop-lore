@@ -64,6 +64,10 @@ export function scrubEnv(env: NodeJS.ProcessEnv = process.env,): NodeJS.ProcessE
 const DENIED_BASENAMES: Record<string, true> = {
   "env.yaml": true,
   "env.toml": true,
+  // File configs can inline the same credentials the env files hold.
+  "config.yaml": true,
+  "config.yml": true,
+  "config.toml": true,
   ".credentials.env": true,
 };
 
