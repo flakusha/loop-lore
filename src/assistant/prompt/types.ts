@@ -144,6 +144,8 @@ export interface AssembleActor {
   type?: string | null;
   display_name: string | null;
   system_prompt: string | null;
+  /** Import provenance; `assistant-wizard` text is model-authored, not trusted. */
+  import_spec?: string | null;
   description: string | null;
   personality: string | null;
   appearance?: string | null;

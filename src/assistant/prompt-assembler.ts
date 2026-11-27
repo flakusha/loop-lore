@@ -149,6 +149,7 @@ export class PromptAssembler {
           "actor_type",
           "display_name",
           "system_prompt",
+          "import_spec",
           "description",
           "personality",
           "appearance",
