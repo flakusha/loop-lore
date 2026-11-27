@@ -18,6 +18,8 @@ import {
   handleAdminUpdateConfig,
   handleGetStatus,
   initAgeGate,
+  updateRuntimeAgeGateConfig,
+  updateRuntimeAgeGateFileConfig,
 } from "./controller";
 
 /**
@@ -549,5 +551,22 @@ describe("admin age-gate config persistence (RA-13)", () => {
     } finally {
       await tdb.db.destroy();
     }
+  });
+});
+
+describe("runtime age-gate config overrides", () => {
+  test("admin and file layers stay separate and admin wins", () => {
+    initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+
+    updateRuntimeAgeGateFileConfig({ minimumAge: 21, enabled: true, },);
+    expect(getRuntimeConfig().minimumAge,).toBe(21,);
+    expect(getRuntimeConfig().enabled,).toBe(true,);
+
+    updateRuntimeAgeGateConfig({ enabled: false, },);
+    expect(getRuntimeConfig().enabled,).toBe(false,);
+    expect(getRuntimeConfig().minimumAge,).toBe(21,);
+
+    updateRuntimeAgeGateFileConfig({ enabled: true, },);
+    expect(getRuntimeConfig().enabled,).toBe(false,);
   });
 });
