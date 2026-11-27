@@ -1465,6 +1465,7 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
     owner_slug: col("text",),
+    provider_job_id: col("text",),
   },)
   .table("scenario_references", {
     id: col("text", { primaryKey: true, },),

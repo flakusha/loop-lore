@@ -930,4 +930,101 @@ describe("IVSS ComfyUI run pipeline", () => {
     expect(result.error,).toContain("replace configs/workflows/",);
     expect(calls.submitted,).toHaveLength(0,);
   });
+
+  test("stamps the ComfyUI prompt id on the fragment row", async () => {
+    const seeded = await seedScene();
+    const { client, } = makeClient();
+
+    const handle = await startIvssFragmentRun({
+      database: seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      fragmentId: seeded.fragmentId,
+      client,
+      loadWorkflow: makeLoader([],),
+      dispatch: immediateDispatch,
+    },);
+
+    const result = await handle.done;
+    expect(result.ok,).toBe(true,);
+    const fragment = await seeded.db.selectFrom("scenario_fragments",).selectAll()
+      .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+    expect(fragment.provider_job_id,).toBe("prompt-1",);
+  });
+
+  test("a failed provider-id stamp fails the run and cancels the remote render", async () => {
+    const seeded = await seedScene();
+    const { client, calls, } = makeClient();
+    // Only the post-submit stamp write (the one carrying provider_job_id)
+    // gets a store that rejects on execute; claim and failure-path writes
+    // pass through untouched.
+    const failingExecute = (): never => {
+      throw new Error("stamp store gone",);
+    };
+
+    const brokenDb = new Proxy(seeded.db, {
+      get(target, prop, _receiver,) {
+        // Bind methods to the real instance: Kysely uses private fields, so
+        // a method invoked with the proxy as `this` would explode.
+        if (prop !== "updateTable") {
+          const value = Reflect.get(target, prop, target,);
+          return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target,) : value;
+        }
+
+        const realUpdateTable = target.updateTable.bind(target,);
+        return (...args: unknown[]) => {
+          const makeQueryProxy = (query: object,): object =>
+            new Proxy(query, {
+              get(queryTarget, queryProp, _queryReceiver,) {
+                // Always bind to the real query builder: Kysely relies on
+                // private instance fields that a proxy `this` cannot see.
+                if (queryProp !== "set") { return Reflect.get(queryTarget, queryProp, queryTarget,); }
+                return (...setArgs: unknown[]) => {
+                  const values = setArgs[0] as Record<string, unknown> | undefined;
+                  const setFn = Reflect.get(queryTarget, queryProp, queryTarget,) as (...a: unknown[]) => unknown;
+                  const result = setFn.apply(queryTarget, setArgs,);
+                  if (!values || !("provider_job_id" in values)) { return result; }
+                  return new Proxy(result as object, {
+                    get(setTarget, setProp, _setReceiver,) {
+                      if (setProp !== "where") { return Reflect.get(setTarget, setProp, setTarget,); }
+                      return (...whereArgs: unknown[]) => {
+                        const whereFn = Reflect.get(setTarget, setProp, setTarget,) as (...a: unknown[]) => unknown;
+                        const whereResult = whereFn.apply(setTarget, whereArgs,);
+                        return new Proxy(whereResult as object, {
+                          get(whereTarget, whereProp, _whereReceiver,) {
+                            if (whereProp !== "execute") { return Reflect.get(whereTarget, whereProp, whereTarget,); }
+                            return failingExecute;
+                          },
+                        },);
+                      };
+                    },
+                  },);
+                };
+              },
+            },);
+
+          const qb = realUpdateTable(...(args as Parameters<typeof realUpdateTable>),);
+          return makeQueryProxy(qb as object,);
+        };
+      },
+    },);
+
+    const handle = await startIvssFragmentRun({
+      database: brokenDb as typeof seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      fragmentId: seeded.fragmentId,
+      client,
+      loadWorkflow: makeLoader([],),
+      dispatch: immediateDispatch,
+    },);
+
+    const result = await handle.done;
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { throw new Error("expected stamp failure",); }
+    expect(result.error,).toContain("stamp store gone",);
+    // The submitted render was cancelled remotely before failing.
+    expect(calls.cancelled,).toEqual(["prompt-1",],);
+  });
 });

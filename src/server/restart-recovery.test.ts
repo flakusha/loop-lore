@@ -11,12 +11,16 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { mkdtemp, rm, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import { EMOTION_AVATAR_JOB_KIND, } from "../characters/services/emotion-avatar-service/job-records";
 import type { Config, } from "../config/schema";
 import { FragmentOperation, FragmentStatus, GenerationStatus, SceneMode, SceneStatus, } from "../db/enums-generation";
 import type { DB, } from "../db/schema";
 import { clearRunJobs, getRunJob, } from "../generation/builder/run-job-store";
 import { RESTART_INTERRUPTED_REASON, } from "../generation/cancellation-tracker/restart-reconcile";
+import type { IvssRestartProvider, } from "../generation/ivss/restart-provider";
 import { getJob as getMattingJob, } from "../generation/matting/job-store";
 import type { MattingJobId, } from "../generation/matting/types";
 import { __resetVideoJobsForTests, getVideoJob, } from "../generation/video-jobs";
@@ -259,7 +263,7 @@ describe("createBootReconcilers", () => {
     expect(report["emotion-avatar-jobs"],).toEqual({ cached: 0, interrupted: 0, },);
     expect(report["generation-attempts"],).toEqual({ interrupted: 1, },);
     expect(report["request-results"],).toEqual({ interrupted: 1, },);
-    expect(report["ivss-fragments"],).toEqual({ interrupted: 1, scenesFailed: 1, },);
+    expect(report["ivss-fragments"],).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
     expect(logger.calls.some((call,) => call.message === "restart recovery interrupted in-flight work"),).toBe(true,);
 
     const second = await runRestartRecovery(
@@ -671,5 +675,98 @@ describe("interrupted-jobs all four kinds", () => {
     expect(left,).toEqual([],);
     __resetVideoJobsForTests();
     clearRunJobs();
+  });
+});
+
+describe("ivss-fragments with an injected provider", () => {
+  let fixture: TestDb;
+  let db: Kysely<DB>;
+  let uploadDir: string;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    uploadDir = await mkdtemp(join(tmpdir(), "ivss-boot-",),);
+  },);
+
+  afterEach(async () => {
+    await rm(uploadDir, { recursive: true, force: true, },);
+    await destroyTestDb(fixture,);
+  },);
+
+  const fakeProvider: IvssRestartProvider = {
+    poll: async () => ({
+      done: true,
+      refs: [
+        { kind: "video", file: { filename: "clip.webm", }, },
+        { kind: "other", file: { filename: "h3-state.safetensors", }, },
+      ],
+    }),
+    downloadFile: async (file,) => Buffer.from(`bytes:${file.filename}`,),
+    // Read at call time: beforeEach assigns the per-test temp dir.
+    get uploadDir() {
+      return uploadDir;
+    },
+  };
+
+  test("a finished render is adopted and the report carries the counter", async () => {
+    const ownerId = await insertUsers(db, "boot-owner", "Owner",);
+    const worldId = await insertWorlds(db, ownerId, "World",);
+    const scenarioId = await insertScenarios(db, worldId, ownerId, "Scenario",);
+    const sceneId = await insertScenarioScenes(db, scenarioId, {
+      mode: SceneMode.Image,
+      status: SceneStatus.Rendering,
+    },);
+
+    const fragmentId = await insertScenarioFragments(
+      db,
+      sceneId,
+      FragmentOperation.Render,
+      "h3-local",
+      "sha256:abc",
+      { status: FragmentStatus.Running, provider_job_id: "prompt-boot", },
+    );
+
+    const report = await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: null, },
+      createBootReconcilers({ config: {} as Config, ivssProvider: fakeProvider, },),
+    );
+
+    expect(report["ivss-fragments"],).toEqual({ interrupted: 0, adopted: 1, scenesFailed: 0, },);
+    const fragment = await db.selectFrom("scenario_fragments",).selectAll()
+      .where("id", "=", fragmentId,).executeTakeFirstOrThrow();
+
+    expect(fragment.status,).toBe(FragmentStatus.Completed,);
+    expect(fragment.output_asset_id,).not.toBeNull();
+    const scene = await db.selectFrom("scenario_scenes",).selectAll()
+      .where("id", "=", sceneId,).executeTakeFirstOrThrow();
+
+    expect(scene.status,).toBe(SceneStatus.Ready,);
+  });
+
+  test("without a provider the report carries no adopted adoption", async () => {
+    const ownerId = await insertUsers(db, "boot-owner2", "Owner",);
+    const worldId = await insertWorlds(db, ownerId, "World",);
+    const scenarioId = await insertScenarios(db, worldId, ownerId, "Scenario",);
+    const sceneId = await insertScenarioScenes(db, scenarioId, {
+      mode: SceneMode.Image,
+      status: SceneStatus.Rendering,
+    },);
+
+    await insertScenarioFragments(
+      db,
+      sceneId,
+      FragmentOperation.Render,
+      "h3-local",
+      "sha256:abc",
+      { status: FragmentStatus.Queued, provider_job_id: "prompt-boot-2", },
+    );
+
+    const report = await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: null, },
+      createBootReconcilers({ config: {} as Config, },),
+    );
+
+    expect(report["ivss-fragments"],).toEqual({ interrupted: 1, adopted: 0, scenesFailed: 1, },);
   });
 });

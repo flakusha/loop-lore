@@ -233,7 +233,10 @@ export interface RecoverInterruptedTurnsOptions {
 /**
  * Boot recovery: fail this instance's `running` rows `interrupted`. A turn
  * owned by another instance is still live there; a pre-105 row has no owner
- * and cannot be attributed, so neither is touched.
+ * and cannot be attributed, so neither is touched. Provider completion is
+ * NOT observable across a restart — no harness session survives it and the
+ * turn row has no resumable handle — so rows are failed without asking
+ * (TASK-validate-interrupted-work-against-provider-completion-before).
  * @param database - the queue's database
  * @param options - recovery timestamp and booting instance's slug
  * @returns how many rows were failed.

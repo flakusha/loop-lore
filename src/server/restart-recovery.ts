@@ -29,6 +29,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { isChainRunJobRecord, restoreChainRunJob, } from "../generation/builder/run-job-recovery";
 import { reconcileInterruptedAttempts, } from "../generation/cancellation-tracker/restart-reconcile";
+import { createIvssRestartProvider, type IvssRestartProvider, } from "../generation/ivss/restart-provider";
 import { reconcileInterruptedFragments, } from "../generation/ivss/restart-reconcile";
 import { isMattingJobRecord, restoreMattingJob, } from "../generation/matting/job-recovery";
 import { isVideoJobRecord, } from "../generation/video-job-record";
@@ -117,8 +118,19 @@ export async function runRestartRecovery(
  * @param options - config for restoring video jobs (API key resolution, upload dir)
  * @returns A fresh array with the five boot sweeps.
  */
-export function createBootReconcilers(options: { config: Config },): readonly RestartReconciler[] {
+export function createBootReconcilers(options: {
+  config: Config;
+  /**
+   * IVSS provider seam override. `undefined` builds one from config (null
+   * without a ComfyUI video provider); null/omitted disables adoption.
+   */
+  ivssProvider?: IvssRestartProvider | null;
+},): readonly RestartReconciler[] {
   const { config, } = options;
+  const ivssProvider = options.ivssProvider === undefined
+    ? createIvssRestartProvider({ config, },)
+    : options.ivssProvider;
+
   return [
     {
       id: "emotion-avatar-jobs",
@@ -192,8 +204,16 @@ export function createBootReconcilers(options: { config: Config },): readonly Re
     {
       id: "ivss-fragments",
       run: async ({ database, instanceSlug, },) => {
-        const summary = await reconcileInterruptedFragments(database, { instanceSlug, },);
-        return { interrupted: summary.interrupted, scenesFailed: summary.scenesFailed, };
+        const summary = await reconcileInterruptedFragments(database, {
+          instanceSlug,
+          provider: ivssProvider,
+        },);
+
+        return {
+          interrupted: summary.interrupted,
+          adopted: summary.adopted,
+          scenesFailed: summary.scenesFailed,
+        };
       },
     },
   ];

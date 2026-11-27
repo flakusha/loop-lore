@@ -19,6 +19,11 @@
  * own rows plus ownerless rows (written before owner scoping, or by a
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight rows are live work there and are never touched.
+ *
+ * Provider-completion verdict (TASK-validate-interrupted-work-against-
+ * provider-completion-before): NOT observable — generation is a synchronous
+ * per-slot provider await and `generation_jobs` keeps no provider handle,
+ * so interrupted jobs are failed without asking the provider.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
