@@ -254,6 +254,65 @@ describe("probes.checkAllLiveliness", () => {
     });
   }
 
+  test("honkbox probe ignores the UI fallback and reads /health", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        const path = new URL(req.url,).pathname;
+        if (path === "/") { return new Response("<html>fallback</html>",); }
+        if (path === "/health") { return new Response("unavailable", { status: 503, },); }
+        return new Response("missing", { status: 404, },);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(601,) as ServerInstance["process"],
+        port,
+        pid: 601,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      const warns = host.logCalls.filter((c,) => c.level === "warn");
+      expect(warns,).toHaveLength(1,);
+      expect(warns[0]?.meta?.type,).toBe("honkbox",);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  test("honkbox /health JSON ok counts as alive", async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req,) => {
+        const path = new URL(req.url,).pathname;
+        if (path === "/health") { return Response.json({ status: "ok", },); }
+        return new Response("fallback",);
+      },
+    },);
+
+    const port = boundPort(server,);
+    try {
+      const host = makeHost();
+      host.instances.push({
+        type: "honkbox",
+        process: makeFakeProcess(602,) as ServerInstance["process"],
+        port,
+        pid: 602,
+        startedAt: Date.now(),
+      },);
+
+      await checkAllLiveliness(host,);
+      expect(host.logCalls.filter((c,) => c.level === "warn"),).toHaveLength(0,);
+    } finally {
+      await server.stop();
+    }
+  });
+
   test("logs a warning for an sd-cpp instance without a running server", async () => {
     const host = makeHost();
     const port = await reservePort();
