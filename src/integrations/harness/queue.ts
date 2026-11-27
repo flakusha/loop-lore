@@ -427,7 +427,15 @@ let queue: HarnessTurnQueue | null = null;
  */
 export function initHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,): void {
   queue = createHarnessTurnQueue(options,);
-  void queue.recoverAndPump();
+  void queue.recoverAndPump().catch((error,) => {
+    // The harness is an optional integration: unlike the core restart-recovery
+    // registry, a failed recovery must never block boot with a dead queue —
+    // report it and keep serving.
+    log()?.error(
+      "harness queue boot recovery failed",
+      error instanceof Error ? error : undefined,
+    );
+  },);
 }
 
 /**
