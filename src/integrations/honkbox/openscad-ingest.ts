@@ -29,6 +29,11 @@ const MANIFEST_NAME = "manifest.json";
 const RECIPE_VERSION = "openscad-prop-v1";
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
+type OpenScadManifestClientOptions = Pick<
+  HonkboxArtifactClientOptions,
+  "baseUrl" | "apiKey" | "timeoutMs"
+>;
+
 /** A missing, unsafe, malformed, or mismatched OpenSCAD completion manifest. */
 export class HonkboxOpenScadManifestError extends Error {
   /** */
@@ -294,7 +299,7 @@ function assertRequestEcho(completion: OpenScadJobCompletion, request: OpenScadJ
  * @throws {HonkboxOpenScadManifestError} when the minted URL is unsafe or invalid
  */
 function validateContentUrl(
-  client: HonkboxArtifactClientOptions,
+  client: OpenScadManifestClientOptions,
   bundle: string,
   minted: Record<string, unknown>,
 ): { url: URL; expiresUnix: number } {
@@ -354,7 +359,7 @@ function validateContentUrl(
  * @throws {HonkboxOpenScadManifestError} when any step fails closed
  */
 export async function fetchHonkboxOpenScadManifest(
-  client: HonkboxArtifactClientOptions,
+  client: OpenScadManifestClientOptions,
   accepted: OpenScadJobAccepted,
   request: OpenScadJobRequest,
 ): Promise<OpenScadJobCompletion> {
@@ -432,11 +437,12 @@ export async function ingestHonkboxOpenScadJobResult(
     throw new HonkboxOpenScadManifestError("honkbox capabilities are unavailable",);
   }
 
-  const maxBytes = Math.min(
-    honkboxArtifactByteCap(capabilities,),
-    request.output.max_bytes,
-    opts.maxBytes ?? Number.MAX_SAFE_INTEGER,
-  );
+  const advertisedCap = honkboxArtifactByteCap(capabilities,);
+  const requestedCap = Number.isSafeInteger(request.output.max_bytes,) && request.output.max_bytes > 0
+    ? request.output.max_bytes
+    : advertisedCap;
+
+  const maxBytes = Math.min(advertisedCap, requestedCap, opts.maxBytes ?? Number.MAX_SAFE_INTEGER,);
 
   const outcome = await ingestHonkboxJobResult({ ...opts, maxBytes, },);
   if (!outcome.ok) { return { ok: false, outcome, }; }
@@ -445,7 +451,6 @@ export async function ingestHonkboxOpenScadJobResult(
     {
       baseUrl: opts.baseUrl,
       ...(opts.apiKey ? { apiKey: opts.apiKey, } : {}),
-      maxBytes,
     },
     accepted,
     request,

@@ -23,8 +23,8 @@ capabilities document with all of the following:
 - an available `externalTools.tools[]` entry whose `id` is `openscad` and whose
   `capabilities` include `parametric_mesh`;
 - valid `openscad_limits` containing `max_output_bytes`,
-  `default_timeout_secs`, `max_timeout_secs`, `max_dimension_mm` and
-  `max_segments`.
+  `default_timeout_secs`, `max_timeout_secs`, `min_dimension_mm`,
+  `max_dimension_mm`, `min_segments` and `max_segments`.
 
 The consumer fails closed before submit I/O when any evidence is missing,
 malformed, unavailable or belongs to an unsupported contract. Honkbox advertises
@@ -76,14 +76,14 @@ Dimensions are millimetres. `timeout_secs` is optional; omitting it uses the
 advertised producer default. STL is the only v1 output.
 
 The consumer validator uses the advertised limits rather than duplicating
-producer maxima:
+producer bounds:
 
 | Request field | Validation |
 | --- | --- |
 | `manifest` | Exactly `1` |
-| box dimensions | Finite positive numbers, each no greater than `max_dimension_mm` |
-| cylinder diameter/height | Finite positive numbers, each no greater than `max_dimension_mm` |
-| `segments` | Integer, at least `3`, no greater than `max_segments` |
+| box dimensions | Finite numbers in `min_dimension_mm..=max_dimension_mm` |
+| cylinder diameter/height | Finite numbers in `min_dimension_mm..=max_dimension_mm` |
+| `segments` | Integer in `min_segments..=max_segments` |
 | `engine.openscad_version` | Must exactly match the available OpenSCAD tool version |
 | `output.max_bytes` | Positive integer no greater than `max_output_bytes` |
 | `timeout_secs` | Positive integer no greater than `max_timeout_secs` |
@@ -97,9 +97,9 @@ A successful submit returns HTTP 202:
 
 ```json
 {
-  "job_id": "job_01JEXAMPLE",
+  "job_id": "job_01ARZ3NDEKTSV4RRFFQ69G5FAV",
   "status": "queued",
-  "bundle": "01JEXAMPLE"
+  "bundle": "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 }
 ```
 
