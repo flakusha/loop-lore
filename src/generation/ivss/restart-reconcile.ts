@@ -11,8 +11,13 @@
  * scene is moved to `failed` the same way the run pipeline's own failure
  * transition does. Marked this way the fragments become re-runnable again —
  * the pipeline's claim admits exactly `planned | failed` rows — so the
- * operator or the scheduler can queue a fresh take. The sweep is global
- * because the table has no owner column; it assumes one writer per database.
+ * operator or the scheduler can queue a fresh take. The sweep is
+ * instance-scoped: `scenario_fragments.owner_slug` records the instance
+ * that claimed the fragment, and the booting instance fails only its own
+ * fragments plus ownerless ones (written before owner scoping, or by a
+ * process without a stable identity — those were swept globally before).
+ * A sibling instance's in-flight fragments are live work there and are
+ * never touched.
  */
 import type { Kysely, } from "kysely";
 
@@ -34,6 +39,12 @@ export interface FragmentReconcileSummary {
 export interface ReconcileInterruptedFragmentsOptions {
   /** Clock used for `updated_at`; defaults to the real clock. */
   readonly now?: () => Date;
+  /**
+   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
+   * fragments with this slug OR no owner; null/undefined fails ownerless
+   * fragments only.
+   */
+  readonly instanceSlug?: string | null;
 }
 
 /**
@@ -51,6 +62,14 @@ export async function reconcileInterruptedFragments(
     const inFlight = await tx.selectFrom("scenario_fragments",)
       .select(["id", "scene_id",],)
       .where("status", "in", [FragmentStatus.Queued, FragmentStatus.Running,],)
+      .$if(options.instanceSlug != null, (qb,) =>
+        qb.where((eb,) =>
+          eb.or([
+            eb("owner_slug", "=", options.instanceSlug ?? null,),
+            eb("owner_slug", "is", null,),
+          ],)
+        ),)
+      .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
       .execute();
 
     if (inFlight.length === 0) { return { interrupted: 0, scenesFailed: 0, }; }

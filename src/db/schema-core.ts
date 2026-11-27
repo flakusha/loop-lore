@@ -153,6 +153,7 @@ export interface RequestResults {
   offload_path: string | null;
   content_version: Generated<number>;
   record_hash: Generated<string>;
+  owner_slug: string | null;
 }
 
 // ── seed_audit ────────────────────────────────────────────
@@ -1938,6 +1939,7 @@ export interface GenerationJobs {
   completed_at: string | null;
   created_at: Generated<string>;
   updated_at: Generated<string>;
+  owner_slug: string | null;
 }
 
 // ── prompt_templates ────────────────────────────────────────────

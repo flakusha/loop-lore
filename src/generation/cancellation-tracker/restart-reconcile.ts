@@ -8,8 +8,11 @@
  * resumed - at boot every such row is marked `failed` with the explicit
  * `restart_interrupted` reason (stored in the existing `error_message`
  * column - no schema change), while terminal rows are left untouched.
- * The sweep is global because `generation_attempts` has no owner column:
- * it assumes one writer per database.
+ * The sweep is instance-scoped: `generation_attempts.owner_slug` records the
+ * instance that inserted the row, and the booting instance fails only its
+ * own rows plus ownerless rows (written before owner scoping, or by a
+ * process without a stable identity — those were swept globally before).
+ * A sibling instance's in-flight rows are live work there and are never touched.
  */
 import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../../db/enums";
@@ -28,6 +31,11 @@ export interface AttemptReconcileSummary {
 export interface ReconcileInterruptedAttemptsOptions {
   /** Clock seam for tests; defaults to the current time. */
   readonly now?: () => Date;
+  /**
+   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
+   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
+   */
+  readonly instanceSlug?: string | null;
 }
 
 const IN_FLIGHT_STATUSES = [
@@ -57,6 +65,14 @@ export async function reconcileInterruptedAttempts(
       updated_at: now,
     },)
     .where("status", "in", [...IN_FLIGHT_STATUSES,],)
+    .$if(options.instanceSlug != null, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("owner_slug", "=", options.instanceSlug ?? null,),
+          eb("owner_slug", "is", null,),
+        ],)
+      ),)
+    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
     .executeTakeFirst();
 
   // The bun:sqlite dialect under the installed Kysely reports the

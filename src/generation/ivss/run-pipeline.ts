@@ -16,6 +16,7 @@ import { createHash, randomUUID, } from "node:crypto";
 import { extensionForMime, mimeFromExtension, } from "../../assets/service/detect";
 import { persistGeneratedImages, } from "../../assets/service/persist-generated";
 import type { VideoProviderConfig, } from "../../config/schema";
+import { resolveInstanceSlugOrNull, } from "../../config/state-dir";
 import { AssetType, } from "../../db/enums";
 import { AssetLinkEntity, } from "../../db/enums-content";
 import { FragmentStatus, SceneStatus, } from "../../db/enums-generation";
@@ -321,6 +322,9 @@ export async function startIvssFragmentRun(
     duration_frames: compiled.variables.duration_frames,
     error: null,
     ...(retakeInputs?.ok ? { input_assets: retakeInputs.value, } : {}),
+    // Claim into the in-flight state: stamp this instance as the owner for
+    // the boot restart sweep (never fails the claim).
+    owner_slug: resolveInstanceSlugOrNull(),
     updated_at: timestamp(),
   },).where("id", "=", fragment.id,)
     .where("status", "in", [FragmentStatus.Planned, FragmentStatus.Failed,],)
@@ -373,6 +377,8 @@ export async function startIvssFragmentRun(
           if (cancelled) { throw cancellation(); }
           await db.updateTable("scenario_fragments",).set({
             status: FragmentStatus.Running,
+            // Re-stamp on the queued→running transition (same owner).
+            owner_slug: resolveInstanceSlugOrNull(),
             updated_at: timestamp(),
           },).where("id", "=", fragment.id,).execute();
 

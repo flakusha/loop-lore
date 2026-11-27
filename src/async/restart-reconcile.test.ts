@@ -13,6 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { type Kysely, } from "kysely";
+import { resolveInstanceSlug, } from "../config/state-dir";
 import type { DB, } from "../db/schema";
 import { createTableBackend, } from "../middleware/idempotency-table";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
@@ -21,6 +22,8 @@ import {
   RESTART_INTERRUPTED_REASON,
 } from "./restart-reconcile";
 import { createAsyncStore, } from "./store";
+
+const T0 = "2026-11-27T00:00:00.000Z";
 
 interface SeedRow {
   id: string;
@@ -147,7 +150,7 @@ describe("reconcileInterruptedRequests", () => {
   });
 
   test("empty table yields zero interrupted", async () => {
-    const summary = await reconcileInterruptedRequests(db,);
+    const summary = await reconcileInterruptedRequests(db, { instanceSlug: resolveInstanceSlug(), },);
     expect(summary,).toEqual({ interrupted: 0, },);
   });
 
@@ -166,7 +169,7 @@ describe("reconcileInterruptedRequests", () => {
     try {
       store.track({ id: "swept", method: "POST", routePattern: "/api/x", userId: "user-1", },);
       await store.flush();
-      await reconcileInterruptedRequests(db,);
+      await reconcileInterruptedRequests(db, { instanceSlug: resolveInstanceSlug(), },);
       await store.flush();
       const row = await store.read("swept",);
       expect(row?.status,).toBe("failed",);
@@ -182,7 +185,7 @@ describe("reconcileInterruptedRequests", () => {
       const backend1 = createTableBackend(60_000, store,);
       backend1.markInFlight("k", { method: "POST", route: "/api/x", userId: "user-1", },);
       await store.flush();
-      await reconcileInterruptedRequests(db,);
+      await reconcileInterruptedRequests(db, { instanceSlug: resolveInstanceSlug(), },);
       // Post-restart: fresh backend, same DB (house hydration-test pattern).
       const backend2 = createTableBackend(60_000, store,);
       expect(backend2.get("k",),).toBeNull();
@@ -208,5 +211,93 @@ describe("reconcileInterruptedRequests", () => {
     await expect(
       reconcileInterruptedRequests(stub as unknown as Kysely<DB>,),
     ).rejects.toThrow("dead store",);
+  });
+
+  test("fails rows owned by the sweeping instance and ownerless rows", async () => {
+    await seedRow(db, { id: "req-own", status: "in_progress", started_at: T0, },);
+    await seedRow(db, { id: "req-orphan", status: "pending", started_at: T0, },);
+    await db.updateTable("request_results",).set({ owner_slug: "instance-b", },)
+      .where("id", "=", "req-own",).execute();
+
+    const summary = await reconcileInterruptedRequests(db, { instanceSlug: "instance-b", },);
+
+    expect(summary.interrupted,).toBe(2,);
+    expect((await readRawRow(db, "req-own",))?.status,).toBe("failed",);
+    expect((await readRawRow(db, "req-orphan",))?.status,).toBe("failed",);
+  });
+
+  test("leaves a sibling instance's rows untouched", async () => {
+    await seedRow(db, { id: "req-sibling", status: "in_progress", started_at: T0, },);
+    await db.updateTable("request_results",).set({ owner_slug: "instance-a", },)
+      .where("id", "=", "req-sibling",).execute();
+
+    const before = await readRawRow(db, "req-sibling",);
+
+    const summary = await reconcileInterruptedRequests(db, { instanceSlug: "instance-b", },);
+
+    expect(summary.interrupted,).toBe(0,);
+    expect(await readRawRow(db, "req-sibling",),).toEqual(before,);
+  });
+
+  test("with instanceSlug null sweeps ownerless rows only", async () => {
+    await seedRow(db, { id: "req-orphan", status: "pending", started_at: T0, },);
+    await seedRow(db, { id: "req-sibling", status: "in_progress", started_at: T0, },);
+    await db.updateTable("request_results",).set({ owner_slug: "instance-a", },)
+      .where("id", "=", "req-sibling",).execute();
+
+    const summary = await reconcileInterruptedRequests(db, { instanceSlug: null, },);
+
+    expect(summary.interrupted,).toBe(1,);
+    expect((await readRawRow(db, "req-orphan",))?.status,).toBe("failed",);
+    expect((await readRawRow(db, "req-sibling",))?.status,).toBe("in_progress",);
+  });
+
+  test("the async store stamps the resolved instance slug on insert", async () => {
+    const store = createAsyncStore(db,);
+    const previous = { instance: process.env.LOOP_LORE_INSTANCE, };
+    process.env.LOOP_LORE_INSTANCE = "instance-b";
+    try {
+      store.track({ id: "req-stamped", method: "POST", routePattern: "/api/x", userId: "user-1", },);
+      store.complete("req-stamped", { userId: "user-1", }, { status: 200, headers: {}, body: "ok", },);
+      await store.flush();
+    } finally {
+      if (previous.instance === undefined) {
+        delete process.env.LOOP_LORE_INSTANCE;
+      } else {
+        process.env.LOOP_LORE_INSTANCE = previous.instance;
+      }
+
+      store.destroy();
+    }
+
+    expect((await readRawRow(db, "req-stamped",))?.owner_slug,).toBe("instance-b",);
+  });
+
+  test("the async store leaves owner_slug NULL when identity is unstable", async () => {
+    const store = createAsyncStore(db,);
+    const previous = { instance: process.env.LOOP_LORE_INSTANCE, port: process.env.PORT, };
+    delete process.env.LOOP_LORE_INSTANCE;
+    process.env.PORT = "0";
+    try {
+      store.track({ id: "req-unstable", method: "POST", routePattern: "/api/x", userId: "user-1", },);
+      store.complete("req-unstable", { userId: "user-1", }, { status: 200, headers: {}, body: "ok", },);
+      await store.flush();
+    } finally {
+      if (previous.instance === undefined) {
+        delete process.env.LOOP_LORE_INSTANCE;
+      } else {
+        process.env.LOOP_LORE_INSTANCE = previous.instance;
+      }
+
+      if (previous.port === undefined) {
+        delete process.env.PORT;
+      } else {
+        process.env.PORT = previous.port;
+      }
+
+      store.destroy();
+    }
+
+    expect((await readRawRow(db, "req-unstable",))?.owner_slug,).toBeNull();
   });
 });

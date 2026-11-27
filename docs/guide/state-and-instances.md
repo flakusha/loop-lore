@@ -50,6 +50,19 @@ Two writers on one file stay forbidden: the runtime warns loudly when
 `LOOP_LORE_DB_PATH` is pinned, but it cannot detect a second process on the
 same file.
 
+### Restart recovery and instance identity
+
+Every in-flight row (`generation_attempts`, `request_results`,
+`scenario_fragments`, emotion-avatar `generation_jobs`) carries the slug of
+the instance that started it. At boot an instance's restart-recovery sweeps
+fail only rows owned by that instance and ownerless rows; in-flight rows of
+a sibling instance on a shared database are live work there and are never
+touched. An instance's slug must therefore stay stable across restarts —
+pin it with `--instance` / `LOOP_LORE_INSTANCE` rather than relying on a
+port-derived slug that a port change would alter. Rows of a retired or
+renamed instance are not swept automatically: a stale owner slug keeps its
+rows in flight until an operator intervenes.
+
 ## Overrides
 
 Explicit paths always win and skip the instance dir:

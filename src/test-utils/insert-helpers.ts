@@ -278,6 +278,7 @@ export async function insertRequestResults(
     offload_path?: string | null;
     content_version?: number;
     record_hash?: string;
+    owner_slug?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -5319,6 +5320,7 @@ export async function insertGenerationAttempts(
     last_rendered_chunk_index?: number | null;
     delivery_confirmed_at?: string | null;
     side_effect_jobs_cancelled?: number | null;
+    owner_slug?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -5351,6 +5353,7 @@ export async function insertGenerationJobs(
     completed_at?: string | null;
     created_at?: string;
     updated_at?: string;
+    owner_slug?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -5837,6 +5840,7 @@ export async function insertScenarioFragments(
     error?: string | null;
     created_at?: string;
     updated_at?: string;
+    owner_slug?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

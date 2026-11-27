@@ -12,6 +12,7 @@
  */
 
 import type { Kysely, UpdateQueryBuilder, } from "kysely";
+import { resolveInstanceSlugOrNull, } from "../config/state-dir";
 import type { DB, } from "../db/schema";
 import { jsonStringifyOr, } from "../utils";
 import { spill, } from "./offload";
@@ -105,6 +106,8 @@ export async function apply(
           completed_at: null,
           offloaded_at: null,
           offload_path: null,
+          // Instance ownership for the boot restart sweep; never fails the write.
+          owner_slug: resolveInstanceSlugOrNull(),
         },)
         // `id` is the primary key; a duplicate track from a retried boot is a
         // no-op (we don't want to clobber an in-flight row's progress).

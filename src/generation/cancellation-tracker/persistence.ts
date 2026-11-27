@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import { resolveInstanceSlugOrNull, } from "../../config/state-dir";
 import { GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { GenerationOptions, } from "../types";
@@ -62,6 +63,8 @@ export async function insertAttempt(
       // it NULL so billing queries can exclude undelivered output.
       last_rendered_chunk_index: null,
       delivery_confirmed_at: null,
+      // Instance ownership for the boot restart sweep; never fails the write.
+      owner_slug: resolveInstanceSlugOrNull(),
     },)
     .execute();
 }

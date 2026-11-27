@@ -165,6 +165,24 @@ export function resolveInstanceSlug(
   return slug;
 }
 
+/** Resolves the instance slug, or null when this process has no stable
+ * identity (ephemeral port 0 without a pinned instance). Used by writers
+ * that stamp an owner and must never fail the write.
+ * @param env - environment to read (defaults to process.env)
+ * @param server - resolved server bind; defaults to the stored effective bind
+ * @returns the instance slug, or null when identity is unstable
+ */
+export function resolveInstanceSlugOrNull(
+  env: StateEnv = process.env,
+  server: ServerBind | undefined = effectiveServerBind,
+): string | null {
+  try {
+    return resolveInstanceSlug(env, server,);
+  } catch {
+    return null;
+  }
+}
+
 /** Observed PORT-without-instance warnings, per process — env noise deserves noise, not spam. */
 let portWarningEmitted = false;
 

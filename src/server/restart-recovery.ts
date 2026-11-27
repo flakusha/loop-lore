@@ -8,8 +8,12 @@
  * process owns: every registered sweep moves such rows to a terminal state
  * (never resumed) before seeding and serving begin. Sweeps run SEQUENTIALLY
  * in list order and every call is awaited; a rejection propagates immediately
- * and aborts boot — a dead store must not be served. The sweeps are global
- * (the tables carry no owner column) and assume one writer per database.
+ * and aborts boot — a dead store must not be served. The sweeps are
+ * instance-scoped: each in-flight row carries the `owner_slug` of the
+ * instance that started it, and the booting instance fails only its own
+ * rows plus ownerless rows (written before owner scoping, or by a process
+ * without a stable identity); a sibling's rows are live work there and are
+ * never touched.
  *
  * The harness turn queue keeps its own instance-scoped, owner-scoped
  * recovery in `initHarnessTurnQueue` and is deliberately not registered here.
@@ -34,6 +38,8 @@ export interface ReconcileCounts {
 export interface RestartContext {
   database: Kysely<DB>;
   logger: Logger;
+  /** This instance's slug (`resolveInstanceSlugOrNull()`); scopes every sweep. */
+  instanceSlug: string | null;
 }
 
 /** One restart sweep registered with the boot recovery registry. */
@@ -73,7 +79,11 @@ export async function runRestartRecovery(
     report[reconciler.id] = await reconciler.run(context,);
   }
 
-  context.logger.info("restart recovery complete", { ...report, },);
+  context.logger.info("restart recovery complete", {
+    ...report,
+    instanceSlug: context.instanceSlug,
+  },);
+
   const interrupted = reconcilers.reduce(
     (sum, reconciler,) => sum + (report[reconciler.id]?.interrupted ?? 0),
     0,
@@ -95,29 +105,29 @@ export function createBootReconcilers(): readonly RestartReconciler[] {
   return [
     {
       id: "emotion-avatar-jobs",
-      run: async ({ database, },) => {
-        const summary = await reconcileInterruptedJobs(database,);
+      run: async ({ database, instanceSlug, },) => {
+        const summary = await reconcileInterruptedJobs(database, { instanceSlug, },);
         return { interrupted: summary.interrupted, cached: summary.cached, };
       },
     },
     {
       id: "generation-attempts",
-      run: async ({ database, },) => {
-        const summary = await reconcileInterruptedAttempts(database,);
+      run: async ({ database, instanceSlug, },) => {
+        const summary = await reconcileInterruptedAttempts(database, { instanceSlug, },);
         return { interrupted: summary.interrupted, };
       },
     },
     {
       id: "request-results",
-      run: async ({ database, },) => {
-        const summary = await reconcileInterruptedRequests(database,);
+      run: async ({ database, instanceSlug, },) => {
+        const summary = await reconcileInterruptedRequests(database, { instanceSlug, },);
         return { interrupted: summary.interrupted, };
       },
     },
     {
       id: "ivss-fragments",
-      run: async ({ database, },) => {
-        const summary = await reconcileInterruptedFragments(database,);
+      run: async ({ database, instanceSlug, },) => {
+        const summary = await reconcileInterruptedFragments(database, { instanceSlug, },);
         return { interrupted: summary.interrupted, scenesFailed: summary.scenesFailed, };
       },
     },

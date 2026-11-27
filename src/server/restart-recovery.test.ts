@@ -11,6 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { EMOTION_AVATAR_JOB_KIND, } from "../characters/services/emotion-avatar-service/job-records";
 import { FragmentOperation, FragmentStatus, GenerationStatus, SceneMode, SceneStatus, } from "../db/enums-generation";
 import type { DB, } from "../db/schema";
 import { RESTART_INTERRUPTED_REASON, } from "../generation/cancellation-tracker/restart-reconcile";
@@ -80,7 +81,11 @@ function fakeReconciler(
 }
 
 describe("runRestartRecovery", () => {
-  const context = (logger: LoggerStub,): RestartContext => ({ database: {} as Kysely<DB>, logger, });
+  const context = (logger: LoggerStub,): RestartContext => ({
+    database: {} as Kysely<DB>,
+    logger,
+    instanceSlug: "instance-b",
+  });
 
   test("runs reconcilers sequentially in list order and reports their counts", async () => {
     const logger = makeLogger();
@@ -114,7 +119,7 @@ describe("runRestartRecovery", () => {
 
     const infos = logger.calls.filter((call,) => call.message === "restart recovery complete");
     expect(infos.length,).toBe(1,);
-    expect(infos[0]!.meta,).toEqual(report,);
+    expect(infos[0]!.meta,).toEqual({ ...report, instanceSlug: "instance-b", },);
     expect(logger.calls.some((call,) => call.message === "restart recovery interrupted in-flight work"),).toBe(true,);
   });
 
@@ -222,7 +227,10 @@ describe("createBootReconcilers", () => {
     );
 
     const logger = makeLogger();
-    const report = await runRestartRecovery({ database: db, logger, }, createBootReconcilers(),);
+    const report = await runRestartRecovery(
+      { database: db, logger, instanceSlug: null, },
+      createBootReconcilers(),
+    );
 
     const attempt = await db.selectFrom("generation_attempts",).selectAll()
       .where("id", "=", attemptId,).executeTakeFirstOrThrow();
@@ -246,10 +254,198 @@ describe("createBootReconcilers", () => {
     expect(report["ivss-fragments"],).toEqual({ interrupted: 1, scenesFailed: 1, },);
     expect(logger.calls.some((call,) => call.message === "restart recovery interrupted in-flight work"),).toBe(true,);
 
-    const second = await runRestartRecovery({ database: db, logger, }, createBootReconcilers(),);
+    const second = await runRestartRecovery(
+      { database: db, logger, instanceSlug: null, },
+      createBootReconcilers(),
+    );
+
     expect(second["emotion-avatar-jobs"]?.interrupted,).toBe(0,);
     expect(second["generation-attempts"]?.interrupted,).toBe(0,);
     expect(second["request-results"]?.interrupted,).toBe(0,);
     expect(second["ivss-fragments"]?.interrupted,).toBe(0,);
+  });
+
+  // Sibling-instance regression (modelled on BUG-harness-queue-boot-recovery-
+  // fails-other-instances-inflight-t): on a shared database, instance-b's
+  // boot sweep must fail b's rows plus ownerless rows and leave instance-a's
+  // in-flight rows byte-identical; a later boot of instance-a then sweeps them.
+  test("a booting instance fails only its own and ownerless in-flight rows", async () => {
+    const userId = await insertUsers(db, "regression", "Regression",);
+    const chatId = await insertChats(db, "Regression Chat", userId,);
+    const actorId = await insertActors(db, "Regression AI",);
+    const messageId = await insertMessages(db, chatId, actorId, "assistant", "",);
+    const ownerId = await insertUsers(db, "regression-owner", "Owner",);
+    const worldId = await insertWorlds(db, ownerId, "World",);
+    const scenarioId = await insertScenarios(db, worldId, ownerId, "Scenario",);
+    const sceneA = await insertScenarioScenes(db, scenarioId, {
+      mode: SceneMode.Image,
+      status: SceneStatus.Rendering,
+    },);
+
+    const sceneB = await insertScenarioScenes(db, scenarioId, {
+      mode: SceneMode.Image,
+      status: SceneStatus.Rendering,
+    },);
+
+    const sceneOrphan = await insertScenarioScenes(db, scenarioId, {
+      mode: SceneMode.Image,
+      status: SceneStatus.Rendering,
+    },);
+
+    const seedAttempt = async (
+      id: string,
+      status: GenerationStatus,
+      ownerSlug: string | null,
+    ): Promise<void> => {
+      await insertGenerationAttempts(db, chatId, messageId, actorId, `key-${id}`, "test-model", "test", {
+        id,
+        status,
+        step_index: 0,
+        total_steps: 1,
+      },);
+
+      await db.updateTable("generation_attempts",).set({ owner_slug: ownerSlug, },)
+        .where("id", "=", id,).execute();
+    };
+
+    const seedRequest = async (id: string, ownerSlug: string | null,): Promise<void> => {
+      await insertRequestResults(db, "POST", "/api/x", "pending", new Date().toISOString(), {
+        id,
+        user_id: userId,
+      },);
+
+      await db.updateTable("request_results",).set({ owner_slug: ownerSlug, },)
+        .where("id", "=", id,).execute();
+    };
+
+    const seedFragment = async (sceneId: string, ownerSlug: string | null,): Promise<string> => {
+      const id = await insertScenarioFragments(
+        db,
+        sceneId,
+        FragmentOperation.Render,
+        "h3-local",
+        "sha256:abc",
+        { status: FragmentStatus.Running, error: null, },
+      );
+
+      await db.updateTable("scenario_fragments",).set({ owner_slug: ownerSlug, },)
+        .where("id", "=", id,).execute();
+
+      return id;
+    };
+
+    const seedEmotionJob = async (id: string, ownerSlug: string | null,): Promise<void> => {
+      const emotionActorId = await insertActors(db, `regression-${id}`,);
+      await db.insertInto("generation_jobs",).values({
+        id,
+        kind: EMOTION_AVATAR_JOB_KIND,
+        actor_id: emotionActorId,
+        status: "running",
+        payload: "{}",
+        results: "[]",
+        started_at: new Date().toISOString(),
+        owner_slug: ownerSlug,
+      },).execute();
+    };
+
+    await seedAttempt("att-a", GenerationStatus.Streaming, "instance-a",);
+    await seedAttempt("att-b", GenerationStatus.Streaming, "instance-b",);
+    await seedAttempt("att-orphan", GenerationStatus.Streaming, null,);
+    await seedRequest("req-a", "instance-a",);
+    await seedRequest("req-b", "instance-b",);
+    await seedRequest("req-orphan", null,);
+    const fragmentA = await seedFragment(sceneA, "instance-a",);
+    const fragmentB = await seedFragment(sceneB, "instance-b",);
+    const fragmentOrphan = await seedFragment(sceneOrphan, null,);
+    await seedEmotionJob("job-a", "instance-a",);
+    await seedEmotionJob("job-b", "instance-b",);
+    await seedEmotionJob("job-orphan", null,);
+
+    // Snapshots prove byte-identical survival, counters included.
+    const snapshot = async (id: string,): Promise<Record<string, unknown>> =>
+      await db.selectFrom("generation_attempts",).selectAll().where("id", "=", id,)
+        .executeTakeFirstOrThrow();
+
+    const attemptABefore = await snapshot("att-a",);
+    const requestABefore = await db.selectFrom("request_results",).selectAll()
+      .where("id", "=", "req-a",).executeTakeFirstOrThrow();
+
+    const fragmentABefore = await db.selectFrom("scenario_fragments",).selectAll()
+      .where("id", "=", fragmentA,).executeTakeFirstOrThrow();
+
+    const jobABefore = await db.selectFrom("generation_jobs",).selectAll()
+      .where("id", "=", "job-a",).executeTakeFirstOrThrow();
+
+    await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: "instance-b", },
+      createBootReconcilers(),
+    );
+
+    // a's rows untouched, every counter intact.
+    expect(await snapshot("att-a",),).toEqual(attemptABefore,);
+    expect(
+      await db.selectFrom("request_results",).selectAll().where("id", "=", "req-a",)
+        .executeTakeFirstOrThrow(),
+    ).toEqual(requestABefore,);
+
+    expect(
+      await db.selectFrom("scenario_fragments",).selectAll().where("id", "=", fragmentA,)
+        .executeTakeFirstOrThrow(),
+    ).toEqual(fragmentABefore,);
+
+    expect(
+      await db.selectFrom("generation_jobs",).selectAll().where("id", "=", "job-a",)
+        .executeTakeFirstOrThrow(),
+    ).toEqual(jobABefore,);
+
+    // b's and the ownerless rows terminal.
+    expect((await snapshot("att-b",)).status,).toBe(GenerationStatus.Failed,);
+    expect((await snapshot("att-orphan",)).status,).toBe(GenerationStatus.Failed,);
+    expect(
+      (await db.selectFrom("request_results",).selectAll().where("id", "=", "req-b",).executeTakeFirstOrThrow()).status,
+    ).toBe("failed",);
+
+    expect(
+      (await db.selectFrom("request_results",).selectAll().where("id", "=", "req-orphan",).executeTakeFirstOrThrow())
+        .status,
+    ).toBe("failed",);
+
+    expect(
+      (await db.selectFrom("scenario_fragments",).selectAll().where("id", "=", fragmentB,).executeTakeFirstOrThrow())
+        .status,
+    ).toBe(FragmentStatus.Failed,);
+
+    expect(
+      (await db.selectFrom("scenario_fragments",).selectAll().where("id", "=", fragmentOrphan,)
+        .executeTakeFirstOrThrow()).status,
+    ).toBe(FragmentStatus.Failed,);
+
+    expect(
+      (await db.selectFrom("generation_jobs",).selectAll().where("id", "=", "job-b",).executeTakeFirstOrThrow()).status,
+    ).toBe("failed",);
+
+    expect(
+      (await db.selectFrom("generation_jobs",).selectAll().where("id", "=", "job-orphan",).executeTakeFirstOrThrow())
+        .status,
+    ).toBe("failed",);
+
+    await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: "instance-a", },
+      createBootReconcilers(),
+    );
+
+    expect((await snapshot("att-a",)).status,).toBe(GenerationStatus.Failed,);
+    expect(
+      (await db.selectFrom("request_results",).selectAll().where("id", "=", "req-a",).executeTakeFirstOrThrow()).status,
+    ).toBe("failed",);
+
+    expect(
+      (await db.selectFrom("scenario_fragments",).selectAll().where("id", "=", fragmentA,).executeTakeFirstOrThrow())
+        .status,
+    ).toBe(FragmentStatus.Failed,);
+
+    expect(
+      (await db.selectFrom("generation_jobs",).selectAll().where("id", "=", "job-a",).executeTakeFirstOrThrow()).status,
+    ).toBe("failed",);
   });
 });

@@ -4,6 +4,7 @@
 // DB-backed job records for emotion avatar generation.
 
 import { type Kysely, sql, type UpdateObject, } from "kysely";
+import { resolveInstanceSlugOrNull, } from "../../../config/state-dir";
 import type { EmotionType, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../../../utils";
@@ -89,6 +90,8 @@ export async function createGenerationJobRecord(
       payload: jsonStringifyOr(job.payload,),
       results: "[]",
       started_at: job.startedAt,
+      // Instance ownership for the boot restart sweep; never fails the write.
+      owner_slug: resolveInstanceSlugOrNull(),
     },)
     .execute();
 }

@@ -10,7 +10,7 @@ import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../confi
 import { applyHotConfig, } from "../config/hot-apply-consumers";
 import { loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
-import { resolveDbPath, setEffectiveServerBind, } from "../config/state-dir";
+import { resolveDbPath, resolveInstanceSlugOrNull, setEffectiveServerBind, } from "../config/state-dir";
 import { initAnonymousMode, initSmk, } from "../crypto";
 import { getDatabase, } from "../db/index";
 import { runDataMigrations, runMigrations, } from "../db/migrate";
@@ -252,7 +252,7 @@ export async function start() {
   // and serving: no crash-orphaned row may stay in flight (never resumed).
   // Registry and failure semantics: ./restart-recovery.
   await runRestartRecovery(
-    { database, logger: serverLogger, },
+    { database, logger: serverLogger, instanceSlug: resolveInstanceSlugOrNull(), },
     createBootReconcilers(),
   );
 
