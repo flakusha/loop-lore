@@ -434,6 +434,8 @@ export function initHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,): v
     log()?.error(
       "harness queue boot recovery failed",
       error instanceof Error ? error : undefined,
+      // A non-Error rejection still reaches the log; nothing is dropped.
+      error instanceof Error ? undefined : { rejection: String(error,), },
     );
   },);
 }
