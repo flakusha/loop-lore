@@ -116,13 +116,14 @@ function hasClosedFields(
 }
 
 /** @param value - unknown dimension
+ * @param min - advertised inclusive minimum
  * @param max - advertised inclusive maximum
  * @param field - diagnostic field name
  * @returns an error, or undefined when valid
  */
-function dimensionError(value: unknown, max: number, field: string,): string | undefined {
-  if (typeof value !== "number" || !Number.isFinite(value,) || value <= 0 || value > max) {
-    return `${field} must be finite, positive and at most ${String(max,)}`;
+function dimensionError(value: unknown, min: number, max: number, field: string,): string | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value,) || value < min || value > max) {
+    return `${field} must be finite and in ${String(min,)}..=${String(max,)}`;
   }
 
   return undefined;
@@ -166,8 +167,22 @@ function limitsError(limits: HonkboxOpenScadLimits | undefined,): string | undef
     return "honkbox openscad_limits.max_dimension_mm is invalid";
   }
 
+  if (
+    typeof limits.minDimensionMm !== "number" || !Number.isFinite(limits.minDimensionMm,) ||
+    limits.minDimensionMm <= 0 || limits.minDimensionMm > limits.maxDimensionMm
+  ) {
+    return "honkbox openscad_limits.min_dimension_mm is invalid";
+  }
+
   if (!Number.isSafeInteger(limits.maxSegments,) || limits.maxSegments < 3) {
     return "honkbox openscad_limits.max_segments is invalid";
+  }
+
+  if (
+    !Number.isSafeInteger(limits.minSegments,) || limits.minSegments < 3 ||
+    limits.minSegments > limits.maxSegments
+  ) {
+    return "honkbox openscad_limits.min_segments is invalid";
   }
 
   return undefined;
@@ -188,7 +203,7 @@ function validateProp(value: unknown, limits: HonkboxOpenScadLimits,): PropValid
     }
 
     for (const field of ["width_mm", "depth_mm", "height_mm",] as const) {
-      const error = dimensionError(prop[field], limits.maxDimensionMm, field,);
+      const error = dimensionError(prop[field], limits.minDimensionMm, limits.maxDimensionMm, field,);
       if (error) { return { ok: false, error, }; }
     }
 
@@ -209,15 +224,18 @@ function validateProp(value: unknown, limits: HonkboxOpenScadLimits,): PropValid
     }
 
     for (const field of ["diameter_mm", "height_mm",] as const) {
-      const error = dimensionError(prop[field], limits.maxDimensionMm, field,);
+      const error = dimensionError(prop[field], limits.minDimensionMm, limits.maxDimensionMm, field,);
       if (error) { return { ok: false, error, }; }
     }
 
     if (
-      typeof prop.segments !== "number" || !Number.isSafeInteger(prop.segments,) || prop.segments < 3 ||
-      prop.segments > limits.maxSegments
+      typeof prop.segments !== "number" || !Number.isSafeInteger(prop.segments,) ||
+      prop.segments < limits.minSegments || prop.segments > limits.maxSegments
     ) {
-      return { ok: false, error: `segments must be an integer in 3..=${String(limits.maxSegments,)}`, };
+      return {
+        ok: false,
+        error: `segments must be an integer in ${String(limits.minSegments,)}..=${String(limits.maxSegments,)}`,
+      };
     }
 
     return {

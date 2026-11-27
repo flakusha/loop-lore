@@ -54,7 +54,9 @@ function capabilitiesDoc(): CapabilitiesFixture {
       max_output_bytes: 1_048_576,
       default_timeout_secs: 30,
       max_timeout_secs: 120,
+      min_dimension_mm: 0.1,
       max_dimension_mm: 250,
+      min_segments: 3,
       max_segments: 128,
     },
     external_tools: {
@@ -125,7 +127,9 @@ describe("OpenSCAD capabilities and gate", () => {
       maxOutputBytes: 1_048_576,
       defaultTimeoutSecs: 30,
       maxTimeoutSecs: 120,
+      minDimensionMm: 0.1,
       maxDimensionMm: 250,
+      minSegments: 3,
       maxSegments: 128,
     },);
   });
@@ -140,6 +144,12 @@ describe("OpenSCAD capabilities and gate", () => {
       },
       (doc,) => {
         delete doc.openscad_limits;
+      },
+      (doc,) => {
+        delete doc.openscad_limits?.min_dimension_mm;
+      },
+      (doc,) => {
+        delete doc.openscad_limits?.min_segments;
       },
       (doc,) => {
         doc.external_tools.tools[0]!.available = false;
@@ -227,6 +237,7 @@ describe("OpenSCAD request validation", () => {
     const invalid: unknown[] = [
       { ...request, manifest: 2, },
       { ...request, prop: { ...request.prop, width_mm: 0, }, },
+      { ...request, prop: { ...request.prop, width_mm: 0.05, }, },
       { ...request, prop: { ...request.prop, depth_mm: -1, }, },
       { ...request, prop: { ...request.prop, height_mm: Number.NaN, }, },
       { ...request, prop: { ...request.prop, height_mm: Number.POSITIVE_INFINITY, }, },

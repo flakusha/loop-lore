@@ -181,7 +181,9 @@ export interface HonkboxOpenScadLimits {
   readonly maxOutputBytes: number;
   readonly defaultTimeoutSecs: number;
   readonly maxTimeoutSecs: number;
+  readonly minDimensionMm: number;
   readonly maxDimensionMm: number;
+  readonly minSegments: number;
   readonly maxSegments: number;
 }
 /** Auth mode (`Capabilities::auth`); the key value is never exposed. */
@@ -735,7 +737,9 @@ export function parseHonkboxCapabilities(
             maxOutputBytes: asNumber(openscadLimits.max_output_bytes,),
             defaultTimeoutSecs: asNumber(openscadLimits.default_timeout_secs,),
             maxTimeoutSecs: asNumber(openscadLimits.max_timeout_secs,),
+            minDimensionMm: asNumber(openscadLimits.min_dimension_mm,),
             maxDimensionMm: asNumber(openscadLimits.max_dimension_mm,),
+            minSegments: asNumber(openscadLimits.min_segments,),
             maxSegments: asNumber(openscadLimits.max_segments,),
           },
         }

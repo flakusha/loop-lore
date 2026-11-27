@@ -63,9 +63,10 @@ Admission is fail-closed. A usable, supported capabilities probe must advertise
 produces a named unavailable error before submit I/O.
 
 `openscad_limits` supplies `max_output_bytes`, `default_timeout_secs`,
-`max_timeout_secs`, `max_dimension_mm` and `max_segments`. Validation rejects
-unknown fields, non-finite or out-of-range dimensions, invalid segment counts,
-oversize output, excessive timeouts and unsupported manifest versions.
+`max_timeout_secs`, `min_dimension_mm`, `max_dimension_mm`, `min_segments` and
+`max_segments`. Validation rejects unknown fields, non-finite or out-of-range
+dimensions, invalid segment counts, oversize output, excessive timeouts and
+unsupported manifest versions.
 `engine.openscad_version` must exactly match the available OpenSCAD tool version. A
 request may omit `timeout_secs` to use the advertised default. The client never
 substitutes a larger local limit when the producer omits or publishes invalid
@@ -143,9 +144,12 @@ performed by this submit client.
 ## Verification
 
 - `bun test --isolate` over `capabilities.test.ts`, `openscad.test.ts` and
-  `openscad-ingest.test.ts`: 70 passed, 0 failed.
+  `openscad-ingest.test.ts`: 72 passed, 0 failed.
 - `bunx tsc --noEmit`: no errors.
 - dprint, ESLint and markdownlint: clean for every touched file.
+- Contract-review follow-up: producer and consumer now share advertised minimum
+  and maximum dimension/segment bounds. Missing minima fail closed, and manifest
+  fetch options no longer require the unrelated artifact-download `maxBytes`.
 
 - Adversarial-review follow-up: HTTP 409 is a typed
   `HonkboxOpenScadConflictError` carrying the producer reason; other refusal

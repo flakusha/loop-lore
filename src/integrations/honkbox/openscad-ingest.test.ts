@@ -312,6 +312,7 @@ describe("ingestHonkboxOpenScadJobResult", () => {
     fixtureOptions: { contentType?: string; request?: OpenScadJobRequest },
   ) {
     const urls: string[] = [];
+    const ranges: string[] = [];
     const frame = {
       event: "job_result",
       id: JOB_ID,
@@ -322,9 +323,10 @@ describe("ingestHonkboxOpenScadJobResult", () => {
 
     let result: IngestHonkboxOpenScadJobResultOutcome | undefined;
     let error: unknown;
-    await withFetch(async (url,) => {
+    await withFetch(async (url, init,) => {
       urls.push(url,);
       if (url.includes("/artifacts/",)) {
+        ranges.push(new Headers(init?.headers,).get("range",) ?? "",);
         return new Response(STL_BYTES, {
           headers: {
             "content-type": fixtureOptions?.contentType ?? "model/stl",
@@ -362,7 +364,7 @@ describe("ingestHonkboxOpenScadJobResult", () => {
       }
     },);
 
-    return { result, error, urls, };
+    return { result, error, urls, ranges, };
   }
 
   /** @returns persisted asset count for this owner */
@@ -398,6 +400,17 @@ describe("ingestHonkboxOpenScadJobResult", () => {
     expect(error,).toBeInstanceOf(HonkboxArtifactValidationError,);
     expect(await assetCount(),).toBe(before,);
   });
+
+  test.each([Number.NaN, Number.POSITIVE_INFINITY,],)(
+    "uses the advertised cap for non-finite request max_bytes %s",
+    async (_maxBytes,) => {
+      const request: OpenScadJobRequest = { ...REQUEST, output: { max_bytes: _maxBytes, }, };
+      const { result, error, ranges, } = await runIngest(completion(), { request, },);
+      expect(error,).toBeUndefined();
+      expect(result?.ok,).toBe(true,);
+      expect(ranges,).toEqual(["bytes=0-67108863",],);
+    },
+  );
 
   test("rejects an ingested MIME type that is not the manifest STL", async () => {
     const { result, error, } = await runIngest(completion(), { contentType: "model/gltf-binary", },);
