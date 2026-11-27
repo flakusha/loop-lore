@@ -63,7 +63,7 @@ The review note `.tmp/restart-review.md` got these wrong:
 
 - **(a) "external process manager has no restart-on-crash"** — refuted: `supervise.ts` restarts after consecutive probe misses with jittered backoff and a restart budget, and an intentional stop is never restarted (`lifecycle.ts` stops the probe loop before killing).
 - **(b) "migration 107"** — migrations were compacted, fragments live in `src/db/migrations/009_ivss.ts`.
-- **(c) "no boot pump for deferred video jobs"** — moot, deferred video jobs exist only in an in-memory Map.
+- **(c) "no boot pump for deferred video jobs"** — moot at the time (deferred video jobs existed only in an in-memory Map); the stores were made durable afterwards: parked deferred video jobs are now journaled in `background_jobs` and resumed at boot ([TASK-durable-video-matting-builder-and-export-job-stores-survive-.md](../tickets/TASK-durable-video-matting-builder-and-export-job-stores-survive-.md)).
 - **(d) "async store has no pump of pending rows"** — the store only records status and has no durable re-entry; the missing piece is the terminal sweep.
 - **(e) missed by the review:** `generation_attempts` zombies answer every idempotent retry with a permanent 409.
 
@@ -88,7 +88,7 @@ No blocking findings. Residuals: `scenesFailed` reports distinct scene ids rathe
 ## Related Epics
 
 - `epic-runtime-integrity-fail-safes.md` — DB integrity verdicts and safe mode; this epic never touches file or page integrity
-- `epic-multi-instance-reconciliation.md` — cross-instance boot semantics; owner-scoping handover
+- `epic-multi-instance-reconciliation.md` — cross-instance boot semantics; owner-scoped sweeps are implemented in this epic, and rows of retired or renamed instances are tracked in the follow-up ticket
 - `epic-harness-integration.md` — the harness queue keeps its own instance-scoped recovery
 - `epic-middleware-request-lifecycle.md` — owns the `request_results` store this epic sweeps
 - `epic-image-video-scenario-studio.md` — owns the IVSS fragment pipeline
