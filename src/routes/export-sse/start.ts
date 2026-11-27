@@ -8,7 +8,7 @@ import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
-import { jobs, processExport, pruneJobs, sseData, } from "./jobs";
+import { jobs, processExport, sseData, storeExportJob, } from "./jobs";
 import type { ExportJob, HandlerOpts, } from "./types";
 
 /**
@@ -59,8 +59,7 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
         createdAt: new Date(),
       };
 
-      pruneJobs();
-      jobs.set(jobId, job,);
+      storeExportJob(job,);
 
       // Start processing in background
       void (async () => {

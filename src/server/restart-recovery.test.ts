@@ -15,9 +15,13 @@ import { EMOTION_AVATAR_JOB_KIND, } from "../characters/services/emotion-avatar-
 import type { Config, } from "../config/schema";
 import { FragmentOperation, FragmentStatus, GenerationStatus, SceneMode, SceneStatus, } from "../db/enums-generation";
 import type { DB, } from "../db/schema";
+import { clearRunJobs, getRunJob, } from "../generation/builder/run-job-store";
 import { RESTART_INTERRUPTED_REASON, } from "../generation/cancellation-tracker/restart-reconcile";
+import { getJob as getMattingJob, } from "../generation/matting/job-store";
+import type { MattingJobId, } from "../generation/matting/types";
 import { __resetVideoJobsForTests, getVideoJob, } from "../generation/video-jobs";
 import type { Logger, } from "../logger";
+import { jobs, } from "../routes/export-sse/jobs";
 import { INTERRUPTED_BY_RESTART, } from "../services/job-journal";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import {
@@ -562,5 +566,110 @@ describe("interrupted-jobs sweep", () => {
     expect(runningRequest.status,).toBe("failed",);
 
     __resetVideoJobsForTests();
+  });
+});
+
+describe("interrupted-jobs all four kinds", () => {
+  let fixture: TestDb;
+  let db: Kysely<DB>;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+    __resetVideoJobsForTests();
+    clearRunJobs();
+  },);
+
+  afterEach(async () => {
+    __resetVideoJobsForTests();
+    clearRunJobs();
+    await destroyTestDb(fixture,);
+  },);
+
+  const reconcilers = () =>
+    createBootReconcilers({ config: { assets: { uploadDir: "/tmp/test-uploads", }, } as Config, },);
+
+  test("one journaled in-flight row per kind ends failed with rows gone", async () => {
+    __resetVideoJobsForTests();
+    clearRunJobs();
+    const runningVideo = {
+      id: "e2e4-video",
+      ownerId: "user-1",
+      status: "pending",
+      request: { prompt: "a cat", },
+      providers: [],
+      deadline: Date.now() + 60_000,
+      createdAt: Date.now(),
+    };
+
+    const matting = {
+      id: "e2e4-matting",
+      assetId: "asset-x",
+      ownerId: "user-1",
+      providerName: "rembg-local",
+      status: "running",
+      previousStatus: "raw",
+      startedAt: new Date().toISOString(),
+    };
+
+    const builderRun = {
+      id: "e2e4-builder",
+      ownerId: "user-1",
+      chainId: "chain-1",
+      status: "running",
+      totalSteps: 2,
+      completedSteps: 0,
+    };
+
+    const exportJob = {
+      id: "e2e4-export",
+      userId: "user-1",
+      status: "processing",
+      progress: 1,
+      total: 5,
+      currentStep: "Exporting chats...",
+      createdAt: new Date().toISOString(),
+    };
+
+    for (
+      const [kind, payload,] of [
+        ["video", runningVideo,],
+        ["matting", matting,],
+        ["builder_run", builderRun,],
+        ["export_sse", exportJob,],
+      ] as const
+    ) {
+      await db.insertInto("background_jobs",).values({
+        id: payload.id,
+        kind,
+        owner_id: "user-1",
+        owner_slug: null,
+        status: "in_flight",
+        payload: JSON.stringify(payload,),
+        created_at: "2026-11-27T11:00:00.000Z",
+        updated_at: "2026-11-27T11:00:00.000Z",
+      },).execute();
+    }
+
+    const report = await runRestartRecovery(
+      { database: db, logger: makeLogger(), instanceSlug: null, },
+      reconcilers(),
+    );
+
+    expect(report["interrupted-jobs"],).toEqual({ interrupted: 4, resumed: 0, invalid: 0, },);
+    expect(getVideoJob("e2e4-video",)?.status,).toBe("failed",);
+    expect(getVideoJob("e2e4-video",)?.error,).toBe(INTERRUPTED_BY_RESTART,);
+    expect(getRunJob("e2e4-builder",)?.status,).toBe("failed",);
+    expect(getRunJob("e2e4-builder",)?.error,).toBe(INTERRUPTED_BY_RESTART,);
+    expect(jobs.get("e2e4-export",)?.status,).toBe("failed",);
+    expect(jobs.get("e2e4-export",)?.error,).toBe(INTERRUPTED_BY_RESTART,);
+    const mattingJob = getMattingJob("e2e4-matting" as MattingJobId,);
+    expect(mattingJob?.status,).toBe("failed",);
+    expect(mattingJob?.error,).toBe(INTERRUPTED_BY_RESTART,);
+
+    const left = await db.selectFrom("background_jobs",).selectAll().execute();
+    expect(left,).toEqual([],);
+    __resetVideoJobsForTests();
+    clearRunJobs();
   });
 });

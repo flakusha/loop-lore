@@ -2,9 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Chain run jobs — in-memory store mirroring the matting/emotion-avatar
- * pattern (persists until server restart; status polling reads live state).
+ * Chain run jobs — in-memory store with a durable write-through journal
+ * (`background_jobs`, kind `builder_run`). A restart no longer loses
+ * in-flight runs: the boot sweep (src/generation/builder/run-job-recovery.ts)
+ * reappears every in-flight run as terminal `failed`, so polls return a
+ * terminal state instead of a 404. A durable row exists only while the run
+ * is in flight — created by `createRunJob`, released by `settleRunJob`
+ * (every terminal transition the executor writes goes through it). The
+ * journaled payload excludes `results` (arbitrary handler output).
  */
+import { getJobJournal, } from "../../services/job-journal";
 import { uid, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 
@@ -73,7 +80,7 @@ export interface CreateRunJobInput {
 }
 
 /**
- * Create a pending job and store it.
+ * Create a pending job and store it (with its durable row).
  * @param input - Job identity fields
  * @returns the stored job (mutated in place by the executor)
  */
@@ -91,9 +98,53 @@ export function createRunJob(input: CreateRunJobInput,): ChainRunJob {
     completedAt: null,
   };
 
+  insertRunJob(job,);
+  getJobJournal()?.put({
+    id: job.id,
+    kind: "builder_run",
+    ownerId: job.ownerId,
+    status: job.status,
+    payload: {
+      id: job.id,
+      ownerId: job.ownerId,
+      chainId: job.chainId,
+      status: job.status,
+      totalSteps: job.totalSteps,
+      completedSteps: job.completedSteps,
+    },
+  },);
+
+  return job;
+}
+
+/**
+ * Insert an already-shaped job (used by boot restore, which mints no id).
+ * @param job - the job to place in the store
+ * @returns {void}
+ */
+export function insertRunJob(job: ChainRunJob,): void {
   pruneRunJobs();
   activeJobs.set(job.id, job,);
-  return job;
+}
+
+/**
+ * Settle a run: stamp `completedAt` when missing and release its durable
+ * row — the single choke point for the executor's terminal transitions.
+ * @param job - the run that reached a terminal state
+ * @returns {void}
+ */
+export function settleRunJob(job: ChainRunJob,): void {
+  if (!job.completedAt) { job.completedAt = new Date().toISOString(); }
+  releaseRunJob(job.id,);
+}
+
+/**
+ * Release a run's durable journal row.
+ * @param jobId - the run that reached a terminal state
+ * @returns {void}
+ */
+export function releaseRunJob(jobId: string,): void {
+  getJobJournal()?.release(jobId, "builder_run",);
 }
 
 /**

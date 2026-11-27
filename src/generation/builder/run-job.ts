@@ -14,7 +14,7 @@ import type { HandleRunAuth, } from "../../image-edit/run-authz";
 import type { ImageEditRequest, } from "../../image-edit/types";
 import { jsonStringifyOr, } from "../../utils";
 import type { ChainStep, } from "./chain-types";
-import { type ChainRunJob, createRunJob, } from "./run-job-store";
+import { type ChainRunJob, createRunJob, settleRunJob, } from "./run-job-store";
 
 /** Per-run chat/message linkage, validated by `handleRun`'s gate. */
 export interface ChainRunLinkage {
@@ -101,7 +101,7 @@ async function runSteps(
     if (!response.ok) {
       job.status = "failed";
       job.error = await stepErrorMessage(response,);
-      job.completedAt = new Date().toISOString();
+      settleRunJob(job,);
       return;
     }
 
@@ -110,7 +110,7 @@ async function runSteps(
   }
 
   job.status = "completed";
-  job.completedAt = new Date().toISOString();
+  settleRunJob(job,);
 }
 
 /**
@@ -133,7 +133,7 @@ export function startChainRun(opts: StartChainRunOpts,): ChainRunJob {
   runSteps(job, opts, executeStep,).catch((error,) => {
     job.status = "failed";
     job.error = error instanceof Error ? error.message : String(error,);
-    job.completedAt = new Date().toISOString();
+    settleRunJob(job,);
   },);
 
   return job;
