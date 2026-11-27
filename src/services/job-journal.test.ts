@@ -10,7 +10,7 @@
  * `afterEach`; env mutations (LOOP_LORE_INSTANCE / PORT) are restored on
  * every exit path. Unique job ids per test — no ordering dependence.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
@@ -72,6 +72,33 @@ describe("createJobJournal", () => {
     await journal.flush();
 
     expect(await readRow(db, "j-2",),).toBeUndefined();
+  });
+
+  test("flush drains writes enqueued while an earlier drain is in flight", async () => {
+    jest.useFakeTimers();
+    try {
+      journal.put({ id: "j-2b", kind: "video", ownerId: "user-1", status: "pending", payload: { round: 1, }, },);
+      const flushed = journal.flush();
+      journal.put({
+        id: "j-2b",
+        kind: "video",
+        ownerId: "user-1",
+        status: "pending",
+        payload: { round: 2, },
+      },);
+
+      journal.release("j-2b", "video",);
+
+      await flushed;
+
+      // The drain applied the upsert then the release in queue order, and
+      // settled without any timer having to fire (the old flush polled on a
+      // fresh 5 ms timer per round, which never fires under fake timers).
+      expect(await readRow(db, "j-2b",),).toBeUndefined();
+      expect(jest.getTimerCount(),).toBe(0,);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("put stamps owner_slug from LOOP_LORE_INSTANCE", async () => {

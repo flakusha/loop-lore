@@ -101,34 +101,38 @@ export function getJobJournal(): JobJournal | undefined {
 export function createJobJournal(database: Kysely<DB>,): JobJournal {
   const log = getLogger().child({ module: "job-journal", },);
   const queue: Write[] = [];
-  let draining = false;
+  /** The running drain, or undefined while the queue is idle. */
+  let inflight: Promise<void> | undefined;
 
   const enqueue = (write: Write,): void => {
     queue.push(write,);
-    void drain();
+    kick();
   };
 
-  /** Drain the queue serially. Re-entrant-safe via `draining`. */
+  /** Apply queued writes serially; a failed write is logged and dropped. */
   async function drain(): Promise<void> {
-    if (draining) { return; }
-    draining = true;
-    try {
-      while (queue.length > 0) {
-        const write = queue.shift();
-        if (write === undefined) { break; }
-        try {
-          await apply(database, write,);
-        } catch (error) {
-          log.error("job-journal write failed", undefined, {
-            kind: write.kind === "put" ? write.job.kind : "unknown",
-            id: write.kind === "put" ? write.job.id : write.id,
-            error: String(error,),
-          },);
-        }
+    while (queue.length > 0) {
+      const write = queue.shift();
+      if (write === undefined) { break; }
+      try {
+        await apply(database, write,);
+      } catch (error) {
+        log.error("job-journal write failed", undefined, {
+          kind: write.kind === "put" ? write.job.kind : "unknown",
+          id: write.kind === "put" ? write.job.id : write.id,
+          error: String(error,),
+        },);
       }
-    } finally {
-      draining = false;
     }
+  }
+
+  /** Start a drain when writes are waiting and none is running. */
+  function kick(): void {
+    if (inflight !== undefined || queue.length === 0) { return; }
+    inflight = drain().finally(() => {
+      inflight = undefined;
+      kick();
+    },);
   }
 
   return {
@@ -148,13 +152,12 @@ export function createJobJournal(database: Kysely<DB>,): JobJournal {
     release(id: string, jobKind: BackgroundJobKind,): void {
       enqueue({ kind: "release", id, jobKind, },);
     },
+    // The `.finally` handler has already run when the awaited promise settles,
+    // so a write enqueued during the last apply is picked up by the loop or the re-kick.
     async flush(): Promise<void> {
-      while (queue.length > 0 || draining) {
-        await drain();
-        if (queue.length === 0 && !draining) { break; }
-        const { promise, resolve, } = Promise.withResolvers<void>();
-        setTimeout(resolve, 5,);
-        await promise;
+      while (queue.length > 0 || inflight !== undefined) {
+        kick();
+        await inflight;
       }
     },
   };
