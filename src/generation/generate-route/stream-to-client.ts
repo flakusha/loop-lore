@@ -230,6 +230,7 @@ export function streamToClient({
             db: database,
             actorId: input.actorId,
             chatId: input.chatId,
+            allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
           },);
 
           currentMessages = [...currentMessages, ...toolResults,];

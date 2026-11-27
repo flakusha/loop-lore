@@ -85,6 +85,15 @@ interface ToolCallItem {
   function: { name: string; arguments: string };
 }
 
+/**
+ * Execution context plus the tool names actually advertised to the provider.
+ * A provider response may name any registered tool; execution must still
+ * refuse names the actor's role did not offer.
+ */
+interface ToolCallExecutionContext extends ToolExecutionContext {
+  readonly allowedToolNames?: readonly string[];
+}
+
 /** Tool result plus the bubble metadata persisted to `messages.metadata`. */
 interface PersistedToolResult extends GenerationMessage {
   toolName?: string;
@@ -156,13 +165,19 @@ async function persistToolResults(
  * @param toolCalls - Tool call items from the provider response
  * @param ctx - Optional per-request execution context (db + actor + chat),
  *   forwarded to tool handlers; builtin tools (e.g. write_memory_note) require it.
+ *   `allowedToolNames`, when supplied, is the advertised tool set: no other
+ *   name may execute, even if the registry knows it.
  * @returns Tool-result messages to append to the conversation
  */
 export async function executeToolCalls(
   toolCalls: ToolCallItem[],
-  ctx?: ToolExecutionContext,
+  ctx?: ToolCallExecutionContext,
 ): Promise<GenerationMessage[]> {
-  const toolDefs = registry.getAllTools();
+  const allowed = ctx?.allowedToolNames;
+  const toolDefs = allowed === undefined
+    ? registry.getAllTools()
+    : registry.getAllTools().filter((d,) => allowed.includes(d.name,));
+
   const results: PersistedToolResult[] = [];
 
   for (const tc of toolCalls) {
