@@ -7,7 +7,16 @@
  */
 import { afterEach, beforeEach, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync, } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join, resolve, } from "node:path";
 import {
   __resetPythonLocks,
@@ -96,14 +105,18 @@ test("probe times out on a hanging binary", async () => {
 
 test("run passes the recipe, separator, and JSON payload", async () => {
   const argvPath = join(dir, "argv",);
-  const stub = writeStub("run.sh", `printf '%s\\n' "$@" > ${argvPath}\necho done`,);
+  const executedCopy = join(dir, "executed.py",);
+  const stub = writeStub("run.sh", `printf '%s\\n' "$@" > ${argvPath}\ncp "$1" ${executedCopy}\necho done`,);
   const recipe = writeRecipe();
 
   const result = await runPythonJob({ scriptPath: recipe, params: { a: 1, }, binary: stub, },);
   expect(result.ok,).toBe(true,);
   if (!result.ok) { return; }
   expect(result.stdout.trim(),).toBe("done",);
-  expect(readLines(argvPath,),).toEqual([recipe, "--", '{"a":1}',],);
+  const argv = readLines(argvPath,);
+  expect(argv[0],).not.toBe(recipe,);
+  expect(argv.slice(1,),).toEqual(["--", '{"a":1}',],);
+  expect(readFileSync(executedCopy,),).toEqual(readFileSync(recipe,),);
 });
 
 test("run executes in the workdir under its root", async () => {
@@ -162,6 +175,88 @@ test("run stamps the digest of recipe bytes, not the path", async () => {
   expect(second.ok,).toBe(true,);
   if (!second.ok || !second.provenance) { return; }
   expect(second.provenance.scriptDigest,).not.toBe(first.provenance.scriptDigest,);
+});
+
+test("run digests the bytes actually executed when the recipe is rewritten", async () => {
+  const argvPath = join(dir, "argv",);
+  const recipe = writeRecipe();
+  const original = readFileSync(recipe,);
+  const stub = writeStub(
+    "rewrite.sh",
+    `printf '%s\\n' "$@" > ${argvPath}\nprintf '%s\\n' '# rewritten mid-run' > ${recipe}\ncat "$1"`,
+  );
+
+  const result = await runPythonJob({ scriptPath: recipe, binary: stub, },);
+  expect(result.ok,).toBe(true,);
+  if (!result.ok || !result.provenance) { return; }
+  expect(result.provenance.scriptDigest,).toBe(createHash("sha256",).update(original,).digest("hex",),);
+  expect(result.stdout,).toBe(original.toString("utf8",),);
+  expect(readFileSync(recipe, "utf8",),).toBe("# rewritten mid-run\n",);
+});
+
+test("timeout kills the process group and releases the instance lock", async () => {
+  const stub = writeStub("holder.sh", `sleep 30 &\nsleep 30`,);
+  const recipe = writeRecipe();
+  const started = Date.now();
+
+  const first = await runPythonJob({ scriptPath: recipe, binary: stub, timeoutMs: 60, instanceId: "held", },);
+  expect(Date.now() - started,).toBeLessThan(3_000,);
+  expect(first.ok,).toBe(false,);
+  if (first.ok) { return; }
+  expect(first.status,).toBe("timeout",);
+
+  const second = await runPythonJob({
+    scriptPath: recipe,
+    binary: writeStub("ok.sh", `echo done`,),
+    timeoutMs: 1_000,
+    instanceId: "held",
+  },);
+
+  expect(second.ok,).toBe(true,);
+});
+
+test("run reports a missing binary as unavailable with the spawn reason", async () => {
+  const result = await runPythonJob({ scriptPath: writeRecipe(), binary: join(dir, "absent-python",), },);
+  expect(result.ok,).toBe(false,);
+  if (result.ok) { return; }
+  expect(result.status,).toBe("unavailable",);
+  expect(result.message,).toContain("Cannot start python:",);
+  expect(result.message,).not.toContain("exited with unknown",);
+});
+
+test("run refuses a symlinked workdir pointing outside its root", async () => {
+  const outside = mkdtempSync(join(TMP_ROOT, "outside-",),);
+  try {
+    symlinkSync(resolve(outside,), join(dir, "escape",),);
+    const result = await runPythonJob({
+      scriptPath: writeRecipe(),
+      workdir: resolve(dir, "escape",),
+      root: resolve(dir,),
+      binary: join(dir, "never.sh",),
+    },);
+
+    expect(result,).toEqual({ ok: false, status: "invalid", message: "workdir is outside the configured root", },);
+  } finally {
+    rmSync(outside, { recursive: true, force: true, },);
+  }
+});
+
+test("run refuses a recipe symlinked outside its root", async () => {
+  const outside = mkdtempSync(join(TMP_ROOT, "outside-recipe-",),);
+  try {
+    const outsideRecipe = join(outside, "secret.py",);
+    writeFileSync(outsideRecipe, "print('outside')\n",);
+    symlinkSync(resolve(outsideRecipe,), join(dir, "linked.py",),);
+    const result = await runPythonJob({
+      scriptPath: join(dir, "linked.py",),
+      root: resolve(dir,),
+      binary: join(dir, "never.sh",),
+    },);
+
+    expect(result,).toEqual({ ok: false, status: "invalid", message: "recipe is outside the configured root", },);
+  } finally {
+    rmSync(outside, { recursive: true, force: true, },);
+  }
 });
 
 test("run refuses an unreadable recipe without spawning", async () => {
@@ -228,7 +323,9 @@ test("run uses the venv interpreter when provisioned", async () => {
   const result = await runPythonJob({ scriptPath: recipe, venvPath: venv, },);
   expect(result.ok,).toBe(true,);
   expect(result.provenance?.binary,).toBe(join(venv, "bin", "python",),);
-  expect(readLines(argvPath,).slice(0, 2,),).toEqual([recipe, "--",],);
+  const argv = readLines(argvPath,);
+  expect(argv[0],).not.toBe(recipe,);
+  expect(argv.slice(1,),).toEqual(["--", "{}",],);
 });
 
 test("run rejects a venv without an interpreter", async () => {
