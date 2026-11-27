@@ -870,6 +870,60 @@
             }
           }
         },
+        "limits": {
+          "type": "object",
+          "description": "Unified rate + concurrency regulation for generation endpoints (0 = unbounded; request rate off by default)",
+          "properties": {
+            "maxConcurrentGlobal": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations server-wide"
+            },
+            "maxConcurrentPerChat": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per chat"
+            },
+            "maxConcurrentPerUser": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per user (actorId === userId)"
+            },
+            "requestRate": {
+              "type": "object",
+              "description": "Sliding-window request-rate budget per caller (disabled when maxRequests is 0)",
+              "properties": {
+                "windowMs": {
+                  "type": "number",
+                  "description": "Trailing window in milliseconds"
+                },
+                "maxRequests": {
+                  "type": "number",
+                  "description": "Max requests per window per key (user, else client IP); 0 = disabled"
+                }
+              }
+            },
+            "queueHold": {
+              "type": "object",
+              "description": "Queue-hold mode per scope: wait for a slot instead of reject-fast",
+              "properties": {
+                "global": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a global slot instead of refusing with 409"
+                },
+                "perChat": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-chat slot instead of refusing with 409"
+                },
+                "perUser": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-user slot instead of refusing with 409"
+                }
+              }
+            },
+            "queueTimeoutMs": {
+              "type": "number",
+              "description": "Max ms a held request waits for a slot before refusing"
+            }
+          }
+        },
         "defaultModels": {
           "type": "object",
           "description": "Default model per provider"
