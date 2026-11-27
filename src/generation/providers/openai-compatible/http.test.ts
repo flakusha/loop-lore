@@ -97,6 +97,8 @@ describe("buildBody", () => {
           dynatempRange: 1.5,
           dynatempExponent: 1,
           reasoningBudget: 2048,
+          reasoningEffort: "high",
+          chatTemplateKwargs: { enable_thinking: false, },
         },
       },),
       false,
@@ -113,6 +115,10 @@ describe("buildBody", () => {
     expect(body.dynatemp_range,).toBeCloseTo(1.5, 5,);
     expect(body.dynatemp_exponent,).toBe(1,);
     expect(body.reasoning_budget,).toBe(2048,);
+    expect(body.reasoning_effort,).toBe("high",);
+    expect(body.chat_template_kwargs,).toEqual({ enable_thinking: false, },);
+    expect("reasoningEffort" in body,).toBe(false,);
+    expect("chatTemplateKwargs" in body,).toBe(false,);
   });
 
   test("passes tools through when present", () => {
@@ -145,13 +151,17 @@ describe("buildBody", () => {
   test("drops undefined param values instead of leaking camelCase keys", () => {
     const body = buildBody(
       state,
-      baseReq({ params: { minP: undefined, vendor_flag: undefined, }, },),
+      baseReq({
+        params: { minP: undefined, reasoningEffort: undefined, chatTemplateKwargs: undefined, vendor_flag: undefined, },
+      },),
       false,
     );
 
     expect("minP" in body,).toBe(false,);
     expect("vendor_flag" in body,).toBe(false,);
     expect("min_p" in body,).toBe(false,);
+    expect("reasoning_effort" in body,).toBe(false,);
+    expect("chat_template_kwargs" in body,).toBe(false,);
   });
 
   test("ignores __proto__ params instead of corrupting the body prototype", () => {

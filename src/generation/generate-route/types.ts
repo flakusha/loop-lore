@@ -78,6 +78,10 @@ export interface GenerateRequest {
   dynatempRange?: number;
   dynatempExponent?: number;
   reasoningBudget?: number;
+  /** llama.cpp thinking-level knob (per-request `reasoning_effort`) */
+  reasoningEffort?: string;
+  /** llama-server chat-template kwargs passthrough (`chat_template_kwargs`) */
+  chatTemplateKwargs?: Record<string, unknown>;
   presencePenalty?: number;
   frequencyPenalty?: number;
   /** Reuse cached prompt prefix (llama-server `cache_prompt`) */
