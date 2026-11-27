@@ -14,6 +14,7 @@
 import { createHash, randomUUID, } from "node:crypto";
 import fs from "node:fs/promises";
 import { join, } from "node:path";
+import { validateMimeType, } from "../../assets/service/validate";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { safeFetch, } from "../../utils";
 import {
@@ -105,7 +106,7 @@ export interface HonkboxStoredArtifact {
  * @param client - connection settings
  * @param bytes - raw artifact body
  * @param contentType - artifact MIME type; parameters are stripped before upload
- * @returns the server-assigned artifact descriptor
+ * @returns the locally verified artifact descriptor
  */
 export async function putHonkboxArtifact(
   client: HonkboxArtifactClientOptions,
@@ -125,6 +126,11 @@ export async function putHonkboxArtifact(
   if (!/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(artifactContentType,)) {
     throw new HonkboxArtifactValidationError(`invalid artifact content type: ${contentType}`,);
   }
+
+  const mimeError = validateMimeType(artifactContentType,);
+  if (mimeError) { throw new HonkboxArtifactValidationError(mimeError,); }
+
+  const digest = createHash("sha256",).update(bytes,).digest("hex",);
 
   const result = await safeFetch<unknown>(`${base}${HONKBOX_ARTIFACTS_PATH}`, {
     method: "POST",
@@ -155,12 +161,22 @@ export async function putHonkboxArtifact(
     throw new Error("honkbox artifact upload response has no artifact_id",);
   }
 
-  const sha256 = typeof doc?.sha256 === "string" && doc.sha256.length > 0 ? doc.sha256 : undefined;
-  const sizeBytes = typeof doc?.size_bytes === "number" && Number.isFinite(doc.size_bytes,)
-    ? doc.size_bytes
-    : 0;
+  if (doc?.size_bytes !== bytes.byteLength) {
+    throw new HonkboxArtifactValidationError(
+      `artifact upload size ${String(doc?.size_bytes,)} does not match local ${String(bytes.byteLength,)}`,
+    );
+  }
 
-  return { artifactId, ...(sha256 ? { sha256, } : {}), sizeBytes, };
+  const serverSha = doc?.sha256;
+  if (
+    serverSha !== undefined && (
+      typeof serverSha !== "string" || serverSha.toLowerCase() !== digest
+    )
+  ) {
+    throw new HonkboxArtifactValidationError("artifact upload sha256 does not match local bytes",);
+  }
+
+  return { artifactId, sha256: digest, sizeBytes: bytes.byteLength, };
 }
 
 /** Inclusive byte range requested from the artifact route. */
@@ -268,23 +284,22 @@ export async function downloadHonkboxArtifactToTempFile(
       if (!value || value.byteLength === 0) { continue; }
 
       const remaining = client.maxBytes - position;
-      if (remaining <= 0) {
+      if (value.byteLength > remaining) {
         throw new HonkboxArtifactValidationError(
           `artifact exceeds the ${String(client.maxBytes,)} byte cap`,
         );
       }
 
-      const chunk = value.byteLength > remaining ? value.subarray(0, remaining,) : value;
-      hasher.update(chunk,);
+      hasher.update(value,);
 
       let written = 0;
-      while (written < chunk.byteLength) {
-        const write = await handle.write(chunk, written, chunk.byteLength - written, position + written,);
+      while (written < value.byteLength) {
+        const write = await handle.write(value, written, value.byteLength - written, position + written,);
         if (write.bytesWritten <= 0) { throw new Error("short write staging honkbox artifact",); }
         written += write.bytesWritten;
       }
 
-      position += chunk.byteLength;
+      position += value.byteLength;
     }
   } catch (error) {
     reader.releaseLock();
