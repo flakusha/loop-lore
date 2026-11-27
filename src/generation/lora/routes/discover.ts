@@ -57,11 +57,20 @@ export function discoverRoutes(config: Config, prefix = "/api",) {
         },);
       }
 
-      // Discover from all backends
-      const results = await discoverAllLoras([
-        { backend: "comfyui", baseUrl: comfyUrl, },
-        { backend: "sd-server", baseUrl: sdServerUrl, },
-      ], {
+      // Probe only families with a configured provider. The localhost URLs in
+      // resolveBackendUrls are fallbacks for the explicit-backend branch, not
+      // backends worth scanning when nothing is configured.
+      const sdProviders = config.generation?.providers?.sd ?? [];
+      const allBackends: { backend: "comfyui" | "sd-server"; baseUrl: string }[] = [];
+      if (sdProviders.some((p,) => p.apiFamily === "comfyui")) {
+        allBackends.push({ backend: "comfyui", baseUrl: comfyUrl, },);
+      }
+
+      if (sdProviders.some((p,) => p.apiFamily === "sdcpp")) {
+        allBackends.push({ backend: "sd-server", baseUrl: sdServerUrl, },);
+      }
+
+      const results = await discoverAllLoras(allBackends, {
         forceRefresh: input.forceRefresh,
       },);
 

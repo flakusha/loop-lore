@@ -78,12 +78,20 @@ export function clearCachedDiscovery(prefix?: string,): void {
   }
 }
 
-/** Cache size and soonest expiry, for the management route. */
-export function getCacheStatus(): { entries: number; nextExpiration: number | null } {
+/**
+ * Cache size and soonest expiry, optionally limited to key prefixes.
+ * @param prefixes - When given, only entries whose key starts with one of these
+ * @returns Cache entry count and soonest expiry
+ */
+export function getCacheStatus(prefixes?: string[],): { entries: number; nextExpiration: number | null } {
+  let entries = 0;
   let nextExpiration: number | null = null;
-  for (const entry of cache.values()) {
+  for (const [key, entry,] of cache) {
+    if (prefixes && !prefixes.some((prefix,) => key.startsWith(prefix,))) { continue; }
+
+    entries += 1;
     if (nextExpiration === null || entry.expiresAt < nextExpiration) { nextExpiration = entry.expiresAt; }
   }
 
-  return { entries: cache.size, nextExpiration, };
+  return { entries, nextExpiration, };
 }
