@@ -6,8 +6,10 @@
 
 import { beforeEach, describe, expect, it, } from "bun:test";
 import { validateGraph, } from "../builder/graph-validate";
+import { cachedDiscovery, } from "../discovery-cache";
 import {
   clearDiscoveryCache,
+  discoverAllLoras,
   discoverLoras,
   getCachedLoras,
   getCacheStatus,
@@ -507,5 +509,61 @@ describe("getCacheStatus", () => {
     const status = getCacheStatus();
     expect(status.entries,).toBe(0,);
     expect(status.nextExpiration,).toBeNull();
+  });
+
+  it("counts only LoRA-owned snapshots", async () => {
+    await cachedDiscovery("ivss:snapshot", async () => "foreign",);
+    await cachedDiscovery("comfyui:http://localhost:8188", async () => "owned",);
+
+    const status = getCacheStatus();
+    expect(status.entries,).toBe(1,);
+    expect(status.nextExpiration,).not.toBeNull();
+  });
+});
+
+describe("discoverAllLoras", () => {
+  beforeEach(() => {
+    clearDiscoveryCache();
+  },);
+
+  it("returns one result per backend", async () => {
+    await withMockFetch(
+      (url,) => {
+        if (url.includes("/object_info",)) {
+          return Response.json({
+            LoraLoader: {
+              input: {
+                required: {
+                  lora_name: [["model.safetensors",], {},],
+                  strength_model: [1, {},],
+                  strength_clip: [1, {},],
+                },
+              },
+            },
+          },);
+        }
+
+        return Response.json({ data: [{ id: "sd-model.safetensors", },], },);
+      },
+      async () => {
+        const results = await discoverAllLoras([
+          { backend: "comfyui", baseUrl: "http://localhost:8188", },
+          { backend: "sd-server", baseUrl: "http://localhost:9010", },
+        ],);
+
+        expect(results.map((r,) => r.backend),).toEqual(["comfyui", "sd-server",],);
+        expect(results.every((r,) => r.error === undefined),).toBe(true,);
+      },
+    );
+  });
+
+  it("clears only the selected backend's cache", async () => {
+    await cachedDiscovery("comfyui:http://localhost:8188", async () => "a",);
+    await cachedDiscovery("sd-server:http://localhost:9010", async () => "b",);
+
+    clearDiscoveryCache("comfyui",);
+
+    expect(getCacheStatus().entries,).toBe(1,);
+    clearDiscoveryCache();
   });
 });
