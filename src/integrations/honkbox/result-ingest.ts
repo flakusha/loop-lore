@@ -227,10 +227,12 @@ export function parseHonkboxJobEvent(
   };
 }
 
-/** One SSE envelope split into its two lines. */
+/** One SSE envelope split into its lines, with the stream cursor when present. */
 interface SseEnvelope {
   readonly event: string;
   readonly data: string;
+  /** Last `id:` line of the frame — the resume cursor the server assigned. */
+  readonly id?: string;
 }
 
 /** @param frame - raw SSE frame text
@@ -244,7 +246,13 @@ function parseSseEnvelope(frame: string,): SseEnvelope {
     .map((line,) => line.slice(5,).trimStart())
     .join("\n",);
 
-  return { event, data, };
+  const ids = lines
+    .filter((line,) => line.startsWith("id:",))
+    .map((line,) => line.slice(3,).trim());
+
+  const id = ids.length > 0 ? ids[ids.length - 1] : undefined;
+
+  return { event, data, ...(id ? { id, } : {}), };
 }
 
 /** Read a live SSE response frame by frame, mirroring the CLI reader.
@@ -306,6 +314,8 @@ export interface IngestHonkboxJobResultOptions {
     annotations: readonly HonkboxNsfwAnnotation[],
     event: HonkboxJobEvent,
   ) => void;
+  /** Resume-cursor sink: called with the last SSE `id:` seen, oldest to newest. */
+  readonly onEventId?: (id: string,) => void;
 }
 
 /** Outcome of one ingest attempt. Errors (capability, transport, integrity)
@@ -438,6 +448,7 @@ export async function ingestHonkboxJobResult(
   const annotations: HonkboxNsfwAnnotation[] = [];
   let dropped = false;
   for await (const envelope of readHonkboxFrames(opts.events,)) {
+    if (envelope.id) { opts.onEventId?.(envelope.id,); }
     if (envelope.event === "events_dropped") {
       dropped = true;
       continue;

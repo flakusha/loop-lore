@@ -529,6 +529,31 @@ describe("ingestHonkboxJobResult", () => {
     expect(outcome.reason,).toBe("no-result",);
   });
 
+  test("onEventId receives SSE frame ids oldest to newest", async () => {
+    const seen: string[] = [];
+    const outcome = await ingestHonkboxJobResult({
+      baseUrl: "http://127.0.0.1:9010/v1",
+      probe: deliveryProbe(),
+      events: new Response(
+        'event: job_progress\nid: 41\ndata: {"id":"job-9"}\n\nid: 42\nevent: job_progress\ndata: {"id":"job-9"}\n\n',
+      ),
+      jobId: "job-9",
+      database: fixture.db,
+      uploadDir,
+      ownerId: "owner-cursor",
+      links: [],
+      listJobs: async () => [],
+      onEventId: (id,) => {
+        seen.push(id,);
+      },
+    },);
+
+    expect(seen,).toEqual(["41", "42",],);
+    expect(outcome.ok,).toBe(false,);
+    if (outcome.ok) { return; }
+    expect(outcome.reason,).toBe("no-result",);
+  });
+
   test("cancelled wins over a later result", async () => {
     const outcome = await ingestHonkboxJobResult({
       baseUrl: "http://127.0.0.1:9010/v1",

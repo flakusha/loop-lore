@@ -4,7 +4,7 @@
 // size-allow: 430
 
 /**
- * Image Edit API Routes — ComfyUI + sd-server unified endpoints
+ * Image Edit API Routes — ComfyUI, sd-server + honkbox unified endpoints
  *
  * POST /api/v1/image-edit/run        — Execute a workflow template
  * GET  /api/v1/image-edit/templates  — List available templates
@@ -36,7 +36,7 @@ import {
 } from "../../../../src/validation/schemas";
 import { resolveEditApiKey, } from "./credentials";
 import type { NodeDiscovery, } from "./node-availability";
-import { createHonkboxEditProvider, } from "./provider-selection";
+import { createHonkboxEditProvider, honkboxProbeForImgEdit, } from "./provider-selection";
 import { ComfyUIEditProvider, } from "./providers/comfyui-provider";
 import { ensureWorkflowFileTemplates, } from "./providers/comfyui-workflow-template";
 import { SDServerEditProvider, } from "./providers/sd-server-provider";
@@ -70,12 +70,25 @@ import type { DB, } from "../../../../src/db/schema";
 export const comfyuiProvider = new ComfyUIEditProvider();
 const sdServerProvider = new SDServerEditProvider();
 
+/** Honkbox edit provider for the configured endpoint. Never throws: an
+ * unconfigured or unreachable honkbox yields an unhealthy provider whose
+ * health check resolves false, so the capabilities/health routes stay 200.
+ * @returns a honkbox edit provider bound to the fresh setup probe
+ */
+async function honkboxProvider(): Promise<ImageEditProvider> {
+  try {
+    return createHonkboxEditProvider(await honkboxProbeForImgEdit(),);
+  } catch {
+    return createHonkboxEditProvider(undefined,);
+  }
+}
+
 /**
  * @param backend
  * @returns the shared provider instance for the backend
- * @throws {Error} when the backend is unknown
+ * @throws {Error} when the backend is not a known {@link ImageEditBackend}
  */
-function getProvider(backend: ImageEditBackend,): ImageEditProvider {
+async function getProvider(backend: ImageEditBackend,): Promise<ImageEditProvider> {
   switch (backend) {
     case "comfyui": {
       return comfyuiProvider;
@@ -86,8 +99,7 @@ function getProvider(backend: ImageEditBackend,): ImageEditProvider {
     }
 
     case "honkbox": {
-      // Explicit backend selection: reuse the chat command's adapter factory.
-      return createHonkboxEditProvider(undefined,);
+      return honkboxProvider();
     }
 
     default: {
@@ -185,7 +197,7 @@ export async function handleRun(
     },);
   }
 
-  const provider = getProvider(body.backend,);
+  const provider = await getProvider(body.backend,);
 
   // One request-time gate before any backend executes: a malformed graph or
   // LoRA config is rejected for every provider (no failover probe billed).
@@ -341,6 +353,16 @@ export async function handleCapabilities(): Promise<Response> {
     capabilities["sd-server"] = { healthy: false, features: [], };
   }
 
+  try {
+    const honkbox = await honkboxProvider();
+    capabilities.honkbox = {
+      healthy: await honkbox.healthCheck(),
+      features: await honkbox.listCapabilities(),
+    };
+  } catch {
+    capabilities.honkbox = { healthy: false, features: [], };
+  }
+
   return jsonResponse({ data: capabilities, },);
 }
 
@@ -349,14 +371,16 @@ export async function handleCapabilities(): Promise<Response> {
  * @returns {Promise<Response>}
  */
 export async function handleHealth(): Promise<Response> {
-  const [comfyuiHealthy, sdServerHealthy,] = await Promise.allSettled([
+  const [comfyuiHealthy, sdServerHealthy, honkboxHealthy,] = await Promise.allSettled([
     comfyuiProvider.healthCheck(),
     sdServerProvider.healthCheck(),
+    honkboxProvider().then((provider,) => provider.healthCheck()),
   ],);
 
   return jsonResponse({
     comfyui: comfyuiHealthy.status === "fulfilled" ? comfyuiHealthy.value : false,
     "sd-server": sdServerHealthy.status === "fulfilled" ? sdServerHealthy.value : false,
+    honkbox: honkboxHealthy.status === "fulfilled" ? honkboxHealthy.value : false,
   },);
 }
 
@@ -364,7 +388,7 @@ export async function handleHealth(): Promise<Response> {
  * Mount the image-edit routes as an Elysia group.
  *
  * Registers built-in + config-driven workflow templates on first mount, then
- * exposes the unified ComfyUI / sd-server image-edit endpoints.
+ * exposes the unified ComfyUI / sd-server / honkbox image-edit endpoints.
  * @param opts
  * @param opts.database
  * @param prefix

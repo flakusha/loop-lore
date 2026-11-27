@@ -299,13 +299,14 @@ describe("GET /api/v1/image-edit/capabilities", () => {
 });
 
 describe("GET /api/v1/image-edit/health", () => {
-  test("reports both backends unhealthy", async () => {
+  test("reports all backends unhealthy", async () => {
     const res = await app.handle(new Request(`${BASE}/health`,),);
     expect(res.status,).toBe(200,);
 
-    const body = (await res.json()) as { comfyui: boolean; "sd-server": boolean };
+    const body = (await res.json()) as { comfyui: boolean; "sd-server": boolean; honkbox: boolean };
     expect(body.comfyui,).toBe(false,);
     expect(body["sd-server"],).toBe(false,);
+    expect(body.honkbox,).toBe(false,);
   });
 });
 

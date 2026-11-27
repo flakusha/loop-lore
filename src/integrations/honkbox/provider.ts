@@ -196,6 +196,8 @@ export interface HonkboxDispatchOptions {
   readonly probe?: HonkboxProbeResult;
   /** True when the caller already holds a loop-lore scheduler slot. */
   readonly localAdmission?: boolean;
+  /** Resume cursor: the server replays frames after this SSE id when it can. */
+  readonly since?: string;
 }
 
 /** Probe once and register the Custom provider in the global registry.
@@ -510,6 +512,7 @@ export async function cancelHonkboxJob(
 
 /** Open the honkbox SSE lifecycle feed (`GET {baseUrl}/events`).
  * @param opts - config, setup probe and admission state
+ * @param opts.since - resume cursor: the server replays frames after this SSE id
  * @returns the live response whose body streams job state
  * @throws {HonkboxAuthError|HonkboxScopeError} on 401/403 dispatch failures
  */
@@ -517,14 +520,24 @@ export async function openHonkboxEventStream(
   opts: HonkboxDispatchOptions,
 ): Promise<Response> {
   assertDispatchable(opts.probe, opts.localAdmission ?? false, ["events",],);
+
+  const url = opts.since
+    ? `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}${HONKBOX_EVENTS_PATH}?since=${encodeURIComponent(opts.since,)}`
+    : `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}${HONKBOX_EVENTS_PATH}`;
+
   const result = await safeFetch<Response>(
-    `${normalizeHonkboxBaseUrl(opts.config.baseUrl,)}${HONKBOX_EVENTS_PATH}`,
+    url,
     {
       // Stream mode never buffers the body, so the server reason is unavailable here.
       stream: true,
       handle401: false,
-      ...(opts.config.apiKey
-        ? { headers: { Authorization: `Bearer ${opts.config.apiKey}`, }, }
+      ...(opts.config.apiKey || opts.since
+        ? {
+          headers: {
+            ...(opts.config.apiKey ? { Authorization: `Bearer ${opts.config.apiKey}`, } : {}),
+            ...(opts.since ? { "Last-Event-ID": opts.since, } : {}),
+          },
+        }
         : {}),
     },
   );

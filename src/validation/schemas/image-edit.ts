@@ -30,7 +30,7 @@ export const ImageEditRunBody = t.Object({
   backend: t.String({
     minLength: 1,
     maxLength: 32,
-    description: "Backend that executes the template — `comfyui` or `sd-server`.",
+    description: "Backend that executes the template — `comfyui`, `sd-server`, or `honkbox`.",
   },),
   params: t.Optional(
     t.Record(
