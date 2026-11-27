@@ -2523,6 +2523,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_background_jobs_1",
+      "tbl_name": "background_jobs",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_backup_records_1",
       "tbl_name": "backup_records",
       "sql": ""
@@ -4515,6 +4521,12 @@
     },
     {
       "type": "table",
+      "name": "background_jobs",
+      "tbl_name": "background_jobs",
+      "sql": "CREATE TABLE background_jobs (id text primary key, kind text not null, owner_id text not null, owner_slug text, status text not null, payload text default '{}' not null, created_at text not null, updated_at text not null, constraint ck_background_jobs_kind check ((kind IN ('video', 'matting', 'builder_run', 'export_sse'))))"
+    },
+    {
+      "type": "table",
       "name": "backup_records",
       "tbl_name": "backup_records",
       "sql": "CREATE TABLE backup_records (id text primary key, resource_type text not null, owner_id text not null, content_hash text not null, server_hash text, payload text not null, version integer default 1 not null, created_at text default (datetime('now')) not null, storage_quota_bytes integer default 0 not null)"
@@ -4985,13 +4997,13 @@
       "type": "table",
       "name": "generation_attempts",
       "tbl_name": "generation_attempts",
-      "sql": "CREATE TABLE generation_attempts (id text primary key, chat_id text not null references chats (id), parent_message_id text not null references messages (id), actor_id text not null references actors (id), idempotency_key text not null, model_id text not null, provider text not null, status text default 'pending' not null, cancel_reason text, cancel_reason_detail text, cancel_source text, abort_signal_id text, started_at text default (datetime('now')) not null, completed_at text, prompt_tokens integer, completion_tokens integer, total_tokens integer, generation_time_ms integer, error_message text, streaming_chunks_received integer, streaming_chars_received integer, repetition_score real, repetition_analysis text, policy_analysis text, response_count_in_turn integer, parent_attempt_id text references generation_attempts (id), continuation_count integer default 0, partial_content text, step_index integer default 0, total_steps integer default 1, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, last_rendered_chunk_index integer, delivery_confirmed_at text, side_effect_jobs_cancelled integer default 0)"
+      "sql": "CREATE TABLE generation_attempts (id text primary key, chat_id text not null references chats (id), parent_message_id text not null references messages (id), actor_id text not null references actors (id), idempotency_key text not null, model_id text not null, provider text not null, status text default 'pending' not null, cancel_reason text, cancel_reason_detail text, cancel_source text, abort_signal_id text, started_at text default (datetime('now')) not null, completed_at text, prompt_tokens integer, completion_tokens integer, total_tokens integer, generation_time_ms integer, error_message text, streaming_chunks_received integer, streaming_chars_received integer, repetition_score real, repetition_analysis text, policy_analysis text, response_count_in_turn integer, parent_attempt_id text references generation_attempts (id), continuation_count integer default 0, partial_content text, step_index integer default 0, total_steps integer default 1, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, last_rendered_chunk_index integer, delivery_confirmed_at text, side_effect_jobs_cancelled integer default 0, owner_slug text)"
     },
     {
       "type": "table",
       "name": "generation_jobs",
       "tbl_name": "generation_jobs",
-      "sql": "CREATE TABLE generation_jobs (id text primary key, kind text not null, actor_id text references actors (id), status text default 'pending' not null, payload text default '{}' not null, results text default '[]' not null, error_message text, started_at text, completed_at text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
+      "sql": "CREATE TABLE generation_jobs (id text primary key, kind text not null, actor_id text references actors (id), status text default 'pending' not null, payload text default '{}' not null, results text default '[]' not null, error_message text, started_at text, completed_at text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, owner_slug text)"
     },
     {
       "type": "table",
@@ -5555,7 +5567,7 @@
       "type": "table",
       "name": "request_results",
       "tbl_name": "request_results",
-      "sql": "CREATE TABLE request_results (id text primary key, method text not null, route_pattern text not null, user_id text, status text not null, progress text, response_status integer, response_headers text, response_body text, error text, started_at text not null, completed_at text, offloaded_at text, offload_path text, content_version integer default 0 not null, record_hash text default '' not null)"
+      "sql": "CREATE TABLE request_results (id text primary key, method text not null, route_pattern text not null, user_id text, status text not null, progress text, response_status integer, response_headers text, response_body text, error text, started_at text not null, completed_at text, offloaded_at text, offload_path text, content_version integer default 0 not null, record_hash text default '' not null, owner_slug text)"
     },
     {
       "type": "table",
@@ -5603,7 +5615,7 @@
       "type": "table",
       "name": "scenario_fragments",
       "tbl_name": "scenario_fragments",
-      "sql": "CREATE TABLE scenario_fragments (id text primary key, scene_id text not null references scenario_scenes (id) on delete cascade, shot_id text references scenario_shots (id) on delete set null, sort_order integer default 0 not null, operation text not null, status text default 'planned' not null, workflow_id text not null, workflow_hash text not null, workflow_version text, node_versions text, mode text, seed text, duration_frames integer, transition text default 'hard_cut' not null, prompt_message_id text references messages (id) on delete set null, prompt_snapshot text, gallery_asset_id text references assets (id) on delete set null, caption text, input_assets text, output_asset_id text references assets (id) on delete set null, latent_asset_id text references assets (id) on delete set null, parent_fragment_id text references scenario_fragments (id) on delete set null, take text default '0' not null, cut_in_ms integer default 0 not null, cut_out_ms integer, error text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
+      "sql": "CREATE TABLE scenario_fragments (id text primary key, scene_id text not null references scenario_scenes (id) on delete cascade, shot_id text references scenario_shots (id) on delete set null, sort_order integer default 0 not null, operation text not null, status text default 'planned' not null, workflow_id text not null, workflow_hash text not null, workflow_version text, node_versions text, mode text, seed text, duration_frames integer, transition text default 'hard_cut' not null, prompt_message_id text references messages (id) on delete set null, prompt_snapshot text, gallery_asset_id text references assets (id) on delete set null, caption text, input_assets text, output_asset_id text references assets (id) on delete set null, latent_asset_id text references assets (id) on delete set null, parent_fragment_id text references scenario_fragments (id) on delete set null, take text default '0' not null, cut_in_ms integer default 0 not null, cut_out_ms integer, error text, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, owner_slug text, provider_job_id text)"
     },
     {
       "type": "table",
@@ -9497,6 +9509,75 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "background_jobs": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "owner_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "owner_slug",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "payload",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'{}'",
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "updated_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -18177,6 +18258,14 @@
           "notnull": 0,
           "dflt_value": "0",
           "pk": 0
+        },
+        {
+          "cid": 35,
+          "name": "owner_slug",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
@@ -18310,6 +18399,14 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "owner_slug",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -27380,6 +27477,14 @@
           "notnull": 1,
           "dflt_value": "''",
           "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "owner_slug",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": []
@@ -28290,6 +28395,22 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 28,
+          "name": "owner_slug",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 29,
+          "name": "provider_job_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
