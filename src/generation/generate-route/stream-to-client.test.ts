@@ -30,6 +30,9 @@ import type {
 
 createLogger({ level: "error", },);
 
+/** Captured by the tool-execution double below for the advertised-set test. */
+let seenToolContext: unknown;
+
 if (STRICTLY_ISOLATED) {
   mock.module("../cancellation-manager", () => ({
     processStreamingChunk: async () => "continue",
@@ -68,7 +71,10 @@ if (STRICTLY_ISOLATED) {
   }),);
 
   mock.module("./tool-execution", () => ({
-    executeToolCalls: async () => [],
+    executeToolCalls: async (_calls: unknown, ctx: unknown,) => {
+      seenToolContext = ctx;
+      return [];
+    },
     MAX_TOOL_ROUNDS: 1,
   }),);
 
@@ -199,7 +205,11 @@ async function collectEvents(response: Response,): Promise<Event[]> {
  * @param trackerSignal
  * @param provider
  */
-function run(trackerSignal: AbortSignal, provider: LLMProvider,): Response {
+function run(
+  trackerSignal: AbortSignal,
+  provider: LLMProvider,
+  tools?: ProviderRequest["tools"],
+): Response {
   return streamToClient({
     input: { chatId: "chat-1", actorId: "actor-1", parentMessageId: "p1", } as unknown as Parameters<
       typeof streamToClient
@@ -215,6 +225,7 @@ function run(trackerSignal: AbortSignal, provider: LLMProvider,): Response {
       model: "m",
       params: { stream: true, },
       signal: trackerSignal,
+      ...(tools === undefined ? {} : { tools, }),
     } as ProviderRequest,
     failoverList: [{ name: "p", provider, },],
   },);
@@ -319,5 +330,35 @@ describeSelf("streamToClient — tracker cancel reaches the provider", () => {
     expect(err?.error,).toBe("Generation failed",);
     const raw = JSON.stringify(events,);
     expect(raw.includes("SECRET",),).toBe(false,);
+  });
+
+  test("streamed tool rounds forward the advertised tool names", async () => {
+    seenToolContext = undefined;
+    const tracker = new AbortController();
+    const provider = {
+      capabilities: { streaming: true, },
+      complete: async () => {
+        throw new Error("unused",);
+      },
+      stream: async () =>
+        ({
+          content: "",
+          thinking: undefined,
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+          toolCalls: [{ id: "tc-1", function: { name: "rtk_run", arguments: "{}", }, },],
+        }) as GenerateResponse,
+      healthCheck: async () => ({ status: "ok" as const, }),
+      listModels: async () => [],
+    } as unknown as LLMProvider;
+
+    await collectEvents(run(tracker.signal, provider, [{
+      type: "function",
+      function: { name: "rtk_run", description: "", parameters: {}, },
+    },],),);
+
+    expect((seenToolContext as { allowedToolNames?: string[] } | undefined)?.allowedToolNames,).toEqual([
+      "rtk_run",
+    ],);
   });
 },);
