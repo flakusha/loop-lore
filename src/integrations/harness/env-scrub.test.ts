@@ -44,6 +44,8 @@ describe("isSecretBasename", () => {
       const name of [
         "env.yaml",
         "ENV.YAML",
+        "config.yaml",
+        "config.toml",
         "configs/env.toml",
         ".credentials.env",
         ".env.local",
@@ -59,7 +61,7 @@ describe("isSecretBasename", () => {
   });
 
   it("allows ordinary file basenames", () => {
-    for (const name of ["notes.md", "config.yaml", "environment", "keyboard.txt", "README",]) {
+    for (const name of ["notes.md", "settings.yaml", "environment", "keyboard.txt", "README",]) {
       expect(isSecretBasename(name,),).toBe(false,);
     }
   });
