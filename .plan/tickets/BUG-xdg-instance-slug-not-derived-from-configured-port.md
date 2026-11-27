@@ -6,7 +6,7 @@
 **Status:** Not Started
 **Priority:** high
 **Effort:** Medium
-**Epic:** epic-multi-instance-reconciliation.md
+**Epic:** epic-multi-instance-reconciliation
 **Tags:** instance, xdg, config, port, state-dir, data-loss
 **Caveats:** slug format change relocates existing instance dirs, port-conflict hint wording, config-layer dependency
 

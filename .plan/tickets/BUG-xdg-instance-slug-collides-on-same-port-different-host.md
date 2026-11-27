@@ -6,7 +6,7 @@
 **Status:** Not Started
 **Priority:** medium
 **Effort:** Medium
-**Epic:** epic-multi-instance-reconciliation.md
+**Epic:** epic-multi-instance-reconciliation
 **Tags:** instance, xdg, state-dir, port, host
 **Caveats:** slug format change, ephemeral-port identity, windows path sanitisation
 
