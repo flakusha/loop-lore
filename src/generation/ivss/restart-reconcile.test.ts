@@ -231,4 +231,143 @@ describe("IVSS restart fragment reconciliation", () => {
 
     await expect(reconcileInterruptedFragments(stub,),).rejects.toThrow("store gone",);
   });
+
+  describe("instance scoping", () => {
+    /** Stamp `owner_slug` on a seeded fragment the way a claim-time writer would. */
+    async function stampOwner(id: string, ownerSlug: string | null,): Promise<void> {
+      await fixture.db.updateTable("scenario_fragments",).set({ owner_slug: ownerSlug, },)
+        .where("id", "=", id,).execute();
+    }
+
+    test("fails fragments owned by the sweeping instance and ownerless fragments", async () => {
+      const sceneA = await seedScene(SceneStatus.Rendering,);
+      const own = await seedFragment(sceneA, FragmentStatus.Queued,);
+      const orphan = await seedFragment(sceneA, FragmentStatus.Running,);
+      await stampOwner(own, "instance-b",);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, { instanceSlug: "instance-b", },);
+
+      expect(summary.interrupted,).toBe(2,);
+      expect((await fragmentRow(own,)).status,).toBe(FragmentStatus.Failed,);
+      expect((await fragmentRow(orphan,)).status,).toBe(FragmentStatus.Failed,);
+    });
+
+    test("leaves a sibling instance's fragments untouched", async () => {
+      const scene = await seedScene(SceneStatus.Rendering,);
+      const sibling = await seedFragment(scene, FragmentStatus.Running,);
+      await stampOwner(sibling, "instance-a",);
+      const before = await fragmentRow(sibling,);
+      const sceneBefore = await sceneRow(scene.sceneId,);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, { instanceSlug: "instance-b", },);
+
+      expect(summary.interrupted,).toBe(0,);
+      expect(summary.scenesFailed,).toBe(0,);
+      expect(await fragmentRow(sibling,),).toEqual(before,);
+      expect(await sceneRow(scene.sceneId,),).toEqual(sceneBefore,);
+    });
+
+    test("with instanceSlug null sweeps ownerless fragments only", async () => {
+      const scene = await seedScene(SceneStatus.Rendering,);
+      const orphan = await seedFragment(scene, FragmentStatus.Queued,);
+      const sibling = await seedFragment(scene, FragmentStatus.Running,);
+      await stampOwner(sibling, "instance-a",);
+
+      const summary = await reconcileInterruptedFragments(fixture.db, { instanceSlug: null, },);
+
+      expect(summary.interrupted,).toBe(1,);
+      expect((await fragmentRow(orphan,)).status,).toBe(FragmentStatus.Failed,);
+      expect((await fragmentRow(sibling,)).status,).toBe(FragmentStatus.Running,);
+    });
+
+    /** Drive one pipeline claim against a fragment seeded as `failed`. */
+    async function claimThroughPipeline(fragmentId: string,): Promise<void> {
+      const uploadDir = `.tmp/ivss-restart-${randomUUID()}`;
+      await mkdir(uploadDir, { recursive: true, },);
+      try {
+        const client = {
+          async submitWorkflow(): Promise<{ prompt_id: string }> {
+            throw new Error("engine down",);
+          },
+        };
+
+        const handle = await startIvssFragmentRun({
+          database: fixture.db,
+          uploadDir,
+          ownerId: (await fixture.db.selectFrom("users",).select("id",).executeTakeFirstOrThrow()).id,
+          fragmentId,
+          client: client as never,
+          loadWorkflow: async () => ({ "1": { class_type: "SaveVideo", inputs: { prompt: "x", }, }, }),
+          dispatch: async (opts,) => {
+            await opts.run?.();
+          },
+        },);
+
+        await handle.done;
+      } finally {
+        await rm(uploadDir, { recursive: true, force: true, },);
+      }
+    }
+
+    test("the pipeline claim stamps the resolved instance slug", async () => {
+      const scene = await seedScene(SceneStatus.Rendering,);
+      const shotId = await insertScenarioShots(fixture.db, scene.sceneId, 1500, "Dusk",);
+      const fragmentId = await insertScenarioFragments(
+        fixture.db,
+        scene.sceneId,
+        FragmentOperation.Render,
+        "h3-local",
+        "sha256:abc",
+        { shot_id: shotId, seed: "9007199254740995", status: FragmentStatus.Failed, },
+      );
+
+      const previous = { instance: process.env.LOOP_LORE_INSTANCE, };
+      process.env.LOOP_LORE_INSTANCE = "instance-b";
+      try {
+        await claimThroughPipeline(fragmentId,);
+      } finally {
+        if (previous.instance === undefined) {
+          delete process.env.LOOP_LORE_INSTANCE;
+        } else {
+          process.env.LOOP_LORE_INSTANCE = previous.instance;
+        }
+      }
+
+      expect((await fragmentRow(fragmentId,)).owner_slug,).toBe("instance-b",);
+    });
+
+    test("the pipeline claim leaves owner_slug NULL when identity is unstable", async () => {
+      const scene = await seedScene(SceneStatus.Rendering,);
+      const shotId = await insertScenarioShots(fixture.db, scene.sceneId, 1500, "Dusk",);
+      const fragmentId = await insertScenarioFragments(
+        fixture.db,
+        scene.sceneId,
+        FragmentOperation.Render,
+        "h3-local",
+        "sha256:abc",
+        { shot_id: shotId, seed: "9007199254740995", status: FragmentStatus.Failed, },
+      );
+
+      const previous = { instance: process.env.LOOP_LORE_INSTANCE, port: process.env.PORT, };
+      delete process.env.LOOP_LORE_INSTANCE;
+      process.env.PORT = "0";
+      try {
+        await claimThroughPipeline(fragmentId,);
+      } finally {
+        if (previous.instance === undefined) {
+          delete process.env.LOOP_LORE_INSTANCE;
+        } else {
+          process.env.LOOP_LORE_INSTANCE = previous.instance;
+        }
+
+        if (previous.port === undefined) {
+          delete process.env.PORT;
+        } else {
+          process.env.PORT = previous.port;
+        }
+      }
+
+      expect((await fragmentRow(fragmentId,)).owner_slug,).toBeNull();
+    });
+  });
 });

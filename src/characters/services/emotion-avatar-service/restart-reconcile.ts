@@ -13,6 +13,12 @@
  * The in-memory job store is then rebuilt as a cache from the durable rows,
  * so job list/status (and the SSE stream, which closes immediately on a
  * terminal job) reflect reconciled state instead of hanging on a zombie.
+ *
+ * The sweep is instance-scoped: `generation_jobs.owner_slug` records the
+ * instance that started the batch, and the booting instance fails only its
+ * own rows plus ownerless rows (written before owner scoping, or by a
+ * process without a stable identity — those were swept globally before).
+ * A sibling instance's in-flight rows are live work there and are never touched.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
@@ -31,6 +37,15 @@ export interface ReconcileSummary {
   cached: number;
 }
 
+/** Options for {@link reconcileInterruptedJobs}. */
+export interface ReconcileInterruptedJobsOptions {
+  /**
+   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
+   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
+   */
+  readonly instanceSlug?: string | null;
+}
+
 /**
  * Sweep orphaned emotion-avatar jobs and rebuild the in-memory cache.
  *
@@ -39,10 +54,14 @@ export interface ReconcileSummary {
  * records are inserted directly as `running` at batch start, so no durable
  * row can legitimately sit in `pending`.
  * @param database
+ * @param options Instance-scoping for the sweep.
  * @returns Counts of interrupted rows and cached rows.
  * @throws Propagates database failures — boot must not continue on a dead DB.
  */
-export async function reconcileInterruptedJobs(database: Kysely<DB>,): Promise<ReconcileSummary> {
+export async function reconcileInterruptedJobs(
+  database: Kysely<DB>,
+  options: ReconcileInterruptedJobsOptions = {},
+): Promise<ReconcileSummary> {
   const now = new Date().toISOString();
   const updateResult = await database
     .updateTable("generation_jobs",)
@@ -55,6 +74,14 @@ export async function reconcileInterruptedJobs(database: Kysely<DB>,): Promise<R
     .where("kind", "=", EMOTION_AVATAR_JOB_KIND,)
     .where("status", "=", "running",)
     .where("error_message", "is", null,)
+    .$if(options.instanceSlug != null, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("owner_slug", "=", options.instanceSlug ?? null,),
+          eb("owner_slug", "is", null,),
+        ],)
+      ),)
+    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
     .executeTakeFirst();
 
   const countSource = updateResult as unknown as {

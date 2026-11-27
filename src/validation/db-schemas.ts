@@ -850,6 +850,7 @@ export const RequestResultsSchema = t.Object({
   offload_path: t.Optional(t.String(),),
   content_version: t.Optional(t.Number(),),
   record_hash: t.Optional(t.String(),),
+  owner_slug: t.Optional(t.String(),),
 },);
 
 // ── seed_audit ────────────────────────────────────────────
@@ -3448,6 +3449,7 @@ export const GenerationAttemptsSchema = t.Object({
   last_rendered_chunk_index: t.Optional(t.Number(),),
   delivery_confirmed_at: t.Optional(t.String(),),
   side_effect_jobs_cancelled: t.Optional(t.Number(),),
+  owner_slug: t.Optional(t.String(),),
 },);
 
 // ── generation_jobs ────────────────────────────────────────────
@@ -3462,6 +3464,7 @@ export const GenerationJobsSchema = t.Object({
   completed_at: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
+  owner_slug: t.Optional(t.String(),),
 },);
 
 // ── prompt_templates ────────────────────────────────────────────
@@ -3722,6 +3725,7 @@ export const ScenarioFragmentsSchema = t.Object({
   error: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
   updated_at: t.Optional(t.String(),),
+  owner_slug: t.Optional(t.String(),),
 },);
 
 // ── scenario_references ────────────────────────────────────────────

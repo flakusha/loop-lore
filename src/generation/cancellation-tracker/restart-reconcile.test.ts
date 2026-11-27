@@ -23,6 +23,7 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { hasInFlightGeneration, } from "../cancellation-actions/inflight";
+import { insertAttempt, } from "./persistence";
 import {
   reconcileInterruptedAttempts,
   RESTART_INTERRUPTED_REASON,
@@ -150,5 +151,118 @@ describe("reconcileInterruptedAttempts", () => {
     } as unknown as Kysely<DB>;
 
     await expect(reconcileInterruptedAttempts(brokenDb,),).rejects.toBe(failure,);
+  });
+
+  describe("instance scoping", () => {
+    /** Stamp `owner_slug` on a seeded attempt the way a claim-time writer would. */
+    async function stampOwner(id: string, ownerSlug: string | null,): Promise<void> {
+      await db.updateTable("generation_attempts",).set({ owner_slug: ownerSlug, },)
+        .where("id", "=", id,).execute();
+    }
+
+    it("fails rows owned by the sweeping instance and ownerless rows", async () => {
+      await seedParents();
+      await seedAttempt("att-own", "key-own", GenerationStatus.Processing,);
+      await seedAttempt("att-orphan", "key-orphan", GenerationStatus.Streaming,);
+      await stampOwner("att-own", "instance-b",);
+
+      const summary = await reconcileInterruptedAttempts(db, { instanceSlug: "instance-b", },);
+
+      expect(summary.interrupted,).toBe(2,);
+      expect((await selectAttempt("att-own",)).status,).toBe(GenerationStatus.Failed,);
+      expect((await selectAttempt("att-orphan",)).status,).toBe(GenerationStatus.Failed,);
+    });
+
+    it("leaves a sibling instance's rows byte-identical", async () => {
+      await seedParents();
+      await seedAttempt("att-sibling", "key-sibling", GenerationStatus.Streaming,);
+      await stampOwner("att-sibling", "instance-a",);
+      const before = await selectAttempt("att-sibling",);
+
+      const summary = await reconcileInterruptedAttempts(db, { instanceSlug: "instance-b", },);
+
+      expect(summary.interrupted,).toBe(0,);
+      expect(await selectAttempt("att-sibling",),).toEqual(before,);
+    });
+
+    it("with instanceSlug null sweeps ownerless rows only", async () => {
+      await seedParents();
+      await seedAttempt("att-orphan", "key-orphan", GenerationStatus.Processing,);
+      await seedAttempt("att-sibling", "key-sibling", GenerationStatus.Streaming,);
+      await stampOwner("att-sibling", "instance-a",);
+
+      const summary = await reconcileInterruptedAttempts(db, { instanceSlug: null, },);
+
+      expect(summary.interrupted,).toBe(1,);
+      expect((await selectAttempt("att-orphan",)).status,).toBe(GenerationStatus.Failed,);
+      expect((await selectAttempt("att-sibling",)).status,).toBe(GenerationStatus.Streaming,);
+    });
+
+    it("insertAttempt stamps the resolved instance slug on the row", async () => {
+      await seedParents();
+      const previous = { instance: process.env.LOOP_LORE_INSTANCE, };
+      process.env.LOOP_LORE_INSTANCE = "instance-b";
+      try {
+        await insertAttempt(
+          db,
+          {
+            chatId: "chat-1",
+            parentMessageId: "msg-1",
+            actorId: "actor-1",
+            idempotencyKey: "key-stamped",
+            modelId: "test-model",
+            provider: "test",
+            prompt: "hello",
+          },
+          "att-stamped",
+          "signal-1",
+        );
+      } finally {
+        if (previous.instance === undefined) {
+          delete process.env.LOOP_LORE_INSTANCE;
+        } else {
+          process.env.LOOP_LORE_INSTANCE = previous.instance;
+        }
+      }
+
+      expect((await selectAttempt("att-stamped",)).owner_slug,).toBe("instance-b",);
+    });
+
+    it("insertAttempt leaves owner_slug NULL when identity is unstable", async () => {
+      await seedParents();
+      const previous = { instance: process.env.LOOP_LORE_INSTANCE, port: process.env.PORT, };
+      delete process.env.LOOP_LORE_INSTANCE;
+      process.env.PORT = "0";
+      try {
+        await insertAttempt(
+          db,
+          {
+            chatId: "chat-1",
+            parentMessageId: "msg-1",
+            actorId: "actor-1",
+            idempotencyKey: "key-unstable",
+            modelId: "test-model",
+            provider: "test",
+            prompt: "hello",
+          },
+          "att-unstable",
+          "signal-1",
+        );
+      } finally {
+        if (previous.instance === undefined) {
+          delete process.env.LOOP_LORE_INSTANCE;
+        } else {
+          process.env.LOOP_LORE_INSTANCE = previous.instance;
+        }
+
+        if (previous.port === undefined) {
+          delete process.env.PORT;
+        } else {
+          process.env.PORT = previous.port;
+        }
+      }
+
+      expect((await selectAttempt("att-unstable",)).owner_slug,).toBeNull();
+    });
   });
 });

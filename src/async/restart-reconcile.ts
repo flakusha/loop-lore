@@ -13,8 +13,11 @@
  * `restart_interrupted` reason and a `completed_at` stamp (which keeps the
  * rows evictable by the cron offload pass). A `failed` row never becomes an
  * idempotency replay entry and never blocks a retry of the same request.
- * The sweep is global because the table has no owner column — it assumes
- * one writer per database.
+ * The sweep is instance-scoped: `request_results.owner_slug` records the
+ * instance that inserted the row, and the booting instance fails only its
+ * own rows plus ownerless rows (written before owner scoping, or by a
+ * process without a stable identity — those were swept globally before).
+ * A sibling instance's in-flight rows are live work there and are never touched.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
@@ -32,6 +35,11 @@ export interface RequestReconcileSummary {
 export interface ReconcileInterruptedRequestsOptions {
   /** Clock used to stamp `completed_at`; defaults to `new Date()`. */
   readonly now?: () => Date;
+  /**
+   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
+   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
+   */
+  readonly instanceSlug?: string | null;
 }
 
 /**
@@ -55,6 +63,14 @@ export async function reconcileInterruptedRequests(
       completed_at: completedAt,
     },)
     .where("status", "in", ["pending", "in_progress",],)
+    .$if(options.instanceSlug != null, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("owner_slug", "=", options.instanceSlug ?? null,),
+          eb("owner_slug", "is", null,),
+        ],)
+      ),)
+    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
     .executeTakeFirst();
 
   // bun:sqlite under the installed Kysely reports the affected-row count in

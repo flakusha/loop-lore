@@ -58,6 +58,7 @@ export interface GenerationAttempts {
   last_rendered_chunk_index: number | null;
   delivery_confirmed_at: string | null;
   side_effect_jobs_cancelled: number | null;
+  owner_slug: string | null;
 }
 
 // ── scenarios ────────────────────────────────────────────
@@ -130,6 +131,7 @@ export interface ScenarioFragments {
   error: string | null;
   created_at: Generated<string>;
   updated_at: Generated<string>;
+  owner_slug: string | null;
 }
 
 // ── scenario_references ────────────────────────────────────────────

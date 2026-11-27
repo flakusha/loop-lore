@@ -21,6 +21,7 @@ import {
   resolveDbPath,
   resolveInstanceDir,
   resolveInstanceSlug,
+  resolveInstanceSlugOrNull,
   resolveStateRoot,
   sanitizeInstanceSlug,
   setEffectiveServerBind,
@@ -49,6 +50,20 @@ describe("resolveStateRoot", () => {
         path.join(os.homedir(), ".local", "state", APP_STATE_DIR_NAME,),
       );
     }
+  });
+});
+
+describe("resolveInstanceSlugOrNull", () => {
+  test("returns the pinned instance slug", () => {
+    expect(resolveInstanceSlugOrNull({ LOOP_LORE_INSTANCE: "canary", PORT: "0", },),).toBe("canary",);
+  });
+
+  test("falls back to the default slug without PORT", () => {
+    expect(resolveInstanceSlugOrNull({},),).toBe(DEFAULT_INSTANCE_SLUG,);
+  });
+
+  test("returns null on an ephemeral port without a pinned instance", () => {
+    expect(resolveInstanceSlugOrNull({ PORT: "0", },),).toBeNull();
   });
 });
 

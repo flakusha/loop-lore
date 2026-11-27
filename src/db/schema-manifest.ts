@@ -654,6 +654,7 @@ export const SCHEMA = new SchemaManifest()
     last_rendered_chunk_index: col("integer",),
     delivery_confirmed_at: col("text",),
     side_effect_jobs_cancelled: col("integer", { hasDefault: true, },),
+    owner_slug: col("text",),
   },)
   .table("generation_jobs", {
     id: col("text", { primaryKey: true, },),
@@ -667,6 +668,7 @@ export const SCHEMA = new SchemaManifest()
     completed_at: col("text",),
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
+    owner_slug: col("text",),
   },)
   .table("group_initiatives", {
     chat_id: col("text", { notNull: true, },),
@@ -1338,6 +1340,7 @@ export const SCHEMA = new SchemaManifest()
     offload_path: col("text",),
     content_version: col("integer", { notNull: true, hasDefault: true, },),
     record_hash: col("text", { notNull: true, hasDefault: true, },),
+    owner_slug: col("text",),
   },)
   .table("resource_quota_counters", {
     resource_id: col("text", { primaryKey: true, },),
@@ -1451,6 +1454,7 @@ export const SCHEMA = new SchemaManifest()
     error: col("text",),
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
+    owner_slug: col("text",),
   },)
   .table("scenario_references", {
     id: col("text", { primaryKey: true, },),
