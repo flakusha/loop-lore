@@ -3,7 +3,8 @@
 
 # TASK: Durable video, matting, builder and export job stores survive restart
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `d37a721fb` (`020_background_jobs` journal, `interrupted-jobs` reconciler, deferred video jobs resumed from durable rows), `9ff2292f1` (matting, builder-run and export-SSE stores journaled and restored as `failed`, matting heals the asset's alpha status), `d359681ea` (route-level proofs that polls return a terminal state); per-store decision table in the header of `src/services/job-journal.ts`; worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-restart-recovery
@@ -15,10 +16,10 @@
 
 **Acceptance Criteria:**
 
-- [ ] per store, a recorded decision: durable rows or documented-ephemeral with client 404 handling
-- [ ] a store made durable gets a boot reconciler in the registry
-- [ ] deferred video jobs resume from durable rows at boot
-- [ ] any new migration takes the next free number on dev at the time of writing
-- [ ] polling clients get a terminal state after a restart
+- [x] per store, a recorded decision: durable rows or documented-ephemeral with client 404 handling
+- [x] a store made durable gets a boot reconciler in the registry
+- [x] deferred video jobs resume from durable rows at boot
+- [x] any new migration takes the next free number on dev at the time of writing
+- [x] polling clients get a terminal state after a restart
 
 **Related:** `epic-video-generation.md`, `TASK-video-gen-route.md`, `TASK-ivss-video-run-pipeline.md`, `TASK-cover-export-sse-start-ts-poll-loop-branches.md`, `TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md`, `TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md`
