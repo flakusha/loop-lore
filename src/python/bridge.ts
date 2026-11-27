@@ -17,7 +17,7 @@
 import { spawn, } from "bun";
 import { createHash, } from "node:crypto";
 import fs from "node:fs";
-import { mkdtemp, rm, writeFile, } from "node:fs/promises";
+import fsPromises from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, relative, resolve, sep, } from "node:path";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
@@ -428,9 +428,9 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
 
     let tempDir: string | undefined;
     try {
-      tempDir = await mkdtemp(join(tmpdir(), "loop-lore-python-",),);
+      tempDir = await fsPromises.mkdtemp(join(tmpdir(), "loop-lore-python-",),);
       const executedPath = join(tempDir, "recipe.py",);
-      await writeFile(executedPath, recipe,);
+      await fsPromises.writeFile(executedPath, recipe,);
       const out = await runProcess(
         [binary, executedPath, "--", serialized.value,],
         timeoutMs,
@@ -468,7 +468,7 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
         message: `Cannot stage recipe: ${err instanceof Error ? err.message : String(err,)}`,
       };
     } finally {
-      if (tempDir) { await rm(tempDir, { recursive: true, force: true, },).catch(() => undefined); }
+      if (tempDir) { await fsPromises.rm(tempDir, { recursive: true, force: true, },).catch(() => undefined); }
     }
   },);
 }
