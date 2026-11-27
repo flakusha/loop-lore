@@ -41,3 +41,7 @@ git issue: e39340b
 - [ ] `features.decisions` answers true on the live wire once flipped; fixture pins present/absent.
 - [ ] `fizgig` key added to `HONKBOX_FEATURE_KEYS`/`isHonkboxFeatureEnabled`; fixture pins present/absent gating.
 - [ ] Targeted honkbox capability tests pass; no src/ change beyond the key + fixtures.
+
+## 2026-11-27 status
+
+- Half (b) is done in code (verified 2026-11-27): `fizgig` is key-listed, typed, parsed, and gated (`capabilities.ts:58,116,534-535,640`) — remaining for (b) is fixture-only. Half (a) still waits on the honkbox owner flipping `features.decisions` once its endpoint lands; no loop-lore work until then.

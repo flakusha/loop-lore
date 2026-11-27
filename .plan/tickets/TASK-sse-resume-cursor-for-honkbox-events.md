@@ -3,7 +3,7 @@
 
 # TASK: SSE resume cursor for honkbox events
 
-**Status:** Blocked
+**Status:** Not Started
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-realtime-transports
@@ -27,3 +27,7 @@ Scope: readHonkboxFrames sends Last-Event-ID or since; snapshot fallback stays f
 
 - Server bounded replay exists; re-evaluate the blocker around client cursor, reconnect and snapshot fallback for older servers.
 - SSE stays telemetry only; durable publication proof is the manifest and artifact bytes.
+
+## 2026-11-27 verification addendum
+
+- Server side shipped and verified: honkbox `jobs.rs:118-160` documents and implements the `?since=` / `Last-Event-ID` reconnect cursor with bounded replay (`replay_since`). Unblocked from Blocked: the remaining work is purely the loop-lore client cursor (`parseSseEnvelope` drops the `id:` line today; zero `since=` hits in `src/integrations/honkbox/`) + reconnect + snapshot fallback.

@@ -3,7 +3,7 @@
 
 # TASK: Vision chat parts via honkbox llm-vision
 
-**Status:** Blocked
+**Status:** Not Started
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-chat-product-features
@@ -22,3 +22,7 @@ Scope: data-URI image_url parts only; text-only model gets named vision_unsuppor
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## 2026-11-27 verification addendum
+
+- Unblocked from Blocked: `llm-vision` is default-on in the shipped server build (`crates/server/Cargo.toml` default features) with sibling-mmproj discovery deriving `capabilities.vision`; without the feature the server answers the named `vision_unsupported` 400, never a silent drop. Remaining work is loop-lore-side: data-URI `image_url` parts plus named-error mapping, no silent text fallback.

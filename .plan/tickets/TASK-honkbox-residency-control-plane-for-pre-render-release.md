@@ -44,3 +44,7 @@ git issue: acdbc4a
 - [ ] Drain semantics for the admission queue defined honkbox-side (Retry-After vs queue drain) and documented.
 - [ ] loop-lore release flow probes honkbox first, llama-swap second (or config-selected); release failure stays warn, non-fatal.
 - [ ] Targeted release-flow tests pass for both backends and the degrade path.
+
+## 2026-11-27 premise correction
+
+- The "exposes no unload route" premise is false on honkbox master (verified 2026-11-27): `POST /v1/models/{slug}/unload`, `POST /api/models/unload`, `POST /api/models/unload/{model}` are mounted (`routes.rs:421,476-477`), and loop-lore already drives `GET /running` + unload from `run-pipeline.ts` and `llama-swap-release.ts`. Rescope before working: loop-lore release flow probes honkbox first / llama-swap second (or config-selected), capability-flag gating, warn-nonfatal release failure. The warm-set read + drain-semantics halves are still open.

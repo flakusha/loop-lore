@@ -35,3 +35,7 @@ issue `b424d3c`. The server document is authoritative; do not hard-code the
 new flags in loop-lore from a remembered snapshot. Existing
 `TASK-consume-honkbox-capabilities-contract.md` covers the base probe and cache
 and stays open for this extension.
+
+## 2026-11-27 premise correction
+
+- The three named gaps are implemented in loop-lore (verified 2026-11-27): `decisions` and `fizgig` are key-listed, typed, parsed, and gated (`capabilities.ts:53,58,111,116,512-535,621,640`); only `openscad` is unhandled (no loop-lore key, no consumer — zero hits). Rescope the remaining work to the `openscad` key plus the cheap unparsed sections (`nsfw`, `mesh`, `signed_urls`, `licenses`) if and when a consumer needs them. Event-level NSFW annotations are already parsed; capability-level is still ignored.
