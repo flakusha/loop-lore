@@ -659,6 +659,7 @@ describe("registry constants and URL helpers", () => {
       "vad",
       "experimentalAshSd",
       "blender",
+      "openscad",
       "artifactDelivery",
       "imageOps",
       "tools",

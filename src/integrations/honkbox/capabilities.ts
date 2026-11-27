@@ -46,6 +46,7 @@ export const HONKBOX_FEATURE_KEYS = [
   "vad",
   "experimentalAshSd",
   "blender",
+  "openscad",
   "artifactDelivery",
   "imageOps",
   "tools",
@@ -146,6 +147,7 @@ export interface HonkboxFeatureFlags {
   readonly blender: boolean;
   readonly openscad?: boolean;
   readonly artifactDelivery: boolean;
+  readonly openscad?: boolean;
   readonly decisions?: boolean;
   readonly audioCpp?: HonkboxAudioCppFeature;
   readonly rerank?: boolean;
@@ -174,6 +176,14 @@ export interface HonkboxFormats {
   readonly limits: HonkboxFormatLimits;
 }
 
+/** Enforced bounds for typed OpenSCAD prop jobs. */
+export interface HonkboxOpenScadLimits {
+  readonly maxOutputBytes: number;
+  readonly defaultTimeoutSecs: number;
+  readonly maxTimeoutSecs: number;
+  readonly maxDimensionMm: number;
+  readonly maxSegments: number;
+}
 /** Auth mode (`Capabilities::auth`); the key value is never exposed. */
 export interface HonkboxAuth {
   readonly mode: string;
@@ -207,6 +217,7 @@ export interface HonkboxCapabilities {
   readonly apiVersion: string;
   readonly server: HonkboxServerInfo;
   readonly features: HonkboxFeatureFlags;
+  readonly openscadLimits?: HonkboxOpenScadLimits;
   readonly formats: HonkboxFormats;
   readonly auth: HonkboxAuth;
   readonly scopes?: HonkboxScopes;
@@ -569,6 +580,8 @@ export function isHonkboxFeatureEnabled(
       return capabilities.features.blender;
     case "artifactDelivery":
       return capabilities.features.artifactDelivery;
+    case "openscad":
+      return capabilities.features.openscad === true;
     case "rerank":
       return capabilities.features.rerank === true;
     case "python_sidecar":
@@ -647,6 +660,7 @@ export function parseHonkboxCapabilities(
   const controlnet = asObject(features?.controlnet,);
   const audioCpp = asObject(features?.audio_cpp,);
   const imageOps = asObject(doc.image_ops,);
+  const openscadLimits = asObject(doc.openscad_limits,);
   const tools = asObject(doc.tools,);
   const recognition = asObject(doc.recognition,);
   const externalTools = asObject(doc.external_tools,);
@@ -715,6 +729,17 @@ export function parseHonkboxCapabilities(
         },
       },
       auth: { mode: asString(auth?.mode,) ?? "none", },
+      ...(openscadLimits
+        ? {
+          openscadLimits: {
+            maxOutputBytes: asNumber(openscadLimits.max_output_bytes,),
+            defaultTimeoutSecs: asNumber(openscadLimits.default_timeout_secs,),
+            maxTimeoutSecs: asNumber(openscadLimits.max_timeout_secs,),
+            maxDimensionMm: asNumber(openscadLimits.max_dimension_mm,),
+            maxSegments: asNumber(openscadLimits.max_segments,),
+          },
+        }
+        : {}),
       ...(scopes
         ? {
           scopes: {
