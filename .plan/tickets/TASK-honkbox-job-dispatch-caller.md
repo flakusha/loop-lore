@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: Apache-2.0-->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors-->
+
+# TASK: Honkbox job dispatch caller
+
+**Status:** Not Started
+**Priority:** high
+**Effort:** Medium
+**Epic:** epic-platform-integrations
+**Tags:** honkbox
+
+**Scope:** Production honkbox image-job dispatch connecting the already-shipped submit, artifact and ingest helpers to loop-lore asset creation.
+
+**Summary:**
+
+Add one production caller that submits a bounded honkbox image job, waits through the existing SSE/snapshot reconciliation path, verifies the selected artifact, and persists it as a loop-lore asset row. The client helpers already exist but have no non-module callers; this ticket wires one dispatch site rather than adding a new job, artifact, event, or asset protocol.
+
+**Context:**
+
+`src/generation/providers/honkbox/provider.ts:406 runHonkboxImageJob`, `src/integrations/honkbox/artifacts.ts:112 putHonkboxArtifact` / `:248 downloadHonkboxArtifactToTempFile`, and `src/integrations/honkbox/result-ingest.ts:442 ingestHonkboxJobResult` are implemented and tested in-module, but a read-only inventory found zero non-module references across `src/`, `packages/`, `scripts/`, `plugins/`, and `tests/`. `TASK-honkbox-generation-result-delivery-and-asset-ingest` is Done for the client contracts; `TASK-honkbox-job-frame-artifact-metadata-and-jobs-replay` owns selector/reconcile semantics. The residual is the dispatch site, not another client implementation.
+
+L1 acceptance from `../honkbox/.tmp/research/honkbox-feature-review-loop-lore-next-2026-11-28.md`: one honkbox image run lands as one loop-lore asset row; no base64 on the response path; failed or cancelled jobs create no asset row; a dropped SSE frame recovers via a jobs snapshot or fails with a named error.
+
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Caveat details:**
+
+- TOCTOU/security: verify artifact id, sha256, size, content type, and path confinement before linking; never trust a caller-provided path or remote URL.
+- Authorization: use the server-held honkbox credential; never expose the key to browser code.
+- Parallelism/lock lifecycle: one logical dispatch owns one job id and one idempotency key; concurrent submits must not create duplicate asset versions.
+- Partial failure/rollback: a storage or verification failure must leave no success asset row; do not compensate by deleting unrelated assets.
+- Stale state/data races: SSE frames are telemetry, not publication proof; reconcile against the bounded jobs snapshot and fail closed on an indeterminate result.
+- Idempotency: retry with the same key and body; changed body with the same key is a conflict, not a second job.
+- Observability: emit named errors for missing capability, missing artifact, mismatch, cancel, and snapshot reconciliation failure.
+
+**Acceptance Criteria:**
+
+- [ ] One real or fixture-driven honkbox image-job dispatch produces exactly one validated, hashed, linked loop-lore asset row.
+- [ ] The dispatch path requires `features.jobs`, `features.events`, and `features.artifactDelivery` from a parsed capabilities document and fails closed when absent.
+- [ ] Use the existing submit/client helpers; no new artifact protocol, SSE reader, job registry, asset store, or base64 response path.
+- [ ] Failed, cancelled, or indeterminate jobs create no asset row; a mismatched sha256/size/content type produces a named error.
+- [ ] A dropped SSE frame is reconciled from `GET /v1/jobs` snapshot metadata or fails with a named reconciliation error; reconnect/cancel races do not report false success.
+- [ ] GPU admission stays single-sided: honkbox admits; loop-lore holds no scheduler slot.
+- [ ] Focused dispatch tests cover success, cancellation, artifact mismatch, and dropped-frame reconciliation, with no live GPU or model fixture required.
+
+**Verification:**
+
+Run the touched test files with `bun test --isolate`, then `bun run typecheck:backend`, dprint/ESLint on changed TypeScript, and `bunx markdownlint-cli2` on touched Markdown. Record exact commands and results; no runtime claim without an executed path.
+
+**Non-goals:**
+
+No OpenSCAD or Blender job wiring, multi-artifact bundle ingest, immutable-version redesign, production MCP surface, engine import/build, or changes to honkbox. No refiling of the already-landed single-artifact selection work.
+
+**Related:**
+
+- `.plan/tickets/TASK-honkbox-generation-result-delivery-and-asset-ingest.md` — landed client contracts; this ticket adds the missing caller.
+- `.plan/tickets/TASK-honkbox-job-frame-artifact-metadata-and-jobs-replay.md` — selector/snapshot reconcile semantics.
+- `.plan/tickets/TASK-consume-honkbox-capabilities-contract.md` — capability gate source.
+- `.plan/tickets/TASK-honkbox-provider-wiring-and-gpu-admission-ownership.md` — single-sided admission boundary.
+- `.tmp/research/full-cycle-app-integrations-2026-11-25/plan-promotion-map.md` — P6 multi-artifact boundary.
