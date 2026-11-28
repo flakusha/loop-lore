@@ -10,20 +10,31 @@
  * against the `/v1/jobs` snapshot, streams the artifact to a temp file, checks
  * size/hash/MIME, then persists and links it through the existing createAsset
  * seam. Cancelled, failed and unrecoverable runs never create an asset row.
+ *
+ * Authorization boundary: this service performs NO permission check. `ownerId` and `links`
+ * MUST come from the authenticated session of the calling route (there is no production caller
+ * yet, so the boundary is unwritten). The honkbox API key is sent only to the configured
+ * `baseUrl` - artifact ids are path-encoded into that URL, never used as server-supplied URLs.
  */
 
 import type { Kysely, } from "kysely";
 import fs from "node:fs/promises";
 import { createAsset, } from "../../assets/service/create";
-import { extensionForMime, } from "../../assets/service/detect";
+import { detectAssetType, extensionForMime, } from "../../assets/service/detect";
 import { linkAsset, } from "../../assets/service/links";
 import type { AssetLinkInput, AssetRecord, } from "../../assets/service/types";
 import { validateFileSize, validateMimeType, } from "../../assets/service/validate";
-import type { AssetType as AssetTypeT, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { getChildLogger, } from "../../logger";
 import { jsonParseOr, safeFetch, } from "../../utils";
 import {
+  type HonkboxArtifactKindRule,
+  honkboxArtifactKindRule,
+  selectHonkboxArtifactFrames,
+} from "./artifact-selection";
+import {
   cleanupHonkboxArtifact,
+  type DownloadedHonkboxArtifact,
   downloadHonkboxArtifactToTempFile,
   honkboxArtifactByteCap,
   HonkboxArtifactDeliveryUnavailableError,
@@ -74,42 +85,27 @@ export interface HonkboxJobEvent {
 export interface SelectHonkboxArtifactOptions {
   /** Explicit artifact id requested by the caller; wins over emission order. */
   readonly artifactId?: string;
+  /** Producer kind to ingest; defaults to the kind of the primary frame. */
+  readonly artifactKind?: string;
 }
 
 /** Select one result frame from a job's `job_result` frames.
- * Rule, in order: an explicitly requested artifact id, then the frame honkbox
- * marked `artifact_primary`, then the lowest `artifact_index` (a frame without
- * an index ranks last), then the first result frame (old honkbox carries no
- * selection metadata at all).
+ *
+ * The frame honkbox marked `artifact_primary` wins, then the lowest
+ * `artifact_index` (a frame without an index ranks last), then the first
+ * result frame (old honkbox carries no selection metadata at all). When the
+ * frames carry a producer kind, the selection is the group of frames of that
+ * kind and this helper returns its first member.
+ *
  * @param frames - result frames in emission order
- * @param opts - optional explicit artifact id
+ * @param opts - optional explicit artifact id and kind
  * @returns the selected frame, or undefined when no result frame is available
  */
 export function selectHonkboxArtifact(
   frames: readonly HonkboxJobEvent[],
   opts: SelectHonkboxArtifactOptions = {},
 ): HonkboxJobEvent | undefined {
-  let first: HonkboxJobEvent | undefined;
-  let primary: HonkboxJobEvent | undefined;
-  let lowest: HonkboxJobEvent | undefined;
-  let lowestIndex = Number.POSITIVE_INFINITY;
-  for (const frame of frames) {
-    if (frame.event !== "job_result" || !frame.artifactId) { continue; }
-    if (opts.artifactId === frame.artifactId) { return frame; }
-    first ??= frame;
-    if (frame.artifactPrimary === true) {
-      primary ??= frame;
-      continue;
-    }
-
-    const index = frame.artifactIndex ?? Number.POSITIVE_INFINITY;
-    if (index < lowestIndex) {
-      lowestIndex = index;
-      lowest = frame;
-    }
-  }
-
-  return primary ?? lowest ?? first;
+  return selectHonkboxArtifactFrames(frames, opts,)[0];
 }
 
 /** @param value - unknown JSON value
@@ -295,6 +291,8 @@ export interface IngestHonkboxJobResultOptions {
   readonly jobId: string;
   /** Artifact id to select when a job emits several results. */
   readonly artifactId?: string;
+  /** Producer kind to ingest; defaults to the kind of the primary frame. */
+  readonly artifactKind?: string;
   /** Asset store database. */
   readonly database: Kysely<DB>;
   /** Asset upload directory. */
@@ -318,8 +316,38 @@ export interface IngestHonkboxJobResultOptions {
   readonly onEventId?: (id: string,) => void;
 }
 
+/** One persisted artifact of a honkbox job result. */
+export interface HonkboxIngestedArtifact {
+  /** Producer artifact id the job frame carried. */
+  readonly artifactId: string;
+  /** The stored asset row. */
+  readonly asset: AssetRecord;
+  /** Content digest of the stored bytes. */
+  readonly sha256: string;
+  /** Stored byte count. */
+  readonly sizeBytes: number;
+  /** Producer artifact kind, when the job frame carried one. */
+  readonly kind?: string;
+}
+
+/** One downloaded artifact waiting to be written to the asset store. */
+interface StagedHonkboxArtifact {
+  /** The job frame the artifact came from. */
+  readonly frame: HonkboxJobEvent;
+  /** The staged file, its digest and its content type. */
+  readonly downloaded: DownloadedHonkboxArtifact;
+  /** Lowercased content type without parameters. */
+  readonly mimeType: string;
+  /** The storage rule of the producer kind, when the frame carried one. */
+  readonly rule: HonkboxArtifactKindRule | undefined;
+}
+
 /** Outcome of one ingest attempt. Errors (capability, transport, integrity)
- * throw; ordinary non-success job outcomes return `ok: false` with a reason. */
+ * throw; ordinary non-success job outcomes return `ok: false` with a reason.
+ *
+ * `asset`, `artifactId`, `sha256` and `sizeBytes` describe the FIRST persisted
+ * artifact (the primary of the selected kind); `artifacts` carries every
+ * artifact persisted for the job. */
 export type IngestHonkboxJobResultOutcome =
   | {
     ok: true;
@@ -328,6 +356,8 @@ export type IngestHonkboxJobResultOutcome =
     sha256: string;
     sizeBytes: number;
     readonly annotations: readonly HonkboxNsfwAnnotation[];
+    /** Every artifact persisted for the job, primary first. */
+    readonly artifacts: readonly HonkboxIngestedArtifact[];
   }
   | { ok: false; reason: "cancelled" | "failed" | "no-result"; detail: string };
 
@@ -397,13 +427,13 @@ function parseArtifactRef(value: unknown,): HonkboxJobEvent | undefined {
   };
 }
 
-/** Recover a dropped result from the current-state snapshot.
+/** Recover the result frames of a dropped job from the current-state snapshot.
  * @param opts - ingest options
- * @returns a result event, or undefined when no result is discoverable
+ * @returns the recovered result frames, empty when nothing is discoverable
  */
-async function reconcileJobResult(
+async function reconcileJobArtifacts(
   opts: IngestHonkboxJobResultOptions,
-): Promise<HonkboxJobEvent | undefined> {
+): Promise<HonkboxJobEvent[]> {
   const snapshot = await jobsSnapshot(opts,);
   const doc = asRecord(snapshot,);
   const candidates: unknown = Array.isArray(snapshot,)
@@ -417,7 +447,7 @@ async function reconcileJobResult(
   const rows = candidates as unknown[];
   const row = rows.find((entry,) => asRecord(entry,)?.id === opts.jobId);
   const record = asRecord(row,);
-  if (!record) { return undefined; }
+  if (!record) { return []; }
 
   // Shipped honkbox lists every artifact of a job in `artifacts[]`.
   if (Array.isArray(record.artifacts,)) {
@@ -426,13 +456,17 @@ async function reconcileJobResult(
       return frame ? [frame,] : [];
     },);
 
-    const selected = selectHonkboxArtifact(frames, { artifactId: opts.artifactId, },);
-    if (selected) { return selected; }
+    const selected = selectHonkboxArtifactFrames(frames, {
+      artifactId: opts.artifactId,
+      artifactKind: opts.artifactKind,
+    },);
+
+    if (selected.length > 0) { return selected; }
   }
 
   // Old honkbox put the one artifact on the job row itself.
   const event = parseHonkboxJobEvent(row, "job_result",);
-  return event?.event === "job_result" && event.artifactId ? event : undefined;
+  return event?.event === "job_result" && event.artifactId ? [event,] : [];
 }
 
 /** Consume one honkbox job's SSE frames, download and ingest its artifact.
@@ -481,21 +515,42 @@ export async function ingestHonkboxJobResult(
     if (event.event === "job_finished") { break; }
   }
 
-  let result = selectHonkboxArtifact(frames, { artifactId: opts.artifactId, },);
+  let selected = selectHonkboxArtifactFrames(frames, {
+    artifactId: opts.artifactId,
+    artifactKind: opts.artifactKind,
+  },);
 
   // A gap frame or a missing result means the snapshot is authoritative — a
   // missed result is never reported as a successful ingest.
-  if (dropped || !result) {
-    const recovered = await reconcileJobResult(opts,);
-    if (recovered) { result = recovered; }
+  if (dropped || selected.length === 0) {
+    const recovered = await reconcileJobArtifacts(opts,);
+    if (recovered.length > 0) { selected = recovered; }
   }
 
-  if (!result?.artifactId) {
+  if (selected.length === 0) {
     return {
       ok: false,
       reason: "no-result",
       detail: `no artifact result recovered for job ${opts.jobId}`,
     };
+  }
+
+  // Fail closed: an artifact kind the store cannot consume is never written.
+  for (const frame of selected) {
+    const kind = frame.artifactKind;
+    if (kind === undefined) { continue; }
+    if (!honkboxArtifactKindRule(kind,)) {
+      getChildLogger("integrations/honkbox",)?.warn("honkbox artifact kind is not consumable", {
+        jobId: opts.jobId,
+        kind,
+      },);
+
+      return {
+        ok: false,
+        reason: "no-result",
+        detail: `job ${opts.jobId} produced artifact kind ${kind}, which the asset store cannot consume`,
+      };
+    }
   }
 
   const capabilities = opts.probe?.ok && opts.probe.supported ? opts.probe.capabilities : undefined;
@@ -509,72 +564,99 @@ export async function ingestHonkboxJobResult(
     maxBytes: honkboxArtifactByteCap(capabilities,),
   };
 
-  const downloaded = await downloadHonkboxArtifactToTempFile(
-    client,
-    result.artifactId,
-    opts.signal,
-  );
-
+  // Download and validate EVERY selected artifact before the first asset row
+  // is written: a corrupt later artifact must not leave a half-ingested job.
+  const staged: StagedHonkboxArtifact[] = [];
+  const artifacts: HonkboxIngestedArtifact[] = [];
   try {
-    // ponytail: createAsset still takes a Buffer, so the staged file is read
-    // once here; add a streaming store seam when GLBs outgrow the byte cap.
-    const bytes = await fs.readFile(downloaded.path,);
-    if (bytes.byteLength !== downloaded.sizeBytes) {
-      throw new HonkboxArtifactValidationError("staged artifact size changed while reading",);
-    }
-
-    if (result.sizeBytes !== undefined && result.sizeBytes !== bytes.byteLength) {
-      throw new HonkboxArtifactValidationError(
-        `artifact size ${String(bytes.byteLength,)} does not match result ${String(result.sizeBytes,)}`,
+    for (const frame of selected) {
+      const downloaded = await downloadHonkboxArtifactToTempFile(
+        client,
+        frame.artifactId!,
+        opts.signal,
       );
+
+      const mimeType = downloaded.contentType.split(";", 1,)[0]!.trim().toLowerCase();
+
+      // A known producer kind fixes the asset type and the MIME family; a
+      // legacy frame without a kind falls back to the MIME type.
+      const rule = frame.artifactKind ? honkboxArtifactKindRule(frame.artifactKind,) : undefined;
+      if (rule && !mimeType.startsWith(rule.mimePrefix,)) {
+        throw new HonkboxArtifactValidationError(
+          `artifact kind ${frame.artifactKind} does not match content type ${mimeType}`,
+        );
+      }
+
+      if (frame.sizeBytes !== undefined && frame.sizeBytes !== downloaded.sizeBytes) {
+        throw new HonkboxArtifactValidationError(
+          `artifact size ${String(downloaded.sizeBytes,)} does not match result ${String(frame.sizeBytes,)}`,
+        );
+      }
+
+      if (frame.sha256 && frame.sha256.toLowerCase() !== downloaded.sha256) {
+        throw new HonkboxArtifactValidationError("artifact sha256 does not match job_result",);
+      }
+
+      const mimeError = validateMimeType(mimeType,);
+      if (mimeError) { throw new HonkboxArtifactValidationError(mimeError,); }
+      const sizeError = validateFileSize(downloaded.sizeBytes, client.maxBytes,);
+      if (sizeError) { throw new HonkboxArtifactValidationError(sizeError,); }
+
+      staged.push({ frame, downloaded, mimeType, rule, },);
     }
 
-    if (result.sha256 && result.sha256.toLowerCase() !== downloaded.sha256) {
-      throw new HonkboxArtifactValidationError("artifact sha256 does not match job_result",);
-    }
+    for (const item of staged) {
+      // ponytail: createAsset still takes a Buffer, so the staged file is read
+      // once here; add a streaming store seam when GLBs outgrow the byte cap.
+      const bytes = await fs.readFile(item.downloaded.path,);
+      if (bytes.byteLength !== item.downloaded.sizeBytes) {
+        throw new HonkboxArtifactValidationError("staged artifact size changed while reading",);
+      }
 
-    const mimeType = downloaded.contentType.split(";", 1,)[0]!.trim().toLowerCase();
-    const mimeError = validateMimeType(mimeType,);
-    if (mimeError) { throw new HonkboxArtifactValidationError(mimeError,); }
-    const sizeError = validateFileSize(bytes.byteLength, client.maxBytes,);
-    if (sizeError) { throw new HonkboxArtifactValidationError(sizeError,); }
+      const assetType = item.rule?.assetType ?? detectAssetType(item.mimeType,);
+      const ext = extensionForMime(item.mimeType,);
+      const { asset, } = await createAsset({
+        database: opts.database,
+        uploadDir: opts.uploadDir,
+        input: {
+          ownerId: opts.ownerId,
+          filename: `${item.downloaded.sha256}.${ext}`,
+          mimeType: item.mimeType,
+          assetType,
+          sizeBytes: bytes.byteLength,
+          buffer: bytes,
+          contentHash: item.downloaded.sha256,
+          dedupe: false,
+          altText: `honkbox artifact ${item.frame.artifactId!}`,
+        },
+      },);
 
-    const assetType: AssetTypeT = mimeType.startsWith("image/",)
-      ? "image"
-      : mimeType.startsWith("model/",)
-      ? "model"
-      : "other";
+      for (const link of opts.links) {
+        await linkAsset({ database: opts.database, assetId: asset.id, link, },);
+      }
 
-    const ext = mimeType === "model/gltf-binary" ? "glb" : extensionForMime(mimeType,);
-    const { asset, } = await createAsset({
-      database: opts.database,
-      uploadDir: opts.uploadDir,
-      input: {
-        ownerId: opts.ownerId,
-        filename: `${downloaded.sha256}.${ext}`,
-        mimeType,
-        assetType,
+      artifacts.push({
+        artifactId: item.frame.artifactId!,
+        asset,
+        sha256: item.downloaded.sha256,
         sizeBytes: bytes.byteLength,
-        buffer: bytes,
-        contentHash: downloaded.sha256,
-        dedupe: false,
-        altText: `honkbox artifact ${result.artifactId}`,
-      },
-    },);
-
-    for (const link of opts.links) {
-      await linkAsset({ database: opts.database, assetId: asset.id, link, },);
+        ...(item.frame.artifactKind ? { kind: item.frame.artifactKind, } : {}),
+      },);
     }
-
-    return {
-      ok: true,
-      asset,
-      artifactId: result.artifactId,
-      sha256: downloaded.sha256,
-      sizeBytes: bytes.byteLength,
-      annotations,
-    };
   } finally {
-    await cleanupHonkboxArtifact(downloaded,);
+    for (const item of staged) {
+      await cleanupHonkboxArtifact(item.downloaded,);
+    }
   }
+
+  const primary = artifacts[0]!;
+  return {
+    ok: true,
+    asset: primary.asset,
+    artifactId: primary.artifactId,
+    sha256: primary.sha256,
+    sizeBytes: primary.sizeBytes,
+    annotations,
+    artifacts,
+  };
 }
