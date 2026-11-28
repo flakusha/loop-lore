@@ -297,6 +297,66 @@ describe("parseHonkboxCapabilities", () => {
     }
   });
 
+  test("parses openscad flag and nsfw, mesh, signed_urls and licenses sections", () => {
+    const parsed = parseHonkboxCapabilities(capabilitiesDoc({
+      features: { openscad: true, },
+      nsfw: { available: true, policy: "flag", model_version: "nsfw-v1", threshold: 0.7, },
+      mesh: { enabled: true, upstreams: 1, models: ["triposr",], last_observation_ms: 1, stale: false, },
+      signed_urls: { enabled: true, ttl_secs: 3600, },
+      licenses: { rows: [{ license: "apache-2.0", commercial_terms: "commercial", gated: false, },], },
+    },),);
+
+    expect(parsed.ok,).toBe(true,);
+    if (!parsed.ok) { return; }
+    expect(parsed.capabilities.features.openscad,).toBe(true,);
+    expect(parsed.capabilities.nsfw,).toEqual({ available: true, },);
+    expect(parsed.capabilities.mesh,).toEqual({ enabled: true, },);
+    expect(parsed.capabilities.signedUrls,).toEqual({ enabled: true, },);
+    expect(parsed.capabilities.licenses,).toEqual({
+      rows: [{ license: "apache-2.0", commercialTerms: "commercial", gated: false, },],
+    },);
+
+    const probe = {
+      ok: true,
+      capabilities: parsed.capabilities,
+      supported: true,
+      latencyMs: 1,
+    } as const;
+
+    for (const flag of ["openscad", "nsfw", "mesh", "signed_urls", "licenses",] as const) {
+      expect(HONKBOX_FEATURE_KEYS,).toContain(flag,);
+      expect(isHonkboxFeatureEnabled(probe, flag,),).toBe(true,);
+    }
+
+    const off = parseHonkboxCapabilities(capabilitiesDoc({
+      features: { openscad: "yes", },
+      nsfw: { available: 0, },
+      mesh: { enabled: null, },
+      signed_urls: "yes",
+      licenses: { rows: "nope", },
+    },),);
+
+    expect(off.ok,).toBe(true,);
+    if (!off.ok) { return; }
+    expect(off.capabilities.features.openscad,).toBe(false,);
+    expect(off.capabilities.nsfw,).toEqual({ available: false, },);
+    expect(off.capabilities.mesh,).toEqual({ enabled: false, },);
+    expect(off.capabilities.signedUrls,).toBeUndefined();
+    expect(off.capabilities.licenses,).toEqual({ rows: [], },);
+    const offProbe = {
+      ok: true,
+      capabilities: off.capabilities,
+      supported: true,
+      latencyMs: 1,
+    } as const;
+
+    expect(isHonkboxFeatureEnabled(offProbe, "openscad",),).toBe(false,);
+    expect(isHonkboxFeatureEnabled(offProbe, "nsfw",),).toBe(false,);
+    expect(isHonkboxFeatureEnabled(offProbe, "mesh",),).toBe(false,);
+    expect(isHonkboxFeatureEnabled(offProbe, "signed_urls",),).toBe(false,);
+    expect(isHonkboxFeatureEnabled(offProbe, "licenses",),).toBe(true,);
+  });
+
   test("parses artifact delivery, storage and external tools", () => {
     const parsed = parseHonkboxCapabilities(capabilitiesDoc({
       features: { jobs: true, events: true, blender: true, artifact_delivery: true, },
@@ -478,6 +538,11 @@ describe("probeHonkboxCapabilities", () => {
       expect(isHonkboxFeatureEnabled(probe, "video",),).toBe(false,);
       expect(isHonkboxFeatureEnabled(probe, "decisions",),).toBe(false,);
       expect(isHonkboxFeatureEnabled(probe, "audio_cpp",),).toBe(false,);
+      expect(isHonkboxFeatureEnabled(probe, "openscad",),).toBe(false,);
+      expect(isHonkboxFeatureEnabled(probe, "nsfw",),).toBe(false,);
+      expect(isHonkboxFeatureEnabled(probe, "mesh",),).toBe(false,);
+      expect(isHonkboxFeatureEnabled(probe, "signed_urls",),).toBe(false,);
+      expect(isHonkboxFeatureEnabled(probe, "licenses",),).toBe(false,);
       expect(isHonkboxFeatureEnabled(undefined, "vision",),).toBe(false,);
     },);
   });
@@ -605,6 +670,11 @@ describe("registry constants and URL helpers", () => {
       "texture_postprocess",
       "fizgig",
       "residency_control",
+      "openscad",
+      "nsfw",
+      "mesh",
+      "signed_urls",
+      "licenses",
     ],);
   });
 

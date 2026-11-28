@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 800
+// size-allow: 900
 
 /**
  * Honkbox capability registry.
@@ -57,6 +57,11 @@ export const HONKBOX_FEATURE_KEYS = [
   "texture_postprocess",
   "fizgig",
   "residency_control",
+  "openscad",
+  "nsfw",
+  "mesh",
+  "signed_urls",
+  "licenses",
 ] as const;
 
 /** */
@@ -96,6 +101,38 @@ export interface HonkboxAudioCppFeature {
   readonly ttsFamilies: readonly string[];
 }
 
+/** NSFW classification surface (`Capabilities::nsfw`). */
+export interface HonkboxNsfwFeature {
+  readonly available: boolean;
+}
+
+/** External mesh surface (`Capabilities::mesh`). */
+export interface HonkboxMeshFeature {
+  readonly enabled: boolean;
+}
+
+/** Signed-URL delivery surface (`Capabilities::signed_urls`). */
+export interface HonkboxSignedUrlsFeature {
+  readonly enabled: boolean;
+}
+
+/** One curated license record (`Capabilities::licenses` row). */
+export interface HonkboxLicenseRow {
+  readonly license: string;
+  readonly licenseUrl?: string;
+  readonly territory?: string;
+  readonly commercialTerms: string;
+  readonly gated: boolean;
+  readonly sourceUrl?: string;
+  readonly sha256?: string;
+  readonly attributionText?: string;
+}
+
+/** Machine-readable license surface (`Capabilities::licenses`). */
+export interface HonkboxLicensesFeature {
+  readonly rows: readonly HonkboxLicenseRow[];
+}
+
 /** All feature flags (`Capabilities::features`). */
 export interface HonkboxFeatureFlags {
   readonly vision: HonkboxVisionFeature;
@@ -107,6 +144,7 @@ export interface HonkboxFeatureFlags {
   readonly vad: boolean;
   readonly experimentalAshSd: boolean;
   readonly blender: boolean;
+  readonly openscad?: boolean;
   readonly artifactDelivery: boolean;
   readonly decisions?: boolean;
   readonly audioCpp?: HonkboxAudioCppFeature;
@@ -182,6 +220,10 @@ export interface HonkboxCapabilities {
     readonly parallelToolCalls: boolean;
   };
   readonly recognition?: { readonly barcode: boolean; readonly ocr: boolean };
+  readonly nsfw?: HonkboxNsfwFeature;
+  readonly mesh?: HonkboxMeshFeature;
+  readonly signedUrls?: HonkboxSignedUrlsFeature;
+  readonly licenses?: HonkboxLicensesFeature;
   readonly externalTools?: {
     readonly tools: readonly {
       readonly id: string;
@@ -483,7 +525,9 @@ export async function refreshHonkboxCapabilities(
 /**
  * Feature gate: false for an unreachable/unsupported server or an absent
  * flag. Object-valued optional sections (`imageOps`, `tools`, `recognition`,
- * `audioCpp`) count as present only when the probe actually advertised them.
+ * `audioCpp`, `nsfw`, `mesh`, `signedUrls`, `licenses`) count as present
+ * only when the probe actually advertised them; `nsfw`, `mesh` and
+ * `signedUrls` additionally require their inner `available`/`enabled` flag.
  * @param result - the cached or fresh probe outcome
  * @param key - the capability key to test
  * @returns whether the capability is enabled
@@ -535,6 +579,16 @@ export function isHonkboxFeatureEnabled(
       return capabilities.features.fizgig === true;
     case "residency_control":
       return capabilities.features.residencyControl === true;
+    case "openscad":
+      return capabilities.features.openscad === true;
+    case "nsfw":
+      return capabilities.nsfw?.available === true;
+    case "mesh":
+      return capabilities.mesh?.enabled === true;
+    case "signed_urls":
+      return capabilities.signedUrls?.enabled === true;
+    case "licenses":
+      return capabilities.licenses !== undefined;
   }
 }
 
@@ -598,6 +652,10 @@ export function parseHonkboxCapabilities(
   const externalTools = asObject(doc.external_tools,);
   const storage = asObject(doc.storage,);
   const scopes = asObject(doc.scopes,);
+  const nsfw = asObject(doc.nsfw,);
+  const mesh = asObject(doc.mesh,);
+  const signedUrls = asObject(doc.signed_urls,);
+  const licenses = asObject(doc.licenses,);
 
   return {
     ok: true,
@@ -633,6 +691,7 @@ export function parseHonkboxCapabilities(
         vad: asBool(features?.vad,),
         experimentalAshSd: asBool(features?.experimental_ash_sd,),
         blender: asBool(features?.blender,),
+        openscad: asBool(features?.openscad,),
         artifactDelivery: asBool(features?.artifact_delivery,),
         rerank: asBool(features?.rerank,),
         pythonSidecar: asBool(features?.python_sidecar,),
@@ -697,6 +756,44 @@ export function parseHonkboxCapabilities(
           recognition: {
             barcode: asBool(recognition.barcode,),
             ocr: asBool(recognition.ocr,),
+          },
+        }
+        : {}),
+      ...(nsfw
+        ? {
+          nsfw: { available: asBool(nsfw.available,), },
+        }
+        : {}),
+      ...(mesh
+        ? {
+          mesh: { enabled: asBool(mesh.enabled,), },
+        }
+        : {}),
+      ...(signedUrls
+        ? {
+          signedUrls: { enabled: asBool(signedUrls.enabled,), },
+        }
+        : {}),
+      ...(licenses
+        ? {
+          licenses: {
+            rows: asObjectArray(licenses.rows,).map((row,) => {
+              const licenseUrl = asString(row.license_url,);
+              const territory = asString(row.territory,);
+              const sourceUrl = asString(row.source_url,);
+              const sha256 = asString(row.sha256,);
+              const attributionText = asString(row.attribution_text,);
+              return {
+                license: asString(row.license,) ?? "",
+                ...(licenseUrl ? { licenseUrl, } : {}),
+                ...(territory ? { territory, } : {}),
+                commercialTerms: asString(row.commercial_terms,) ?? "",
+                gated: asBool(row.gated,),
+                ...(sourceUrl ? { sourceUrl, } : {}),
+                ...(sha256 ? { sha256, } : {}),
+                ...(attributionText ? { attributionText, } : {}),
+              };
+            },),
           },
         }
         : {}),
