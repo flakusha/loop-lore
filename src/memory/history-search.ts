@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import { estimateTokens, } from "../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import type { DB, } from "../db";
 import { getLogger, } from "../logger";
 import { jsonParseOr, } from "../utils";
@@ -29,7 +30,7 @@ export interface ReconstructedMessage {
 
 /** Options for chain reconstruction / expansion. */
 export interface HistorySearchOpts {
-  /** Soft token cap for the expanded view (default: 1024, matches budget default). */
+  /** Soft token cap for the expanded view (default: the prompt memory-budget config default). */
   maxTokens?: number;
 }
 
@@ -195,7 +196,7 @@ export async function expandMemoryContext(
   memoryId: string,
   opts: HistorySearchOpts = {},
 ): Promise<ExpandedMemoryContext | null> {
-  const maxTokens = opts.maxTokens ?? 1024;
+  const maxTokens = opts.maxTokens ?? PROMPT_DEFAULTS.memoryTokenBudget;
   const memory = await db
     .selectFrom("actor_memories",)
     .select(["content", "source_message_ids", "source_message_id",],)
@@ -226,7 +227,7 @@ export async function expandMemoryContext(
 export interface ExpansionSelectOpts {
   /** Expand memories below this confidence (default: 0.5). */
   expandBelowConfidence?: number;
-  /** Token cap per expansion (default: 1024). */
+  /** Token cap per expansion (default: the prompt memory-budget config default). */
   expandMaxTokens?: number;
 }
 

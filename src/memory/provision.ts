@@ -11,6 +11,7 @@
  * Pure functions for the filtering logic; DB queries are in the service layer.
  */
 import { estimateTokens, } from "../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import { selectWithinBudget, } from "./budget";
 import { evaluateShareability, parseShareability, } from "./shareability";
 import type { MemoryEntry, MemoryPrivacy, } from "./types";
@@ -64,13 +65,13 @@ export interface ProvisionResult {
  * 4. Token budget enforcement
  * @param memories - All candidate memories
  * @param ctx - Provision context
- * @param maxTokens - Maximum tokens for memories (default: 1024)
+ * @param maxTokens - Maximum tokens for memories (default: the prompt memory-budget config default)
  * @returns ProvisionResult with accepted and rejected memories
  */
 export function provisionMemories(
   memories: MemoryEntry[],
   ctx: ProvisionContext,
-  maxTokens = 1024,
+  maxTokens = PROMPT_DEFAULTS.memoryTokenBudget,
 ): ProvisionResult {
   const rejected: { memory: MemoryEntry; reason: string }[] = [];
   const accepted: MemoryEntry[] = [];
