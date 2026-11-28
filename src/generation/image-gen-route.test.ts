@@ -28,6 +28,7 @@ import { insertAssets, insertChats, } from "../test-utils/insert-helpers";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import * as realHonkboxDispatch from "./honkbox-image-dispatch";
 import * as realImageEngine from "./image-engine";
 import type * as imageGenRoute from "./image-gen-route";
 
@@ -37,6 +38,10 @@ let resolvedWorkflowForTests: string | undefined;
 const workflowResolverCalls: Array<Record<string, unknown>> = [];
 /** Options handed to the failover engine, captured at the route boundary. */
 const failoverOptsCalls: Array<Record<string, unknown>> = [];
+/** Calls into the mocked honkbox dispatch seam. */
+const honkboxCalls: Array<Record<string, unknown>> = [];
+/** Target returned by the mocked honkbox capability gate. */
+let honkboxTargetForTests: Awaited<ReturnType<typeof realHonkboxDispatch.honkboxImageTarget>> | undefined;
 
 // ── Mutable call-history containers (mutated in beforeEach, read in tests) ──────
 
@@ -177,6 +182,15 @@ if (ISOLATED) {
     resolveWorkflowForUseCase: async (opts: Record<string, unknown>,) => {
       workflowResolverCalls.push(opts,);
       return resolvedWorkflowForTests;
+    },
+  }),);
+
+  mock.module("./honkbox-image-dispatch", () => ({
+    ...realHonkboxDispatch,
+    honkboxImageTarget: async () => honkboxTargetForTests,
+    dispatchHonkboxImageJob: async (opts: Record<string, unknown>,) => {
+      honkboxCalls.push(opts,);
+      return { ok: true, asset: mockAsset, artifactId: "art-1", sha256: "", sizeBytes: 1, annotations: [], };
     },
   }),);
 
@@ -1271,5 +1285,46 @@ describeOrSkip("handleImageGeneration — workflow selection", () => {
     expect(workflowResolverCalls,).toHaveLength(1,);
     const opts = failoverOptsCalls[0]!;
     expect(opts.workflow,).toBeUndefined();
+  });
+},);
+
+describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
+  beforeEach(() => {
+    honkboxCalls.length = 0;
+    generateImagesCalls.length = 0;
+    failoverOptsCalls.length = 0;
+    persistGeneratedCalls.length = 0;
+    honkboxTargetForTests = {
+      endpoint: { baseUrl: "http://127.0.0.1:9010/v1", },
+      probe: { ok: true, supported: true, },
+    } as unknown as Awaited<ReturnType<typeof realHonkboxDispatch.honkboxImageTarget>>;
+  },);
+
+  afterEach(() => {
+    honkboxTargetForTests = undefined;
+    globalThis.fetch = originalFetch;
+  },);
+
+  it("uses one honkbox job when no local sd provider is configured", async () => {
+    // Earlier no-provider cases remock config/load process-globally; this
+    // test owns its own import with no local sd provider.
+    mock.module("../config/load", () => ({
+      ...realConfigLoad,
+      loadConfig: () => ({
+        ...structuredClone(createConfigSchema().defaults,),
+        ...defaultConfig,
+        generation: { providers: { sd: [], }, },
+      }),
+    }),);
+
+    const { handleImageGeneration: handleHonkbox, } = await import("./image-gen-route");
+    const res = await handleHonkbox(makeBody(), await migratedDb(), "test-user",);
+
+    expect(res.status,).toBe(200,);
+    expect(generateImagesCalls,).toHaveLength(0,);
+    expect(honkboxCalls,).toHaveLength(1,);
+    expect(persistGeneratedCalls,).toHaveLength(0,);
+    const body = (await res.json()) as { data: Array<{ id: string }> };
+    expect(body.data[0]?.id,).toBe("asset-1",);
   });
 },);
