@@ -15,10 +15,33 @@ import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
-import { selectHonkboxArtifactFrames, } from "./artifact-selection";
+import {
+  HONKBOX_ARTIFACT_KIND_RULES,
+  honkboxArtifactKindRule,
+  selectHonkboxArtifactFrames,
+} from "./artifact-selection";
 import { HonkboxArtifactValidationError, } from "./artifacts";
 import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./index";
 import { type HonkboxJobEvent, ingestHonkboxJobResult, } from "./result-ingest";
+
+describe("artifact kind rules", () => {
+  test("consumable kinds map to asset types with MIME families", () => {
+    expect(honkboxArtifactKindRule("image",),).toEqual({ assetType: "image", mimePrefix: "image/", },);
+    expect(honkboxArtifactKindRule("preview",)?.assetType,).toBe("image",);
+    expect(honkboxArtifactKindRule("model",),).toEqual({ assetType: "model", mimePrefix: "model/", },);
+    expect(Object.keys(HONKBOX_ARTIFACT_KIND_RULES,).sort(),).toEqual([
+      "image",
+      "model",
+      "preview",
+    ],);
+  });
+
+  test("unconsumable and prototype-shaped kinds resolve to undefined", () => {
+    expect(honkboxArtifactKindRule("map",),).toBeUndefined();
+    expect(honkboxArtifactKindRule("constructor",),).toBeUndefined();
+    expect(honkboxArtifactKindRule("",),).toBeUndefined();
+  });
+});
 
 const originalFetch = globalThis.fetch;
 

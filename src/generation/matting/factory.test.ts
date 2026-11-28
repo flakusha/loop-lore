@@ -20,6 +20,7 @@ import {
   parseHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
 import { resolveMattingProvider, } from "./factory";
+import { createHonkboxMattingProvider, } from "./honkbox-provider";
 
 /** Provider instance name the factory looks for in the config file. */
 const HONKBOX_PROVIDER_NAME = "honkbox";
@@ -172,6 +173,12 @@ describe("resolveMattingProvider", () => {
     );
 
     expect(provider?.name,).toBe("honkbox",);
+  });
+
+  test("honkbox provider constructs directly with a name and entrypoint", () => {
+    const provider = createHonkboxMattingProvider({ baseUrl: "http://127.0.0.1:9021/v1", },);
+    expect(provider.name,).toBe("honkbox",);
+    expect(typeof provider.removeBackground,).toBe("function",);
   });
 
   test("explicit honkbox backend without a configured endpoint is null", () => {
