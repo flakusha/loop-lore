@@ -9,12 +9,10 @@
  */
 import type { Kysely, } from "kysely";
 import { estimateTokens, } from "../chat/token-utils";
+import { PROMPT_DEFAULTS, } from "../config/sections/prompt";
 import type { DB, } from "../db";
 import { effectiveImportance, } from "./emotion-impact";
 import type { MemoryBudgetConfig, MemoryEmotionImpact, } from "./types";
-
-/** Default budget: 1024 tokens (~4K chars). */
-const DEFAULT_MAX_TOKENS = 1024;
 
 /**
  * Select memories within a token budget.
@@ -35,7 +33,8 @@ export function selectWithinBudget<
   memories: T[],
   config: Partial<MemoryBudgetConfig> = {},
 ): T[] {
-  const { maxTokens = DEFAULT_MAX_TOKENS, respectPins = true, } = config;
+  // Default budget comes from the prompt config defaults, not a baked-in cap.
+  const { maxTokens = PROMPT_DEFAULTS.memoryTokenBudget, respectPins = true, } = config;
 
   // Separate pinned and unpinned
   const pinned: T[] = [];
@@ -92,7 +91,7 @@ export async function getMemoriesWithinBudget(
   actorId: string,
   config: Partial<MemoryBudgetConfig> = {},
 ): Promise<{ content: string; memory_type: string; importance: number; confidence: number; pinned: boolean }[]> {
-  const { maxTokens = DEFAULT_MAX_TOKENS, minConfidence = 0.3, respectPins = true, } = config;
+  const { maxTokens = PROMPT_DEFAULTS.memoryTokenBudget, minConfidence = 0.3, respectPins = true, } = config;
 
   // Fetch all memories for the actor, ordered by importance
   const allMemories = await db

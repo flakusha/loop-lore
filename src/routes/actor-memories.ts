@@ -8,12 +8,13 @@
  */
 
 import { Elysia, } from "elysia";
+import { resolveSectionBudget, } from "../assistant/prompt/budgets";
 import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
 import { recordAuditLog, } from "../memory/audit";
 import { expandMemoryContext, } from "../memory/history-search";
 import { can, } from "../users/permissions";
-import { parseIntOr, } from "../utils/parse-number";
+import { safeParseInt, } from "../utils/parse-number";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { memoryCarryPlugin, } from "./actor-memories-carry";
@@ -21,6 +22,12 @@ import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
 import { memoryAuditRoutes, } from "./memory-audit";
+
+/**
+ * Budget context for the expand route: the route is actor-scoped, not
+ * chat-scoped, so the world context-share ratio stays neutral (1).
+ */
+const BUDGET_CHAT = { id: "", mode: "story", world_id: null, current_location_id: null, };
 
 /**
  * @param opts
@@ -109,7 +116,17 @@ export function actorMemoriesRoutes(opts: { database: Db; config: Config }, pref
       if (!row) { return notFound("Memory not found",); }
 
       const searchParams = new URL((ctx as any).request.url,).searchParams;
-      const maxTokens = parseIntOr(searchParams.get("maxTokens",) ?? "", 1024,);
+      const requested = searchParams.get("maxTokens",);
+      const parsed = requested === null ? undefined : safeParseInt(requested,);
+      // An explicit ?maxTokens=N wins; otherwise the budget comes from the
+      // prompt config (system_config override, then config) - never a hardcoded cap.
+      const maxTokens = parsed?.ok === true
+        ? parsed.value
+        : await resolveSectionBudget(
+          { db: opts.database, chat: BUDGET_CHAT, config: opts.config, },
+          "memory",
+        );
+
       const expanded = await expandMemoryContext(opts.database, entityId, { maxTokens, },);
       if (!expanded) { return notFound("Memory not found",); }
       return jsonResponse(expanded,);
