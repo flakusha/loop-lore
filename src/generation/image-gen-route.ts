@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // One linear request pipeline; phase extraction would scatter the flow.
-// size-allow: 370
+// size-allow: 600
 
 import type { Kysely, } from "kysely";
 import { extractImageMetadata, } from "../assets/metadata";
 import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";
+import type { AssetLinkInput, } from "../assets/service/types";
 import { bindGeneratedActorAvatar, } from "../characters/services/avatar-service";
 import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
@@ -20,6 +21,10 @@ import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { forbiddenResponse, } from "../routes/http-utils";
 import { ErrorCode, } from "../routes/http-utils/status";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import {
+  dispatchHonkboxImageJob,
+  honkboxImageTarget,
+} from "./honkbox-image-dispatch";
 import { generateImagesWithFailover, type InitImage, } from "./image-engine";
 import { comfyUiFirstOrder, } from "./image-engine/comfyui-first";
 import { listStoredComfyUIProviders, mergeComfyUISetups, } from "./image-engine/comfyui-setup";
@@ -178,6 +183,63 @@ function invalidModelPick(req: ImageGenBody,): string | null {
   return null;
 }
 
+/** Run the honkbox-only image path and return the same response shape. */
+async function honkboxImageResponse(opts: {
+  readonly honkbox: NonNullable<Awaited<ReturnType<typeof honkboxImageTarget>>>;
+  readonly database: Kysely<DB>;
+  readonly uploadDir: string;
+  readonly userId: string;
+  readonly prompt: string;
+  readonly negativePrompt?: string;
+  readonly outputFormat: string;
+  readonly size?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly links: readonly AssetLinkInput[];
+  readonly discard: ReturnType<typeof registerDiscardOnCancel>;
+},): Promise<Response> {
+  const { honkbox, database, uploadDir, userId, links, discard, } = opts;
+  if (discard.isDiscarded()) { return cancelledResponse(); }
+
+  let ingested;
+  try {
+    ingested = await dispatchHonkboxImageJob({
+      ...honkbox,
+      prompt: opts.prompt,
+      ...(opts.negativePrompt ? { negativePrompt: opts.negativePrompt, } : {}),
+      outputFormat: opts.outputFormat,
+      size: opts.size,
+      width: opts.width,
+      height: opts.height,
+      database,
+      uploadDir,
+      ownerId: userId,
+      links,
+    },);
+  } catch (error) {
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
+    return Response.json({ error: detail, status: 502, }, { status: 502, },);
+  }
+
+  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (!ingested.ok) {
+    const status = ingested.reason === "cancelled" ? 409 : 502;
+    return Response.json({ error: ingested.detail, status, }, { status, },);
+  }
+
+  // ponytail: the honkbox path owns only the asset row; avatar binding and
+  // chat-background extras stay on the local inline path for now.
+  return Response.json({
+    data: [{
+      id: ingested.asset.id,
+      url: `/api/v1/assets/${ingested.asset.id}/raw`,
+      filename: ingested.asset.filename,
+      mimeType: ingested.asset.mime_type,
+      avatarId: null,
+    },],
+  },);
+}
+
 /**
  * @param body
  * @param database
@@ -270,6 +332,9 @@ export async function handleImageGeneration(
   }
 
   const config = loadConfig();
+  // A honkbox-only deployment has no local sd provider; the probed endpoint
+  // is the fallback dispatch target, never a second job alongside a local one.
+  const honkbox = await honkboxImageTarget({ config, database: db, },);
 
   // Init image (img2img): reference an asset by id only. Ownership is proven
   // before any bytes are read, so a caller cannot name an arbitrary path or
@@ -307,10 +372,11 @@ export async function handleImageGeneration(
   const mergedSdAndComfy = mergeComfyUISetups(mergedSd, storedComfy,);
   const configuredSd = listSdProviders(mergedSdAndComfy, "generate",);
 
-  if (configuredSd.length === 0) {
+  if (configuredSd.length === 0 && !honkbox) {
     return Response.json(
       {
-        error: "No image generation provider configured. Set config.generation.providers.sd in your config file.",
+        error:
+          "No image generation provider configured. Set config.generation.providers.sd or the honkbox provider in your config file.",
         status: 501,
       },
       { status: 501, },
@@ -334,7 +400,7 @@ export async function handleImageGeneration(
     config.generation.imageRouting?.comfyUiFirst,
   );
 
-  if (sdCandidates.length === 0) {
+  if (lora.configs && sdCandidates.length === 0) {
     const refusing = [...new Set(configuredSd.map((p,) => p.apiFamily),),].join(", ",);
     return Response.json(
       {
@@ -395,6 +461,35 @@ export async function handleImageGeneration(
     throw error;
   }
 
+  const links = [
+    ...(req.messageId
+      ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
+      : []),
+    ...(req.chatId
+      ? [{ entityType: "chat" as const, entityId: req.chatId, label: "generated", },]
+      : []),
+  ];
+
+  // Honkbox owns GPU admission: dispatch once, then let the landed ingest
+  // contract verify and persist the artifact. Local providers keep their
+  // existing inline path unchanged.
+  if (honkbox && editCandidates.length === 0) {
+    return await honkboxImageResponse({
+      honkbox,
+      database: db,
+      uploadDir: config.assets.uploadDir,
+      userId,
+      prompt,
+      ...(negativePrompt ? { negativePrompt, } : {}),
+      outputFormat,
+      size: req.size,
+      width,
+      height,
+      links,
+      discard,
+    },);
+  }
+
   // Workflow precedence: explicit body field > stored user selection > config
   // default. The resolver owns the DB read and config fallback; this route
   // only decides whether an explicit request bypasses it.
@@ -448,15 +543,6 @@ export async function handleImageGeneration(
   const { images, mimeType, } = outcome;
 
   if (discard.isDiscarded()) { return cancelledResponse(); }
-
-  const links = [
-    ...(req.messageId
-      ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
-      : []),
-    ...(req.chatId
-      ? [{ entityType: "chat" as const, entityId: req.chatId, label: "generated", },]
-      : []),
-  ];
 
   const persisted = await persistGeneratedImages({
     database: db,

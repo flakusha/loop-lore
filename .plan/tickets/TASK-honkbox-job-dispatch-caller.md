@@ -3,7 +3,7 @@
 
 # TASK: Honkbox job dispatch caller
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -35,17 +35,27 @@ L1 acceptance from `../honkbox/.tmp/research/honkbox-feature-review-loop-lore-ne
 
 **Acceptance Criteria:**
 
-- [ ] One real or fixture-driven honkbox image-job dispatch produces exactly one validated, hashed, linked loop-lore asset row.
-- [ ] The dispatch path requires `features.jobs`, `features.events`, and `features.artifactDelivery` from a parsed capabilities document and fails closed when absent.
-- [ ] Use the existing submit/client helpers; no new artifact protocol, SSE reader, job registry, asset store, or base64 response path.
-- [ ] Failed, cancelled, or indeterminate jobs create no asset row; a mismatched sha256/size/content type produces a named error.
-- [ ] A dropped SSE frame is reconciled from `GET /v1/jobs` snapshot metadata or fails with a named reconciliation error; reconnect/cancel races do not report false success.
-- [ ] GPU admission stays single-sided: honkbox admits; loop-lore holds no scheduler slot.
-- [ ] Focused dispatch tests cover success, cancellation, artifact mismatch, and dropped-frame reconciliation, with no live GPU or model fixture required.
+- [x] One real or fixture-driven honkbox image-job dispatch produces exactly one validated, hashed, linked loop-lore asset row.
+- [x] The dispatch path requires `features.jobs`, `features.events`, and `features.artifactDelivery` from a parsed capabilities document and fails closed when absent.
+- [x] Use the existing submit/client helpers; no new artifact protocol, SSE reader, job registry, asset store, or base64 response path.
+- [x] Failed, cancelled, or indeterminate jobs create no asset row; a mismatched sha256/size/content type produces a named error.
+- [x] A dropped SSE frame is reconciled from `GET /v1/jobs` snapshot metadata or fails with a named reconciliation error; reconnect/cancel races do not report false success.
+- [x] GPU admission stays single-sided: honkbox admits; loop-lore holds no scheduler slot.
+- [x] Focused dispatch tests cover success, cancellation, artifact mismatch, and dropped-frame reconciliation, with no live GPU or model fixture required.
 
 **Verification:**
 
-Run the touched test files with `bun test --isolate`, then `bun run typecheck:backend`, dprint/ESLint on changed TypeScript, and `bunx markdownlint-cli2` on touched Markdown. Record exact commands and results; no runtime claim without an executed path.
+- `bun test --isolate src/generation/honkbox-image-dispatch.test.ts src/generation/image-gen-route.test.ts src/routes/admin/honkbox-status.test.ts` — 44 pass, 0 fail.
+- `bun run typecheck:backend` — clean.
+- `bunx dprint check <changed TS>` and `bunx eslint <changed TS>` — clean after `dprint fmt` / `eslint --fix`.
+- `bunx markdownlint-cli2 .plan/tickets/TASK-honkbox-job-dispatch-caller.md` — 0 issues.
+- `giwt plan validate --diff-base dev` — 12/12 gates pass; only pre-existing advisories.
+
+**Implementation notes:**
+
+- Wired at `handleImageGeneration` only when no local sd provider is configured, so a dual setup never submits twice.
+- One artifact per dispatch; the verified digest rides on the ingest outcome because `dedupe:false` stores a NULL `content_hash` by design.
+- Avatar binding and chat-background extras remain on the inline local path; the honkbox branch owns only the asset row.
 
 **Non-goals:**
 

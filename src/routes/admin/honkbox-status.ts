@@ -12,23 +12,18 @@
  * namespace is introduced.
  */
 import { type Context, Elysia, t, } from "elysia";
-import { getConfigValue, } from "../../admin/config";
-import {
-  listServerProviders,
-  serverProviderSecretKey,
-} from "../../generation/providers/server-provider-store";
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
   isHonkboxExternalToolAvailable,
   isHonkboxFeatureEnabled,
 } from "../../integrations/honkbox/capabilities";
+import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
 
-/** Provider instance name that carries the honkbox endpoint. */
-const HONKBOX_PROVIDER_NAME = "honkbox";
+export type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
 interface AuthContext {
@@ -36,12 +31,6 @@ interface AuthContext {
   userRole: string | null;
 }
 type Ctx = Context & AuthContext;
-
-/** Non-secret endpoint used for the probe. */
-export interface HonkboxEndpoint {
-  readonly baseUrl: string;
-  readonly apiKey?: string;
-}
 
 /** Test seams; production uses the provider config and cached probe. */
 export interface HonkboxStatusRouteOpts extends AdminRouteOpts {
@@ -119,34 +108,7 @@ function unavailableStatus(configured: boolean, reason: string,): HonkboxStatusV
   };
 }
 
-/**
- * Resolve the honkbox endpoint from file config, then the stored provider.
- * @param opts - shared admin route options
- * @returns the endpoint, or undefined when none is configured
- */
-async function resolveEndpoint(opts: AdminRouteOpts,): Promise<HonkboxEndpoint | undefined> {
-  const fromFile = opts.config.generation?.providers?.openaiCompatible?.find(
-    (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
-  );
-
-  if (fromFile?.baseUrl) {
-    return {
-      baseUrl: fromFile.baseUrl,
-      ...(fromFile.apiKey ? { apiKey: fromFile.apiKey, } : {}),
-    };
-  }
-
-  const stored = (await listServerProviders(opts.database,)).find(
-    (provider,) => provider.name === HONKBOX_PROVIDER_NAME,
-  );
-
-  if (!stored?.baseUrl) { return undefined; }
-  const apiKey = await getConfigValue(opts.database, serverProviderSecretKey(HONKBOX_PROVIDER_NAME,),);
-  return {
-    baseUrl: stored.baseUrl,
-    ...(apiKey ? { apiKey, } : {}),
-  };
-}
+/** Endpoint resolution is shared with generation via integrations/honkbox/endpoint. */
 
 /**
  * Read the current capability/queue state, failing closed to `unavailable`.
@@ -156,7 +118,7 @@ async function resolveEndpoint(opts: AdminRouteOpts,): Promise<HonkboxEndpoint |
 async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusView> {
   let endpoint: HonkboxEndpoint | undefined;
   try {
-    endpoint = await (opts.resolveEndpoint ?? (() => resolveEndpoint(opts,)))();
+    endpoint = await (opts.resolveEndpoint ?? (() => resolveHonkboxEndpoint(opts,)))();
   } catch {
     return unavailableStatus(false, "config-unavailable",);
   }
