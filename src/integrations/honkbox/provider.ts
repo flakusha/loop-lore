@@ -53,6 +53,7 @@ import {
   isHonkboxFeatureEnabled,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
+import { honkboxImageRequestBody, } from "./image-request";
 import {
   honkboxCustomProviderConfig,
   type HonkboxCustomProviderOptions,
@@ -341,13 +342,7 @@ async function runHonkboxArtifactDelivery(
 
   const base = normalizeHonkboxBaseUrl(opts.config.baseUrl,);
   const apiKey = imageOpts.apiKey ?? opts.config.apiKey;
-  const payload = {
-    prompt: imageOpts.prompt,
-    n: imageOpts.n,
-    size: imageOpts.size ?? "1024x1024",
-    output_format: imageOpts.outputFormat,
-    ...(imageOpts.negativePrompt ? { negative_prompt: imageOpts.negativePrompt, } : {}),
-  };
+  const payload = honkboxImageRequestBody(imageOpts,);
 
   const result = await safeFetch<unknown>(`${base}/images/generations`, {
     method: "POST",

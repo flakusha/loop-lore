@@ -4,6 +4,7 @@
 /** Tests for integrations/honkbox/provider.ts — Custom-provider wiring. */
 
 import { beforeEach, describe, expect, test, } from "bun:test";
+import type { ImageGenOptions, } from "../../generation/image-engine";
 import {
   cancelHonkboxJob,
   getHonkboxJobs,
@@ -65,6 +66,7 @@ function liveProbe(
     },
     formats: { read: ["png",], write: [], limits: {}, },
     auth: { mode: "bearer", },
+    storage: { data_dir_present: true, },
     queue: { gpu_slots: 1, queue_wait_secs: 30, retry_after_secs: 1, kinds: [], },
     openapi: "/v1/openapi.json",
     models: "/v1/models",
@@ -233,5 +235,76 @@ describe("image job and observability", () => {
         expect(urls,).toEqual([],);
       },
     );
+  });
+});
+
+describe("artifact delivery request body", () => {
+  /** Run one artifact-delivery image job and return the JSON request body. */
+  async function captureBody(
+    imageOpts: ImageGenOptions,
+  ): Promise<Record<string, unknown>> {
+    const bodies: string[] = [];
+    await withMockFetch(
+      (_url, init,) => {
+        bodies.push(String(init?.body ?? "",),);
+        return new Response(
+          JSON.stringify({
+            artifacts: [{ artifact_id: "a1", content_type: "image/png", size_bytes: 3, },],
+          },),
+          { status: 200, },
+        );
+      },
+      async () => {
+        const outcome = await runHonkboxImageJob(
+          { config: config(), probe: liveProbe({ artifact_delivery: true, },), },
+          imageOpts,
+          { artifactDelivery: true, },
+        );
+
+        expect(outcome.ok,).toBe(true,);
+      },
+    );
+
+    return JSON.parse(bodies[0] ?? "{}",) as Record<string, unknown>;
+  }
+
+  test("forwards the generation options honkbox accepts", async () => {
+    const body = await captureBody({
+      prompt: "a cat",
+      n: 1,
+      outputFormat: "png",
+      negativePrompt: "blurry",
+      model: "sd-xl",
+      samplerName: "euler_a",
+      schedulerName: "karras",
+      cfgScale: 7.5,
+      steps: 30,
+      seed: 42,
+      enableHr: true,
+      hrScale: 2,
+      denoise: 0.6,
+    },);
+
+    expect(body,).toEqual({
+      prompt: "a cat",
+      n: 1,
+      size: "1024x1024",
+      output_format: "png",
+      negative_prompt: "blurry",
+      model: "sd-xl",
+      sampler: "euler_a",
+      scheduler: "karras",
+      cfg_scale: 7.5,
+      steps: 30,
+      seed: 42,
+      hires_fix: { scale: 2, denoise: 0.6, },
+    },);
+  });
+
+  test("a request without options serialises exactly as before", async () => {
+    const body = await captureBody({ prompt: "a cat", n: 1, outputFormat: "png", },);
+
+    expect(body,).toEqual({ prompt: "a cat", n: 1, size: "1024x1024", output_format: "png", },);
+    expect(Object.keys(body,).sort(),).toEqual(["n", "output_format", "prompt", "size",],);
   });
 });
