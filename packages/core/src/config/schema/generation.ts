@@ -58,10 +58,13 @@ export interface MattingConfig {
   /**
    * Which backend executes background removal. "none" (default when the
    * section is absent) disables matting entirely — raw assets stay usable.
-   * "auto" prefers ComfyUI (when an sd provider with apiFamily "comfyui" is
-   * configured), then the rembg HTTP sidecar, then the generic HTTP endpoint.
+   * "honkbox" mints the cut-out through the configured honkbox instance (the
+   * provider instance named "honkbox", else `HONKBOX_BASE_URL`).
+   * "auto" prefers honkbox, then ComfyUI (when an sd provider with
+   * apiFamily "comfyui" is configured), then the rembg HTTP sidecar, then the
+   * generic HTTP endpoint.
    */
-  backend: "none" | "http" | "rembg" | "comfy" | "auto";
+  backend: "none" | "http" | "rembg" | "comfy" | "honkbox" | "auto";
   /**
    * HTTP endpoint. For "http": a URL accepting POST image bytes and returning
    * PNG bytes. For "rembg": the rembg server base URL (e.g.

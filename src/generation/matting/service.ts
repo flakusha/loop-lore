@@ -126,6 +126,8 @@ export class MattingService {
     try {
       const source = await this.#readSourceFile(job.assetId,);
       const matted = await provider.removeBackground(source,);
+      // A fallback chain may have served the cut-out with another backend.
+      job.providerName = provider.name;
       const mattedAsset = await this.#storeDerivative(job, matted,);
       await this.#setAlphaStatus(job.assetId, AssetAlphaStatus.Matted,);
       job.status = "completed";

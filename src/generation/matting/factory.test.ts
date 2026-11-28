@@ -3,13 +3,16 @@
 
 /**
  * Matting provider factory tests - backend resolution matrix over the
- * `generation.matting` config section and honkbox's cached capabilities.
- * Pure construction: no network, no global fetch/env stubs.
- * Resource contract: every test owns only in-memory config/probe values —
- * no files, ports, DB, env vars; order-independent. The honkbox wire-shape
- * test stubs `globalThis.fetch` and restores it in a `finally` block.
+ * `generation.matting` config section, the configured honkbox provider
+ * instance and honkbox's shared capabilities.
+ * Pure construction: no network. The honkbox env vars are pinned per test
+ * (deleted before, restored after) so the endpoint resolution is deterministic;
+ * the wire-shape tests stub `globalThis.fetch` and restore it in a `finally`
+ * block.
+ * Resource contract: each test owns a unique honkbox base URL - its own
+ * capabilities-cache key - and the `globalThis.fetch` stub while it runs.
  */
-import { describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Config, } from "../../config/schema";
 import {
   type HonkboxProbeResult,
@@ -18,14 +21,42 @@ import {
 } from "../../integrations/honkbox/capabilities";
 import { resolveMattingProvider, } from "./factory";
 
-/** Minimal config cast - factory only reads generation.matting + sd providers. */
+/** Provider instance name the factory looks for in the config file. */
+const HONKBOX_PROVIDER_NAME = "honkbox";
+
+/** A one-pixel PNG header - enough for the PNG magic check. */
+const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1,],);
+
+/** Minimal config cast - factory only reads generation.matting + providers. */
 function makeConfig(
   matting: Record<string, unknown> | undefined,
   sdProviders: Array<Record<string, unknown>> = [],
+  honkboxProvider?: Record<string, unknown>,
 ): Config {
   return {
-    generation: { matting, providers: { sd: sdProviders, }, },
+    generation: {
+      matting,
+      providers: {
+        sd: sdProviders,
+        ...(honkboxProvider ? { openaiCompatible: [honkboxProvider,], } : {}),
+      },
+    },
   } as unknown as Config;
+}
+
+/** A config-file honkbox provider instance pointing at `baseUrl`. */
+function honkboxInstance(baseUrl: string, apiKey?: string,): Record<string, unknown> {
+  return {
+    name: HONKBOX_PROVIDER_NAME,
+    label: "Honkbox",
+    baseUrl,
+    ...(apiKey ? { apiKey, } : {}),
+    model: "local-chat",
+    timeout: 60_000,
+    retries: 2,
+    allowUserApiKey: false,
+    models: {},
+  };
 }
 
 const comfyProvider = {
@@ -48,6 +79,61 @@ function honkboxFixture(mattingAvailable: boolean | undefined,): HonkboxProbeSuc
   if (!parsed.ok) { throw new Error("capability fixture rejected",); }
   return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 0, };
 }
+
+/** The capabilities document honkbox answers on `/v1/capabilities`. */
+function capabilitiesBody(mattingAvailable: boolean,): Record<string, unknown> {
+  return {
+    api_version: "v1",
+    image_ops: { ops: ["matting",], matting_available: mattingAvailable, },
+  };
+}
+
+/**
+ * Run `body` with `globalThis.fetch` stubbed; the stub is restored after.
+ * @param handler - answers one request
+ * @param body - the work to run while the stub is installed
+ * @returns whatever `body` returns
+ */
+async function withStubbedFetch<T,>(
+  handler: (url: string, init?: RequestInit,) => Response | Promise<Response>,
+  body: (calls: string[],) => Promise<T>,
+): Promise<T> {
+  const calls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+    const url = typeof input === "string" ? input : input.toString();
+    calls.push(url,);
+    return await handler(url, init,);
+  }) as unknown as typeof fetch;
+
+  try {
+    return await body(calls,);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+const originalBaseUrl = process.env.HONKBOX_BASE_URL;
+const originalApiKey = process.env.HONKBOX_API_KEY;
+
+beforeEach(() => {
+  delete process.env.HONKBOX_BASE_URL;
+  delete process.env.HONKBOX_API_KEY;
+},);
+
+afterEach(() => {
+  if (originalBaseUrl === undefined) {
+    delete process.env.HONKBOX_BASE_URL;
+  } else {
+    process.env.HONKBOX_BASE_URL = originalBaseUrl;
+  }
+
+  if (originalApiKey === undefined) {
+    delete process.env.HONKBOX_API_KEY;
+  } else {
+    process.env.HONKBOX_API_KEY = originalApiKey;
+  }
+},);
 
 describe("resolveMattingProvider", () => {
   test("returns null when the section is absent or backend none", () => {
@@ -73,6 +159,23 @@ describe("resolveMattingProvider", () => {
     );
 
     expect(provider?.name,).toBe("http",);
+  });
+
+  test("explicit honkbox backend builds the honkbox provider", () => {
+    const provider = resolveMattingProvider(
+      makeConfig(
+        { backend: "honkbox", },
+        [],
+        honkboxInstance("http://127.0.0.1:9020/v1",),
+      ),
+      undefined,
+    );
+
+    expect(provider?.name,).toBe("honkbox",);
+  });
+
+  test("explicit honkbox backend without a configured endpoint is null", () => {
+    expect(resolveMattingProvider(makeConfig({ backend: "honkbox", },), undefined,),).toBeNull();
   });
 
   test("auto prefers comfy when a comfyui sd provider exists", () => {
@@ -109,6 +212,15 @@ describe("resolveMattingProvider", () => {
     expect(
       resolveMattingProvider(makeConfig({ backend: "comfy", },), undefined,),
     ).toBeNull();
+  });
+
+  test("auto selects honkbox when it is the only capable backend", () => {
+    const provider = resolveMattingProvider(
+      makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9011/v1",),),
+      undefined,
+    );
+
+    expect(provider?.name,).toBe("honkbox",);
   });
 
   test("decision table: honkbox availability vs explicit backend", () => {
@@ -163,37 +275,57 @@ describe("resolveMattingProvider", () => {
           ...(row.model ? { model: row.model, } : {}),
         },
         [comfyProvider,],
+        honkboxInstance("http://127.0.0.1:9012/v1",),
       );
 
       expect(resolveMattingProvider(config, row.probe,)?.name, row.label,).toBe(row.expected,);
     }
   });
 
+  test("the configured honkbox instance supplies the base URL, not only the env var", async () => {
+    process.env.HONKBOX_BASE_URL = "http://127.0.0.1:9999/v1";
+    const provider = resolveMattingProvider(
+      makeConfig({ backend: "honkbox", }, [], honkboxInstance("http://127.0.0.1:9013/v1",),),
+      undefined,
+    );
+
+    expect(provider?.name,).toBe("honkbox",);
+
+    const calls = await withStubbedFetch(
+      (url,) =>
+        url.endsWith("/capabilities",)
+          ? Response.json(capabilitiesBody(true,),)
+          : Response.json({ outputs: [{ b64_json: PNG.toString("base64",), },], },),
+      async (seen,) => {
+        await provider?.removeBackground(PNG,);
+        return seen;
+      },
+    );
+
+    expect(calls.some((url,) => url.startsWith("http://127.0.0.1:9013/v1",)),).toBe(true,);
+    expect(calls.some((url,) => url.startsWith("http://127.0.0.1:9999",)),).toBe(false,);
+  });
+
   test("honkbox request body sends inputs as data_uri objects", async () => {
-    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1,],);
     let captured: Record<string, unknown> | undefined;
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
-      const url = typeof input === "string" ? input : input.toString();
-      // Delegate every non-honkbox call so a concurrent test in the same
-      // process keeps its own transport.
-      if (!url.includes("/image-ops",)) { return await originalFetch(input, init,); }
-      captured = JSON.parse(String(init?.body ?? "",),) as Record<string, unknown>;
-      return Response.json({ outputs: [{ b64_json: png.toString("base64",), },], },);
-    }) as unknown as typeof fetch;
+    const provider = resolveMattingProvider(
+      makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9014/v1",),),
+      honkboxFixture(true,),
+    );
 
-    try {
-      const provider = resolveMattingProvider(
-        makeConfig({ backend: "auto", },),
-        honkboxFixture(true,),
-      );
+    expect(provider?.name,).toBe("honkbox",);
 
-      expect(provider?.name,).toBe("honkbox",);
-      const out = await provider?.removeBackground(png,);
-      expect(out?.length,).toBe(png.length,);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    await withStubbedFetch(
+      (url, init,) => {
+        if (url.endsWith("/capabilities",)) { return Response.json(capabilitiesBody(true,),); }
+        captured = JSON.parse(String(init?.body ?? "",),) as Record<string, unknown>;
+        return Response.json({ outputs: [{ b64_json: PNG.toString("base64",), },], },);
+      },
+      async () => {
+        const out = await provider?.removeBackground(PNG,);
+        expect(out?.length,).toBe(PNG.length,);
+      },
+    );
 
     expect(captured?.command,).toBe("matting",);
     const inputs = captured?.inputs as Array<Record<string, unknown>> | undefined;
@@ -201,5 +333,71 @@ describe("resolveMattingProvider", () => {
     expect(inputs?.length,).toBe(1,);
     expect(Object.keys(inputs?.[0] ?? {},),).toEqual(["data_uri",],);
     expect(String(inputs?.[0]?.data_uri,).startsWith("data:image/png;base64,",),).toBe(true,);
+  });
+
+  test("auto falls back to the local backend when honkbox cannot serve the call", async () => {
+    const provider = resolveMattingProvider(
+      makeConfig(
+        { backend: "auto", endpoint: "http://127.0.0.1:7000/mat", },
+        [],
+        honkboxInstance("http://127.0.0.1:9015/v1",),
+      ),
+      undefined,
+    );
+
+    expect(provider?.name,).toBe("honkbox",);
+
+    const calls = await withStubbedFetch(
+      (url,) => {
+        if (url.endsWith("/capabilities",)) { return Response.json(capabilitiesBody(true,),); }
+        if (url.endsWith("/image-ops",)) {
+          return Response.json({ error: "matting_unavailable", }, { status: 501, },);
+        }
+
+        return new Response(PNG, { headers: { "content-type": "image/png", }, },);
+      },
+      async (seen,) => {
+        const out = await provider?.removeBackground(PNG,);
+        expect(out?.length,).toBe(PNG.length,);
+        return seen;
+      },
+    );
+
+    expect(calls.some((url,) => url.endsWith("/image-ops",)),).toBe(true,);
+    expect(calls.some((url,) => url === "http://127.0.0.1:7000/mat"),).toBe(true,);
+    // The chain reports the backend that actually served the cut-out.
+    expect(provider?.name,).toBe("http",);
+  });
+
+  test("auto falls back to the local backend when the honkbox probe fails", async () => {
+    const provider = resolveMattingProvider(
+      makeConfig(
+        { backend: "auto", endpoint: "http://127.0.0.1:7000/mat", },
+        [],
+        honkboxInstance("http://127.0.0.1:9016/v1",),
+      ),
+      undefined,
+    );
+
+    expect(provider?.name,).toBe("honkbox",);
+
+    const calls = await withStubbedFetch(
+      (url,) => {
+        if (url.endsWith("/capabilities",)) {
+          return Response.json({ error: "unreachable", }, { status: 503, },);
+        }
+
+        return new Response(PNG, { headers: { "content-type": "image/png", }, },);
+      },
+      async (seen,) => {
+        const out = await provider?.removeBackground(PNG,);
+        expect(out?.length,).toBe(PNG.length,);
+        return seen;
+      },
+    );
+
+    expect(calls.some((url,) => url.endsWith("/capabilities",)),).toBe(true,);
+    expect(calls.some((url,) => url === "http://127.0.0.1:7000/mat"),).toBe(true,);
+    expect(provider?.name,).toBe("http",);
   });
 });
