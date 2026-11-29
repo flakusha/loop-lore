@@ -4,6 +4,9 @@
 /**
  * Tests for integrations/honkbox/image-request-values.ts — the size, hires
  * and clamp helpers that keep a request inside honkbox's published limits.
+ *
+ * Resource contract: the helpers are pure, so the test owns no resource — no
+ * file, no network, no shared state.
  */
 
 import { describe, expect, test, } from "bun:test";
