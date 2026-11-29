@@ -131,4 +131,76 @@ describe("dice", () => {
       expect(result,).toContain("**",);
     });
   });
+
+  describe("deterministic rng seam", () => {
+    test("rollDie honors the injected rng", () => {
+      expect(rollDie(6, { rng: () => 0, },),).toBe(1,);
+      expect(rollDie(6, { rng: () => 0.999, },),).toBe(6,);
+    });
+
+    test("rollDice with a fixed rng is fully deterministic", () => {
+      const seq = [0.0, 0.49, 0.99,]; // 1, 3, 6 on d6
+      let i = 0;
+      const result = rollDice("3d6+2", { rng: () => seq[i++] ?? 0, },)!;
+      expect(result.rolls.map((r,) => r.value),).toEqual([1, 3, 6,],);
+      expect(result.total,).toBe(12,);
+      expect(result.flag,).toBeNull();
+    });
+
+    test("handleRollCommand threads the rng seam through", () => {
+      const result = handleRollCommand(["d20",], { rng: () => 0.5, },);
+      expect(result,).toContain("11",); // floor(0.5*20)+1
+    });
+  });
+
+  describe("adv / dis flags", () => {
+    const lowRng = () => 0.0; // every die shows 1
+    const highRng = () => 0.999; // every die shows max
+    let call = 0;
+    const alternating = () => ((call++ % 2 === 0) ? 0.0 : 0.999);
+
+    test("adv keeps the higher of two sets", () => {
+      const result = rollDice("2d6 adv", { rng: alternating, },)!;
+      expect(result.flag,).toBe("adv",);
+      expect(result.discardedTotal,).not.toBeNull();
+      const keptSum = result.rolls.reduce((a, r,) => a + r.value, 0,);
+      expect(keptSum,).toBeGreaterThanOrEqual(result.discardedTotal! - result.modifier,);
+    });
+
+    test("dis keeps the lower of two sets", () => {
+      const result = rollDice("2d6 dis", { rng: alternating, },)!;
+      expect(result.flag,).toBe("dis",);
+      const keptSum = result.rolls.reduce((a, r,) => a + r.value, 0,);
+      expect(keptSum,).toBeLessThanOrEqual(result.discardedTotal! - result.modifier,);
+    });
+
+    test("all-equal sets keep one and report the other", () => {
+      const result = rollDice("1d6 adv", { rng: lowRng, },)!;
+      expect(result.total,).toBe(1,);
+      expect(result.discardedTotal,).toBe(1,);
+      expect(formatDiceResult(result,),).toContain("advantage",);
+    });
+
+    test("handleRollCommand accepts a separate flag arg", () => {
+      const result = handleRollCommand(["1d20", "dis",], { rng: highRng, },);
+      expect(result,).toContain("disadvantage",);
+    });
+  });
+
+  describe("explode flag", () => {
+    test("max faces reroll and add, capped at 2x count", () => {
+      // d4 with rng 0.75 → face 3? floor(0.75*4)+1 = 4 (max). Explode rerolls
+      // also 4, but the cap (2 extra for 1 die) stops the chain: 4+4+4 = 12.
+      const result = rollDice("1d4 x", { rng: () => 0.75, },)!;
+      expect(result.flag,).toBe("x",);
+      expect(result.rolls.length,).toBe(3,);
+      expect(result.total,).toBe(12,);
+    });
+
+    test("non-max faces do not explode", () => {
+      const result = rollDice("1d6 x", { rng: () => 0.4, },)!; // face 3 < 6
+      expect(result.rolls.length,).toBe(1,);
+      expect(result.total,).toBe(3,);
+    });
+  });
 });
