@@ -16,15 +16,17 @@
 import "../config/instance-flag";
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILES, DEFAULT_CONFIG_FILES, LOCAL_CONFIG_FILES, } from "../config/load/constants";
+import { DEFAULT_CONFIG_FILES, DOMAIN_CONFIG_EXTENSIONS, DOMAINS, LOCAL_CONFIG_FILES, } from "../config/load/constants";
 import {
   ensureFirstBootPiiSecretsWithOutcome,
   FIRST_BOOT_FILE,
   hasAnyConfigFile,
 } from "../config/load/first-boot";
 import type { FirstBootPromotion, } from "../config/load/first-boot";
+import { findConfigFile, } from "../config/load/fs";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
+import { findMainRepoRoot, } from "../utils/git-worktree";
 
 /** Options for one init run. */
 export interface InitCliOptions {
@@ -64,13 +66,42 @@ export function parseInitArgs(argv: string[],): { force: boolean } {
 }
 
 /**
- * Name one existing operator-owned config file for refusal messages.
+ * Name one existing operator-owned config file, mirroring every candidate
+ * group {@link hasAnyConfigFile} consults (local, main/default via
+ * {@link findConfigFile} search roots, env files at the directory and main
+ * repo root, domain configs) so the refusal message can never name a file the
+ * writer did not see, or miss one it did.
  * @param directory - Project root to scan.
- * @returns The first existing candidate file name, if any.
+ * @param ignorePromoted - Skip the promoted file itself (the caller treats it separately).
+ * @returns The first existing operator-owned config path, if any.
  */
-function existingOperatorConfig(directory: string,): string | undefined {
-  for (const name of [...CONFIG_FILES, ...DEFAULT_CONFIG_FILES, ...LOCAL_CONFIG_FILES,]) {
-    if (fs.existsSync(path.join(directory, name,),)) { return name; }
+function operatorOwnedFile(directory: string, ignorePromoted: boolean,): string | undefined {
+  for (const name of LOCAL_CONFIG_FILES) {
+    if (ignorePromoted && name === FIRST_BOOT_FILE) { continue; }
+    const candidate = path.join(directory, name,);
+    if (fs.existsSync(candidate,)) { return candidate; }
+  }
+
+  const mainOrDefault = findConfigFile(directory,) ?? findConfigFile(directory, DEFAULT_CONFIG_FILES,);
+  if (mainOrDefault) { return mainOrDefault.path; }
+
+  const mainRoot = findMainRepoRoot(directory,);
+  const searchDirs = [directory, path.join(directory, "configs",),];
+  if (mainRoot && mainRoot !== directory) {
+    searchDirs.push(mainRoot, path.join(mainRoot, "configs",),);
+  }
+
+  for (const dir of searchDirs) {
+    for (const name of ["env.yaml", "env.toml",]) {
+      const candidate = path.join(dir, name,);
+      if (fs.existsSync(candidate,)) { return candidate; }
+    }
+  }
+
+  for (const domain of DOMAINS) {
+    const names = DOMAIN_CONFIG_EXTENSIONS.map((ext,) => `config.${domain}${ext}`);
+    const hit = findConfigFile(directory, names,);
+    if (hit) { return hit.path; }
   }
 
   return undefined;
@@ -81,14 +112,9 @@ function existingOperatorConfig(directory: string,): string | undefined {
  * only maps outcomes to exit codes and messages.
  * @param promotion - The writer's outcome.
  * @param directory - Project root the writer ran against.
- * @param forcedAside - True when an existing promoted file was set aside for this run.
  * @returns The CLI result for that outcome.
  */
-export function classifyPromotion(
-  promotion: FirstBootPromotion,
-  directory: string,
-  forcedAside: boolean,
-): InitCliResult {
+export function classifyPromotion(promotion: FirstBootPromotion, directory: string,): InitCliResult {
   const filePath = path.join(directory, FIRST_BOOT_FILE,);
   switch (promotion) {
     case "created":
@@ -104,21 +130,23 @@ export function classifyPromotion(
     case "skipped-operator-config":
       // The writer uses one outcome for "operator owns a config file" and
       // "every secret resolves from the environment"; distinguish by the same
-      // file predicate the writer consulted.
+      // file predicate the writer consulted. When an operator-owned config
+      // OTHER than the promoted file exists, name that real file and never
+      // suggest --force (it would refuse the same way); only a bare promoted
+      // file (or env-provided secrets) earns the --force hint.
       if (hasAnyConfigFile(directory,)) {
-        const operatorFile = existingOperatorConfig(directory,) ?? "config.yaml";
-        if (forcedAside) {
+        const owned = operatorOwnedFile(directory, true,);
+        if (owned !== undefined) {
           return {
             code: 1,
-            message: `Refusing: operator-owned config file ${operatorFile} exists in ${directory}; ` +
-              "the promoted config.local.yaml was left unchanged and no secrets were written",
+            message: `Refusing: operator-owned config file ${owned} exists in ${directory}; ` +
+              "edit or remove it — no secrets were written and nothing was changed",
           };
         }
 
         return {
           code: 1,
-          message: `Refusing: operator-owned config file ${operatorFile} exists in ${directory}; ` +
-            "remove it or pass --force to overwrite only the promoted config.local.yaml",
+          message: `${filePath} already exists; pass --force to overwrite it`,
         };
       }
 
@@ -157,7 +185,7 @@ export function runInit(options: InitCliOptions,): InitCliResult {
       createConfigSchema().defaults,
     );
 
-    const result = classifyPromotion(promotion, directory, aside !== undefined,);
+    const result = classifyPromotion(promotion, directory,);
     if (aside === undefined) { return result; }
     if (promotion === "created" || promotion === "existed-adopted") {
       fs.rmSync(aside, { force: true, },);

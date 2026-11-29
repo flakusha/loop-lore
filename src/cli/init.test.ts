@@ -72,10 +72,23 @@ describe("parseInitArgs", () => {
 
 describe("classifyPromotion", () => {
   test("existed-adopted reports adoption, not a write", () => {
-    const result = classifyPromotion("existed-adopted", "/proj", true,);
+    const result = classifyPromotion("existed-adopted", "/proj",);
     expect(result.code,).toBe(0,);
     expect(result.message,).toContain("adopted",);
     expect(result.message,).not.toContain("written",);
+  });
+
+  test("operator-owned config without force names the real file and omits --force", () => {
+    const { dir, cleanup, } = scratchDir();
+    try {
+      writeFileSync(join(dir, "config.yaml",), "server:\n  port: 9\n",);
+      const result = classifyPromotion("skipped-operator-config", dir,);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toContain("config.yaml",);
+      expect(result.message,).not.toContain("--force",);
+    } finally {
+      cleanup();
+    }
   });
 });
 
@@ -175,6 +188,37 @@ describe("runInit", () => {
       const before = readFileSync(promoted,);
       expect(() => runInit({ directory: dir, force: true, },)).toThrow();
       expect(readFileSync(promoted,),).toEqual(before,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("only an env config present, no force: names the env file, no --force", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      mkdirSync(join(dir, "configs",), { recursive: true, },);
+      writeFileSync(join(dir, "configs", "env.toml",), "PORT = 1\n",);
+      const result = runInit({ directory: dir, force: false, },);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toContain("env.toml",);
+      expect(result.message,).not.toContain("--force",);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("only the promoted file present, no force: suggests --force", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      writeFileSync(join(dir, FIRST_BOOT_FILE,), "# promoted\n", { mode: 0o600, },);
+      const result = runInit({ directory: dir, force: false, },);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toContain("--force",);
     } finally {
       restore();
       cleanup();
