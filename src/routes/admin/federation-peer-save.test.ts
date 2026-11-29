@@ -60,6 +60,9 @@ function optsFor(
     federationEnabled: true,
     encryptionKey: SECRET,
     probeFetch,
+    // Hermetic SSRF pre-check: a fixed public address instead of a real DNS
+    // lookup, which can stall past the per-test timeout under load.
+    validateResolve: async () => ["93.184.216.34",],
   } as unknown as AdminFederationRouteOpts;
 }
 

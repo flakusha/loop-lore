@@ -87,7 +87,11 @@ export async function savePeer(
   // never point the server at cloud metadata or an RFC1918 address. Loopback
   // is released here: validatePeerWorkloadSave already rejects it without a
   // token, and loopback-with-token is the supported local probe target.
-  const urlVerdict = await validateFetchUrl(origin,);
+  const urlVerdict = await validateFetchUrl(
+    origin,
+    opts.validateResolve === undefined ? {} : { resolve: opts.validateResolve, },
+  );
+
   if (urlVerdict.local === true && derivedLinkKind(origin,) !== PeerLinkKind.Loopback) {
     return jsonError({
       message: `Peer origin is not allowed: ${urlVerdict.error ?? "private address"}`,
