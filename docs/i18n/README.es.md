@@ -36,10 +36,9 @@ autoritativa para la estructura del proyecto es `src/` y
 [`AGENTS.md`](../../AGENTS.md); los listados de directorios en este README
 quedarían obsoletos en pocos días.
 
-El estado de las funcionalidades vive en
-[`.plan/epics-index.md`](../../.plan/epics-index.md) y el trabajo activo en
-[`.plan/priority-matrix.md`](../../.plan/priority-matrix.md) — los estados no se
-duplican aquí.
+El estado de las funcionalidades vive en `.plan/epics-index.md` y el trabajo
+activo en `.plan/priority-matrix.md` — artefactos generados y no rastreados;
+regenéralos con `bun run plan:artifacts`. Los estados no se duplican aquí.
 
 ---
 
