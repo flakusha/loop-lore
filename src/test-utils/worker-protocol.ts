@@ -9,7 +9,7 @@
  */
 
 import { afterAll, afterEach, beforeEach, } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { join, } from "node:path";
 
 export interface PostedMessage {
@@ -49,12 +49,12 @@ export function useWorkerProtocol(prefix: string,): {
       posted.push(message as PostedMessage,);
     };
 
-    await mkdir(scratchRoot, { recursive: true, },);
-    currentDir = await mkdtemp(join(scratchRoot, prefix,),);
+    await fs.mkdir(scratchRoot, { recursive: true, },);
+    currentDir = await fs.mkdtemp(join(scratchRoot, prefix,),);
   },);
 
   afterEach(async () => {
-    if (currentDir !== null) { await rm(currentDir, { recursive: true, force: true, },); }
+    if (currentDir !== null) { await fs.rm(currentDir, { recursive: true, force: true, },); }
   },);
 
   afterAll(() => {
@@ -72,7 +72,7 @@ export function useWorkerProtocol(prefix: string,): {
     fixtureDir,
     writeFixture: async (name: string, content: string,) => {
       const path = join(fixtureDir(), name,);
-      await writeFile(path, content,);
+      await fs.writeFile(path, content,);
       return path;
     },
   };
