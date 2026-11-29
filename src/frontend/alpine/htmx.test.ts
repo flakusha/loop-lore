@@ -15,6 +15,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, } from "bun:test";
+import { log, } from "./logger";
 
 type Listener = (event: unknown,) => void;
 
@@ -187,8 +188,12 @@ async function importHtmx(tag: string,): Promise<HtmxModule> {
   return (await import(spec)) as HtmxModule;
 }
 
-/** Let queued logger output (100ms interval) reach the console spies. */
+/** Let queued logger output reach the console spies. The queue's 100ms timer
+ *  belongs to the root logger and was registered at import time, so the fake
+ *  timers installed by a test cannot advance it — flush the shared queue
+ *  directly instead. */
 async function flushLogQueue(): Promise<void> {
+  await log.flush();
   for (let i = 0; i < 10; i += 1) {
     await Promise.resolve();
   }
