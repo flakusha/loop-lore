@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawn, } from "bun";
 import { resolve, } from "node:path";
 import {
   BINARY_CANDIDATES,
@@ -9,6 +8,7 @@ import {
   isPortFree,
   waitForHealth,
 } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type { HonkboxOptions, ServerExternalHost, ServerInstance, } from "./types";
 
 // ── Helper: expand ~ to home directory ─────────────────────
@@ -74,10 +74,10 @@ export async function startHonkbox(
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
   host.log.info("Starting honkbox", { binary, port: opts.port, host: bindHost, },);
-  const proc = spawn({
+  const proc = spawnLogged({
     cmd: args,
-    stdout: "pipe",
-    stderr: "pipe",
+    name: "honkbox",
+    host,
   },);
 
   // GET /health is honkbox's readiness endpoint (exempt from auth).

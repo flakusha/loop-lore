@@ -6,9 +6,9 @@
 // instance push, with an explicit admin-visible status (starting / ready /
 // failed / stopped) instead of a silent catch.
 
-import { spawn, } from "bun";
 import { safeFetch, } from "../../utils";
 import { waitForHealth, } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type {
   ComfyUIOptions,
   ServerExternalHost,
@@ -148,10 +148,10 @@ export async function startComfyUI(
 
   let proc;
   try {
-    // Child output is inherited (not piped): ComfyUI logs heavily and an
-    // unread pipe fills its ~64KB kernel buffer within minutes, freezing the
-    // child on write. inherit keeps the child unblocked with zero buffering.
-    proc = spawn({ cmd: [opts.binary, ...(opts.args ?? []),], stdout: "inherit", stderr: "inherit", },);
+    // Piped + drained by the shared helper: inherit would corrupt the TUI
+    // paint (the renderer owns the terminal), and an unread pipe freezes the
+    // child once its kernel buffer fills.
+    proc = spawnLogged({ cmd: [opts.binary, ...(opts.args ?? []),], name: "comfyui", host, },);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error,);
     currentStatus = { state: "failed", baseUrl: base.url, reason: `spawn failed: ${reason}`, };

@@ -72,6 +72,8 @@ export interface Logger {
 /** */
 export interface LoggerBindings {
   module?: string;
+  /** Name of a spawned child process (e.g. auto-started llama.cpp). */
+  child?: string;
   requestId?: string;
   userId?: string;
   sessionId?: string;
