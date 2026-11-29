@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** In Progress
+**Status:** in_progress
 **Status Note:** Auth sub-lane landed worktree-only (evidence `.tmp/intercom/FIXED-nc-security-regression-auth-2026-11-29.md`): `src/middleware/auth/db-role-authority.test.ts` pins DB-authoritative role and session-bound identity (6 tests). The ticket's original items 1 (/me forged token 401) and 2 (verifyJwt exp/payload claims) already have regression tests on dev — `src/routes/auth/session.test.ts` handleMe forged-cookie describe and `src/auth/jwt.test.ts` payload-hardening + JOSE-header + issuer describes, landed via 9570fff88. Remaining sub-lanes: CSP 0ce5784, NSFW gate f0683a8/5232abe, ReDoS 5c73739/1330c1f, asset path-traversal (item 5).
 **Priority:** high
 **Effort:** Medium
