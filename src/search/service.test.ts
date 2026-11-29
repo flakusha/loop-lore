@@ -1,3 +1,9 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// The rejected-tier test owns the process-global logger for its duration
+// (via installFakeLogger, restored in finally) and uses in-memory tier
+// providers only: no DB, ports or files.
 import { describe, expect, it, } from "bun:test";
 import { installFakeLogger, } from "../test-utils/fake-logger";
 import { createUnifiedSearchService, } from "./service";
