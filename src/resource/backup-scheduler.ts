@@ -196,6 +196,34 @@ async function schedule(
   }
 }
 
+/** The resource triggers share one schedule path; only hook, type and payload differ. */
+type ResourceBackupHook = "onChatEnd" | "onAssetUpload" | "onWorldSave";
+
+/**
+ * Fire one resource backup trigger through the shared failure-safe schedule
+ * path (enable gate, owner opt-out, storage provision check, hook, prune).
+ * @param db - typed Kysely instance
+ * @param hook - which resource hook to fire
+ * @param input - caller-supplied trigger input
+ * @param resourceType - resource row type the backup attaches to
+ * @param payload - serialized restore payload
+ * @returns {Promise<ScheduleResult>} the schedule verdict
+ */
+function scheduleFor(
+  db: Kysely<DB>,
+  hook: ResourceBackupHook,
+  input: ScheduleInput,
+  payload: string,
+): Promise<ScheduleResult> {
+  const resourceType = hook === "onChatEnd" ? "chat" : hook === "onAssetUpload" ? "asset" : "world";
+  return schedule(db, hook, config[hook], {
+    ownerId: input.ownerId,
+    resourceType,
+    payload,
+    ...(input.storageQuotaBytes !== undefined ? { storageQuotaBytes: input.storageQuotaBytes, } : {}),
+  },);
+}
+
 /**
  * Chat-end trigger: call after a chat closes/archives with the owner's id.
  * Payload carries the chat's messages (not just the id) so the backup is
@@ -219,12 +247,7 @@ export async function scheduleChatEndBackup(
     }
   }
 
-  return schedule(db, "onChatEnd", config.onChatEnd, {
-    ownerId: input.ownerId,
-    resourceType: "chat",
-    payload: jsonStringifyOr({ chatId: input.chatId, messages: messages ?? [], },),
-    ...(input.storageQuotaBytes !== undefined ? { storageQuotaBytes: input.storageQuotaBytes, } : {}),
-  },);
+  return scheduleFor(db, "onChatEnd", input, jsonStringifyOr({ chatId: input.chatId, messages: messages ?? [], },),);
 }
 
 /**
@@ -272,12 +295,12 @@ export async function scheduleAssetUploadBackup(
     } catch { /* fail-open: keys alone still resolve via backupResourceId */ }
   }
 
-  return schedule(db, "onAssetUpload", config.onAssetUpload, {
-    ownerId: input.ownerId,
-    resourceType: "asset",
-    payload: jsonStringifyOr({ assetId: input.assetId, contentHash: input.contentHash, ...ref, },),
-    ...(input.storageQuotaBytes !== undefined ? { storageQuotaBytes: input.storageQuotaBytes, } : {}),
-  },);
+  return scheduleFor(
+    db,
+    "onAssetUpload",
+    input,
+    jsonStringifyOr({ assetId: input.assetId, contentHash: input.contentHash, ...ref, },),
+  );
 }
 
 /** World-save trigger: call after a game-state snapshot persists. */
@@ -285,12 +308,7 @@ export async function scheduleWorldSaveBackup(
   db: Kysely<DB>,
   input: ScheduleInput & { chatId: string; payload: string },
 ): Promise<ScheduleResult> {
-  return schedule(db, "onWorldSave", config.onWorldSave, {
-    ownerId: input.ownerId,
-    resourceType: "world",
-    payload: input.payload,
-    ...(input.storageQuotaBytes !== undefined ? { storageQuotaBytes: input.storageQuotaBytes, } : {}),
-  },);
+  return scheduleFor(db, "onWorldSave", input, input.payload,);
 }
 
 /**
