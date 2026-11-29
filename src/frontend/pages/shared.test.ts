@@ -186,7 +186,7 @@ describeOrSkip("fetchPartial", () => {
     const { escapeHtml, } = await import("./shared");
     // No document installed on purpose: escaping must not depend on a DOM
     // round-trip, which leaves `"` and `'` unencoded in attribute context.
-    expect(escapeHtml("<b>&\"'",),).toBe("&lt;b&gt;&amp;&quot;&#39;",);
+    expect(escapeHtml("<b>&\"'",),).toBe("&lt;b&gt;&amp;&quot;&#x27;",);
     expect(escapeHtml('a" onload="alert(1)',),).toBe("a&quot; onload=&quot;alert(1)",);
   });
 },);
@@ -198,7 +198,7 @@ describeOrSkip("escapeHtml / filterCards", () => {
     // The five-character contract: `& < > " '`. Escaping only `& < >` (what a
     // div.getHTML() text-node round-trip does) lets a quote close the
     // surrounding attribute — the stored-XSS this guards against.
-    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#39;",);
+    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#x27;",);
   });
 
   test("escapeHtml neutralizes an attribute-breakout payload", async () => {

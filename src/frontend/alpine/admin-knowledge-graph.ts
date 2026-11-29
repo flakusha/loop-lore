@@ -52,7 +52,10 @@ const KG_FILL: Record<KnowledgeNodeRaw["kind"], string> = {
   entity: "var(--warning)",
 };
 
-/** Escape a label for safe inclusion in SVG markup. */
+/** Escape a label for safe inclusion in SVG markup.
+ * KEPT SVG/XML-specific (canonical escapeHtml adoption): SVG text nodes
+ * need only `& < >`; quotes are legal there and the canonical five-char
+ * HTML table would needlessly re-encode them. */
 function escapeXml(value: string,): string {
   return value
     .replaceAll("&", "&amp;",)

@@ -219,7 +219,7 @@ describe("chatUtilsRender.escapeHtml", () => {
     // div.getHTML() text-node round-trip does) lets a quote close the
     // surrounding attribute — the stored-XSS this guards against.
     expect(chatUtilsRender.escapeHtml!(`& < > " '`,),).toBe(
-      "&amp; &lt; &gt; &quot; &#39;",
+      "&amp; &lt; &gt; &quot; &#x27;",
     );
   });
 

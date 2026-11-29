@@ -14,6 +14,11 @@
  * HTML escaping only — values interpolated into a URL path segment
  * additionally need `encodeURIComponent`.
  *
+ * Byte-for-byte equivalent to `Bun.escapeHTML` (verified by
+ * html-escape.test.ts, which pins the output against Bun's on a fixture
+ * set — the helper itself stays runtime-pure for the browser and never
+ * references `Bun`).
+ *
  * @param str - raw, untrusted string
  * @returns the string with `& < > " '` replaced by entities
  */
@@ -23,5 +28,5 @@ export function escapeHtml(str: string,): string {
     .replaceAll("<", "&lt;",)
     .replaceAll(">", "&gt;",)
     .replaceAll('"', "&quot;",)
-    .replaceAll("'", "&#39;",);
+    .replaceAll("'", "&#x27;",);
 }
