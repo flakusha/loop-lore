@@ -144,6 +144,25 @@ function evaluateMemory(
 // ─── Scope Filtering ──────────────────────────────────────────
 
 /**
+ * Assert a memory promoted from an assistant-role message kept its marking:
+ * scope `assistant` with `shared` privacy. `checkScope` admits every
+ * assistant-scope memory unconditionally, so a row that drifted to another
+ * scope would either leak or vanish — the assertion turns that drift into a
+ * loud failure at the promotion boundary instead.
+ * @param memory - the scope/privacy marking about to be stored or read back
+ * @throws {Error} when the marking drifted from `assistant`/`shared`
+ */
+export function assertAssistantScopeMarking(
+  memory: { scope: string; privacy: string },
+): void {
+  if (memory.scope !== "assistant" || memory.privacy !== "shared") {
+    throw new Error(
+      `assistant-scope promotion drift: scope=${memory.scope} privacy=${memory.privacy} — promoted assistant memories must stay assistant/shared`,
+    );
+  }
+}
+
+/**
  * Check if a memory's scope allows it in this context.
  *
  * Rules (epic-memory-propagation):

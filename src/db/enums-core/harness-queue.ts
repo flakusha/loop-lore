@@ -32,6 +32,7 @@ export const HarnessQueueErrorCode = {
   HarnessDisabled: "harness_disabled",
   RoleDenied: "role_denied",
   ProfileUnknown: "profile_unknown",
+  PromptInjectionBlocked: "prompt_injection_blocked",
   TurnFailed: "turn_failed",
   Interrupted: "interrupted",
 } as const;
