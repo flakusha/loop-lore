@@ -93,6 +93,13 @@ messages:
   generationTimeoutMs: 30000
   idempotencyExpiryHours: 24
 
+# ── Prompt context window ──
+# 0 (default) follows the model's registered context window; when no window
+# is registered the safe 32K fallback applies. A positive value caps the window.
+prompt:
+  recommendedContextTokens: 0
+  # recommendedContextTokens: 4096  # prune earlier than the model window
+
 # ── NSFW ──
 nsfw:
   allowNsfw: true

@@ -3355,11 +3355,17 @@
           "type": "integer",
           "default": 1024,
           "description": "Token budget for injected memories (128-8192); pinned memories are never dropped"
+        },
+        "recommendedContextTokens": {
+          "type": "integer",
+          "default": 0,
+          "description": "Desired chat context window in tokens (0 = follow the registered model window; 1024-2000000 caps it explicitly; 32K fallback when the model window is unknown)"
         }
       },
       "required": [
         "loreTokenBudget",
-        "memoryTokenBudget"
+        "memoryTokenBudget",
+        "recommendedContextTokens"
       ]
     },
     "web": {

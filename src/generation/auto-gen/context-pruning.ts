@@ -35,6 +35,43 @@ type ContextMessageRow = {
   model_id: string | null;
 };
 
+/** Server-configured inputs for the context-prune check. */
+export interface CheckAndPruneContextOptions {
+  database: Kysely<DB>;
+  chatId: string;
+  requestId?: string;
+  /** Desired window from server config; 0/unset follows the model window. */
+  recommendedContextTokens?: number;
+}
+
+/**
+ * Resolve the effective context window: min(desired, model max) when both are
+ * known, the registered model window when no desired cap is configured, and
+ * the 32K fallback when neither is known.
+ * @param modelContextTokens - registered model window, or null when unknown
+ * @param recommendedContextTokens - server-config desired window (0/unset = auto)
+ * @returns effective token window, always positive
+ */
+export function resolveDesiredContextTokens(
+  modelContextTokens: number | null,
+  recommendedContextTokens?: number,
+): number {
+  const configured = typeof recommendedContextTokens === "number" &&
+      Number.isFinite(recommendedContextTokens,) && recommendedContextTokens > 0
+    ? Math.floor(recommendedContextTokens,)
+    : null;
+
+  const model = typeof modelContextTokens === "number" &&
+      Number.isFinite(modelContextTokens,) && modelContextTokens > 0
+    ? Math.floor(modelContextTokens,)
+    : null;
+
+  if (configured === null) { return model ?? FALLBACK_CONTEXT_TOKENS; }
+  if (model === null) { return configured; }
+
+  return Math.min(configured, model,);
+}
+
 /**
  * Match count-only prune output back to fetched rows by role:content,
  * consuming each row at most once so duplicate texts stay distinct.
@@ -65,23 +102,25 @@ function matchRows<T extends ContextMessageRow,>(
 }
 
 /**
- * Resolve the model context window for the newest pinned message.
+ * Resolve the registered model context window for the newest pinned message.
+ * Returns null when no positive registered window exists, so the desired-window
+ * resolver can apply the 32K fallback explicitly.
  * @param db
  * @param messages
- * @returns registered window or the safe fallback
+ * @returns registered window, or null when unknown
  */
 async function resolveContextTokens(
   db: Kysely<DB>,
   messages: readonly ContextMessageRow[],
-): Promise<number> {
+): Promise<number | null> {
   const pinned = [...messages,].reverse().find(
     (m,) => m.provider !== null && m.model_id !== null,
   );
 
-  if (!pinned?.provider || !pinned.model_id) { return FALLBACK_CONTEXT_TOKENS; }
+  if (!pinned?.provider || !pinned.model_id) { return null; }
 
   const resolved = await getContextWindowForModel(db, pinned.provider, pinned.model_id,);
-  return resolved !== null && resolved > 0 ? resolved : FALLBACK_CONTEXT_TOKENS;
+  return resolved !== null && resolved > 0 ? resolved : null;
 }
 
 /**
@@ -156,16 +195,21 @@ async function promotePrunedRows(
 
 /**
  * Check context window state and prune if threshold is critical/imminent.
- * @param database
- * @param chatId
- * @param requestId
+ *
+ * The effective window is min(desired, model max) when an operator configured
+ * a desired window; otherwise it is the registered model window, falling back
+ * to 32K when no model is known. The value comes from server config only —
+ * request payloads cannot drive it.
+ * @param options.database
+ * @param options.chatId
+ * @param options.requestId
+ * @param options.recommendedContextTokens
  * @returns true if pruning was triggered
  */
 export async function checkAndPruneContext(
-  database: Kysely<DB>,
-  chatId: string,
-  requestId?: string,
+  options: CheckAndPruneContextOptions,
 ): Promise<boolean> {
+  const { database, chatId, requestId, recommendedContextTokens, } = options;
   const log = getLogger().child({ module: "auto-gen", requestId, },);
 
   const recentMessages = await database
@@ -191,8 +235,10 @@ export async function checkAndPruneContext(
     totalTokens += m.token_count_total || estimateTokens(m.content,);
   }
 
-  // The latest model pin identifies the window that produced this context.
-  const maxTokens = await resolveContextTokens(database, recentMessages,);
+  // The latest model pin identifies the window that produced this context;
+  // server config may cap it lower (never raise it past the model window).
+  const modelTokens = await resolveContextTokens(database, recentMessages,);
+  const maxTokens = resolveDesiredContextTokens(modelTokens, recommendedContextTokens,);
 
   const threshold = getThresholdState(
     maxTokens > 0 ? Math.round((totalTokens / maxTokens) * 100,) : 0,

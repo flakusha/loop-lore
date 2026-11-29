@@ -54,7 +54,12 @@ describe("checkAndPruneContext — P0 regressions", () => {
         );
       }
 
-      const triggered = await checkAndPruneContext(f.db, f.chat.id, "promo-request",);
+      const triggered = await checkAndPruneContext({
+        database: f.db,
+        chatId: f.chat.id,
+        requestId: "promo-request",
+      },);
+
       expect(triggered,).toBe(true,);
 
       const stored = await f.db
@@ -106,7 +111,7 @@ describe("checkAndPruneContext — P0 regressions", () => {
       }
 
       // 10_000 / 10_000 = imminent; 10_000 / 32_000 would be healthy.
-      expect(await checkAndPruneContext(f.db, f.chat.id,),).toBe(true,);
+      expect(await checkAndPruneContext({ database: f.db, chatId: f.chat.id, },),).toBe(true,);
     } finally {
       f.sqlite.close();
     }

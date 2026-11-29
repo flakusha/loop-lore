@@ -205,7 +205,12 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
     // When the context window is critically full, prune low-value messages
     // before assembling the prompt. High-importance messages are promoted
     // to memory so their content survives removal.
-    await checkAndPruneContext(database, chatId, requestId,);
+    await checkAndPruneContext({
+      database,
+      chatId,
+      requestId,
+      recommendedContextTokens: config.prompt.recommendedContextTokens,
+    },);
 
     const prepared = await prepareGeneration({
       d,
