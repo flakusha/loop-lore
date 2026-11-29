@@ -75,8 +75,13 @@ function checkUnreleasedSubheadings(lines: string[],): string[] {
   return errors;
 }
 
-// A bullet line: optional indent, a list marker, then the text.
-const BULLET_RE = /^\s*[-*+]\s+\S/;
+// A top-level bullet line: a list marker in column 0, then the text. An
+// indented line is a nested bullet of its parent, not a sibling bullet, so it
+// is never compared.
+const BULLET_RE = /^[-*+]\s+\S/;
+// A fenced code block opener/closer. Lines inside a fence are sample content,
+// not release notes, so they are never compared.
+const FENCE_RE = /^```/;
 
 // Duplicate bullets inside ONE `### ` block of the Unreleased section. A merge
 // that pastes the same bullet twice leaves two identical lines in one block;
@@ -92,7 +97,13 @@ function checkUnreleasedDuplicateBullets(lines: string[],): string[] {
   const base = start + 2; // 1-based line number of scope[0]
   const seen = new Map<string, Map<string, number>>(); // block -> text -> line
   let block = "(no subheading)";
+  let inFence = false;
   scope.forEach((line, index,) => {
+    if (FENCE_RE.test(line,)) {
+      inFence = !inFence;
+      return;
+    }
+    if (inFence) { return; }
     const sub = SUBHEADING_RE.exec(line,);
     if (sub) {
       block = sub[1]!;

@@ -214,3 +214,37 @@ describe("duplicate bullets", () => {
     expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
   });
 });
+
+describe("duplicate bullet edge cases", () => {
+  test("a nested bullet is not a sibling of its parent bullet", () => {
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      "- **Top level bullet** — same wording.",
+      "  - **Top level bullet** — same wording.",
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("bullet-looking lines inside a code fence are sample content", () => {
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      "- **Config example** — the config:",
+      "",
+      "```yaml",
+      "- key: value",
+      "- key: value",
+      "```",
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+});
