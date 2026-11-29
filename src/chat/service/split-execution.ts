@@ -23,13 +23,11 @@
 import { type Kysely, sql, } from "kysely";
 import { PinnedState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { getLogger, } from "../../logger";
+import { getChildLogger, getLogger, } from "../../logger";
 import type { Logger, } from "../../logger/types";
 import { getChat, } from "./crud/get";
 import { reuniteChats, splitParty, } from "./split";
 import type { SplitBranch, } from "./split";
-
-const MODULE = { module: "chat.split-execution", };
 
 /** Movement verbs that introduce a destination phrase. */
 const DESTINATION_PATTERN =
@@ -70,7 +68,7 @@ export async function resolveLocation(
   if (matches.length === 1) { return matches[0] ?? null; }
 
   if (matches.length > 1) {
-    getLogger().child(MODULE,).warn("Ambiguous location match, skipping", {
+    getChildLogger("chat.split-execution",)?.warn("Ambiguous location match, skipping", {
       locationName,
       matches: Array.from(matches, loc => loc.name,),
     },);
@@ -158,7 +156,7 @@ async function requireLinkedUser(
 
 /** Log a swallowed execution failure; the message POST path must not break. */
 function logExecFailure(kind: string, chatId: string, error: unknown,): void {
-  getLogger().child(MODULE,).warn(`Narration ${kind} execution failed — message path unaffected`, {
+  getChildLogger("chat.split-execution",)?.warn(`Narration ${kind} execution failed — message path unaffected`, {
     chatId,
     error: error instanceof Error ? error.message : String(error,),
   },);
@@ -175,7 +173,7 @@ export async function executeSplitFromNarration(
   params: { chatId: string; actorId: string; narration: string },
 ): Promise<void> {
   const { chatId, actorId, narration, } = params;
-  const logger = getLogger().child(MODULE,);
+  const logger = getChildLogger("chat.split-execution",) ?? getLogger();
 
   try {
     const record = await getChat(database, chatId,);
@@ -222,7 +220,7 @@ export async function executeReuniteFromNarration(
   params: { chatId: string; actorId: string },
 ): Promise<void> {
   const { chatId, actorId, } = params;
-  const logger = getLogger().child(MODULE,);
+  const logger = getChildLogger("chat.split-execution",) ?? getLogger();
 
   try {
     // joined_at/updated_at have second precision, so same-instant updates

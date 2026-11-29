@@ -3,7 +3,7 @@
 
 # TASK: Close the verified gaps in the log_entries retention chain
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Label:** observability
 **Effort:** Medium
@@ -14,7 +14,7 @@ Retention already exists on dev; this ticket closes verification gaps rather tha
 **Caveats:** TOCTOU ruled out (one cutoff per pass); data races serialized by chunk transactions; partial failure logged and retried by cron; observability via deleted-count log; no duplicate retention policy.
 
 **Context:**
-Verified on dev during closeout; no source edits were present. Git issue `be4d8b1`.
+Verification complete: all retention links are present and no source gap was found. `plan:validate` format/linkage gates are OK; only the expected linked-worktree index sync and missing generated-artifact gates fail. Git issue `be4d8b1`.
 
 **Acceptance Criteria:**
 
@@ -22,4 +22,4 @@ Verified on dev during closeout; no source edits were present. Git issue `be4d8b
 - [x] Verify the delete filter column is indexed: `src/db/migrations/001_core.ts:493` indexes `log_entries(created_at)`
 - [x] Verify DBTransport writes rows: `packages/core/src/logger/transports/db.ts:46-64`, registered at `src/server/start.ts:396-397`
 - [x] Verify a regression pass deletes only rows outside the window: `src/logger/retention.test.ts:14-38`
-- [ ] Confirm `plan:validate` adds no format or linkage findings from this ticket
+- [x] Confirm `plan:validate` adds no format or linkage findings from this ticket

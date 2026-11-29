@@ -18,7 +18,7 @@ import { AUTOROUTE_SCENARIOS, type Config, } from "../config/schema";
 import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "../config/sections/menu-data";
 import type { DB, } from "../db/schema";
 import { getProvider, } from "../generation/providers/registry";
-import { getLogger, } from "../logger";
+import { getChildLogger, } from "../logger";
 import { recommendScenarioModel, } from "../models/scenario-ranking";
 import { jsonParseOr, } from "../utils";
 import { getConfigValue, } from "./config";
@@ -33,9 +33,7 @@ export type { ModelRole, } from "../db/enums-core";
  */
 function warn(message: string, meta: Record<string, unknown>,): void {
   try {
-    getLogger()
-      .child({ module: "model-roles", },)
-      .warn(message, meta,);
+    getChildLogger("model-roles",)?.warn(message, meta,);
   } catch {
     // No root logger installed — the read still succeeds.
   }
@@ -46,9 +44,12 @@ function warn(message: string, meta: Record<string, unknown>,): void {
  */
 function resolved(role: ModelRole, result: Omit<ResolvedModelRole, "role">,): ResolvedModelRole {
   try {
-    getLogger()
-      .child({ module: "model-roles", },)
-      .debug("Model role resolved", { role, source: result.source, provider: result.provider, model: result.model, },);
+    getChildLogger("model-roles",)?.debug("Model role resolved", {
+      role,
+      source: result.source,
+      provider: result.provider,
+      model: result.model,
+    },);
   } catch {
     // No root logger installed — the read still succeeds.
   }
@@ -101,9 +102,10 @@ async function scenarioDefault(
     const provider = entries.find(([, model,],) => model === recommended.modelId)?.[0] ?? "";
     return { provider, model: recommended.modelId, };
   } catch (error) {
-    getLogger()
-      .child({ module: "model-roles", },)
-      .warn("Failed to read scenario ranking", { role, error: (error as Error).message, },);
+    getChildLogger("model-roles",)?.warn("Failed to read scenario ranking", {
+      role,
+      error: (error as Error).message,
+    },);
 
     return null;
   }
@@ -288,7 +290,7 @@ export async function setModelRoleOverride(
     )
     .execute();
 
-  getLogger().child({ module: "model-roles", },).info("Model role override set", { role, provider, model, },);
+  getChildLogger("model-roles",)?.info("Model role override set", { role, provider, model, },);
 }
 
 /**
@@ -304,7 +306,7 @@ export async function clearModelRoleOverride(role: ModelRole, db: Kysely<DB>,): 
   }
 
   await db.deleteFrom("model_role_overrides",).where("role", "=", role,).execute();
-  getLogger().child({ module: "model-roles", },).info("Model role override cleared", { role, },);
+  getChildLogger("model-roles",)?.info("Model role override cleared", { role, },);
 }
 
 /**
