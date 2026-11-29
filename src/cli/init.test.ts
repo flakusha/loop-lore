@@ -10,7 +10,7 @@ import { ensureFirstBootPiiSecretsWithOutcome, FIRST_BOOT_FILE, } from "../confi
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
-import { parseInitArgs, runInit, } from "./init";
+import { classifyPromotion, parseInitArgs, runInit, } from "./init";
 
 beforeEach(() => {
   createLogger({ level: "error", },);
@@ -70,6 +70,15 @@ describe("parseInitArgs", () => {
   });
 });
 
+describe("classifyPromotion", () => {
+  test("existed-adopted reports adoption, not a write", () => {
+    const result = classifyPromotion("existed-adopted", "/proj", true,);
+    expect(result.code,).toBe(0,);
+    expect(result.message,).toContain("adopted",);
+    expect(result.message,).not.toContain("written",);
+  });
+});
+
 describe("runInit", () => {
   test("fresh clone writes the promoted file, prints its path, mode 0600", () => {
     const restore = emptyEnv();
@@ -126,6 +135,46 @@ describe("runInit", () => {
       const fresh = readFileSync(promoted, "utf8",);
       expect(fresh,).not.toBe(stale,);
       expect(statSync(promoted,).mode & 0o777,).toBe(0o600,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--force with an operator config refuses and restores the promoted file byte-identical", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      writeFileSync(join(dir, "config.yaml",), "server:\n  port: 7\n",);
+      const promoted = join(dir, FIRST_BOOT_FILE,);
+      writeFileSync(promoted, 'nsfw:\n  piiSecret: "operator-stale-value-not-a-secret!!"\n', { mode: 0o600, },);
+      const before = readFileSync(promoted,);
+      const result = runInit({ directory: dir, force: true, },);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toContain("config.yaml",);
+      expect(result.message,).not.toContain("--force",);
+      expect(readFileSync(promoted,),).toEqual(before,);
+      expect(statSync(promoted,).mode & 0o777,).toBe(0o600,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--force restores the promoted file when the writer throws", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const promoted = join(dir, FIRST_BOOT_FILE,);
+      writeFileSync(promoted, 'nsfw:\n  piiSecret: "operator-value-not-a-real-secret!!"\n', { mode: 0o600, },);
+      // writeFirstBootFile opens `${target}.${pid}.tmp` with O_EXCL; a planted
+      // stub makes the publish throw AFTER the aside rename, exercising the
+      // restore path.
+      const tmpStub = join(dir, `${FIRST_BOOT_FILE}.${process.pid}.tmp`,);
+      writeFileSync(tmpStub, "x",);
+      const before = readFileSync(promoted,);
+      expect(() => runInit({ directory: dir, force: true, },)).toThrow();
+      expect(readFileSync(promoted,),).toEqual(before,);
     } finally {
       restore();
       cleanup();
