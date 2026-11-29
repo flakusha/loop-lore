@@ -5,6 +5,7 @@ import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import type { DB, } from "../../db";
+import { createLogger, getLogger, type LogEntry, type Logger, setGlobalLogger, } from "../../logger";
 import { createInMemoryDb, } from "./__helpers/in-mem-db";
 import { recordChatTurn, runNightlyReflectionCycle, } from "./bdi-nightly";
 import { sanitizeDailyPlan, } from "./bdi-plan-shape";
@@ -298,5 +299,52 @@ describe("sanitizeDailyPlan — injected-seam plan validation", () => {
     expect(plan?.summary,).toHaveLength(500,);
     expect(plan?.activities,).toHaveLength(5,);
     expect(plan?.activities.map((a,) => a.score),).toEqual([0, 25, 50, 75, 100,],);
+  });
+});
+
+describe("bdi-nightly module logging", () => {
+  /** Global root capture — restored after each test so global mutation never leaks across files. */
+  let prevRoot: Logger | undefined;
+
+  beforeEach(() => {
+    try {
+      prevRoot = getLogger();
+    } catch {
+      prevRoot = undefined;
+    }
+  },);
+
+  afterEach(() => {
+    if (prevRoot) {
+      setGlobalLogger(prevRoot,);
+    }
+
+    prevRoot = undefined;
+  },);
+
+  test("records reach the root logger installed after the module was imported", async () => {
+    const seen: LogEntry[] = [];
+    const root = createLogger({ level: "info", console: false, },);
+    setGlobalLogger(root,);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        seen.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    await runNightlyReflectionCycle(db, ["actor1",], {
+      budgetApprove: async () => true,
+      planRecompute: async () => ({
+        summary: "hunt the dragon",
+        priority: "high",
+        activities: [{ description: "scout", score: 80, },],
+      }),
+    },);
+
+    await root.flush();
+
+    expect(seen.map((e,) => e.module),).toContain("agency/bdi-nightly",);
   });
 });

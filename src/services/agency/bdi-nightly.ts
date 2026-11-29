@@ -16,7 +16,7 @@
 
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db";
-import { createLogger, getLogger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 import { sanitizeDailyPlan, } from "./bdi-plan-shape";
 import {
   applyReflectionCheckpoint,
@@ -26,15 +26,15 @@ import {
 } from "./bdi-reflection";
 import { newId, } from "./chat-buffer";
 
-// Lazy logger init — module body must not throw if the global logger
-// has not been initialized yet (e.g. direct module import in tests).
-try {
-  getLogger();
-} catch {
-  createLogger({ level: "error", },);
+/**
+ * The module logger (null before logger init). The child is memoized per
+ * module name and shares the root's queue and transports, so every call
+ * writes into the root's file (JSONL) and DB transports.
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  return getChildLogger("agency/bdi-nightly",);
 }
-
-const log = getLogger().child({ module: "agency/bdi-nightly", },);
 
 /** Cost-aware plan generator. Caller injects (default: deterministic stub). */
 export type PlanRecomputeFn = (actorId: string, worldId: string | undefined, today: string,) => Promise<{
@@ -124,7 +124,7 @@ export async function runNightlyReflectionCycle(
         // Defense-in-depth: the production generator (createPlanRecompute)
         // already clamps its output, but the seam is injectable — never
         // persist a non-plan (garbage priority/summary) verbatim.
-        log.warn("bdi-nightly: planRecompute returned a non-plan — skipping actor", {
+        log()?.warn("bdi-nightly: planRecompute returned a non-plan — skipping actor", {
           actorId,
           planDate: today,
         },);
@@ -161,7 +161,7 @@ export async function runNightlyReflectionCycle(
 
       summary.processed += 1;
     } catch (error) {
-      log.error(
+      log()?.error(
         "bdi-nightly: actor failed — continuing with the remaining actors",
         error instanceof Error ? error : undefined,
         { actorId, planDate: today, },
@@ -171,7 +171,7 @@ export async function runNightlyReflectionCycle(
     }
   }
 
-  log.info("bdi-nightly complete", summary,);
+  log()?.info("bdi-nightly complete", summary,);
   return summary;
 }
 

@@ -54,7 +54,7 @@ export interface Logger {
   error(message: string | Record<string, unknown>, error?: Error, meta?: Record<string, unknown>,): void;
   fatal(message: string | Record<string, unknown>, error?: Error, meta?: Record<string, unknown>,): void;
 
-  /** Create child logger with inherited bindings */
+  /** Create child logger with inherited bindings; shares the parent's queue and transports */
   child(bindings: LoggerBindings,): Logger;
 
   /** Add a transport at runtime (for DB transport after DB init) */

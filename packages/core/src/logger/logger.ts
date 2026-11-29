@@ -40,8 +40,14 @@ export class LoggerImpl implements Logger {
   /**
    * @param config
    * @param bindings
+   * @param shared the parent's live transport list and queue — a child shares
+   *   both, so its records reach the parent's transports and its flush.
    */
-  constructor(config?: Partial<LoggerConfig>, bindings?: LoggerBindings,) {
+  constructor(
+    config?: Partial<LoggerConfig>,
+    bindings?: LoggerBindings,
+    shared?: { transports: Transport[]; queue: AsyncLogQueue },
+  ) {
     this.bindings = bindings ?? {};
     this.levelBox = { name: config?.level ?? "debug", threshold: levelFromConfig(config?.level ?? "debug",), };
     this.consoleEnabled = config?.console ?? true;
@@ -68,28 +74,36 @@ export class LoggerImpl implements Logger {
 
     this.limits = { ...limitsFromNested, ...limitsFromFlat, };
 
-    this.transports = [];
-    // Hosts that own the terminal (the TUI) opt out: a stdout write
-    // lands between two frames and corrupts the render.
-    if (this.consoleEnabled) { this.transports.push(new ConsoleTransport(),); }
-    // Canonical machine-readable JSONL output when a path is configured.
-    if (config?.jsonlPath) {
-      this.transports.push(
-        new FileTransport({
-          path: config.jsonlPath,
-          maxBytes: config.jsonlMaxBytes,
-          maxFiles: config.jsonlMaxFiles,
-        },),
-      );
+    if (shared) {
+      // A child writes into the parent's queue and transport list: one queue,
+      // one timer, and every transport the parent owns (console, JSONL file,
+      // DB) — including transports registered after the child was created.
+      this.transports = shared.transports;
+      this.queue = shared.queue;
+    } else {
+      this.transports = [];
+      // Hosts that own the terminal (the TUI) opt out: a stdout write
+      // lands between two frames and corrupts the render.
+      if (this.consoleEnabled) { this.transports.push(new ConsoleTransport(),); }
+      // Canonical machine-readable JSONL output when a path is configured.
+      if (config?.jsonlPath) {
+        this.transports.push(
+          new FileTransport({
+            path: config.jsonlPath,
+            maxBytes: config.jsonlMaxBytes,
+            maxFiles: config.jsonlMaxFiles,
+          },),
+        );
+      }
+
+      // Same array, single owner: the queue only reads it, `addTransport` only
+      // mutates it — a defensive copy here would silently drop later transports.
+      this.queue = new AsyncLogQueue(this.transports, {
+        queueMaxSize: config?.queueMaxSize ?? 10_000,
+      },);
+
+      this.queue.start();
     }
-
-    // Same array, single owner: the queue only reads it, `addTransport` only
-    // mutates it — a defensive copy here would silently drop later transports.
-    this.queue = new AsyncLogQueue(this.transports, {
-      queueMaxSize: config?.queueMaxSize ?? 10_000,
-    },);
-
-    this.queue.start();
   }
 
   /**
@@ -199,7 +213,8 @@ export class LoggerImpl implements Logger {
 
   /**
    * @param bindings
-   * @returns a logger carrying these bindings merged over the parent's
+   * @returns a logger carrying these bindings merged over the parent's and
+   *   sharing the parent's queue and transports
    */
   child(bindings: LoggerBindings,): Logger {
     const child = new LoggerImpl(
@@ -211,6 +226,7 @@ export class LoggerImpl implements Logger {
         limits: this.limits,
       },
       { ...this.bindings, ...bindings, },
+      { transports: this.transports, queue: this.queue, },
     );
 
     child.levelBox = this.levelBox;
