@@ -221,13 +221,12 @@ describe("resolveMattingProvider", () => {
     ).toBeNull();
   });
 
-  test("auto selects honkbox when it is the only capable backend", () => {
-    const provider = resolveMattingProvider(
-      makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9011/v1",),),
-      undefined,
-    );
+  test("auto selects honkbox only once a probe proves it can serve matting", () => {
+    const config = makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9011/v1",),);
 
-    expect(provider?.name,).toBe("honkbox",);
+    expect(resolveMattingProvider(config, honkboxFixture(true,),)?.name,).toBe("honkbox",);
+    // No probe yet: honkbox is not known capable, so it is not attempted.
+    expect(resolveMattingProvider(config, undefined,),).toBeNull();
   });
 
   test("decision table: honkbox availability vs explicit backend", () => {
@@ -236,7 +235,7 @@ describe("resolveMattingProvider", () => {
     const rows: Array<{
       label: string;
       backend: string;
-      probe: HonkboxProbeResult;
+      probe: HonkboxProbeResult | undefined;
       expected: string;
       model?: string;
     }> = [
@@ -245,6 +244,12 @@ describe("resolveMattingProvider", () => {
         backend: "auto",
         probe: honkboxFixture(true,),
         expected: "honkbox",
+      },
+      {
+        label: "no probe yet + local comfy → local comfy",
+        backend: "auto",
+        probe: undefined,
+        expected: "comfy:birefnet.safetensors",
       },
       {
         label: "unavailable → local comfy",
@@ -349,7 +354,7 @@ describe("resolveMattingProvider", () => {
         [],
         honkboxInstance("http://127.0.0.1:9015/v1",),
       ),
-      undefined,
+      honkboxFixture(true,),
     );
 
     expect(provider?.name,).toBe("honkbox",);
@@ -386,16 +391,12 @@ describe("resolveMattingProvider", () => {
       undefined,
     );
 
-    expect(provider?.name,).toBe("honkbox",);
+    // No probe (or a failed one) means honkbox is not known capable: it is
+    // never attempted, so the local backend serves the call directly.
+    expect(provider?.name,).toBe("http",);
 
     const calls = await withStubbedFetch(
-      (url,) => {
-        if (url.endsWith("/capabilities",)) {
-          return Response.json({ error: "unreachable", }, { status: 503, },);
-        }
-
-        return new Response(PNG, { headers: { "content-type": "image/png", }, },);
-      },
+      () => new Response(PNG, { headers: { "content-type": "image/png", }, },),
       async (seen,) => {
         const out = await provider?.removeBackground(PNG,);
         expect(out?.length,).toBe(PNG.length,);
@@ -403,7 +404,7 @@ describe("resolveMattingProvider", () => {
       },
     );
 
-    expect(calls.some((url,) => url.endsWith("/capabilities",)),).toBe(true,);
+    expect(calls.some((url,) => url.endsWith("/capabilities",)),).toBe(false,);
     expect(calls.some((url,) => url === "http://127.0.0.1:7000/mat"),).toBe(true,);
     expect(provider?.name,).toBe("http",);
   });

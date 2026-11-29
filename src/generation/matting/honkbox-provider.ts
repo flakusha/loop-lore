@@ -43,6 +43,10 @@ export interface HonkboxMattingProviderOptions {
   readonly timeoutMs?: number;
 }
 
+/** Cap on the image-ops response body: a base64 RGBA PNG of a 4k cut-out is
+ * ~22 MB, so 32 MB leaves headroom without accepting an unbounded body. */
+const MAX_IMAGE_OPS_RESPONSE_BYTES = 32 * 1024 * 1024;
+
 /**
  * Probe the honkbox instance and assert it can serve matting.
  * @param baseUrl - the `/v1`-inclusive honkbox base URL
@@ -111,8 +115,9 @@ export function createHonkboxMattingProvider(
         },
         body: body.ok ? body.value : "{}",
         timeout: opts.timeoutMs ?? 120_000,
-        // Base64 PNG payloads exceed safeFetch's default 10MB response cap.
-        maxSize: Number.MAX_SAFE_INTEGER,
+        // Base64 PNG payloads exceed safeFetch's default 10MB response cap, but
+        // the body stays bounded: a cut-out is a PNG, not an archive.
+        maxSize: MAX_IMAGE_OPS_RESPONSE_BYTES,
         handle401: false,
         proxy: proxyForUrl(url,),
       },);

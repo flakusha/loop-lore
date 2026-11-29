@@ -291,7 +291,6 @@ describe("artifact delivery request body", () => {
       size: "1024x1024",
       output_format: "png",
       negative_prompt: "blurry",
-      model: "sd-xl",
       sampler: "euler_a",
       scheduler: "karras",
       cfg_scale: 7.5,

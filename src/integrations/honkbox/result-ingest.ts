@@ -578,6 +578,9 @@ export async function ingestHonkboxJobResult(
   // Download and validate EVERY selected artifact before the first asset row
   // is written: a corrupt later artifact must not leave a half-ingested job.
   const staged: StagedHonkboxArtifact[] = [];
+  // Every downloaded temp dir joins the cleanup list the moment it exists: a
+  // later artifact that fails validation must not leak the in-flight dir.
+  const downloads: DownloadedHonkboxArtifact[] = [];
   const artifacts: HonkboxIngestedArtifact[] = [];
   try {
     for (const frame of selected) {
@@ -586,6 +589,8 @@ export async function ingestHonkboxJobResult(
         frame.artifactId!,
         opts.signal,
       );
+
+      downloads.push(downloaded,);
 
       const mimeType = downloaded.contentType.split(";", 1,)[0]!.trim().toLowerCase();
 
@@ -655,8 +660,8 @@ export async function ingestHonkboxJobResult(
       },);
     }
   } finally {
-    for (const item of staged) {
-      await cleanupHonkboxArtifact(item.downloaded,);
+    for (const downloaded of downloads) {
+      await cleanupHonkboxArtifact(downloaded,);
     }
   }
 
