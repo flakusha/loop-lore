@@ -72,6 +72,43 @@ describe("views/gallery-cards renderer", () => {
   test("the error card carries the message escaped", () => {
     expect(renderGalleryErrorCard("Invalid <type>",),).toContain("Invalid &lt;type&gt;",);
   });
+
+  test("hostile thumbUrl and asset id cannot break out of the thumbnail attributes", () => {
+    const hostile: GalleryAssetItem = {
+      id: 'x" onerror="alert(1)',
+      filename: "evil.png",
+      assetType: "image",
+      sizeBytes: 1,
+      createdAt: "2026-01-01 00:00:00",
+      // A URL containing a double quote + event handler: a raw `"` would
+      // close src="..." and turn onerror= into an attribute.
+      thumbUrl: 'https://evil.example/a.png" onerror="alert(1)',
+      tags: [],
+      nsfw: false,
+    };
+
+    const html = renderGalleryCards({ assets: [hostile,], page: 1, pageSize: 200, },);
+
+    // The quote is entity-encoded in BOTH thumbnail attribute positions —
+    // no raw `"` inside the <img> tag, so no attribute breakout there and
+    // no injected onerror attribute (which would read onerror="alert(1)").
+    // Scoped to the thumbnail markup: the card WRAPPER still interpolates
+    // the raw id (gallery-cards.ts:51,55) — reported, out of this fix's
+    // named scope (:103/:108).
+    const img = html.match(/<img [^>]*>/,)?.[0] ?? "";
+    expect(img,).toContain(`src="https://evil.example/a.png&quot; onerror=&quot;alert(1)"`,);
+    expect(img,).toContain('alt="evil.png"',);
+    expect(img,).not.toContain('onerror="alert(1)"',);
+    expect(img.match(/" onerror=/g,) ?? [],).toEqual([],);
+
+    // Same hostile value as the ASSET ID on the no-thumbnail branch: the
+    // id lands in the src path and must not break the attribute either.
+    const idHostile: GalleryAssetItem = { ...hostile, thumbUrl: null, };
+    const idHtml = renderGalleryCards({ assets: [idHostile,], page: 1, pageSize: 200, },);
+    const idImg = idHtml.match(/<img [^>]*>/,)?.[0] ?? "";
+    expect(idImg,).toContain("/api/v1/assets/x&quot; onerror=&quot;alert(1)/thumb",);
+    expect(idImg.match(/" onerror=/g,) ?? [],).toEqual([],);
+  });
 });
 
 describe("views/gallery", () => {

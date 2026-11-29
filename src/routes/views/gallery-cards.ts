@@ -100,12 +100,15 @@ export function renderGalleryEmptyState(variant: "grid" | "search",): string {
  */
 function thumbForAsset(a: { id: string; filename: string; assetType: AssetType; thumbUrl: string | null },): string {
   if (a.thumbUrl !== null) {
-    return `<img src="${a.thumbUrl}" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
+    // thumbUrl is provider/user-influenced and lands in a double-quoted
+    // attribute: a raw `"` would close it and let `onerror=` inject. Escape
+    // in attribute context like the id below.
+    return `<img src="${escapeHtml(a.thumbUrl,)}" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
   }
 
   switch (a.assetType) {
     case "image": {
-      return `<img src="/api/v1/assets/${a.id}/thumb" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
+      return `<img src="/api/v1/assets/${escapeHtml(a.id,)}/thumb" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
     }
 
     case "audio": {
