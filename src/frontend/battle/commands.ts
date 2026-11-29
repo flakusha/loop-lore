@@ -275,15 +275,3 @@ export function hpPercent(hp: number, maxHp: number,): number {
 export function quote(name: string,): string {
   return name.includes(" ",) ? `"${name}"` : name;
 }
-
-/**
- * @param value
- * @returns {string}
- */
-export function escapeHtml(value: string,): string {
-  return value
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}

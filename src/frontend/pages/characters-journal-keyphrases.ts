@@ -12,8 +12,8 @@
 import { safeJsonParse, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
-import { escapeHtml, } from "./shared";
 
 /** Ticket hard cap: up to 8 keyphrases per journal entry. */
 const MAX_KEYPHRASES = 8;

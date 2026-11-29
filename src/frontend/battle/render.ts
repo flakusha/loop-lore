@@ -10,6 +10,7 @@
  */
 
 import { t, } from "../alpine/i18n";
+import { escapeHtml, } from "../html-escape.js";
 import { renderActionCost, } from "./action-cost.js";
 import {
   actionAvailable,
@@ -18,7 +19,6 @@ import {
   type BattleCombatantView,
   type BattleItemView,
   type BattleView,
-  escapeHtml,
   SOCIAL_ACTIONS,
 } from "./commands.js";
 import { renderEnvironmentalEffects, } from "./environmental-effects.js";
