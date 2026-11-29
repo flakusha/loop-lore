@@ -219,6 +219,86 @@ describe("verifyJwt — payload hardening (regression)", () => {
       expect(result.error,).toBe("Token expired",);
     }
   });
+
+  test("rejects a fully claimless payload", async () => {
+    const token = await tokenWithPayload("{}",);
+    const result = await verifyJwt({ secret: SECRET, token, },);
+    expect(result.valid,).toBe(false,);
+    if (!result.valid) {
+      expect(result.error,).toBe("Missing required claims",);
+    }
+  });
+
+  test("rejects when role claim is missing", async () => {
+    const future = Math.floor(Date.now() / 1000,) + 3600;
+    const token = await tokenWithPayload(JSON.stringify({
+      sub: USER,
+      sid: SID,
+      iat: 0,
+      exp: future,
+    },),);
+
+    const result = await verifyJwt({ secret: SECRET, token, },);
+    expect(result.valid,).toBe(false,);
+    if (!result.valid) {
+      expect(result.error,).toBe("Missing required claims",);
+    }
+  });
+
+  test("rejects non-string sub, sid and role claims", async () => {
+    const future = Math.floor(Date.now() / 1000,) + 3600;
+    for (const claim of ["sub", "sid", "role",] as const) {
+      const payload: Record<string, unknown> = {
+        sub: USER,
+        sid: SID,
+        role: ROLE,
+        iat: 0,
+        exp: future,
+      };
+
+      payload[claim] = 42;
+      const token = await tokenWithPayload(JSON.stringify(payload,),);
+      const result = await verifyJwt({ secret: SECRET, token, },);
+      expect(result.valid,).toBe(false,);
+      if (!result.valid) {
+        expect(result.error,).toBe("Missing required claims",);
+      }
+    }
+  });
+
+  test("rejects empty-string sub, sid and role claims", async () => {
+    const future = Math.floor(Date.now() / 1000,) + 3600;
+    for (const claim of ["sub", "sid", "role",] as const) {
+      const payload: Record<string, unknown> = {
+        sub: USER,
+        sid: SID,
+        role: ROLE,
+        iat: 0,
+        exp: future,
+      };
+
+      payload[claim] = "";
+      const token = await tokenWithPayload(JSON.stringify(payload,),);
+      const result = await verifyJwt({ secret: SECRET, token, },);
+      expect(result.valid,).toBe(false,);
+      if (!result.valid) {
+        expect(result.error,).toBe("Missing required claims",);
+      }
+    }
+  });
+
+  test("rejects a non-finite exp claim", async () => {
+    // `1e999` parses to Infinity; JSON.stringify would silently coerce it to null.
+    const token = await tokenWithPayload(
+      `{"sub":"${USER}","role":"${ROLE}","sid":"${SID}","iat":0,"exp":1e999}`,
+    );
+
+    const result = await verifyJwt({ secret: SECRET, token, },);
+    expect(result.valid,).toBe(false,);
+    if (!result.valid) {
+      expect(result.error,).toBe("Missing or invalid exp claim",);
+    }
+  });
 });
 
 /**
