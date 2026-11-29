@@ -10,12 +10,14 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { createExternalToolCommands, } from "../assistant/commands/external-tools";
+import { ChatParticipantRole, } from "../db/enums-core/actors";
 import {
   catalogLines,
   filterRegistry,
   schemaFor,
   subagentSubset,
   TOOL_REGISTRY,
+  type ToolRegistryEntry,
 } from "./tool-registry";
 
 describe("tool registry filtering", () => {
@@ -132,6 +134,35 @@ describe("discover_tools chat surface (/tools)", () => {
     const { tools, } = createExternalToolCommands(deps,);
     const result = await tools(["nope",], ctx as Parameters<typeof tools>[1],);
     expect(result.systemMessage ?? "",).toContain("Unknown tool",);
+  });
+
+  test("schema expansion is role-filtered: a tool above the rank is unknown", async () => {
+    // Registry seam with an owner-only entry: a guest's selector must not
+    // expand (or even name) it; the owner's catalog lists it.
+    const registry = [
+      ...TOOL_REGISTRY,
+      {
+        name: "owner_only_tool",
+        domain: "source-code",
+        cost: "free",
+        sideEffects: "none",
+        minRole: ChatParticipantRole.Owner,
+        requiresExternalTools: false,
+        discoveryOnly: true,
+      } satisfies ToolRegistryEntry,
+    ];
+
+    const { tools, } = createExternalToolCommands({ enabled: () => true, registry, },);
+    const guest = await tools(
+      ["owner_only_tool",],
+      { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],
+    );
+
+    expect(guest.systemMessage ?? "",).toContain("Unknown tool owner_only_tool",);
+    const guestCatalog = await tools([], { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],);
+    expect(guestCatalog.systemMessage ?? "",).not.toContain("owner_only_tool",);
+    const ownerCatalog = await tools([], { chatId: "c1", userRole: "owner", } as Parameters<typeof tools>[1],);
+    expect(ownerCatalog.systemMessage ?? "",).toContain("owner_only_tool",);
   });
 
   test("the catalog labels write tools so callers can tell them apart", async () => {
