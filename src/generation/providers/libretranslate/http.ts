@@ -8,39 +8,11 @@
 // key). Mirrors the anthropic/ http module.
 
 import { safeFetch, safeJsonStringify, } from "../../../utils";
+import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import { ProviderError, } from "../types";
 import type { LibreTranslateState, } from "./types";
-
-/**
- * @param signals
- * @returns {AbortSignal | undefined}
- */
-export function combineAbortSignals(...signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
-  const defined: AbortSignal[] = [];
-  for (const signal of signals) {
-    if (signal) { defined.push(signal,); }
-  }
-
-  if (defined.length === 0) { return undefined; }
-  const controller = new AbortController();
-  for (const signal of defined) {
-    if (signal.aborted) {
-      controller.abort(signal.reason,);
-      return controller.signal;
-    }
-
-    signal.addEventListener(
-      "abort",
-      () => {
-        controller.abort(signal.reason,);
-      },
-      { once: true, },
-    );
-  }
-
-  return controller.signal;
-}
+export { combineAbortSignals, };
 
 /**
  * Perform a request against a LibreTranslate instance.
@@ -147,33 +119,12 @@ export async function fetchWithRetry(
 
 /**
  * Map a non-2xx response to the appropriate ProviderError subclass.
- * LibreTranslate error bodies are `{ error: string }`.
  * @param response - Failed HTTP response
  * @throws {ProviderError} Always — this is the throw path
  * @returns {Promise<never>}
  */
-export async function handleErrorResponse(response: Response,): Promise<never> {
-  let message = `LibreTranslate request failed (${response.status})`;
-  try {
-    const body = (await response.json()) as { error?: string };
-    if (body.error) { message = body.error; }
-  } catch {
-    /* non-JSON body — use status message */
-  }
-
-  const status = response.status;
-  if (status === 401 || status === 403) {
-    throw new ProviderError(message, undefined, status, false,);
-  }
-
-  if (status === 429) {
-    const retryAfter = Number(response.headers.get("retry-after",) ?? "0",);
-    throw new ProviderError(message, undefined, status, true, retryAfter > 0 ? retryAfter : undefined,);
-  }
-
-  if (status >= 500) {
-    throw new ProviderError(message, undefined, status, true,);
-  }
-
-  throw new ProviderError(message, undefined, status, false,);
-}
+export const handleErrorResponse = makeHandleErrorResponse({
+  label: "LibreTranslate",
+  readMessage: (body,) => (body as { error?: string }).error,
+  clientStatuses: [401, 403,],
+},);
