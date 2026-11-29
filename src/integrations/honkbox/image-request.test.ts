@@ -11,6 +11,19 @@
 
 import { describe, expect, test, } from "bun:test";
 import { honkboxImageRequestBody, } from "./image-request";
+import {
+  CFG_SCALE_RANGE,
+  DEFAULT_HONKBOX_OUTPUT_FORMAT,
+  HIRES_SCALE_RANGE,
+  HONKBOX_OUTPUT_FORMATS,
+  HONKBOX_SAMPLERS,
+  HONKBOX_SCHEDULERS,
+  MIN_HIRES_DENOISE,
+  N_RANGE,
+  SAMPLER_TRANSLATIONS,
+  SCHEDULER_TRANSLATIONS,
+  STEPS_RANGE,
+} from "./image-request-catalog";
 
 /** The option bag every test starts from. */
 const BASE = { prompt: "a cat", n: 1, outputFormat: "png", } as const;
@@ -174,5 +187,28 @@ describe("honkboxImageRequestBody", () => {
     const body = honkboxImageRequestBody({ ...BASE, enableHr: true, hrScale: 9, denoise: 0, },);
 
     expect(body.hires_fix,).toEqual({ scale: 4, denoise: 0.01, },);
+  });
+});
+
+describe("honkbox wire catalog", () => {
+  test("the published ranges match the clamp boundaries", () => {
+    expect(CFG_SCALE_RANGE,).toEqual({ min: 1, max: 30, },);
+    expect(STEPS_RANGE,).toEqual({ min: 1, max: 100, },);
+    expect(HIRES_SCALE_RANGE,).toEqual({ min: 1, max: 4, },);
+    expect(N_RANGE,).toEqual({ min: 1, max: 4, },);
+    expect(MIN_HIRES_DENOISE,).toBe(0.01,);
+    expect(DEFAULT_HONKBOX_OUTPUT_FORMAT,).toBe("png",);
+  });
+
+  test("every translated name exists in the server catalog", () => {
+    for (const name of Object.values(SAMPLER_TRANSLATIONS,)) {
+      expect(HONKBOX_SAMPLERS[name],).toBe(true,);
+    }
+
+    for (const name of Object.values(SCHEDULER_TRANSLATIONS,)) {
+      expect(HONKBOX_SCHEDULERS[name],).toBe(true,);
+    }
+
+    expect(Object.keys(HONKBOX_OUTPUT_FORMATS,).sort(),).toEqual(["jpeg", "png", "webp",],);
   });
 });
