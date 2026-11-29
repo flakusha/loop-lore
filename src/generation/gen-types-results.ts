@@ -52,6 +52,10 @@ export interface TokenUsage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  /** Input tokens served from a provider-side prompt cache. */
+  cachedInputTokens?: number;
+  /** Input tokens written to a provider-side prompt cache. */
+  cacheCreationInputTokens?: number;
   estimatedCost?: number;
 }
 

@@ -97,11 +97,13 @@ export const PROMPT_SECTIONS: SectionBuilder[] = [
   // steering block as other GM-only directives; turns into an empty
   // section when no skip events are in the recent log.
   turnSkipAbsenceSection,
+  examplesSection,
+  chatHistorySection,
+  // Volatile turn context follows the append-only conversation prefix so
+  // timestamp/event/interaction churn cannot invalidate cached history.
   dynamicContextSection,
   recentEventsSection,
   interactionContextSection,
-  examplesSection,
-  chatHistorySection,
   // postHistorySection is rendered as `role: "user"` (not "system"), so it
   // is NOT spliced to the front by `reorderPromptMessages`. Placed AFTER
   // chat history so the post-history instructions land at the end of the

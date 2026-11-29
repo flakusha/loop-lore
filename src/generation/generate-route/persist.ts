@@ -25,7 +25,7 @@ import { indexMessageSearchTokens, } from "../../search";
 import { safeJsonStringify, } from "../../utils";
 import { completeGeneration, } from "../cancellation-manager";
 import { buildQualityMetadata, qualityMetricsJson, repetitionRate, } from "../quality";
-import type { GenerationResult, GenerationToolCall, } from "../types";
+import type { GenerationResult, GenerationToolCall, TokenUsage, } from "../types";
 import { encryptStoredContent, } from "./tool-result-persist";
 
 interface StoreMessageOpts {
@@ -210,7 +210,7 @@ export function buildGenerationResult(
     thinking?: string;
     toolCalls?: GenerationToolCall[];
     finishReason: string;
-    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+    usage: TokenUsage;
   },
   cancelled: boolean,
   cancelReason?: CancelReason,
@@ -220,11 +220,7 @@ export function buildGenerationResult(
     content: response.content,
     thinking: response.thinking,
     toolCalls: response.toolCalls && response.toolCalls.length > 0 ? response.toolCalls : undefined,
-    tokenUsage: {
-      promptTokens: response.usage.promptTokens,
-      completionTokens: response.usage.completionTokens,
-      totalTokens: response.usage.totalTokens,
-    },
+    tokenUsage: response.usage,
     generationTimeMs,
     finishReason: response.finishReason,
     cancelled,
