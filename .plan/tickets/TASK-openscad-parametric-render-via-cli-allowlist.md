@@ -159,3 +159,5 @@ performed by this submit client.
   verification. A mismatched manifest throws without returning success but can
   leave an unlinked asset row; this contract ticket does not add compensating
   deletion. No production call site is added here.
+
+**Resolved:** 2026-11-29 registry-driven close: git issue 57326b4 (registry tip: 689465f66 Konstantin Fedotov Close issue)
