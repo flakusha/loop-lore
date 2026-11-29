@@ -387,7 +387,7 @@ describe("runGuardedToolCall — review tier", () => {
 });
 
 describe("runGuardedToolCall — the per-session budget layer", () => {
-  it("hard-stops a repeated identical call past stop-at-M, before the handler runs", async () => {
+  it("hard-stops an agent-origin repeated identical call past stop-at-M, before the handler runs", async () => {
     const { SessionBudget, } = await import("../session-budget");
     const budget = new SessionBudget({ ceilings: { stopAt: 2, confirmAt: 2, }, },);
 
@@ -396,7 +396,8 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
         tool: "guard-allow-test",
         args: ["same",],
         ctx: context(),
-        origin: "slash-command",
+        origin: "natural-language",
+        content: "again",
         budget,
       }, db,);
 
@@ -408,7 +409,8 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
       tool: "guard-allow-test",
       args: ["same",],
       ctx: context(),
-      origin: "slash-command",
+      origin: "natural-language",
+      content: "again",
       budget,
     }, db,);
 
@@ -421,6 +423,24 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
 
     const rows = await auditRows("guard-allow-test",);
     expect(rows[0]?.verdict,).toBe("denied",);
+  });
+
+  it("never repeat-stops identical slash-command calls below the tool-call ceiling", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({ ceilings: { stopAt: 2, confirmAt: 2, }, },);
+
+    for (let i = 0; i < 4; i++) {
+      const allowed = await runGuardedToolCall({
+        tool: "guard-allow-test",
+        args: ["same",],
+        ctx: context(),
+        origin: "slash-command",
+        budget,
+      }, db,);
+
+      expect(allowed.allowed,).toBe(true,);
+      expect(allowed.budgetExceeded,).toBeUndefined();
+    }
   });
 
   it("blocks the whole session once the tool-call ceiling is hit", async () => {
@@ -441,7 +461,8 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
       tool: "guard-allow-test",
       args: ["second",],
       ctx: context(),
-      origin: "slash-command",
+      origin: "natural-language",
+      content: "again",
       budget,
     }, db,);
 
@@ -457,7 +478,8 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
       tool: "guard-allow-test",
       args: [],
       ctx: context(),
-      origin: "slash-command",
+      origin: "natural-language",
+      content: "generate",
       budget,
     }, db,);
 
