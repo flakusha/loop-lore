@@ -40,6 +40,8 @@ export interface AgentApiOpts {
   spawnWorktree?: AgentRouteOpts["spawnWorktree"];
   removeWorktree?: AgentRouteOpts["removeWorktree"];
   measureDirectoryBytes?: AgentRouteOpts["measureDirectoryBytes"];
+  /** Slot-queue override for the worktree route (test seam). */
+  waitWorktreeSlot?: AgentRouteOpts["waitWorktreeSlot"];
   runCheck?: AgentRouteOpts["runCheck"];
   /** Ticket file directory (defaults to `<repoRoot>/.plan/tickets`). */
   ticketsDir?: string;
@@ -47,9 +49,9 @@ export interface AgentApiOpts {
 
 /**
  * Agent API surface plugin (mounted under `/api/v1` in `elysia-app.ts`).
- * @param opts - database handle plus optional limiter seams
- * @param prefix - mount prefix (production: `/api/v1`)
- * @returns the Elysia plugin
+ * @param opts - database plus limiter/spawn seams
+ * @param prefix - mount prefix (`/api/v1` in production)
+ * @returns Elysia plugin with the agent routes.
  */
 export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
   const deps = {
@@ -64,6 +66,7 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
     spawnWorktree: opts.spawnWorktree,
     removeWorktree: opts.removeWorktree,
     measureDirectoryBytes: opts.measureDirectoryBytes,
+    waitWorktreeSlot: opts.waitWorktreeSlot,
     runCheck: opts.runCheck,
     ticketsDir: opts.ticketsDir,
   };

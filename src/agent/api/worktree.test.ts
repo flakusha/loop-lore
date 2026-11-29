@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Worktree spawn + sandbox + idle sweep. Route cases use an injected spawn
- * seam (no real git), and one deterministic case exercises the real
- * TTY-free `git worktree add` path against a throwaway repository.
+ * Worktree spawn + sandbox + slot queue + idle sweep. Route cases use
+ * injected spawn/wait seams (no real git, no real timers), and one
+ * deterministic case exercises the real TTY-free `git worktree add` path
+ * against a throwaway repository.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
@@ -19,6 +20,8 @@ import { createRateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { cleanupIdleWorktrees, } from "../cleanup";
 import { mintAgentToken, } from "./auth";
+import { createWorktreeSlotQueue, type WorktreeSlotOutcome, } from "./queue";
+import type { WaitWorktreeSlot, } from "./types";
 import {
   AgentWorktreeError,
   gitWorktreeAdd,
@@ -56,7 +59,9 @@ async function tokenWithWorktreeScope(): Promise<{ id: string; raw: string }> {
 
 function makeApp(opts: {
   spawn?: (args: { path: string; branch: string },) => Promise<void>;
+  waitSlot?: WaitWorktreeSlot;
 } = {},) {
+  const queue = createWorktreeSlotQueue();
   return new Elysia({ name: `test-agent-worktree-${crypto.randomUUID()}`, },).use(worktreeRoutes({
     database: db,
     repoRoot: "/tmp/loop-lore-agent-worktree",
@@ -66,8 +71,18 @@ function makeApp(opts: {
       // Route cases assert the DB row; the real git path has its own case.
     }),
     measureDirectoryBytes: async () => 1_024,
+    // Deterministic route tests: one capacity probe, never a real timer.
+    waitWorktreeSlot: opts.waitSlot ?? ((o,) => queue.waitForWorktreeSlot({ ...o, waitMs: 0, },)),
   }, PREFIX,),);
 }
+
+const deniedSlot = (position: number,): Promise<WorktreeSlotOutcome> =>
+  Promise.resolve({
+    acquired: false,
+    position,
+    reason: "global worktree limit reached",
+    retryAfterSec: 7,
+  },);
 
 async function post(token: string, app = makeApp(), branch = "agent/task",): Promise<Response> {
   return app.handle(
@@ -111,10 +126,15 @@ describe("POST /agent/worktrees", () => {
     expect((await post(token.raw, makeApp(), "--upload-pack=x",)).status,).toBe(400,);
   });
 
-  test("the 6th concurrent worktree for one token is 429", async () => {
+  test("the 6th concurrent worktree for one token queues and answers 429", async () => {
     const token = await tokenWithWorktreeScope();
     for (let i = 0; i < 5; i++) { await registerWorktree(token.id,); }
-    expect((await post(token.raw,)).status,).toBe(429,);
+    const res = await post(token.raw,);
+    expect(res.status,).toBe(429,);
+    const body = await res.json() as { error: string; position: number };
+    expect(body.error,).toBe("capacity_exceeded",);
+    expect(body.position,).toBe(1,);
+    expect(res.headers.get("Retry-After",),).not.toBeNull();
   });
 
   test("the 11th worktree globally is 429 even for a fresh token", async () => {
@@ -122,6 +142,48 @@ describe("POST /agent/worktrees", () => {
     for (let i = 0; i < 10; i++) { await registerWorktree(owner.id,); }
     const fresh = await tokenWithWorktreeScope();
     expect((await post(fresh.raw,)).status,).toBe(429,);
+  });
+
+  test("a denied slot wait answers 429 with position + Retry-After and never spawns", async () => {
+    const token = await tokenWithWorktreeScope();
+    let spawnCalls = 0;
+    const app = makeApp({
+      spawn: async () => {
+        spawnCalls += 1;
+      },
+      waitSlot: () => deniedSlot(3,),
+    },);
+
+    const res = await post(token.raw, app,);
+    expect(res.status,).toBe(429,);
+    const body = await res.json() as {
+      error: string;
+      message: string;
+      position: number;
+      retryAfterSec: number;
+    };
+
+    expect(body.error,).toBe("capacity_exceeded",);
+    expect(body.message,).toBe("global worktree limit reached",);
+    expect(body.position,).toBe(3,);
+    expect(body.retryAfterSec,).toBe(7,);
+    expect(res.headers.get("Retry-After",),).toBe("7",);
+    expect(spawnCalls,).toBe(0,);
+  });
+
+  test("an acquired slot keeps the spawn behaviour unchanged", async () => {
+    const token = await tokenWithWorktreeScope();
+    const app = makeApp({
+      waitSlot: async () => ({ acquired: true, }),
+    },);
+
+    const res = await post(token.raw, app,);
+    expect(res.status,).toBe(201,);
+    const { data, } = await res.json() as { data: { worktreeId: string } };
+    const row = await db.selectFrom("rsi_agent_worktrees",).select(["id",],).where("id", "=", data.worktreeId,)
+      .executeTakeFirst();
+
+    expect(row?.id,).toBe(data.worktreeId,);
   });
 
   test("a pinentry stop surfaces 503 with a gpg-unlock hint", async () => {

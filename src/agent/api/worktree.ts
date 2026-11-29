@@ -8,6 +8,8 @@
  * no prompts, no `giwt gpg-unlock` call. Worktrees live at
  * `tree/agent-<uuid>/` under the git toplevel and are registered in
  * `rsi_agent_worktrees` for the concurrency caps and the idle sweeper.
+ * Over-cap spawns wait on the FIFO slot queue and surface their position
+ * instead of failing instantly.
  */
 import { Elysia, t, } from "elysia";
 import { randomUUID, } from "node:crypto";
@@ -20,11 +22,8 @@ import {
 } from "../../routes/http-utils";
 import { safeJsonStringify, } from "../../utils";
 import { requireAgentScope, } from "./auth";
-import {
-  checkWorktreeCapacity,
-  MAX_WORKTREE_BYTES,
-  measureDirectoryBytes,
-} from "./sandbox";
+import { type WorktreeSlotOutcome, worktreeSlotQueue, } from "./queue";
+import { MAX_WORKTREE_BYTES, measureDirectoryBytes, } from "./sandbox";
 import type { AgentRouteOpts, RemoveArgs, SpawnArgs, } from "./types";
 
 /** Git ref / branch names we accept from an agent — no options or traversal. */
@@ -101,12 +100,20 @@ function jsonEnvelope(body: unknown, init: ResponseInit,): Response {
   return new Response(payload.ok ? payload.value : "{}", init,);
 }
 
-/** @param message
- * @returns 429 envelope for a sandbox-cap rejection. */
-function capacityExceeded(message: string,): Response {
-  return jsonEnvelope({ error: "capacity_exceeded", message, }, {
+/** @param denied - the slot-queue rejection
+ * @returns 429 envelope with the waiter's queue position. */
+function capacityExceeded(denied: Extract<WorktreeSlotOutcome, { acquired: false }>,): Response {
+  return jsonEnvelope({
+    error: "capacity_exceeded",
+    message: denied.reason,
+    position: denied.position,
+    retryAfterSec: denied.retryAfterSec,
+  }, {
     status: 429,
-    headers: { "content-type": "application/json", "Retry-After": "60", },
+    headers: {
+      "content-type": "application/json",
+      "Retry-After": String(denied.retryAfterSec,),
+    },
   },);
 }
 
@@ -118,6 +125,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
   const spawn = opts.spawnWorktree ?? gitWorktreeAdd;
   const remove = opts.removeWorktree ?? gitWorktreeRemove;
   const measure = opts.measureDirectoryBytes ?? measureDirectoryBytes;
+  const waitSlot = opts.waitWorktreeSlot ?? worktreeSlotQueue.waitForWorktreeSlot;
 
   return new Elysia({ name: "agent-worktree", },)
     .post(
@@ -134,8 +142,8 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           return badRequestResponse("branch/base must be a plain git ref name",);
         }
 
-        const capacity = await checkWorktreeCapacity(opts.database, agent.id,);
-        if (!capacity.allowed) { return capacityExceeded(capacity.reason ?? "worktree limit reached",); }
+        const slot = await waitSlot({ database: opts.database, tokenId: agent.id, now: opts.now, },);
+        if (!slot.acquired) { return capacityExceeded(slot,); }
 
         const id = randomUUID();
         const path = resolve(root, "tree", `agent-${id}`,);
@@ -189,7 +197,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
         detail: {
           summary: "Spawn a TTY-free agent worktree",
           description:
-            "Creates tree/agent-<uuid>/ with git worktree add (stdin closed), registers it for sandbox caps, and returns worktreeId/path/branch. Never invokes giwt gpg-unlock.",
+            "Creates tree/agent-<uuid>/ with git worktree add (stdin closed), registers it for sandbox caps, and returns worktreeId/path/branch. Over-cap requests wait on a FIFO slot queue and answer 429 with the waiter position and Retry-After. Never invokes giwt gpg-unlock.",
           tags: ["Agent API", "Worktree",],
         },
       },
