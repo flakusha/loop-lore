@@ -40,6 +40,7 @@ import "./items-update";
 import "./link";
 import "./locations";
 import "./locations-update";
+import "./lore";
 import "./modify";
 import "./music";
 import "./narrate";
