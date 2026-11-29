@@ -16,7 +16,6 @@ import { safeJsonStringify, } from "../utils/safe-json";
 import { jsonSchema, } from "./schema-class";
 
 const __dirname = dirname(fileURLToPath(import.meta.url,),);
-const log = createLogger({ level: "info", },);
 
 // Domain definitions: maps domain name to the config path(s) it covers
 const DOMAINS: Record<string, string[]> = {
@@ -31,16 +30,23 @@ const DOMAINS: Record<string, string[]> = {
   messages: ["messages",],
   nsfw: ["nsfw",],
   generation: ["generation",],
+  integrations: ["integrations",],
   byokey: ["byoKey",],
   encryption: ["encryption",],
   headers: ["headers",],
   web: ["web",],
 };
 
-/** */
-function main() {
+/**
+ * Build every mapped domain schema from the current full config schema.
+ * Shared with scripts/check-schemas.ts so the gate compares against the
+ * generator's own output rather than a second copy of the mapping logic.
+ *
+ * @returns Map of output file name to deterministic JSON text.
+ */
+export function buildDomainSchemas(): Map<string, string> {
   const fullSchema = jsonSchema();
-  let generated = 0;
+  const schemas = new Map<string, string>();
 
   for (const [domain, paths,] of Object.entries(DOMAINS,)) {
     // Extract domain-specific properties from full schema
@@ -77,18 +83,28 @@ function main() {
       domainSchema.required = domainRequired;
     }
 
-    // Write domain schema
-    const outputPath = resolve(__dirname, "..", "..", "..", "..", "schemas", `config.${domain}.schema.json`,);
+    const result = safeJsonStringify(domainSchema, 2,);
+    schemas.set(`config.${domain}.schema.json`, result.ok ? result.value : "{}",);
+  }
+
+  return schemas;
+}
+
+function main() {
+  const log = createLogger({ level: "info", },);
+  let generated = 0;
+
+  for (const [fileName, content,] of buildDomainSchemas()) {
+    const outputPath = resolve(__dirname, "..", "..", "..", "..", "schemas", fileName,);
     try {
       mkdirSync(dirname(outputPath,), { recursive: true, },);
-      const r = safeJsonStringify(domainSchema, 2,);
-      writeFileSync(outputPath, r.ok ? r.value : "{}",);
+      writeFileSync(outputPath, content,);
       log.info(`Generated domain schema: ${outputPath}`,);
       generated++;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error,);
-      process.stderr.write(`Failed to write domain schema ${domain}: ${message}\n`,);
-      log.error(`Failed to write domain schema ${domain}: ${message}`,);
+      process.stderr.write(`Failed to write domain schema ${fileName}: ${message}\n`,);
+      log.error(`Failed to write domain schema ${fileName}: ${message}`,);
       process.exit(1,);
     }
   }
@@ -96,4 +112,8 @@ function main() {
   log.info(`Generated ${generated} domain schemas`,);
 }
 
-main();
+// The root entry (src/config/generate-domain-schemas.ts) only re-exports this
+// module, so import.meta.main is false there; match either CLI entry by name.
+if (/(?:^|\/)generate-domain-schemas\.ts$/.test(process.argv[1] ?? "",)) {
+  main();
+}

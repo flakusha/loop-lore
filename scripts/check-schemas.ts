@@ -4,16 +4,18 @@
 
 // scripts/check-schemas.ts — Verify generated schemas are up-to-date
 //
-// Regenerates:
+// Checks:
 //   - schemas/loop-lore-config.schema.json (from ConfigSchema.jsonSchema())
 //   - schemas/loop-lore-config.toml.schema.json (from the TOML-optimized schema)
 //   - ENV_MAP snapshot (from ConfigSchema.envMap())
+//   - schemas/config.<domain>.schema.json (from generate-domain-schemas.ts)
 //
 // Exits non-zero if any generated file is stale (for pre-commit gate).
 
-import { existsSync, readFileSync, writeFileSync, } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { dirname, resolve, } from "node:path";
 import { fileURLToPath, } from "node:url";
+import { buildDomainSchemas, } from "../packages/core/src/config/generate-domain-schemas";
 import { envJsonSchema, envMap, jsonSchema, } from "../src/config/schema-class";
 import { tomlSchema, } from "../src/config/toml-schema";
 import { safeJsonStringify, } from "../src/utils";
@@ -21,60 +23,88 @@ import { safeJsonStringify, } from "../src/utils";
 const __dirname = dirname(fileURLToPath(import.meta.url,),);
 const ROOT = resolve(__dirname, "..",);
 
+export interface SchemaCheckReport {
+  lines: string[];
+  staleFiles: string[];
+}
+
 function toJson(value: unknown,): string {
   const result = safeJsonStringify(value, 2,);
   return result.ok ? result.value : "{}";
 }
 
-// ── JSON Schema ──────────────────────────────────────────────
+/**
+ * Check every generated schema in a directory against its generator.
+ * Missing files are regenerated and reported stale, as in the legacy gate.
+ *
+ * @param schemasDir Directory holding the generated schemas.
+ * @returns Lines to print plus the stale or missing file names.
+ */
+export function checkSchemas(schemasDir: string,): SchemaCheckReport {
+  const report: SchemaCheckReport = { lines: [], staleFiles: [], };
 
-const jsonSchemaPath = resolve(ROOT, "schemas/loop-lore-config.schema.json",);
-const newJsonSchemaStr = toJson(jsonSchema(),);
+  function checkFile(fileName: string, content: string, label: string, hint?: string,): void {
+    const path = resolve(schemasDir, fileName,);
 
-// ── ENV_MAP snapshot ─────────────────────────────────────────
+    if (!existsSync(path,)) {
+      report.lines.push(`warn: ${label} does not exist - regenerating`,);
+      writeFileSync(path, content,);
+      report.staleFiles.push(fileName,);
+      return;
+    }
 
-const envMapPath = resolve(ROOT, "schemas/env-map.snapshot.json",);
-const newEnvMapStr = toJson(envMap(),);
-
-// ── Compare and report ───────────────────────────────────────
-
-let stale = false;
-
-function checkFile(path: string, content: string, label: string,): void {
-  if (!existsSync(path,)) {
-    console.log(`warn: ${label} does not exist - regenerating`,);
-    writeFileSync(path, content,);
-    stale = true;
-    return;
+    const existing = readFileSync(path, "utf8",);
+    if (existing.trimEnd() !== content.trimEnd()) {
+      const suffix = hint ? ` (${hint})` : "";
+      report.lines.push(`FAIL: ${label} is STALE - needs regeneration${suffix}`,);
+      report.staleFiles.push(fileName,);
+    } else {
+      report.lines.push(`OK: ${label} is up-to-date`,);
+    }
   }
 
-  const existing = readFileSync(path, "utf8",);
-  if (existing.trimEnd() !== content.trimEnd()) {
-    console.log(`FAIL: ${label} is STALE - needs regeneration`,);
-    stale = true;
-  } else {
-    console.log(`OK: ${label} is up-to-date`,);
+  // Existing JSON/env/TOML checks.
+  checkFile("loop-lore-config.schema.json", toJson(jsonSchema(),), "JSON Schema",);
+  checkFile("env-map.snapshot.json", toJson(envMap(),), "ENV_MAP snapshot",);
+  checkFile("env.schema.json", toJson(envJsonSchema(),), "env schema",);
+  checkFile("loop-lore-config.toml.schema.json", toJson(tomlSchema(),), "TOML JSON Schema",);
+
+  // Domain schemas are checked against the generator's own output.
+  const expectedDomains = buildDomainSchemas();
+  for (const [fileName, content,] of expectedDomains) {
+    checkFile(
+      fileName,
+      content,
+      `schemas/${fileName}`,
+      "run `bun run config:generate-domain-schemas`",
+    );
   }
+
+  // A config.* file with no DOMAINS entry is an orphan: it will never be
+  // refreshed by the generator, which is how the generation schema went stale.
+  for (const fileName of readdirSync(schemasDir,)) {
+    if (/^config\..*\.schema\.json$/.test(fileName,) && !expectedDomains.has(fileName,)) {
+      report.lines.push(
+        `FAIL: schemas/${fileName} has no generator entry - add it to DOMAINS in packages/core/src/config/generate-domain-schemas.ts and run \`bun run config:generate-domain-schemas\``,
+      );
+      report.staleFiles.push(fileName,);
+    }
+  }
+
+  return report;
 }
 
-checkFile(jsonSchemaPath, newJsonSchemaStr, "JSON Schema",);
-checkFile(envMapPath, newEnvMapStr, "ENV_MAP snapshot",);
+if (import.meta.main) {
+  const report = checkSchemas(resolve(ROOT, "schemas",),);
+  for (const line of report.lines) {
+    console.log(line,);
+  }
 
-// ── env schema ───────────────────────────────────────────────
+  if (report.staleFiles.length > 0) {
+    console.log("\nRegenerate with: bun run schemas:check:fix",);
+    console.log("Domain schemas: bun run config:generate-domain-schemas",);
+    process.exit(1,);
+  }
 
-const envSchemaPath = resolve(ROOT, "schemas/env.schema.json",);
-const newEnvSchemaStr = toJson(envJsonSchema(),);
-checkFile(envSchemaPath, newEnvSchemaStr, "env schema",);
-
-// ── TOML JSON Schema ─────────────────────────────────────────
-
-const tomlSchemaPath = resolve(ROOT, "schemas/loop-lore-config.toml.schema.json",);
-const newTomlSchemaStr = toJson(tomlSchema(),);
-checkFile(tomlSchemaPath, newTomlSchemaStr, "TOML JSON Schema",);
-
-if (stale) {
-  console.log("\nRegenerate with: bun run schemas:check:fix",);
-  process.exit(1,);
+  console.log("\nAll schemas up-to-date.",);
 }
-
-console.log("\nAll schemas up-to-date.",);
