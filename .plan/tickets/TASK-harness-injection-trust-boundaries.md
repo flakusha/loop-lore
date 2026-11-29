@@ -43,6 +43,8 @@ Constraints: reject/fail-closed at trust boundaries; no schema changes; the aux-
 - The dispatch gate uses the deterministic scan only: `detectInjectionSignals(prompt) >= PROMPT_INJECTION_BLOCK_SCAN_SCORE` (5) refuses; lower scores pass. Single high-weight vectors below 5 are not refused — fail-closed is bounded by the exported threshold, not re-guessed.
 - Provenance vocabulary: operator = raw/template/manual/{}; inference = assistant-wizard/llm-generated; everything else = imported (card-format ids written by `routes/import/actor.ts`).
 - Verification was TARGETED ONLY (wave rule): `bun test` on the touched suites + `src/chat/`; `bunx eslint`/`bunx dprint` clean on changed files; one `bun run typecheck:backend` at wave end.
+- Review (2026-11-29, flake-federation-peer-save): a reported scan-window gap — "signals past the 4000-char `MAX_INJECTION_INPUT_CHARS` bound are invisible" — does NOT exist: `detectInjectionSignals` tests the FULL prompt (prompt-injection.ts:131-147, no truncation); the 4000-char bound only truncates the aux-LLM confirm input (prompt-injection.ts:167), which is its intended scope. Signal regexes use bounded quantifiers (`[^.!?]{0,40}`), linear in input length — no catastrophic backtracking, so full-width scanning is safe. Regression tests pin this: a multi-vector fixture past 4000 chars scores ≥ the block score and `dispatchHarnessTurn` refuses it (`dispatch.test.ts`, `prompt-injection.test.ts`).
+- The memory-promotion marking assertion was made non-vacuous: it now reads the STORED row back by id after insert and asserts the stored scope/privacy (a trigger/concurrent-writer drift throws); a test simulates drift via a Kysely result plugin.
 
 **Related:**
 
