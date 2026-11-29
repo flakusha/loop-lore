@@ -99,6 +99,7 @@ export class ContextCompactor {
     const summaryMessage: GenerationMessage = {
       role: SUMMARY_ROLE,
       content: `${SUMMARY_PREFIX}\n${summary}`,
+      cacheBand: "conversation",
     };
 
     const droppedTokens = this.totalTokens(older,);

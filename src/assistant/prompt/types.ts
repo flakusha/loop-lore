@@ -98,6 +98,32 @@ export interface PromptSectionReport {
   dropped: boolean;
 }
 
+const VOLATILE_SECTIONS = new Set([
+  "internalTraits",
+  "actorGrowth",
+  "emotionAvatar",
+  "outfitContext",
+  "lore",
+  "memory",
+  "event",
+  "storyContext",
+  "travel",
+  "gmNotes",
+  "carriage",
+  "gameState",
+  "turnSkipAbsence",
+  "dynamicContext",
+  "recentEvents",
+  "interactionContext",
+  "postHistory",
+],);
+
+/** Classify assembled sections by how often their bytes change. */
+export function cacheBandForSection(name: string,): GenerationMessage["cacheBand"] {
+  if (name === "chatHistory") { return "conversation"; }
+  return VOLATILE_SECTIONS.has(name,) ? "volatile" : "stable";
+}
+
 /**
  * Compression metadata for one assembly (TASK-ctx-metrics): what the budget
  * enforcement and history compaction removed, surfaced to telemetry and the

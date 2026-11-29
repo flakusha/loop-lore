@@ -17,9 +17,15 @@ export interface AnthropicState {
 export type AnthropicContentBlock = AnthropicTextBlock | AnthropicToolUseBlock;
 
 /** */
+export interface AnthropicCacheControl {
+  type: "ephemeral";
+}
+
+/** */
 export interface AnthropicTextBlock {
   type: "text";
   text: string;
+  cache_control?: AnthropicCacheControl;
 }
 
 /** */
@@ -35,6 +41,7 @@ export interface AnthropicToolResultBlock {
   type: "tool_result";
   tool_use_id: string;
   content: string;
+  cache_control?: AnthropicCacheControl;
 }
 
 /** Non-streaming `POST /v1/messages` response. */

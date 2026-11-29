@@ -12,8 +12,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Browser model workers dispatch through one awaited handler** — the transformers.js and wllama workers replace `.then` waterfalls with `async/await` try/catch behind a single guarded handler; `ready`/`generated`/`error` shapes and messages are unchanged, and a throw while a request is prepared (previously an uncaught error inside the worker's message handler) now posts the same `error` shape.
 - **The matting backend description states the probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
 - **Prompt ordering and cache telemetry improve prefix reuse** — volatile timestamp, recent-event, and interaction context now follows chat history (including the Story GM preset), while Anthropic and OpenAI-compatible cache token counts survive streaming/non-streaming normalization and generation telemetry.
+- **Anthropic requests mark stable and conversation cache boundaries** — system text blocks and append-only history receive explicit ephemeral breakpoints, while volatile turn context stays outside the reusable prefix and internal cache metadata is stripped from OpenAI-compatible payloads.
 - **Database migrations compacted into a 14-file pre-release baseline** — the 122 legacy migrations are replaced by 14 final-form per-domain files with unchanged schema; local databases must be recreated (export → `db:reinit` → import), no compatibility shim.
-
 
 ### Added
 
@@ -757,4 +757,3 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - Actor-scoped access control on RPG routes (`requireActorAccess`); pre-push hook blocks agent pushes (human-attested release pushes).
 
-// hint: Structural and logic conflict. Both design and behavior differ.

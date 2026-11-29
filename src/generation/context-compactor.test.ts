@@ -33,6 +33,7 @@ describe("ContextCompactor", () => {
     // summary message + 2 kept
     expect(res.messages,).toHaveLength(3,);
     expect(res.messages[0]?.content,).toContain("[Conversation Summary]",);
+    expect(res.messages[0]?.cacheBand,).toBe("conversation",);
     expect(res.droppedTokens,).toBeGreaterThan(0,);
   });
 

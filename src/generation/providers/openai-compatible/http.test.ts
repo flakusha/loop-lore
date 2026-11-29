@@ -52,6 +52,16 @@ describe("buildBody", () => {
     expect(body.messages,).toHaveLength(1,);
   });
 
+  test("strips internal cache-band metadata from wire messages", () => {
+    const body = buildBody(
+      state,
+      baseReq({ messages: [{ role: "user", content: "hi", cacheBand: "conversation", },], },),
+      false,
+    );
+
+    expect(body.messages,).toEqual([{ role: "user", content: "hi", },],);
+  });
+
   test("falls back to the default model when the request omits it", () => {
     const body = buildBody(state, baseReq({ model: "", },), false,);
     expect(body.model,).toBe("default-model",);

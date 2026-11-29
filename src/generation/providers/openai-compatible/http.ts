@@ -70,14 +70,21 @@ function applyLlamaParams(body: Record<string, unknown>, params: GenerateRequest
  * is not part of the wire format. Text-only messages pass through untouched.
  * @param msg
  */
+function withoutCacheBand(msg: GenerationMessage,): GenerationMessage {
+  if (msg.cacheBand === undefined) { return msg; }
+  const clean = { ...msg, };
+  delete clean.cacheBand;
+  return clean;
+}
 function toOpenAiMessage(msg: GenerationMessage,): GenerationMessage | Record<string, unknown> {
-  if (!msg.images || msg.images.length === 0) { return msg; }
+  const clean = withoutCacheBand(msg,);
+  if (!clean.images || clean.images.length === 0) { return clean; }
 
-  const { images, ...rest } = msg;
+  const { images, ...rest } = clean;
   return {
     ...rest,
     content: [
-      { type: "text", text: msg.content, },
+      { type: "text", text: clean.content, },
       ...Array.from(images, (img,) => ({
         type: "image_url",
         image_url: { url: `data:${img.mediaType};base64,${img.base64}`, },
@@ -97,11 +104,9 @@ export function buildBody(
   req: GenerateRequest,
   stream: boolean,
 ): Record<string, unknown> {
-  const hasImages = req.messages.some((msg,) => msg.images && msg.images.length > 0);
-
   const body: Record<string, unknown> = {
     model: req.model || state.defaultModel,
-    messages: hasImages ? Array.from(req.messages, toOpenAiMessage,) : req.messages,
+    messages: Array.from(req.messages, toOpenAiMessage,),
     stream,
   };
 
