@@ -290,3 +290,74 @@ describe("real TTY-free git worktree", () => {
     }
   }, 30_000,);
 });
+
+describe("POST /agent/worktrees request abort", () => {
+  test("an aborted request answers the 429 envelope and a following waiter acquires", async () => {
+    const token = await tokenWithWorktreeScope();
+    const seen: Array<AbortSignal | undefined> = [];
+    let releaseCurrent: () => void = () => {};
+    const deniedAborted = (position: number,): WorktreeSlotOutcome => ({
+      acquired: false,
+      position,
+      reason: "aborted while waiting for a worktree slot",
+      retryAfterSec: 60,
+    });
+
+    const app = makeApp({
+      waitSlot: async (o,) => {
+        seen.push(o.signal,);
+        if (o.signal?.aborted) { return deniedAborted(1,); }
+        await new Promise<void>((resolve,) => {
+          releaseCurrent = resolve;
+        },);
+
+        if (o.signal?.aborted) { return deniedAborted(1,); }
+        return { acquired: true, };
+      },
+    },);
+
+    const firstController = new AbortController();
+    const first = app.handle(
+      new Request(`http://localhost${PREFIX}/agent/worktrees`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token.raw}`, "content-type": "application/json", },
+        body: JSON.stringify({ branch: "agent/task", },),
+        signal: firstController.signal,
+      },),
+    );
+
+    // Park until the request's signal reached the slot wait.
+    for (let i = 0; seen.length === 0 && i < 100; i++) {
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+    }
+
+    expect(seen.length,).toBe(1,);
+    expect(seen[0],).toBe(firstController.signal,);
+
+    firstController.abort();
+    releaseCurrent();
+    const firstRes = await first;
+    expect(firstRes.status,).toBe(429,);
+    const firstBody = await firstRes.json() as { error: string; message: string };
+    expect(firstBody.error,).toBe("capacity_exceeded",);
+    expect(firstBody.message,).toContain("aborted",);
+
+    // The queue is drained: the next waiter goes straight through.
+    const second = app.handle(
+      new Request(`http://localhost${PREFIX}/agent/worktrees`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token.raw}`, "content-type": "application/json", },
+        body: JSON.stringify({ branch: "agent/task-2", },),
+      },),
+    );
+
+    for (let i = 0; seen.length < 2 && i < 100; i++) {
+      await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+    }
+
+    expect(seen.length,).toBe(2,);
+    expect(seen[1]?.aborted,).toBe(false,);
+    releaseCurrent();
+    expect((await second).status,).toBe(201,);
+  });
+});

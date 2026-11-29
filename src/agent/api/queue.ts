@@ -3,9 +3,10 @@
 
 /**
  * FIFO wait-with-position for over-cap agent worktree spawns. Instead of an
- * instant 429, a waiter enqueues, polls the capacity check on an injected
- * sleep seam, and either acquires a slot or leaves the queue with its
- * position reported — never silently dropped.
+ * instant 429, a waiter enqueues, the HEAD waiter polls the capacity check
+ * on an injected sleep seam while later waiters poll their turn, and either
+ * the head acquires a slot or the waiter leaves the queue with its actual
+ * rank reported — never silently dropped.
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
@@ -20,13 +21,13 @@ export const DEFAULT_SLOT_POLL_MS = 500;
 export interface WaitWorktreeSlotOptions {
   database: Kysely<DB>;
   tokenId: string;
-  /** Capacity probe (default `checkWorktreeCapacity`). */
+  /** Capacity probe (default wraps `checkWorktreeCapacity`). */
   check?: (tokenId: string,) => Promise<SandboxDecision>;
   /** Total wait ceiling in ms (default 30s). */
   waitMs?: number;
   /** Poll interval in ms (default 500ms). */
   pollMs?: number;
-  /** Injectable timer pause — tests pass a no-op. */
+  /** Injectable timer pause — tests pass a no-op or a gate. */
   sleep?: (ms: number,) => Promise<void>;
   /** Injectable clock; `waitMs` is measured against it. */
   now?: () => number;
@@ -39,7 +40,7 @@ export type WorktreeSlotOutcome =
   | { acquired: true }
   | {
     acquired: false;
-    /** 1-based rank in the FIFO at the moment the wait ended. */
+    /** 1-based rank in the FIFO at walk-away time (before dequeue). */
     position: number;
     reason: string;
     retryAfterSec: number;
@@ -67,8 +68,10 @@ function dequeue(waiters: Waiter[], waiter: Waiter,): void {
 }
 
 /**
- * One waiter's poll loop. The waiter identity is captured so a duplicate
- * `tokenId` enqueue cannot remove the wrong entry.
+ * One waiter's poll loop. Only the HEAD waiter (`waiters[0]`) probes
+ * capacity — later waiters poll their turn and still honor abort and the
+ * deadline. The waiter identity is captured so a duplicate `tokenId`
+ * enqueue cannot remove the wrong entry.
  * @throws {Error} when the capacity check rejects
  */
 async function waitInQueue(
@@ -84,11 +87,11 @@ async function waitInQueue(
   const now = options.now ?? Date.now;
 
   const waiter: Waiter = { tokenId: options.tokenId, };
-  const position = waiters.length + 1;
   waiters.push(waiter,);
 
   const deadline = now() + waitMs;
   const walkAway = (reason: string,): WorktreeSlotOutcome => {
+    const position = Math.max(waiters.indexOf(waiter,) + 1, 1,);
     dequeue(waiters, waiter,);
     return {
       acquired: false,
@@ -104,14 +107,18 @@ async function waitInQueue(
         return walkAway("aborted while waiting for a worktree slot",);
       }
 
-      const decision = await check(options.tokenId,);
-      if (decision.allowed) {
-        dequeue(waiters, waiter,);
-        return { acquired: true, };
-      }
+      if (waiters[0] === waiter) {
+        const decision = await check(options.tokenId,);
+        if (decision.allowed) {
+          dequeue(waiters, waiter,);
+          return { acquired: true, };
+        }
 
-      if (now() >= deadline) {
-        return walkAway(decision.reason ?? "timed out waiting for a worktree slot",);
+        if (now() >= deadline) {
+          return walkAway(decision.reason ?? "timed out waiting for a worktree slot",);
+        }
+      } else if (now() >= deadline) {
+        return walkAway("timed out waiting for a worktree slot",);
       }
 
       await sleep(pollMs,);

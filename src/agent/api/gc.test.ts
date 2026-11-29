@@ -131,8 +131,8 @@ describe("collectAgentWorktrees", () => {
     expect(rows,).toHaveLength(1,);
     expect(rows[0],).toMatchObject({
       tokenDigest: NO_AGENT_TOKEN_DIGEST,
-      action: "worktree.gc",
-      result: "success",
+      action: "worktree_gc",
+      result: "removed",
       worktreeId: freshId,
     },);
 
@@ -178,7 +178,7 @@ describe("collectAgentWorktrees", () => {
     expect(doomed?.reason,).toContain("worktree locked",);
     expect(rows,).toHaveLength(2,);
     expect(rows[0],).toMatchObject({ result: "failure", worktreeId: doomedId, },);
-    expect(rows[1],).toMatchObject({ result: "success", worktreeId: survivingId, },);
+    expect(rows[1],).toMatchObject({ result: "removed", worktreeId: survivingId, },);
     const stillLive = await db.selectFrom("rsi_agent_worktrees",).select("removed_at",)
       .where("id", "=", doomedId,).executeTakeFirst();
 

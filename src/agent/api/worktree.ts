@@ -142,7 +142,14 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
           return badRequestResponse("branch/base must be a plain git ref name",);
         }
 
-        const slot = await waitSlot({ database: opts.database, tokenId: agent.id, now: opts.now, },);
+        const request = ctx.request instanceof Request ? ctx.request : undefined;
+        const slot = await waitSlot({
+          database: opts.database,
+          tokenId: agent.id,
+          now: opts.now,
+          signal: request?.signal,
+        },);
+
         if (!slot.acquired) { return capacityExceeded(slot,); }
 
         const id = randomUUID();
