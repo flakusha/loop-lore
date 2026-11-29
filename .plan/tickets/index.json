@@ -55551,10 +55551,10 @@
     "title": "OpenSCAD parametric render via CLI allowlist",
     "label": "task",
     "priority": "low",
-    "epic": "epic-external-creative-tool-bridge",
+    "epic": "epic-external-creative-tool-bridge (3D track: epic-3d-generation)",
     "tags": [],
     "source": ".plan/tickets/TASK-openscad-parametric-render-via-cli-allowlist.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-OPERATOR-PLATFORM-CREDENTIAL-STORE": {
     "epic": "epic-platform-integrations",
