@@ -3,8 +3,9 @@
 
 # TASK: Validate interrupted work against provider completion before failing
 
-**Status:** In Progress
+**Status:** Done
 **Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `81e971653` (per-subsystem verdicts in the IVSS settle extraction) and `21ed3f513` (`021_scenario_fragments_provider_job_id`; a render the provider finished is adopted at boot through a fake-provider-tested seam); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
+**Status Note (2026-11-29):** landed on dev in the 2026-11-29 finalize wave — verified `src/generation/ivss/restart-reconcile.ts`:per-subsystem verdict header + provider.poll adoption seam, `src/db/migrations/021_scenario_fragments_provider_job_id.ts`:durable provider render handle.
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-restart-recovery

@@ -3,8 +3,9 @@
 
 # TASK: Instance-scoped restart sweeps for multi-instance deployments
 
-**Status:** In Progress
+**Status:** Done
 **Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `34df85c13` (`019_restart_sweep_owner_slug`, `resolveInstanceSlugOrNull()`, owner-scoped sweeps, sibling regression test, documented rule); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
+**Status Note (2026-11-29):** landed on dev in the 2026-11-29 finalize wave — verified `src/db/migrations/019_restart_sweep_owner_slug.ts`:instance ownership migration, `src/server/restart-recovery.ts`:resolveInstanceSlugOrNull, `src/async/restart-reconcile.test.ts`:"leaves a sibling instance's rows untouched".
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-restart-recovery

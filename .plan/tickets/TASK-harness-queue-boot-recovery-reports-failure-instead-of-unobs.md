@@ -3,8 +3,9 @@
 
 # TASK: Harness queue boot recovery reports failure instead of unobserved rejection
 
-**Status:** In Progress
+**Status:** Done
 **Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `4ca4b3320`/`b485abf0b` (caught and logged rejection, harness recovery stays out of the registry, rejection-path tests); worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
+**Status Note (2026-11-29):** landed on dev in the 2026-11-29 finalize wave — verified `src/integrations/harness/queue.ts`:initHarnessTurnQueue catch + log of `recoverAndPump` (non-blocking boot, registry documented out) and `src/integrations/harness/queue-boot-recovery.test.ts`:rejection-path tests.
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-restart-recovery
