@@ -844,9 +844,10 @@ describe("IVSS ComfyUI run pipeline", () => {
     const { client, calls, } = makeClient({
       async waitForFiles(promptId,) {
         calls.waited.push(promptId,);
-        await new Promise<void>((resolve,) => {
-          setTimeout(resolve, 1500,);
-        },);
+        // Never resolves: the run deadline (300ms) must race and cancel the
+        // poll without waiting on this stub. A resolved stub would make the
+        // assertion depend on a wall-clock 1500ms sleep under load.
+        await new Promise<void>(() => {},);
 
         return [{ kind: "video", file: { filename: "clip.webm", }, },];
       },

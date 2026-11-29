@@ -1,4 +1,4 @@
-import { afterAll, afterEach, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, expect, mock, test, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatLocation, } from "./chat-location";
 import type { ChatState, } from "./types";
@@ -259,13 +259,19 @@ describeOrSkip("chatLocation — _scheduleRecentLocationFlagReset", () => {
     globalThis.clearTimeout(state._locationFlagTimer!,);
   });
 
-  test("clears the recent-changed flag after the delay", async () => {
-    const { state, } = buildCtx();
-    state._chatRecentLocationChanged = true;
-    chatLocation._scheduleRecentLocationFlagReset!.call(state,);
-    await new Promise<void>((resolve,) => setTimeout(resolve, 2600,));
-    expect(state._chatRecentLocationChanged,).toBe(false,);
-    expect(state._locationFlagTimer,).toBeNull();
+  test("clears the recent-changed flag after the delay", () => {
+    vi.useFakeTimers();
+    try {
+      const { state, } = buildCtx();
+      state._chatRecentLocationChanged = true;
+      chatLocation._scheduleRecentLocationFlagReset!.call(state,);
+      expect(state._chatRecentLocationChanged,).toBe(true,);
+      vi.advanceTimersByTime(2500,);
+      expect(state._chatRecentLocationChanged,).toBe(false,);
+      expect(state._locationFlagTimer,).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 },);
 
