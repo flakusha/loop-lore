@@ -109,6 +109,48 @@ describe("views/gallery-cards renderer", () => {
     expect(idImg,).toContain("/api/v1/assets/x&quot; onerror=&quot;alert(1)/thumb",);
     expect(idImg.match(/" onerror=/g,) ?? [],).toEqual([],);
   });
+
+  test("hostile asset id is entity/JS-string encoded in every card attribute, both branches", () => {
+    // Covers the five characters that matter for the two contexts the id
+    // lands in: `"` closes a double-quoted HTML attribute, `'` closes the
+    // single-quoted JS string inside the Alpine x-on:* handlers, `<`/`>`
+    // could start a tag, `)` could terminate the embedded call.
+    const hostileId = `x"o'a<t>)`;
+    const base: GalleryAssetItem = {
+      id: hostileId,
+      filename: "evil.png",
+      assetType: "image",
+      sizeBytes: 1,
+      createdAt: "2026-01-01 00:00:00",
+      thumbUrl: null,
+      tags: [],
+      nsfw: false,
+    };
+
+    const plain = renderGalleryCards({ assets: [base,], page: 1, pageSize: 200, },);
+
+    // Plain attribute: HTML entities, so the double quote cannot close
+    // data-testid (a raw `'` inside a double-quoted attribute is inert).
+    expect(plain,).toContain(`data-testid="asset-card-x&quot;o'a&lt;t&gt;)"`,);
+    // The card wrapper stays ONE tag: the encoded id is followed directly
+    // by the tag-close, no injected attribute boundary.
+    expect(plain,).toContain(`a&lt;t&gt;)">`,);
+    // JS-string positions: the single quote is backslash-u escaped, so the
+    // embedded call argument cannot be terminated early.
+    expect(plain,).toContain(`x-on:click="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    expect(plain,).toContain(`x-on:keydown.enter.prevent="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    // No raw attribute-boundary breakout: no injected onerror attribute and
+    // no raw close-arg-semicolon sequence anywhere in the markup.
+    expect(plain,).not.toContain('"onerror=',);
+    expect(plain,).not.toContain("');",);
+
+    // NSFW branch: the reveal button's testid is escaped the same way.
+    const nsfw = renderGalleryCards({ assets: [{ ...base, nsfw: true, },], page: 1, pageSize: 200, },);
+    expect(nsfw,).toContain(`data-testid="nsfw-reveal-x&quot;o'a&lt;t&gt;)"`,);
+    expect(nsfw,).toContain(`x-on:click="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    expect(nsfw,).not.toContain('"onerror=',);
+    expect(nsfw,).not.toContain("');",);
+  });
 });
 
 describe("views/gallery", () => {
