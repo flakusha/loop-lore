@@ -72,8 +72,8 @@ export function isAssetIdRef(ref: string | undefined,): ref is string {
  * @returns Transform row, or null when missing or unreachable.
  */
 async function fetchTransformRow(assetId: string,): Promise<SpriteTransformRow | null> {
-  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`,);
-  if (!res.ok) { return null; }
+  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`,).catch(() => null);
+  if (!res?.ok) { return null; }
   return (await res.json()) as SpriteTransformRow;
 }
 
