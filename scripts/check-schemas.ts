@@ -6,6 +6,7 @@
 //
 // Regenerates:
 //   - schemas/loop-lore-config.schema.json (from ConfigSchema.jsonSchema())
+//   - schemas/loop-lore-config.toml.schema.json (from the TOML-optimized schema)
 //   - ENV_MAP snapshot (from ConfigSchema.envMap())
 //
 // Exits non-zero if any generated file is stale (for pre-commit gate).
@@ -14,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync, } from "node:fs";
 import { dirname, resolve, } from "node:path";
 import { fileURLToPath, } from "node:url";
 import { envJsonSchema, envMap, jsonSchema, } from "../src/config/schema-class";
+import { tomlSchema, } from "../src/config/toml-schema";
 import { safeJsonStringify, } from "../src/utils";
 
 const __dirname = dirname(fileURLToPath(import.meta.url,),);
@@ -63,6 +65,12 @@ checkFile(envMapPath, newEnvMapStr, "ENV_MAP snapshot",);
 const envSchemaPath = resolve(ROOT, "schemas/env.schema.json",);
 const newEnvSchemaStr = toJson(envJsonSchema(),);
 checkFile(envSchemaPath, newEnvSchemaStr, "env schema",);
+
+// ── TOML JSON Schema ─────────────────────────────────────────
+
+const tomlSchemaPath = resolve(ROOT, "schemas/loop-lore-config.toml.schema.json",);
+const newTomlSchemaStr = toJson(tomlSchema(),);
+checkFile(tomlSchemaPath, newTomlSchemaStr, "TOML JSON Schema",);
 
 if (stale) {
   console.log("\nRegenerate with: bun run schemas:check:fix",);

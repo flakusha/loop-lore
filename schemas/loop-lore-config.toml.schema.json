@@ -73,6 +73,17 @@
           "default": "${DATA_DIR}/loop-lore.db",
           "description": "SQLite database file path"
         },
+        "backupEnabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable event-driven DB snapshots through the backup scheduler"
+        },
+        "snapshotRetention": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 10,
+          "description": "Number of DB snapshots kept after each scheduled backup"
+        },
         "url": {
           "type": "string",
           "description": "PostgreSQL connection URL"
@@ -546,6 +557,77 @@
         "idempotencyExpiryHours"
       ]
     },
+    "mcp": {
+      "type": "object",
+      "description": "Declarative MCP servers loop-lore connects to (stdio or http)",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch; absent/false exposes no MCP servers"
+        },
+        "servers": {
+          "type": "object",
+          "description": "Servers keyed by local name; each needs a transport and exactly one of command/url",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "description": "Per-server switch"
+              },
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "stdio",
+                  "http"
+                ],
+                "description": "Server transport"
+              },
+              "command": {
+                "type": "string",
+                "description": "stdio executable (argv head, never a shell command)"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "stdio argv tail"
+              },
+              "env": {
+                "type": "object",
+                "description": "stdio environment (string → string)"
+              },
+              "url": {
+                "type": "string",
+                "description": "http endpoint (absolute http(s) URL)"
+              },
+              "headers": {
+                "type": "object",
+                "description": "http request headers (string → string)"
+              },
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Per-call timeout in ms (0 disables)"
+              },
+              "allowlist": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Tool names eligible for the registry; empty/absent exports none"
+              }
+            },
+            "required": [
+              "transport"
+            ]
+          }
+        }
+      }
+    },
     "nsfw": {
       "type": "object",
       "description": "NSFW configuration",
@@ -788,6 +870,60 @@
             "maxConcurrentPerChat": {
               "type": "number",
               "description": "Max simultaneous tracked generations per chat"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "description": "Unified rate + concurrency regulation for generation endpoints (0 = unbounded; request rate off by default)",
+          "properties": {
+            "maxConcurrentGlobal": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations server-wide"
+            },
+            "maxConcurrentPerChat": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per chat"
+            },
+            "maxConcurrentPerUser": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per user (actorId === userId)"
+            },
+            "requestRate": {
+              "type": "object",
+              "description": "Sliding-window request-rate budget per caller (disabled when maxRequests is 0)",
+              "properties": {
+                "windowMs": {
+                  "type": "number",
+                  "description": "Trailing window in milliseconds"
+                },
+                "maxRequests": {
+                  "type": "number",
+                  "description": "Max requests per window per key (user, else client IP); 0 = disabled"
+                }
+              }
+            },
+            "queueHold": {
+              "type": "object",
+              "description": "Queue-hold mode per scope: wait for a slot instead of reject-fast",
+              "properties": {
+                "global": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a global slot instead of refusing with 409"
+                },
+                "perChat": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-chat slot instead of refusing with 409"
+                },
+                "perUser": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-user slot instead of refusing with 409"
+                }
+              }
+            },
+            "queueTimeoutMs": {
+              "type": "number",
+              "description": "Max ms a held request waits for a slot before refusing"
             }
           }
         },
@@ -1109,7 +1245,7 @@
           "properties": {
             "backend": {
               "type": "string",
-              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"auto\" picks comfy, then rembg, then http"
+              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"honkbox\" mints the cut-out through the configured honkbox instance; \"auto\" prefers honkbox, then comfy, then rembg, then http"
             },
             "endpoint": {
               "type": "string",
@@ -3105,6 +3241,14 @@
                     ],
                     "default": "omp",
                     "description": "Which shipped ACP adapter speaks this profile (default omp)"
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "acp"
+                    ],
+                    "default": "acp",
+                    "description": "Driver transport for this profile (only ACP stdio is implemented)"
                   },
                   "command": {
                     "type": "array",
