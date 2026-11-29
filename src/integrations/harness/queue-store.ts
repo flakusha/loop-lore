@@ -231,6 +231,30 @@ export interface RecoverInterruptedTurnsOptions {
 }
 
 /**
+ * Ids of the `running` rows owned by exactly `instanceSlug`. This is the
+ * boot-recovery predicate: `recoverInterruptedTurns` fails exactly these
+ * rows, and an operator preview reports `length` so count and write cannot
+ * drift. Turns owned by another instance and ownerless pre-105 rows are
+ * never listed.
+ * @param database - the queue's database
+ * @param options - the owning instance's slug
+ * @returns the ids, unordered
+ */
+export async function listInterruptedTurns(
+  database: Kysely<DB>,
+  options: { instanceSlug: string },
+): Promise<string[]> {
+  const rows = await database
+    .selectFrom("harness_queue_turns",)
+    .select("id",)
+    .where("status", "=", HarnessQueueTurnStatus.Running,)
+    .where("owner_slug", "=", options.instanceSlug,)
+    .execute();
+
+  return rows.map((row,) => row.id);
+}
+
+/**
  * Boot recovery: fail this instance's `running` rows `interrupted`. A turn
  * owned by another instance is still live there; a pre-105 row has no owner
  * and cannot be attributed, so neither is touched. Provider completion is
@@ -245,6 +269,9 @@ export async function recoverInterruptedTurns(
   database: Kysely<DB>,
   options: RecoverInterruptedTurnsOptions,
 ): Promise<number> {
+  const ids = await listInterruptedTurns(database, { instanceSlug: options.instanceSlug, },);
+  if (ids.length === 0) { return 0; }
+
   const result = await database
     .updateTable("harness_queue_turns",)
     .set({
@@ -253,8 +280,13 @@ export async function recoverInterruptedTurns(
       error_message: "the process died while the turn was running — no harness session survives a restart",
       finished_at: options.now,
     },)
+    .where(
+      "id",
+      "in",
+      ids,
+    )
+    // Re-check running: a turn that finished between select and update is live work.
     .where("status", "=", HarnessQueueTurnStatus.Running,)
-    .where("owner_slug", "=", options.instanceSlug,)
     .execute();
 
   return Number(result[0]?.numUpdatedRows ?? 0,);

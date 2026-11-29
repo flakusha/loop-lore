@@ -11,8 +11,13 @@
  * (explicitly, in the same pass: a restored-but-then-failed job releases its
  * own row, but an `interrupted`/`invalid` row has no live store to release
  * it). A storage error propagates — boot must not continue on a dead store.
+ *
+ * Operator scope (`ownerSlug`): the same sweep against ONE retired or renamed
+ * instance — only rows carrying exactly that slug are listed, never
+ * ownerless ones.
  */
 import type { Kysely, } from "kysely";
+import { type BootOwnerScope, type ExactOwnerScope, ownerSlugExpression, } from "../db/owner-slug-scope";
 import type { DB, } from "../db/schema";
 import type { Logger, } from "../logger";
 import { jsonParseOr, } from "../utils";
@@ -45,38 +50,40 @@ export interface JournaledReconcileSummary {
   invalid: number;
 }
 
-/** Inputs for {@link reconcileJournaledJobs}. */
-export interface ReconcileJournaledJobsOptions {
+/** Store, logger and restore hooks of one journaled sweep. */
+interface JournaledSweepInputs {
   readonly database: Kysely<DB>;
   readonly logger: Logger;
-  /** Booting instance's slug; a string scopes to own + ownerless rows. */
-  readonly instanceSlug: string | null;
   /** Restore hooks by kind; a kind without a hook yields `invalid`. */
   readonly restore: Partial<Record<BackgroundJobKind, RestoreJournaledJob>>;
 }
 
 /**
- * List journaled rows owned by this instance or by no one, oldest first.
+ * Inputs for {@link reconcileJournaledJobs}: the store plus either the boot
+ * scope (the booting instance's slug; a string scopes to own + ownerless
+ * rows) or the exact operator scope (`ownerSlug`).
+ */
+export type ReconcileJournaledJobsOptions =
+  | (JournaledSweepInputs & BootOwnerScope)
+  | (JournaledSweepInputs & ExactOwnerScope);
+
+/**
+ * List the journaled rows a sweep may touch, oldest first. This IS the
+ * sweep's predicate: `reconcileJournaledJobs` restores exactly these rows, and
+ * an operator preview reports `length` so count and write cannot drift.
  * @param database - Kysely instance bound to `background_jobs`
- * @param options - the booting instance's slug
+ * @param options - boot scope (own + ownerless rows) or exact owner scope
  * @returns the sweepable rows, ordered by `created_at`
  * @throws Propagates database failures.
  */
 export async function listJournaledJobs(
   database: Kysely<DB>,
-  options: { instanceSlug: string | null },
+  options: BootOwnerScope | { readonly ownerSlug: string },
 ): Promise<JournaledJobRow[]> {
   const rows = await database
     .selectFrom("background_jobs",)
     .selectAll()
-    .$if(options.instanceSlug != null, (qb,) =>
-      qb.where((eb,) =>
-        eb.or([
-          eb("owner_slug", "=", options.instanceSlug ?? null,),
-          eb("owner_slug", "is", null,),
-        ],)
-      ),)
-    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
     .orderBy("created_at",)
     .execute();
 
@@ -103,7 +110,7 @@ export async function reconcileJournaledJobs(
 ): Promise<JournaledReconcileSummary> {
   const { database, logger, restore, } = options;
   const summary: JournaledReconcileSummary = { resumed: 0, interrupted: 0, invalid: 0, };
-  const rows = await listJournaledJobs(database, { instanceSlug: options.instanceSlug, },);
+  const rows = await listJournaledJobs(database, options,);
   const releaseIds: string[] = [];
 
   for (const row of rows) {

@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1075 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1076 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -215,6 +215,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PATCH | /api/v1/admin/federation/peers/{origin}/workload | — |
 | GET | /api/v1/admin/federation/usage | — |
 | GET | /api/v1/admin/honkbox/status | Read honkbox capability and queue status |
+| POST | /api/v1/admin/instances/sweep-owner | Fail the in-flight rows of one retired instance |
 | GET | /api/v1/admin/integration-tokens | — |
 | POST | /api/v1/admin/integration-tokens | — |
 | DELETE | /api/v1/admin/integration-tokens/{id} | — |

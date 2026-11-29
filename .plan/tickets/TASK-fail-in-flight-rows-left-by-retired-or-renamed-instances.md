@@ -3,7 +3,7 @@
 
 # TASK: Fail in-flight rows left by retired or renamed instances
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** low
 **Effort:** Medium
 **Epic:** epic-restart-recovery
@@ -23,6 +23,8 @@ Acceptance Criteria:
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
+
+**Status Notes:** Branch `restart-sweep-operator`, stacked on `restart-recovery` @ `55016ef738` (land `restart-recovery` first). Shipped as `POST /api/v1/admin/instances/sweep-owner` (dry-run by default, `dryRun: false` applies and audits). The harness queue stays in scope through `recoverInterruptedTurns` with the target slug; journaled `background_jobs` rows are failed, never resumed into the sweeping instance; IVSS fragments are failed, never adopted. Regressions: `src/server/operator-sweep.test.ts`, `src/server/operator-sweep-scopes.test.ts`, `src/routes/admin/owner-sweep.test.ts`, `src/db/owner-slug-scope.test.ts`.
