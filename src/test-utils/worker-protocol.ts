@@ -17,6 +17,8 @@ export interface PostedMessage {
   id?: number;
   message?: string;
   engine?: string;
+  loaded?: number;
+  total?: number;
 }
 
 interface WorkerScope {
