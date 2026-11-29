@@ -3,7 +3,7 @@
 
 # TASK: Close the verified gaps in the log_entries retention chain
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Label:** observability
 **Effort:** Medium
@@ -14,7 +14,7 @@ Retention already exists on dev; this ticket closes verification gaps rather tha
 **Caveats:** TOCTOU ruled out (one cutoff per pass); data races serialized by chunk transactions; partial failure logged and retried by cron; observability via deleted-count log; no duplicate retention policy.
 
 **Context:**
-Verification complete: all retention links are present and no source gap was found. `plan:validate` format/linkage gates are OK; only the expected linked-worktree index sync and missing generated-artifact gates fail. Git issue `be4d8b1`.
+Audit closed: every retention link is present and no gap exists. `plan:validate` format/linkage gates are OK; only the expected linked-worktree index sync and missing generated-artifact gates fail. Git issue `be4d8b1`.
 
 **Acceptance Criteria:**
 
