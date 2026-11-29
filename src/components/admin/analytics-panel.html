@@ -475,6 +475,49 @@
         x-html="kgGraphSvg"
       >
       </svg>
+      <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">LLM Usage by Model × Provider</h3>
+      <div
+        x-show="analyticsLlmUsage.length === 0"
+        class="empty-state"
+        style="padding: var(--space-4); font-size: 13px"
+      >
+        No LLM usage recorded
+      </div>
+      <table
+        x-show="analyticsLlmUsage.length > 0"
+        class="admin-table"
+        data-testid="analytics-llm-usage"
+        style="margin-bottom: var(--space-6)"
+      >
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Provider</th>
+            <th>Calls</th>
+            <th>OK</th>
+            <th>Failed</th>
+            <th>Prompt tok</th>
+            <th>Completion tok</th>
+            <th>Avg ms</th>
+            <th>Cost</th>
+          </tr>
+        </thead>
+        <tbody aria-busy="true">
+          <template x-for="r in analyticsLlmUsage" :key="`${r.model}:${r.provider}`">
+            <tr>
+              <td x-text="r.model"></td>
+              <td x-text="r.provider"></td>
+              <td x-text="r.calls"></td>
+              <td x-text="r.successes"></td>
+              <td x-text="r.failures"></td>
+              <td x-text="r.promptTokens"></td>
+              <td x-text="r.completionTokens"></td>
+              <td x-text="r.avgLatencyMs"></td>
+              <td x-text="r.costStatus"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
       <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Recent Errors</h3>
       <div
         x-show="errorEvents.length === 0"
