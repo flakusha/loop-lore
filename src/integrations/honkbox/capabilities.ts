@@ -58,7 +58,6 @@ export const HONKBOX_FEATURE_KEYS = [
   "texture_postprocess",
   "fizgig",
   "residency_control",
-  "openscad",
   "nsfw",
   "mesh",
   "signed_urls",
@@ -147,7 +146,6 @@ export interface HonkboxFeatureFlags {
   readonly blender: boolean;
   readonly openscad?: boolean;
   readonly artifactDelivery: boolean;
-  readonly openscad?: boolean;
   readonly decisions?: boolean;
   readonly audioCpp?: HonkboxAudioCppFeature;
   readonly rerank?: boolean;
@@ -594,8 +592,6 @@ export function isHonkboxFeatureEnabled(
       return capabilities.features.fizgig === true;
     case "residency_control":
       return capabilities.features.residencyControl === true;
-    case "openscad":
-      return capabilities.features.openscad === true;
     case "nsfw":
       return capabilities.nsfw?.available === true;
     case "mesh":
