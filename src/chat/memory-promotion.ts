@@ -69,11 +69,6 @@ export async function storeMemoriesWithScope(
 
     if (existing) { continue; }
 
-    const marking = { scope, privacy: "shared", };
-    // Assistant-role memories are admitted unconditionally by provision's
-    // scope rule — drift away from assistant/shared would leak or vanish.
-    if (scope === "assistant") { assertAssistantScopeMarking(marking,); }
-
     const id = randomUUID();
     await db
       .insertInto("actor_memories",)
@@ -93,6 +88,20 @@ export async function storeMemoriesWithScope(
         updated_at: new Date().toISOString(),
       },)
       .execute();
+
+    // Assistant-role memories are admitted unconditionally by provision's
+    // scope rule — drift away from assistant/shared would leak or vanish.
+    // Assert the STORED marking (read back by id), not the literal we built:
+    // only a read of what the database actually holds can catch drift.
+    if (scope === "assistant") {
+      const row = await db
+        .selectFrom("actor_memories",)
+        .select(["scope", "privacy",],)
+        .where("id", "=", id,)
+        .executeTakeFirstOrThrow();
+
+      assertAssistantScopeMarking({ scope: row.scope, privacy: row.privacy, },);
+    }
 
     stored.push(id,);
   }

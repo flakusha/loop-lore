@@ -10,7 +10,15 @@
  * ids, destroyed in afterAll.
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import type {
+  Kysely,
+  Plugin,
+  PluginTransformQueryArgs,
+  PluginTransformResultArgs,
+  QueryResult,
+  RootOperationNode,
+  UnknownRow,
+} from "kysely";
 import type { DB, } from "../db/schema";
 import { assertAssistantScopeMarking, } from "../memory/provision";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -67,5 +75,36 @@ describe("assistant-scope promotion marking", () => {
 
   test("assertion rejects a drifted marking (the leak guard)", () => {
     expect(() => assertAssistantScopeMarking({ scope: "character", privacy: "shared", },)).toThrow(/drift/,);
+  });
+
+  test("the read-back guard throws when the stored row drifts", async () => {
+    // Simulate post-insert drift (a trigger or concurrent writer) with a
+    // Kysely result plugin that rewrites assistant rows on the way out —
+    // including the promotion read-back select.
+    class DriftPlugin implements Plugin<DB> {
+      transformQuery(args: PluginTransformQueryArgs,): RootOperationNode {
+        return args.node;
+      }
+      async transformResult(args: PluginTransformResultArgs,): Promise<QueryResult<UnknownRow>> {
+        args.result.rows = args.result.rows.map((row,) => {
+          const record = row as { scope?: string };
+          return record.scope === "assistant" ? { ...record, scope: "harness", } : row;
+        },);
+
+        return args.result;
+      }
+    }
+
+    await expect(
+      storeMemoriesWithScope(db.withPlugin(new DriftPlugin(),), actorId, chatId, [
+        {
+          content: `drifted fact ${crypto.randomUUID()}`,
+          memoryType: "episodic",
+          confidence: 0.9,
+          importance: 0.5,
+          keywords: [],
+        },
+      ], "assistant",),
+    ).rejects.toThrow(/drift/,);
   });
 });
