@@ -35404,7 +35404,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-chat-history-can-inject-system-role-messages-prompt-injectio.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Chat history can inject System-role messages (prompt injection)",
     "type": "TASK"
