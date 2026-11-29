@@ -108,6 +108,11 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {void}
    */
   initSeenPopover() {
+    // One listener per chat instance: re-init aborts the previous signal
+    // instead of stacking handlers on the shared document.
+    this._seenPopoverController?.abort();
+    const controller = new AbortController();
+    this._seenPopoverController = controller;
     document.addEventListener("show-seen-popover", (e: Event,) => {
       const detail = (e as CustomEvent).detail;
       // Defensive: dispatch without detail (or with malformed detail) must
@@ -118,7 +123,7 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
       this._seenPopoverX = detail.target?.getBoundingClientRect?.()?.left ?? 0;
       this._seenPopoverY = (detail.target?.getBoundingClientRect?.()?.bottom ?? 0) + 8;
       this._seenPopoverOpen = true;
-    },);
+    }, { signal: controller.signal, },);
   },
 
   /**
