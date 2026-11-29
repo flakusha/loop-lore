@@ -13,13 +13,14 @@
 
 import type { Kysely, } from "kysely";
 import { callAux, } from "../../aux-pipeline";
+import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { resolveSystemPrompt, } from "../../prompts";
 import { requireWorldAccess, } from "../../routes/worlds/access";
 import { type LoreTokenMatch, matchLoreEntriesByTokens, } from "../../search";
 import { quotaGate, } from "../quota/gate";
 import { wrapSection, } from "../xml-utils";
-import { type CommandResult, registerCommand, } from "./registry";
+import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 interface LoreHit {
   id: string;
@@ -29,6 +30,11 @@ interface LoreHit {
   score: number;
   /** True when matched only via HMAC token (blind-index tier). */
   encryptedMatch?: boolean;
+}
+
+/** Resolve the lore table backing one source domain. */
+function loreTable(source: "world" | "actor",): "world_lore_entries" | "actor_lore_entries" {
+  return source === "world" ? "world_lore_entries" : "actor_lore_entries";
 }
 
 /**
@@ -48,19 +54,13 @@ async function hydrateTokenHits(
 ): Promise<LoreHit[]> {
   if (matches.length === 0) { return []; }
   const ids = matches.map((m,) => m.entryId);
-  const rows = source === "world"
-    ? await db.selectFrom("world_lore_entries",)
-      .select(["id", "name", "content",],)
-      .where("id", "in", ids,)
-      .where("world_id", "=", worldId,)
-      .where("enabled", "=", "enabled",)
-      .execute()
-    : await db.selectFrom("actor_lore_entries",)
-      .select(["id", "name", "content",],)
-      .where("id", "in", ids,)
-      .where("world_id", "=", worldId,)
-      .where("enabled", "=", "enabled",)
-      .execute();
+  const rows = await db
+    .selectFrom(loreTable(source,),)
+    .select(["id", "name", "content",],)
+    .where("id", "in", ids,)
+    .where("world_id", "=", worldId,)
+    .where("enabled", "=", "enabled",)
+    .execute();
 
   return rows.map((row,) => ({
     id: row.id,
@@ -83,31 +83,20 @@ async function searchLore(db: Kysely<DB>, query: string, worldId: string,): Prom
   const terms = query.toLowerCase().split(/[^a-z0-9]+/,).filter((t,) => t.length > 0);
   if (terms.length === 0) { return []; }
 
-  const worldRows = await db
-    .selectFrom("world_lore_entries",)
-    .select(["id", "name", "content",],)
-    .where("world_id", "=", worldId,)
-    .where("enabled", "=", "enabled",)
-    .execute();
-
-  const actorRows = await db
-    .selectFrom("actor_lore_entries",)
-    .select(["id", "name", "content",],)
-    .where("world_id", "=", worldId,)
-    .where("enabled", "=", "enabled",)
-    .execute();
-
   const hits: LoreHit[] = [];
-  for (const row of worldRows) {
-    const text = `${row.name} ${row.content}`.toLowerCase();
-    const score = terms.filter((t,) => text.includes(t,)).length;
-    if (score > 0) { hits.push({ id: row.id, name: row.name ?? "", content: row.content, source: "world", score, },); }
-  }
+  for (const source of ["world", "actor",] as const) {
+    const rows = await db
+      .selectFrom(loreTable(source,),)
+      .select(["id", "name", "content",],)
+      .where("world_id", "=", worldId,)
+      .where("enabled", "=", "enabled",)
+      .execute();
 
-  for (const row of actorRows) {
-    const text = `${row.name} ${row.content}`.toLowerCase();
-    const score = terms.filter((t,) => text.includes(t,)).length;
-    if (score > 0) { hits.push({ id: row.id, name: row.name ?? "", content: row.content, source: "actor", score, },); }
+    for (const row of rows) {
+      const text = `${row.name} ${row.content}`.toLowerCase();
+      const score = terms.filter((t,) => text.includes(t,)).length;
+      if (score > 0) { hits.push({ id: row.id, name: row.name ?? "", content: row.content, source, score, },); }
+    }
   }
 
   // Token tier (ENABLE_TOKEN_INDEXING): blind-token matches over the lore
@@ -137,25 +126,81 @@ async function searchLore(db: Kysely<DB>, query: string, worldId: string,): Prom
   return [...hits, ...tokenHits,].sort((a, b,) => b.score - a.score).slice(0, 10,);
 }
 
-registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
-  const quota = quotaGate(ctx.userId ?? null, "rag-search",);
-  if (quota) { return quota; }
+/** An error result that answers the RAG command outright. */
+type RagContextFail = { error: CommandResult; db?: undefined; config?: undefined; worldId?: undefined };
+/** A resolved rag-search context (no config needed). */
+type RagContextSearch = { error?: undefined; db: Kysely<DB>; config?: undefined; worldId: string };
+/** A resolved rag-ask context (config guaranteed present). */
+type RagContextAsk = { error?: undefined; db: Kysely<DB>; config: Config; worldId: string };
+type RagContext = RagContextFail | RagContextSearch | RagContextAsk;
+
+/**
+ * Shared RAG command preamble: quota gate, usage line, db/config presence and
+ * world access. The requireConfig flag keeps rag-ask's error precedence unchanged.
+ * @param command - the invoking command id (quota + usage strings)
+ * @param args - raw command args
+ * @param ctx - the command context
+ * @param requireConfig - whether a missing config is its own error (rag-ask)
+ * @returns {Promise<RagContext>} the resolved context, or an error result
+ */
+async function resolveRagContext(
+  command: "rag-search",
+  args: string[],
+  ctx: CommandContext,
+  requireConfig: false,
+): Promise<RagContextFail | RagContextSearch>;
+async function resolveRagContext(
+  command: "rag-ask",
+  args: string[],
+  ctx: CommandContext,
+  requireConfig: true,
+): Promise<RagContextFail | RagContextAsk>;
+async function resolveRagContext(
+  command: "rag-search" | "rag-ask",
+  args: string[],
+  ctx: CommandContext,
+  requireConfig: boolean,
+): Promise<RagContext> {
+  const quota = quotaGate(ctx.userId ?? null, command,);
+  if (quota) { return { error: quota, }; }
 
   const query = args.join(" ",).trim();
   if (!query) {
-    return { systemMessage: "Usage: /rag-search <query>", handled: true, };
+    return {
+      error: {
+        systemMessage: "Usage: /" + command + " <" + (command === "rag-ask" ? "question" : "query") + ">",
+        handled: true,
+      },
+    };
   }
 
   const db = ctx.db;
   if (!db) {
-    return { systemMessage: "**RAG unavailable:** command context missing database.", handled: true, };
+    return { error: { systemMessage: "**RAG unavailable:** command context missing database.", handled: true, }, };
+  }
+
+  let config: Config | undefined = undefined;
+  if (requireConfig) {
+    config = ctx.config;
+    if (!config) {
+      return { error: { systemMessage: "**RAG unavailable:** command context missing config.", handled: true, }, };
+    }
   }
 
   const worldId = ctx.activeChat?.worldId ?? "default";
   const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
   if (denied) {
-    return { systemMessage: "**Access denied:** cannot search documents in this world.", handled: true, };
+    return { error: { systemMessage: "**Access denied:** cannot search documents in this world.", handled: true, }, };
   }
+
+  return { db, ...(config !== undefined ? { config, } : {}), worldId, };
+}
+
+registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
+  const query = args.join(" ",).trim();
+  const resolved = await resolveRagContext("rag-search", args, ctx, false,);
+  if (resolved.error) { return resolved.error; }
+  const { db, worldId, } = resolved;
 
   const hits = await searchLore(db, query, worldId,);
   if (hits.length === 0) {
@@ -176,29 +221,10 @@ registerCommand("rag-search", async (args, ctx,): Promise<CommandResult> => {
 }, { requiredRole: "member", capabilities: ["read-lore", "cross-user",], },);
 
 registerCommand("rag-ask", async (args, ctx,): Promise<CommandResult> => {
-  const quota = quotaGate(ctx.userId ?? null, "rag-ask",);
-  if (quota) { return quota; }
-
   const query = args.join(" ",).trim();
-  if (!query) {
-    return { systemMessage: "Usage: /rag-ask <question>", handled: true, };
-  }
-
-  const db = ctx.db;
-  if (!db) {
-    return { systemMessage: "**RAG unavailable:** command context missing database.", handled: true, };
-  }
-
-  const config = ctx.config;
-  if (!config) {
-    return { systemMessage: "**RAG unavailable:** command context missing config.", handled: true, };
-  }
-
-  const worldId = ctx.activeChat?.worldId ?? "default";
-  const denied = await requireWorldAccess(db, worldId, ctx.userId ?? null, ctx.userRole ?? null,);
-  if (denied) {
-    return { systemMessage: "**Access denied:** cannot search documents in this world.", handled: true, };
-  }
+  const resolved = await resolveRagContext("rag-ask", args, ctx, true,);
+  if (resolved.error) { return resolved.error; }
+  const { db, config, worldId, } = resolved;
 
   const hits = await searchLore(db, query, worldId,);
   if (hits.length === 0) {
