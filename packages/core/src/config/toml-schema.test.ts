@@ -4,6 +4,9 @@
 /**
  * Tests for config/toml-schema.ts — the TOML-optimized JSON Schema a TOML
  * language server validates an operator config file against.
+ *
+ * Resource contract: the schema is built in memory from the config schema, so
+ * the test owns no resource — no file, no network, no shared state.
  */
 
 import { describe, expect, test, } from "bun:test";

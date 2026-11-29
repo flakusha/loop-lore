@@ -4,9 +4,11 @@
 /** Tests for the kind-aware, multi-artifact honkbox result ingest.
  *
  * Resource contract (parallel-safe): every test owns a unique user row (`hb-kind-*`), its own
- * `mkdtemp` upload sandbox under the repo-local gitignored `.tmp/`, and its own mock fetch.
- * The DB is in-memory and per file, the artifact download temp dir is unique per download, and
- * the `globalThis.fetch` mock is restored in a `finally` (tests inside one file run in order).
+ * `mkdtemp` upload sandbox under the repo-local gitignored `.tmp/`, its own
+ * `LOOP_LORE_TMP_ROOT` (so the artifact download dirs of one test cannot collide with another
+ * test`s) and its own mock fetch. The DB is in-memory and per file, the artifact download temp
+ * dir is unique per download, and the `globalThis.fetch` mock is restored in a `finally` (tests
+ * inside one file run in order).
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
@@ -161,6 +163,11 @@ describe("selectHonkboxArtifactFrames", () => {
 describe("ingestHonkboxJobResult with artifact kinds", () => {
   let fixture: TestDb;
   let uploadDir: string;
+  /** The private temp root this file owns: the ingest artifact dirs land under
+   * it, so the leak assertion cannot see another test`s dirs. */
+  let tmpRoot: string;
+  /** The env value to restore after the file (undefined when it was unset). */
+  const previousTmpRoot = process.env.LOOP_LORE_TMP_ROOT;
 
   beforeAll(async () => {
     fixture = await createTestDb();
@@ -172,10 +179,18 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
 
   beforeEach(() => {
     uploadDir = mkdtempSync(join(SANDBOX_ROOT, "hb-kind-",),);
+    tmpRoot = mkdtempSync(join(SANDBOX_ROOT, "hb-tmp-root-",),);
+    process.env.LOOP_LORE_TMP_ROOT = tmpRoot;
   },);
 
   afterEach(() => {
     rmSync(uploadDir, { recursive: true, force: true, },);
+    rmSync(tmpRoot, { recursive: true, force: true, },);
+    if (previousTmpRoot === undefined) {
+      delete process.env.LOOP_LORE_TMP_ROOT;
+    } else {
+      process.env.LOOP_LORE_TMP_ROOT = previousTmpRoot;
+    }
   },);
 
   /** @param db - test database
@@ -495,8 +510,8 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
       },
     ];
 
-    // The temp root may hold dirs from an earlier run; the ingest must not
-    // add one of its own.
+    // The temp root is private to this test, so the ingest must not add a
+    // dir of its own.
     const before = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
 
     let downloads = 0;
