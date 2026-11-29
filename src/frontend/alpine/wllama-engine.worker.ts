@@ -67,12 +67,15 @@ interface GenerateRequest {
   maxTokens: number;
 }
 
+/** A request the worker accepts. */
+type WorkerRequest = LoadRequest | GenerateRequest | { kind: "unload"; id: number };
+
 /**
  * Narrow an incoming message to a known request shape.
  * @param data - Raw `onmessage` payload.
  * @returns True for load/generate/unload requests.
  */
-function isRequest(data: unknown,): data is LoadRequest | GenerateRequest | { kind: "unload"; id: number } {
+function isRequest(data: unknown,): data is WorkerRequest {
   if (!data || typeof data !== "object") { return false; }
   const kind = (data as Record<string, unknown>).kind;
   return kind === "load" || kind === "generate" || kind === "unload";
@@ -102,6 +105,7 @@ function toMessages(input: unknown,): { role: string; content: string }[] {
  * (`n_gpu_layers: 0`) when GPU init fails.
  * @param request - Load request (GGUF source, device, CDN, WASM URL).
  * @returns Engine device actually used.
+ * @throws {unknown} when every device attempt fails
  */
 async function loadModel(request: LoadRequest,): Promise<string> {
   if (!request.modelSource) {
@@ -156,25 +160,23 @@ async function loadModel(request: LoadRequest,): Promise<string> {
   throw lastError ?? new Error("wllama load failed",);
 }
 
-scope.onmessage = (event: { data: unknown },): void => {
-  const message = event.data;
-  if (!isRequest(message,)) { return; }
+/**
+ * Handle one worker request. Load/generate failures post the `error` shape; a
+ * throw while the request is prepared rejects to the caller's guard.
+ * @throws {unknown} when request preparation throws before the try/catch
+ */
+async function handleRequest(message: WorkerRequest,): Promise<void> {
   const id = message.id;
   if (message.kind === "unload") {
     const active = wllama;
     wllama = null;
     loadedModel = null;
     if (active) {
-      active.exit().then(
-        () => {
-          scope.postMessage({ kind: "unloaded", id, },);
-        },
-        () => {
-          scope.postMessage({ kind: "unloaded", id, },);
-        },
-      );
-
-      return;
+      try {
+        await active.exit();
+      } catch {
+        // Teardown failure is intentionally ignored; `unloaded` is still answered.
+      }
     }
 
     scope.postMessage({ kind: "unloaded", id, },);
@@ -187,15 +189,13 @@ scope.onmessage = (event: { data: unknown },): void => {
       return;
     }
 
-    loadModel(message,).then(
-      (engine,) => {
-        scope.postMessage({ kind: "ready", id, engine: `wllama-${engine}`, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown load error";
-        scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
-      },
-    );
+    try {
+      const engine = await loadModel(message,);
+      scope.postMessage({ kind: "ready", id, engine: `wllama-${engine}`, },);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown load error";
+      scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
+    }
 
     return;
   }
@@ -208,18 +208,23 @@ scope.onmessage = (event: { data: unknown },): void => {
   const active = wllama;
   const messages = toMessages(message.input,);
   const maxTokens = message.maxTokens;
-  Promise.resolve()
-    .then(() => active.createChatCompletion({ messages, max_tokens: maxTokens, },))
-    .then(
-      (output,) => {
-        const text = output?.choices?.[0]?.message?.content ?? "";
-        scope.postMessage({ kind: "generated", id, text, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown generate error";
-        scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
-      },
-    );
+  try {
+    const output = await active.createChatCompletion({ messages, max_tokens: maxTokens, },);
+    const text = output?.choices?.[0]?.message?.content ?? "";
+    scope.postMessage({ kind: "generated", id, text, },);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "unknown generate error";
+    scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
+  }
+}
+
+scope.onmessage = (event: { data: unknown },): void => {
+  const message = event.data;
+  if (!isRequest(message,)) { return; }
+  void handleRequest(message,).catch((error: unknown,) => {
+    const detail = error instanceof Error ? error.message : String(error,);
+    scope.postMessage({ kind: "error", id: message.id, message: `worker request failed: ${detail}`, },);
+  },);
 };
 
 /** Module marker: keeps this worker's globals out of the shared global scope (sibling workers declare the same names). */
