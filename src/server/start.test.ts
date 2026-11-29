@@ -80,6 +80,8 @@ if (ISOLATED) {
     initAgeGate: () => {},
     // start() calls this on boot; importers link it under --isolate too.
     applyStoredAgeGateConfig: async () => {},
+    updateRuntimeAgeGateConfig: () => {},
+    updateRuntimeAgeGateFileConfig: () => {},
   }),);
 
   mock.module("../config/cert", () => ({
