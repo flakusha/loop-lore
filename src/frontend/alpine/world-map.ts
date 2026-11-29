@@ -45,7 +45,10 @@ interface MapZoneGroup {
   zones: ZoneWire[];
 }
 
-/** Escape zone names before they go through x-html (SVG inner markup). */
+/** Escape zone names before they go through x-html (SVG inner markup).
+ * KEPT SVG-specific (canonical escapeHtml adoption): SVG `<text>` content
+ * is XML text — `& < >` only; quotes are legal there and entity-encoding
+ * them would change rendered labels for zero security gain. */
 function escapeSvgText(value: string,): string {
   return value
     .replaceAll("&", "&amp;",)
