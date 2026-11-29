@@ -7,7 +7,7 @@ Instructions for coding agents on loop-lore.
 
 ## Quick Start
 
-```bash
+````bash
 # 1. Discover project structure
 ls -la && cat package.json
 
@@ -105,12 +105,7 @@ bun run check && bun run test:unit
 #   artifacts do not exist, and the runner's plan-artifact prelude generates
 #   them (`bun run plan:artifacts`) before the sweep whenever a dependent
 #   gate is selected, so those gates report real staleness instead of a
-
 #   guaranteed miss.
-```
-
-#   guaranteed miss.
-```
 
 ### Feature profiles
 
@@ -131,7 +126,7 @@ green and only the unit suite notices. After any weave-driven rebase:
 ```bash
 WEAVE_BASE=<pre-rebase-sha> bun run check:parallel --gates "weave - damage scan"
 git diff <pre-rebase-sha> -- <auto-resolved-file>   # expect only intended changes
-```
+````
 
 The gate is a no-op unless `WEAVE_BASE` is set, so normal runs are unaffected.
 
