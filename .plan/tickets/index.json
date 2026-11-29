@@ -37588,6 +37588,20 @@
     "title": "Config Backward Compatibility Layer",
     "type": "TASK"
   },
+  "TASK-CONFIG-DOCTOR-CLI-ALIAS-BUN-RUN-DOCTOR": {
+    "hash": "87e6533",
+    "git_issue": "87e6533",
+    "extid": "TASK-CONFIG-DOCTOR-CLI-ALIAS-BUN-RUN-DOCTOR",
+    "type": "TASK",
+    "title": "Config doctor CLI alias (bun run doctor)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-first-run-auto-setup",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-config-doctor-cli-alias-bun-run-doctor.md",
+    "status": "done"
+  },
   "TASK-CONFIG-DOMAIN-LOADER": {
     "epic": "epic-config-file-separation",
     "extid": "TASK-CONFIG-DOMAIN-LOADER",
@@ -37728,7 +37742,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-config-init-cli-alias-bun-run-init.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-CONFIG-INIT-CLOSE-PII-NODE-ENV-BOOT-GATE-PROMOTE-DEFAULTS-TO": {
     "hash": "183003a",
