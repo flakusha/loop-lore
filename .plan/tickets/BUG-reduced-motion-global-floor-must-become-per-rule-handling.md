@@ -6,7 +6,7 @@
 **Status:** Done
 **Priority:** High
 **Effort:** Small
-**Epic:** epic-frontend
+**Epic:** epic-accessibility-input
 **Caveats:** accessibility, partial failure, stale state, observability
 
 **Context:**
