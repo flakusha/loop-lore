@@ -21,5 +21,10 @@ Meta-review found NO regression tests for the CRITICAL bugs: /me forged token (e
 ## Acceptance Criteria
 
 - [ ] Implementation complete
-- [ ] Tests passing
+- [x] Tests passing
 - [ ] Documentation updated
+
+
+## Status Notes
+
+- 2026-11-29 (lane nc-security-regression-admin-guard, commit 8aaa4b7b8, worktree-only): 30 regression pins for the admin partials — RBAC role matrix over the registered admin surface (requirePermissionUserId seams: non-admin 403 / anonymous 401 / admin passes; requirePermission middleware seams: non-admin 404), system-config mass-assignment (non-admin PATCH 403 + no row; secret-pattern keys refused without encryption key material — plaintext never stored), telemetry analytics/purge admin-gated regardless of query userId, logger censorFields apply to the next log line and combine with default rules. No product bugs found in these paths. Remaining families covered by sibling lanes.
