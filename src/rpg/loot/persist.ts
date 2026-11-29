@@ -78,7 +78,6 @@ function toCategory(type: string, fallback: ItemCategory,): ItemCategory {
  * persisted key resolves to the recorded instance ids and nothing is
  * written. Otherwise all drops are persisted inside a single transaction —
  * a failure rolls back every partial `world_items` row.
- * @param db
  * @throws {Error} when a drop fails to persist (the transaction rolls back),
  * or the destination lacks actorId/locationId
  */

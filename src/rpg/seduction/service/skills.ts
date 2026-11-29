@@ -83,10 +83,6 @@ export async function getSkill(
 
 /**
  * Award XP to a seduction skill and level up if threshold reached.
- * @param db
- * @param actorId
- * @param category
- * @param name
  * @throws {LevelServiceError} if the amount is not a finite non-negative number
  */
 export async function awardXp(
