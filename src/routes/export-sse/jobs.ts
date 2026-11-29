@@ -243,6 +243,7 @@ async function processExport(
       // loaded config so per-message transforms match the user-visible
       // pipeline at export time.
       config: loadConfig(),
+      requestId: job.id,
     };
 
     // Export characters

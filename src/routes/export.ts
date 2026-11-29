@@ -85,6 +85,7 @@ export function exportRoutes({ database, }: HandlerOpts, prefix = "/api",): Elys
       // loaded config so per-message transforms match the user-visible
       // pipeline at export time.
       config: fullConfig,
+      requestId: typeof ctx.requestId === "string" ? ctx.requestId : undefined,
     };
 
     // Export characters
