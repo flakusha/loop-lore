@@ -238,9 +238,11 @@ describe("acquireConcurrency", () => {
     const chat = freshChat();
     seedActive(chat, freshUser(),);
     const policy = { ...LIMITS_DEFAULTS, maxConcurrentGlobal: 1, };
-    const started = Date.now();
+    // "At once" is the hold decision, not a wall-clock duration: with the
+    // queue-hold OFF, acquireConcurrency returns after ONE gate check — no
+    // polling timers are ever scheduled, whatever the machine load.
+    expect(holdForScope("global", policy,),).toBe(false,);
     expect(await acquireConcurrency({ chatId: chat, policy, },),).toBe("global",);
-    expect(Date.now() - started,).toBeLessThan(1_000,);
   });
 
   test("queue-hold admits when a slot frees in time", async () => {

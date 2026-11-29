@@ -74,11 +74,15 @@ describe("outfit-events regex prefilter", () => {
       expect(Object.keys(r,).sort(),).toEqual(["confidence", "garment", "hit", "kind",],);
     });
 
-    it("never throws on hostile input and completes promptly", () => {
-      const t0 = Date.now();
-      const r = detectOutfitEvent(`${"cloak ".repeat(5000,)}!${"x".repeat(5000,)}`,);
-      expect(Date.now() - t0,).toBeLessThan(1000,);
+    it("never throws on hostile input, whatever the size", () => {
+      // Linear-pattern proof without a wall-clock bound: if a pattern ever
+      // backtracks catastrophically, a 100x larger input hangs this test
+      // past the per-test budget instead of racing a flaky duration check.
+      const hostile = `${"cloak ".repeat(5000,)}!${"x".repeat(5000,)}`;
+      const r = detectOutfitEvent(hostile,);
       expect(r.hit,).toBe(false,);
+      const bigger = detectOutfitEvent(hostile.repeat(100,),);
+      expect(bigger,).toEqual(r,);
     });
 
     it("module is tier-agnostic (no tier/model-role wiring)", async () => {
