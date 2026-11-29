@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { ImageProviderConfig, } from "../../config/schema";
-import { getLogger, type Logger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 import { safeFetch, safeJsonStringify, } from "../../utils";
 import { decodeImages, failure, } from "./helpers";
 import type { ImageGenOptions, ImageGenOutcome, } from "./types";
@@ -18,15 +18,12 @@ const OPENAI_OUTPUT_MIME: Readonly<Record<string, string>> = {
 };
 
 /**
- * Lazily resolve the module logger (null before logger init).
+ * The module logger (null before logger init). The memoized child shares the
+ * root queue, so the entries reach the root transport.
  * @returns the child logger, or null when no root logger exists yet
  */
 function log(): Logger | null {
-  try {
-    return getLogger().child({ module: "image-engine/openai", },);
-  } catch {
-    return null;
-  }
+  return getChildLogger("image-engine/openai",);
 }
 
 /**

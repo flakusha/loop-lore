@@ -36,16 +36,28 @@ describe("honkboxSize", () => {
   test("prefers the numeric dimensions over the size string", () => {
     expect(honkboxSize({ ...BASE, size: "256x256", width: 512, height: 768, },),).toEqual({
       size: "512x768",
+      width: 512,
+      height: 768,
       edge: 768,
     },);
   });
 
   test("falls back to the size string", () => {
-    expect(honkboxSize({ ...BASE, size: "512x256", },),).toEqual({ size: "512x256", edge: 512, },);
+    expect(honkboxSize({ ...BASE, size: "512x256", },),).toEqual({
+      size: "512x256",
+      width: 512,
+      height: 256,
+      edge: 512,
+    },);
   });
 
   test("falls back to the server default when nothing is requested", () => {
-    expect(honkboxSize(BASE,),).toEqual({ size: "1024x1024", edge: 1024, },);
+    expect(honkboxSize(BASE,),).toEqual({
+      size: "1024x1024",
+      width: 1024,
+      height: 1024,
+      edge: 1024,
+    },);
   });
 
   test("falls back to the default when the size string is not WxH", () => {

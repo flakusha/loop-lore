@@ -307,3 +307,55 @@ describe("artifact delivery request body", () => {
     expect(Object.keys(body,).sort(),).toEqual(["n", "output_format", "prompt", "size",],);
   });
 });
+
+describe("inline image path honours the honkbox limits", () => {
+  /** Run one inline image job and return the JSON request body. */
+  async function captureInlineBody(
+    imageOpts: ImageGenOptions,
+  ): Promise<Record<string, unknown>> {
+    const bodies: string[] = [];
+    await withMockFetch(
+      (_url, init,) => {
+        bodies.push(String(init?.body ?? "",),);
+        return new Response(
+          JSON.stringify({ data: [{ b64_json: "YWJj", },], },),
+          { status: 200, },
+        );
+      },
+      async () => {
+        await runHonkboxImageJob(
+          { config: config(), probe: liveProbe(), },
+          imageOpts,
+        );
+      },
+    );
+
+    return JSON.parse(bodies[0] ?? "{}",) as Record<string, unknown>;
+  }
+
+  test("caps the size, clamps the count and uses an accepted container", async () => {
+    const body = await captureInlineBody({
+      prompt: "a cat",
+      n: 0,
+      size: "99999x99999",
+      outputFormat: "tiff",
+    },);
+
+    expect(body.size,).toBe("2048x2048",);
+    expect(body.n,).toBe(1,);
+    expect(body.output_format,).toBe("png",);
+  });
+
+  test("the numeric dimensions win over the size string", async () => {
+    const body = await captureInlineBody({
+      prompt: "a cat",
+      n: 5,
+      width: 99999,
+      outputFormat: "JPG",
+    },);
+
+    expect(body.size,).toBe("2048x1024",);
+    expect(body.n,).toBe(4,);
+    expect(body.output_format,).toBe("jpeg",);
+  });
+});
