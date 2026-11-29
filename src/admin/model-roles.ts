@@ -41,6 +41,21 @@ function warn(message: string, meta: Record<string, unknown>,): void {
   }
 }
 
+/**
+ * Log the chosen source through the structured logger, then return the role.
+ */
+function resolved(role: ModelRole, result: Omit<ResolvedModelRole, "role">,): ResolvedModelRole {
+  try {
+    getLogger()
+      .child({ module: "model-roles", },)
+      .debug("Model role resolved", { role, source: result.source, provider: result.provider, model: result.model, },);
+  } catch {
+    // No root logger installed — the read still succeeds.
+  }
+
+  return { role, ...result, };
+}
+
 /** Roles manageable from the admin panel (subset of all ModelRole values). */
 export const VALID_ROLES = [
   ModelRole.Main,
@@ -146,7 +161,7 @@ export async function resolveModelRole(
   // resolve to an empty role (callAux treats empty provider/model as `null`
   // and returns without throwing), not crash on `config.generation.<field>`.
   if (!config?.generation) {
-    return { role, provider: "", model: "", source: "default", };
+    return resolved(role, { provider: "", model: "", source: "default", },);
   }
 
   let storedScenario: string | undefined;
@@ -176,7 +191,7 @@ export async function resolveModelRole(
       .executeTakeFirst();
 
     if (dbOverride) {
-      return { role, provider: dbOverride.provider, model: dbOverride.model, source: "db", };
+      return resolved(role, { provider: dbOverride.provider, model: dbOverride.model, source: "db", },);
     }
   } catch (error) {
     warn("Failed to read DB override", { role, error: (error as Error).message, },);
@@ -185,7 +200,7 @@ export async function resolveModelRole(
   // 2. Config defaults
   const configRole = roles?.[role as keyof NonNullable<typeof roles>];
   if (configRole) {
-    return { role, provider: configRole.provider, model: configRole.model, source: "config", };
+    return resolved(role, { provider: configRole.provider, model: configRole.model, source: "config", },);
   }
 
   // 3. Scenario ranking. An explicit DB/config assignment above already
@@ -193,7 +208,7 @@ export async function resolveModelRole(
   if (scenario) {
     const ranked = await scenarioDefault(role, scenario, config.generation.defaultModels, db,);
     if (ranked !== null) {
-      return { role, ...ranked, source: "ranking", };
+      return resolved(role, { ...ranked, source: "ranking", },);
     }
   }
 
@@ -201,10 +216,10 @@ export async function resolveModelRole(
   const defaultProvider = config.generation.defaultProvider;
   if (defaultProvider) {
     const defaultModel = config.generation.defaultModels[defaultProvider] ?? "";
-    return { role, provider: defaultProvider, model: defaultModel, source: "default", };
+    return resolved(role, { provider: defaultProvider, model: defaultModel, source: "default", },);
   }
 
-  return { role, provider: "", model: "", source: "default", };
+  return resolved(role, { provider: "", model: "", source: "default", },);
 }
 
 /**
