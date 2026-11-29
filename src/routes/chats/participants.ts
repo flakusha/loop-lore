@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { checkChatAccess, isChatOwner, joinParty, leaveParty, } from "../../chat/service";
+import { checkChatAccess, joinParty, leaveParty, } from "../../chat/service";
 import { ChatParticipantRole, } from "../../db/enums";
 import { getLogger, type Logger, } from "../../logger";
 import { notifyChatInvite, } from "../../notifications/service";
-import { can, } from "../../users/permissions";
 import {
   ChatIdParams,
   ChatParticipantParams,
@@ -24,6 +23,7 @@ import {
   requireUserId,
 } from "../http-utils";
 import { enforceNsfwConsentGate, } from "../messages/guards";
+import { requireChatManager, } from "./chat-manager-guard";
 import type { HandlerOpts, } from "./types";
 
 /** */
@@ -96,15 +96,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId: string; role?: ChatParticipantRole };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // Trust boundary: the invited actor must exist and belong to the
           // inviter. Cross-user joins go through the invite-code flow
@@ -194,15 +187,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
           const body = ctx.body as typeof ChatParticipantUpdateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           const updates: Record<string, unknown> = {};
           if (typeof body.talkativity === "number") {
@@ -235,15 +221,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const userRole = ctx.userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // The chat's encryption tier decides whether the leave rotates the
           // chat key (the `beforeRemove` hook below).
