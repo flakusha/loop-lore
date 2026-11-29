@@ -9,18 +9,26 @@
 
 import { getChildLogger, } from "../../logger";
 
+/**
+ * Upper bound on the pre-exit log flush wait, so a stuck flush cannot defer
+ * the exit forever.
+ */
+export const FLUSH_TIMEOUT_MS = 2_000;
+
 /** Options for {@link runStdioEntrypoint}. */
 export interface StdioEntrypointOptions {
   /** Module tag used for the structured error record. */
   module: string;
   /** Exit seam for tests; defaults to `process.exit`. */
   exit?: (code: number,) => void;
+  /** Flush wait bound in ms; defaults to {@link FLUSH_TIMEOUT_MS}. */
+  flushTimeoutMs?: number;
 }
 
 /**
  * Run a stdio server entrypoint: a rejected boot is logged at error level and
- * the process is exited with code 1 (after a best-effort logger flush). The
- * returned promise never rejects.
+ * the process is exited with code 1 after a best-effort logger flush with a
+ * bounded wait. The returned promise never rejects.
  */
 export function runStdioEntrypoint(entry: Promise<void>, opts: StdioEntrypointOptions,): Promise<void> {
   return entry.catch(async (error: unknown,) => {
@@ -31,10 +39,15 @@ export function runStdioEntrypoint(entry: Promise<void>, opts: StdioEntrypointOp
         module: opts.module,
       },);
 
+      let timer: NodeJS.Timeout | undefined;
       try {
-        await logger.flush();
+        const flushTimeout = Promise.withResolvers<void>();
+        timer = setTimeout(flushTimeout.resolve, opts.flushTimeoutMs ?? FLUSH_TIMEOUT_MS,);
+        await Promise.race([logger.flush(), flushTimeout.promise,],);
       } catch {
         // A flush failure must not prevent the exit.
+      } finally {
+        clearTimeout(timer,);
       }
     } else {
       process.stderr.write(`[${opts.module}] stdio server failed to boot: ${detail}\n`,);
