@@ -9,7 +9,7 @@
  * image-engine/convenience tests that bind it to configs/workflows (which
  * ships img2img) make the fixture assertions see a ghost workflow.
  */
-import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
+import { beforeAll, describe, expect, it, } from "bun:test";
 import { mkdir, mkdtemp, rm, stat, utimes, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { errorHandler, } from "../../api/error-handler";
@@ -49,10 +49,10 @@ beforeAll(async () => {
   resetWorkflowLoaderForTests();
   await fixtures();
 },);
-
-afterAll(async () => {
-  await rm(DIR, { recursive: true, force: true, },);
-},);
+// No afterAll cleanup: the two concurrent coverage passes share this cwd, and
+// deleting the fixed fixture dir races the other pass between its mkdir and
+// writeFile (ENOENT on noteonly.json). Rewrites are idempotent same-content,
+// and .tmp/ is gitignored scratch, so leaving the dir behind is safe.
 
 function inputOf(workflow: unknown, nodeId: string,): Record<string, unknown> {
   if (!workflow || typeof workflow !== "object") { throw new Error("not a workflow object",); }
