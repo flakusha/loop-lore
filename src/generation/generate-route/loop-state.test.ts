@@ -6,11 +6,12 @@
  * timers or ports — deterministic and parallel-safe.
  */
 import { describe, expect, it, } from "bun:test";
+import type { GenerationMessage, } from "../types";
 import { createToolLoopState, } from "./loop-state";
 
 describe("createToolLoopState", () => {
   it("starts from the supplied messages with empty accumulators", () => {
-    const messages = [{ role: "user", content: "hi", },];
+    const messages: GenerationMessage[] = [{ role: "user", content: "hi", },];
     const state = createToolLoopState(messages,);
     expect(state.currentMessages,).toBe(messages,);
     expect(state.finalResponse,).toBeNull();
