@@ -407,6 +407,33 @@ readinessTimeoutMs = 60000
     }
   });
 
+  test("parses generation.autoStart.honkbox with all knobs", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.honkbox]
+enabled = true
+port = 9010
+host = "127.0.0.1"
+apiKey = "secret-token"
+configPath = "/tmp/honkbox.yaml"
+model = "local-chat"
+extraArgs = ["--verbose"]
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.honkbox?.enabled,).toBe(true,);
+      expect(config.generation.autoStart?.honkbox?.port,).toBe(9010,);
+      expect(config.generation.autoStart?.honkbox?.host,).toBe("127.0.0.1",);
+      expect(config.generation.autoStart?.honkbox?.apiKey,).toBe("secret-token",);
+      expect(config.generation.autoStart?.honkbox?.configPath,).toBe("/tmp/honkbox.yaml",);
+      expect(config.generation.autoStart?.honkbox?.model,).toBe("local-chat",);
+      expect(config.generation.autoStart?.honkbox?.extraArgs,).toEqual(["--verbose",],);
+    } finally {
+      cleanup();
+    }
+  });
+
   test("comfyui auto-start defaults: absent baseUrl falls back, absent key stays off", () => {
     setupConfigFiles({
       "config.toml": `

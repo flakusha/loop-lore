@@ -1090,6 +1090,28 @@
                 "port"
               ]
             },
+            "llamaSwap": {
+              "type": "object",
+              "description": "Spawn llama-swap proxy as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of llama-swap proxy"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to llama-swap config YAML"
+                },
+                "listenPort": {
+                  "type": "integer",
+                  "description": "Proxy listen port passed as `--listen` (default: 8080). The YAML `startPort` stays the `${PORT}` macro base for the first model — keep them different"
+                }
+              },
+              "required": [
+                "enabled",
+                "configPath"
+              ]
+            },
             "sdCpp": {
               "type": "object",
               "description": "Spawn sd-server as child process",
@@ -1239,6 +1261,80 @@
                 "modelType",
                 "modelPath",
                 "port"
+              ]
+            },
+            "honkbox": {
+              "type": "object",
+              "description": "Spawn honkbox server as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of honkbox server"
+                },
+                "port": {
+                  "type": "integer",
+                  "description": "Port for `honkbox serve` (default: 9010, matching the honkbox provider example convention)"
+                },
+                "host": {
+                  "type": "string",
+                  "description": "Bind host for `honkbox serve` (default: 127.0.0.1). Honkbox refuses unauthenticated non-loopback binds — keep this loopback"
+                },
+                "apiKey": {
+                  "type": "string",
+                  "description": "Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none)"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to an optional honkbox config file, passed as `--config`"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Model alias exposed through the OpenAI-compatible API (default: local-chat)"
+                },
+                "extraArgs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Extra CLI args passed to `honkbox serve`"
+                }
+              },
+              "required": [
+                "enabled"
+              ]
+            },
+            "comfyui": {
+              "type": "object",
+              "description": "Spawn standalone ComfyUI as child process at startup. The launched process must bind the port encoded in `baseUrl` — the operator owns the launch args",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of standalone ComfyUI"
+                },
+                "binary": {
+                  "type": "string",
+                  "description": "Launch command (e.g. python or an absolute binary path)"
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Launch args (e.g. main.py --listen --port 8188)"
+                },
+                "baseUrl": {
+                  "type": "string",
+                  "description": "Base URL the launched server answers on (default: http://127.0.0.1:8188). Must carry an explicit port — readiness probing and the admin status surface resolve against this URL"
+                },
+                "readinessTimeoutMs": {
+                  "type": "integer",
+                  "description": "Readiness wait budget in ms (default: 120000); expiry = failed state"
+                }
+              },
+              "required": [
+                "enabled",
+                "binary",
+                "args"
               ]
             }
           }
