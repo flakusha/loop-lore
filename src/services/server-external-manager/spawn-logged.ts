@@ -47,25 +47,10 @@ export interface SpawnLoggedOptions {
  */
 export function spawnLogged(options: SpawnLoggedOptions,): Subprocess {
   const proc = spawn({ cmd: options.cmd, stdout: "pipe", stderr: "pipe", },);
-  const child = childLogger(options.host, options.name,);
+  const child = options.host.log.child({ module: "server-external", child: options.name, },);
   drainInto(proc.stdout, `${options.name} stdout`, child,);
   drainInto(proc.stderr, `${options.name} stderr`, child,);
   return proc;
-}
-
-/**
- * Resolve the logger child for one auto-started server. Falls back to the
- * base logger when the host logger carries no `child()` (some test hosts
- * stub the logger with plain methods only).
- * @param host - manager runtime state
- * @param name - stable child name for the log bindings
- * @returns the logger receiving the drained lines
- */
-function childLogger(host: ServerExternalHost, name: string,): Logger {
-  const log = host.log;
-  return typeof log.child === "function"
-    ? log.child({ module: "server-external", child: name, },)
-    : log;
 }
 
 /**

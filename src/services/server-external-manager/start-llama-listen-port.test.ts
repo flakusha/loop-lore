@@ -29,7 +29,13 @@ beforeEach(() => {
 },);
 
 function makeHost(): ServerExternalHost {
-  const host = { log: { warn, info: warn, }, instances: [], probeTimer: null, PROBE_INTERVAL_MS: 30_000, };
+  const host = {
+    log: { warn, info: warn, child: () => ({ debug: () => {}, warn: () => {}, info: () => {}, error: () => {}, }), },
+    instances: [],
+    probeTimer: null,
+    PROBE_INTERVAL_MS: 30_000,
+  };
+
   return host as unknown as ServerExternalHost;
 }
 
