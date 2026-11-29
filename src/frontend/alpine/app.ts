@@ -11,6 +11,7 @@ import {
   saveLocale,
   type TranslationMap,
 } from "../i18n";
+import { readLocal, writeLocal, } from "../storage";
 import { enforceAgeGate, } from "./age-gate";
 import { registerGotoKeynavHandlers, } from "./keynav-goto";
 import { log as rootLog, } from "./logger";
@@ -54,7 +55,7 @@ globalThis.app = function() {
       globalThis.__appInitCount = initCount;
       log.debug("init", { initCount, },);
 
-      const savedTheme = localStorage.getItem("theme-preference",);
+      const savedTheme = readLocal("theme-preference",);
       if (savedTheme) {
         this.currentTheme = savedTheme;
       }
@@ -102,7 +103,7 @@ globalThis.app = function() {
       }
 
       document.body.classList.toggle("theme-no-icons", themeId === "no-icons",);
-      localStorage.setItem("theme-preference", themeId,);
+      writeLocal("theme-preference", themeId,);
     },
 
     /**

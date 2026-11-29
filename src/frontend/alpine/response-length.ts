@@ -9,6 +9,7 @@
  * influence the max_tokens parameter passed to the LLM.
  */
 
+import { readLocal, writeLocal, } from "../storage";
 import { parseIntOr, } from "../utils/parse-number";
 const LENGTH_PRESETS = [
   { value: "short", label: "Short (50–150 tokens)", maxTokens: 150, },
@@ -19,7 +20,7 @@ const LENGTH_PRESETS = [
 
 (globalThis as unknown as Record<string, unknown>).responseLength = function() {
   return {
-    preset: localStorage.getItem("response-length-preset",) || "medium",
+    preset: readLocal("response-length-preset",) || "medium",
     customMin: 0,
     customMax: 400,
     showCustom: false,
@@ -56,7 +57,7 @@ const LENGTH_PRESETS = [
      * @param value
      */
     setPreset(value: string,): void {
-      localStorage.setItem("response-length-preset", value,);
+      writeLocal("response-length-preset", value,);
     },
 
     /** Save custom min/max values */
@@ -64,8 +65,8 @@ const LENGTH_PRESETS = [
      * @returns {void}
      */
     saveCustom(): void {
-      localStorage.setItem("response-length-custom-min", String(this.customMin,),);
-      localStorage.setItem("response-length-custom-max", String(this.customMax,),);
+      writeLocal("response-length-custom-min", String(this.customMin,),);
+      writeLocal("response-length-custom-max", String(this.customMax,),);
     },
 
     /** Load saved settings from localStorage */
@@ -73,11 +74,11 @@ const LENGTH_PRESETS = [
      * @returns {void}
      */
     load(): void {
-      const savedPreset = localStorage.getItem("response-length-preset",);
+      const savedPreset = readLocal("response-length-preset",);
       if (savedPreset) { this.preset = savedPreset; }
-      const savedMin = localStorage.getItem("response-length-custom-min",);
+      const savedMin = readLocal("response-length-custom-min",);
       if (savedMin) { this.customMin = parseIntOr(savedMin, this.customMin,); }
-      const savedMax = localStorage.getItem("response-length-custom-max",);
+      const savedMax = readLocal("response-length-custom-max",);
       if (savedMax) { this.customMax = parseIntOr(savedMax, this.customMax,); }
       this.showCustom = this.preset === "custom";
     },
