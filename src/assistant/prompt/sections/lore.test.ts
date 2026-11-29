@@ -12,6 +12,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { estimateTokens, } from "../../../chat/token-utils";
 import { PromptSection, } from "../../../config/sections/prompt";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
 import { TraitCategory, } from "../../../db/enums-character";
@@ -1043,6 +1044,208 @@ describe("loreSection — token budget cap", () => {
       // longer fits the tightened budget.
       expect(text,).toContain("CONSTANT-PIN",);
       expect(text,).not.toContain("HIGH-",);
+    } finally {
+      await sqlite.close();
+    }
+  });
+});
+
+/**
+ * Budget prune order (TASK-context-budget-lore-prune-order).
+ *
+ * The shared selector drops lowest-ranked entries first; ranking is
+ * priority desc, then matched-key relevance (the count selective activation
+ * already computed), then stable insertion order. Tests drive the live
+ * `loreSection.build` path with over-budget fixtures.
+ */
+describe("loreSection — budget prune order", () => {
+  const enabled = LoreEntryStatus.Enabled;
+  const selectiveOne = 1;
+  const constantZero = 0;
+  const beforeChar = LorePosition.BeforeChar;
+  const noCooldown = 0;
+  const CHAT_ID = "lore-prune-order-chat";
+
+  /** 3000 chars → ~750 estimated tokens per entry (chars / 4). */
+  const HEAVY = 3000;
+
+  /**
+   * Create a user/actor/world/chat with a given conversation history
+   * (chronological order; the LAST message is the most recent).
+   * @param db
+   * @param messages
+   */
+  async function setupWorld(
+    db: Kysely<DB>,
+    messages: string[],
+  ): Promise<{ worldId: string; actorId: string }> {
+    await insertUsers(db, "gm", "GM",);
+    const user = await db.selectFrom("users",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+
+    await insertActors(db, "Hero",);
+    const actor = await db.selectFrom("actors",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+    const actorId = actor.id;
+
+    await insertWorlds(db, user.id, "Prune Order World",);
+    const world = await db.selectFrom("worlds",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+    const worldId = world.id;
+
+    await insertChats(db, "Prune Order Chat", user.id, { id: CHAT_ID as never, world_id: worldId, },);
+
+    const baseTime = Date.UTC(2026, 0, 1,);
+    for (const [i, msg,] of messages.entries()) {
+      await insertMessages(
+        db,
+        CHAT_ID,
+        actorId,
+        MessageRole.User,
+        msg,
+        {
+          status: MessageStatus.Confirmed,
+          visibility: MessageVisibility.Visible,
+          created_at: new Date(baseTime + i * 60_000,).toISOString(),
+        },
+      );
+    }
+
+    return { worldId, actorId, };
+  }
+
+  /**
+   * Insert one heavy selective world-lore entry keyed on the given words.
+   * @param db
+   * @param worldId
+   * @param content
+   * @param priority
+   * @param words
+   */
+  async function insertHeavyKeyed(
+    db: Kysely<DB>,
+    worldId: string,
+    content: string,
+    priority: number,
+    words: string[],
+  ): Promise<void> {
+    await insertWorldLoreEntries(db, worldId, content, {
+      enabled,
+      selective: selectiveOne,
+      constant: constantZero,
+      position: beforeChar,
+      cooldown_seconds: noCooldown,
+      priority,
+      keys: JSON.stringify(words,),
+    },);
+  }
+
+  /**
+   * Render the section for the seeded chat.
+   * @param db
+   * @param worldId
+   * @param actorId
+   */
+  async function render(db: Kysely<DB>, worldId: string, actorId: string,): Promise<string> {
+    const built = await loreSection.build({
+      db,
+      actor: {
+        id: actorId,
+        display_name: "Hero",
+        system_prompt: null,
+        description: null,
+        personality: null,
+        scenario: null,
+        post_history_instructions: null,
+        mes_example: null,
+        agent_role: null,
+      },
+      chat: { id: CHAT_ID, mode: "story", world_id: worldId, current_location_id: null, },
+      // No selective-keys override: activation scans the conversation from DB.
+      params: { actorId, chatId: CHAT_ID, modelId: "test-model", },
+      isStory: true,
+      tokenBudget: 8000,
+    },);
+
+    return built.map((m,) => m.content).join("\n",);
+  }
+
+  test("matched-key relevance breaks budget ties within one priority", async () => {
+    createLoggerSafe();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { worldId, actorId, } = await setupWorld(db, [
+        "A dragon sleeps under the mountain.",
+        "The dragon and its wyrm brood stir.",
+      ],);
+
+      // SAME priority, both activate; RELEVANT has two matched keys
+      // (dragon + wyrm), STALE only one (dragon). STALE is inserted FIRST,
+      // so the old insertion-order tie-break would have kept STALE.
+      await insertHeavyKeyed(db, worldId, `STALE-${"y".repeat(HEAVY,)}`, 5, ["dragon",],);
+      await insertHeavyKeyed(db, worldId, `RELEVANT-${"y".repeat(HEAVY,)}`, 5, ["dragon", "wyrm",],);
+
+      const text = await render(db, worldId, actorId,);
+
+      expect(text,).toContain("RELEVANT-",);
+      expect(text,).not.toContain("STALE-",);
+    } finally {
+      await sqlite.close();
+    }
+  });
+
+  test("fully-tied entries keep insertion order deterministically", async () => {
+    createLoggerSafe();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { worldId, actorId, } = await setupWorld(db, ["A dragon sleeps.",],);
+
+      // Same priority, one matched key each — the earlier-inserted entry wins.
+      await insertHeavyKeyed(db, worldId, `FIRST-${"y".repeat(HEAVY,)}`, 5, ["dragon",],);
+      await insertHeavyKeyed(db, worldId, `SECOND-${"y".repeat(HEAVY,)}`, 5, ["dragon",],);
+
+      const text = await render(db, worldId, actorId,);
+
+      expect(text,).toContain("FIRST-",);
+      expect(text,).not.toContain("SECOND-",);
+    } finally {
+      await sqlite.close();
+    }
+  });
+
+  test("admitted content never exceeds the configured budget", async () => {
+    createLoggerSafe();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { worldId, actorId, } = await setupWorld(db, ["A dragon sleeps.",],);
+
+      // Three heavy entries: only one fits beside the (tiny) others.
+      await insertHeavyKeyed(db, worldId, `A-${"y".repeat(HEAVY,)}`, 10, ["dragon",],);
+      await insertHeavyKeyed(db, worldId, `B-${"y".repeat(HEAVY,)}`, 5, ["dragon",],);
+      await insertHeavyKeyed(db, worldId, `C-${"y".repeat(HEAVY,)}`, 1, ["dragon",],);
+
+      const text = await render(db, worldId, actorId,);
+
+      expect(text,).toContain("A-",);
+      expect(text,).not.toContain("B-",);
+      expect(text,).not.toContain("C-",);
+
+      const inner = text.slice(text.indexOf(">\n",) + 2, text.lastIndexOf("\n<",),);
+      expect(estimateTokens(inner,),).toBeLessThanOrEqual(MAX_LORE_TOKENS,);
+    } finally {
+      await sqlite.close();
+    }
+  });
+
+  test("output is byte-identical to the unpruned order when everything fits", async () => {
+    createLoggerSafe();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { worldId, actorId, } = await setupWorld(db, ["A dragon sleeps.",],);
+
+      await insertHeavyKeyed(db, worldId, "Low priority lore.", 3, ["dragon",],);
+      await insertHeavyKeyed(db, worldId, "High priority lore.", 7, ["dragon",],);
+
+      const text = await render(db, worldId, actorId,);
+
+      expect(text,).toBe("<lore>\nHigh priority lore.\n\nLow priority lore.\n</lore>",);
     } finally {
       await sqlite.close();
     }

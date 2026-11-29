@@ -204,11 +204,17 @@ export const loreSection: SectionBuilder = {
     );
 
     logGroupAdmissions(groupAdmission.decisions,);
-    const relevantEntries: LoreRow[] = groupAdmission.admitted;
+    const relevantEntries: (LoreRow & { matched_keys: number })[] = groupAdmission.admitted;
 
-    // Priority weighting — high-priority entries sort before low-priority ones;
-    // ties keep stable insertion order (position asc from the query).
-    relevantEntries.sort((a, b,) => b.priority - a.priority);
+    // Budget ordering (TASK-context-budget-lore-prune-order): high-priority
+    // entries compete for the budget first; ties break by matched-key
+    // relevance (the count selective activation already computed), then keep
+    // stable insertion order (position asc from the query — Array#sort is
+    // stable, and selectWithinBudget's own importance sort is stable too, so
+    // this order decides which entries survive the cap).
+    relevantEntries.sort(
+      (a, b,) => b.priority - a.priority || b.matched_keys - a.matched_keys,
+    );
 
     // Token-budget cap (TASK-ctx-lore-budget): the lore section was
     // historically never budgeted — a large lorebook could dominate the whole
