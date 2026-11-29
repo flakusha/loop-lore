@@ -12,13 +12,14 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { countConsecutiveDupes, } from "./weave-damage.mjs";
+import { countConsecutiveDupes, hasDiffVsBase, } from "./weave-damage.mjs";
 
 const fifteen = '"aaaaaaaaaaaaa"'; // 15 chars — must NOT register
 const sixteen = '"aaaaaaaaaaaaaa"'; // 16 chars — must register
@@ -225,5 +226,38 @@ test("an undeclared flag is a parse error, not a base ref named --nope", () => {
     );
     expect(proc.exitCode,).toBe(1,);
     expect(new TextDecoder().decode(proc.stderr,),).toContain("--nope",);
+  },);
+});
+
+test("hasDiffVsBase is false for content identical to the base", () => {
+  withRepo((dir,) => {
+    expect(hasDiffVsBase("HEAD", "tracked.ts",),).toBe(false,);
+  },);
+});
+
+test("a changed file without dupe growth stays clean (diff-vs-base rule)", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    const { code, out, } = runGate(dir,);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("clean",);
+  },);
+});
+
+// The 2026-11-29 false positive: the gate failed on pre-existing dprint
+// drift in a file whose content matched the base (repo bookkeeping that
+// predates the weave). The damage rule now requires a NON-EMPTY diff vs the
+// base; a file with no diff never enters the scoring loop, and its drift —
+// if dprint ever sees it — is only an advisory `drift (pre-existing)` line.
+// Exercised end-to-end here: an untouched file (rewrite of identical bytes)
+// is not listed by `git diff --name-only`, so the gate exits 0 clean.
+test("an unchanged file is advisory-only and the gate stays clean", () => {
+  withRepo((dir,) => {
+    const file = join(dir, "tracked.ts",);
+    writeFileSync(file, readFileSync(file, "utf8",),); // identical bytes
+    const { code, out, } = runGate(dir,);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("clean",);
+    expect(out,).not.toContain("tracked.ts: ",);
   },);
 });
