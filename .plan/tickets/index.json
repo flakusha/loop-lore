@@ -47673,6 +47673,22 @@
     "source": ".plan/tickets/TASK-honkbox-job-artifact-pipeline-dispatch-or-delete.md",
     "status": "open"
   },
+  "TASK-HONKBOX-JOB-DISPATCH-CALLER": {
+    "hash": "c3b3314",
+    "git_issue": "c3b3314",
+    "extid": "TASK-HONKBOX-JOB-DISPATCH-CALLER",
+    "type": "TASK",
+    "title": "Honkbox job dispatch caller",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-job-dispatch-caller.md",
+    "status": "done"
+  },
   "TASK-HONKBOX-JOB-FRAME-ARTIFACT-METADATA-AND-JOBS-REPLAY": {
     "hash": "9368a8d",
     "git_issue": "9368a8d",
