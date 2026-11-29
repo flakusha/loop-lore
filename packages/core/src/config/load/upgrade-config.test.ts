@@ -5,7 +5,6 @@
 
 import { describe, expect, test, } from "bun:test";
 import fs from "node:fs";
-import { mkdtempSync, rmSync, statSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Logger, } from "../../logger/types";
@@ -31,9 +30,9 @@ const SECRETS = {
 };
 
 function scratch(): { dir: string; target: string; cleanup: () => void } {
-  const dir = mkdtempSync(join(tmpdir(), "config-upgrade-",),);
+  const dir = fs.mkdtempSync(join(tmpdir(), "config-upgrade-",),);
   const target = join(dir, FIRST_BOOT_FILE,);
-  return { dir, target, cleanup: () => rmSync(dir, { recursive: true, force: true, },), };
+  return { dir, target, cleanup: () => fs.rmSync(dir, { recursive: true, force: true, },), };
 }
 
 function captureLogger(): { messages: string[]; warnings: string[]; logger: Pick<Logger, "info" | "warn"> } {
@@ -66,7 +65,7 @@ describe("upgradePromotedConfig", () => {
       expect(written,).toContain("  reporterHashSecret: hash-1",);
       expect(written,).toContain("    piiSecret: telemetry-1",);
       expect(captured.messages,).toContain("config upgraded: 2 keys added",);
-      expect(statSync(target,).mode & 0o777,).toBe(0o600,);
+      expect(fs.statSync(target,).mode & 0o777,).toBe(0o600,);
     } finally {
       cleanup();
     }
@@ -181,7 +180,7 @@ describe("createFsConfigUpgradeWriter", () => {
       const content = 'nsfw:\n  piiSecret: "replaced"\n';
       createFsConfigUpgradeWriter().write({ target, content, mode: 0o640, },);
       expect(fs.readFileSync(target, "utf8",),).toBe(content,);
-      expect(statSync(target,).mode & 0o777,).toBe(0o640,);
+      expect(fs.statSync(target,).mode & 0o777,).toBe(0o640,);
     } finally {
       cleanup();
     }
