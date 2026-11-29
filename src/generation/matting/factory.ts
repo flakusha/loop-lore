@@ -10,7 +10,10 @@
  * entry named "honkbox") or from `HONKBOX_BASE_URL`; its capability is read
  * from the shared probe cache. `auto` orders the backends honkbox → ComfyUI →
  * rembg → generic HTTP and tries them in that order at call time, so an
- * unreachable honkbox falls back instead of failing the job. ComfyUI node
+ * unreachable honkbox falls back instead of failing the job. Honkbox takes the
+ * first slot only once a probe proves it can serve matting; until then a local
+ * backend serves the call, so a configured-but-down honkbox costs no failed
+ * round trip. ComfyUI node
  * capability is verified lazily on the first matting call (`hasMattingNodes`),
  * so an outdated ComfyUI degrades to a failed job, never to a broken cut-out.
  */
@@ -88,10 +91,11 @@ function resolveHonkboxEndpoint(config: Config,): HonkboxEndpoint | undefined {
 /**
  * Whether the honkbox instance can serve matting.
  * @param probe - the shared probe outcome, if any
- * @returns false only when the probe proves honkbox cannot serve matting
+ * @returns true only when the probe PROVES honkbox can serve matting — an
+ * instance nobody probed yet is not yet known capable
  */
 function honkboxCanServeMatting(probe: HonkboxProbeResult | undefined,): boolean {
-  if (!probe) { return true; }
+  if (!probe) { return false; }
   if (!probe.ok || !probe.supported) { return false; }
   return isHonkboxFeatureEnabled(probe, "imageOps",) &&
     probe.capabilities.imageOps?.mattingAvailable === true;
@@ -185,7 +189,7 @@ function pickBackend(
  * Section absent or `backend: "none"` → null (matting disabled; raw assets
  * stay usable). `backend: "honkbox"` resolves the honkbox provider. For
  * `backend: "auto"` the candidates are ordered honkbox (when it is
- * configured and the shared probe does not prove it unusable), then ComfyUI
+ * configured and the shared probe proves it can serve matting), then ComfyUI
  * (when an sd provider with apiFamily "comfyui" is configured), then the
  * rembg sidecar, then the generic HTTP endpoint; they are tried in that order
  * at call time. An explicit backend always wins.

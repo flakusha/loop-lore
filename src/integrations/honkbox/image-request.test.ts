@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/** Tests for integrations/honkbox/image-request.ts - the honkbox wire mapping. */
+/**
+ * Tests for integrations/honkbox/image-request.ts - the honkbox wire mapping.
+ *
+ * The mapping forwards only what honkbox accepts: an sd.cpp sampler/scheduler
+ * name, a supported output container and numbers inside the published ranges.
+ * A value the server would reject is dropped (or clamped) instead.
+ */
 
 import { describe, expect, test, } from "bun:test";
 import { honkboxImageRequestBody, } from "./image-request";
 
+/** The option bag every test starts from. */
+const BASE = { prompt: "a cat", n: 1, outputFormat: "png", } as const;
+
 describe("honkboxImageRequestBody", () => {
   test("a request without options serialises exactly as before", () => {
-    const body = honkboxImageRequestBody({ prompt: "a cat", n: 1, outputFormat: "png", },);
+    const body = honkboxImageRequestBody({ ...BASE, },);
 
     expect(body,).toEqual({ prompt: "a cat", n: 1, size: "1024x1024", output_format: "png", },);
     expect(Object.keys(body,).sort(),).toEqual(["n", "output_format", "prompt", "size",],);
@@ -16,11 +25,10 @@ describe("honkboxImageRequestBody", () => {
 
   test("forwards the generation options honkbox accepts", () => {
     const body = honkboxImageRequestBody({
-      prompt: "a cat",
+      ...BASE,
       n: 2,
       outputFormat: "jpeg",
       negativePrompt: "blurry",
-      model: "sd-xl",
       samplerName: "euler_a",
       schedulerName: "karras",
       cfgScale: 7.5,
@@ -37,7 +45,6 @@ describe("honkboxImageRequestBody", () => {
       size: "1024x1024",
       output_format: "jpeg",
       negative_prompt: "blurry",
-      model: "sd-xl",
       sampler: "euler_a",
       scheduler: "karras",
       cfg_scale: 7.5,
@@ -47,11 +54,39 @@ describe("honkboxImageRequestBody", () => {
     },);
   });
 
+  test("a model is dropped - honkbox resolves it against its own catalog", () => {
+    const body = honkboxImageRequestBody({ ...BASE, model: "sd-xl", },);
+
+    expect("model" in body,).toBe(false,);
+  });
+
+  test("a ComfyUI sampler name is translated to its sd.cpp spelling", () => {
+    const body = honkboxImageRequestBody({ ...BASE, samplerName: "euler_ancestral", },);
+
+    expect(body.sampler,).toBe("euler_a",);
+  });
+
+  test("a sampler outside the server catalog is dropped", () => {
+    const body = honkboxImageRequestBody({ ...BASE, samplerName: "uni_pc", },);
+
+    expect("sampler" in body,).toBe(false,);
+  });
+
+  test("the ComfyUI normal schedule is translated to the vendor discrete spelling", () => {
+    const body = honkboxImageRequestBody({ ...BASE, scheduler: "normal", },);
+
+    expect(body.scheduler,).toBe("discrete",);
+  });
+
+  test("a scheduler outside the server catalog is dropped", () => {
+    const body = honkboxImageRequestBody({ ...BASE, schedulerName: "ddim_uniform", },);
+
+    expect("scheduler" in body,).toBe(false,);
+  });
+
   test("the scheduler name wins over the scheduler axis", () => {
     const body = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
+      ...BASE,
       scheduler: "discrete",
       schedulerName: "karras",
     },);
@@ -59,22 +94,37 @@ describe("honkboxImageRequestBody", () => {
     expect(body.scheduler,).toBe("karras",);
   });
 
-  test("the scheduler axis is forwarded when no name is set", () => {
-    const body = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
-      scheduler: "discrete",
-    },);
+  test("an unsupported output format falls back to png", () => {
+    const body = honkboxImageRequestBody({ ...BASE, outputFormat: "tiff", },);
 
-    expect(body.scheduler,).toBe("discrete",);
+    expect(body.output_format,).toBe("png",);
   });
 
-  test("the size is composed from the requested dimensions", () => {
+  test("an out-of-range cfg scale is clamped into the published range", () => {
+    expect(honkboxImageRequestBody({ ...BASE, cfgScale: 99, },).cfg_scale,).toBe(30,);
+    expect(honkboxImageRequestBody({ ...BASE, cfgScale: -5, },).cfg_scale,).toBe(1,);
+  });
+
+  test("an out-of-range step count is clamped into the published range", () => {
+    expect(honkboxImageRequestBody({ ...BASE, steps: 500, },).steps,).toBe(100,);
+    expect(honkboxImageRequestBody({ ...BASE, steps: 0, },).steps,).toBe(1,);
+  });
+
+  test("a value that is not a finite number is dropped", () => {
     const body = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
+      ...BASE,
+      cfgScale: Number.NaN,
+      steps: Number.POSITIVE_INFINITY,
+    },);
+
+    expect("cfg_scale" in body,).toBe(false,);
+    expect("steps" in body,).toBe(false,);
+  });
+
+  test("the requested dimensions win over an explicit size", () => {
+    const body = honkboxImageRequestBody({
+      ...BASE,
+      size: "1024x1024",
       width: 512,
       height: 768,
     },);
@@ -82,48 +132,47 @@ describe("honkboxImageRequestBody", () => {
     expect(body.size,).toBe("512x768",);
   });
 
-  test("an explicit size wins over the requested dimensions", () => {
-    const body = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
-      size: "1024x1024",
-      width: 512,
-      height: 768,
-    },);
+  test("a size without dimensions is forwarded", () => {
+    const body = honkboxImageRequestBody({ ...BASE, size: "640x480", },);
+
+    expect(body.size,).toBe("640x480",);
+  });
+
+  test("a request without a size renders at the server default", () => {
+    const body = honkboxImageRequestBody({ ...BASE, },);
 
     expect(body.size,).toBe("1024x1024",);
   });
 
+  test("an edge the server would reject falls back to the default edge", () => {
+    const body = honkboxImageRequestBody({ ...BASE, width: 0, height: 512, },);
+
+    expect(body.size,).toBe("1024x512",);
+  });
+
   test("a negative seed has no wire form and is omitted", () => {
-    const body = honkboxImageRequestBody({ prompt: "a cat", n: 1, outputFormat: "png", seed: -1, },);
+    const body = honkboxImageRequestBody({ ...BASE, seed: -1, },);
 
     expect("seed" in body,).toBe(false,);
   });
 
   test("a non-negative seed is forwarded", () => {
-    const body = honkboxImageRequestBody({ prompt: "a cat", n: 1, outputFormat: "png", seed: 0, },);
+    const body = honkboxImageRequestBody({ ...BASE, seed: 0, },);
 
     expect(body.seed,).toBe(0,);
   });
 
   test("hires is only sent when it is enabled", () => {
-    const off = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
-      hrScale: 2,
-      denoise: 0.6,
-    },);
-
-    const on = honkboxImageRequestBody({
-      prompt: "a cat",
-      n: 1,
-      outputFormat: "png",
-      enableHr: true,
-    },);
+    const off = honkboxImageRequestBody({ ...BASE, hrScale: 2, denoise: 0.6, },);
+    const on = honkboxImageRequestBody({ ...BASE, enableHr: true, },);
 
     expect("hires_fix" in off,).toBe(false,);
     expect(on.hires_fix,).toEqual({},);
+  });
+
+  test("out-of-range hires values are clamped into the published ranges", () => {
+    const body = honkboxImageRequestBody({ ...BASE, enableHr: true, hrScale: 9, denoise: 0, },);
+
+    expect(body.hires_fix,).toEqual({ scale: 4, denoise: 0.01, },);
   });
 });

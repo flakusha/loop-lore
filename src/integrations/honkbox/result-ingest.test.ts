@@ -11,10 +11,11 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   HONKBOX_ARTIFACT_KIND_RULES,
   honkboxArtifactKindRule,
@@ -465,7 +466,7 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
     },);
   });
 
-  test("a corrupt later artifact leaves no asset row behind", async () => {
+  test("a corrupt later artifact leaves no asset row and no temp dir behind", async () => {
     // Owns: the "hb-kind-corrupt" user row, one upload sandbox and two mock artifact fetches.
     await insertUsers(fixture.db, "hb-kind-corrupt", "Honkbox Kind Corrupt",);
     const ownerId = await ownerIdFor(fixture.db, "hb-kind-corrupt",);
@@ -494,6 +495,10 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
       },
     ];
 
+    // The temp root may hold dirs from an earlier run; the ingest must not
+    // add one of its own.
+    const before = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
+
     let downloads = 0;
     await withMockFetch(() => {
       downloads += 1;
@@ -520,6 +525,11 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
 
       // Both artifacts were fetched and validated before the first write.
       expect(downloads,).toBe(2,);
+
+      // The failing artifact's temp dir is cleaned up too - the ingest leaves
+      // no dir of its own behind.
+      const leaked = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
+      expect(leaked,).toEqual(before,);
 
       const rows = await fixture.db.selectFrom("assets",).selectAll().where(
         "owner_id",
