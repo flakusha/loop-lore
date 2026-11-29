@@ -14,6 +14,30 @@ import type { ModelInfo, } from "../generation/providers/types";
 import { getLogger, } from "../logger";
 import { upsertModelCapabilities, } from "./model-capabilities";
 
+/** Catalog kinds that can serve chat completions. */
+const CHAT_CAPABLE_BY_KIND: Record<string, true> = { llm: true, };
+
+/**
+ * Whether a model listing carries at least one LLM-capable entry.
+ *
+ * Honkbox-style catalogs report a per-entry `kind` (llm, sd, controlnet, …)
+ * through the advisory `raw` passthrough. Entries without a reported kind
+ * (e.g. plain OpenAI /v1/models listings) are assumed LLM-capable: the
+ * filter only fails a listing that positively reports non-LLM kinds, so a
+ * non-honkbox provider behaves exactly as before. An empty listing carries
+ * no kind signal at all (and an absent listing ditto) and is also treated
+ * as capable (connectivity is the separate `status` signal).
+ * @param models - Discovered model entries for one provider.
+ * @returns True when the listing can back chat readiness.
+ */
+export function hasLlmCapableModel(models: ModelInfo[] | undefined,): boolean {
+  if (!models || models.length === 0) { return true; }
+  return models.some((m,) => {
+    const kind = m.raw?.kind;
+    return typeof kind !== "string" || CHAT_CAPABLE_BY_KIND[kind.toLowerCase()] === true;
+  },);
+}
+
 /** Health status for a single provider. */
 export interface ProviderHealthStatus {
   name: string;
