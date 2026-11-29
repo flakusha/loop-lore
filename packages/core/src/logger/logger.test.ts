@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, spyOn, test, } from "bun:test"
 import { createLogger, getChildLogger, getLogger, type Logger, setGlobalLogger, } from ".";
 import type { LogEntry, Transport, } from "./types";
 
-/** Global root capture — restored after each test so global mutation never leaks across files. */
+/** Global root capture — restored after each test so global mutation never leaks across files.
+ *  Resource contract: this file owns the global root for the duration of one test and
+ *  hands back either the captured root or a plain root — never one of the probe roots
+ *  below (a console-less probe root would silence a later file's console assertions). */
 let prevRoot: Logger | undefined;
 beforeEach(() => {
   try {
@@ -14,11 +17,11 @@ beforeEach(() => {
 },);
 
 afterEach(() => {
-  if (prevRoot) {
-    setGlobalLogger(prevRoot,);
-  } else {
-    createLogger({ level: "error", },);
-  }
+  // Hand back a plain, quiet root when none existed before — never one of the
+  // probe roots below (a console-less probe root would silence a later file's
+  // console assertions). Level "error" matches the root this file left behind
+  // before, so the ambient level for later files is unchanged.
+  setGlobalLogger(prevRoot ?? createLogger({ level: "error", },),);
 
   prevRoot = undefined;
 },);

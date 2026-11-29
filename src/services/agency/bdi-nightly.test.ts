@@ -303,7 +303,10 @@ describe("sanitizeDailyPlan — injected-seam plan validation", () => {
 });
 
 describe("bdi-nightly module logging", () => {
-  /** Global root capture — restored after each test so global mutation never leaks across files. */
+  /** Global root capture — restored after each test so global mutation never leaks across files.
+   *  Resource contract: this block owns the global root for the duration of one test and
+   *  hands back either the captured root or a plain root — never the probe root below (a
+   *  console-less probe root would silence a later file's console assertions). */
   let prevRoot: Logger | undefined;
 
   beforeEach(() => {
@@ -315,9 +318,10 @@ describe("bdi-nightly module logging", () => {
   },);
 
   afterEach(() => {
-    if (prevRoot) {
-      setGlobalLogger(prevRoot,);
-    }
+    // Hand back the captured root, or a plain, quiet root when none existed — never
+    // the probe root this test installs (a console-less probe root would silence a
+    // later file's console assertions).
+    setGlobalLogger(prevRoot ?? createLogger({ level: "error", },),);
 
     prevRoot = undefined;
   },);
