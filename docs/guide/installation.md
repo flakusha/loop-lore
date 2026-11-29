@@ -101,6 +101,11 @@ A fresh clone with no env vars boots directly: when `NODE_ENV` is unset
 behavior. Remaining setup (providers, encryption, model roles, TLS) is
 reported machine-readably at `GET /api/v1/setup/state` (admin-gated).
 
+Chat readiness (the `provider.health` and `model.roles` checks) requires a
+catalog entry of kind `llm`: a honkbox instance whose `/v1/models` catalog
+only lists non-LLM kinds (sd, vae, lora, …) passes raw connectivity but
+fails these checks with a "no LLM-capable entry (kind llm)" hint.
+
 ## Verification
 
 1. Web UI at `http://localhost:3000`

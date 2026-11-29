@@ -1,14 +1,16 @@
 /**
  * Tests for provider-health cache service (scan, cache, summary helpers).
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test, } from "bun:test";
 import { createLogger, } from "../logger";
 import { describeOrSkipStrict, STRICTLY_ISOLATED, } from "../test-utils/isolate-only";
 
+import type { ModelInfo, } from "../generation/providers/types";
 import {
   getHealthCache,
   getProviderHealth,
   getUnhealthyProviders,
+  hasLlmCapableModel,
   hasUnhealthyProviders,
   providerToSummary,
   resetHealthCache,
@@ -21,6 +23,34 @@ const healthyProvider = {
   healthCheck: async () => ({ status: "ok" as const, latencyMs: 12, }),
   listModels: async () => ["m1", "m2",],
 } as never;
+
+// Pure kind-filter helper: runs unconditionally (no registry stubs needed).
+describe("hasLlmCapableModel", () => {
+  const entry = (kind: string | undefined,): ModelInfo => ({
+    id: "m",
+    ...(kind === undefined ? {} : { raw: { kind, }, }),
+  });
+
+  test("sd-only catalog has no LLM-capable entry", () => {
+    expect(hasLlmCapableModel([entry("sd",), entry("vae",),],),).toBe(false,);
+  });
+
+  test("mixed catalog with an llm entry is chat-capable", () => {
+    expect(hasLlmCapableModel([entry("sd",), entry("llm",),],),).toBe(true,);
+  });
+
+  test("llm-only catalog is chat-capable", () => {
+    expect(hasLlmCapableModel([entry("llm",),],),).toBe(true,);
+  });
+
+  test("entries without a reported kind are assumed LLM-capable", () => {
+    expect(hasLlmCapableModel([entry(undefined,),],),).toBe(true,);
+  });
+
+  test("an empty listing carries no kind signal", () => {
+    expect(hasLlmCapableModel([],),).toBe(true,);
+  });
+});
 
 const sickProvider = {
   name: "sick-prov",

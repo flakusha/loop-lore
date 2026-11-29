@@ -15,7 +15,7 @@
 import type { Kysely, } from "kysely";
 import fs from "node:fs";
 import { resolveModelRole, } from "../../admin/model-roles";
-import { getHealthCache, } from "../../admin/provider-health";
+import { getHealthCache, hasLlmCapableModel, } from "../../admin/provider-health";
 import { resolveInstancePath, } from "../../config/instance-path";
 import {
   isDevEnv,
@@ -71,15 +71,33 @@ function piiCheck(config: Config,): SetupCheck {
   return { id: "env.pii", ok: true, };
 }
 
-/** At least one registered provider is healthy (reads the health cache only). */
+/** At least one registered provider is healthy with an LLM-capable catalog. */
 function providerHealthCheck(): SetupCheck {
   const cache = getHealthCache();
   if (cache.length === 0) {
     return { id: "provider.health", ok: false, hint: "No provider configured — connect one to enable generation.", };
   }
 
-  if (cache.some((provider,) => provider.status === "healthy")) {
+  if (cache.some((provider,) => provider.status === "healthy" && hasLlmCapableModel(provider.models,))) {
     return { id: "provider.health", ok: true, };
+  }
+
+  // Reachable but chat-incapable: the catalog reports entries yet none of
+  // kind llm (e.g. an SD-only honkbox box). Name that specifically instead
+  // of the generic unreachable hint.
+  const sdOnly = cache
+    .filter((provider,) =>
+      provider.status === "healthy" && (provider.models?.length ?? 0) > 0 && !hasLlmCapableModel(provider.models,)
+    )
+    .map((provider,) => provider.name)
+    .join(", ",);
+
+  if (sdOnly.length > 0) {
+    return {
+      id: "provider.health",
+      ok: false,
+      hint: `Provider reachable but the catalog has no LLM-capable entry (kind llm) — ${sdOnly} cannot serve chat.`,
+    };
   }
 
   const failing = cache
@@ -97,12 +115,26 @@ function smkCheck(): SetupCheck {
     : { id: "smk", ok: false, hint: "Message encryption is disabled (no SERVER_ENCRYPTION_KEY).", };
 }
 
-/** The `main` model role resolves to a provider AND a model. */
+/** The `main` model role resolves to a provider AND an LLM-capable model entry. */
 async function modelRoleCheck(config: Config, db?: Kysely<DB>,): Promise<SetupCheck> {
   const resolved = await resolveModelRole("main", config, db as Kysely<DB>,);
-  return resolved.provider && resolved.model
-    ? { id: "model.roles", ok: true, }
-    : { id: "model.roles", ok: false, hint: "Set the main model role to a provider and model.", };
+  if (!resolved.provider || !resolved.model) {
+    return { id: "model.roles", ok: false, hint: "Set the main model role to a provider and model.", };
+  }
+
+  // Chat readiness needs an LLM-capable catalog entry behind the role, not
+  // just a resolvable assignment: an SD-only honkbox catalog resolves to a
+  // model it cannot serve chat with.
+  const cached = getHealthCache().find((provider,) => provider.name === resolved.provider);
+  if (cached && (cached.models?.length ?? 0) > 0 && !hasLlmCapableModel(cached.models,)) {
+    return {
+      id: "model.roles",
+      ok: false,
+      hint: `The ${resolved.provider} catalog has no LLM-capable entry (kind llm) — it cannot serve chat.`,
+    };
+  }
+
+  return { id: "model.roles", ok: true, };
 }
 
 /** The precompiled native module is loaded (falls back to pure JS otherwise). */
