@@ -19,6 +19,7 @@ import { findConfigFile, firstExisting, } from "./fs";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
+import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
 /**
  * @param config
@@ -162,6 +163,10 @@ export function loadConfig(cwd?: string,): Config {
   validateDatabaseSafety(config,);
   validateAuthSafety(config,);
   config = ensureFirstBootPiiSecrets(directory, config,);
+  const upgraded = upgradePromotedConfig({ directory, inMemoryConfig: config, },);
+  if (upgraded.addedKeys.length > 0) {
+    config = applyConfigUpgrade({ config, upgraded, },);
+  }
   validatePiiSafety(config,);
   return config;
 }

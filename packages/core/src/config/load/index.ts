@@ -33,3 +33,18 @@ export {
   validateAuthSafety,
   validateDatabaseSafety,
 } from "./safety";
+export {
+  applyConfigUpgrade,
+  createFsConfigUpgradeWriter,
+  PROMOTED_SECRET_PATHS,
+  upgradePromotedConfig,
+} from "./upgrade-config";
+export type { UpgradePromotedConfigResult, } from "./upgrade-config";
+export {
+  appendMissingYamlKeys,
+  CONFIG_KEY_MIGRATIONS,
+  fillMissingConfigPaths,
+  mergeMissingConfigKeys,
+  readConfigPath,
+  UPGRADE_COMMENT_MARKER,
+} from "./upgrade-merge";
