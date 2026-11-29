@@ -106,6 +106,14 @@ catalog entry of kind `llm`: a honkbox instance whose `/v1/models` catalog
 only lists non-LLM kinds (sd, vae, lora, …) passes raw connectivity but
 fails these checks with a "no LLM-capable entry (kind llm)" hint.
 
+Without booting the server, `bun run init` runs the same promotion writer and
+prints the path of the generated `config.local.yaml`. Like first boot, it
+refuses when any config file already exists; `bun run init --force` overwrites
+only the promoted `config.local.yaml` (other config files are never touched).
+`bun run doctor` prints the same setup-state report as `GET /api/v1/setup/state`
+without a running server (`--json` for machine-readable output; exit 1 when any
+check fails).
+
 ## Verification
 
 1. Web UI at `http://localhost:3000`

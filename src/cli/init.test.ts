@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// src/cli/init.test.ts — `bun run init` CLI: single-writer contract.
+
+import { beforeEach, describe, expect, test, } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
+import { join, } from "node:path";
+import { ensureFirstBootPiiSecretsWithOutcome, FIRST_BOOT_FILE, } from "../config/load/first-boot";
+import type { Config, } from "../config/schema";
+import { createConfigSchema, } from "../config/schema-class";
+import { createLogger, } from "../logger";
+import { parseInitArgs, runInit, } from "./init";
+
+beforeEach(() => {
+  createLogger({ level: "error", },);
+  mkdirSync(".tmp", { recursive: true, },);
+},);
+
+const SECRET_ENV = [
+  "NSFW_PII_SECRET",
+  "NSFW_FLAG_REPORTER_HASH_SECRET",
+  "NSFW_MODERATION_HMAC_SECRET",
+  "TELEMETRY_PII_SECRET",
+];
+
+/** Prod-like empty env (no NODE_ENV, no secrets). Returns a restore fn. */
+function emptyEnv(): () => void {
+  const saved = new Map<string, string | undefined>();
+  for (const key of [...SECRET_ENV, "NODE_ENV",]) {
+    saved.set(key, process.env[key],);
+    delete process.env[key];
+  }
+
+  return () => {
+    for (const [key, value,] of saved) {
+      if (value === undefined) { delete process.env[key]; }
+      else { process.env[key] = value; }
+    }
+  };
+}
+
+/** Fixture dir INSIDE the worktree's .tmp/ (never a fixed shared path). */
+function scratchDir(): { dir: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(".tmp", "init-cli-",),);
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true, },), };
+}
+
+/** Defaults config, the same decision input a fresh clone's first boot sees. */
+function defaults(): Config {
+  return createConfigSchema().defaults;
+}
+
+/** Blank out generated secret values so two runs compare structurally. */
+function normalize(content: string,): string {
+  return content.replaceAll(/"[A-Za-z0-9+/=]{32,}"/g, `"<secret>"`,);
+}
+
+describe("parseInitArgs", () => {
+  test("recognizes --force", () => {
+    expect(parseInitArgs(["--force",],),).toEqual({ force: true, },);
+  });
+
+  test("defaults to no force", () => {
+    expect(parseInitArgs([],),).toEqual({ force: false, },);
+  });
+
+  test("rejects unknown arguments", () => {
+    expect(() => parseInitArgs(["--wat",],)).toThrow(/unknown argument/u,);
+  });
+});
+
+describe("runInit", () => {
+  test("fresh clone writes the promoted file, prints its path, mode 0600", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const result = runInit({ directory: dir, force: false, },);
+      expect(result.code,).toBe(0,);
+      expect(result.filePath,).toBe(join(dir, FIRST_BOOT_FILE,),);
+      expect(existsSync(result.filePath ?? "",),).toBe(true,);
+      expect(statSync(result.filePath ?? "",).mode & 0o777,).toBe(0o600,);
+      const content = readFileSync(result.filePath ?? "", "utf8",);
+      for (const match of content.matchAll(/"([A-Za-z0-9+/=]{32,})"/g,)) {
+        const secret = match[1];
+        expect(secret === undefined ? 0 : secret.length,).toBeGreaterThanOrEqual(32,);
+      }
+
+      expect(content,).toContain("nsfw:",);
+      expect(content,).toContain("observability:",);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("refuses a pre-existing config file and leaves files untouched", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      writeFileSync(join(dir, "config.yaml",), "server:\n  port: 1\n",);
+      const before = readFileSync(join(dir, "config.yaml",), "utf8",);
+      const result = runInit({ directory: dir, force: false, },);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toMatch(/Refusing/u,);
+      expect(readFileSync(join(dir, "config.yaml",), "utf8",),).toBe(before,);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("refuses an existing promoted file without --force, overwrites with it", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const promoted = join(dir, FIRST_BOOT_FILE,);
+      writeFileSync(promoted, 'nsfw:\n  piiSecret: "stale-value-not-a-real-secret!!"\n', { mode: 0o600, },);
+      const stale = readFileSync(promoted, "utf8",);
+      const refused = runInit({ directory: dir, force: false, },);
+      expect(refused.code,).toBe(1,);
+      expect(readFileSync(promoted, "utf8",),).toBe(stale,);
+      const forced = runInit({ directory: dir, force: true, },);
+      expect(forced.code,).toBe(0,);
+      const fresh = readFileSync(promoted, "utf8",);
+      expect(fresh,).not.toBe(stale,);
+      expect(statSync(promoted,).mode & 0o777,).toBe(0o600,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("refuses with a --force hint when only env secrets exist beside the file", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      process.env["NSFW_PII_SECRET"] = "a".repeat(40,);
+      process.env["TELEMETRY_PII_SECRET"] = "b".repeat(40,);
+      writeFileSync(join(dir, FIRST_BOOT_FILE,), "# pre-existing\n", { mode: 0o600, },);
+      const result = runInit({ directory: dir, force: false, },);
+      expect(result.code,).toBe(1,);
+      expect(result.message,).toMatch(/--force/u,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("single writer: CLI output matches first boot for the same defaults", () => {
+    const restore = emptyEnv();
+    const bootDir = scratchDir();
+    const cliDir = scratchDir();
+    try {
+      const boot = ensureFirstBootPiiSecretsWithOutcome(bootDir.dir, defaults(),);
+      expect(boot.promotion,).toBe("created",);
+      const cli = runInit({ directory: cliDir.dir, force: false, },);
+      expect(cli.code,).toBe(0,);
+      const bootContent = normalize(readFileSync(join(bootDir.dir, FIRST_BOOT_FILE,), "utf8",),);
+      const cliContent = normalize(readFileSync(join(cliDir.dir, FIRST_BOOT_FILE,), "utf8",),);
+      expect(cliContent,).toBe(bootContent,);
+    } finally {
+      restore();
+      bootDir.cleanup();
+      cliDir.cleanup();
+    }
+  });
+});
