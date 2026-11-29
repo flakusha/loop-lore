@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawn, } from "bun";
 import { mkdirSync, readFileSync, } from "node:fs";
 import { homedir, } from "node:os";
 import { join, resolve, } from "node:path";
@@ -14,6 +13,7 @@ import {
   waitForHealth,
   waitForPort,
 } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type {
   LlamaCppOptions,
   LlamaSwapOptions,
@@ -157,7 +157,7 @@ export async function startLlamaCpp(
 
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
-  const proc = spawn({ cmd: args, stdout: "pipe", stderr: "pipe", },);
+  const proc = spawnLogged({ cmd: args, name: "llama-cpp", host, },);
 
   const ready = await waitForHealth(`http://127.0.0.1:${opts.port}/health`, { timeoutMs: 120_000, },);
   if (!ready) {
@@ -207,10 +207,10 @@ export async function startLlamaSwap(
   }
 
   host.log.info("Starting llama-swap", { binary, config: resolvedConfig, port, },);
-  const proc = spawn({
+  const proc = spawnLogged({
     cmd: [binary, "--config", resolvedConfig, "--listen", `127.0.0.1:${port}`,],
-    stdout: "pipe",
-    stderr: "pipe",
+    name: "llama-swap",
+    host,
   },);
 
   // Probe the actual listening port (llama-swap has no guaranteed /health route).

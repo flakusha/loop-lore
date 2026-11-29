@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawn, } from "bun";
 import { homedir, } from "node:os";
 import { resolve, } from "node:path";
 import {
@@ -9,6 +8,7 @@ import {
   isPortFree,
   waitForPort,
 } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type { SdCppOptions, ServerExternalHost, ServerInstance, } from "./types";
 
 // ── Helper: expand ~ to home directory ─────────────────────
@@ -142,10 +142,10 @@ export async function startSdCpp(
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
   host.log.info("Starting sd-server", { binary, port: opts.port, modelType, model: opts.modelPath, },);
-  const proc = spawn({
+  const proc = spawnLogged({
     cmd: args,
-    stdout: "pipe",
-    stderr: "pipe",
+    name: "sd-server",
+    host,
   },);
 
   // sd-server: no liveliness probe. Use TCP port + stdout detection.
