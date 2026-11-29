@@ -671,7 +671,6 @@ describe("registry constants and URL helpers", () => {
       "texture_postprocess",
       "fizgig",
       "residency_control",
-      "openscad",
       "nsfw",
       "mesh",
       "signed_urls",
