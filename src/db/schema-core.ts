@@ -718,6 +718,7 @@ export interface Actors {
   avatar_focus_y: Generated<number>;
   review_state: Generated<string>;
   plan_visible: Generated<number>;
+  lore_access: string | null;
 }
 
 // ── memory_embeddings ────────────────────────────────────────────

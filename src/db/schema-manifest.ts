@@ -2367,6 +2367,7 @@ export const SCHEMA = new SchemaManifest()
     avatar_focus_y: col("real", { notNull: true, hasDefault: true, },),
     review_state: col("text", { notNull: true, hasDefault: true, },),
     plan_visible: col("integer", { notNull: true, hasDefault: true, },),
+    lore_access: col("text",),
   },)
   .table("characters", {
     id: col("text", { primaryKey: true, },),

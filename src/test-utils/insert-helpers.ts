@@ -1671,6 +1671,7 @@ export async function insertActors(
     avatar_focus_y?: number;
     review_state?: string;
     plan_visible?: number;
+    lore_access?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

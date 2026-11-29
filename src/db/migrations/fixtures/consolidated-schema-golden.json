@@ -4415,7 +4415,7 @@
       "type": "table",
       "name": "actors",
       "tbl_name": "actors",
-      "sql": "CREATE TABLE actors (id text primary key, actor_type text default 'user' not null, display_name text not null, user_id text references users (id), owner_id text references users (id), avatar_asset_id text references assets (id), description text, system_prompt text, agent_type text default 'none' not null, settings text default '{}' not null, row_version integer default 0 not null, visibility text default 'private' not null, welcome_message text, personality text, appearance text, default_outfit text, outfits text, scenario text, mes_example text, alternate_greetings text, post_history_instructions text, creator_notes text, creator text, character_version text, import_spec text default 'raw' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, content_rating text default 'sfw' not null, template_overrides text default '{}' not null, data_source_format text default 'json', data_raw text, agent_role text, growth_mode text default 'dynamic' not null, llm_assist_enabled integer default 0 not null, avatar_focus_x real default 50 not null, avatar_focus_y real default 50 not null, review_state text default 'pending_review' not null, plan_visible integer default 0 not null)"
+      "sql": "CREATE TABLE actors (id text primary key, actor_type text default 'user' not null, display_name text not null, user_id text references users (id), owner_id text references users (id), avatar_asset_id text references assets (id), description text, system_prompt text, agent_type text default 'none' not null, settings text default '{}' not null, row_version integer default 0 not null, visibility text default 'private' not null, welcome_message text, personality text, appearance text, default_outfit text, outfits text, scenario text, mes_example text, alternate_greetings text, post_history_instructions text, creator_notes text, creator text, character_version text, import_spec text default 'raw' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, content_rating text default 'sfw' not null, template_overrides text default '{}' not null, data_source_format text default 'json', data_raw text, agent_role text, growth_mode text default 'dynamic' not null, llm_assist_enabled integer default 0 not null, avatar_focus_x real default 50 not null, avatar_focus_y real default 50 not null, review_state text default 'pending_review' not null, plan_visible integer default 0 not null, lore_access text)"
     },
     {
       "type": "table",
@@ -8127,6 +8127,14 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 38,
+          "name": "lore_access",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
