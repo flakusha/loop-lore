@@ -46,6 +46,7 @@ import {
   TelemetryEventBody,
 } from "../validation/schemas";
 import { getClientIp, } from "./auth/shared";
+import { llmUsageRoutes, } from "./telemetry-llm-usage";
 import { purgeTelemetryEvents, } from "./telemetry-purge";
 
 interface HandleOpts {
@@ -85,6 +86,7 @@ export function telemetryRoutes(
   const trustConfig = config ?? ({ server: {}, } as Config);
 
   return new Elysia({ name: "telemetry", },)
+    .use(llmUsageRoutes({ database, }, prefix,),)
     .post(`${prefix}/telemetry/event`, async (ctx: any,) => {
       if (!isFrontendTelemetryEnabled()) {
         return jsonResponse({ ok: true, dropped: "frontend telemetry disabled", },);

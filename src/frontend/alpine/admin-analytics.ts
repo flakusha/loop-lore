@@ -119,6 +119,24 @@ function projectFinishReasons(
   }));
 }
 
+/** One (model, provider) rollup row from `/telemetry/analytics/llm-usage`. */
+export interface LlmUsageRollupRow {
+  model: string;
+  provider: string;
+  calls: number;
+  successes: number;
+  failures: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedInputTokens: number;
+  cacheCreationInputTokens: number;
+  tokenEvents: number;
+  avgLatencyMs: number;
+  latencyEvents: number;
+  costStatus: "missing";
+}
+
 const ROLE_COLORS = { user: "#4f46e5", assistant: "#059669", system: "#d97706", } as const;
 
 /** Analytics state + loaders for the admin page. */
@@ -147,22 +165,25 @@ export const adminAnalytics = {
     [] as (QualityTrendRow & { latencyPct: number; tokensPerSecondPct: number; repetitionPct: number })[],
   analyticsQualityModels: [] as (QualityModelRow & { latencyPct: number; tokensPerSecondPct: number })[],
   analyticsQualityFinishReasons: [] as { reason: string; count: number; pct: number }[],
+  analyticsLlmUsage: [] as LlmUsageRollupRow[],
   loadingAnalytics: false,
   purgingAnalytics: false,
 
   async loadAnalytics() {
     this.loadingAnalytics = true;
     try {
-      const [summaryRes, dailyRes, errorsRes, conversationRes, charactersRes, qualityRes, modelsRes,] = await Promise
-        .allSettled([
-          apiFetch("/api/v1/telemetry/analytics/summary", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/telemetry/analytics/daily?limit=30", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/telemetry/analytics/errors", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/analytics/overview", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/analytics/characters", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/analytics/quality", { headers: { Accept: "application/json", }, },),
-          apiFetch("/api/v1/telemetry/analytics/models", { headers: { Accept: "application/json", }, },),
-        ],);
+      const [summaryRes, dailyRes, errorsRes, conversationRes, charactersRes, qualityRes, modelsRes, llmUsageRes,] =
+        await Promise
+          .allSettled([
+            apiFetch("/api/v1/telemetry/analytics/summary", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/telemetry/analytics/daily?limit=30", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/telemetry/analytics/errors", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/analytics/overview", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/analytics/characters", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/analytics/quality", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/telemetry/analytics/models", { headers: { Accept: "application/json", }, },),
+            apiFetch("/api/v1/telemetry/analytics/llm-usage", { headers: { Accept: "application/json", }, },),
+          ],);
 
       if (
         summaryRes.status !== "fulfilled" || dailyRes.status !== "fulfilled" || errorsRes.status !== "fulfilled" ||
@@ -250,6 +271,18 @@ export const adminAnalytics = {
           this.analyticsModelEvents = Array.isArray(rows,) ? rows : [];
         } catch {
           // Malformed body — leave the panel empty instead of toasting.
+        }
+      }
+
+      // The llm-usage rollup is optional the same way: a failure leaves the
+      // widget empty instead of breaking the panel or toasting.
+      this.analyticsLlmUsage = [];
+      if (llmUsageRes.status === "fulfilled" && llmUsageRes.value.ok) {
+        try {
+          const body = await llmUsageRes.value.json() as { rollups?: LlmUsageRollupRow[] };
+          this.analyticsLlmUsage = Array.isArray(body?.rollups,) ? body.rollups : [];
+        } catch {
+          // Malformed body — leave the widget empty instead of toasting.
         }
       }
     } catch {
