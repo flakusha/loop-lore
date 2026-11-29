@@ -8,44 +8,16 @@
 // at config load). Tool use requires the `anthropic-beta: tools-2024-04-04` header.
 
 import { safeFetch, safeJsonStringify, } from "../../../utils";
+import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateResponse, } from "../types";
 import { ProviderError, } from "../types";
 import type { AnthropicState, } from "./types";
+export { combineAbortSignals, };
 export { buildBody, buildMessages, mapToolDef, } from "./request";
 
 const API_VERSION = "2023-06-01";
 const TOOLS_BETA = "anthropic-beta: tools-2024-04-04";
-
-/**
- * @param signals
- * @returns {AbortSignal | undefined}
- */
-export function combineAbortSignals(...signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
-  const defined: AbortSignal[] = [];
-  for (const signal of signals) {
-    if (signal) { defined.push(signal,); }
-  }
-
-  if (defined.length === 0) { return undefined; }
-  const controller = new AbortController();
-  for (const signal of defined) {
-    if (signal.aborted) {
-      controller.abort(signal.reason,);
-      return controller.signal;
-    }
-
-    signal.addEventListener(
-      "abort",
-      () => {
-        controller.abort(signal.reason,);
-      },
-      { once: true, },
-    );
-  }
-
-  return controller.signal;
-}
 
 /**
  * Perform a request against the Anthropic Messages API.
@@ -168,37 +140,14 @@ export async function fetchWithRetry(
 /**
  * Map a non-2xx response to the appropriate ProviderError subclass.
  * @param response - Failed HTTP response
- * @throws {Error}
- * @throws {Error}
- * @throws {Error}
- * @throws {Error}
+ * @throws {ProviderError} Always — this is the throw path
  * @returns {Promise<never>}
  */
-export async function handleErrorResponse(response: Response,): Promise<never> {
-  let message = `Anthropic request failed (${response.status})`;
-  try {
-    const body = (await response.json()) as { error?: { message?: string } };
-    if (body.error?.message) { message = body.error.message; }
-  } catch {
-    /* non-JSON body — use status message */
-  }
-
-  const status = response.status;
-  if (status === 401 || status === 403) {
-    throw new ProviderError(message, undefined, status, false,);
-  }
-
-  if (status === 429) {
-    const retryAfter = Number(response.headers.get("retry-after",) ?? "0",);
-    throw new ProviderError(message, undefined, status, true, retryAfter > 0 ? retryAfter : undefined,);
-  }
-
-  if (status >= 500) {
-    throw new ProviderError(message, undefined, status, true,);
-  }
-
-  throw new ProviderError(message, undefined, status, false,);
-}
+export const handleErrorResponse = makeHandleErrorResponse({
+  label: "Anthropic",
+  readMessage: (body,) => (body as { error?: { message?: string } }).error?.message,
+  clientStatuses: [401, 403,],
+},);
 
 /**
  * Map an Anthropic stop_reason to the shared finish-reason value.
