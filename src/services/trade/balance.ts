@@ -210,15 +210,8 @@ export async function debit(
 }
 
 /**
- * Move gold atomically from one actor to another. Returns false when from lacks funds.
- * @param db
- * @param fromActorId
- * @param toActorId
- * @param worldId
- * @param amount
- * @param currency
- * @param trx
- * @returns {Promise<boolean>}
+ * Move gold atomically between actors; false when the payer lacks funds.
+ * @throws {BalanceWriteExhaustedError} when the credit leg exhausts its bounded retries
  */
 export async function transferCurrency(
   db: Kysely<DB>,
