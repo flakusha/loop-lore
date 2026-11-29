@@ -209,7 +209,7 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
       database,
       chatId,
       requestId,
-      recommendedContextTokens: config.prompt.recommendedContextTokens,
+      recommendedContextTokens: config.prompt?.recommendedContextTokens,
     },);
 
     const prepared = await prepareGeneration({
