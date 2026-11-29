@@ -15,6 +15,7 @@
  * `ENABLE_TOKEN_INDEXING=1` and backfilled by
  * `scripts/backfill-message-tokens.ts`).
  */
+import { getChildLogger, } from "../logger";
 import { resolveTimeCap, type SearchTimeCapConfig, } from "./config";
 import { reciprocalRankFusion, } from "./rank";
 import {
@@ -160,9 +161,19 @@ async function runTierLists(
 
   const settled = await Promise.allSettled(wrapped,);
   const lists: SearchHit[][] = [];
-  for (const s of settled) {
-    if (s.status === "fulfilled") { lists.push(s.value,); }
-  }
+  settled.forEach((s, i,) => {
+    if (s.status === "fulfilled") {
+      lists.push(s.value,);
+      return;
+    }
+
+    const reason: unknown = s.reason;
+    getChildLogger("search",)?.warn("search tier rejected", {
+      tier: i,
+      mode: query.mode,
+      error: reason instanceof Error ? reason.message : String(reason,),
+    },);
+  },);
 
   return lists;
 }

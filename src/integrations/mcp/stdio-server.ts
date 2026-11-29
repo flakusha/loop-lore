@@ -29,6 +29,7 @@ import { getDatabase, } from "../../db/index";
 import type { DB, } from "../../db/schema";
 import { createLogger, getLogger, } from "../../logger";
 import { buildInboundFacadeContext, } from "../inbound/principal";
+import { runStdioEntrypoint, } from "../inbound/stdio-boot";
 import { parseProxyAddr, resolveProxyClient, } from "../inbound/stdio-proxy";
 import { runStdioProxyRelay, } from "../inbound/stdio-proxy-relay";
 import { getFacadeRegistry, } from "../loop-lore-facade/instance";
@@ -153,5 +154,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void main();
+  void runStdioEntrypoint(main(), MCP_SERVER_NAME,);
 }

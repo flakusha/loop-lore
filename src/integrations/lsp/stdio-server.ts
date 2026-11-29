@@ -24,6 +24,7 @@ import {
   initHarnessAdminSettings,
 } from "../harness/admin-settings";
 import { getHarnessRuntime, initHarnessRuntime, } from "../harness/runtime";
+import { runStdioEntrypoint, } from "../inbound/stdio-boot";
 import { createLspMessageHandler, } from "./handler";
 import { createLspFrameParser, } from "./protocol";
 
@@ -85,5 +86,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void main();
+  void runStdioEntrypoint(main(), "lsp-inbound",);
 }
