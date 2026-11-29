@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Install a capturing fake as the global logger for a test and restore the
- * previous root afterwards, guaranteeing a restorable root even when the
- * process had none (a throwaway real root is created in that case, so the
- * fake can never remain as an unrestorable global).
+ * Owns the process-global logger for the duration of one test; callers call
+ * `restore()` in `finally`. Owns no DB, port or file; restores the previous
+ * root or its absence.
  */
 
-import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../logger";
+import { getLogger, type Logger, setGlobalLogger, } from "../logger";
 
 export interface CapturedLogCall {
   level: string;
@@ -37,15 +36,26 @@ export function installFakeLogger(): FakeLoggerInstall {
     },
   },);
 
-  const prev: Logger = (() => {
+  // When no root exists, getLogger() throws; the holder itself is
+  // `{ instance: Logger | null }` (packages/core/src/logger/index.ts:21), so
+  // writing null back IS the faithful previous state - the public API has no
+  // unset, and creating a throwaway root here would leak a started
+  // AsyncLogQueue and leave a root behind after restore.
+  const prev: Logger | null = (() => {
     try {
       return getLogger();
     } catch {
-      return createLogger();
+      return null;
     }
   })();
 
   setGlobalLogger(fakeLogger as Logger,);
 
-  return { calls, restore: () => setGlobalLogger(prev,), };
+  return {
+    calls,
+    // Narrowing assertion: prev is Logger | null; the holder is
+    // `{ instance: Logger | null }` (packages/core/src/logger/index.ts:21),
+    // so a null write restores the faithful previous absence of a root.
+    restore: () => setGlobalLogger(prev as Logger,),
+  };
 }

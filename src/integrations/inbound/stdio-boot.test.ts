@@ -6,12 +6,16 @@
  * boot is contained (no unhandled rejection), logged at error level and the
  * process is exited with code 1 via the injected exit seam even when the
  * logger flush stalls; a clean boot calls neither the error logger nor exit.
+ *
+ * Resource contract: each test owns the process-global logger via
+ * `installFakeLogger()` and restores it in `finally`; `exit` is injected, so
+ * the real `process.exit` is never called. No DB, ports or files are used.
  */
 
 import { describe, expect, test, } from "bun:test";
 import { type Logger, setGlobalLogger, } from "../../logger";
 import { installFakeLogger, } from "../../test-utils/fake-logger";
-import { FLUSH_TIMEOUT_MS, runStdioEntrypoint, } from "./stdio-boot";
+import { runStdioEntrypoint, } from "./stdio-boot";
 
 describe("runStdioEntrypoint", () => {
   test("a rejected boot logs an error then exits with code 1, observed in one event list", async () => {
@@ -65,10 +69,9 @@ describe("runStdioEntrypoint", () => {
       get: (_target: unknown, level: string | symbol,) => {
         if (level === "child") { return () => slowLogger; }
         if (level === "flush") {
-          return (): Promise<void> =>
-            new Promise((resolve,) => {
-              setTimeout(resolve, FLUSH_TIMEOUT_MS + 100,);
-            },);
+          // Never settles; the injected 30 ms bound must win the race, and no
+          // timer is left pending after the test.
+          return (): Promise<void> => new Promise<void>(() => undefined);
         }
 
         return (message: string, ..._args: unknown[]): void => {
@@ -82,7 +85,7 @@ describe("runStdioEntrypoint", () => {
     try {
       await runStdioEntrypoint(Promise.reject(new Error("slow flush",),), {
         module: "boot-test",
-        // Injectable short bound keeps this test well under 1s.
+        // Short injected bound keeps this test well under 1s.
         flushTimeoutMs: 30,
         exit: (code,) => exits.push(code,),
       },);
