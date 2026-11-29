@@ -27,12 +27,13 @@ import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { forbiddenResponse, } from "../routes/http-utils";
-import { ErrorCode, } from "../routes/http-utils/status";
+
 import { type DiscardOnCancelHandle, registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { parseDeferTarget, } from "./job-control";
 import { formatMinimaxPrompt, minimaxModeForWorkflow, } from "./minimax/prompt-format";
 import { preflightRequest, } from "./preflight";
 import { userApiKeyResolver, } from "./providers/user-api-key";
+import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
 import { dispatchThroughVideoGate, setVideoPreDispatchHook, VIDEO_QUEUE_WAIT_MS, } from "./video-dispatch-gate";
@@ -59,11 +60,6 @@ export { handleVideoGenerationStatus, } from "./video-gen-status";
 const ESTIMATED_VIDEO_BYTES = 50_000_000;
 /** Max prompt length accepted per request. */
 const MAX_PROMPT = 2_000;
-
-/** 409 response when the chat was cancelled before the job was stored. */
-function cancelledResponse(): Response {
-  return Response.json({ error: "Generation cancelled", status: 409, }, { status: 409, },);
-}
 
 /**
  * B1 composition: the gate owns the box slot, the sibling unload owns the
@@ -302,27 +298,15 @@ export async function handleVideoGeneration(
     );
   }
 
-  // Pre-provider quota gate: refuse BEFORE the provider call when the output
-  // cannot fit the remaining hard budget (image route precedent).
-  const { assertGenerationFitsStorage, quotaExceededResponse, storageUnavailableResponse, StorageWriteRefusedError, } =
-    await import("../federation/storage-quota");
+  // Pre-provider quota gate: refuse before paying for an unstorable render.
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: ESTIMATED_VIDEO_BYTES,
+    assetType: "video",
+  },);
 
-  try {
-    await assertGenerationFitsStorage({
-      database: db,
-      uploadDir: config.assets.uploadDir,
-      estimatedBytes: ESTIMATED_VIDEO_BYTES,
-      assetType: "video",
-    },);
-  } catch (error) {
-    if (error instanceof StorageWriteRefusedError) {
-      return error.errorCode === ErrorCode.QuotaExceeded
-        ? quotaExceededResponse(error,)
-        : storageUnavailableResponse(error,);
-    }
-
-    throw error;
-  }
+  if (quotaRefusal) { return quotaRefusal; }
 
   const requestProviders = workflow === undefined
     ? providers
@@ -400,7 +384,7 @@ export async function handleVideoGeneration(
   // Deadline: the slowest candidate's generationTimeout. The quota gate
   // above already rejected providers-less config, so max() never sees [].
   const generationTimeoutMs = Math.max(...requestProviders.map((provider,) => provider.generationTimeout ?? 0),);
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   const scheduledFor = parseDeferTarget(req.scheduledFor, Date.now(),);
   if (scheduledFor === undefined) {

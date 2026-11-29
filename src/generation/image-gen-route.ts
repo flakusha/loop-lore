@@ -19,7 +19,7 @@ import { getLogger, } from "../logger";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { forbiddenResponse, } from "../routes/http-utils";
-import { ErrorCode, } from "../routes/http-utils/status";
+
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import {
   dispatchHonkboxImageJob,
@@ -33,6 +33,7 @@ import type { LoRAConfig, } from "./lora/types";
 import { normalizeLoraConfigs, } from "./lora/validation";
 import { assertComfyUIModelName, } from "./providers/comfyui-model-discovery";
 import { userApiKeyResolver, } from "./providers/user-api-key";
+import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 import {
   applyImageTemplate,
   getOwnedTemplate,
@@ -51,11 +52,6 @@ import { resolveWorkflowForUseCase, } from "./workflow-selection";
 const ESTIMATED_IMAGE_BYTES = 1_500_000;
 /** Max prompt length accepted per request. */
 const MAX_PROMPT = 2_000;
-
-/** 409 response when the generation was cancelled before persisting output. */
-function cancelledResponse(): Response {
-  return Response.json({ error: "Generation cancelled", status: 409, }, { status: 409, },);
-}
 
 interface ImageGenBody {
   prompt?: string;
@@ -199,7 +195,7 @@ async function honkboxImageResponse(opts: {
   readonly discard: ReturnType<typeof registerDiscardOnCancel>;
 },): Promise<Response> {
   const { honkbox, database, uploadDir, userId, links, discard, } = opts;
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   let ingested;
   try {
@@ -221,7 +217,7 @@ async function honkboxImageResponse(opts: {
     return Response.json({ error: detail, status: 502, }, { status: 502, },);
   }
 
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
   if (!ingested.ok) {
     const status = ingested.reason === "cancelled" ? 409 : 502;
     return Response.json({ error: ingested.detail, status, }, { status, },);
@@ -435,31 +431,16 @@ export async function handleImageGeneration(
   const n = Math.min(req.n ?? 1, 4,);
   const outputFormat = req.output_format ?? "png";
 
-  // Pre-provider quota gate: refuse BEFORE the provider call when the output
-  // cannot fit the remaining hard budget. Paying for an image this instance
-  // cannot store is the failure worth preventing, so this runs ahead of
-  // `generateImages`. Off by default (no budget row -> one query, no effect).
-  // ponytail: a flat per-image estimate; replace with a real size projection
-  // only if operators start setting budgets near typical image sizes.
-  const { assertGenerationFitsStorage, quotaExceededResponse, storageUnavailableResponse, StorageWriteRefusedError, } =
-    await import("../federation/storage-quota");
+  // Pre-provider quota gate: pay nothing for an image this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: ESTIMATED_IMAGE_BYTES * n,
+    assetType: AssetType.Image,
+  },);
 
-  try {
-    await assertGenerationFitsStorage({
-      database: db,
-      uploadDir: config.assets.uploadDir,
-      estimatedBytes: ESTIMATED_IMAGE_BYTES * n,
-      assetType: AssetType.Image,
-    },);
-  } catch (error) {
-    if (error instanceof StorageWriteRefusedError) {
-      return error.errorCode === ErrorCode.QuotaExceeded
-        ? quotaExceededResponse(error,)
-        : storageUnavailableResponse(error,);
-    }
-
-    throw error;
-  }
+  if (quotaRefusal) { return quotaRefusal; }
 
   const links = [
     ...(req.messageId
@@ -542,7 +523,7 @@ export async function handleImageGeneration(
 
   const { images, mimeType, } = outcome;
 
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   const persisted = await persistGeneratedImages({
     database: db,
@@ -557,7 +538,7 @@ export async function handleImageGeneration(
     links,
   },);
 
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   // Avatar Dogfood (slice 1): bind each persisted image as a `generated`
   // avatar variant on the target actor (see bindGeneratedVariants).
