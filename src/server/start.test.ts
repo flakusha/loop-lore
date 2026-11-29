@@ -272,7 +272,6 @@ if (ISOLATED) {
   mock.module("../logger/transports/db", () => ({ DBTransport: class {}, }),);
   mock.module("../config/hot-reload", () => ({
     watchDomainConfigs: () => ({ close() {}, __close() {}, }),
-    watchDomainConfigs: () => ({ close() {}, __close() {}, }),
     stopWatchingDomainConfigs: () => {},
   }),);
 }
@@ -349,6 +348,7 @@ describeOrSkip("start", () => {
       setJobJournal(undefined,);
     }
   });
+
   test("registers graceful-shutdown process handlers", async () => {
     const port = findFreePort();
     currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
