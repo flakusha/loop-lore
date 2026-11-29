@@ -20,7 +20,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
-// hint: Structural and logic conflict. Both design and behavior differ.
 - **llama.cpp auto-start can persist KV slots, and the per-alias effort-variant llama-swap recipe is documented** — `[generation.autoStart.llamaCpp].slotPersistence` (default off) passes `--slot-save-path <instance state dir>/llama-slots` to the spawned llama-server and creates the directory on demand; a sample llama-swap config (`configs/config.llama-swap-effort-variants.example.yaml`) plus new Local Models guide sections record the slot convention (with the `id_slot` revisit trigger) and the `filters.setParamsByID` low/high effort-variant recipe (aliases win for static variants, per-request effort wins for dynamic levels).
 
 - **`bun run init` and `bun run doctor` CLI aliases** — `init` runs the first-boot promotion writer without booting the server (prints the promoted `config.local.yaml` path; refuses when a config file exists unless `--force`, which overwrites only the promoted file), and `doctor` prints the setup-state report through the shared `setupChecks` + `renderDoctorReport` with no running server (`--json` envelope; exit 0 all ok / 1 any check failing / 2 usage or bootstrap error).
