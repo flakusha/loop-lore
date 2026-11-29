@@ -7,7 +7,10 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
 import { createHash, } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
-import { HonkboxArtifactValidationError, } from "../integrations/honkbox/artifacts";
+import {
+  HonkboxArtifactDeliveryUnavailableError,
+  HonkboxArtifactValidationError,
+} from "../integrations/honkbox/artifacts";
 import {
   type HonkboxProbeResult,
   parseHonkboxCapabilities,
@@ -247,5 +250,25 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
       if (!outcome.ok) { return; }
       expect(outcome.artifactId,).toBe("snap-art",);
     },);
+  });
+
+  test("a response with no job id throws the named delivery error", async () => {
+    const ownerId = await owner("hb-dispatch-no-job-id",);
+    runOutcome = { ok: true, artifacts: [], };
+
+    const run = dispatch.dispatchHonkboxImageJob({
+      endpoint: { baseUrl: BASE, },
+      probe: PROBE,
+      prompt: "a portrait",
+      outputFormat: "png",
+      database: fixture.db,
+      uploadDir,
+      ownerId,
+      links: [],
+    },);
+
+    expect(run,).rejects.toBeInstanceOf(HonkboxArtifactDeliveryUnavailableError,);
+    await run.catch(() => undefined);
+    expect(ingestCalls.length,).toBe(0,);
   });
 },);
