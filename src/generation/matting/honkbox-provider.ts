@@ -43,10 +43,11 @@ export interface HonkboxMattingProviderOptions {
   readonly timeoutMs?: number;
 }
 
-/** Cap on the image-ops response body: a base64 RGBA PNG of a 2k cut-out
- * (honkbox caps an edge at 2048 px) is ~22 MB, so 32 MB leaves headroom
- * without accepting an unbounded body. */
-const MAX_IMAGE_OPS_RESPONSE_BYTES = 32 * 1024 * 1024;
+/** Cap on the image-ops response body: a base64 RGBA PNG of a 4k cut-out
+ * (3840x2160x4 bytes raw, ~44 MB base64 — models like MiniMax H3 need 4k
+ * at minimum) fits, so 64 MB leaves headroom without accepting an
+ * unbounded body. Matches DEFAULT_HONKBOX_ARTIFACT_MAX_BYTES. */
+const MAX_IMAGE_OPS_RESPONSE_BYTES = 64 * 1024 * 1024;
 
 /**
  * Probe the honkbox instance and assert it can serve matting.
