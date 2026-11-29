@@ -126,12 +126,26 @@ async function modelRoleCheck(config: Config, db?: Kysely<DB>,): Promise<SetupCh
   // just a resolvable assignment: an SD-only honkbox catalog resolves to a
   // model it cannot serve chat with.
   const cached = getHealthCache().find((provider,) => provider.name === resolved.provider);
-  if (cached && (cached.models?.length ?? 0) > 0 && !hasLlmCapableModel(cached.models,)) {
-    return {
-      id: "model.roles",
-      ok: false,
-      hint: `The ${resolved.provider} catalog has no LLM-capable entry (kind llm) — it cannot serve chat.`,
-    };
+  if (cached && (cached.models?.length ?? 0) > 0) {
+    if (!hasLlmCapableModel(cached.models,)) {
+      return {
+        id: "model.roles",
+        ok: false,
+        hint: `The ${resolved.provider} catalog has no LLM-capable entry (kind llm) — it cannot serve chat.`,
+      };
+    }
+
+    // A resolvable assignment onto an explicitly non-LLM entry (e.g. an SD
+    // checkpoint in a mixed catalog) is equally unchat-capable.
+    const assigned = cached.models?.find((m,) => m.id === resolved.model);
+    if (assigned && !hasLlmCapableModel([assigned,],)) {
+      return {
+        id: "model.roles",
+        ok: false,
+        hint:
+          `The ${resolved.provider} model "${resolved.model}" is not LLM-capable (kind llm) — it cannot serve chat.`,
+      };
+    }
   }
 
   return { id: "model.roles", ok: true, };
