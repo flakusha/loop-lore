@@ -32,6 +32,7 @@ import {
 import { uid, } from "../utils";
 import { PromptAssembler, } from "./prompt-assembler";
 import { PROMPT_SECTIONS, } from "./prompt/registry";
+import { cacheBandForSection, } from "./prompt/types";
 
 const EMOTION_SENTINEL = "Current emotional state:";
 
@@ -329,6 +330,14 @@ describe("PromptAssembler two-tier custom instructions", () => {
 });
 
 describe("prompt section cache order", () => {
+  test("classifies history, live context, and stable instructions into separate cache bands", () => {
+    expect(cacheBandForSection("system",),).toBe("stable",);
+    expect(cacheBandForSection("chatHistory",),).toBe("conversation",);
+    expect(cacheBandForSection("lore",),).toBe("volatile",);
+    expect(cacheBandForSection("dynamicContext",),).toBe("volatile",);
+    expect(cacheBandForSection("postHistory",),).toBe("volatile",);
+  });
+
   test("volatile sections follow chat history and precede post-history", () => {
     const names = PROMPT_SECTIONS.map((section,) => section.name);
     const historyIndex = names.indexOf("chatHistory",);
@@ -440,6 +449,14 @@ describe("PromptAssembler post-history position", () => {
     // The post-history message must be the last message in the assembled
     // prompt — there are no trailing sections after it.
     expect(postHistoryIdx,).toBe(assembled.messages.length - 1,);
+
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      expect(assembled.messages.find((m,) => m.content === needle)?.cacheBand,).toBe("conversation",);
+    }
+
+    expect(assembled.messages[dynamicContextIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages[postHistoryIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages.find((m,) => m.role === "system")?.cacheBand,).toBe("stable",);
   });
 });
 

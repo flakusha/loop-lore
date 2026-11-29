@@ -125,6 +125,16 @@ describe("assembleFromTemplate", () => {
     expect(res.messages[0]?.content,).toBe("A:Be kind. B:Be kind.",);
   });
 
+  test("classifies static sections embedding volatile builtins as volatile", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [
+        { identifier: "", role: "user", content: "Tail: {{postHistory}}", enabled: true, priority: 1, },
+      ],
+    },);
+
+    expect(res.messages[0]?.cacheBand,).toBe("volatile",);
+  });
+
   test("resolveScalarVars: persona identity feeds userName/userDescription", async () => {
     const { createTestDb, } = await import("../../test-utils/create-test-db");
     const { insertActors, insertChatParticipants, insertChats, insertPersonas, insertUsers, } = await import(

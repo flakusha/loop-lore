@@ -28,6 +28,7 @@ import {
 import { expandMacros, LEGACY_TEMPLATE_MACRO_OPTIONS, type MacroRegistry, } from "../macro/engine";
 import { dropOverBudgetSections, reorderPromptMessages, } from "../prompt-budget";
 import { PROMPT_SECTIONS, } from "./registry";
+import { cacheBandForSection, } from "./types";
 import type { AssembleContext, AssembledPrompt, PromptSectionReport, } from "./types";
 
 /** Ticket variable name → built-in section builder name. */
@@ -76,6 +77,19 @@ export async function assembleWithTemplate(
   const payload = parseTemplatePayload(def.row.payload, "llm",);
   if (!payload || !Array.isArray((payload as LlmTemplatePayload).sections,)) { return null; }
   return assembleFromTemplate(ctx, payload as LlmTemplatePayload,);
+}
+
+function cacheBandForTemplateSection(section: LlmTemplateSection,): GenerationMessage["cacheBand"] {
+  if (section.identifier) { return cacheBandForSection(section.identifier,); }
+  let band: GenerationMessage["cacheBand"] = "stable";
+  for (const [alias, builtinName,] of Object.entries(VARIABLE_ALIASES,)) {
+    if (!section.content.includes(`{{${alias}}}`,)) { continue; }
+    const builtinBand = cacheBandForSection(builtinName,);
+    if (builtinBand === "volatile") { return "volatile"; }
+    if (builtinBand === "conversation") { band = "conversation"; }
+  }
+
+  return band;
 }
 
 /**
@@ -127,7 +141,8 @@ export async function assembleFromTemplate(
         dropped: false,
       },);
 
-      messages.push(msg,);
+      const cacheBand = cacheBandForTemplateSection(section,);
+      messages.push({ ...msg, cacheBand, },);
       priorityByName.set(name, section.priority,);
     }
   }

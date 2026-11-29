@@ -8,7 +8,7 @@
 
 import type { GenerationMessage, } from "../../gen-types-options";
 import type { GenerateRequest, ToolDef, } from "../types";
-import type { AnthropicState, AnthropicToolResultBlock, } from "./types";
+import type { AnthropicState, AnthropicTextBlock, AnthropicToolResultBlock, } from "./types";
 
 /**
  * @param role
@@ -20,6 +20,29 @@ function mapRole(role: GenerationMessage["role"],): "user" | "assistant" {
   return role === "assistant" ? "assistant" : "user";
 }
 
+interface AnthropicMessage {
+  role: "user" | "assistant";
+  content: unknown;
+}
+
+function isStableSystem(msg: GenerationMessage,): boolean {
+  return msg.cacheBand === undefined || msg.cacheBand === "stable";
+}
+
+function appendToolResult(out: AnthropicMessage[], msg: GenerationMessage,): void {
+  const block: AnthropicToolResultBlock = {
+    type: "tool_result",
+    tool_use_id: msg.tool_call_id ?? "",
+    content: msg.content ?? "",
+  };
+
+  const last = out[out.length - 1];
+  if (last?.role === "user" && Array.isArray(last.content,)) {
+    last.content = [...(last.content as unknown[]), block,];
+  } else {
+    out.push({ role: "user", content: [block,], },);
+  }
+}
 /**
  * @param tool
  * @returns {Record<string, unknown>}
@@ -54,43 +77,40 @@ function toAnthropicContent(msg: GenerationMessage,): unknown {
  * top-level `system` field (Anthropic does not accept a `system` role in
  * the messages array).
  * @param messages
- * @returns {{ system: string; messages: { role: "assistant" | "user"; content: unknown; }[]; }}
+ * @returns {{ system: AnthropicTextBlock[]; messages: { role: "assistant" | "user"; content: unknown; }[]; }}
  */
 export function buildMessages(
   messages: GenerationMessage[],
-): { system: string; messages: ({ role: "user" | "assistant"; content: unknown })[] } {
-  const systemParts: string[] = [];
-  const out: { role: "user" | "assistant"; content: unknown }[] = [];
+): { system: AnthropicTextBlock[]; messages: AnthropicMessage[] } {
+  const systemParts: AnthropicTextBlock[] = [];
+  const out: AnthropicMessage[] = [];
+  let lastStableSystem = -1;
+  let lastConversation = -1;
 
   for (const msg of messages) {
     if (msg.role === "system") {
-      if (msg.content) { systemParts.push(msg.content,); }
-      continue;
-    }
-
-    if (msg.role === "tool") {
-      // Tool result → a user turn carrying a tool_result content block.
-      const block: AnthropicToolResultBlock = {
-        type: "tool_result",
-        tool_use_id: msg.tool_call_id ?? "",
-        content: msg.content ?? "",
-      };
-
-      const last = out[out.length - 1];
-      if (last?.role === "user" && Array.isArray(last.content,)) {
-        last.content = [...(last.content as unknown[]), block,];
-      } else {
-        out.push({ role: "user", content: [block,], },);
+      if (msg.content) {
+        systemParts.push({ type: "text", text: msg.content, },);
+        if (isStableSystem(msg,)) { lastStableSystem = systemParts.length - 1; }
       }
 
       continue;
     }
 
+    if (msg.role === "tool") {
+      appendToolResult(out, msg,);
+      if (msg.cacheBand === "conversation") { lastConversation = out.length - 1; }
+      continue;
+    }
+
     const role = mapRole(msg.role,);
     out.push({ role, content: toAnthropicContent(msg,), },);
+    if (msg.cacheBand === "conversation") { lastConversation = out.length - 1; }
   }
 
-  return { system: systemParts.join("\n\n",), messages: out, };
+  if (lastStableSystem >= 0) { systemParts[lastStableSystem]!.cache_control = EPHEMERAL_CACHE_CONTROL; }
+  if (lastConversation >= 0) { out[lastConversation]!.content = withCacheControl(out[lastConversation]!.content,); }
+  return { system: systemParts, messages: out, };
 }
 
 /**
@@ -124,7 +144,7 @@ export function buildBody(
     stream,
   };
 
-  if (system) { body.system = system; }
+  if (system.length > 0) { body.system = system; }
   if (params.temperature !== undefined) { body.temperature = params.temperature; }
   if (params.topP !== undefined) { body.top_p = params.topP; }
   if (params.stop && params.stop.length > 0) { body.stop_sequences = params.stop; }
@@ -165,3 +185,18 @@ const STANDARD_KEYS: Record<string, true> = {
   chatTemplateKwargs: true,
   reasoningFormat: true,
 };
+
+const EPHEMERAL_CACHE_CONTROL = { type: "ephemeral", } as const;
+
+function withCacheControl(content: unknown,): unknown {
+  if (typeof content === "string") {
+    return [{ type: "text", text: content, cache_control: EPHEMERAL_CACHE_CONTROL, },];
+  }
+
+  if (Array.isArray(content,) && content.length > 0) {
+    const last = content[content.length - 1] as Record<string, unknown>;
+    return [...content.slice(0, -1,), { ...last, cache_control: EPHEMERAL_CACHE_CONTROL, },];
+  }
+
+  return content;
+}
