@@ -14,6 +14,7 @@ import { adminTemplateRoutes, } from "../admin-templates";
 import { agentActionsRoutes, } from "../admin/agent-actions";
 import { agentTokenRoutes, } from "../admin/agent-tokens";
 import { honkboxStatusRoutes, } from "../admin/honkbox-status";
+import { ownerSweepRoutes, } from "../admin/owner-sweep";
 import { sdTemplatesRoutes, } from "../admin/sd-templates";
 import { commandsRoutes, } from "../commands";
 import { exportRoutes, } from "../export";
@@ -52,6 +53,8 @@ export function adminSurface(opts: RegisterPluginsOpts,) {
     .use(agentTokenRoutes(handleOpts, prefix,),)
     // RSI #9 — read-only agent-actions audit surface, same admin guard.
     .use(agentActionsRoutes(handleOpts, prefix,),)
+    // Operator sweep of a retired instance's in-flight rows; same admin guard.
+    .use(ownerSweepRoutes(handleOpts, prefix,),)
     .use(sdTemplatesRoutes(handleOpts, prefix,),);
 
   if (features.plugins) { app.use(pluginRoutes(handleOpts, prefix,),); }

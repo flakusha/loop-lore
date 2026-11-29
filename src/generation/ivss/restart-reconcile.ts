@@ -33,6 +33,12 @@
  * A sibling instance's in-flight fragments are live work there and are
  * never touched.
  *
+ * Operator scope (`ownerSlug`): the same sweep against ONE retired or renamed
+ * instance — only fragments carrying exactly that slug are selected, never
+ * ownerless ones. `mode: "preview"` selects the same rows and only counts
+ * them. An operator pass passes no provider, so nothing is adopted: the
+ * retired instance's renders are failed, never resumed here.
+ *
  * Transaction discipline: the in-flight rows are read OUTSIDE any
  * transaction and the provider poll/adoption happens before the failure
  * transaction, so no transaction is ever held open across a provider call.
@@ -44,6 +50,12 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 
 import { FragmentStatus, SceneStatus, } from "../../db/enums-generation";
+import {
+  type BootOwnerScope,
+  type ExactOwnerScope,
+  ownerSlugExpression,
+  type SweepMode,
+} from "../../db/owner-slug-scope";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
 import type { IvssRestartProvider, } from "./restart-provider";
@@ -62,22 +74,29 @@ export interface FragmentReconcileSummary {
   scenesFailed: number;
 }
 
-/** Options for one reconciliation pass. */
-export interface ReconcileInterruptedFragmentsOptions {
+/** Knobs of one reconciliation pass shared by both owner scopes. */
+export interface FragmentSweepKnobs {
   /** Clock used for `updated_at` stamps; defaults to the real clock. */
   readonly now?: () => Date;
-  /**
-   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string sweeps
-   * fragments with this slug OR no owner; null/undefined sweeps ownerless
-   * fragments only.
-   */
-  readonly instanceSlug?: string | null;
+  /** `preview` only counts the fragments a pass would fail; default `apply`. */
+  readonly mode?: SweepMode;
   /**
    * Provider seam for adoption. Absent or null: every in-flight fragment is
    * failed exactly as before — no boot ever waits on a provider without a
    * configured ComfyUI video backend.
    */
   readonly provider?: IvssRestartProvider | null;
+}
+
+/**
+ * Options for one reconciliation pass: boot scope (own + ownerless rows) or
+ * exact operator scope (`ownerSlug`), plus the knobs.
+ */
+export type ReconcileInterruptedFragmentsOptions = (BootOwnerScope | ExactOwnerScope) & FragmentSweepKnobs;
+
+/** Distinct scene ids of the given in-flight fragments. */
+function sceneIdsOf(rows: ReadonlyArray<{ readonly id: string; readonly scene_id: string }>,): string[] {
+  return [...new Set(rows.map((row,) => row.scene_id),),];
 }
 
 /**
@@ -100,17 +119,18 @@ export async function reconcileInterruptedFragments(
   const inFlight = await database.selectFrom("scenario_fragments",)
     .select(["id", "scene_id", "provider_job_id",],)
     .where("status", "in", [FragmentStatus.Queued, FragmentStatus.Running,],)
-    .$if(options.instanceSlug != null, (qb,) =>
-      qb.where((eb,) =>
-        eb.or([
-          eb("owner_slug", "=", options.instanceSlug ?? null,),
-          eb("owner_slug", "is", null,),
-        ],)
-      ),)
-    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
     .execute();
 
   if (inFlight.length === 0) { return { interrupted: 0, adopted: 0, scenesFailed: 0, }; }
+
+  if (options.mode === "preview") {
+    return {
+      interrupted: inFlight.length,
+      adopted: 0,
+      scenesFailed: sceneIdsOf(inFlight,).length,
+    };
+  }
 
   let adopted = 0;
   const failedIds: string[] = [];
@@ -170,11 +190,9 @@ export async function reconcileInterruptedFragments(
       updated_at: now,
     },).where("id", "in", failedIds,).executeTakeFirst();
 
-    const sceneIds = [
-      ...new Set(
-        inFlight.filter((row,) => failedIds.includes(row.id,)).map((row,) => row.scene_id),
-      ),
-    ];
+    const sceneIds = sceneIdsOf(
+      inFlight.filter((row,) => failedIds.includes(row.id,)),
+    );
 
     await tx.updateTable("scenario_scenes",).set({
       status: SceneStatus.Failed,

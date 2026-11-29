@@ -61,7 +61,47 @@ touched. An instance's slug must therefore stay stable across restarts —
 pin it with `--instance` / `LOOP_LORE_INSTANCE` rather than relying on a
 port-derived slug that a port change would alter. Rows of a retired or
 renamed instance are not swept automatically: a stale owner slug keeps its
-rows in flight until an operator intervenes.
+rows in flight until an operator intervenes — with the operator sweep
+below.
+
+### Operator sweep of a retired instance
+
+When an instance is retired, renamed, or its port-derived slug changed, its
+in-flight rows stay stuck: attempts answer idempotent retries with 409,
+requests never reach a terminal state, fragments can never be claimed again.
+Nothing fails them on its own — there is no instance liveness registry, so
+the decision stays with the operator. From any instance that shares the
+database, an admin (`admin.system`) calls:
+
+```
+POST /api/v1/admin/instances/sweep-owner
+{ "ownerSlug": "<retired-instance-slug>" }
+```
+
+1. **Dry-run first.** The call is a dry-run by default and answers
+   `{ ok, applied: false, targetSlug, counts }` with the rows that *would*
+   change per store (`generation_attempts`, `request_results`,
+   `scenario_fragments`, `generation_jobs`, `background_jobs`,
+   `harness_queue_turns`). A dry-run writes nothing and leaves no audit entry.
+   Confirm the slug is really the retired one and the counts look right.
+2. **Apply explicitly.** Repeat with `"dryRun": false`. The rows of that
+   slug alone are driven to the same terminal state a boot would produce:
+   attempts, requests and emotion-avatar jobs fail with
+   `restart_interrupted`, IVSS fragments fail (their scene fails too, so a
+   fresh take can be queued), harness turns fail with `interrupted`, and
+   journaled `background_jobs` rows are released. The response reports the
+   per-store counts and one audit-log entry is written (actor, target slug,
+   counts) — visible in the admin audit log as action `sweep-owner`.
+
+What it never touches: rows owned by **any other slug**, and **ownerless**
+rows (`owner_slug` is null — possibly live work of a slug-less instance).
+IVSS renders are failed, never adopted from the provider, and journaled jobs
+are failed, never resumed into the sweeping instance. The call is refused
+with 409 for the calling instance's own slug (it is not retired) and with
+400 for a slug that is empty, longer than 128 characters or outside
+`[A-Za-z0-9._-]`. An unknown slug simply reports all-zero counts. Re-running
+after an applied sweep changes nothing, so the call is safe to repeat; each
+applied run adds one audit entry, a zero one included.
 
 ## Overrides
 

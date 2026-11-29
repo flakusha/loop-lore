@@ -30,6 +30,7 @@ import {
   getQueuedTurn,
   type InsertQueuedTurn,
   insertQueuedTurns,
+  listInterruptedTurns,
   listQueuedTurns,
   MAX_QUEUE_LIMIT,
   type QueuedTurnRow,
@@ -318,6 +319,19 @@ describe("recoverInterruptedTurns", () => {
     await insertQueuedTurns(db, [turn("t1",),],);
     expect(await recoverInterruptedTurns(db, { now: T3, instanceSlug: "instance-a", },),).toBe(0,);
     expect((await getQueuedTurn(db, "t1",))?.status,).toBe(HarnessQueueTurnStatus.Queued,);
+  });
+
+  it("lists exactly the running rows of one owner — the sweep's own predicate", async () => {
+    await insertQueuedTurns(db, [turn("t1",), turn("t2",), turn("t3",),],);
+    await claimNextQueuedTurn(db, { now: T2, instanceSlug: "instance-a", },);
+    await db.updateTable("harness_queue_turns",)
+      .set({ status: HarnessQueueTurnStatus.Running, owner_slug: "instance-b", },)
+      .where("id", "=", "t2",).execute();
+
+    // t3 stays queued: only running rows are ever recovery candidates.
+    expect(await listInterruptedTurns(db, { instanceSlug: "instance-a", },),).toEqual(["t1",],);
+    expect(await listInterruptedTurns(db, { instanceSlug: "instance-b", },),).toEqual(["t2",],);
+    expect(await listInterruptedTurns(db, { instanceSlug: "never-booted", },),).toEqual([],);
   });
 });
 

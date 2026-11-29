@@ -13,9 +13,20 @@
  * own rows plus ownerless rows (written before owner scoping, or by a
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight rows are live work there and are never touched.
+ *
+ * Operator scope (`ownerSlug`): the same sweep against ONE retired or renamed
+ * instance — only rows carrying exactly that slug are selected, never
+ * ownerless ones. `mode: "preview"` selects through the same predicate and
+ * only counts the rows.
  */
 import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../../db/enums";
+import {
+  type BootOwnerScope,
+  type ExactOwnerScope,
+  ownerSlugExpression,
+  type SweepMode,
+} from "../../db/owner-slug-scope";
 import type { DB, } from "../../db/schema";
 
 /** Failure reason recorded on attempts orphaned by a process restart. */
@@ -27,16 +38,19 @@ export interface AttemptReconcileSummary {
   interrupted: number;
 }
 
-/** Options for {@link reconcileInterruptedAttempts}. */
-export interface ReconcileInterruptedAttemptsOptions {
+/** Clock and mode knobs shared by both owner scopes. */
+export interface AttemptSweepKnobs {
   /** Clock seam for tests; defaults to the current time. */
   readonly now?: () => Date;
-  /**
-   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
-   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
-   */
-  readonly instanceSlug?: string | null;
+  /** `preview` only counts the rows a pass would fail; default `apply`. */
+  readonly mode?: SweepMode;
 }
+
+/**
+ * Options for {@link reconcileInterruptedAttempts}: boot scope (own +
+ * ownerless rows) or exact operator scope (`ownerSlug`), plus the knobs.
+ */
+export type ReconcileInterruptedAttemptsOptions = (BootOwnerScope | ExactOwnerScope) & AttemptSweepKnobs;
 
 const IN_FLIGHT_STATUSES = [
   GenerationStatus.Pending,
@@ -55,6 +69,17 @@ export async function reconcileInterruptedAttempts(
   database: Kysely<DB>,
   options: ReconcileInterruptedAttemptsOptions = {},
 ): Promise<AttemptReconcileSummary> {
+  if (options.mode === "preview") {
+    const rows = await database
+      .selectFrom("generation_attempts",)
+      .select("id",)
+      .where("status", "in", [...IN_FLIGHT_STATUSES,],)
+      .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
+      .execute();
+
+    return { interrupted: rows.length, };
+  }
+
   const now = (options.now ?? (() => new Date()))().toISOString();
   const result = await database
     .updateTable("generation_attempts",)
@@ -65,14 +90,7 @@ export async function reconcileInterruptedAttempts(
       updated_at: now,
     },)
     .where("status", "in", [...IN_FLIGHT_STATUSES,],)
-    .$if(options.instanceSlug != null, (qb,) =>
-      qb.where((eb,) =>
-        eb.or([
-          eb("owner_slug", "=", options.instanceSlug ?? null,),
-          eb("owner_slug", "is", null,),
-        ],)
-      ),)
-    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
     .executeTakeFirst();
 
   // The bun:sqlite dialect under the installed Kysely reports the

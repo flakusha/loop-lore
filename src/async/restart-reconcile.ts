@@ -19,6 +19,11 @@
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight rows are live work there and are never touched.
  *
+ * Operator scope (`ownerSlug`): the same sweep against ONE retired or renamed
+ * instance — only rows carrying exactly that slug are selected, never
+ * ownerless ones. `mode: "preview"` selects through the same predicate and
+ * only counts the rows.
+ *
  * Journaled-job carve-out: the video request mirror uses the video job id as
  * the request id, and a journaled job that the `interrupted-jobs` sweep kept
  * alive is a PARKED job that will resume — so its still-in-flight
@@ -28,6 +33,12 @@
  * (it deletes the rows of jobs it failed, so only live jobs remain mirrored).
  */
 import { type Kysely, sql, } from "kysely";
+import {
+  type BootOwnerScope,
+  type ExactOwnerScope,
+  ownerSlugExpression,
+  type SweepMode,
+} from "../db/owner-slug-scope";
 import type { DB, } from "../db/schema";
 
 /** Failure reason recorded on requests orphaned by a process restart. */
@@ -39,16 +50,19 @@ export interface RequestReconcileSummary {
   interrupted: number;
 }
 
-/** Optional injection points for {@link reconcileInterruptedRequests}. */
-export interface ReconcileInterruptedRequestsOptions {
+/** Clock and mode knobs shared by both owner scopes. */
+export interface RequestSweepKnobs {
   /** Clock used to stamp `completed_at`; defaults to `new Date()`. */
   readonly now?: () => Date;
-  /**
-   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
-   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
-   */
-  readonly instanceSlug?: string | null;
+  /** `preview` only counts the rows a pass would fail; default `apply`. */
+  readonly mode?: SweepMode;
 }
+
+/**
+ * Options for {@link reconcileInterruptedRequests}: boot scope (own +
+ * ownerless rows) or exact operator scope (`ownerSlug`), plus the knobs.
+ */
+export type ReconcileInterruptedRequestsOptions = (BootOwnerScope | ExactOwnerScope) & RequestSweepKnobs;
 
 /**
  * Sweep request results interrupted by a restart into a terminal `failed` state.
@@ -61,6 +75,25 @@ export async function reconcileInterruptedRequests(
   database: Kysely<DB>,
   options: ReconcileInterruptedRequestsOptions = {},
 ): Promise<RequestReconcileSummary> {
+  if (options.mode === "preview") {
+    const rows = await database
+      .selectFrom("request_results",)
+      .select("id",)
+      .where("status", "in", ["pending", "in_progress",],)
+      .where((eb,) =>
+        eb.not(
+          eb.exists(
+            database.selectFrom("background_jobs",).select("id",)
+              .whereRef("background_jobs.id", "=", sql.ref("request_results.id",),),
+          ),
+        )
+      )
+      .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
+      .execute();
+
+    return { interrupted: rows.length, };
+  }
+
   const clock = options.now ?? (() => new Date());
   const completedAt = clock().toISOString();
   const result = await database
@@ -79,14 +112,7 @@ export async function reconcileInterruptedRequests(
         ),
       )
     )
-    .$if(options.instanceSlug != null, (qb,) =>
-      qb.where((eb,) =>
-        eb.or([
-          eb("owner_slug", "=", options.instanceSlug ?? null,),
-          eb("owner_slug", "is", null,),
-        ],)
-      ),)
-    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
     .executeTakeFirst();
 
   // bun:sqlite under the installed Kysely reports the affected-row count in

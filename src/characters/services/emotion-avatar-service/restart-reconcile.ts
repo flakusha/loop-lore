@@ -20,12 +20,23 @@
  * process without a stable identity — those were swept globally before).
  * A sibling instance's in-flight rows are live work there and are never touched.
  *
+ * Operator scope (`ownerSlug`): the same sweep against ONE retired or renamed
+ * instance — only rows carrying exactly that slug are selected, never
+ * ownerless ones. `mode: "preview"` selects through the same predicate,
+ * only counts the rows, and rebuilds nothing.
+ *
  * Provider-completion verdict (TASK-validate-interrupted-work-against-
  * provider-completion-before): NOT observable — generation is a synchronous
  * per-slot provider await and `generation_jobs` keeps no provider handle,
  * so interrupted jobs are failed without asking the provider.
  */
 import type { Kysely, } from "kysely";
+import {
+  type BootOwnerScope,
+  type ExactOwnerScope,
+  ownerSlugExpression,
+  type SweepMode,
+} from "../../../db/owner-slug-scope";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
 import { EMOTION_AVATAR_JOB_KIND, listEmotionAvatarJobRecords, } from "./job-records";
@@ -42,14 +53,14 @@ export interface ReconcileSummary {
   cached: number;
 }
 
-/** Options for {@link reconcileInterruptedJobs}. */
-export interface ReconcileInterruptedJobsOptions {
-  /**
-   * Booting instance's slug (`resolveInstanceSlugOrNull()`). A string fails
-   * rows with this slug OR no owner; null/undefined fails ownerless rows only.
-   */
-  readonly instanceSlug?: string | null;
-}
+/**
+ * Options for {@link reconcileInterruptedJobs}: boot scope (own +
+ * ownerless rows) or exact operator scope (`ownerSlug`). `mode: "preview"`
+ * only counts the rows a pass would fail.
+ */
+export type ReconcileInterruptedJobsOptions = (BootOwnerScope | ExactOwnerScope) & {
+  readonly mode?: SweepMode;
+};
 
 /**
  * Sweep orphaned emotion-avatar jobs and rebuild the in-memory cache.
@@ -67,6 +78,19 @@ export async function reconcileInterruptedJobs(
   database: Kysely<DB>,
   options: ReconcileInterruptedJobsOptions = {},
 ): Promise<ReconcileSummary> {
+  if (options.mode === "preview") {
+    const rows = await database
+      .selectFrom("generation_jobs",)
+      .select("id",)
+      .where("kind", "=", EMOTION_AVATAR_JOB_KIND,)
+      .where("status", "=", "running",)
+      .where("error_message", "is", null,)
+      .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
+      .execute();
+
+    return { interrupted: rows.length, cached: 0, };
+  }
+
   const now = new Date().toISOString();
   const updateResult = await database
     .updateTable("generation_jobs",)
@@ -79,14 +103,7 @@ export async function reconcileInterruptedJobs(
     .where("kind", "=", EMOTION_AVATAR_JOB_KIND,)
     .where("status", "=", "running",)
     .where("error_message", "is", null,)
-    .$if(options.instanceSlug != null, (qb,) =>
-      qb.where((eb,) =>
-        eb.or([
-          eb("owner_slug", "=", options.instanceSlug ?? null,),
-          eb("owner_slug", "is", null,),
-        ],)
-      ),)
-    .$if(options.instanceSlug == null, (qb,) => qb.where("owner_slug", "is", null,),)
+    .where((eb,) => ownerSlugExpression(eb, eb.ref("owner_slug",), options,))
     .executeTakeFirst();
 
   const countSource = updateResult as unknown as {
