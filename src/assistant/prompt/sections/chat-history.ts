@@ -18,6 +18,7 @@ import type { GenerationMessage, } from "../../../generation/gen-types-options";
 import { getChildLogger, } from "../../../logger";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
 import type { SectionBuilder, } from "../types";
+import { wrapSection, } from "../xml-utils";
 
 /**
  * Chat purpose whose messages must never feed the LLM (epic-chat-privacy).
@@ -90,7 +91,14 @@ export const chatHistorySection: SectionBuilder = {
         content = "[encrypted message unavailable]";
       }
 
-      out.push({ role: row.role, content, },);
+      // Persisted System rows are historical events, not active instructions.
+      // Demote them into an escaped user-role transcript entry so history cannot
+      // inject system priority or move ahead of the stable instruction prefix.
+      out.push(
+        row.role === MessageRole.System
+          ? { role: MessageRole.User, content: wrapSection("system_event", content,), }
+          : { role: row.role, content, },
+      );
     }
 
     // Most-recent-first query was reversed so the LLM sees history in
