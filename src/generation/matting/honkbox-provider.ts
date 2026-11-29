@@ -43,8 +43,9 @@ export interface HonkboxMattingProviderOptions {
   readonly timeoutMs?: number;
 }
 
-/** Cap on the image-ops response body: a base64 RGBA PNG of a 4k cut-out is
- * ~22 MB, so 32 MB leaves headroom without accepting an unbounded body. */
+/** Cap on the image-ops response body: a base64 RGBA PNG of a 2k cut-out
+ * (honkbox caps an edge at 2048 px) is ~22 MB, so 32 MB leaves headroom
+ * without accepting an unbounded body. */
 const MAX_IMAGE_OPS_RESPONSE_BYTES = 32 * 1024 * 1024;
 
 /**

@@ -117,4 +117,50 @@ describe("generateOpenAI", () => {
     expect(parsed.negative_prompt,).toBe("blurry",);
     expect(parsed.output_format,).toBe("png",);
   });
+
+  it("falls back to png when the output format is not supported", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, { prompt: "a castle", n: 1, outputFormat: "tiff", },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.output_format,).toBe("png",);
+  });
+
+  it("maps the jpg spelling to jpeg", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, { prompt: "a castle", n: 1, outputFormat: "jpg", },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.output_format,).toBe("jpeg",);
+  });
+
+  it("builds the size from the numeric dimensions when they are present", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, {
+      prompt: "a castle",
+      n: 1,
+      outputFormat: "png",
+      size: "1024x1024",
+      width: 512,
+      height: 768,
+    },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.size,).toBe("512x768",);
+  });
 });

@@ -2,9 +2,80 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { ImageProviderConfig, } from "../../config/schema";
+import { getLogger, type Logger, } from "../../logger";
 import { safeFetch, safeJsonStringify, } from "../../utils";
 import { decodeImages, failure, } from "./helpers";
 import type { ImageGenOptions, ImageGenOutcome, } from "./types";
+
+/** The output containers the OpenAI-compatible images API accepts. */
+const OPENAI_OUTPUT_FORMATS: ReadonlySet<string> = new Set(["png", "jpeg", "webp",],);
+
+/** The MIME type of every accepted output container. */
+const OPENAI_OUTPUT_MIME: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
+
+/**
+ * Lazily resolve the module logger (null before logger init).
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  try {
+    return getLogger().child({ module: "image-engine/openai", },);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The output container the OpenAI-compatible API accepts: `png`, `jpeg` or
+ * `webp`. `jpg` is the vendor spelling of `jpeg`; anything else falls back to
+ * `png` (the API default) and is logged.
+ * @param outputFormat - the requested container
+ * @returns a container the API accepts
+ */
+function openAIOutputFormat(outputFormat: string,): string {
+  const trimmed = outputFormat.trim().toLowerCase();
+  const mapped = trimmed === "jpg" ? "jpeg" : trimmed;
+  if (OPENAI_OUTPUT_FORMATS.has(mapped,)) { return mapped; }
+
+  log()?.warn("openai output format is not supported — png is used instead", {
+    output_format: outputFormat,
+  },);
+
+  return "png";
+}
+
+/**
+ * One edge of the requested size.
+ * @param edge - the requested edge length
+ * @returns the edge, or undefined when it is not a positive integer
+ */
+function positiveEdge(edge: number | undefined,): number | undefined {
+  if (edge === undefined || !Number.isFinite(edge,)) { return undefined; }
+  const rounded = Math.round(edge,);
+  return rounded > 0 ? rounded : undefined;
+}
+
+/**
+ * The image size the API is asked for: the explicit dimensions win, then the
+ * openai-shaped `size`, then the provider default. The numeric dimensions come
+ * first because the request route prefers them over `size`.
+ * @param opts - the generation options
+ * @param sdConfig - the provider configuration
+ * @returns the wire size
+ */
+function openAISize(opts: ImageGenOptions, sdConfig: ImageProviderConfig,): string {
+  const width = positiveEdge(opts.width,);
+  const height = positiveEdge(opts.height,);
+  if (width !== undefined || height !== undefined) {
+    return `${width ?? sdConfig.defaults.width}x${height ?? sdConfig.defaults.height}`;
+  }
+
+  return opts.size ?? `${sdConfig.defaults.width}x${sdConfig.defaults.height}`;
+}
 
 /**
  * Generate images via the OpenAI-compatible images endpoint.
@@ -16,9 +87,9 @@ export async function generateOpenAI(
   sdConfig: ImageProviderConfig,
   opts: ImageGenOptions,
 ): Promise<ImageGenOutcome> {
-  const outputFormat = opts.outputFormat ?? "png";
+  const outputFormat = openAIOutputFormat(opts.outputFormat ?? "png",);
   const n = opts.n;
-  const size = opts.size ?? `${sdConfig.defaults.width}x${sdConfig.defaults.height}`;
+  const size = openAISize(opts, sdConfig,);
   const url = `${sdConfig.baseUrl.replace(/\/+$/, "",)}/v1/images/generations`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -50,6 +121,6 @@ export async function generateOpenAI(
   const data = result.data;
   return decodeImages(
     data.data.map((d,) => d.b64_json),
-    outputFormat === "jpeg" ? "image/jpeg" : "image/png",
+    OPENAI_OUTPUT_MIME[outputFormat] ?? "image/png",
   );
 }
