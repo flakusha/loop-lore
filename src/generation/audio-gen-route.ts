@@ -19,17 +19,13 @@ import { uid, } from "../utils";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { cancelledGenerationResponse, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
 
 /** Max track length accepted per request. */
 const MAX_SECONDS = 300;
-
-/** 409 response when the generation was cancelled while audio rendered. */
-function cancelledResponse(): Response {
-  return Response.json({ error: "Generation cancelled", status: 409, }, { status: 409, },);
-}
 
 interface AmbientGenBody {
   /** Scene tags (forest, night, rain, ...) — at least one required. */
@@ -133,7 +129,7 @@ export async function handleAmbientGeneration(
     );
   }
 
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   const assetId = uid();
   const filename = `ambient-${assetId.slice(0, 8,)}.wav`;
@@ -152,7 +148,7 @@ export async function handleAmbientGeneration(
     uploadDir: config.assets.uploadDir,
   },);
 
-  if (discard.isDiscarded()) { return cancelledResponse(); }
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   if (req.messageId) {
     await linkAsset({
