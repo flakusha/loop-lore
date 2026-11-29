@@ -745,4 +745,40 @@ describeReal("GET /telemetry/analytics/llm-usage", () => {
       expect(raw,).not.toContain(banned,);
     }
   });
+
+  test("a small fixture reports truncated false and scanned rows", async () => {
+    await seedGenerationEvent("generation.completed", {
+      model: "m-ok",
+      provider: "p-ok",
+      totalTokens: 2,
+      latencyMs: 3,
+    },);
+
+    const res = await getLlmUsage();
+    const body = await res.json() as RollupBody & { truncated?: boolean; scanned?: number; droppedEvents?: number };
+    expect(body.truncated,).toBe(false,);
+    expect(body.droppedEvents,).toBe(0,);
+    expect(body.scanned ?? 0,).toBeGreaterThanOrEqual(1,);
+  });
+
+  test("a fixture above the group cap reports truncated with a dropped count", async () => {
+    // MAX_GROUPS is 100: seed 101 distinct (model, provider) pairs, one
+    // event each. Every event past the cap must be counted as dropped.
+    for (let i = 0; i < 101; i++) {
+      await seedGenerationEvent("generation.completed", {
+        model: `m${i}`,
+        provider: "p",
+        totalTokens: 1,
+        latencyMs: 1,
+      },);
+    }
+
+    const res = await getLlmUsage();
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as RollupBody & { truncated?: boolean; scanned?: number; droppedEvents?: number };
+    expect(body.truncated,).toBe(true,);
+    expect(body.droppedEvents,).toBeGreaterThanOrEqual(1,);
+    expect(body.scanned,).toBeGreaterThanOrEqual(100,);
+    expect((body.rollups ?? []).length,).toBe(100,);
+  });
 },);

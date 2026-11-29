@@ -132,11 +132,14 @@ export function llmUsageRoutes(
         .where("source", "=", "server",)
         .where("created_at", ">=", sinceIso,)
         .orderBy("created_at", "desc",)
-        .limit(SCAN_CAP,)
+        .limit(SCAN_CAP + 1,)
         .execute();
 
+      const usable = rows.length > SCAN_CAP ? rows.slice(0, SCAN_CAP,) : rows;
       const acc = new Map<string, UsageAcc>();
-      for (const row of rows) {
+      let truncated = rows.length > SCAN_CAP;
+      let droppedEvents = Math.max(rows.length - usable.length, 0,);
+      for (const row of usable) {
         const data = jsonParseOr<Record<string, unknown>>(row.event_data, {},);
         if (!data || typeof data !== "object") { continue; }
         const model = typeof data.model === "string" && data.model.length > 0
@@ -151,7 +154,12 @@ export function llmUsageRoutes(
 
         let a = acc.get(key,);
         if (!a) {
-          if (acc.size >= MAX_GROUPS) { continue; }
+          if (acc.size >= MAX_GROUPS) {
+            truncated = true;
+            droppedEvents++;
+            continue;
+          }
+
           a = {
             model,
             provider,
@@ -209,6 +217,9 @@ export function llmUsageRoutes(
       return jsonResponse({
         rollups,
         totalGroups: rollups.length,
+        scanned: usable.length,
+        truncated,
+        droppedEvents,
         sinceIso,
         untilIso: new Date().toISOString(),
       },);

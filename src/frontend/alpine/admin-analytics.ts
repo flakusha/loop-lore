@@ -166,6 +166,7 @@ export const adminAnalytics = {
   analyticsQualityModels: [] as (QualityModelRow & { latencyPct: number; tokensPerSecondPct: number })[],
   analyticsQualityFinishReasons: [] as { reason: string; count: number; pct: number }[],
   analyticsLlmUsage: [] as LlmUsageRollupRow[],
+  analyticsLlmUsageTruncated: false,
   loadingAnalytics: false,
   purgingAnalytics: false,
 
@@ -277,10 +278,12 @@ export const adminAnalytics = {
       // The llm-usage rollup is optional the same way: a failure leaves the
       // widget empty instead of breaking the panel or toasting.
       this.analyticsLlmUsage = [];
+      this.analyticsLlmUsageTruncated = false;
       if (llmUsageRes.status === "fulfilled" && llmUsageRes.value.ok) {
         try {
-          const body = await llmUsageRes.value.json() as { rollups?: LlmUsageRollupRow[] };
+          const body = await llmUsageRes.value.json() as { rollups?: LlmUsageRollupRow[]; truncated?: boolean };
           this.analyticsLlmUsage = Array.isArray(body?.rollups,) ? body.rollups : [];
+          this.analyticsLlmUsageTruncated = body?.truncated === true;
         } catch {
           // Malformed body — leave the widget empty instead of toasting.
         }
