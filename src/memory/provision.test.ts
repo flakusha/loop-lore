@@ -4,7 +4,7 @@
  * Tests privacy-aware filtering, scope checks, and token budget enforcement.
  */
 import { describe, expect, test, } from "bun:test";
-import { provisionMemories, } from "./provision";
+import { assertAssistantScopeMarking, provisionMemories, } from "./provision";
 import type { ProvisionContext, } from "./provision";
 import type { MemoryEntry, } from "./types";
 
@@ -46,6 +46,34 @@ function makeCtx(overrides: Partial<ProvisionContext> = {},): ProvisionContext {
 }
 
 // ─── Scope Filtering ──────────────────────────────────────────
+
+describe("assertAssistantScopeMarking", () => {
+  test("accepts the assistant/shared marking", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "shared", },)).not.toThrow();
+  });
+
+  test("rejects scope drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "character", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+
+    expect(() => assertAssistantScopeMarking({ scope: "harness", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("rejects privacy drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "private", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("assistant-scope memories are admitted for every viewer (the leak the assertion guards)", () => {
+    const mem = makeMemory({ id: "m-a", scope: "assistant", actorId: "other-actor", },);
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", },),);
+    expect(result.accepted,).toHaveLength(1,);
+  });
+});
 
 describe("provisionMemories — scope filtering", () => {
   test("character memory accepted for owner", () => {

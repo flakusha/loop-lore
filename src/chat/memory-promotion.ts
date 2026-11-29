@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../db/schema";
+import { assertAssistantScopeMarking, } from "../memory/provision";
 import type { ExtractedMemory, } from "../memory/types";
 import { jsonStringifyOr, } from "../utils";
 
@@ -67,6 +68,11 @@ export async function storeMemoriesWithScope(
       .executeTakeFirst();
 
     if (existing) { continue; }
+
+    const marking = { scope, privacy: "shared", };
+    // Assistant-role memories are admitted unconditionally by provision's
+    // scope rule — drift away from assistant/shared would leak or vanish.
+    if (scope === "assistant") { assertAssistantScopeMarking(marking,); }
 
     const id = randomUUID();
     await db

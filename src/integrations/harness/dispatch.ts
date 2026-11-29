@@ -38,6 +38,7 @@ import {
   storeHarnessRunSummary,
 } from "../../memory/harness-recall";
 import { resolveUserRole, } from "../../users/roles";
+import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
@@ -55,6 +56,7 @@ export type HarnessDispatchCode =
   | "harness_disabled"
   | "role_denied"
   | "profile_unknown"
+  | "prompt_injection_blocked"
   | "turn_failed";
 
 /** A refused dispatch. */
@@ -138,6 +140,25 @@ export async function dispatchHarnessTurn(
   if (!gate.allowed) {
     log()?.warn("harness dispatch refused", { code: gate.code, profile: options.profile, },);
     throw new HarnessDispatchError(gate.code, gate.message,);
+  }
+
+  // The prompt is user text about to drive an external process: the
+  // deterministic injection scan refuses hard at the block score (no aux-LLM
+  // confirm is available at this seam — fail closed).
+  const injection = detectInjectionSignals(options.prompt,);
+  if (injection.score >= PROMPT_INJECTION_BLOCK_SCAN_SCORE) {
+    log()?.warn("harness dispatch refused", {
+      code: "prompt_injection_blocked",
+      score: injection.score,
+      signals: injection.signals,
+    },);
+
+    throw new HarnessDispatchError(
+      "prompt_injection_blocked",
+      `Prompt matched injection signals (${
+        injection.signals.join(", ",)
+      }) — rephrase without instruction-override patterns`,
+    );
   }
 
   const turnKey = options.turnKey ?? randomUUID();
