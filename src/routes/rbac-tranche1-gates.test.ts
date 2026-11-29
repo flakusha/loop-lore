@@ -13,6 +13,7 @@ import type { Kysely, } from "kysely";
 import { signJwt, } from "../auth/jwt";
 import type { Config, } from "../config/schema";
 import type { AuthConfig, } from "../config/schema/auth";
+import { NsfwSection, } from "../config/sections";
 import { UserRole, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -23,6 +24,11 @@ import { chatsRoutes, } from "./chats";
 import { importRoutes, } from "./import";
 import type { HandleOpts, } from "./worlds/types";
 import { worldRoutes, } from "./worlds/worlds-routes";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 const USER = "00000000-0000-4000-8000-000000000001";
 const VIEWER = "00000000-0000-4000-8000-000000000002";
@@ -105,7 +111,7 @@ afterAll(async () => {
 
 describe("POST /api/actors — character.create", () => {
   const body = { displayName: "Gate Character", };
-  const route = () => characterCreateRoutes({ database: db, },);
+  const route = () => characterCreateRoutes({ database: db, config: makeConfig(), },);
 
   test("user role creates (allow)", async () => {
     const before = await count("actors",);
@@ -221,7 +227,7 @@ describe("POST /api/actors/import — import.own", () => {
 });
 
 describe("GET /api/actors/:id/export — export.own / export.any", () => {
-  const route = () => exportRoutes({ database: db, },);
+  const route = () => exportRoutes({ database: db, config: makeConfig(), },);
   const request = (userId: string | null, userRole: string | null, actorId: string,) =>
     appWith(route(), userId, userRole,).handle(
       new Request(`http://localhost/api/actors/${actorId}/export`,),
