@@ -53,7 +53,7 @@ import {
   isHonkboxFeatureEnabled,
   normalizeHonkboxBaseUrl,
 } from "./capabilities";
-import { honkboxImageRequestBody, } from "./image-request";
+import { honkboxImageRequestBody, honkboxScopedOptions, } from "./image-request";
 import {
   honkboxCustomProviderConfig,
   type HonkboxCustomProviderOptions,
@@ -442,7 +442,9 @@ export async function runHonkboxImageJob(
   };
 
   try {
-    return await generateImages(imageConfig, imageOpts,);
+    // The shared openai-compatible engine does not know the honkbox limits,
+    // so the honkbox-scoped path applies them before the request leaves.
+    return await generateImages(imageConfig, honkboxScopedOptions(imageOpts,),);
   } catch (error) {
     throw mapHonkboxDispatchError(error,);
   }

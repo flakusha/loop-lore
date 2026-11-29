@@ -113,14 +113,16 @@ function honkboxScheduler(name: string | undefined,): string | undefined {
   return undefined;
 }
 
-/** The output container honkbox accepts (`png` | `jpeg` | `webp`); an
- * unsupported container falls back to the server default.
+/** The output container honkbox accepts (`png` | `jpeg` | `webp`); `jpg` is
+ * the vendor spelling of `jpeg` (the openai-compatible engine maps it the
+ * same way) and an unsupported container falls back to the server default.
  * @param outputFormat - the requested container
  * @returns a container honkbox accepts
  */
 function honkboxOutputFormat(outputFormat: string,): string {
   const trimmed = outputFormat.trim().toLowerCase();
-  if (Object.hasOwn(HONKBOX_OUTPUT_FORMATS, trimmed,)) { return trimmed; }
+  const mapped = trimmed === "jpg" ? "jpeg" : trimmed;
+  if (Object.hasOwn(HONKBOX_OUTPUT_FORMATS, mapped,)) { return mapped; }
 
   warn("honkbox output format is not supported — png is used instead", {
     output_format: outputFormat,
@@ -205,5 +207,26 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
     ...(steps !== undefined ? { steps, } : {}),
     ...(seed !== undefined ? { seed, } : {}),
     ...(hiresFix ? { hires_fix: hiresFix, } : {}),
+  };
+}
+
+/**
+ * The generation options the honkbox wire accepts: the size is capped at the
+ * longest edge honkbox renders, the image count is clamped to the published
+ * range and the container is one honkbox accepts. The shared
+ * openai-compatible engine does not know the honkbox limits, so the
+ * honkbox-scoped path applies them before the request leaves.
+ * @param imageOpts - the generation options
+ * @returns the honkbox-scoped options
+ */
+export function honkboxScopedOptions(imageOpts: ImageGenOptions,): ImageGenOptions {
+  const scoped = honkboxSize(imageOpts,);
+  return {
+    ...imageOpts,
+    size: scoped.size,
+    width: scoped.width,
+    height: scoped.height,
+    n: honkboxImageCount(imageOpts.n,),
+    outputFormat: honkboxOutputFormat(imageOpts.outputFormat,),
   };
 }

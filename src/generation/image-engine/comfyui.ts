@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { randomUUID, } from "node:crypto";
 import type { ImageProviderConfig, } from "../../config/schema";
-import { getLogger, type Logger, } from "../../logger";
+import { getChildLogger, } from "../../logger";
 import { validateProviderUrl, } from "../../utils/url-validation";
 import { applyLoraSlots, resolveLoraSlotFiles, resolveLoraSlotNode, } from "../lora/apply-slots";
 import { discoverLoras, } from "../lora/discovery";
@@ -14,18 +14,6 @@ import { uploadImageToComfy, } from "../providers/comfyui-upload";
 import { loadComfyUIWorkflow, } from "../workflow-loader";
 import { failure, ok, } from "./helpers";
 import type { ImageGenOptions, ImageGenOutcome, } from "./types";
-
-/**
- * Lazily resolve the module logger (null before logger init).
- * @returns the child logger, or null when no root logger exists yet
- */
-function log(): Logger | null {
-  try {
-    return getLogger().child({ module: "image-engine/comfyui", },);
-  } catch {
-    return null;
-  }
-}
 
 /** Outcome of applying LoRAs to a loaded graph. */
 type LoraApplyResult = { ok: true; workflow: ComfyUIWorkflow } | { ok: false; error: string };
@@ -169,7 +157,7 @@ export async function generateComfyUI(
     apiKey: opts.apiKey ?? sdConfig.apiKey,
     clientId: randomUUID(),
     onProgress: (event,) => {
-      log()?.child({ module: "image-engine/comfyui.progress", },).debug("ComfyUI progress", {
+      getChildLogger("image-engine/comfyui.progress",)?.debug("ComfyUI progress", {
         promptId: event.promptId,
         value: event.value,
         max: event.max,

@@ -9,7 +9,7 @@
  * image-engine/convenience tests that bind it to configs/workflows (which
  * ships img2img) make the fixture assertions see a ghost workflow.
  */
-import { beforeAll, describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { mkdir, mkdtemp, rm, stat, utimes, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
 import { errorHandler, } from "../../api/error-handler";
@@ -17,7 +17,10 @@ import { createLogger, } from "../../logger/index.js";
 import { NotFoundError, } from "../../routes/http-utils/status";
 import { getWorkflowLoader, resetWorkflowLoaderForTests, } from "./loader.js";
 
-const DIR = ".tmp/wf-fixtures-loader";
+/** The fixture dir of this run. It is per-run (mkdtemp), so a leftover file
+ * of an earlier run cannot poison the exact-set assertion and two parallel
+ * runs never share a directory. */
+let DIR = "";
 // Node "5" must be linked from, and node "6" is a terminal sink, or strict
 // ingest rejects the fixture as a graph with a dead node.
 const WORKFLOW = {
@@ -47,12 +50,16 @@ async function fixtures(): Promise<void> {
 
 beforeAll(async () => {
   resetWorkflowLoaderForTests();
+  await mkdir(".tmp", { recursive: true, },);
+  DIR = await mkdtemp(join(".tmp", "wf-fixtures-loader-",),);
   await fixtures();
 },);
-// No afterAll cleanup: the two concurrent coverage passes share this cwd, and
-// deleting the fixed fixture dir races the other pass between its mkdir and
-// writeFile (ENOENT on noteonly.json). Rewrites are idempotent same-content,
-// and .tmp/ is gitignored scratch, so leaving the dir behind is safe.
+
+// The fixture dir belongs to this run alone (mkdtemp), so the cleanup cannot
+// race a parallel run that writes into the same directory.
+afterAll(async () => {
+  await rm(DIR, { recursive: true, force: true, },);
+},);
 
 function inputOf(workflow: unknown, nodeId: string,): Record<string, unknown> {
   if (!workflow || typeof workflow !== "object") { throw new Error("not a workflow object",); }

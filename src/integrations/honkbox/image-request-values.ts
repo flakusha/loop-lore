@@ -40,6 +40,10 @@ interface HonkboxEdges {
 export interface HonkboxSize {
   /** The wire size (`"WxH"`). */
   readonly size: string;
+  /** The requested width, capped at the longest edge honkbox renders. */
+  readonly width: number;
+  /** The requested height, capped at the longest edge honkbox renders. */
+  readonly height: number;
   /** The longest edge the size requests. */
   readonly edge: number;
 }
@@ -124,7 +128,7 @@ function capEdge(edge: number, field: string,): number {
  * would reject (not a positive integer) falls back to the default edge; an
  * edge above honkbox's maximum edge is clamped to it.
  * @param imageOpts - the generation options
- * @returns the wire size and its longest edge
+ * @returns the wire size, its capped edges and its longest edge
  */
 export function honkboxSize(imageOpts: ImageGenOptions,): HonkboxSize {
   const width = positiveEdge(imageOpts.width,);
@@ -134,6 +138,8 @@ export function honkboxSize(imageOpts: ImageGenOptions,): HonkboxSize {
     const cappedHeight = capEdge(height ?? DEFAULT_HONKBOX_EDGE, "height",);
     return {
       size: `${cappedWidth}x${cappedHeight}`,
+      width: cappedWidth,
+      height: cappedHeight,
       edge: Math.max(cappedWidth, cappedHeight,),
     };
   }
@@ -144,6 +150,8 @@ export function honkboxSize(imageOpts: ImageGenOptions,): HonkboxSize {
     const cappedHeight = capEdge(parsed.height, "size",);
     return {
       size: `${cappedWidth}x${cappedHeight}`,
+      width: cappedWidth,
+      height: cappedHeight,
       edge: Math.max(cappedWidth, cappedHeight,),
     };
   }
@@ -152,7 +160,12 @@ export function honkboxSize(imageOpts: ImageGenOptions,): HonkboxSize {
     warn("honkbox size is not WxH — the default size is used", { size: imageOpts.size, },);
   }
 
-  return { size: DEFAULT_HONKBOX_SIZE, edge: DEFAULT_HONKBOX_EDGE, };
+  return {
+    size: DEFAULT_HONKBOX_SIZE,
+    width: DEFAULT_HONKBOX_EDGE,
+    height: DEFAULT_HONKBOX_EDGE,
+    edge: DEFAULT_HONKBOX_EDGE,
+  };
 }
 
 /**

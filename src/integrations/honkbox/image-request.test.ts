@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
-import { honkboxImageRequestBody, } from "./image-request";
+import { honkboxImageRequestBody, honkboxScopedOptions, } from "./image-request";
 import {
   CFG_SCALE_RANGE,
   DEFAULT_HONKBOX_OUTPUT_FORMAT,
@@ -34,6 +34,27 @@ describe("honkboxImageRequestBody", () => {
 
     expect(body,).toEqual({ prompt: "a cat", n: 1, size: "1024x1024", output_format: "png", },);
     expect(Object.keys(body,).sort(),).toEqual(["n", "output_format", "prompt", "size",],);
+  });
+
+  test("maps the jpg spelling to jpeg", () => {
+    const body = honkboxImageRequestBody({ ...BASE, outputFormat: "JPG", },);
+
+    expect(body.output_format,).toBe("jpeg",);
+  });
+
+  test("the scoped options stay inside the server limits", () => {
+    const scoped = honkboxScopedOptions({
+      prompt: "a cat",
+      n: 9,
+      size: "99999x99999",
+      outputFormat: "JPG",
+    },);
+
+    expect(scoped.size,).toBe("2048x2048",);
+    expect(scoped.width,).toBe(2048,);
+    expect(scoped.height,).toBe(2048,);
+    expect(scoped.n,).toBe(4,);
+    expect(scoped.outputFormat,).toBe("jpeg",);
   });
 
   test("forwards the generation options honkbox accepts", () => {

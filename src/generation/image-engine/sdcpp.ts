@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { ImageProviderConfig, } from "../../config/schema";
-import { getLogger, type Logger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { findLoraModel, } from "../lora/apply-slots";
 import { discoverLoras, } from "../lora/discovery";
@@ -13,15 +13,12 @@ import { runSdServerJob, sdServerAuthHeaders, SdServerJobError, } from "./sd-ser
 import type { ImageGenOptions, ImageGenOutcome, } from "./types";
 
 /**
- * Lazily resolve the module logger (null before logger init).
+ * The module logger (null before logger init). The memoized child shares the
+ * root queue, so the entries reach the root transport.
  * @returns the child logger, or null when no root logger exists yet
  */
 function log(): Logger | null {
-  try {
-    return getLogger().child({ module: "image-engine/sdcpp", },);
-  } catch {
-    return null;
-  }
+  return getChildLogger("image-engine/sdcpp",);
 }
 
 /**
