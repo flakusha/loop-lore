@@ -112,7 +112,10 @@ refuses when any config file already exists; `bun run init --force` overwrites
 only the promoted `config.local.yaml` (other config files are never touched).
 `bun run doctor` prints the same setup-state report as `GET /api/v1/setup/state`
 without a running server (`--json` for machine-readable output; exit 1 when any
-check fails).
+check fails). It opens — and on a fresh clone creates — the instance SQLite
+database via the server's lazy `getDatabase()` (the checks read in-process
+state; the database handle is only passed through for model-role overrides),
+and no migrations are run.
 
 ## Verification
 

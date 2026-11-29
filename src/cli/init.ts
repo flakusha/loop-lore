@@ -16,6 +16,7 @@
 import "../config/instance-flag";
 import fs from "node:fs";
 import path from "node:path";
+import { CONFIG_FILES, DEFAULT_CONFIG_FILES, LOCAL_CONFIG_FILES, } from "../config/load/constants";
 import {
   ensureFirstBootPiiSecretsWithOutcome,
   FIRST_BOOT_FILE,
@@ -29,7 +30,7 @@ import { createLogger, } from "../logger";
 export interface InitCliOptions {
   /** Project root receiving the promoted file (repo root on a fresh clone). */
   directory: string;
-  /** Overwrite an existing promoted file (only that file is removed). */
+  /** Set an existing promoted file aside; discard it only when the writer publishes a fresh one. */
   force: boolean;
 }
 
@@ -63,18 +64,37 @@ export function parseInitArgs(argv: string[],): { force: boolean } {
 }
 
 /**
+ * Name one existing operator-owned config file for refusal messages.
+ * @param directory - Project root to scan.
+ * @returns The first existing candidate file name, if any.
+ */
+function existingOperatorConfig(directory: string,): string | undefined {
+  for (const name of [...CONFIG_FILES, ...DEFAULT_CONFIG_FILES, ...LOCAL_CONFIG_FILES,]) {
+    if (fs.existsSync(path.join(directory, name,),)) { return name; }
+  }
+
+  return undefined;
+}
+
+/**
  * Classify one promotion outcome into the CLI result. The writer decides; this
  * only maps outcomes to exit codes and messages.
  * @param promotion - The writer's outcome.
  * @param directory - Project root the writer ran against.
+ * @param forcedAside - True when an existing promoted file was set aside for this run.
  * @returns The CLI result for that outcome.
  */
-function classifyPromotion(promotion: FirstBootPromotion, directory: string,): InitCliResult {
+export function classifyPromotion(
+  promotion: FirstBootPromotion,
+  directory: string,
+  forcedAside: boolean,
+): InitCliResult {
   const filePath = path.join(directory, FIRST_BOOT_FILE,);
   switch (promotion) {
     case "created":
-    case "existed-adopted":
       return { code: 0, filePath, message: `Promoted config written: ${filePath}`, };
+    case "existed-adopted":
+      return { code: 0, filePath, message: `Promoted config adopted: ${filePath}`, };
     case "existed-restart":
       return {
         code: 1,
@@ -86,9 +106,18 @@ function classifyPromotion(promotion: FirstBootPromotion, directory: string,): I
       // "every secret resolves from the environment"; distinguish by the same
       // file predicate the writer consulted.
       if (hasAnyConfigFile(directory,)) {
+        const operatorFile = existingOperatorConfig(directory,) ?? "config.yaml";
+        if (forcedAside) {
+          return {
+            code: 1,
+            message: `Refusing: operator-owned config file ${operatorFile} exists in ${directory}; ` +
+              "the promoted config.local.yaml was left unchanged and no secrets were written",
+          };
+        }
+
         return {
           code: 1,
-          message: `Refusing: a config file already exists in ${directory} (the operator owns it); ` +
+          message: `Refusing: operator-owned config file ${operatorFile} exists in ${directory}; ` +
             "remove it or pass --force to overwrite only the promoted config.local.yaml",
         };
       }
@@ -104,26 +133,48 @@ function classifyPromotion(promotion: FirstBootPromotion, directory: string,): I
 
 /**
  * Run one init: fresh clone writes the promoted file through the first-boot
- * writer; any pre-existing config file refuses without touching disk unless
- * `--force` is set (which removes only the promoted file and lets the writer
- * re-create it).
+ * writer; any pre-existing config file refuses without touching disk. With
+ * `--force`, an existing promoted file is first renamed to a sibling aside
+ * path so the writer sees the fresh-clone state, and the aside copy is
+ * restored on every non-published outcome or throw — `--force` only ever
+ * discards the old file after the writer has actually published a new one.
  * @param options - Directory and force flag.
  * @returns The exit code and operator-facing message.
+ * @throws Whatever the writer throws, after restoring any aside file.
  */
 export function runInit(options: InitCliOptions,): InitCliResult {
   const { directory, force, } = options;
-  if (force) {
-    // Only the promoted file is ever removed; a symlink is unlinked as a link,
-    // and the writer's own symlink check still applies to anything replanted.
-    fs.rmSync(path.join(directory, FIRST_BOOT_FILE,), { force: true, },);
+  const promotedPath = path.join(directory, FIRST_BOOT_FILE,);
+  let aside: string | undefined;
+  if (force && fs.existsSync(promotedPath,)) {
+    aside = `${promotedPath}.${process.pid}.init-aside`;
+    fs.renameSync(promotedPath, aside,);
   }
 
-  const { promotion, } = ensureFirstBootPiiSecretsWithOutcome(
-    directory,
-    createConfigSchema().defaults,
-  );
+  try {
+    const { promotion, } = ensureFirstBootPiiSecretsWithOutcome(
+      directory,
+      createConfigSchema().defaults,
+    );
 
-  return classifyPromotion(promotion, directory,);
+    const result = classifyPromotion(promotion, directory, aside !== undefined,);
+    if (aside === undefined) { return result; }
+    if (promotion === "created" || promotion === "existed-adopted") {
+      fs.rmSync(aside, { force: true, },);
+    } else {
+      fs.renameSync(aside, promotedPath,);
+    }
+
+    return result;
+  } catch (error) {
+    // A throw must never lose the operator's file: restore it unless the
+    // writer already published a fresh promotion in its place.
+    if (aside !== undefined && !fs.existsSync(promotedPath,)) {
+      fs.renameSync(aside, promotedPath,);
+    }
+
+    throw error;
+  }
 }
 
 /**
