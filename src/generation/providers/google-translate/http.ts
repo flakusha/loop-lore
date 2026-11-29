@@ -12,7 +12,6 @@ import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import { ProviderError, } from "../types";
 import type { GoogleTranslateState, } from "./types";
-export { combineAbortSignals, };
 
 /**
  * Perform a request against the Google Translation v2 API. The API key is

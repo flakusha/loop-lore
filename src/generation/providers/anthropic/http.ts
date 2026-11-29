@@ -13,7 +13,6 @@ import { withProviderRetry, } from "../retry";
 import type { GenerateResponse, } from "../types";
 import { ProviderError, } from "../types";
 import type { AnthropicState, } from "./types";
-export { combineAbortSignals, };
 export { buildBody, buildMessages, mapToolDef, } from "./request";
 
 const API_VERSION = "2023-06-01";

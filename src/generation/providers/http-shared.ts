@@ -12,10 +12,10 @@
 import { ProviderError, } from "./types";
 
 /** Pull the human-readable failure message out of one provider error body. */
-export type ProviderErrorMessageReader = (body: unknown,) => string | undefined;
+type ProviderErrorMessageReader = (body: unknown,) => string | undefined;
 
-/** */
-export interface HandleErrorResponseOpts {
+/** Options for {@link makeHandleErrorResponse}. */
+interface HandleErrorResponseOpts {
   /** Provider name used in the fallback request-failed message. */
   label: string;
   /** Reads the provider error message from the parsed JSON body. */
@@ -28,25 +28,22 @@ export interface HandleErrorResponseOpts {
  * Build a provider `handleErrorResponse`: maps a non-2xx response to the
  * appropriate ProviderError subclass (non-retryable client statuses,
  * retry-after-carrying 429, retryable 5xx).
- * @param root0
- * @param root0.label
- * @param root0.readMessage
- * @param root0.clientStatuses
+ * @param opts - The provider label, error-body reader and client statuses
  * @returns the provider error mapper
  */
-export function makeHandleErrorResponse(
-  { label, readMessage, clientStatuses = [401, 403,], }: HandleErrorResponseOpts,
-) {
+export function makeHandleErrorResponse(opts: HandleErrorResponseOpts,) {
+  const { label, readMessage, clientStatuses = [401, 403,], } = opts;
   /**
    * Map a non-2xx response to the appropriate ProviderError subclass.
    * @param response - Failed HTTP response
    * @throws {ProviderError} Always — this is the throw path
    * @returns {Promise<never>}
    */
-  return async (response: Response,): Promise<never> => {
+  const handleErrorResponse = async (response: Response,): Promise<never> => {
     let message = `${label} request failed (${response.status})`;
     try {
-      message = readMessage(await response.json(),) ?? message;
+      const read = readMessage(await response.json(),);
+      if (read) { message = read; }
     } catch {
       /* non-JSON body — use status message */
     }
@@ -67,6 +64,8 @@ export function makeHandleErrorResponse(
 
     throw new ProviderError(message, undefined, status, false,);
   };
+
+  return handleErrorResponse;
 }
 
 /**
