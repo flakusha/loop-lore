@@ -17,8 +17,8 @@ import { MessageContentType, MessageRole, MessageStatus, MessageVisibility, } fr
 import type { GenerationMessage, } from "../../../generation/gen-types-options";
 import { getChildLogger, } from "../../../logger";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
+import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
-import { wrapSection, } from "../xml-utils";
 
 /**
  * Chat purpose whose messages must never feed the LLM (epic-chat-privacy).

@@ -76,6 +76,7 @@ function withoutCacheBand(msg: GenerationMessage,): GenerationMessage {
   delete clean.cacheBand;
   return clean;
 }
+
 function toOpenAiMessage(msg: GenerationMessage,): GenerationMessage | Record<string, unknown> {
   const clean = withoutCacheBand(msg,);
   if (!clean.images || clean.images.length === 0) { return clean; }
