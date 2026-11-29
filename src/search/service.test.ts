@@ -1,4 +1,5 @@
 import { describe, expect, it, } from "bun:test";
+import { installFakeLogger, } from "../test-utils/fake-logger";
 import { createUnifiedSearchService, } from "./service";
 import { type SearchHit, SearchTimeoutError, type TierProvider, } from "./types";
 
@@ -92,5 +93,32 @@ describe("search/service (mode dispatch)", () => {
     const err = await svc.search({ q: "tavern", mode: "hybrid", }, scope,).catch((e,) => e);
     expect(err,).toBeInstanceOf(SearchTimeoutError,);
     expect(err.partial.map((h: SearchHit,) => h.id),).toEqual(["fast",],);
+  });
+
+  it("a rejected tier is logged at warn with the tier index and mode, fulfilled tiers still returned", async () => {
+    const { calls, restore, } = installFakeLogger();
+
+    try {
+      const failing: TierProvider = async () => {
+        throw new Error("fts down",);
+      };
+
+      const svc = createUnifiedSearchService({
+        providers: { keyword: failing, vector: provider([hit("v1", 0.6,),],), },
+        timeCaps: { global: { defaultMs: 500, maxMs: 1000, }, },
+      },);
+
+      const hits = await svc.search({ q: "tavern", mode: "hybrid", }, scope,);
+      expect(hits.map((h,) => h.id),).toEqual(["v1",],);
+      const warn = calls.find((call,) => call.level === "warn");
+      expect(warn,).toBeDefined();
+      expect(warn?.message,).toContain("tier",);
+      const meta = warn?.args[0] as { tier?: number; mode?: string; error?: string };
+      expect(meta.tier,).toBe(0,);
+      expect(meta.mode,).toBe("hybrid",);
+      expect(meta.error,).toContain("fts down",);
+    } finally {
+      restore();
+    }
   });
 });
