@@ -18,14 +18,18 @@
 import { afterAll, beforeAll, describe, expect, mock, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import fs from "node:fs";
 import { connect, } from "node:net";
+import { join, } from "node:path";
 import * as realConfigLoad from "../../../../src/config/load";
 import { setTestDatabase, } from "../../../../src/db";
 import { MessageRole, } from "../../../../src/db/enums";
+import { AssetType, } from "../../../../src/db/enums-content";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import {
   insertActors,
+  insertAssets,
   insertChatParticipants,
   insertChats,
   insertMessages,
@@ -34,7 +38,7 @@ import {
 import { uid, } from "../../../../src/utils";
 import { comfyuiProvider, handleRun, handleTemplates, imageEditRoutes, } from "./routes";
 import { templateRegistry, } from "./template-registry";
-import type { ImageEditBackend, WorkflowTemplate, } from "./types";
+import type { ImageEditBackend, ImageEditResult, WorkflowTemplate, } from "./types";
 
 // Value-snapshot the real module exports BEFORE any mock.module call. Bun rewrites
 // a namespace's live bindings when a mock registers, so an afterAll that restores
@@ -317,6 +321,13 @@ describe("POST /api/v1/image-edit/run — authz gates (handleImageGeneration par
     );
 
     expect(res.status,).toBe(401,);
+
+    // The 401 gate hand-rolls Response.json and does NOT use the shared
+    // jsonError envelope (no `code`, no `meta`); its shape is pinned here.
+    const body = (await res.json()) as { error: string; status: number; code?: string };
+    expect(body.error,).toBe("Authentication required",);
+    expect(body.status,).toBe(401,);
+    expect(body.code,).toBeUndefined();
   });
 
   test("403 for a foreign chatId (IDOR write closed)", async () => {
@@ -330,6 +341,10 @@ describe("POST /api/v1/image-edit/run — authz gates (handleImageGeneration par
     );
 
     expect(res.status,).toBe(403,);
+
+    const body = (await res.json()) as ErrorEnvelope;
+    expect(body.error,).toBe("Forbidden",);
+    expect(body.code,).toBe("FORBIDDEN",);
   });
 
   test("403 for a foreign messageId (message-anchored IDOR closed)", async () => {
@@ -343,6 +358,10 @@ describe("POST /api/v1/image-edit/run — authz gates (handleImageGeneration par
     );
 
     expect(res.status,).toBe(403,);
+
+    const body = (await res.json()) as ErrorEnvelope;
+    expect(body.error,).toBe("Forbidden",);
+    expect(body.code,).toBe("FORBIDDEN",);
   });
 
   test("403 for an unknown messageId (no chat oracle)", async () => {
@@ -356,6 +375,10 @@ describe("POST /api/v1/image-edit/run — authz gates (handleImageGeneration par
     );
 
     expect(res.status,).toBe(403,);
+
+    const body = (await res.json()) as ErrorEnvelope;
+    expect(body.error,).toBe("Forbidden",);
+    expect(body.code,).toBe("FORBIDDEN",);
   });
 
   test("403 for an unknown chatId (no chat oracle)", async () => {
@@ -696,5 +719,312 @@ describe("request-time preflight gates provider.execute", () => {
     const body = await res.text();
     expect(body,).toContain("Invalid LoRA name",);
     expect(providerCalls,).toBe(0,);
+  });
+});
+
+describe("POST /api/v1/image-edit/run — error-shape matrix", () => {
+  interface ErrorShapeCase {
+    name: string;
+    send: () => Promise<Response>;
+    status: number;
+    /** The hand-rolled 401 gate is the one response outside the shared envelope. */
+    sharedEnvelope: boolean;
+  }
+
+  const cases: ErrorShapeCase[] = [
+    {
+      name: "400 on an unparseable body",
+      send: () =>
+        authedApp.handle(
+          new Request(`${BASE}/run`, {
+            method: "POST",
+            headers: { "content-type": "application/json", },
+            body: "{ not json",
+          },),
+        ),
+      status: 400,
+      sharedEnvelope: true,
+    },
+    {
+      name: "400 on missing template_id",
+      send: () => authedApp.handle(jsonRequest(`${BASE}/run`, "POST", { backend: "comfyui", },),),
+      status: 400,
+      sharedEnvelope: true,
+    },
+    {
+      name: "403 for a foreign chatId",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", {
+            template_id: "txt2img",
+            backend: "comfyui",
+            params: {},
+            chatId: foreignChatId,
+          },),
+        ),
+      status: 403,
+      sharedEnvelope: true,
+    },
+    {
+      name: "403 for a foreign messageId",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", {
+            template_id: "txt2img",
+            backend: "comfyui",
+            params: {},
+            messageId: foreignMessageId,
+          },),
+        ),
+      status: 403,
+      sharedEnvelope: true,
+    },
+    {
+      name: "403 for an unknown messageId",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", {
+            template_id: "txt2img",
+            backend: "comfyui",
+            params: {},
+            messageId: "missing-message",
+          },),
+        ),
+      status: 403,
+      sharedEnvelope: true,
+    },
+    {
+      name: "403 for an unknown chatId",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", {
+            template_id: "txt2img",
+            backend: "comfyui",
+            params: {},
+            chatId: "missing-chat",
+          },),
+        ),
+      status: 403,
+      sharedEnvelope: true,
+    },
+    {
+      name: "404 for an unknown template",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", { template_id: "no-such-template", backend: "comfyui", },),
+        ),
+      status: 404,
+      sharedEnvelope: true,
+    },
+    {
+      name: "500 on an unreachable ComfyUI",
+      send: () =>
+        authedApp.handle(
+          jsonRequest(`${BASE}/run`, "POST", {
+            template_id: "txt2img",
+            backend: "comfyui",
+            params: requiredParamsFor("txt2img",),
+          },),
+        ),
+      status: 500,
+      sharedEnvelope: true,
+    },
+    {
+      name: "401 without authentication",
+      send: () =>
+        app.handle(jsonRequest(`${BASE}/run`, "POST", { template_id: "txt2img", backend: "comfyui", params: {}, },),),
+      status: 401,
+      sharedEnvelope: false,
+    },
+  ];
+
+  for (const errorCase of cases) {
+    test(`${errorCase.status} — ${errorCase.name}`, async () => {
+      const res = await errorCase.send();
+      expect(res.status,).toBe(errorCase.status,);
+
+      const body = (await res.json()) as {
+        error: unknown;
+        code?: unknown;
+        status?: unknown;
+        meta?: { api_version?: unknown };
+      };
+      expect(typeof body.error,).toBe("string",);
+
+      if (errorCase.sharedEnvelope) {
+        expect(body.code,).toBeString();
+        expect(body.meta?.api_version,).toBe("1",);
+      } else {
+        expect(body.status,).toBe(errorCase.status,);
+        expect(body.code,).toBeUndefined();
+      }
+    });
+  }
+
+  test("200 success uses the shared success envelope", async () => {
+    const template: WorkflowTemplate = {
+      id: `matrix-success-${uid()}`,
+      name: "Matrix Success",
+      description: "Registered by routes.coverage.test.ts",
+      category: "txt2img",
+      backends: ["comfyui",],
+      required_nodes: [],
+      parameters: [],
+      build: () => ({}),
+    };
+    templateRegistry.register(template,);
+    const originalExecute = comfyuiProvider.execute;
+    comfyuiProvider.execute = async () => [];
+
+    try {
+      const res = await authedApp.handle(
+        jsonRequest(`${BASE}/run`, "POST", { template_id: template.id, backend: "comfyui", params: {}, },),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = (await res.json()) as Envelope<unknown[]>;
+      expect(Array.isArray(body.data,),).toBe(true,);
+    } finally {
+      comfyuiProvider.execute = originalExecute;
+      templateRegistry.unregister(template.id,);
+    }
+  });
+
+  test("400 Invalid image parameters names the offending field", async () => {
+    const template: WorkflowTemplate = {
+      id: `matrix-image-param-${uid()}`,
+      name: "Matrix Image Param",
+      description: "Registered by routes.coverage.test.ts",
+      category: "img2img",
+      backends: ["comfyui",],
+      required_nodes: [],
+      parameters: [{ name: "input_image", type: "image", label: "Input image", default: "", required: false, },],
+      build: () => ({}),
+    };
+    templateRegistry.register(template,);
+
+    try {
+      const res = await authedApp.handle(
+        jsonRequest(`${BASE}/run`, "POST", {
+          template_id: template.id,
+          backend: "comfyui",
+          params: { input_image: 42, },
+        },),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as ErrorEnvelope;
+      expect(body.error,).toContain("Invalid image parameters: input_image",);
+      expect(body.code,).toBeString();
+    } finally {
+      templateRegistry.unregister(template.id,);
+    }
+  });
+
+  test("400 Invalid parameters rejects a disallowed select value", async () => {
+    const template: WorkflowTemplate = {
+      id: `matrix-select-${uid()}`,
+      name: "Matrix Select",
+      description: "Registered by routes.coverage.test.ts",
+      category: "txt2img",
+      backends: ["comfyui",],
+      required_nodes: [],
+      parameters: [
+        {
+          name: "quality",
+          type: "select",
+          label: "Quality",
+          default: "high",
+          required: false,
+          options: [{ label: "High", value: "high", },],
+        },
+      ],
+      build: () => ({}),
+    };
+    templateRegistry.register(template,);
+
+    try {
+      const res = await authedApp.handle(
+        jsonRequest(`${BASE}/run`, "POST", {
+          template_id: template.id,
+          backend: "comfyui",
+          params: { quality: "bogus", },
+        },),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as ErrorEnvelope;
+      expect(body.error,).toContain("Invalid parameters: quality: bogus is not an allowed value",);
+      expect(body.code,).toBeString();
+    } finally {
+      templateRegistry.unregister(template.id,);
+    }
+  });
+
+  test("200 response never references an asset id without a persisted row (anti-dangling)", async () => {
+    const assetId = uid();
+    const template: WorkflowTemplate = {
+      id: `matrix-dangling-${uid()}`,
+      name: "Matrix Dangling",
+      description: "Registered by routes.coverage.test.ts",
+      category: "txt2img",
+      backends: ["comfyui",],
+      required_nodes: [],
+      parameters: [],
+      build: () => ({}),
+    };
+    templateRegistry.register(template,);
+    const originalExecute = comfyuiProvider.execute;
+    comfyuiProvider.execute = async () => {
+      await insertAssets(db, ownerId, "matrix-dangling.png", "image/png", AssetType.Image, 16, "matrix-dangling.png", {
+        id: assetId,
+      },);
+      return [{ id: assetId, filename: "matrix-dangling.png", url: `/assets/${assetId}`, mimeType: "image/png", },];
+    };
+
+    try {
+      const res = await authedApp.handle(
+        jsonRequest(`${BASE}/run`, "POST", { template_id: template.id, backend: "comfyui", params: {}, },),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = (await res.json()) as Envelope<ImageEditResult[]>;
+      expect(body.data.length,).toBeGreaterThan(0,);
+
+      for (const result of body.data) {
+        const row = await db.selectFrom("assets",).select("id",).where("id", "=", result.id,).executeTakeFirst();
+        expect(row, `response references asset ${result.id} with no assets row`,).toBeDefined();
+      }
+
+      // Control for the query itself: an id that was never persisted is absent.
+      const control = await db.selectFrom("assets",).select("id",).where("id", "=", uid(),).executeTakeFirst();
+      expect(control,).toBeUndefined();
+    } finally {
+      comfyuiProvider.execute = originalExecute;
+      templateRegistry.unregister(template.id,);
+    }
+  });
+});
+
+describe("stale doc-comment guard", () => {
+  test("no non-versioned image-edit api path remains under the image-edit module", () => {
+    // Assembled at runtime so this test file never carries the stale path itself.
+    const stalePath = "/api/" + "image-edit";
+    const offenders: string[] = [];
+    const walk = (dir: string,): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true, },)) {
+        const full = join(dir, entry.name,);
+        if (entry.isDirectory()) {
+          walk(full,);
+          continue;
+        }
+        if (!entry.name.endsWith(".ts",)) { continue; }
+        if (fs.readFileSync(full, "utf8",).includes(stalePath,)) { offenders.push(full,); }
+      }
+    };
+
+    walk(import.meta.dir,);
+
+    expect(offenders, `stale non-versioned image-edit paths in:\n${offenders.join("\n",)}`,).toEqual([],);
   });
 });
