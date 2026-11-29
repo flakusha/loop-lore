@@ -282,6 +282,22 @@ describe("ConfigSchema", () => {
     expect(required,).toContain("auth",);
   });
 
+  test("jsonSchema documents every autoStart section the loader accepts", () => {
+    const schema = jsonSchema() as Record<string, unknown>;
+    const props = schema.properties as Record<string, Record<string, unknown>>;
+    const generation = props.generation!.properties as Record<string, Record<string, unknown>>;
+    const autoStart = generation.autoStart!.properties as Record<string, unknown>;
+    expect(Object.keys(autoStart,).sort(),).toEqual(
+      ["comfyui", "honkbox", "llamaCpp", "llamaSwap", "sdCpp",],
+    );
+    // Spot-check the previously omitted entries describe real knobs.
+    const comfyui = autoStart.comfyui as { required: string[] };
+    expect(comfyui.required,).toEqual(["enabled", "binary", "args",],);
+    const llamaSwap = autoStart.llamaSwap as { required: string[] };
+    expect(llamaSwap.required,).toEqual(["enabled", "configPath",],);
+    expect(autoStart.honkbox,).toBeTruthy();
+  });
+
   test("jsonSchema server port has min/max constraints", () => {
     const schema = jsonSchema() as Record<string, unknown>;
     const props = schema.properties as Record<string, Record<string, unknown>>;

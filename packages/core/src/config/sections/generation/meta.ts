@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { comfyuiMeta, } from "./comfy.js";
+import { honkboxMeta, } from "./honkbox.js";
+import { llamaSwapMeta, } from "./llama-swap.js";
 import { llamaCppMeta, } from "./llama.js";
 import { sdCppMeta, } from "./sd.js";
 
@@ -109,7 +112,10 @@ export const generationMeta = {
       description: "Auto-spawn external AI servers at startup",
       properties: {
         llamaCpp: llamaCppMeta,
+        llamaSwap: llamaSwapMeta,
         sdCpp: sdCppMeta,
+        honkbox: honkboxMeta,
+        comfyui: comfyuiMeta,
       },
     },
     effortClassifier: {
