@@ -144,3 +144,40 @@ export const DEFAULT_AUDIO_PROFILE_REGISTRY: AudioProfileRegistry = {
     { pattern: "riffusion", profileId: "riffusion", },
   ],
 };
+
+/** Maximum TTS input length in characters. Over-long input is rejected, never clamped. */
+export const TTS_INPUT_MAX_CHARS = 20_000;
+
+/** Thrown when TTS input exceeds {@link TTS_INPUT_MAX_CHARS}. */
+export class TtsInputTooLongError extends Error {
+  /** Actual input length in characters. */
+  readonly length: number;
+  /** The limit the input exceeded. */
+  readonly maxChars: number;
+
+  constructor(length: number, maxChars: number = TTS_INPUT_MAX_CHARS,) {
+    super(
+      `TTS input is ${length} characters; the limit is ${maxChars} — shorten the text (input is rejected, never truncated)`,
+    );
+
+    this.name = "TtsInputTooLongError";
+    this.length = length;
+    this.maxChars = maxChars;
+  }
+}
+
+/**
+ * Validate TTS input against {@link TTS_INPUT_MAX_CHARS}. Reject-only: the
+ * input is returned verbatim or an error is thrown — never clamped or
+ * truncated (same policy as honkbox `cfg_scale`).
+ * @param text - Raw TTS input
+ * @returns the input unchanged
+ * @throws {TtsInputTooLongError} When `text` exceeds {@link TTS_INPUT_MAX_CHARS}
+ */
+export function assertTtsInputWithinLimit(text: string,): string {
+  if (text.length > TTS_INPUT_MAX_CHARS) {
+    throw new TtsInputTooLongError(text.length,);
+  }
+
+  return text;
+}
