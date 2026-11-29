@@ -56,9 +56,20 @@ export interface EffortClassification {
   readonly budgetBand: BudgetBand | null;
 }
 
+/** Wire vocabulary for the override: llama.cpp per-request `reasoning_effort` level names. */
+export type WireEffortLevel = "none" | "low" | "medium" | "high";
+
+/**
+ * Translate a classifier level to the wire vocabulary: classifier "off"
+ * maps to llama.cpp's per-request "none"; the other levels pass through unchanged.
+ */
+function wireEffort(level: EffortLevel,): WireEffortLevel {
+  return level === "off" ? "none" : level;
+}
+
 /** reasoningEffort / reasoningBudget overrides to merge into the provider request. */
 export interface EffortOverride {
-  readonly reasoningEffort?: string;
+  readonly reasoningEffort?: WireEffortLevel;
   readonly reasoningBudget?: number;
 }
 
@@ -185,11 +196,11 @@ export async function resolveEffortOverride(opts: {
   if (!classification) { return null; }
 
   if (classification.budgetBand === null || opts.maxTokens === undefined || opts.maxTokens <= 0) {
-    return { reasoningEffort: classification.reasoningEffort, };
+    return { reasoningEffort: wireEffort(classification.reasoningEffort,), };
   }
 
   return {
-    reasoningEffort: classification.reasoningEffort,
+    reasoningEffort: wireEffort(classification.reasoningEffort,),
     reasoningBudget: Math.max(1, Math.round(BUDGET_BAND_FRACTIONS[classification.budgetBand] * opts.maxTokens,),),
   };
 }
