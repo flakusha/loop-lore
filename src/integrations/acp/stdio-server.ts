@@ -157,5 +157,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void runStdioEntrypoint(main(), "acp-inbound",);
+  void runStdioEntrypoint(main(), { module: "acp-inbound", },);
 }

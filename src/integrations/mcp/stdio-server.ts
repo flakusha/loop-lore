@@ -154,5 +154,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void runStdioEntrypoint(main(), MCP_SERVER_NAME,);
+  void runStdioEntrypoint(main(), { module: MCP_SERVER_NAME, },);
 }
