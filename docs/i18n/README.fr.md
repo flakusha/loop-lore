@@ -41,10 +41,9 @@ La source de référence pour la structure du projet est `src/` et
 [`AGENTS.md`](../../AGENTS.md) — les listes de répertoires de ce README
 deviendront obsolètes en quelques jours.
 
-L'état des fonctionnalités vit dans
-[`.plan/epics-index.md`](../../.plan/epics-index.md) et le travail actif dans
-[`.plan/priority-matrix.md`](../../.plan/priority-matrix.md) — les statuts ne sont
-pas dupliqués ici.
+L'état des fonctionnalités vit dans `.plan/epics-index.md` et le travail actif
+dans `.plan/priority-matrix.md` — artefacts générés et non suivis ; régénérez-les
+avec `bun run plan:artifacts`. Les statuts ne sont pas dupliqués ici.
 
 ---
 
