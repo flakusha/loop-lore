@@ -2,21 +2,22 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Minimal HTML escaping for server-rendered markup.
+ * Canonical HTML escaping for server-rendered markup.
+ *
+ * Delegates to `Bun.escapeHTML` (epic-platform-api-adoption): the runtime
+ * escapes `& < > " '` to `&amp; &lt; &gt; &quot; &#x27;` — strictly more
+ * than the old four-character table, which left raw apostrophes behind.
+ * Server-only: `Bun.escapeHTML` does not exist in the browser bundle.
  *
  * Lives in its own leaf module (rather than `layout.ts`) so modules that
  * `layout` renders can escape without importing `layout` back — avoids a
  * `layout <-> consumer` import cycle.
  *
  * @param str - raw text to escape
- * @returns text with `&`, `<`, `>`, and `"` replaced by HTML entities.
+ * @returns text with `&`, `<`, `>`, `"` and `'` replaced by HTML entities.
  */
 export function escapeHtml(str: string,): string {
-  return str
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
+  return Bun.escapeHTML(str,);
 }
 
 /**
@@ -55,6 +56,10 @@ export function escapeJsonForScript(json: string,): string {
  * @returns text safe in `attr="...'VALUE'..."` and plain `attr="VALUE"`
  */
 export function escapeHtmlAndJsString(value: string,): string {
+  // Kept hand-rolled on purpose: this is the DUAL-context (HTML attribute AND
+  // single-quoted JS string body) escaper. `Bun.escapeHTML` covers only the
+  // HTML half — it does not escape backslashes, newlines or U+2028/9, which
+  // the Alpine `x-data="fn('VALUE')"` interpolation relies on.
   return value
     .replaceAll("\\", "\\\\",)
     .replaceAll("'", "\\u0027",)

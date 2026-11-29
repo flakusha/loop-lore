@@ -20,11 +20,14 @@ import { journalKeyphraseSection, } from "./journal-keyphrase-section";
 import { escapeHtml, } from "./layout";
 
 /** Stricter escape for values interpolated inside single- or double-quoted attributes
+ * and JavaScript string literals (e.g. `onclick='...'`).
+ * Delegates to the canonical `escapeHtml` (`Bun.escapeHTML` since the adoption):
+ * the runtime already encodes `'` (`&#x27;`), so the old local `&#39;` append is
+ * gone — same decoded value, one escape table.
  * @param str - raw string
- * @returns attribute-escaped string
- * and JavaScript string literals (e.g. `onclick='...'`). Also encodes `'`. */
+ * @returns attribute-escaped string */
 function escapeAttr(str: string,): string {
-  return escapeHtml(str,).replaceAll("'", "&#39;",);
+  return escapeHtml(str,);
 }
 
 const CHARACTER_COMPONENTS_DIR = join(import.meta.dir, "..", "..", "components", "character",);

@@ -12,7 +12,7 @@
  */
 import { beforeAll, describe, expect, test, } from "bun:test";
 import { createLogger, } from "../../logger";
-import { escapeHtmlAndJsString, escapeJsonForScript, } from "./escape-html";
+import { escapeHtml, escapeHtmlAndJsString, escapeJsonForScript, } from "./escape-html";
 import { respond, } from "./layout";
 
 beforeAll(() => {
@@ -22,6 +22,22 @@ beforeAll(() => {
   // init here explicitly.
   createLogger({ level: "error", },);
 },);
+
+describe("escapeHtml (canonical, Bun.escapeHTML)", () => {
+  test("pins all five HTML-significant characters", () => {
+    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#x27;",);
+  });
+
+  test("leaves non-HTML characters (backtick, slash, equals) untouched", () => {
+    expect(escapeHtml("a`b/c=d",),).toBe("a`b/c=d",);
+  });
+
+  test("escapes the attribute-breakout payload", () => {
+    const escaped = escapeHtml(`x" onerror="alert(1)`,);
+    expect(escaped.includes('"',),).toBe(false,);
+    expect(escaped,).toBe("x&quot; onerror=&quot;alert(1)",);
+  });
+});
 
 describe("escapeJsonForScript", () => {
   test("a closing script tag in a value cannot terminate the block", () => {

@@ -5,19 +5,12 @@ import { MessageRole, } from "../../db/enums";
 import { safeJsonStringify, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { renderShortcodes, } from "../shortcode-emoji";
+// The canonical server-side helper (`Bun.escapeHTML` since the adoption).
+// Equivalent coverage to the old local copy — the apostrophe was already
+// encoded, only the entity spelling differs (`&#x27;` vs `&#039;`) — so the
+// duplicate table is gone.
+import { escapeHtml, } from "../views/escape-html";
 import type { MessageData, } from "./types";
-
-/**
- * @param text
- */
-function escapeHtml(text: string,): string {
-  return text
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",)
-    .replaceAll("'", "&#039;",);
-}
 
 /**
  * @param chat
