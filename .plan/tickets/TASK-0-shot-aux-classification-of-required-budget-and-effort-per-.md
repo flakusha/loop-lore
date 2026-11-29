@@ -3,7 +3,7 @@
 
 # TASK: 0-shot aux classification of required budget and effort per request
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-aux-enrichment-pipeline
@@ -20,8 +20,10 @@ Research .tmp/research/llama-cpp-custom-params-2026-11-27.md sections 1 and 3.3 
 
 **Acceptance Criteria:**
 
-- [ ] Behind a config flag default off: pre-dispatch, ask a choice question over effort levels (off/low/medium/high) with per-level criteria; optional score question mapped to budget bands.
-- [ ] On answer: set reasoningEffort (and the budget override when a score is present); on null/refusal: fall back to configured defaults silently.
-- [ ] The classifier call itself uses a fixed low effort and short cap so it cannot recurse expensively.
-- [ ] Tests with a stubbed decision transport cover choice-mapped effort, null fallback, and flag-off zero-call.
-- [ ] No change to the generative path while disabled.
+- [x] Behind a config flag default off: pre-dispatch, ask a choice question over effort levels (off/low/medium/high) with per-level criteria; optional score question mapped to budget bands.
+- [x] On answer: set reasoningEffort (and the budget override when a score is present); on null/refusal: fall back to configured defaults silently.
+- [x] The classifier call itself uses a fixed low effort and short cap so it cannot recurse expensively.
+- [x] Tests with a stubbed decision transport cover choice-mapped effort, null fallback, and flag-off zero-call.
+- [x] No change to the generative path while disabled.
+
+**Status Note:** implemented worktree-only on branch `feat-aux-effort-classifier` (`src/aux-pipeline/effort-classifier.ts`, dispatch-seam wiring in `src/generation/generate-route/handler.ts`, flag `generation.effortClassifier.enabled`); the decision transport exposes no effort/token-cap fields, so the cap is the fixed short `timeoutMs` (documented in the module JSDoc).

@@ -26,6 +26,7 @@ export class GenerationSection implements GenerationConfig {
   autoStart: GenerationConfig["autoStart"];
   localModels: GenerationConfig["localModels"];
   matting: MattingConfig | undefined;
+  effortClassifier: GenerationConfig["effortClassifier"];
 
   /**
    * @param overrides

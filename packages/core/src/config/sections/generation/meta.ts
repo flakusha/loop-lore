@@ -112,6 +112,16 @@ export const generationMeta = {
         sdCpp: sdCppMeta,
       },
     },
+    effortClassifier: {
+      type: "object",
+      description: "Zero-shot effort/budget classification via the decision model (default off)",
+      properties: {
+        enabled: {
+          type: "boolean",
+          description: "Pre-dispatch reasoning-effort classification before each generation dispatch (default: false)",
+        },
+      },
+    },
     matting: {
       type: "object",
       description: "Background-removal (matting) backend for avatar/sprite cut-outs",
