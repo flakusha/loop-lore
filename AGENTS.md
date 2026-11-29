@@ -86,16 +86,15 @@ bun run check && bun run test:unit
 #   after the other. The gate reports the FIRST failing half's own exit code
 #   (scripts/check/parallel/scoped-overlap.mjs).
 # - A named subset of the registered gates is run with
-#   `bun run check:parallel --gates <csv>` (or `--skip-gates <csv>`). Names are
-#   matched verbatim against the runner's check registry; unknown names exit 2
-#   and list available gates. Do NOT append `--gates` to plain `bun run check`:
-#   `check` already passes its own `--skip-gates 'e2e - browser (baseline)'`
-#   (package.json), so adding `--gates` trips the runner's mutual-exclusion
-#   guard and exits 2 (scripts/check/parallel/context.mjs). Appending
-#   `--skip-gates` does not error, but the script's own flag is the first
-#   occurrence on argv and parseGateFlag reads only the first, so the appended
-#   value is silently ignored and the default suite runs — use `check:parallel`
-#   when you need a custom filter. `giwt finalize` accepts
+#   `bun run check --gates <csv>` (or `--skip-gates <csv>`); `check:parallel`
+#   takes the same flags and runs the full table with no default skip. Names
+#   are matched verbatim against the runner's check registry; unknown names
+#   exit 2 and list available gates. Plain `bun run check` skips only
+#   `e2e - browser (baseline)`: package.json sets
+#   `CHECK_DEFAULT_SKIP_GATES='e2e - browser (baseline)'`, which the runner
+#   applies only when neither CLI gate flag is present, so an explicit filter
+#   never collides with the baked-in default. Supplying BOTH flags explicitly
+#   is still a usage error (exit 2). `giwt finalize` accepts
 #   `--gates` / `--skip-gates` and forwards them to Step 2.
 # - Advisory gates (ADVISORY_GATES in scripts/check/parallel/gate-table.mjs) RUN
 #   and REPORT like any other gate, but a failure does NOT fail the run.

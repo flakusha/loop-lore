@@ -9,6 +9,7 @@
  * Usage:
  *   bun run scripts/check-parallel.mjs [--fix] [--ci] [--report-ls] [--jobs N]
  *   bun run scripts/check-parallel.mjs [--diff-base <ref>] [--gates <csv>] [--skip-gates <csv>]
+ *   CHECK_DEFAULT_SKIP_GATES=<csv> default skip only with no CLI gate flag
  *
  * Concurrency cap (added to keep peak RSS sane across multiple worktrees):
  *   --jobs N    Override per-run concurrency cap (default: CHECK_JOBS env, or 4).

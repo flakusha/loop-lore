@@ -70,7 +70,7 @@
     "test:coverage": "E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS:-4} tests/e2e/ src/ packages/ plugins/ --coverage --isolate --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=.tmp/coverage",
     "test:gaps": "bun run scripts/check/test-gaps.mjs",
     "test:gaps:update": "bun run scripts/check/test-gaps.mjs --write-baseline",
-    "check": "bun run check:parallel --skip-gates 'e2e - browser (baseline)'",
+    "check": "CHECK_DEFAULT_SKIP_GATES='e2e - browser (baseline)' bun run check:parallel",
     "check:parallel": "bun run scripts/check-parallel.mjs",
     "check:extended": "bun run check:parallel",
     "check:mrp": "bun run scripts/check-mrp.ts",
