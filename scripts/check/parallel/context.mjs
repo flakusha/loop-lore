@@ -15,6 +15,7 @@ import { execFileSync, } from "node:child_process";
 import { readdirSync, statSync, } from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
+import { parseGateFlags, } from "./gate-flags.mjs";
 
 // ── Diff-scoped mode ────────────────────────────────────────────
 export const DIFF_ROOT = path.resolve(import.meta.dir, "../../..",);
@@ -34,46 +35,15 @@ function parseDiffBase() {
 export const DIFF_BASE = parseDiffBase();
 
 // ── Selective gate filter ──────────────────────────────────────
-// `--gates=<csv>` runs ONLY the named checks (whitelist).
-// `--skip-gates=<csv>` runs every check EXCEPT the named ones (inverse).
-// Both flags take a comma-separated list of gate names — exactly the keys
-// of the `checks` dictionary below. Both the space form (`--gates a,b`) and
-// the equals form (`--gates=a,b`) are accepted; reading only the space form
-// made `--gates=bogus` a silent no-op that ran the WHOLE suite. Note the
-// asymmetry with `--diff-base` above, which is still space-form only: nobody
-// in this repo passes `--diff-base=<ref>` (it would silently disable scoping
-// and run everything), so it is left alone rather than grown on speculation.
-// Names match verbatim after trimming whitespace; unknown names exit
-// non-zero with a hint listing available names. A flag given with NO value at
-// all - bare trailing `--gates`, or `--gates=` - is likewise a usage error
-// (exit 2): the alternative is silently running the WHOLE suite, the exact
-// opposite of what the caller asked for. The flag is the source of truth
-// (trust semantics): no implicit inclusion of diff-scoped gates.
-// Combined with `--diff-base`, the coverage/e2e entries still scope to the
-// diff; `--gates` only narrows the executed subset.
-function parseGateFlag(flag,) {
-  const arg = process.argv.find((a,) => a === flag || a.startsWith(`${flag}=`,));
-  if (arg === undefined) { return null; }
-  // Equals form carries its own value; space form takes the next argv token.
-  const eq = arg.indexOf("=",);
-  const raw = eq === -1 ? process.argv[process.argv.indexOf(arg,) + 1] : arg.slice(eq + 1,);
-  // No value at all (bare trailing flag) or an empty equals value is a usage
-  // error, never a silent no-filter that runs every gate. Exit like the
-  // unknown-name path. A blank SPACE-form token still means "no filter" - the
-  // documented defensive behaviour pinned by check-parallel.gates.test.mjs.
-  if (raw === undefined || (eq !== -1 && raw === "")) {
-    console.error(`error: ${flag} requires a comma-separated list of gate names`,);
-    process.exit(2,);
-  }
-  if (raw.trim() === "") { return null; }
-  return raw.split(",",).map((s,) => s.trim()).filter((s,) => s.length > 0);
-}
-export const GATES_FILTER = parseGateFlag("--gates",);
-export const SKIP_GATES_FILTER = parseGateFlag("--skip-gates",);
-if (GATES_FILTER && SKIP_GATES_FILTER) {
-  console.error("error: --gates and --skip-gates are mutually exclusive",);
+// CLI flags are parsed in gate-flags.mjs (pure, unit-tested): --gates is a
+// whitelist, --skip-gates an inverse filter, and CHECK_DEFAULT_SKIP_GATES is
+// the fallback skip for package.json's `check` when neither flag is present.
+const parsed = parseGateFlags(process.argv, process.env, (msg,) => {
+  console.error(msg,);
   process.exit(2,);
-}
+},);
+export const GATES_FILTER = parsed.gates;
+export const SKIP_GATES_FILTER = parsed.skipGates;
 
 // ── Feature profile selector ────────────────────────────────────
 // `--profile=<name>` / `--profile <name>` labels the gate run for provenance.
