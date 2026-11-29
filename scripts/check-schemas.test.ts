@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterEach, describe, expect, test, } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { buildDomainSchemas, } from "../packages/core/src/config/generate-domain-schemas";
@@ -70,6 +70,33 @@ describe("checkSchemas", () => {
     const output = report.lines.join("\n",);
     expect(output,).toContain("schemas/config.generation.schema.json",);
     expect(output,).toContain("bun run config:generate-domain-schemas",);
+  });
+
+  test("a missing domain schema fails without writing the tracked file", () => {
+    const dir = freshSchemasDir();
+    const target = join(dir, "config.generation.schema.json",);
+    rmSync(target,);
+
+    const report = checkSchemas(dir,);
+    expect(report.staleFiles,).toContain("config.generation.schema.json",);
+    expect(report.staleDomains,).toContain("config.generation.schema.json",);
+    expect(report.lines.join("\n",),).toContain("schemas/config.generation.schema.json",);
+    expect(report.lines.join("\n",),).toContain("bun run config:generate-domain-schemas",);
+    // The check must not write to the tracked file it is checking.
+    expect(existsSync(target,),).toBe(false,);
+  });
+
+  test("a missing legacy artifact is still regenerated as before", () => {
+    const dir = freshSchemasDir();
+    const target = join(dir, "env.schema.json",);
+    rmSync(target,);
+
+    const report = checkSchemas(dir,);
+    expect(report.staleFiles,).toContain("env.schema.json",);
+    expect(report.staleDomains,).not.toContain("env.schema.json",);
+    expect(report.lines.join("\n",),).toContain("warn: env schema does not exist - regenerating",);
+    // Legacy behavior: the missing file is regenerated in place.
+    expect(existsSync(target,),).toBe(true,);
   });
 
   test("an unmapped generated schema fails instead of being silently ignored", () => {
