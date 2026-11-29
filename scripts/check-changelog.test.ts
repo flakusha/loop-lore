@@ -2,7 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { checkUnreleasedSubheadings, compareVersions, parseSections, } from "./check-changelog.js";
+import {
+  checkUnreleasedDuplicateBullets,
+  checkUnreleasedSubheadings,
+  compareVersions,
+  parseSections,
+} from "./check-changelog.js";
 
 /**
  * CLI contract for scripts/check-changelog.ts.
@@ -126,5 +131,86 @@ describe("release-candidate versions", () => {
       ["## [0.1.0] - 2026-11-23", "", "## [0.1.0-rc.1] - 2026-11-22", "",].join("\n",).split("\n",),
     );
     expect(errors,).toEqual([],);
+  });
+});
+
+describe("duplicate bullets", () => {
+  test("duplicate bullet in one block is rejected and names both lines", () => {
+    // Merge artifact: the same bullet pasted twice under one block.
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.",
+      "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.",
+      "",
+      "### Fixed",
+      "",
+      "- three",
+    ].join("\n",);
+    const errors = checkUnreleasedDuplicateBullets(fixture.split("\n",),);
+    expect(errors,).toHaveLength(1,);
+    expect(errors[0],).toContain("duplicate bullet in [Unreleased] ### Added",);
+    expect(errors[0],).toContain("lines 7 and 8",);
+    expect(errors[0],).toContain("RSI agent API: scoped token auth",);
+  });
+
+  test("the same text in two different version sections passes", () => {
+    const bullet = "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.";
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      bullet,
+      "",
+      "## [0.1.0] - 2026-11-09",
+      "",
+      "### Added",
+      "",
+      bullet,
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("the same text under different blocks passes", () => {
+    const bullet = "- shared wording — one line of release notes.";
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Added",
+      "",
+      bullet,
+      "",
+      "### Fixed",
+      "",
+      bullet,
+    ].join("\n",);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
+  });
+
+  test("the subheading check still passes on a clean fixture", () => {
+    const fixture = [
+      "# Changelog",
+      "",
+      "## [Unreleased]",
+      "",
+      "### Changed",
+      "",
+      "- two",
+      "",
+      "### Fixed",
+      "",
+      "- three",
+    ].join("\n",);
+    expect(checkUnreleasedSubheadings(fixture.split("\n",),),).toEqual([],);
+    expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
   });
 });

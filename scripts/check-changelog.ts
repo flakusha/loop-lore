@@ -17,7 +17,10 @@
  *  5. No duplicate `### ` subheadings within `[Unreleased]` (a verbatim
  *     re-paste of a block defeats the weave merge driver's heading-entity
  *     matching and fans out into phantom CHANGELOG conflicts).
- *  6. If the latest `x.y.z` git tag (bare, no `v` prefix — stable or
+ *  6. No verbatim-duplicate bullet inside one `### ` block of `[Unreleased]`
+ *     (a merge that re-pastes a bullet leaves the same text twice; the same
+ *     text under a different version section is legitimate release history).
+ *  7. If the latest `x.y.z` git tag (bare, no `v` prefix — stable or
  *     `-rc.N` candidate) exists, CHANGELOG must already contain a matching
  *     section (prevents releasing with a stale changelog).
  *
@@ -68,6 +71,48 @@ function checkUnreleasedSubheadings(lines: string[],): string[] {
       return;
     }
     seen.set(name, base + index,);
+  },);
+  return errors;
+}
+
+// A bullet line: optional indent, a list marker, then the text.
+const BULLET_RE = /^\s*[-*+]\s+\S/;
+
+// Duplicate bullets inside ONE `### ` block of the Unreleased section. A merge
+// that pastes the same bullet twice leaves two identical lines in one block;
+// the same text in another version section is legitimate release history and
+// is never reported. Comparison is case-sensitive on the raw trimmed line.
+function checkUnreleasedDuplicateBullets(lines: string[],): string[] {
+  const errors: string[] = [];
+  const start = lines.findIndex((l,) => UNRELEASED_RE.test(l,));
+  if (start === -1) { return errors; }
+  const rest = lines.slice(start + 1,);
+  const end = rest.findIndex((l,) => l.startsWith("## ",));
+  const scope = end === -1 ? rest : rest.slice(0, end,);
+  const base = start + 2; // 1-based line number of scope[0]
+  const seen = new Map<string, Map<string, number>>(); // block -> text -> line
+  let block = "(no subheading)";
+  scope.forEach((line, index,) => {
+    const sub = SUBHEADING_RE.exec(line,);
+    if (sub) {
+      block = sub[1]!;
+      return;
+    }
+    if (!BULLET_RE.test(line,)) { return; }
+    const text = line.trim();
+    let blockSeen = seen.get(block,);
+    if (!blockSeen) {
+      blockSeen = new Map<string, number>();
+      seen.set(block, blockSeen,);
+    }
+    const prev = blockSeen.get(text,);
+    if (prev !== undefined) {
+      errors.push(
+        `duplicate bullet in [Unreleased] ### ${block} (lines ${prev} and ${base + index}): ${text.slice(0, 80,)}`,
+      );
+      return;
+    }
+    blockSeen.set(text, base + index,);
   },);
   return errors;
 }
@@ -176,6 +221,7 @@ function main(): void {
 
   errors.push(...checkOrdering(sections,),);
   errors.push(...checkUnreleasedSubheadings(lines,),);
+  errors.push(...checkUnreleasedDuplicateBullets(lines,),);
 
   const latestTag = ignoreTag ? null : latestGitTag();
   if (latestTag) {
@@ -202,4 +248,4 @@ if (import.meta.main) {
   main();
 }
 
-export { checkUnreleasedSubheadings, };
+export { checkUnreleasedDuplicateBullets, checkUnreleasedSubheadings, };
