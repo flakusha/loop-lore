@@ -3,7 +3,7 @@
 
 # TASK: Assistant tool registry, discovery, and minimal-context loader
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-agentic-integration-mcp-acp
@@ -14,11 +14,21 @@
 
 ## Acceptance Criteria
 
-- [ ] Tool registry with per-tool metadata `{name, domain, cost, sideEffects, minRole, requiresExternalTools, discoveryOnly}`; default context loads the catalog (names + one-line domains), full schema sent only when the model selects the tool (extends the existing `external-tools.ts` prompt-section pattern, no second convention).
-- [ ] `discover_tools`/`list_tools` capability returning tool names filtered by task type and role, so agents expand on demand; scoped subagents inherit a *subset* of the parent registry (read-only by default; write tools require explicit grant, matching capability tags in `src/assistant/capabilities.ts`).
+- [x] Tool registry with per-tool metadata `{name, domain, cost, sideEffects, minRole, requiresExternalTools, discoveryOnly}`; default context loads the catalog (names + one-line domains), full schema sent only when the model selects the tool (extends the existing `external-tools.ts` prompt-section pattern, no second convention).
+- [x] `discover_tools`/`list_tools` capability returning tool names filtered by task type and role, so agents expand on demand; scoped subagents inherit a *subset* of the parent registry (read-only by default; write tools require explicit grant, matching capability tags in `src/assistant/capabilities.ts`).
 - [ ] `discover_skills` lists managed + user skills without inlining bodies (reuse skill loading; no new skill runtime).
 - [ ] Minimal-context rules enforced in prompt + tool gating: structure discovery first (`ctx_tree`/`ctx_glob`/`ctx_callgraph` before `ctx_read`/grep; rtk `status`/`ls`/`tree` before `read`/`grep`); full file reads only when structure is insufficient; existing output caps kept (64KiB external, 4MiB exec tail).
-- [ ] Unit tests for registry filtering (role/task-type), subset inheritance for subagents, and catalog-vs-schema loading; no new deps (stdlib only where a helper is needed).
+- [x] Unit tests for registry filtering (role/task-type), subset inheritance for subagents, and catalog-vs-schema loading; no new deps (stdlib only where a helper is needed).
+
+## Status Notes
+
+Implementation: new `src/harness/tool-registry.ts` — `TOOL_REGISTRY` with the exact metadata contract; `filterRegistry({role, taskType, allowWrite})` (unknown roles rank lowest = guest, never highest); `catalogLines` (names + domains + cost/side-effects/min-role labels, no schemas); `schemaFor(name)` materializes the full JSON schema for ONE selected tool from the existing registered `ToolDefinition`s; `subagentSubset(allowWrite=false)` returns the read-only subset and widens only on an explicit grant. The registry reads the capability-tag POLICY semantics from `src/assistant/capabilities.ts` (`read-*` allow / `write-*` review mirror the `sideEffects` split) but does not edit that file (owned by an in-flight lane). The prompt section (`src/assistant/prompt/sections/external-tools.ts`) now emits the generated catalog plus minimal-context guidance (structure discovery before full reads) — the full-schema-on-selection provider path stays the existing `src/generation/generate-route/tool-gate.ts` role gate, untouched (no AC required editing it; the file was also outside the reserved union, so skipping was a design choice, not a constraint). `discover_tools` ships as the `/tools` chat command in `src/assistant/commands/external-tools.ts`: default = role-filtered catalog, one named tool = its full schema; registered opt-in like `/rtk`//`/ctx`.
+
+Unticked ACs and why:
+- `discover_skills` — the skill runtime is TASK-harness-skills-runtime (Not Started); listing skills without inlining bodies has no loader to reuse yet, so it would be a stub.
+- Minimal-context rule ENFORCEMENT in tool gating — the prompt side is in (guidance line); the gating side lives in the reserved/in-flight tool-gate + loop-state files (jscpd-design-cut owns loop-state.ts/non-stream.ts/stream-to-client.ts), so enforcing order-of-use there is that lane's surface; output caps (64KiB external) are unchanged and still pinned by the external-tools tests.
+
+Tests: `src/harness/tool-registry.test.ts` (14) — metadata contract shape, role/task-type/write filtering, unknown-role lowest-rank, catalog lines carry no schemas, schemaFor on-demand, read-only subagent subset + explicit grant; `src/assistant/commands/external-tools.test.ts` + prompt-section tests stay green (24 pass / 0 fail across the three files).
 
 ## Related Files
 

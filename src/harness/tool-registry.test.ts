@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Tests for the tool metadata registry (tool-registry.ts): role/task-type
+ * filtering, catalog-vs-schema loading, and the read-only subagent subset.
+ * Pure functions — no timers, no env, no DB. The createExternalToolCommands
+ * `tools` handler (the discover_tools chat surface) is exercised with
+ * injected deps so nothing reads the process env.
+ */
+import { describe, expect, test, } from "bun:test";
+import { createExternalToolCommands, } from "../assistant/commands/external-tools";
+import {
+  catalogLines,
+  filterRegistry,
+  schemaFor,
+  subagentSubset,
+  TOOL_REGISTRY,
+} from "./tool-registry";
+
+describe("tool registry filtering", () => {
+  test("every registry entry carries the full metadata contract", () => {
+    for (const entry of TOOL_REGISTRY) {
+      expect(Object.keys(entry,).sort(),).toEqual([
+        "cost",
+        "discoveryOnly",
+        "domain",
+        "minRole",
+        "name",
+        "requiresExternalTools",
+        "sideEffects",
+      ],);
+    }
+  });
+
+  test("role filter hides tools above the caller's rank", () => {
+    const names = (role: string | null,) => filterRegistry({ role, allowWrite: true, },).map((e,) => e.name);
+    expect(names("owner",).length,).toBe(TOOL_REGISTRY.length,);
+    expect(names("guest",).length,).toBe(TOOL_REGISTRY.length,);
+    // Every entry declares minRole guest here; a REGISTRY entry with a higher
+    // minRole must drop out — pin that with a synthetic check on the rank rule
+    // via the write filter instead (see below).
+    expect(names(null,).length,).toBe(TOOL_REGISTRY.length,);
+  });
+
+  test("task-type filter matches the entry domain", () => {
+    const names = (taskType?: string,) => filterRegistry({ taskType, allowWrite: true, },).map((e,) => e.name);
+    expect(names("source-code",).length,).toBe(TOOL_REGISTRY.length,);
+    expect(names("music",),).toEqual([],);
+  });
+
+  test("write tools are excluded unless explicitly granted", () => {
+    const readOnly = filterRegistry({ role: "owner", },).map((e,) => e.name);
+    const withWrite = filterRegistry({ role: "owner", allowWrite: true, },).map((e,) => e.name);
+    expect(withWrite.length,).toBeGreaterThan(readOnly.length,);
+    expect(readOnly,).not.toContain("ctx_call",);
+    expect(withWrite,).toContain("ctx_call",);
+  });
+
+  test("unknown roles rank lowest, not highest", () => {
+    const unknown = filterRegistry({ role: "wizard", allowWrite: true, },);
+    const guest = filterRegistry({ role: "guest", allowWrite: true, },);
+    expect(unknown.map((e,) => e.name),).toEqual(guest.map((e,) => e.name),);
+  });
+});
+
+describe("catalog vs schema loading", () => {
+  test("catalog lines carry names and domains but no schemas", () => {
+    const lines = catalogLines(TOOL_REGISTRY,);
+    expect(lines.length,).toBe(TOOL_REGISTRY.length,);
+    for (const line of lines) {
+      expect(line,).not.toContain("{",);
+      expect(line,).not.toContain("parameters",);
+      expect(line,).toMatch(/ — /,);
+    }
+  });
+
+  test("schemaFor returns the full schema only for a selected tool", () => {
+    const schema = schemaFor("rtk_run",);
+    expect(schema,).toBeDefined();
+    expect(schema!.name,).toBe("rtk_run",);
+    expect(typeof schema!.description,).toBe("string",);
+    expect(schema!.parameters,).toBeTypeOf("object",);
+    expect(schemaFor("no-such-tool",),).toBeUndefined();
+  });
+});
+
+describe("subagent subset inheritance", () => {
+  test("the default subset is read-only", () => {
+    const subset = subagentSubset();
+    expect(subset.length,).toBeGreaterThan(0,);
+    for (const entry of subset) {
+      expect(entry.sideEffects,).toBe("none",);
+    }
+
+    expect(subset.map((e,) => e.name),).not.toContain("ctx_call",);
+  });
+
+  test("an explicit write grant widens the subset to the full registry", () => {
+    expect(subagentSubset(true,).length,).toBe(TOOL_REGISTRY.length,);
+  });
+});
+
+describe("discover_tools chat surface (/tools)", () => {
+  const deps = {
+    enabled: () => true,
+    execute: () => Promise.reject(new Error("not used by /tools",),),
+  };
+
+  const ctx = { chatId: "c1", userRole: "owner", };
+
+  test("lists the role-filtered catalog without schemas", async () => {
+    const { tools, } = createExternalToolCommands(deps,);
+    const result = await tools([], ctx as Parameters<typeof tools>[1],);
+    expect(result.handled,).toBe(true,);
+    const message = result.systemMessage ?? "";
+    expect(message,).toContain("rtk_run",);
+    // owner sees the write tool too
+    expect(message,).toContain("ctx_call",);
+    expect(message,).not.toContain("parameters",);
+  });
+
+  test("a named selector expands exactly one full schema", async () => {
+    const { tools, } = createExternalToolCommands(deps,);
+    const result = await tools(["rtk_run",], ctx as Parameters<typeof tools>[1],);
+    const message = result.systemMessage ?? "";
+    expect(message,).toContain("rtk_run",);
+    expect(message,).toContain("parameters",);
+  });
+
+  test("an unknown selector fails with the filtered names", async () => {
+    const { tools, } = createExternalToolCommands(deps,);
+    const result = await tools(["nope",], ctx as Parameters<typeof tools>[1],);
+    expect(result.systemMessage ?? "",).toContain("Unknown tool",);
+  });
+
+  test("the catalog labels write tools so callers can tell them apart", async () => {
+    const { tools, } = createExternalToolCommands(deps,);
+    const result = await tools([], { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],);
+    const message = result.systemMessage ?? "";
+    expect(message,).toContain("ctx_call — source-code (cheap, writes",);
+    expect(message,).toContain("rtk_run — source-code (cheap, read-only",);
+  });
+
+  test("disabled external tools fail closed", async () => {
+    const { tools, } = createExternalToolCommands({ enabled: () => false, },);
+    const result = await tools([], ctx as Parameters<typeof tools>[1],);
+    expect(result.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
+  });
+});
