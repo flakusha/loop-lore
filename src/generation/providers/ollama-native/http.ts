@@ -12,7 +12,6 @@ import type { GenerationMessage, } from "../../gen-types-options";
 import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, GenerateResponse, } from "../types";
-import { ProviderError, } from "../types";
 import type { OllamaNativeState, } from "./types";
 export { combineAbortSignals, };
 

@@ -10,7 +10,6 @@
 import { safeFetch, safeJsonStringify, } from "../../../utils";
 import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
-import { ProviderError, } from "../types";
 import type { LibreTranslateState, } from "./types";
 export { combineAbortSignals, };
 
