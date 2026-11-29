@@ -110,4 +110,31 @@ describeOrSkip("inbound LSP stdio server main()", () => {
     expect(exitCodeAfter,).toBe(prevExitCode,);
     expect(logCalls.some((call,) => call.level === "info" && call.message.includes("ready",)),).toBe(true,);
   });
+
+  test("a tokenless initialize fed through stdin gets a framed error response", async () => {
+    bootRuntime = {};
+    const prevExitCode = process.exitCode ?? 0;
+    const stdoutWrite = process.stdout.write.bind(process.stdout,);
+    const captured: string[] = [];
+    process.stdout.write = ((chunk: unknown,): boolean => {
+      captured.push(String(chunk,),);
+      return true;
+    }) as typeof process.stdout.write;
+
+    try {
+      await main();
+      const body = JSON.stringify({ jsonrpc: "2.0", id: 7, method: "initialize", params: {}, },);
+      process.stdin.emit("data", Buffer.from(`Content-Length: ${Buffer.byteLength(body,)}\r\n\r\n${body}`,),);
+      await new Promise((resolve,) => setTimeout(resolve, 25,));
+    } finally {
+      process.stdin.removeAllListeners("data",);
+      process.stdin.removeAllListeners("end",);
+      process.stdout.write = stdoutWrite;
+      process.exitCode = prevExitCode;
+    }
+
+    const frame = captured.join("",);
+    expect(frame,).toContain("Content-Length:",);
+    expect(frame,).toContain("initialize requires initializationOptions.token",);
+  });
 },);

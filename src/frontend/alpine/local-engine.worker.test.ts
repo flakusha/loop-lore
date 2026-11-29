@@ -55,4 +55,36 @@ describe("local-engine.worker protocol", () => {
     expect(error?.message,).toBe("generation failed: boom",);
     expect(posted.some((p,) => p.kind === "generated"),).toBe(false,);
   });
+
+  test("progress posts, unload clears, and generate-without-model errors", async () => {
+    const progressCdn = await writeFixture(
+      "progress-cdn.mjs",
+      "export async function pipeline(_kind, _model, opts) {\n" +
+        "  if (opts && opts.progress_callback) { opts.progress_callback({ loaded: 3, total: 9 }); }\n" +
+        "  return async () => 'out';\n" +
+        "}\n",
+    );
+
+    send({ kind: "load", id: 10, model: "pm", device: "wasm", dtype: "fp32", cdn: progressCdn, },);
+    await flushPosts(posted,);
+    expect(posted,).toContainEqual({ kind: "progress", loaded: 3, total: 9, },);
+    expect(posted,).toContainEqual({ kind: "ready", id: 10, engine: "transformers-wasm", },);
+
+    posted.length = 0;
+    send({ kind: "load", id: 11, model: "pm", device: "wasm", dtype: "fp32", cdn: progressCdn, },);
+    await flushPosts(posted,);
+    expect(posted,).toContainEqual({ kind: "ready", id: 11, engine: "transformers-cached", },);
+
+    posted.length = 0;
+    send({ kind: "unload", id: 12, },);
+    await flushPosts(posted,);
+    expect(posted,).toContainEqual({ kind: "unloaded", id: 12, },);
+
+    posted.length = 0;
+    send({ kind: "generate", id: 13, input: "hi", maxTokens: 1, },);
+    await flushPosts(posted,);
+    const error = posted.find((p,) => p.kind === "error");
+    expect(error?.id,).toBe(13,);
+    expect(error?.message,).toBe("no browser model loaded",);
+  });
 });
