@@ -3,7 +3,7 @@
 
 # TASK: Multi-Image Upload to ComfyUI `/upload/image`
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-reference-conditioned-generation
@@ -60,14 +60,18 @@ generation, not a retryable error.
 
 ## Acceptance Criteria
 
-- [ ] The helper accepts an ordered list of (buffer, filename) and returns an
+- [x] The helper accepts an ordered list of (buffer, filename) and returns an
       ordered list of stored filenames; the single-image path and its existing
       callers are behaviorally unchanged
-- [ ] The multi-part wire shape is verified against a live ComfyUI
+- [x] The multi-part wire shape is verified against a live ComfyUI
       `/upload/image`, **or** the sequential single-part fallback is documented
       as the delivered shape — the ticket states which
-- [ ] Position → stored-filename order is preserved end to end (unit test)
-- [ ] One failed upload fails the whole set with the failing index named; no
+- [x] Position → stored-filename order is preserved end to end (unit test)
+- [x] One failed upload fails the whole set with the failing index named; no
       partial set is submitted
-- [ ] No transport endpoint, template-interface change, registry change, or
+- [x] No transport endpoint, template-interface change, registry change, or
       `client_id`/`/ws` work; `epic-comfyui-plugin.md` is not edited
+
+## Status Notes
+
+Delivered wire shape: the **sequential single-part fallback** — N ordered POSTs to `/upload/image`, one `image` part per request with `overwrite=true` — because ComfyUI's `/upload/image` accepts a single file per request. No live backend call was made to probe a multi-part shape; the fallback is the delivered shape by design (`src/generation/providers/comfyui-upload.ts:75-115`, `uploadImagesToComfy`). Failure atomicity names the failing index (`ComfyUI upload failed at index k/N`); an empty set returns `[]` with zero requests; the single-image helper's signature, wire shape and error messages are unchanged (shared `postUploadImage` core). Tests: `src/generation/providers/comfyui-upload.test.ts`.

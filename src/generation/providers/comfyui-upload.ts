@@ -9,34 +9,29 @@
 import { safeJsonStringify, } from "../../utils";
 import { proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 
+interface ComfyImageUploadOptions {
+  baseUrl: string;
+  timeoutMs: number;
+  buffer: Buffer;
+  filename: string;
+  apiKey?: string;
+}
+
 /**
- * Upload an input image for LoadImage nodes to reference.
- * @param baseUrl - ComfyUI base URL
- * @param timeoutMs - request timeout in ms
- * @param buffer - image bytes
- * @param filename - name the file gets in the ComfyUI input directory
- * @param apiKey - optional Bearer credential for proxy-fronted engines
- * @returns the stored filename (pass to LoadImage's `image` input)
- * @throws {Error}
- * @throws {Error}
+ * Single-image POST core shared by the single and ordered-multi helpers.
+ * @throws {Error} on request failure or a missing stored filename
  */
-export async function uploadImageToComfy(
-  baseUrl: string,
-  timeoutMs: number,
-  buffer: Buffer,
-  filename: string,
-  apiKey?: string,
-): Promise<string> {
+async function postUploadImage(options: ComfyImageUploadOptions,): Promise<string> {
   const form = new FormData();
-  form.append("image", new Blob([new Uint8Array(buffer,),], { type: "image/png", },), filename,);
+  form.append("image", new Blob([new Uint8Array(options.buffer,),], { type: "image/png", },), options.filename,);
   form.append("overwrite", "true",);
 
-  const result = await safeFetch<{ name?: string }>(`${baseUrl}/upload/image`, {
+  const result = await safeFetch<{ name?: string }>(`${options.baseUrl}/upload/image`, {
     method: "POST",
-    headers: apiKey ? { authorization: `Bearer ${apiKey}`, } : undefined,
+    headers: options.apiKey ? { authorization: `Bearer ${options.apiKey}`, } : undefined,
     body: form,
-    timeout: timeoutMs,
-    proxy: proxyForUrl(baseUrl,),
+    timeout: options.timeoutMs,
+    proxy: proxyForUrl(options.baseUrl,),
   },);
 
   if (!result.ok) {
@@ -50,6 +45,72 @@ export async function uploadImageToComfy(
   }
 
   return result.data.name;
+}
+
+/**
+ * Upload an input image for LoadImage nodes to reference.
+ * @param baseUrl - ComfyUI base URL
+ * @param timeoutMs - request timeout in ms
+ * @param buffer - image bytes
+ * @param filename - name the file gets in the ComfyUI input directory
+ * @param apiKey - optional Bearer credential for proxy-fronted engines
+ * @returns the stored filename (pass to LoadImage's `image` input)
+ * @throws {Error} on request failure or a missing stored filename
+ */
+export async function uploadImageToComfy(
+  baseUrl: string,
+  timeoutMs: number,
+  buffer: Buffer,
+  filename: string,
+  apiKey?: string,
+): Promise<string> {
+  return postUploadImage({ baseUrl, timeoutMs, buffer, filename, apiKey, },);
+}
+
+export interface ComfyMultiImageUploadOptions {
+  timeoutMs: number;
+  images: ReadonlyArray<{ buffer: Buffer; filename: string }>;
+  apiKey?: string;
+}
+
+/**
+ * Upload an ordered set of input images as N sequential single-part
+ * `/upload/image` POSTs — one `image` part per request with `overwrite=true`
+ * (ComfyUI accepts one file per request, so the sequential shape is the
+ * delivered wire format).
+ * @param baseUrl - ComfyUI base URL
+ * @param options - timeout, ordered (buffer, filename) images, optional apiKey
+ * @returns stored filenames in the input position order
+ * @throws {Error} on the first failing upload, naming the failing index; no
+ * retry and no partial list
+ */
+export async function uploadImagesToComfy(
+  baseUrl: string,
+  options: ComfyMultiImageUploadOptions,
+): Promise<string[]> {
+  const stored: string[] = [];
+  for (const [index, image,] of options.images.entries()) {
+    try {
+      stored.push(
+        await postUploadImage({
+          baseUrl,
+          timeoutMs: options.timeoutMs,
+          buffer: image.buffer,
+          filename: image.filename,
+          apiKey: options.apiKey,
+        },),
+      );
+    } catch (cause) {
+      throw new Error(
+        `ComfyUI upload failed at index ${index}/${options.images.length}: ${
+          cause instanceof Error ? cause.message : String(cause,)
+        }`,
+        { cause, },
+      );
+    }
+  }
+
+  return stored;
 }
 
 /** Reference to the ComfyUI input file a mask is overlaid onto. */
