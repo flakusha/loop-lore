@@ -13,7 +13,7 @@ import { getChildLogger, } from "../../logger";
  * Upper bound on the pre-exit log flush wait, so a stuck flush cannot defer
  * the exit forever.
  */
-export const FLUSH_TIMEOUT_MS = 2_000;
+const FLUSH_TIMEOUT_MS = 2_000;
 
 /** Options for {@link runStdioEntrypoint}. */
 export interface StdioEntrypointOptions {

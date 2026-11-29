@@ -15,7 +15,7 @@
 import { describe, expect, test, } from "bun:test";
 import { type Logger, setGlobalLogger, } from "../../logger";
 import { installFakeLogger, } from "../../test-utils/fake-logger";
-import { FLUSH_TIMEOUT_MS, runStdioEntrypoint, } from "./stdio-boot";
+import { runStdioEntrypoint, } from "./stdio-boot";
 
 describe("runStdioEntrypoint", () => {
   test("a rejected boot logs an error then exits with code 1, observed in one event list", async () => {
@@ -81,9 +81,6 @@ describe("runStdioEntrypoint", () => {
     },);
 
     setGlobalLogger(slowLogger as Logger,);
-    // The injected bound must be strictly shorter than the default so the
-    // never-settling flush loses the race deterministically.
-    expect(30,).toBeLessThan(FLUSH_TIMEOUT_MS,);
     const exits: number[] = [];
     try {
       await runStdioEntrypoint(Promise.reject(new Error("slow flush",),), {
