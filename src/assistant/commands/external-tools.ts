@@ -10,9 +10,10 @@
  * chat row set, which is what the web assistant and TUI both render.
  */
 import { ctxCallTool, externalToolsEnabled, rtkRunTool, } from "../../harness/external-tools";
+import { catalogLines, filterRegistry, schemaFor, } from "../../harness/tool-registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
-import { safeJsonParse, } from "../../utils";
+import { jsonStringifyOr, safeJsonParse, } from "../../utils";
 import {
   type CommandContext,
   type CommandHandler,
@@ -61,6 +62,7 @@ function disabledResult(name: string,): CommandResult {
 export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
   readonly rtk: CommandHandler;
   readonly ctx: CommandHandler;
+  readonly tools: CommandHandler;
 } {
   const enabled = deps.enabled ?? externalToolsEnabled;
   const rtkTool = deps.rtkTool ?? rtkRunTool;
@@ -108,7 +110,34 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     );
   };
 
-  return { rtk, ctx, };
+  // discover_tools capability (chat surface): the filtered catalog by
+  // default, one tool's full schema only when the caller names it.
+  const tools: CommandHandler = async (args, ctx,) => {
+    if (!enabled()) { return disabledResult("tools",); }
+    const [selector,] = args;
+    const role = ctx.userRole ?? null;
+    if (selector) {
+      const schema = schemaFor(selector,);
+      if (!schema) {
+        return {
+          systemMessage: `Unknown tool ${selector}. Registered: ${
+            filterRegistry({ role, allowWrite: true, },).map((entry,) => entry.name).join(", ",) || "none"
+          }.`,
+          handled: true,
+        };
+      }
+
+      return formatResult(`tool ${selector}`, { content: jsonStringifyOr(schema, "{}",), isError: false, },);
+    }
+
+    const lines = catalogLines(filterRegistry({ role, allowWrite: true, },),);
+    return {
+      systemMessage: lines.length > 0 ? `**Tools**\n${lines.join("\n",)}` : "No tools available for your role.",
+      handled: true,
+    };
+  };
+
+  return { rtk, ctx, tools, };
 }
 
 const commands = createExternalToolCommands();
@@ -127,4 +156,12 @@ registerCommand("ctx", commands.ctx, {
   requiredRole: "owner",
   capabilities: ["admin-only", "read-lore", "write-lore",],
   limits: { timeoutMs: 25_000, memoryMb: 256, },
+},);
+
+// discover_tools surface — catalog is read-only, so it stays available to
+// every chat role; schema expansion is role-filtered inside the handler.
+registerCommand("tools", commands.tools, {
+  available: false,
+  capabilities: ["read-lore",],
+  limits: { timeoutMs: 5_000, memoryMb: 64, },
 },);

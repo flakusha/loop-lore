@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * tool-registry.ts — per-tool metadata registry for the assistant tool loop.
+ *
+ * Extends the external-tools catalog (same module family, no second
+ * convention): every entry carries
+ * `{name, domain, cost, sideEffects, minRole, requiresExternalTools, discoveryOnly}`.
+ * The default prompt context loads the CATALOG (names + one-line domains)
+ * via `catalogLines`; the full JSON schema is only materialized through
+ * `schemaFor(name)` when a caller (model selection or `discover_tools`)
+ * asks for one tool. Capability tags are READ from
+ * `src/assistant/capabilities.ts` policy semantics (`read-*` allow,
+ * `write-*` review) — the `sideEffects` field mirrors them without
+ * importing the capability table.
+ *
+ * Subagents inherit a SUBSET: read-only entries (`sideEffects: "none"`)
+ * by default; write tools need an explicit grant (`allowWrite`).
+ */
+import { ChatParticipantRole, } from "../db/enums-core/actors";
+import type { ToolDefinition, } from "../plugins/types";
+import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, } from "./external-tools";
+
+/** Declared invocation cost class. */
+export type ToolCost = "free" | "cheap" | "expensive";
+
+/** Whether a call can mutate anything (`write`) or is pure read (`none`). */
+export type ToolSideEffects = "none" | "write";
+
+/** One registry row: the metadata contract from the ticket. */
+export interface ToolRegistryEntry {
+  /** Canonical tool name (matches the registered ToolDefinition). */
+  name: string;
+  /** One-line domain label used by the catalog. */
+  domain: string;
+  /** Declared invocation cost class. */
+  cost: ToolCost;
+  /** Whether a call mutates anything. */
+  sideEffects: ToolSideEffects;
+  /** Minimum chat participant role. */
+  minRole: ChatParticipantRole;
+  /** Whether the tool shells out to an external binary. */
+  requiresExternalTools: boolean;
+  /** Catalog-only entry (advertised but never auto-expanded). */
+  discoveryOnly: boolean;
+}
+
+/** Chat participant role privilege ranking (low → high). */
+const ROLE_RANK: Record<ChatParticipantRole, number> = {
+  guest: 0,
+  observer: 1,
+  member: 2,
+  gm: 3,
+  owner: 4,
+};
+
+/** The registry — one row per registered external tool. */
+export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
+  {
+    name: RTK_RUN,
+    domain: "source-code",
+    cost: "cheap",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+  },
+  {
+    name: CTX_CALL,
+    domain: "source-code",
+    cost: "cheap",
+    sideEffects: "write",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+  },
+];
+
+/** Filter inputs shared by registry queries. */
+export interface RegistryFilter {
+  /** Caller's chat participant role; unknown/missing roles rank lowest. */
+  role?: string | null;
+  /** Task type matched against the entry domain; undefined = no filter. */
+  taskType?: string;
+  /** False (default) excludes entries with side effects. */
+  allowWrite?: boolean;
+}
+
+/**
+ * Filter the registry by role, task type and write allowance.
+ * @param filter see {@link RegistryFilter}
+ * @returns the visible entries in registry order
+ */
+export function filterRegistry(filter: RegistryFilter = {},): readonly ToolRegistryEntry[] {
+  const known = filter.role !== null && filter.role !== undefined && filter.role in ROLE_RANK;
+  const rank = known ? ROLE_RANK[filter.role as ChatParticipantRole] : ROLE_RANK.guest;
+  return TOOL_REGISTRY.filter((entry,) =>
+    ROLE_RANK[entry.minRole] <= rank &&
+    (filter.taskType === undefined || entry.domain === filter.taskType) &&
+    (filter.allowWrite === true || entry.sideEffects === "none")
+  );
+}
+
+/**
+ * Catalog lines for the prompt section: names + one-line domains only —
+ * never schemas.
+ * @param entries visible registry entries
+ * @returns one line per entry
+ */
+export function catalogLines(entries: readonly ToolRegistryEntry[],): string[] {
+  return entries.map((entry,) =>
+    `${entry.name} — ${entry.domain} (${entry.cost}, ${
+      entry.sideEffects === "none" ? "read-only" : "writes"
+    }, min role ${entry.minRole})`
+  );
+}
+
+/** The registered tool definitions, by canonical name. */
+const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
+  [RTK_RUN]: rtkRunTool,
+  [CTX_CALL]: ctxCallTool,
+};
+
+/**
+ * Full schema for ONE selected tool — the on-demand half of the
+ * catalog-vs-schema loading rule.
+ * @param name canonical tool name
+ * @returns the schema bundle, or undefined for an unknown/unregistered name
+ */
+export function schemaFor(name: string,): {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+} | undefined {
+  const tool = TOOL_DEFINITIONS[name];
+  if (!tool) { return undefined; }
+  return { name: tool.name, description: tool.description, parameters: tool.parameters, };
+}
+
+/**
+ * The registry subset a scoped subagent inherits: read-only entries by
+ * default; write tools only with an explicit grant.
+ * @param allowWrite true when the subagent was explicitly granted write tools
+ * @returns the inherited entries in registry order
+ */
+export function subagentSubset(allowWrite = false,): readonly ToolRegistryEntry[] {
+  return TOOL_REGISTRY.filter((entry,) => allowWrite || entry.sideEffects === "none");
+}

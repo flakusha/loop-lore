@@ -7,8 +7,11 @@
  * them. Emits nothing unless LOOP_LORE_EXTERNAL_TOOLS=1.
  */
 import { externalToolsEnabled, } from "../../../harness/external-tools";
+import { catalogLines, TOOL_REGISTRY, } from "../../../harness/tool-registry";
 import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
+
+const catalog = catalogLines(TOOL_REGISTRY,).join("\n",);
 
 export const externalToolsSection: SectionBuilder = {
   name: "externalTools",
@@ -18,9 +21,11 @@ export const externalToolsSection: SectionBuilder = {
     content: wrapSection(
       "external_tools",
       [
-        "For source-code and text-document work, use the registered tools `rtk_run` and `ctx_call`.",
+        "Registered tools (catalog only — the full schema for a tool is provided when you select it, or via /tools):",
+        catalog,
         "rtk_run takes a read-only rtk argv array (read, grep, rg, find, ls, tree, diff, json, wc, status, gain).",
         "ctx_call takes {tool, args}; allowed tools are ctx_read, ctx_patch, ctx_glob, ctx_search, ctx_tree, ctx_delta, ctx_compose, ctx_callgraph and ctx_graph.",
+        "Prefer structure discovery (rtk status/ls/tree, ctx_tree/ctx_glob/ctx_callgraph) before full reads (ctx_read/grep).",
         "Anchored hashes for ctx_patch come from a prior ctx_read. Never invent a shell, file-read or file-write tool.",
         "Chat users can invoke /rtk and /ctx directly; site admins see their output as a chat message on web and TUI.",
       ].join("\n",),
