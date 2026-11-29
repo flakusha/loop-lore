@@ -216,6 +216,13 @@ generation:
   #   # llamaSwap:
   #   #   enabled: true
   #   #   configPath: "~/git-ai/ai-scripts/llama-swap.yaml"  # ~ expands to $HOME
+  #   # ── standalone ComfyUI (auto-start, default OFF) ─────
+  #   # comfyui:
+  #   #   enabled: true
+  #   #   binary: python                     # launch command
+  #   #   args: ["main.py", "--listen", "--port", "8188"]  # must bind the baseUrl port
+  #   #   baseUrl: "http://127.0.0.1:8188"   # explicit port required; GET /system_stats readiness
+  #   #   readinessTimeoutMs: 120000
   #   # ── honkbox server (auto-start) ───────────────────────
   #   # honkbox:
   #   #   enabled: true

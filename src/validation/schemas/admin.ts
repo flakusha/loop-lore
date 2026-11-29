@@ -230,8 +230,8 @@ export const AdminComfyUISetupResponse = t.Object({
 export const AdminComfyUIDiscoveryEntry = t.Object({
   name: t.String(),
   baseUrl: t.String(),
-  /** Where the candidate came from: config file or stored setup. */
-  source: t.Union([t.Literal("config"), t.Literal("stored")],),
+  /** Where the candidate came from: config file, stored setup, or the auto-started standalone instance. */
+  source: t.Union([t.Literal("config"), t.Literal("stored"), t.Literal("auto-start")],),
   /** Whether the generation failover path dispatches to this instance. */
   dispatching: t.Boolean(),
   reachable: t.Boolean(),
@@ -248,6 +248,15 @@ export const AdminComfyUIDiscoveryEntry = t.Object({
   reason: t.Optional(t.String(),),
   detail: t.Optional(t.String(),),
   httpStatus: t.Optional(t.Number(),),
+  /** Lifecycle state of the auto-started standalone instance (source="auto-start" only). */
+  autoStartState: t.Optional(t.Union([
+    t.Literal("starting"),
+    t.Literal("ready"),
+    t.Literal("failed"),
+    t.Literal("stopped"),
+  ],),),
+  /** Why the auto-start launch failed (source="auto-start" only). */
+  autoStartReason: t.Optional(t.String(),),
 },);
 
 /** Response body of GET /api/admin/sd-status/comfyui. */

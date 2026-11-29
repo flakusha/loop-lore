@@ -384,6 +384,70 @@ configPath = "/tmp/llama-swap.yaml"
     }
   });
 
+  test("parses generation.autoStart.comfyui with all knobs", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = ["main.py", "--listen", "--port", "8188"]
+baseUrl = "http://127.0.0.1:8188"
+readinessTimeoutMs = 60000
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.comfyui?.enabled,).toBe(true,);
+      expect(config.generation.autoStart?.comfyui?.binary,).toBe("python",);
+      expect(config.generation.autoStart?.comfyui?.args,).toEqual(["main.py", "--listen", "--port", "8188",],);
+      expect(config.generation.autoStart?.comfyui?.baseUrl,).toBe("http://127.0.0.1:8188",);
+      expect(config.generation.autoStart?.comfyui?.readinessTimeoutMs,).toBe(60000,);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("comfyui auto-start defaults: absent baseUrl falls back, absent key stays off", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = ["main.py"]
+`,
+    },);
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.generation.autoStart?.comfyui?.baseUrl,).toBeUndefined();
+      expect(config.generation.autoStart?.comfyui?.readinessTimeoutMs,).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+
+    setupConfigFiles({ "config.toml": "", },);
+    try {
+      expect(loadConfig(tmpDir,).generation.autoStart,).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("rejects a bad comfyui auto-start value at load", () => {
+    setupConfigFiles({
+      "config.toml": `
+[generation.autoStart.comfyui]
+enabled = true
+binary = "python"
+args = "not-an-array"
+`,
+    },);
+    try {
+      expect(() => loadConfig(tmpDir,)).toThrow(/autoStart|comfyui|args/,);
+    } finally {
+      cleanup();
+    }
+  });
+
   test("assistant.gmToolKeywordGate loads false and defaults to true when unset", () => {
     setupConfigFiles({
       "config.toml": `

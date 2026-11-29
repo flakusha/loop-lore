@@ -2,7 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Subprocess, } from "bun";
-import type { HonkboxAutoStartConfig, LlamaCppAutoStartConfig, SdCppAutoStartConfig, } from "../../config/schema";
+import type {
+  ComfyUIAutoStartConfig,
+  HonkboxAutoStartConfig,
+  LlamaCppAutoStartConfig,
+  SdCppAutoStartConfig,
+} from "../../config/schema";
 import type { Logger, } from "../../logger";
 
 /** Launch config retained so supervision restarts via the same spawn path. */
@@ -10,11 +15,12 @@ export type ServerLaunch =
   | { kind: "llama-cpp"; opts: LlamaCppOptions }
   | { kind: "llama-swap"; opts: LlamaSwapOptions }
   | { kind: "sd-cpp"; opts: SdCppOptions }
-  | { kind: "honkbox"; opts: HonkboxOptions };
+  | { kind: "honkbox"; opts: HonkboxOptions }
+  | { kind: "comfyui"; opts: ComfyUIOptions };
 
 /** */
 export interface ServerInstance {
-  type: "llama-cpp" | "llama-swap" | "sd-cpp" | "honkbox";
+  type: "llama-cpp" | "llama-swap" | "sd-cpp" | "honkbox" | "comfyui";
   process: Subprocess;
   port: number;
   pid: number;
@@ -27,6 +33,8 @@ export interface ServerInstance {
 export type LlamaCppOptions = LlamaCppAutoStartConfig;
 /** */
 export type SdCppOptions = SdCppAutoStartConfig;
+/** */
+export type ComfyUIOptions = ComfyUIAutoStartConfig;
 
 /** */
 export interface LlamaSwapOptions {

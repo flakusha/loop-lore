@@ -10,6 +10,7 @@ import {
 import {
   stopLivenessProbes as stopLivenessProbesDispatch,
 } from "./probes";
+import { startComfyUI as startComfyUIDispatch, } from "./start-comfy";
 import { startHonkbox as startHonkboxDispatch, } from "./start-honkbox";
 import {
   startLlamaCpp as startLlamaCppDispatch,
@@ -18,6 +19,7 @@ import {
 import { startSdCpp as startSdCppDispatch, } from "./start-sd";
 import { startSupervisedProbes as startSupervisedProbesDispatch, } from "./supervise";
 import type {
+  ComfyUIOptions,
   HonkboxOptions,
   LlamaCppOptions,
   LlamaSwapOptions,
@@ -27,6 +29,7 @@ import type {
 } from "./types";
 
 export type {
+  ComfyUIOptions,
   HonkboxOptions,
   LlamaCppOptions,
   LlamaSwapOptions,
@@ -89,6 +92,15 @@ export class ServerExternalManager implements ServerExternalHost {
    */
   async startLlamaSwap(opts: LlamaSwapOptions,): Promise<ServerInstance | null> {
     return startLlamaSwapDispatch(this, opts,);
+  }
+
+  /**
+   * Start standalone ComfyUI (`binary args…`) and wait for /system_stats.
+   * @param opts
+   * @returns the started instance, or null when it could not be started.
+   */
+  async startComfyUI(opts: ComfyUIOptions,): Promise<ServerInstance | null> {
+    return startComfyUIDispatch(this, opts,);
   }
 
   /**
