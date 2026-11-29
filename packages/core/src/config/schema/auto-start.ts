@@ -206,6 +206,29 @@ export interface HonkboxAutoStartConfig {
   extraArgs?: string[];
 }
 
+/**
+ * Standalone ComfyUI spawned by loop-lore itself. The launched process must
+ * bind the port encoded in `baseUrl` — loop-lore never passes a `--port`
+ * itself, the operator owns the launch args. Readiness is `GET
+ * {baseUrl}/system_stats`.
+ */
+export interface ComfyUIAutoStartConfig {
+  /** Enable auto-start of standalone ComfyUI */
+  enabled: boolean;
+  /** Launch command (e.g. "python" or an absolute binary path) */
+  binary: string;
+  /** Launch args (e.g. ["main.py", "--listen", "--port", "8188"]) */
+  args: string[];
+  /**
+   * Base URL the launched server answers on (default: "http://127.0.0.1:8188").
+   * Must carry an explicit port — readiness probing and the admin status
+   * surface resolve against this URL, never against a separate port knob.
+   */
+  baseUrl?: string;
+  /** Readiness wait budget in ms (default: 120000); expiry = failed state */
+  readinessTimeoutMs?: number;
+}
+
 /** */
 export interface AutoStartConfig {
   /** Spawn llama.cpp server as child process at startup */
@@ -216,4 +239,6 @@ export interface AutoStartConfig {
   sdCpp?: SdCppAutoStartConfig;
   /** Spawn honkbox server as child process at startup */
   honkbox?: HonkboxAutoStartConfig;
+  /** Spawn standalone ComfyUI as child process at startup */
+  comfyui?: ComfyUIAutoStartConfig;
 }

@@ -21,6 +21,7 @@
 
 import { stop, } from "./lifecycle";
 import { probeInstance, } from "./probes";
+import { startComfyUI, } from "./start-comfy";
 import { startHonkbox, } from "./start-honkbox";
 import { startLlamaCpp, startLlamaSwap, } from "./start-llama";
 import { startSdCpp, } from "./start-sd";
@@ -164,6 +165,8 @@ export async function restartInstance(
       next = await startLlamaSwap(host, launch.opts,);
     } else if (launch.kind === "honkbox") {
       next = await startHonkbox(host, launch.opts,);
+    } else if (launch.kind === "comfyui") {
+      next = await startComfyUI(host, launch.opts,);
     } else {
       next = await startSdCpp(host, launch.opts,);
     }

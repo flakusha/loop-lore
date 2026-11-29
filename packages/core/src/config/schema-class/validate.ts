@@ -80,6 +80,36 @@ function validateFeatureProfile(config: Config,): void {
 }
 
 /**
+ * Standalone ComfyUI auto-start: reject malformed values at load rather than
+ * at spawn time (a non-array `args` or a port-less `baseUrl` would otherwise
+ * surface as a runtime failure inside the boot background job).
+ * @param config - Fully merged config to check, after defaults are applied.
+ * @throws {Error} If the comfyui auto-start block is malformed.
+ */
+function validateComfyUIAutoStart(config: Config,): void {
+  const cfg = config.generation?.autoStart?.comfyui;
+  if (!cfg) { return; }
+  if (typeof cfg.enabled !== "boolean") {
+    throw new Error("generation.autoStart.comfyui.enabled must be a boolean",);
+  }
+  if (typeof cfg.binary !== "string" || cfg.binary.trim() === "") {
+    throw new Error("generation.autoStart.comfyui.binary must be a non-empty string",);
+  }
+  if (!Array.isArray(cfg.args,) || !cfg.args.every((arg,) => typeof arg === "string")) {
+    throw new Error("generation.autoStart.comfyui.args must be an array of strings",);
+  }
+  if (cfg.baseUrl !== undefined && (typeof cfg.baseUrl !== "string" || !/^https?:\/\/.+:\d+/.test(cfg.baseUrl,))) {
+    throw new Error(
+      `generation.autoStart.comfyui.baseUrl must be an http(s) URL with an explicit port: "${String(cfg.baseUrl,)}"`,
+    );
+  }
+  if (
+    cfg.readinessTimeoutMs !== undefined && (!Number.isFinite(cfg.readinessTimeoutMs,) || cfg.readinessTimeoutMs <= 0)
+  ) {
+    throw new Error("generation.autoStart.comfyui.readinessTimeoutMs must be a positive number",);
+  }
+}
+/**
  * @param config - Fully merged config to check, after defaults are applied.
  * @throws {Error} If any config value fails schema validation.
  */
@@ -231,4 +261,5 @@ export const validate = (config: Config,): void => {
   // non-`provider/id` models are config rot — reject at load, not at dispatch.
   validateAcpProfiles(config.harness.acp,);
   validateComfyUIModels(config,);
+  validateComfyUIAutoStart(config,);
 };

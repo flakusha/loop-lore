@@ -269,6 +269,13 @@ openaiCompatible = []
 # # hiresUpscalersDir = "/path/to/upscalers"
 # # embdDir = "/path/to/embeddings"
 #
+# [generation.autoStart.comfyui]
+# enabled = true                       # default OFF — uncomment to spawn standalone ComfyUI at boot
+# binary = "python"                    # launch command
+# args = ["main.py", "--listen", "--port", "8188"]  # must bind the port in baseUrl
+# baseUrl = "http://127.0.0.1:8188"    # explicit port required; GET /system_stats readiness probe
+# readinessTimeoutMs = 120000
+#
 # [generation.autoStart.honkbox]
 # enabled = true
 # port = 9010                          # GET /health readiness probe (60s timeout)

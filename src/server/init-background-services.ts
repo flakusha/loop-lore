@@ -264,6 +264,24 @@ export async function initBackgroundServices(
         })(),
       },);
     }
+
+    const comfyuiCfg = autoStart?.comfyui;
+    if (comfyuiCfg?.enabled) {
+      logger.info("auto-starting standalone ComfyUI", {
+        module: "server",
+        baseUrl: comfyuiCfg.baseUrl ?? "http://127.0.0.1:8188",
+      },);
+
+      initJobs.push({
+        name: "comfyui",
+        promise: (async () => {
+          const instance = await serverManager.startComfyUI(comfyuiCfg,);
+          if (!instance) {
+            logger.warn("ComfyUI auto-start failed or skipped", { module: "server", },);
+          }
+        })(),
+      },);
+    }
   } else {
     logger.debug("autoStart not configured — skipping external server launch", { module: "server", },);
   }

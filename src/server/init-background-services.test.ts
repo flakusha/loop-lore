@@ -75,6 +75,7 @@ interface ManagerCalls {
   llamaSwap: unknown[];
   sdCpp: unknown[];
   honkbox: unknown[];
+  comfyui: unknown[];
 }
 
 function makeManager(behavior: {
@@ -82,9 +83,10 @@ function makeManager(behavior: {
   llamaSwap?: { port: number; pid: number } | null;
   sdCpp?: { port: number; pid: number } | null;
   honkbox?: { port: number; pid: number } | null;
+  comfyui?: { port: number; pid: number } | null;
   llamaCppError?: Error;
 },): { manager: ServerExternalManager; calls: ManagerCalls } {
-  const calls: ManagerCalls = { llamaCpp: [], llamaSwap: [], sdCpp: [], honkbox: [], };
+  const calls: ManagerCalls = { llamaCpp: [], llamaSwap: [], sdCpp: [], honkbox: [], comfyui: [], };
   const manager = {
     startLlamaCpp: async (cfg: unknown,) => {
       calls.llamaCpp.push(cfg,);
@@ -102,6 +104,10 @@ function makeManager(behavior: {
     startHonkbox: async (cfg: unknown,) => {
       calls.honkbox.push(cfg,);
       return behavior.honkbox ?? null;
+    },
+    startComfyUI: async (cfg: unknown,) => {
+      calls.comfyui.push(cfg,);
+      return behavior.comfyui ?? null;
     },
   };
 
@@ -227,6 +233,52 @@ describe("initBackgroundServices", () => {
     expect(failure,).toBeDefined();
     expect(failure?.args?.[1],).toEqual({ module: "server", job: "llama.cpp", },);
     expect(failure?.args?.[0],).toMatchObject({ message: expect.stringContaining("llama boom",), },);
+  });
+
+  test("auto-starts standalone ComfyUI with the resolved config when enabled", async () => {
+    const { logger, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({ comfyui: { port: 8188, pid: 1, }, },);
+    const comfyui = {
+      enabled: true,
+      binary: "python",
+      args: ["main.py", "--port", "8188",],
+      baseUrl: "http://127.0.0.1:8188",
+      readinessTimeoutMs: 1000,
+    };
+
+    await initBackgroundServices(
+      db,
+      makeConfig({ charactersEnabled: false, autoStart: { comfyui, }, },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toEqual([comfyui,],);
+  });
+
+  test("skips the standalone ComfyUI start when disabled or absent", async () => {
+    const { logger, } = makeLogger();
+    const { manager, calls: managerCalls, } = makeManager({},);
+    await initBackgroundServices(
+      db,
+      makeConfig({
+        charactersEnabled: false,
+        autoStart: { comfyui: { enabled: false, binary: "python", args: [], }, },
+      },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toHaveLength(0,);
+
+    await initBackgroundServices(
+      db,
+      makeConfig({ charactersEnabled: false, autoStart: undefined, },),
+      logger,
+      manager,
+    );
+
+    expect(managerCalls.comfyui,).toHaveLength(0,);
   });
 
   test("stop() clears the regex telemetry flush timer", async () => {
