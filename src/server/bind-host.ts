@@ -17,10 +17,17 @@
 import { lookup, } from "node:dns/promises";
 import { isIP, } from "node:net";
 
+/** A host resolver returning every address a name maps to. */
+export type BindHostResolver = (
+  hostname: string,
+) => Promise<{ address: string; family: number }[]>;
+
 /** Options for {@link resolveBindHost}. */
 export interface ResolveBindHostOptions {
   /** The configured host: a name ("localhost") or an IP literal ("127.0.0.1"). */
   host: string;
+  /** Resolver seam. Defaults to node:dns `lookup` with `all: true`. */
+  lookup?: BindHostResolver;
 }
 
 /**
@@ -47,6 +54,15 @@ export function selectBindAddress(addresses: readonly string[],): string | null 
 }
 
 /**
+ * The default path keeps the all:true record-list shape `selectBindAddress`
+ * expects; a bare `lookup(host)` would return a single record, not a list.
+ * @param hostname - the host name to resolve
+ * @returns every address the name maps to
+ */
+const defaultLookup: BindHostResolver = async (hostname: string,) =>
+  await lookup(hostname, { all: true, verbatim: true, },);
+
+/**
  * Resolve the configured host to the single address the listener binds.
  * An IP literal passes through untouched (so "0.0.0.0" still binds every
  * interface and "::1" still binds IPv6 only); a name is resolved once and
@@ -61,7 +77,7 @@ export async function resolveBindHost(options: ResolveBindHostOptions,): Promise
   const literal = ipLiteral(host,);
   if (host === "") { return host; }
   if (literal !== null) { return literal; }
-  const resolved = await lookup(host, { all: true, verbatim: true, },).catch((cause: unknown,) => {
+  const resolved = await (options.lookup ?? defaultLookup)(host,).catch((cause: unknown,) => {
     const reason = cause instanceof Error ? cause.message : String(cause,);
     throw new Error(`host "${host}" could not be resolved: ${reason} — set server.host to an address that resolves`, {
       cause,
