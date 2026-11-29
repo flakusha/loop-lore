@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * FIFO wait-with-position for over-cap agent worktree spawns. Instead of an
+ * instant 429, a waiter enqueues, polls the capacity check on an injected
+ * sleep seam, and either acquires a slot or leaves the queue with its
+ * position reported — never silently dropped.
+ */
+import type { Kysely, } from "kysely";
+import type { DB, } from "../../db/schema";
+import { checkWorktreeCapacity, type SandboxDecision, } from "./sandbox";
+
+/** Default ceiling for one waiter (`waitMs`). */
+export const DEFAULT_SLOT_WAIT_MS = 30_000;
+/** Default poll interval between capacity checks (`pollMs`). */
+export const DEFAULT_SLOT_POLL_MS = 500;
+
+/** Options for {@link WorktreeSlotQueue.waitForWorktreeSlot}. */
+export interface WaitWorktreeSlotOptions {
+  database: Kysely<DB>;
+  tokenId: string;
+  /** Capacity probe (default `checkWorktreeCapacity`). */
+  check?: (tokenId: string,) => Promise<SandboxDecision>;
+  /** Total wait ceiling in ms (default 30s). */
+  waitMs?: number;
+  /** Poll interval in ms (default 500ms). */
+  pollMs?: number;
+  /** Injectable timer pause — tests pass a no-op. */
+  sleep?: (ms: number,) => Promise<void>;
+  /** Injectable clock; `waitMs` is measured against it. */
+  now?: () => number;
+  /** Abandoning the wait removes the waiter from the queue. */
+  signal?: AbortSignal;
+}
+
+/** Discriminated outcome of a slot wait. */
+export type WorktreeSlotOutcome =
+  | { acquired: true }
+  | {
+    acquired: false;
+    /** 1-based rank in the FIFO at the moment the wait ended. */
+    position: number;
+    reason: string;
+    retryAfterSec: number;
+  };
+
+/** Per-process FIFO of waiters plus the poll loop. */
+export interface WorktreeSlotQueue {
+  waitForWorktreeSlot(options: WaitWorktreeSlotOptions,): Promise<WorktreeSlotOutcome>;
+}
+
+interface Waiter {
+  tokenId: string;
+}
+
+function defaultSleep(ms: number,): Promise<void> {
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms,);
+  return promise;
+}
+
+/** Remove a waiter by identity; duplicates of the same tokenId are safe. */
+function dequeue(waiters: Waiter[], waiter: Waiter,): void {
+  const index = waiters.indexOf(waiter,);
+  if (index !== -1) { waiters.splice(index, 1,); }
+}
+
+/**
+ * One waiter's poll loop. The waiter identity is captured so a duplicate
+ * `tokenId` enqueue cannot remove the wrong entry.
+ * @throws {Error} when the capacity check rejects
+ */
+async function waitInQueue(
+  waiters: Waiter[],
+  options: WaitWorktreeSlotOptions,
+): Promise<WorktreeSlotOutcome> {
+  const check = options.check ??
+    ((tokenId: string,) => checkWorktreeCapacity(options.database, tokenId,));
+
+  const waitMs = options.waitMs ?? DEFAULT_SLOT_WAIT_MS;
+  const pollMs = options.pollMs ?? DEFAULT_SLOT_POLL_MS;
+  const sleep = options.sleep ?? defaultSleep;
+  const now = options.now ?? Date.now;
+
+  const waiter: Waiter = { tokenId: options.tokenId, };
+  const position = waiters.length + 1;
+  waiters.push(waiter,);
+
+  const deadline = now() + waitMs;
+  const walkAway = (reason: string,): WorktreeSlotOutcome => {
+    dequeue(waiters, waiter,);
+    return {
+      acquired: false,
+      position,
+      reason,
+      retryAfterSec: Math.max(1, Math.ceil(waitMs / 1000,),),
+    };
+  };
+
+  try {
+    for (;;) {
+      if (options.signal?.aborted) {
+        return walkAway("aborted while waiting for a worktree slot",);
+      }
+
+      const decision = await check(options.tokenId,);
+      if (decision.allowed) {
+        dequeue(waiters, waiter,);
+        return { acquired: true, };
+      }
+
+      if (now() >= deadline) {
+        return walkAway(decision.reason ?? "timed out waiting for a worktree slot",);
+      }
+
+      await sleep(pollMs,);
+    }
+  } catch (error) {
+    dequeue(waiters, waiter,);
+    throw error;
+  }
+}
+
+/**
+ * Create an isolated FIFO queue. Route mounts share the module-level
+ * {@link worktreeSlotQueue}; tests create their own instance.
+ */
+export function createWorktreeSlotQueue(): WorktreeSlotQueue {
+  const waiters: Waiter[] = [];
+  return {
+    waitForWorktreeSlot: (options,) => waitInQueue(waiters, options,),
+  };
+}
+
+/** Process-wide FIFO shared by every agent worktree route mount. */
+export const worktreeSlotQueue: WorktreeSlotQueue = createWorktreeSlotQueue();

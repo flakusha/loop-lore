@@ -3,6 +3,7 @@
 
 /** Injectable seams shared by the agent worktree + check route plugins. */
 import type { AgentAuthDeps, } from "./auth";
+import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
 
 export interface SpawnArgs {
   cwd: string;
@@ -22,6 +23,11 @@ export type RemoveWorktree = (args: RemoveArgs,) => Promise<void>;
 
 export type MeasureDirectoryBytes = (path: string,) => Promise<number>;
 
+/** Slot-queue seam so route tests never wait on real timers. */
+export type WaitWorktreeSlot = (
+  options: WaitWorktreeSlotOptions,
+) => Promise<WorktreeSlotOutcome>;
+
 /** A running `bun run check` process, consumed by the SSE handler. */
 export interface CheckExecution {
   stream: ReadableStream<Uint8Array>;
@@ -40,6 +46,8 @@ export interface AgentRouteOpts extends AgentAuthDeps {
   spawnWorktree?: SpawnWorktree;
   removeWorktree?: RemoveWorktree;
   measureDirectoryBytes?: MeasureDirectoryBytes;
+  /** Slot-queue override (default: the shared `worktreeSlotQueue`). */
+  waitWorktreeSlot?: WaitWorktreeSlot;
   runCheck?: RunCheck;
   /** Directory holding `.plan/tickets/*.md` (ticket routes only). */
   ticketsDir?: string;
