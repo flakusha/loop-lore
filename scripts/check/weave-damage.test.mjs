@@ -156,7 +156,11 @@ function runGate(dir, { args = [], weaveBase = "HEAD", env: extraEnv = {}, } = {
     stderr: "pipe",
     env,
   },);
-  return { code: proc.exitCode, out: new TextDecoder().decode(proc.stdout,), };
+  return {
+    code: proc.exitCode,
+    out: new TextDecoder().decode(proc.stdout,),
+    err: new TextDecoder().decode(proc.stderr,),
+  };
 }
 
 test("growth in a tracked file is reported and fails the gate", () => {
@@ -257,6 +261,39 @@ test("advisoryDriftFiles splits drifting files by diff-vs-base", () => {
     const advisory = advisoryDriftFiles("HEAD", scanned, driftFiles, dir,);
     expect(advisory,).toEqual(["tracked.ts",],);
     expect(advisoryDriftFiles("HEAD", scanned, new Set(), dir,),).toEqual([],);
+  },);
+});
+
+// End-to-end advisory: the file equals the weave base (content restored
+// after HEAD moved on) so the status-based scan list includes it, the stub
+// marks it, and the damage rule downgrades it to a naming advisory line.
+// The stub must also announce itself on stderr and on the summary line.
+test("stub drift on a base-identical file is advisory and the stub is loud", () => {
+  withRepo((dir,) => {
+    const baseSha = spawnGit(dir, ["rev-parse", "HEAD",],).stdout.toString().trim();
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    spawnGit(dir, [
+      "-c",
+      `include.path=${hostConfigPath()}`,
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-am",
+      "head moves on",
+    ],);
+    writeFileSync(join(dir, "tracked.ts",), "const base = 1;\n",); // back to base
+    const { code, out, err, } = runGate(dir, {
+      weaveBase: baseSha,
+      env: { WEAVE_DPRINT_STUB: "drift", },
+    },);
+    expect(code,).toBe(0,);
+    expect(out,).toContain("drift (pre-existing)",);
+    expect(out,).toContain("tracked.ts",);
+    expect(out,).toContain("dprint STUBBED",);
+    expect(err,).toContain("WEAVE_DPRINT_STUB=drift active",);
   },);
 });
 
