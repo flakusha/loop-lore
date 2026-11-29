@@ -97,3 +97,25 @@ names are normative in
 
 For the full scheduling model, see [`docs/spec/generation-scheduler.md`](../spec/generation-scheduler.md).
 For the epic driving this work, see [`epic-llm-request-scheduler.md`](../../.plan/epics/epic-llm-request-scheduler.md).
+
+## llama-server slot persistence (auto-start)
+
+`[generation.autoStart.llamaCpp].slotPersistence` (default: off) passes
+`--slot-save-path <instance state dir>/llama-slots` to the auto-started
+llama-server; the directory is created on demand under the per-instance
+state dir, so two instances never share slot files. Loop-lore only
+provisions the directory — slots are saved and restored per request via
+llama-server's `POST /slots/{id}?action=save|restore`. Revisit trigger: pin
+request `id_slot` values (and drive save/restore across restarts from
+loop-lore) only if prompt-cache hit rates after restarts disappoint.
+
+## llama-swap per-alias reasoning-effort variants
+
+`configs/config.llama-swap-effort-variants.example.yaml` shows the recipe:
+one weights copy served under three aliases (`<model>`, `<model>:low`,
+`<model>:high`), with per-alias `filters.setParamsByID` mapping
+`chat_template_kwargs.reasoning_effort` — no reload, no second GGUF. Aliases
+win for static variants: the effort level is baked into the request path and
+applies to every call on that alias. They lose for dynamic per-call levels:
+routing per request to a different alias to change one field is clumsy, so
+per-request `reasoning_effort` passthrough is the better tool there.
