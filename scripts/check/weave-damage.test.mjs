@@ -116,6 +116,10 @@ function withRepo(fn,) {
       join(import.meta.dir, "weave-damage.mjs",),
       join(dir, "scripts", "check", "weave-damage.mjs",),
     );
+    copyFileSync(
+      join(import.meta.dir, "weave-damage-dprint.mjs",),
+      join(dir, "scripts", "check", "weave-damage-dprint.mjs",),
+    );
     mkdirSync(join(dir, "src",), { recursive: true, },);
     symlinkSync(join(repoRoot, "src", "cli",), join(dir, "src", "cli",), "dir",);
     symlinkSync(join(repoRoot, "node_modules",), join(dir, "node_modules",), "dir",);
