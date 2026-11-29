@@ -26,7 +26,8 @@ export abstract class AsyncLogQueueBase {
   protected buffer: LogEntry[] = [];
   /** The owner's live transport list. `readonly` here, not a copy: the logger
    *  that handed it over stays the sole mutator (`addTransport`), so a snapshot
-   *  would diverge the moment a transport is registered at runtime. */
+   *  would diverge the moment a transport is registered at runtime. Children
+   *  share the same list — one queue, one timer, every transport. */
   protected readonly transports: readonly Transport[];
   protected timer: ReturnType<typeof setInterval> | null = null;
   protected flushing = false;
