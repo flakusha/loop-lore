@@ -101,6 +101,9 @@ const NON_MOUNT_POINTS = new Set([
   // Nested inside actorMemoriesRoutes (v1 actors surface -> actor-memories.ts),
   // so mounting it in register-plugins.ts would duplicate every /api/v1 route.
   "memoryAuditRoutes",
+  // Nested inside telemetryRoutes (v1 base-surface -> telemetry.ts), so a
+  // top-level mount would duplicate the analytics routes under /api/v1.
+  "llmUsageRoutes",
 ],);
 
 await collectRouteFactories();
