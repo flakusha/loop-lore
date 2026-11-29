@@ -16,7 +16,7 @@
 import { describe, expect, test, } from "bun:test";
 import { captureHandler, flushPosts, useWorkerProtocol, } from "../../test-utils/worker-protocol";
 
-const { posted, fixtureDir, writeFixture, } = useWorkerProtocol("worker-fixtures-local-",);
+const { posted, writeFixture, } = useWorkerProtocol("worker-fixtures-local-",);
 
 // Dynamic import is deliberate: the worker registers globalThis.onmessage
 // as an import side effect (module-loading boundary test).
@@ -56,6 +56,3 @@ describe("local-engine.worker protocol", () => {
     expect(posted.some((p,) => p.kind === "generated"),).toBe(false,);
   });
 });
-
-// fixtureDir is part of the harness contract; keep the reference used.
-void fixtureDir;

@@ -3,16 +3,16 @@
 
 /**
  * Shared boot seam for the stdio integration servers: a rejected entrypoint
- * is logged at error level and marks a non-zero exit code so a server that
- * fails to boot never exits 0 silently.
+ * is logged at error level and marks exit code 1 so a failed boot is
+ * observable.
  */
 
 import { getChildLogger, } from "../../logger";
 
 /**
  * Run a stdio server entrypoint, logging a rejected boot at error level and
- * marking exit code 1 so a failed boot never exits 0 silently. The returned
- * promise never rejects.
+ * marking exit code 1 so a failed boot is observable. The returned promise
+ * never rejects.
  */
 export function runStdioEntrypoint(entry: Promise<void>, module: string,): Promise<void> {
   return entry.catch((error: unknown,) => {

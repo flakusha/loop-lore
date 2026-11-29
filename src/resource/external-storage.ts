@@ -159,8 +159,8 @@ function toBackup(row: BackupRow,): BackupRecord {
 }
 
 /**
- * Register a storage endpoint. The secret is hashed/wrapped via
- * credential-store; only the ref lands in `resource_records`.
+ * Register a storage endpoint; only the credential ref lands in `resource_records`.
+ * @throws {Error} if the kind is unknown or ownerId/endpoint are missing
  */
 export async function addStorageResource(db: Kysely<DB>, opts: AddStorageOpts,): Promise<StorageResource> {
   if (!KINDS.includes(opts.kind,)) { throw new Error(`Unknown storage kind "${opts.kind}"`,); }
@@ -200,7 +200,10 @@ export async function listStorageResources(db: Kysely<DB>, ownerId?: string,): P
   return rows.map(toPublic,);
 }
 
-/** Revoke an endpoint: status tombstone, so the guard blocks resolution. */
+/**
+ * Revoke an endpoint: status tombstone, so the guard blocks resolution.
+ * @throws {Error} if the resource id is unknown
+ */
 export async function revokeStorageResource(db: Kysely<DB>, resourceId: string,): Promise<void> {
   const updated = await db
     .updateTable("resource_records",)
@@ -213,8 +216,8 @@ export async function revokeStorageResource(db: Kysely<DB>, resourceId: string,)
 }
 
 /**
- * Pre-use guard: active-status check only (storage has no request quota;
- * bytes are enforced per backup write). Rejects before any outbound call.
+ * Pre-use guard: active-status check only; rejects before any outbound call.
+ * @throws {ResourceUnavailableError} when the resource is unknown or not active
  */
 export async function checkStorageAvailable(db: Kysely<DB>, resourceId: string,): Promise<StorageResource> {
   const row = await db
@@ -253,13 +256,14 @@ export async function testStorageResource(db: Kysely<DB>, resourceId: string,): 
 let backupWriteChain: Promise<void> = Promise.resolve();
 
 /**
- * Write a backup blob with a content hash. Enforces the storage-bytes quota
- * (summed over the owner+type scope) BEFORE the insert; rejects on overflow.
- * The quota check runs inside the same transaction as the insert, and
- * concurrent writers queue behind a module mutex so one connection never
- * holds overlapping transactions.
+ * Write a backup blob with a content hash, enforcing the storage-bytes quota
+ * before the insert (quota check inside the insert transaction; concurrent
+ * writers queue behind a module mutex so one connection never holds
+ * overlapping transactions).
  * // ponytail: in-process mutex, not a distributed lock — correct for the
  * // single-writer sqlite hosts this module targets; revisit for multi-node.
+ * @throws {Error} if ownerId or resourceType is missing
+ * @throws {QuotaExceededError} when the write would exceed the storage-bytes quota
  */
 export async function writeBackup(db: Kysely<DB>, opts: WriteBackupOpts,): Promise<BackupRecord> {
   if (!opts.ownerId || !opts.resourceType) { throw new Error("ownerId and resourceType are required",); }
@@ -332,8 +336,9 @@ export async function writeBackup(db: Kysely<DB>, opts: WriteBackupOpts,): Promi
 }
 
 /**
- * Integrity check: re-hash the stored payload and compare with `content_hash`.
- * Throws HashMismatchError on tamper/corruption, Error on unknown id.
+ * Integrity check: re-hash the stored payload against `content_hash`.
+ * @throws {HashMismatchError} on tamper or corruption
+ * @throws {Error} if the backup id is unknown
  */
 export async function verifyBackupIntegrity(db: Kysely<DB>, backupId: string,): Promise<BackupRecord> {
   const row = await db

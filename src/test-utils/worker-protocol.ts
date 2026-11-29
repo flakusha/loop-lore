@@ -28,9 +28,7 @@ const scope = globalThis as unknown as WorkerScope;
 
 /**
  * Register the per-file protocol hooks (global beforeEach/afterEach/afterAll)
- * and return the capturing handle plus the current fixture dir.
- * @param prefix - unique mkdtemp prefix under the worktree's .tmp/
- * @returns the posted-message list, the fixture dir accessor and a writer
+ * for one worker suite with a unique mkdtemp prefix under the worktree's .tmp/.
  */
 export function useWorkerProtocol(prefix: string,): {
   posted: PostedMessage[];
@@ -81,7 +79,6 @@ export function useWorkerProtocol(prefix: string,): {
 /**
  * Wait until the worker posts (or a hard cap passes) — exits at the first
  * post, never a fixed sleep.
- * @param posted - the captured posts
  */
 export async function flushPosts(posted: PostedMessage[],): Promise<void> {
   for (let i = 0; i < 5000 && posted.length === 0; i++) {
