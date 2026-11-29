@@ -18508,6 +18508,29 @@
     "title": "Resource Provision",
     "type": "EPIC"
   },
+  "EPIC-RESTART-RECOVERY": {
+    "hash": "23bc3b5",
+    "git_issue": "23bc3b5",
+    "extid": "EPIC-RESTART-RECOVERY",
+    "type": "EPIC",
+    "title": "Restart Recovery — Post-Crash Reconciliation of In-Flight Work",
+    "label": "epic",
+    "priority": "High",
+    "epic": "",
+    "project": "",
+    "tags": [
+      "resilience",
+      "recovery",
+      "restart",
+      "boot",
+      "jobs",
+      "async",
+      "ivss",
+      "generation"
+    ],
+    "source": ".plan/tickets/epic-restart-recovery.md",
+    "status": "in_progress"
+  },
   "EPIC-REVIEW-20261025-API-GOVERNANCE-PERIMETER": {
     "hash": "1d2d787",
     "extid": "EPIC-REVIEW-20261025-API-GOVERNANCE-PERIMETER",
@@ -30707,6 +30730,20 @@
     "title": "Async request-response result store (separate table + offload)",
     "type": "TASK"
   },
+  "TASK-ASYNC-REQUEST-RESULTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT": {
+    "hash": "56b77b9",
+    "git_issue": "56b77b9",
+    "extid": "TASK-ASYNC-REQUEST-RESULTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT",
+    "type": "TASK",
+    "title": "Async request results interrupted by restart fail at boot",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-async-request-results-interrupted-by-restart-fail-at-boot.md",
+    "status": "in_progress"
+  },
   "TASK-ASYNC-STORE-COMPLETE-FAIL-LIFECYCLE-HOOKS": {
     "epic": "epic-middleware-request-lifecycle",
     "extid": "TASK-ASYNC-STORE-COMPLETE-FAIL-LIFECYCLE-HOOKS",
@@ -32812,6 +32849,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-boot-readiness-summary-off-capabilities-log-line-at-ready-tr.md",
     "status": "Not Started"
+  },
+  "TASK-BOOT-RESTART-RECOVERY-REGISTRY-SWEEPS-DURABLE-IN-FLIGHT-STOR": {
+    "hash": "b14cae0",
+    "git_issue": "b14cae0",
+    "extid": "TASK-BOOT-RESTART-RECOVERY-REGISTRY-SWEEPS-DURABLE-IN-FLIGHT-STOR",
+    "type": "TASK",
+    "title": "Boot restart-recovery registry sweeps durable in-flight stores",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-boot-restart-recovery-registry-sweeps-durable-in-flight-stor.md",
+    "status": "in_progress"
   },
   "TASK-BOOTSTRAP-MESH-PEERS-FROM-CONFIG-FEDERATION-PEERS-AT-BOOT": {
     "hash": "e583784",
@@ -40723,6 +40774,20 @@
     "title": "Duplicate /admin/templates route registration with differing gates",
     "type": "TASK"
   },
+  "TASK-DURABLE-VIDEO-MATTING-BUILDER-AND-EXPORT-JOB-STORES-SURVIVE-": {
+    "hash": "3326843",
+    "git_issue": "3326843",
+    "extid": "TASK-DURABLE-VIDEO-MATTING-BUILDER-AND-EXPORT-JOB-STORES-SURVIVE-",
+    "type": "TASK",
+    "title": "Durable video, matting, builder and export job stores survive restart",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-durable-video-matting-builder-and-export-job-stores-survive-.md",
+    "status": "in_progress"
+  },
   "TASK-DYNAMIC-AVATARS-DOTA-STYLE": {
     "epic": "epic-character-core-system",
     "extid": "TASK-DYNAMIC-AVATARS-DOTA-STYLE",
@@ -43140,6 +43205,20 @@
     "source": ".plan/tickets/TASK-fail-closed-credential-verification-in-the-auth-seam.md",
     "status": "Not Started"
   },
+  "TASK-FAIL-IN-FLIGHT-ROWS-LEFT-BY-RETIRED-OR-RENAMED-INSTANCES": {
+    "hash": "98c842b",
+    "git_issue": "98c842b",
+    "extid": "TASK-FAIL-IN-FLIGHT-ROWS-LEFT-BY-RETIRED-OR-RENAMED-INSTANCES",
+    "type": "TASK",
+    "title": "Fail in-flight rows left by retired or renamed instances",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-fail-in-flight-rows-left-by-retired-or-renamed-instances.md",
+    "status": "open"
+  },
   "TASK-FAIL-SAFE-EXECUTION-WORK-SAFETY": {
     "epic": "epic-runtime-integrity-fail-safes",
     "extid": "TASK-FAIL-SAFE-EXECUTION-WORK-SAFETY",
@@ -45429,6 +45508,20 @@
     "title": "Generation-Asset Persistence Contract",
     "type": "TASK"
   },
+  "TASK-GENERATION-ATTEMPTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT": {
+    "hash": "7a7794c",
+    "git_issue": "7a7794c",
+    "extid": "TASK-GENERATION-ATTEMPTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT",
+    "type": "TASK",
+    "title": "Generation attempts interrupted by restart fail at boot",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-generation-attempts-interrupted-by-restart-fail-at-boot.md",
+    "status": "in_progress"
+  },
   "TASK-GENERATION-CASSETTE-RECORD-REPLAY": {
     "epic": "epic-e2e-integration-testing",
     "extid": "TASK-GENERATION-CASSETTE-RECORD-REPLAY",
@@ -47047,6 +47140,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-harness-provider-tos-usage-class-matrix.md",
     "status": "done"
+  },
+  "TASK-HARNESS-QUEUE-BOOT-RECOVERY-REPORTS-FAILURE-INSTEAD-OF-UNOBS": {
+    "hash": "3238be8",
+    "git_issue": "3238be8",
+    "extid": "TASK-HARNESS-QUEUE-BOOT-RECOVERY-REPORTS-FAILURE-INSTEAD-OF-UNOBS",
+    "type": "TASK",
+    "title": "Harness queue boot recovery reports failure instead of unobserved rejection",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-queue-boot-recovery-reports-failure-instead-of-unobs.md",
+    "status": "in_progress"
   },
   "TASK-HARNESS-REUSABLE-CHAT-ROUTE-FILES-FROM-THE-GENERATE-ROUTE-PA": {
     "hash": "bc92e99",
@@ -49017,6 +49124,20 @@
     "source": ".plan/tickets/TASK-instance-path-hygiene-close-f18-h4-h5.md",
     "status": "open"
   },
+  "TASK-INSTANCE-SCOPED-RESTART-SWEEPS-FOR-MULTI-INSTANCE-DEPLOYMENT": {
+    "hash": "4cf9f40",
+    "git_issue": "4cf9f40",
+    "extid": "TASK-INSTANCE-SCOPED-RESTART-SWEEPS-FOR-MULTI-INSTANCE-DEPLOYMENT",
+    "type": "TASK",
+    "title": "Instance-scoped restart sweeps for multi-instance deployments",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-instance-scoped-restart-sweeps-for-multi-instance-deployment.md",
+    "status": "in_progress"
+  },
   "TASK-INSTANCE-STATE-ADVERTISEMENT-ENDPOINT": {
     "epic": "epic-federation-swarm-sync",
     "extid": "TASK-INSTANCE-STATE-ADVERTISEMENT-ENDPOINT",
@@ -49739,6 +49860,20 @@
     ],
     "source": ".plan/tickets/TASK-ivss-scenario-crud-and-pages.md",
     "status": "Not Started"
+  },
+  "TASK-IVSS-SCENARIO-FRAGMENTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT": {
+    "hash": "be77a63",
+    "git_issue": "be77a63",
+    "extid": "TASK-IVSS-SCENARIO-FRAGMENTS-INTERRUPTED-BY-RESTART-FAIL-AT-BOOT",
+    "type": "TASK",
+    "title": "IVSS scenario fragments interrupted by restart fail at boot",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-ivss-scenario-fragments-interrupted-by-restart-fail-at-boot.md",
+    "status": "in_progress"
   },
   "TASK-IVSS-SCENARIO-SCHEMA": {
     "hash": "44ada1e",
@@ -67117,6 +67252,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-validate-expansion-config-at-load-time.md",
     "status": "Not Started"
+  },
+  "TASK-VALIDATE-INTERRUPTED-WORK-AGAINST-PROVIDER-COMPLETION-BEFORE": {
+    "hash": "fe70f06",
+    "git_issue": "fe70f06",
+    "extid": "TASK-VALIDATE-INTERRUPTED-WORK-AGAINST-PROVIDER-COMPLETION-BEFORE",
+    "type": "TASK",
+    "title": "Validate interrupted work against provider completion before failing",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-restart-recovery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-validate-interrupted-work-against-provider-completion-before.md",
+    "status": "in_progress"
   },
   "TASK-VALIDATE-NPC-MOVETOLOCATION-AND-ACTOR-POSITION-SETS-SAME-WOR": {
     "hash": "417d672",
