@@ -51455,7 +51455,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-lore-access-profile-schema-and-migration.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Lore access profile schema and migration",
     "type": "TASK"
