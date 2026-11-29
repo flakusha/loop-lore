@@ -167,6 +167,8 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     this._cleanupSSE?.();
     this.stopProactiveScheduler();
     this.stopSeenPolling();
+    this._seenPopoverController?.abort();
+    this._seenPopoverController = undefined;
 
     if (this._storageHandler) {
       removeEventListener("storage", this._storageHandler,);
