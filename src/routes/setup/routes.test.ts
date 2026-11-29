@@ -240,6 +240,36 @@ describe("setup state route", () => {
     }
   });
 
+  test("a mixed catalog with the role assigned to the SD model fails model.roles", async () => {
+    const { mock, } = await import("bun:test");
+    const health = await import("../../admin/provider-health");
+    const cache = [{
+      name: "honkbox",
+      status: "healthy",
+      models: [{ id: "sd15", raw: { kind: "sd", }, }, { id: "qwen", raw: { kind: "llm", }, },],
+    },];
+
+    mock.module("../../admin/provider-health", () => ({ ...health, getHealthCache: () => cache, }),);
+    try {
+      const checks = await setupChecks(
+        {
+          server: { tls: { key: "/nonexistent/setup-state/key.pem", cert: "/nonexistent/setup-state/cert.pem", }, },
+          generation: { modelRoles: { main: { provider: "honkbox", model: "sd15", }, }, },
+        } as unknown as Config,
+        {
+          selectFrom: () => ({
+            where: () => ({ selectAll: () => ({ executeTakeFirst: () => Promise.resolve(undefined,), }), }),
+          }),
+        } as unknown as Kysely<DB>,
+      );
+
+      expect(checks.find((check,) => check.id === "model.roles")?.ok,).toBe(false,);
+      expect(checks.find((check,) => check.id === "model.roles")?.hint,).toContain('sd15" is not LLM-capable',);
+    } finally {
+      mock.module("../../admin/provider-health", () => health,);
+    }
+  });
+
   test("a mixed sd+llm catalog and an llm-only catalog are chat ready", async () => {
     const { mock, } = await import("bun:test");
     const health = await import("../../admin/provider-health");
