@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 390
+// size-allow: 372
 
 /**
  * StreamToClient — streaming (SSE) generation path for
@@ -16,15 +16,8 @@
  * streamCancelCleanup: status Cancelled + buffer done, never Failed).
  */
 
-import type { Kysely, } from "kysely";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
-import { authorCarriageIfEnabled, } from "../../chat/service/carriage-authoring";
-import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, } from "../../db/enums";
-import type { DB, } from "../../db/schema";
-import type { ResourceManager, } from "../../llm";
 import { getLogger, } from "../../logger";
-import { extractAndStoreMemories, } from "../../memory";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import {
@@ -33,64 +26,24 @@ import {
   failGeneration,
   processStreamingChunk,
 } from "../cancellation-manager";
-import type {
-  ChunkEvent,
-  GenerateRequest as ProviderRequest,
-  GenerateResponse,
-  LLMProvider,
-} from "../providers/types";
+import type { ChunkEvent, } from "../providers/types";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
-import type { GenerationMessage, } from "../types";
 import { streamCancelCleanup, } from "./cancel-stream";
 import { dispatchChatGeneration, } from "./chat-peer-offload";
+
+import { createToolLoopState as startToolLoop, } from "./loop-state";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
+import { backgroundFailureLogger, type GenerateRouteOpts, NO_COMPRESSION, runPostDeliverySideEffects, } from "./shared";
 import { renderToolCallBlock, sseData, } from "./sse-utils";
 import { flushChunk, recordLastRendered, } from "./stream-flush";
 import { buildToolCallAssistantMessage, toGenerationToolCalls, } from "./stream-messages";
 import { executeToolCalls, MAX_TOOL_ROUNDS, } from "./tool-execution";
-import type { GenerateRequest, } from "./types";
 
-/** */
-export interface StreamToClientOpts {
-  input: GenerateRequest;
-  database: Kysely<DB>;
-  messages: GenerationMessage[];
-  cfg: Config;
-  userId?: string;
-  attemptId: string;
-  modelId: string;
-  providerName: string;
-  providerReq: ProviderRequest;
-  failoverList: { name: string; provider: LLMProvider }[];
-  /** Compression metadata from prompt assembly (TASK-ctx-metrics); zeroed when omitted (tests). */
-  compression?: CompressionMetadata;
-  /** Scheduler override (tests); production uses the process-wide manager. */
-  scheduler?: ResourceManager;
-}
-
-/** Zero compression baseline when the caller omits metadata (tests). */
-const NO_COMPRESSION: CompressionMetadata = {
-  droppedTokens: 0,
-  droppedSections: [],
-  compacted: false,
-  compactedTokens: 0,
-};
+/** Options for the streaming SSE delivery path. */
+export type StreamToClientOpts = GenerateRouteOpts;
 
 /**
- * @param root0
- * @param root0.input
- * @param root0.database
- * @param root0.messages
- * @param root0.cfg
- * @param root0.userId
- * @param root0.attemptId
- * @param root0.modelId
- * @param root0.providerName
- * @param root0.providerReq
- * @param root0.failoverList
- * @param root0.scheduler
- * @throws {Error}
  * @throws {Error}
  * @returns {Response}
  */
@@ -142,9 +95,7 @@ export function streamToClient({
         // share one signal; `abortController` is reassigned nowhere below.
         const turnSignal = abortController?.signal;
 
-        let currentMessages = messages;
-        let finalResponse: GenerateResponse | null = null;
-        const allToolResults: GenerationMessage[] = [];
+        let { currentMessages, finalResponse, allToolResults, } = startToolLoop(messages,);
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           let roundContent = "";
           let _roundThinking = "";
@@ -158,9 +109,7 @@ export function streamToClient({
               accumulatedContent += chunk.content;
               roundContent += chunk.content;
               void processStreamingChunk({ attemptId, chunk: chunk.content, db: database, },)
-                .catch((error: unknown,) => {
-                  log.error("Streaming chunk detection failed", error instanceof Error ? error : undefined,);
-                },);
+                .catch(backgroundFailureLogger(log, "Streaming chunk detection failed",),);
 
               const seq = flushChunk(controller, buffer, sseData({ type: "content", content: chunk.content, },),);
               recordLastRendered(attemptId, seq,);
@@ -318,9 +267,7 @@ export function streamToClient({
               deliveryConfirmed: true,
               compression: { ...compression, },
             },
-          },).catch((error: unknown,) => {
-            log.error("Telemetry record failed", error instanceof Error ? error : undefined,);
-          },);
+          },).catch(backgroundFailureLogger(log, "Telemetry record failed",),);
         } else if (isTelemetryEnabled()) {
           // Stop-and-respond: explicit analytics for truncation (no billing).
           void record(database, {
@@ -337,40 +284,13 @@ export function streamToClient({
               lastRenderedChunkIndex: activeForDone?.lastRenderedChunkIndex ?? -1,
               deliveryConfirmed: false,
             },
-          },).catch((error: unknown,) => {
-            log.error("Telemetry truncation record failed", error instanceof Error ? error : undefined,);
-          },);
+          },).catch(backgroundFailureLogger(log, "Telemetry truncation record failed",),);
         }
 
-        // BUG-generation-error-handling-gaps: explicit .catch on memory.
         // Memory extraction runs only when the full response was delivered —
         // we don't want to memorize partial output the user never saw.
         if (activeForDone?.deliveryConfirmed) {
-          void extractAndStoreMemories(database, {
-            actorId: input.actorId,
-            chatId: input.chatId,
-            messageId,
-            sourceMessageIds: [messageId,],
-            extractionKind: "single_response",
-            aiContent: result.content,
-            config: cfg,
-            userId,
-          },).catch((error: unknown,) => {
-            log.error("Memory extraction failed", error instanceof Error ? error : undefined,);
-          },);
-
-          // Hidden carriage authoring (epic-hidden-carriage-context):
-          // best-effort background estimate of the chat's episode-context
-          // TOML. Explicit .catch so a hook failure cannot surface as an
-          // unhandled rejection.
-          void authorCarriageIfEnabled(database, {
-            chatId: input.chatId,
-            aiContent: result.content,
-            config: cfg,
-            userId,
-          },).catch((error: unknown,) => {
-            log.error("Carriage authoring failed", error instanceof Error ? error : undefined,);
-          },);
+          runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
         }
 
         buffer.append("stream-update", accumulatedContent,);
