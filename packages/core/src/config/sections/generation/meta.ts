@@ -119,7 +119,7 @@ export const generationMeta = {
         backend: {
           type: "string",
           description:
-            'Matting backend: "none" disables matting; "http" posts bytes to `endpoint`; "rembg" talks to a rembg server; "comfy" runs the native BiRefNet workflow; "honkbox" mints the cut-out through the configured honkbox instance; "auto" prefers honkbox once a cached probe proves it can serve matting, and until then tries the local backends (comfy, rembg, http) first and honkbox last',
+            'Matting backend: "none" disables matting; "http" posts bytes to `endpoint`; "rembg" talks to a rembg server; "comfy" runs the native BiRefNet workflow; "honkbox" mints the cut-out through the configured honkbox instance; "auto" prefers honkbox once a cached probe proves it can serve matting; until then it tries the local backends (comfy, rembg, http) first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it',
         },
         endpoint: {
           type: "string",

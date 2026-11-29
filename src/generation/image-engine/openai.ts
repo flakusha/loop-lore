@@ -18,8 +18,10 @@ const OPENAI_OUTPUT_MIME: Readonly<Record<string, string>> = {
 };
 
 /**
- * The module logger (null before logger init). The memoized child shares the
- * root queue, so the entries reach the root transport.
+ * The module logger (null before logger init). The child is memoized per
+ * module name, so every call writes into one stable queue instead of a
+ * fresh logger and queue per statement. It is still a child logger: it owns
+ * its queue and does not inherit the root's file (JSONL) transport.
  * @returns the child logger, or null when no root logger exists yet
  */
 function log(): Logger | null {
