@@ -234,4 +234,16 @@ export const WAIVERS = {
     "floor": 25,
     "reason": "Alpine selection/toolbar action needs live DOM + Alpine runtime (27.1 measured under diff-files); routes underneath at 98% via bulk.test.ts; TASK-cover-message-bulk-ts-alpine-action",
   },
+  // Gate pass: doctor.ts is a process entry point (bun run doctor): argv
+  // parsing, JSON envelope, exit-code mapping and report printing are all
+  // covered via doctor.test.ts (injected checks); the remaining lines are
+  // the main() bootstrap (loadConfig/getDatabase/process.exit) and the
+  // import.meta.main guard, which only run in a real process, not under
+  // isolated unit tests. Entry-point category. Owning ticket:
+  // .plan/tickets/TASK-config-doctor-cli-alias-bun-run-doctor.md
+  "cli:src/cli/doctor.ts": {
+    floor: 60,
+    reason:
+      "process entry bootstrap (main/loadConfig/getDatabase/exit) runs only in a real process; pure logic covered via doctor.test.ts (63.0 measured under diff-files); TASK-config-doctor-cli-alias-bun-run-doctor",
+  },
 };
