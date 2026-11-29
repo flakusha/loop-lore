@@ -406,4 +406,35 @@ describeOrSkip("chatParticipants", () => {
       expect(state.filteredParticipants.length,).toBe(2,);
     });
   },);
+
+  describeOrSkip("assistant-kind selection emission", () => {
+    test("a filtered assistant row is emitted as the chosen participant", async () => {
+      const state = buildCtx();
+      state._availableActors = [
+        { id: "nova", display_name: "Nova", actor_type: "narrator", agent_type: "ai", },
+        { id: "bob", display_name: "Bob", actor_type: "character", agent_type: "none", },
+      ];
+
+      state._participantKind = "assistant";
+
+      // Filter selection: only the LLM-driven row survives the assistant kind.
+      const rows = state.filteredAvailableActors;
+      expect(rows.map((a,) => a.id),).toEqual(["nova",],);
+
+      fetchHandler = (_url: string, opts: RequestInit,) => {
+        if (opts?.method === "POST") { return Response.json({ ok: true, }, { status: 200, },); }
+        return Response.json([], { status: 200, },);
+      };
+
+      // The row the operator picked is the participant the picker emits.
+      await state.addParticipant(rows[0]!.id,);
+
+      const emitted = fetchCalls.find((call,) => call.opts?.method === "POST");
+      expect(emitted?.url,).toBe("/api/v1/chats/chat-1/participants",);
+      expect(JSON.parse(String(emitted?.opts?.body,),),).toEqual({
+        actorId: "nova",
+        role: "member",
+      },);
+    });
+  },);
 },);
