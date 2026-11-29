@@ -43,6 +43,7 @@ function appendToolResult(out: AnthropicMessage[], msg: GenerationMessage,): voi
     out.push({ role: "user", content: [block,], },);
   }
 }
+
 /**
  * @param tool
  * @returns {Record<string, unknown>}
