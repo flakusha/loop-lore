@@ -126,11 +126,15 @@ function dprintCheck(files, check,) {
   // repo's dprint (no plugin config), so a subprocess test drives the drift
   // classification through it. "drift" marks every file, "clean" marks none.
   const stub = process.env.WEAVE_DPRINT_STUB;
-  if (stub === "drift") {
-    return { status: "diff", output: "", driftFiles: new Set(files,), };
-  }
-  if (stub === "clean") {
-    return { status: "clean", output: "", driftFiles: new Set(), };
+  if (stub === "drift" || stub === "clean") {
+    // Never act silently in a real run: announce the stub on stderr so an
+    // operator who exported it by accident sees why dprint went quiet.
+    console.error(
+      `weave - damage scan: WEAVE_DPRINT_STUB=${stub} active — dprint check is stubbed`,
+    );
+    return stub === "drift"
+      ? { status: "diff", output: "", driftFiles: new Set(files,), stubbed: true, }
+      : { status: "clean", output: "", driftFiles: new Set(), stubbed: true, };
   }
   // No config, no rules: there is nothing for dprint to check against.
   if (!existsSync(path.join(PROJECT_ROOT, "dprint.json",),)) {
@@ -143,14 +147,14 @@ function dprintCheck(files, check,) {
   // drift in an unchanged file is advisory instead of gating.
   const checkFile = check ?? defaultDprintCheckFile;
   for (const file of files) {
-    const exitCode = checkFile(file,);
-    if (exitCode === 20) {
+    const probe = checkFile(file,);
+    if (probe.exitCode === 20) {
       driftFiles.add(file,);
       continue;
     }
     // 14 = no files matched dprint's config; 0 = clean.
-    if (exitCode !== 0 && exitCode !== 14) {
-      errorOutput += `dprint check ${file} exited ${exitCode}\n`;
+    if (probe.exitCode !== 0 && probe.exitCode !== 14) {
+      errorOutput += `dprint check ${file} exited ${probe.exitCode}\n${probe.output}`;
     }
   }
   if (errorOutput.length > 0) {
@@ -159,14 +163,20 @@ function dprintCheck(files, check,) {
   return { status: driftFiles.size > 0 ? "diff" : "clean", output: "", driftFiles, };
 }
 
-/** The production per-file dprint probe (injectable for in-process tests). */
+/**
+ * The production per-file dprint probe (injectable for in-process tests).
+ * Returns dprint's own stdout/stderr next to the exit code so a broken
+ * toolchain is diagnosable instead of a bare "exited N".
+ */
 function defaultDprintCheckFile(file,) {
   const proc = Bun.spawnSync(["bunx", "dprint", "check", file,], {
     cwd: PROJECT_ROOT,
     stdout: "pipe",
     stderr: "pipe",
   },);
-  return proc.exitCode;
+  const output = new TextDecoder().decode(proc.stdout,) +
+    new TextDecoder().decode(proc.stderr,);
+  return { exitCode: proc.exitCode, output, };
 }
 
 function spawnStdout(args,) {
@@ -177,9 +187,19 @@ function spawnStdout(args,) {
   return new TextDecoder().decode(proc.stdout,);
 }
 
-function changedFiles(base,) {
-  const out = spawnStdout(["git", "diff", "--name-only", "--diff-filter=d", base,],);
-  return out.split("\n",).map((line,) => line.trim()).filter(Boolean,);
+/**
+ * Scan list from the working tree state (vs HEAD), not from a base diff: a
+ * file can equal <base> yet differ from HEAD (conflict resolved back to the
+ * base content), and only the status view lists it — exactly the file whose
+ * drift is advisory under the damage rule. Deleted entries are skipped.
+ */
+function changedFiles() {
+  const out = spawnStdout(["git", "status", "--porcelain", "--untracked-files=all",],);
+  return out.split("\n",)
+    .filter((line,) => line.length > 3)
+    .filter((line,) => !line.startsWith("D ",))
+    .map((line,) => line.slice(3,))
+    .map((path,) => path.trim());
 }
 
 /**
@@ -249,7 +269,7 @@ function main() {
   // against a zero baseline instead of reporting the real problem.
   spawnStdout(["git", "rev-parse", "--verify", `${base}^{commit}`,],);
 
-  const files = changedFiles(base,);
+  const files = changedFiles();
   const offenders = [];
   const scanned = [];
   let newFiles = 0;
@@ -297,7 +317,11 @@ function main() {
       console.log("Weave damage — the resolved conflict reordered code. Run `bun run format:fix`.",);
       process.exit(1,);
     }
-    const dprintNote = dprint.status === "error" ? "; dprint could not run" : "; dprint clean";
+    const dprintNote = dprint.status === "error"
+      ? "; dprint could not run"
+      : dprint.stubbed
+      ? "; dprint STUBBED"
+      : "; dprint clean";
     const preNote = unchanged.length > 0 ? `, ${unchanged.length} unchanged (pre-existing drift advisory)` : "";
     console.log(`weave - damage scan: clean (${files.length} file(s) vs ${base}${newNote}${preNote}${dprintNote})`,);
     return;
