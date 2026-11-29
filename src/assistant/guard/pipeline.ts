@@ -47,8 +47,8 @@ export type GuardSandbox = <T,>(ctx: SandboxContext, fn: () => Promise<T>,) => P
 
 /** The session budget layer, replaceable in tests. */
 export interface GuardBudget {
-  check(sessionKey: string, tool: string, args: string[],): BudgetVerdict;
-  recordOutput(sessionKey: string, bytes: number,): void;
+  check(sessionKey: string, call: { tool: string; args: string[]; countRepeats?: boolean },): BudgetVerdict;
+  recordOutput(sessionKey: string, output: { bytes: number },): void;
   probe(sessionKey: string,): BudgetVerdict | null;
 }
 
@@ -213,7 +213,12 @@ function sessionBudgetGate(
   budget: GuardBudget,
 ): { blocked: GuardOutcome } | { advisory: string | null } {
   const budgetKey = `${req.ctx.userId ?? ""}:${req.ctx.chatId ?? ""}`;
-  const verdict = budget.check(budgetKey, req.tool, req.args,);
+  const verdict = budget.check(budgetKey, {
+    tool: req.tool,
+    args: req.args,
+    countRepeats: req.origin !== "slash-command",
+  },);
+
   if (verdict.status === "budget_exceeded" && verdict.hard) {
     const hardVerdict: BudgetExceeded & { hard: true } = { ...verdict, hard: true, };
     return {
@@ -249,7 +254,7 @@ function recordSessionOutput(req: ToolCallRequest, budget: GuardBudget, outcome:
     ? Buffer.byteLength(outcome.result.systemMessage,)
     : 0;
 
-  budget.recordOutput(budgetKey, outputBytes,);
+  budget.recordOutput(budgetKey, { bytes: outputBytes, },);
   const postRun = budget.probe(budgetKey,);
   if (postRun !== null && postRun.status === "budget_exceeded") {
     outcome.budgetExceeded = postRun;

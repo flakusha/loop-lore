@@ -7,12 +7,15 @@
 //
 // Sits ON TOP of the per-tool `ToolLimits` (src/assistant/capabilities.ts):
 // per-tool limits bound ONE call, this module bounds a whole session
-// (max tool calls, max output bytes, max wall time) and detects repeated
-// identical calls (same tool + same args): confirm-at-N, hard-stop-at-M.
+// (max tool calls, max output bytes) over a rolling wall-time window, and
+// detects repeated identical calls (same tool + same args) for agent-origin
+// calls: confirm-at-N, hard-stop-at-M.
 //
-// In-memory only — no DB. Counters live for the session's wall-time window
-// and are pruned lazily on access. All time flows through an injectable
-// `now` seam so tests are deterministic.
+// In-memory only — no DB. Counters live for one window (SESSION_BUDGET_DEFAULTS.wallMs);
+// when the window elapses the counters roll and the session starts fresh.
+// Sessions idle past the window are pruned lazily: every check self-triggers a
+// prune sweep at most once per PRUNE_INTERVAL_MS, so no external timer is needed.
+// All time flows through an injectable `now` seam so tests are deterministic.
 
 /** Budget ceilings for one assistant session (defaults, constants on purpose). */
 import { safeJsonStringify, } from "../utils";
@@ -22,39 +25,42 @@ export const SESSION_BUDGET_DEFAULTS = {
   maxToolCalls: 200,
   /** Max cumulative handler output bytes in one session window. */
   maxOutputBytes: 4_000_000,
-  /** Wall-time window: counters expire after this long since first call. */
+  /** Window length: counters roll when `now - startedAt` exceeds this. */
   wallMs: 15 * 60_000,
 } as const;
 
-/** Repeat-call thresholds: same tool + same args. */
+/** Repeat-call thresholds: same tool + same args (agent-origin calls only). */
 export const REPEAT_THRESHOLDS = {
-  /** At this many repeats the caller should confirm before continuing. */
+  /** At this many identical calls the verdict is an advisory confirm. */
   confirmAt: 3,
-  /** At this many repeats the call is hard-stopped. */
+  /** Past this many identical calls the verdict is a hard stop. */
   stopAt: 5,
 } as const;
 
+/** How often `check` self-triggers a prune sweep (ms). */
+export const PRUNE_INTERVAL_MS = 60_000;
+
 /** Which budget was hit. */
-export type SessionBudgetLimit = "toolCalls" | "outputBytes" | "wallMs" | "repeat";
+export type SessionBudgetLimit = "toolCalls" | "outputBytes" | "repeat";
 
 /** Successful pre-flight: the call may proceed (and is counted). */
 export interface BudgetOk {
   status: "ok";
-  /** Session counters after counting this call. */
+  /** Session tool-call count including this call. */
   toolCalls: number;
 }
 
 /** Advisory confirm (hard: false, call already counted) or hard stop (hard: true). */
 export interface BudgetExceeded {
   status: "budget_exceeded";
-  /** The ceiling that was hit. */
+  /** Which ceiling/threshold was hit. */
   limit: SessionBudgetLimit;
-  /** True when the call is refused; false for the advisory confirm threshold. */
-  hard: boolean;
-  /** Repeat count, present only when `limit` is "repeat". */
-  repeats?: number;
-  /** Human-readable detail naming the limit and the counter. */
+  /** Human-readable detail for the caller's message. */
   detail: string;
+  /** Occurrences per (tool + canonical args) key — repeat verdicts only. */
+  repeats?: number;
+  /** Advisory confirm (`false`, call already counted) or hard stop (`true`). */
+  hard: boolean;
 }
 
 /** Discriminated union the guard checks before running a tool. */
@@ -64,18 +70,36 @@ export type BudgetVerdict = BudgetOk | BudgetExceeded;
 interface SessionCounters {
   toolCalls: number;
   outputBytes: number;
+  /** Window start: rolls to nowMs when the window elapses. */
   startedAt: number;
   lastSeenAt: number;
   /** occurrences per (tool + canonical args) key */
   repeats: Map<string, number>;
 }
 
-/** Options for {@link SessionBudget.check}. */
-export interface SessionCheckOptions {
-  /** Injectable clock override: a wall-clock timestamp in ms instead of now(). */
+/** One guarded call for {@link SessionBudget.check}. */
+export interface SessionCallOptions {
+  /** Registered command name. */
+  tool: string;
+  /** Positional arguments. */
+  args: string[];
+  /** Injectable clock override: wall-clock timestamp in ms instead of now(). */
   now?: number;
+  /**
+   * Count identical-call repeats for this call (default true). The pipeline
+   * passes false for slash-command origin: a human rolling `/roll 1d6` six
+   * times is normal usage, an agent loop is not.
+   */
+  countRepeats?: boolean;
 }
 
+/** Handler output for {@link SessionBudget.recordOutput}. */
+export interface SessionOutputOptions {
+  /** Output bytes produced by the handler. */
+  bytes: number;
+  /** Injectable clock override: wall-clock timestamp in ms instead of now(). */
+  now?: number;
+}
 /** Overridable ceilings (tests tighten them; production uses defaults). */
 export interface SessionBudgetCeilings {
   maxToolCalls?: number;
@@ -107,6 +131,8 @@ export class SessionBudget {
   private readonly sessions = new Map<string, SessionCounters>();
   private readonly ceilings: Required<SessionBudgetCeilings>;
   private readonly now: () => number;
+  /** Timestamp of the last self-triggered prune sweep. */
+  private lastPruneAt = 0;
 
   constructor(options: SessionBudgetOptions = {},) {
     const ceilings = options.ceilings ?? {};
@@ -121,31 +147,28 @@ export class SessionBudget {
   }
 
   /**
-   * Pre-flight one tool call: enforces the session ceilings and the repeat
+   * Pre-flight one tool call: rolls the session window when it has elapsed,
+   * enforces the ceilings and (for repeat-counting calls) the repeat
    * thresholds, then counts the call when it may proceed. A call that hits a
-   * hard ceiling is NOT counted, and an over-window session stays blocked
-
-   * until `reset()` (start a new session). At confirm-at-N the verdict is an
-   * advisory `budget_exceeded` with `hard: false` (the caller surfaces a
+   * hard ceiling is NOT counted and the session stays refused until the
+   * window rolls (`reset()` rolls it early). At confirm-at-N the verdict is
+   * an advisory `budget_exceeded` with `hard: false` (the caller surfaces a
    * confirmation and may proceed); past stop-at-M it is `hard: true`.
    * @param sessionKey - Stable per-session key (upstream: userId:chatId)
-   * @param tool - Registered command name
-   * @param args - Positional arguments
-   * @param opts - Injectable clock override
+   * @param call - The call to pre-flight
    * @returns BudgetOk when the call may proceed, else BudgetExceeded
    */
-  // eslint-disable-next-line local/options-object-params -- positional (sessionKey, tool, args, opts) mirrors the registry call shape.
-  check(sessionKey: string, tool: string, args: string[], opts: SessionCheckOptions = {},): BudgetVerdict {
-    const nowMs = opts.now ?? this.now();
-    const session = this.sessionFor(sessionKey, nowMs,);
+  check(sessionKey: string, call: SessionCallOptions,): BudgetVerdict {
+    const nowMs = call.now ?? this.now();
 
-    if (nowMs - session.startedAt > this.ceilings.wallMs) {
-      return exceeded(
-        "wallMs",
-        true,
-        `session window exceeded (${nowMs - session.startedAt}ms > ${this.ceilings.wallMs}ms)`,
-      );
+    // Lazy prune: at most one sweep per PRUNE_INTERVAL_MS, driven by the
+    // same clock as everything else so tests stay deterministic.
+    if (nowMs - this.lastPruneAt >= PRUNE_INTERVAL_MS) {
+      this.lastPruneAt = nowMs;
+      this.prune(nowMs,);
     }
+
+    const session = this.sessionFor(sessionKey, nowMs,);
 
     if (session.toolCalls + 1 > this.ceilings.maxToolCalls) {
       return exceeded(
@@ -155,21 +178,22 @@ export class SessionBudget {
       );
     }
 
-    const key = repeatKey(tool, args,);
+    const key = repeatKey(call.tool, call.args,);
     const repeats = (session.repeats.get(key,) ?? 0) + 1;
 
-    if (repeats > this.ceilings.stopAt) {
+    if ((call.countRepeats ?? true) && repeats > this.ceilings.stopAt) {
       // Hard stop: the excess attempt is not counted.
-      return exceeded("repeat", true, `/${tool} repeated ${repeats - 1} times with identical arguments`, repeats,);
+      return exceeded("repeat", true, `/${call.tool} repeated ${repeats - 1} times with identical arguments`, repeats,);
     }
 
     session.toolCalls += 1;
-    session.repeats.set(key, repeats,);
-    session.lastSeenAt = nowMs;
+    if (call.countRepeats ?? true) {
+      session.repeats.set(key, repeats,);
+    }
 
-    if (repeats >= this.ceilings.confirmAt) {
+    if ((call.countRepeats ?? true) && repeats >= this.ceilings.confirmAt) {
       // Confirm-at-N: advisory, the call itself is already counted.
-      return exceeded("repeat", false, `/${tool} repeated ${repeats} times — confirm before continuing`, repeats,);
+      return exceeded("repeat", false, `/${call.tool} repeated ${repeats} times — confirm before continuing`, repeats,);
     }
 
     return { status: "ok", toolCalls: session.toolCalls, };
@@ -179,21 +203,18 @@ export class SessionBudget {
    * Record handler output against the session's byte ceiling (call after the
    * handler ran; the NEXT check/probe reports the over-ceiling state).
    * @param sessionKey - Stable per-session key
-   * @param bytes - Output bytes produced by the handler
-   * @param opts - Injectable clock override
+   * @param output - Output bytes produced by the handler
    */
-  // eslint-disable-next-line local/options-object-params -- positional (sessionKey, bytes, opts) mirrors check().
-  recordOutput(sessionKey: string, bytes: number, opts: SessionCheckOptions = {},): void {
-    const nowMs = opts.now ?? this.now();
+  recordOutput(sessionKey: string, output: SessionOutputOptions,): void {
+    const nowMs = output.now ?? this.now();
     const session = this.sessions.get(sessionKey,);
     if (!session) { return; }
-    session.outputBytes += Math.max(0, bytes,);
+    session.outputBytes += Math.max(0, output.bytes,);
     session.lastSeenAt = nowMs;
   }
 
   /** Post-run ceiling probe: reports which limit, if any, is now over. */
-  probe(sessionKey: string, opts: SessionCheckOptions = {},): BudgetExceeded | null {
-    const nowMs = opts.now ?? this.now();
+  probe(sessionKey: string,): BudgetExceeded | null {
     const session = this.sessions.get(sessionKey,);
     if (!session) { return null; }
     if (session.outputBytes > this.ceilings.maxOutputBytes) {
@@ -201,14 +222,6 @@ export class SessionBudget {
         "outputBytes",
         true,
         `${session.outputBytes} output bytes (ceiling ${this.ceilings.maxOutputBytes})`,
-      );
-    }
-
-    if (nowMs - session.startedAt > this.ceilings.wallMs) {
-      return exceeded(
-        "wallMs",
-        true,
-        `session window exceeded (${nowMs - session.startedAt}ms > ${this.ceilings.wallMs}ms)`,
       );
     }
 
@@ -220,19 +233,37 @@ export class SessionBudget {
     this.sessions.delete(sessionKey,);
   }
 
-  /** Drop sessions idle beyond the wall-time window. */
-  prune(): void {
-    const nowMs = this.now();
+  /**
+   * Drop sessions idle past one window. Driven by the injected clock.
+   * @param nowMs - Current timestamp (defaults to the instance clock)
+   */
+  prune(nowMs: number = this.now(),): void {
     for (const [key, session,] of this.sessions) {
       if (nowMs - session.lastSeenAt > this.ceilings.wallMs) { this.sessions.delete(key,); }
     }
   }
 
+  /**
+   * Return the session's counters, rolling the window when it has elapsed.
+   * Rolling (not refusing) is the point: `wallMs` bounds how long the
+   * counters accumulate, not how long the session may live. A session that
+   * hit a ceiling inside its window therefore stays refused until the
+   * window rolls, and `reset()` is the explicit early roll.
+   * @param sessionKey - Stable per-session key
+   * @param nowMs - Current timestamp
+   * @returns The live (possibly rolled) counters
+   */
   private sessionFor(sessionKey: string, nowMs: number,): SessionCounters {
     const existing = this.sessions.get(sessionKey,);
     if (existing) {
-      // An expired session is NOT silently renewed: the wall ceiling in
-      // `check` reports it and only `reset()` starts a new window.
+      if (nowMs - existing.startedAt > this.ceilings.wallMs) {
+        // Window elapsed: roll it. `reset()` is the explicit early roll.
+        existing.startedAt = nowMs;
+        existing.toolCalls = 0;
+        existing.outputBytes = 0;
+        existing.repeats.clear();
+      }
+
       existing.lastSeenAt = nowMs;
       return existing;
     }
@@ -250,6 +281,14 @@ export class SessionBudget {
   }
 }
 
+/**
+ * Build the structured `budget_exceeded` verdict.
+ * @param limit - Which budget was hit
+ * @param hard - Whether the call is stopped (true) or advisory-flagged (false)
+ * @param detail - Human-readable reason
+ * @param repeats - Repeat count for repeat verdicts
+ * @returns The structured verdict
+ */
 function exceeded(limit: SessionBudgetLimit, hard: boolean, detail: string, repeats?: number,): BudgetExceeded {
   return repeats === undefined
     ? { status: "budget_exceeded", limit, hard, detail, }

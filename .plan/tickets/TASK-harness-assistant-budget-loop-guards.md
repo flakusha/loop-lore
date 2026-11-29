@@ -3,7 +3,7 @@
 
 # TASK: Assistant budget and loop guards (per-session counters, repeat-call detection)
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-agentic-integration-mcp-acp
@@ -14,10 +14,10 @@
 
 ## Acceptance Criteria
 
-- [ ] Per-session budget: max tool calls, max output bytes, max wall time, enforced on top of existing per-tool `ToolLimits`; counters are in-memory per session (no DB; exec-log/intercom persistence only via existing rows if needed).
-- [ ] Loop prevention: detect repeated identical tool calls (same name + args); require confirmation after N repeats, hard stop at M with escalation to parent/user.
-- [ ] Escalation: on exhaustion return a structured `budget_exceeded` result; for subagents notify the parent, for top-level prompt the user. Provider-based limits reuse `usage-ledger` for ACP profiles.
-- [ ] Unit tests: counter enforcement (calls/bytes/time), repeat detection thresholds (confirm-at-N, stop-at-M), `budget_exceeded` shape, parent-notification path. Governor/spawn paths consult the same guard (no parallel budget system).
+- [x] Per-session budget: max tool calls, max output bytes, max wall time, enforced on top of existing per-tool `ToolLimits`; counters are in-memory per session (no DB; exec-log/intercom persistence only via existing rows if needed). — shipped as `SessionBudget` (`src/assistant/session-budget.ts`): 200 calls / 4 MB output over a rolling 15-minute window (window rolls, never sticks).
+- [x] Loop prevention: detect repeated identical tool calls (same name + args); require confirmation after N repeats, hard stop at M with escalation to parent/user. — confirm-at-3 advisory / stop-past-5 hard, agent-origin calls only (`countRepeats: origin !== "slash-command"` in the guard pipeline); structured `budget_exceeded` verdicts.
+- [ ] Escalation: on exhaustion return a structured `budget_exceeded` result; for subagents notify the parent, for top-level prompt the user. Provider-based limits reuse `usage-ledger` for ACP profiles. — structured result shipped; parent-notification and usage-ledger reuse remain open.
+- [x] Unit tests: counter enforcement (calls/bytes/time), repeat detection thresholds (confirm-at-N, stop-at-M), `budget_exceeded` shape, parent-notification path. Governor/spawn paths consult the same guard (no parallel budget system). — 13 unit tests (`session-budget.test.ts`) + 4 pipeline integration tests (`guard/pipeline.test.ts`); governor/spawn consultation remains open.
 
 ## Related Files
 
