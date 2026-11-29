@@ -67381,7 +67381,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-verify-actor-kind-participant-filter.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-VERIFY-LOGGING-CHANGES-GREEN": {
     "epic": "epic-logging-telemetry",
