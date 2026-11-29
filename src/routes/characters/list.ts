@@ -2,7 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import { ActorVisibility, } from "../../db/enums";
+import { canAccessNsfw, } from "../../middleware/nsfw-gate";
+import { NSFW_RATINGS, } from "../../middleware/nsfw-gate/constants";
 import { can, } from "../../users/permissions";
 import {
   ActorsQuery,
@@ -18,6 +22,9 @@ import type { HandlerOpts, } from "./types";
  */
 export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
+  // Gate config: production wiring always passes the boot config; bare test
+  // doubles fall back to the file-default NSFW section (allowNsfw true).
+  const nsfwConfig = opts.config ?? ({ nsfw: new NsfwSection({},), } as unknown as Config);
 
   return new Elysia({ name: "characters-list", },)
     .get(
@@ -53,6 +60,33 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
           // ids are non-null PKs, so this matches nothing.
           countQuery = countQuery.where("id", "is", null,);
           listQuery = listQuery.where("id", "is", null,);
+        }
+
+        // NSFW rating filter (BUG-character-list-and-detail-expose-nsfw-rated-
+        // characters-to-ga): a principal who fails the NSFW gate never sees
+        // NSFW-rated actors in the list — server-side, like the encounters
+        // world list. Only EXPLICIT nsfw_* ratings are filtered; unrated and
+        // SFW rows stay visible. A caller always sees their OWN actors.
+        const gate = userId === null
+          ? { allowed: false, }
+          : await canAccessNsfw(database, nsfwConfig, userId,);
+
+        if (!gate.allowed) {
+          countQuery = countQuery.where((eb,) =>
+            eb.or([
+              eb("content_rating", "is", null,),
+              eb("content_rating", "not in", NSFW_RATINGS,),
+              eb("user_id", "=", userId,),
+            ],)
+          );
+
+          listQuery = listQuery.where((eb,) =>
+            eb.or([
+              eb("content_rating", "is", null,),
+              eb("content_rating", "not in", NSFW_RATINGS,),
+              eb("user_id", "=", userId,),
+            ],)
+          );
         }
 
         const countResult = await countQuery.executeTakeFirst();
