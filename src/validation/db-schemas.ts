@@ -301,6 +301,7 @@ export const HarnessQueueErrorCodeSchema = t.UnionEnum([
   "harness_disabled",
   "role_denied",
   "profile_unknown",
+  "prompt_injection_blocked",
   "turn_failed",
   "interrupted",
 ],);
