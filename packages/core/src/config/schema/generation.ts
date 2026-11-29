@@ -163,6 +163,12 @@ export const AUTOROUTE_SCENARIOS = [
 /** One of {@link AUTOROUTE_SCENARIOS}. */
 export type AutorouteScenario = (typeof AUTOROUTE_SCENARIOS)[number];
 
+/** Zero-shot effort/budget classification via the decision-model transport. */
+export interface EffortClassifierConfig {
+  /** Pre-dispatch reasoning-effort classification before each generation dispatch. Default false. */
+  enabled?: boolean;
+}
+
 /** */
 export interface GenerationConfig {
   /** Provider configurations */
@@ -212,6 +218,8 @@ export interface GenerationConfig {
   localModels?: LocalModelDownloadConfig;
   /** Background-removal (matting) backend for avatar/sprite cut-outs. */
   matting?: MattingConfig;
+  /** Zero-shot effort/budget classification (decision-model driven). Default off. */
+  effortClassifier?: EffortClassifierConfig;
   /** Server-wide defaults for chat-level generation features. */
   chatDefaults?: GenerationChatDefaults;
   /** Rate + concurrency regulation for generation endpoints. */

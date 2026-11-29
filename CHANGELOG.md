@@ -23,6 +23,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **llama.cpp auto-start can persist KV slots, and the per-alias effort-variant llama-swap recipe is documented** — `[generation.autoStart.llamaCpp].slotPersistence` (default off) passes `--slot-save-path <instance state dir>/llama-slots` to the spawned llama-server and creates the directory on demand; a sample llama-swap config (`configs/config.llama-swap-effort-variants.example.yaml`) plus new Local Models guide sections record the slot convention (with the `id_slot` revisit trigger) and the `filters.setParamsByID` low/high effort-variant recipe (aliases win for static variants, per-request effort wins for dynamic levels).
 
 - **`bun run init` and `bun run doctor` CLI aliases** — `init` runs the first-boot promotion writer without booting the server (prints the promoted `config.local.yaml` path; refuses when a config file exists unless `--force`, which overwrites only the promoted file), and `doctor` prints the setup-state report through the shared `setupChecks` + `renderDoctorReport` with no running server (`--json` envelope; exit 0 all ok / 1 any check failing / 2 usage or bootstrap error).
+
+- **Flag-gated zero-shot effort classification before generation dispatch** — when `generation.effortClassifier.enabled` is on (default off), each dispatch first asks the decision model a `choice` question over effort levels (off/low/medium/high, per-level criteria in the option text) plus an optional `score` question mapped to budget bands; the answered level becomes the request's `reasoningEffort` and the band a `reasoningBudget` fraction of the output budget, an explicit per-request effort wins, and a null/refusal/failure falls back to the configured defaults silently. The classifier call itself runs with a fixed short timeout so it cannot recurse expensively, and with the flag off the generative path is unchanged.
 - **Honkbox job results are ingested kind-aware, and honkbox becomes a selectable matting backend** — a job result carrying several artifacts is filtered by artifact kind instead of taking the first payload, image-generation parameters (size, seed, steps, guidance and sampling) are forwarded to honkbox, honkbox is offered as a matting backend alongside the local ones, and memory token-budget defaults now come from the config instead of a hard-coded value.
 - **Restart recovery registry** — boot now sweeps every durable in-flight store to a terminal state through one registry (`src/server/restart-recovery.ts`) with a one-line boot summary: generation attempts left `pending`/`processing`/`streaming` by a crash are failed (an idempotent retry is no longer answered with a permanent 409), async request results and IVSS scenario fragments left in flight are failed (fragments become runnable again), and the existing emotion-avatar job sweep runs through the same registry.
 - **Restart sweeps are instance-scoped** — every swept in-flight row carries the `owner_slug` of the instance that started it (migration `019_restart_sweep_owner_slug` on `generation_attempts`, `request_results`, `scenario_fragments` and `generation_jobs`), and a booting instance fails only its own rows plus ownerless rows written before owner scoping; a sibling instance's in-flight work is never touched. The operator-facing rule — an instance's slug must stay stable, and the rows of a retired or renamed instance are not swept — is documented in [the instance-state guide](docs/guide/state-and-instances.md).
@@ -96,6 +98,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Assistant-created characters, harness secret files, and honkbox edits respect their trust boundaries** — a `create_character` tool call no longer lands model-authored text in the trusted system channel; config file basenames join the harness fs-bridge secret deny list; and `/api/v1/image-edit/run` resolves the `honkbox` backend through the shipped adapter instead of throwing `Unknown backend`.
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 
+
 ## [1.0.0] - 2026-11-18
 
 First stable release. An operator can install loop-lore, gate who runs what, import cards without silent loss, and run chat from a phone browser, with a finalize cadence fast enough to ship fixes the same day.
@@ -132,6 +135,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **Assistant-created characters, harness secret files, and honkbox edits respect their trust boundaries** — a `create_character` tool call no longer lands model-authored text in the trusted system channel; config file basenames join the harness fs-bridge secret deny list; and `/api/v1/image-edit/run` resolves the `honkbox` backend through the shipped adapter instead of throwing `Unknown backend`.
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 
+
 ### Added
 
 - **Per-instance isolation** — state, database, uploads and harness execution logs resolve under the effective server bind; a second instance on the same port fails loudly instead of silently splitting the address family.
@@ -141,6 +145,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **Operator surfaces** — database backup/restore, local-model discovery and setup for sd.cpp, ComfyUI and llama-swap, and MFA configuration, all reachable from the admin console.
 - **Frontend completion** — gallery, unified search, age gate, VN custom-typeable choices, settings and a mobile-ready web shell.
 
+
 ### Fixed
 
 - **Harness queue is safe across processes** — claims honour the conditional update's affected-row count, boot recovery touches only turns owned by the booting instance, and per-profile exclusion is evaluated in the database.
@@ -148,6 +153,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **LSP stdio server settles superseded debounce requests**, rejects unhandled failures, and caps the frame buffer so a bad frame cannot grow it without bound.
 - **First boot refuses to trust zero-byte or group-readable claim files**, guards symlink writes and reclaims stale claims only with fresh content.
 - **Runtime paths and shipped defaults stay inside the instance state directory**; upload dedup hits are scoped to this instance's upload dir.
+
 
 ### Fixed
 
@@ -167,6 +173,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **The ACP permission path tells the truth (adversarial REVIEW3 of the harness ACP wire format)** — three live defects in the ACP permission path are fixed. (1) A graceful refusal is no longer escalated into a JSON-RPC error, and the queue no longer reports success for a failed delivery: a decision no advertised option can carry is answered SPEC-LEGALLY — the harness's own rejection option, or the protocol's `cancelled` outcome when the harness advertised no options at all (`src/integrations/harness/permission-outcome.ts`) — while the delivery path reports the truth (`src/integrations/harness/permission-queue.ts`): an auto-allow whose delivery failed is never logged as "auto-allowed", and the operator log no longer says APPROVED for a request that FAILED. A decision the harness REFUSES to express is reported the same way: the adapter puts the spec-legal refusal on the wire and then raises `PermissionDecisionRefusedError` (`src/integrations/harness/generic-acp.ts`, `src/integrations/harness/adapter-types.ts`), so the queue drops the answered ask and answers the operator with the refusal instead of a green approval. (2) A parked ask can no longer strand for the life of the connection: an ask the harness no longer holds is dropped (there is nothing left to decide) instead of being parked with a misleading `no_connection`, a transient delivery failure is parked WITH the reason (a retry may still deliver it) and the reason reaches `GET /api/v1/harness/permissions` and the admin panel, a withdrawal that lands while the ask is being classified strands no row, and a human decision against a vanished ask answers truthfully (`ask_gone` / `not_delivered`). (3) The harness model-discovery test file is order-independent again (its DB rows are dropped before and after every test), so a seeded capability row can no longer decide a sibling test's outcome. Secondary fixes in the same path: an explicit option id no longer bypasses the ridability ladder (a one-shot decision never rides an "always" option, and an allow never rides a rejection option), the spec-required `sessionId` is validated on `session/request_permission` / `fs/read_text_file` / `session/update` (a payload naming another session is refused with invalid params), and a concurrent permission ask is answered with the protocol's `cancelled` outcome instead of being orphaned — no pending ask is ever left hanging on the wire.
 
 - **The browser E2E suite gates the release paths, and the gate can actually finish (TASK-browser-suite-release-gate-wiring)** — the suite ran in CI, but the release workflows never installed a Chromium, so the browser gate inside `bun run check:ci` could only fail on the release path (missing-browser error), and the gate-suite job timeouts could not outlast the browser gate's own budget — which runs last in the suite, so the job was killed as the gate expired. `release.yml` and `dev-release.yml` install a Chromium before the gate suite runs, the three gate-suite jobs get 90 minutes, and CI installs Chromium without `--with-deps`: the runner image already ships all 26 shared libraries Playwright asks apt for, the extra apt packages are FONT packages whose download fails with DNS errors, and the browser specs assert DOM state, never rendered pixels. The `wiring - check` gate (`scripts/check/release-gate-wiring.ts`) now fails when a workflow JOB runs a browser-backed step without installing a browser first in that same job.
+
 
 ## [0.1.0] - 2026-11-09
 
@@ -347,6 +354,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
+
 ### Added
 
 - **Split and Reunite are reachable from the web chat UI (TASK-web-ui-buttons-for-party-split-reunite-parity-with-split-reu)** — the slash commands `/split` and `/reunite` were the only way to run them. The `party-split-panel.html` modal (mounted in the chat view) is backed by `chatPartySplit` (`src/frontend/alpine/chat-party-split.ts`) and posts the same specs to `POST /api/v1/chats/:id/split` and `POST /api/v1/chats/:id/reunite`: a branch draft pairs a location with an actor set (the pickers are fed from the chat's own location and participant scope), the reunite picker lists the chat's child branches, and success or refusal is surfaced as a toast with a transcript refresh after a successful run. Tests: `src/frontend/alpine/chat-party-split.test.ts`.
@@ -522,6 +530,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
+
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.
@@ -557,6 +566,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - Lint debt resolved across `src` (156 files), eslint config + example configs shipped.
 
 - In-range dependency bumps (kysely, smol-toml, js-yaml, alpine, eslint, unicorn, typescript-eslint, etc.).
+
 
 ### Fixed
 
@@ -711,6 +721,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - **Coverage run executes the bundled plugin engines' own tests** — the plugin engines under `plugins/` ship their own `*.test.ts`, but the coverage run's test set was `tests/e2e/ src/`, so those files never ran and the `plugins` module was measured at a fraction of what the tests actually cover. `test:coverage` now includes `plugins/`, and the parallel runner's coverage gate builds the same test set (it walks `plugins/` alongside `src/`, so the gate and the manual script agree). The plugin engines are in-process unit tests, so they belong inside the coverage invocation rather than in the separate scripts pass.
 
 - **Image-edit input images reach ComfyUI as uploaded bytes** — the ComfyUI image-edit provider now uploads every `image`-typed parameter (`input_image`, `mask_image`, `control_image`) before the workflow is built and substitutes the name ComfyUI stored the bytes under, so a `LoadImage` node no longer names a file the server never uploaded. The parameter carries the ASSET ID of an image the caller owns: the provider checks the owner, decrypts with the chat key when the asset is encrypted, and reads the bytes through the asset row — a path on the server is never opened. The run body is validated against one shared TypeBox schema (`src/validation/schemas/image-edit.ts`): the route declares it as its `body:` — so the served OpenAPI document carries the contract — and `handleRun` applies the same validator, which covers the chain-run executor that calls the handler directly.
+
 
 ### Removed
 

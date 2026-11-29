@@ -14,6 +14,7 @@
 
 import type { Kysely, } from "kysely";
 import type { CompressionMetadata, } from "../../assistant/prompt/types";
+import { resolveEffortOverride, } from "../../aux-pipeline/effort-classifier";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
@@ -206,9 +207,24 @@ export async function handleGenerate({
     throw err;
   }
 
+  // ── Zero-shot effort classification (flag-gated, default off) ──
+  // With the flag off this resolves null without any decision call and the
+  // provider request is byte-identical to the ungated path.
+  const effortOverride = cfg.generation?.effortClassifier?.enabled === true
+    ? await resolveEffortOverride({ config: cfg, messages, maxTokens, requestedEffort: input.reasoningEffort, },)
+    : null;
+
   // ── Build provider request ────────────────────────────
   const providerReq = await buildProviderRequest({
-    input: { ...input, temperature, maxTokens, },
+    input: {
+      ...input,
+      temperature,
+      maxTokens,
+      ...(effortOverride === null ? {} : {
+        reasoningEffort: effortOverride.reasoningEffort,
+        reasoningBudget: effortOverride.reasoningBudget,
+      }),
+    },
     resolved,
     messages,
     database,
