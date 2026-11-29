@@ -10,6 +10,7 @@
 - Guaranteed persistence: write-ahead save before response, single-transaction message + metadata, WAL crash recovery, no silent drops — failed writes surface as client errors; idempotency key dedupes retries (drafts persisted client-side for reconnect).
 - Tree model via `parent_id`: roots (`parent_id IS NULL`), replies, continuations (chained by `continuation_index`, always appended — not forks), swipe variants (siblings on the same parent; client stores the active index).
 - Status flow: `sending` → `confirmed`; continue appends (original stays `partial`); regenerate creates a sibling (old → `cancelled`). Failed/partial/rejected messages stay visible — hidden, never silently deleted.
+- Stored `System` messages are historical/system-event data, not active model instructions. LLM history demotes them to escaped, wrapped user-role transcript entries so they cannot gain system priority or move ahead of the live instruction prefix.
 
 ## Implemented
 
