@@ -16,7 +16,7 @@
  * under test:coverage.
  */
 import { afterAll, describe, expect, test, } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { fileURLToPath, } from "node:url";
@@ -135,6 +135,13 @@ if (scenario === "llama-missing") {
   await holder.stop();
 } else if (scenario === "llama-hf-full") {
   result = { ...(await runStartSuccess("llama", FULL_OPTS,)), argv: readArgs("llama-server",), };
+} else if (scenario === "llama-slot") {
+  const slotDir = path.join(process.env.LOOP_LORE_STATE_DIR ?? "", "default", "llama-slots",);
+  result = {
+    ...(await runStartSuccess("llama", { enabled: true, modelPath: "/tmp/m.gguf", slotPersistence: true, },)),
+    argv: readArgs("llama-server",),
+    slotDirExists: fs.existsSync(slotDir,),
+  };
 } else if (scenario === "llama-local-min") {
   result = {
     ...(await runStartSuccess("llama", { enabled: true, modelPath: "~/models/m.gguf", },)),
@@ -171,6 +178,7 @@ console.log(JSON.stringify(result,));
 interface ChildEnv {
   path: string;
   stub?: string;
+  stateDir?: string;
 }
 
 async function runScenario(
@@ -179,12 +187,14 @@ async function runScenario(
   scenario: string,
   env: ChildEnv,
 ): Promise<Record<string, unknown>> {
+  const extraEnv = env.stateDir === undefined ? {} : { LOOP_LORE_STATE_DIR: env.stateDir, };
   const proc = Bun.spawn([process.execPath, helperPath, scenario,], {
     env: {
       ...process.env,
       PATH: env.path,
       LL_MOD: modPath,
       LL_STUB: env.stub ?? "",
+      ...extraEnv,
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -346,10 +356,34 @@ describe("start-llama child harness", () => {
       expect(argv.includes("--ctx-size 8192",),).toBe(true,);
       expect(argv.includes("--alias",),).toBe(false,);
       expect(argv.includes("--no-jinja",),).toBe(false,);
+      expect(argv.includes("--slot-save-path",),).toBe(false,);
       expect(argv.includes("/models/m.gguf",),).toBe(true,);
       expect(argv.includes("~",),).toBe(false,);
     } finally {
       stub.cleanup();
+    }
+  }, 15000,);
+
+  test("llama-slot: --slot-save-path under instance state dir when on", async () => {
+    const stub = makeStubDir(["llama-server",],);
+    // In-repo gitignored scratch — never /tmp, never the tracked tree.
+    mkdirSync(".tmp", { recursive: true, },);
+    const stateDir = mkdtempSync(join(".tmp", "llama-state-",),);
+    try {
+      const result = await runScenario(helperPath, modPath, "llama-slot", {
+        path: `${stub.dir}:/usr/bin:/bin`,
+        stub: stub.dir,
+        stateDir,
+      },);
+
+      expect(result.null,).toBe(false,);
+      const argv = result.argv as string;
+      expect(argv.includes("--slot-save-path",),).toBe(true,);
+      expect(argv.includes(join(stateDir, "default", "llama-slots",),),).toBe(true,);
+      expect(result.slotDirExists,).toBe(true,);
+    } finally {
+      stub.cleanup();
+      rmSync(stateDir, { recursive: true, force: true, },);
     }
   }, 15000,);
 

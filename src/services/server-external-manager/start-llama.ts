@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { spawn, } from "bun";
-import { readFileSync, } from "node:fs";
+import { mkdirSync, readFileSync, } from "node:fs";
 import { homedir, } from "node:os";
-import { resolve, } from "node:path";
+import { join, resolve, } from "node:path";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import {
   BINARY_CANDIDATES,
   findBinary,
@@ -92,6 +93,20 @@ function appendLlamaAdvancedArgs(args: string[], opts: LlamaCppOptions,): void {
 }
 
 /**
+ * Resolve the slot-state directory when slot persistence is enabled: the
+ * repo convention is `<instance state dir>/llama-slots`, created on demand.
+ * @param opts
+ * @returns the directory path, or undefined when slotPersistence is off
+ * @throws {Error} when the directory cannot be created (filesystem error)
+ */
+function resolveSlotSavePath(opts: LlamaCppOptions,): string | undefined {
+  if (!opts.slotPersistence) { return undefined; }
+  const dir = join(resolveInstanceDir(), "llama-slots",);
+  mkdirSync(dir, { recursive: true, },);
+  return dir;
+}
+
+/**
  * Start llama.cpp server on given port.
  * modelPath accepts local path (/path/to/model.gguf) or HuggingFace ID (org/repo:quant).
  * Skips (returns null) if binary not found or port unavailable.
@@ -137,6 +152,8 @@ export async function startLlamaCpp(
   appendLlamaCacheArgs(args, opts,);
   appendLlamaSamplerArgs(args, opts,);
   appendLlamaAdvancedArgs(args, opts,);
+  const slotSavePath = resolveSlotSavePath(opts,);
+  if (slotSavePath) { args.push("--slot-save-path", slotSavePath,); }
 
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
