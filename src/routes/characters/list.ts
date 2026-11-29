@@ -2,8 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import type { Config, } from "../../config/schema";
-import { NsfwSection, } from "../../config/sections";
 import { ActorVisibility, } from "../../db/enums";
 import { canAccessNsfw, } from "../../middleware/nsfw-gate";
 import { NSFW_RATINGS, } from "../../middleware/nsfw-gate/constants";
@@ -22,9 +20,9 @@ import type { HandlerOpts, } from "./types";
  */
 export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
-  // Gate config: production wiring always passes the boot config; bare test
-  // doubles fall back to the file-default NSFW section (allowNsfw true).
-  const nsfwConfig = opts.config ?? ({ nsfw: new NsfwSection({},), } as unknown as Config);
+  // Required config (see HandlerOpts); an absent NSFW section fails closed at
+  // the gate instead of falling back to "allow".
+  const nsfwConfig = opts.config;
 
   return new Elysia({ name: "characters-list", },)
     .get(

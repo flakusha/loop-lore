@@ -14,12 +14,19 @@ import JSZip from "jszip";
 import type { Kysely, } from "kysely";
 import { mkdir, rm, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { ActorType, AgentType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { uid, } from "../../utils";
 import { exportRoutes, } from "./export";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 describe("characters exportRoutes coverage", () => {
   let db: Kysely<DB>;
@@ -39,7 +46,7 @@ describe("characters exportRoutes coverage", () => {
   function makeApp(userId: string | null, userRole: string | null,): Elysia {
     return new Elysia({ name: `test-char-export-${userId ?? "anon"}-${userRole ?? "none"}`, },)
       .derive({ as: "scoped", }, () => ({ userId, userRole, }),)
-      .use(exportRoutes({ database: db, },),) as unknown as Elysia;
+      .use(exportRoutes({ database: db, config: makeConfig(), },),) as unknown as Elysia;
   }
 
   let app: Elysia;

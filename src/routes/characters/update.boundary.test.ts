@@ -13,12 +13,19 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
 import type { HandlerOpts, } from "./types";
 import { updateRoutes, } from "./update";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 const BASE = "http://localhost";
 
@@ -29,7 +36,7 @@ const BASE = "http://localhost";
 function appWithAuth(db: Kysely<DB>, userId: string | null,): Elysia {
   return new Elysia({ name: "test-update-boundary", },)
     .derive(() => ({ userId, userRole: "user", }))
-    .use(updateRoutes({ database: db, } as HandlerOpts,),) as unknown as Elysia;
+    .use(updateRoutes({ database: db, config: makeConfig(), } as HandlerOpts,),) as unknown as Elysia;
 }
 
 /**

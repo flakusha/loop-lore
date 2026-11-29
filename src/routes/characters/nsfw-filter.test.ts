@@ -24,6 +24,7 @@ import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { listRoutes, } from "./list";
 import { readRoutes, } from "./read";
+import type { HandlerOpts, } from "./types";
 
 const GATED = "nsfw-filter-gated";
 const ADULT = "nsfw-filter-adult";
@@ -238,5 +239,34 @@ describe("characters NSFW rating filter", () => {
     );
 
     expect(res.status,).toBe(200,);
+  });
+
+  test("absent config.nsfw fails closed (no allow-by-default fallback)", async () => {
+    // Compile-time guard is `config: Config` on HandlerOpts; this cast is the
+    // runtime negative control proving the old fallback is really gone.
+    const bare = { database: db, } as unknown as HandlerOpts;
+    const listApp = new Elysia({ name: "test-characters-missing-nsfw-config-list", },)
+      .derive(() => ({ userId: ADULT, userRole: "user", }))
+      .use(listRoutes(bare,),) as unknown as Elysia;
+
+    const readApp = new Elysia({ name: "test-characters-missing-nsfw-config-read", },)
+      .derive(() => ({ userId: ADULT, userRole: "user", }))
+      .use(readRoutes(bare,),) as unknown as Elysia;
+
+    const listRes = await listApp.handle(new Request("http://localhost/api/actors",),);
+    const detailRes = await readApp.handle(
+      new Request(`http://localhost/api/actors/${nsfwId}`,),
+    );
+
+    expect(listRes.status,).not.toBe(200,);
+    expect(detailRes.status,).not.toBe(200,);
+  });
+
+  test("allowNsfw=false config is never replaced by the file default", async () => {
+    const app = makeApp(ADULT, false,);
+    const names = await listedNames(app,);
+    expect(names,).not.toContain("Stranger NSFW",);
+    const res = await app.handle(new Request(`http://localhost/api/actors/${nsfwId}`,),);
+    expect(res.status,).toBe(403,);
   });
 });
