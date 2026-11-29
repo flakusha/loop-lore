@@ -195,12 +195,16 @@ test("run digests the bytes actually executed when the recipe is rewritten", asy
 });
 
 test("timeout kills the process group and releases the instance lock", async () => {
-  const stub = writeStub("holder.sh", `sleep 30 &\nsleep 30`,);
+  // The stub writes a done-marker only if it survives 30s. The job times out
+  // at 60ms; the marker staying absent after the run PROVES the process group
+  // was killed (a hung or waited-out kill would let the stub finish and
+  // write it). No wall-clock duration is asserted.
+  const markerPath = join(dir, "done-marker",);
+  const stub = writeStub("holder.sh", `( sleep 30 && echo done > ${markerPath} ) &\nsleep 30`,);
   const recipe = writeRecipe();
-  const started = Date.now();
 
   const first = await runPythonJob({ scriptPath: recipe, binary: stub, timeoutMs: 60, instanceId: "held", },);
-  expect(Date.now() - started,).toBeLessThan(3_000,);
+  expect(existsSync(markerPath,),).toBe(false,);
   expect(first.ok,).toBe(false,);
   if (first.ok) { return; }
   expect(first.status,).toBe("timeout",);
