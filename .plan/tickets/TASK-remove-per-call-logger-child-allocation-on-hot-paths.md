@@ -3,7 +3,7 @@
 
 # TASK: Remove per-call logger child allocation on hot paths
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Label:** performance
 **Effort:** Medium
@@ -14,11 +14,11 @@
 **Caveats:** Census: 411 production `.child(` sites = 275 backend LoggerImpl + 136 frontend LightLogger (out of scope); 263 function-body backend sites, 148 module-scope, 52 routes/middleware, 108 chat/generation/rpg/services, 400 static names vs 11 dynamic. Three per-request requestId/chatId bindings must remain `getLogger().child({...})`. Hottest files: `src/routes/messages/guards.ts` (7), `src/admin/model-roles.ts` (5), `src/generation/cancellation-actions/cancel.ts` (4), `src/admin/provider-health.ts` (4), `src/chat/service/split-execution.ts` (4). `getChildLogger` returns null while `getLogger().child` throws when uninitialized; never mutate a memoized child. Blanket LoggerImpl memoization is unsafe (unbounded keys, mutable bindings, root replacement).
 
 **Context:**
-Planning-only census from the interrupted closeout; no sweep sites were converted. Git issue `250c933`.
+Implemented a five-file backend slice: 24 static-name sites converted (guards 7, model-roles 5, cancellation 4, provider-health 4, split-execution 4); 0 exclusions because none of these 24 binds per-request IDs. Required Logger values use `getChildLogger(...) ?? getLogger()` only to preserve the pre-initialization throw. Git issue `250c933`.
 
 **Acceptance Criteria:**
 
-- [ ] Convert backend static-name hot-path sites to the existing `getChildLogger` helper
-- [ ] Keep per-request binding sites as `getLogger().child({...})`
-- [ ] Do not change logger-core API or frontend LightLogger
-- [ ] Targeted tests, backend typecheck, dprint, and eslint are clean
+- [x] Convert backend static-name hot-path sites to the existing `getChildLogger` helper
+- [x] Keep per-request binding sites as `getLogger().child({...})`
+- [x] Do not change logger-core API or frontend LightLogger
+- [x] Targeted tests, backend typecheck, dprint, and eslint are clean

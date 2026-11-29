@@ -12,7 +12,7 @@ import { getStatus, } from "../../age-gate/service";
 import { isMuted, } from "../../chat/moderation";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { getLogger, } from "../../logger";
+import { getChildLogger, } from "../../logger";
 import { getActorContentRating, } from "../../middleware/nsfw-gate/access";
 import { checkNsfwWithConsent, } from "../../middleware/nsfw-gate/consent";
 import { isNsfwRating, } from "../../middleware/nsfw-gate/constants";
@@ -71,7 +71,7 @@ export async function enforceInjectionGate(
   },);
 
   if (injection.verdict !== "blocked") { return null; }
-  getLogger().child({ module: "messages/create", },).warn(
+  getChildLogger("messages/create",)?.warn(
     "Message blocked by injection validation",
     { chatId, signals: injection.signals, },
   );
@@ -138,7 +138,7 @@ export async function enforceMuteGate(
     .execute();
 
   if (!isMuted(mutedRows[0] ?? null, Date.now(),)) { return null; }
-  getLogger().child({ module: "messages/create", },).info(
+  getChildLogger("messages/create",)?.info(
     "Message rejected: sender is muted",
     { chatId, actorId, },
   );
@@ -173,7 +173,7 @@ export async function enforceAgeGate(
   const st = getStatus(config, user ?? null,);
   if (st.hasPassed) { return null; }
 
-  getLogger().child({ module: "messages/create", },).info(
+  getChildLogger("messages/create",)?.info(
     "Message rejected: age gate not passed",
     { actorId, },
   );
@@ -237,7 +237,7 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     allowed = verdict.allowed;
     reason = verdict.reason;
   } catch (error) {
-    getLogger().child({ module: "nsfw-gate", },).warn(
+    getChildLogger("nsfw-gate",)?.warn(
       "NSFW consent verdict unavailable; allowing write",
       { chatId, surface, error: String(error,), },
     );
@@ -338,7 +338,7 @@ export async function enforceVnDecisionGate(
   // the early-out below and stays permitted.
   const parsed = safeJsonParse<{ vnChoicesEnabled?: boolean }>(chat.gm_config,);
   if (!parsed.ok) {
-    getLogger().child({ module: "messages/create", },).error(
+    getChildLogger("messages/create",)?.error(
       "VN decision gate: malformed gm_config, refusing to guess the opt-in",
       new Error("Malformed gm_config JSON",),
       { chatId, actorId, },
@@ -363,7 +363,7 @@ export async function enforceVnDecisionGate(
     .execute();
 
   if (pendingChoice[0]) {
-    getLogger().child({ module: "messages/create", },).info(
+    getChildLogger("messages/create",)?.info(
       "Message rejected: a VN choice is still pending",
       { chatId, actorId, sceneIndex: pendingChoice[0].scene_index, },
     );
@@ -385,7 +385,7 @@ export async function enforceVnDecisionGate(
 
   if (!pendingQuestion[0]) { return null; }
 
-  getLogger().child({ module: "messages/create", },).info(
+  getChildLogger("messages/create",)?.info(
     "Message rejected: a VN question is still pending",
     { chatId, actorId, sceneIndex: pendingQuestion[0].scene_index, },
   );

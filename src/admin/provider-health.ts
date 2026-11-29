@@ -11,7 +11,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getProvider, listProviders, } from "../generation/providers/registry";
 import type { ModelInfo, } from "../generation/providers/types";
-import { getLogger, } from "../logger";
+import { getChildLogger, } from "../logger";
 import { upsertModelCapabilities, } from "./model-capabilities";
 
 /** Catalog kinds that can serve chat completions. */
@@ -60,7 +60,7 @@ const state = { cache: [] as ProviderHealthStatus[], };
  */
 export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealthStatus[]> {
   const providers = listProviders();
-  getLogger().child({ module: "provider-health", },).info("Scanning providers", { count: providers.length, },);
+  getChildLogger("provider-health",)?.info("Scanning providers", { count: providers.length, },);
 
   const promises: Promise<ProviderHealthStatus>[] = [];
   for (const p of providers) {
@@ -121,7 +121,7 @@ export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealth
         try {
           await upsertModelCapabilities(db, p.name, p.models,);
         } catch (error) {
-          getLogger().child({ module: "provider-health", },).warn("Failed to upsert model capabilities", {
+          getChildLogger("provider-health",)?.warn("Failed to upsert model capabilities", {
             provider: p.name,
             error: error instanceof Error ? error.message : String(error,),
           },);
@@ -134,9 +134,9 @@ export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealth
   for (const p of updated) { if (p.status === "healthy") { healthy++; } }
   const failed = updated.length - healthy;
   if (failed > 0) {
-    getLogger().child({ module: "provider-health", },).warn("Some providers unreachable", { healthy, failed, },);
+    getChildLogger("provider-health",)?.warn("Some providers unreachable", { healthy, failed, },);
   } else {
-    getLogger().child({ module: "provider-health", },).info("All providers healthy", { count: healthy, },);
+    getChildLogger("provider-health",)?.info("All providers healthy", { count: healthy, },);
   }
 
   return updated;
