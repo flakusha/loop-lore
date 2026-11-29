@@ -85,11 +85,18 @@ bun run check && bun run test:unit
 #   writes the lcov the floor reads — so they run side by side instead of one
 #   after the other. The gate reports the FIRST failing half's own exit code
 #   (scripts/check/parallel/scoped-overlap.mjs).
-# - `bun run check --gates <csv>` / `--skip-gates <csv>` runs a subset of
-#   the registered gates. Names are matched verbatim against the runner's check
-#   registry; unknown names exit 2 and list available gates. `--gates`
-#   and `--skip-gates` are mutually exclusive. `giwt finalize`
-#   accepts `--gates` / `--skip-gates` and forwards them to Step 2.
+# - A named subset of the registered gates is run with
+#   `bun run check:parallel --gates <csv>` (or `--skip-gates <csv>`). Names are
+#   matched verbatim against the runner's check registry; unknown names exit 2
+#   and list available gates. Do NOT append `--gates` to plain `bun run check`:
+#   `check` already passes its own `--skip-gates 'e2e - browser (baseline)'`
+#   (package.json), so adding `--gates` trips the runner's mutual-exclusion
+#   guard and exits 2 (scripts/check/parallel/context.mjs). Appending
+#   `--skip-gates` does not error, but the script's own flag is the first
+#   occurrence on argv and parseGateFlag reads only the first, so the appended
+#   value is silently ignored and the default suite runs — use `check:parallel`
+#   when you need a custom filter. `giwt finalize` accepts
+#   `--gates` / `--skip-gates` and forwards them to Step 2.
 # - Advisory gates (ADVISORY_GATES in scripts/check/parallel/gate-table.mjs) RUN
 #   and REPORT like any other gate, but a failure does NOT fail the run.
 #   They are generated-artifact freshness checks that drift from concurrent
@@ -115,7 +122,7 @@ code blocks: the file stays syntactically valid, so typecheck and lint stay
 green and only the unit suite notices. After any weave-driven rebase:
 
 ```bash
-WEAVE_BASE=<pre-rebase-sha> bun run check --gates "weave - damage scan"
+WEAVE_BASE=<pre-rebase-sha> bun run check:parallel --gates "weave - damage scan"
 git diff <pre-rebase-sha> -- <auto-resolved-file>   # expect only intended changes
 ```
 
