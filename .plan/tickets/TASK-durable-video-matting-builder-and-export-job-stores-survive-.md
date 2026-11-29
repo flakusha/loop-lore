@@ -3,8 +3,9 @@
 
 # TASK: Durable video, matting, builder and export job stores survive restart
 
-**Status:** In Progress
+**Status:** Done
 **Status Note (2026-11-27):** Implemented on branch `restart-recovery` — `d37a721fb` (`020_background_jobs` journal, `interrupted-jobs` reconciler, deferred video jobs resumed from durable rows), `9ff2292f1` (matting, builder-run and export-SSE stores journaled and restored as `failed`, matting heals the asset's alpha status), `d359681ea` (route-level proofs that polls return a terminal state); per-store decision table in the header of `src/services/job-journal.ts`; worktree-only, not landed; targeted suites and the narrow gates (md lint, changelog, size strict, coverage gaps) green.
+**Status Note (2026-11-29):** landed on dev in the 2026-11-29 finalize wave — verified `src/services/job-journal.ts`:per-store decision table + `INTERRUPTED_BY_RESTART`, `src/db/migrations/020_background_jobs.ts`:BACKGROUND_JOB_KINDS, `src/async/restart-reconcile.ts`:interrupted-jobs sweep; `git log dev -- src/services/job-journal.ts` shows `868d21f0b` + `38383448e`.
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-restart-recovery
