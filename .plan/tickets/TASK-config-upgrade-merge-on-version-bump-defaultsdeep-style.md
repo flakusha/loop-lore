@@ -6,7 +6,7 @@
 **Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
-**Epic:** first-run-auto-setup
+**Epic:** epic-first-run-auto-setup
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 
 **Summary:**
