@@ -78,7 +78,11 @@ export function acctSubject(user: string, host: string,): string {
   return `acct:${user}@${host}`;
 }
 
-/** Escape a value for inclusion in XML text or an attribute. */
+/** Escape a value for inclusion in XML text or an attribute.
+ * Intentionally NOT the HTML canonical (Bun.escapeHTML adoption): WebFinger
+ * documents are XML — `&apos;`/`&quot;` are the XML-native entities (the
+ * HTML `&#39;` spelling is not used here), and the module pairs this with a
+ * matching decodeXml for parsing peer responses. */
 function escapeXml(value: string,): string {
   return value
     .replace(/&/g, "&amp;",)

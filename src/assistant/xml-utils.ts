@@ -47,6 +47,10 @@ export function getSessionNonce(): string {
 }
 
 /**
+ * XML TEXT-NODE escaper — intentionally NOT the HTML canonical
+ * (src/routes/views/escape-html.ts / Bun.escapeHTML): in XML text content the
+ * quote characters are legal and MUST NOT be entity-encoded (assistant
+ * protocol payloads round-trip through this), so only `& < >` are escaped.
  * @param content
  * @returns string
  */
