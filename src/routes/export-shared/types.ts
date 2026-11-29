@@ -42,8 +42,11 @@ export interface ExportContext {
   onItem?: (item: ExportItem,) => void;
   /** Optional config — present when the export pipeline runs through the
    *  registered handlers; absent in unit-test stubs that build an
-   *  `ExportContext` by hand. When absent, transforms are skipped. */
+   *  `ExportContext` by hand. When absent, transforms are skipped and the
+   *  asset exporter cannot resolve the storage root. */
   config?: Config;
+  /** Export request/job correlation id for containment audit warnings. */
+  requestId?: string;
 }
 
 /** */
