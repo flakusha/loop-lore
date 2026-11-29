@@ -12,6 +12,13 @@
 
 set -u
 
+# Opt-out for WIP stacks: SKIP_HOOKS=1 skips the hook (CI is the backstop).
+# The no-verify flag also works.
+if [[ "${SKIP_HOOKS:-${LOOP_LORE_SKIP_HOOKS:-}}" == "1" ]]; then
+  echo "pre-commit skipped (SKIP_HOOKS=1)"
+  exit 0
+fi
+
 failures=0
 # OS-agnostic temp root: TMPDIR (POSIX), then TEMP/TMP (Windows), else /tmp.
 # A hardcoded /tmp default made the hook fail outright where /tmp does not exist.
@@ -89,8 +96,10 @@ echo "Staged files:"
 [[ -n "$STAGED_SH" ]] && echo "  SH: $(echo "$STAGED_SH" | wc -l | tr -d ' ')"
 echo ""
 
-# ── Step 1: Auto-fix formatting on staged files ───────────────
-echo "--- Step 1: Format staged files ---"
+# ── Step 1: Format check on staged files (non-mutating) ───────
+# Never mutates: fixing + re-staging mid-commit surprised contributors.
+# Fix with the format:fix script, re-stage, retry.
+echo "--- Step 1: Format check (staged files) ---"
 FORMAT_FILES=""
 [[ -n "$STAGED_TS" ]] && FORMAT_FILES="$FORMAT_FILES $STAGED_TS"
 [[ -n "$STAGED_CSS" ]] && FORMAT_FILES="$FORMAT_FILES $STAGED_CSS"
@@ -101,32 +110,47 @@ FORMAT_FILES=""
 if [[ -n "$FORMAT_FILES" ]]; then
   # Output is captured and replayed on failure: a blocked commit has to say
   # what to fix, not just that formatting failed somewhere.
-  if echo "$FORMAT_FILES" | xargs dprint fmt --allow-no-files >"$TMPDIR/dprint.log" 2>&1; then
+  if ! command -v bunx >/dev/null 2>&1; then
+    yellow "  skipping format check (bunx unavailable)"
+  elif echo "$FORMAT_FILES" | xargs bunx dprint check --allow-no-files >"$TMPDIR/dprint.log" 2>&1; then
     green "PASS: formatting"
-    # Re-stage formatted files
-    echo "$FORMAT_FILES" | xargs git add 2>/dev/null
   else
-    red "FAIL: formatting — report:"
+    red "FAIL: formatting — run the format:fix script, re-stage, and retry:"
     cat "$TMPDIR/dprint.log"
     failures=$((failures + 1))
   fi
 fi
 
-# Shell scripts: shfmt format
+# Shell scripts: check only (no repo script; external tool, warn-only).
 if [[ -n "$STAGED_SH" ]]; then
-  if echo "$STAGED_SH" | xargs shfmt -w -i 2 -ci -bn >"$TMPDIR/shfmt.log" 2>&1; then
+  if ! command -v shfmt >/dev/null 2>&1; then
+    yellow "  skipping shell format check (shfmt not installed)"
+  elif echo "$STAGED_SH" | xargs shfmt -d -i 2 -ci -bn >"$TMPDIR/shfmt.log" 2>&1; then
     green "PASS: shell formatting"
-    echo "$STAGED_SH" | xargs git add 2>/dev/null
   else
-    red "FAIL: shell formatting — report:"
+    yellow "  shell formatting differs (non-blocking) — report:"
     cat "$TMPDIR/shfmt.log"
-    failures=$((failures + 1))
   fi
 fi
 
-# ── Step 2: Lint staged files ────────────────────────────────
+# Conflict markers left in staged files (blocking, cheap).
+MARKER_FILES=""
+while read -r f; do
+  [[ -n "$f" ]] || continue
+  if [[ -f "$f" ]] && grep -qE "^[<>=]{7}" "$f" 2>/dev/null; then
+    MARKER_FILES="$MARKER_FILES $f"
+  fi
+done <<< "$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)"
+if [[ -n "$MARKER_FILES" ]]; then
+  red "  Conflict markers left in staged files:$MARKER_FILES"
+  failures=$((failures + 1))
+fi
+
+# ── Step 2: Lint staged files (warn-only; CI blocks) ───────────
+# A style nit or missing binary must not block a local commit.
+# The blocking lint gate is the check runner / CI.
 echo ""
-echo "--- Step 2: Lint staged files ---"
+echo "--- Step 2: Lint staged files (non-blocking) ---"
 
 if [[ -n "$STAGED_TS" ]]; then
   cyan "Linting TypeScript..."
@@ -134,36 +158,39 @@ if [[ -n "$STAGED_TS" ]]; then
   # reuses the cache `bun run check` warms instead of paying cold memory cost
   # every time — but scoped to the staged files, not the whole tree.
   # ESLint tolerates a corrupt/absent cache (re-lints, exit 0) — verified.
-  if echo "$STAGED_TS" | xargs bunx eslint --no-error-on-unmatched-pattern \
+  if ! command -v bunx >/dev/null 2>&1; then
+    yellow "  skipping TypeScript lint (bunx unavailable)"
+  elif echo "$STAGED_TS" | xargs bunx eslint --no-error-on-unmatched-pattern \
       --concurrency=4 --cache --cache-location .tmp/eslint.cache \
       >"$TMPDIR/eslint.log" 2>&1; then
     green "  ✓ TypeScript lint passed"
   else
-    red "  ✗ TypeScript lint failed — report:"
+    yellow "  TypeScript lint findings (non-blocking; CI blocks) — report:"
     cat "$TMPDIR/eslint.log"
-    failures=$((failures + 1))
   fi
 fi
 
 if [[ -n "$STAGED_CSS" ]]; then
   cyan "Linting CSS..."
-  if echo "$STAGED_CSS" | xargs bunx stylelint >"$TMPDIR/stylelint.log" 2>&1; then
+  if ! command -v bunx >/dev/null 2>&1; then
+    yellow "  skipping CSS lint (bunx unavailable)"
+  elif echo "$STAGED_CSS" | xargs bunx stylelint >"$TMPDIR/stylelint.log" 2>&1; then
     green "  ✓ CSS lint passed"
   else
-    red "  ✗ CSS lint failed — report:"
+    yellow "  CSS lint findings (non-blocking; CI blocks) — report:"
     cat "$TMPDIR/stylelint.log"
-    failures=$((failures + 1))
   fi
 fi
 
 if [[ -n "$STAGED_MD" ]]; then
   cyan "Linting Markdown..."
-  if echo "$STAGED_MD" | xargs bunx markdownlint-cli2 >"$TMPDIR/markdownlint.log" 2>&1; then
+  if ! command -v bunx >/dev/null 2>&1; then
+    yellow "  skipping Markdown lint (bunx unavailable)"
+  elif echo "$STAGED_MD" | xargs bunx markdownlint-cli2 >"$TMPDIR/markdownlint.log" 2>&1; then
     green "  ✓ Markdown lint passed"
   else
-    red "  ✗ Markdown lint failed — report:"
+    yellow "  Markdown lint findings (non-blocking; CI blocks) — report:"
     cat "$TMPDIR/markdownlint.log"
-    failures=$((failures + 1))
   fi
 fi
 
@@ -180,12 +207,13 @@ fi
 
 if [[ -n "$STAGED_SH" ]]; then
   cyan "Linting shell scripts..."
-  if echo "$STAGED_SH" | xargs shellcheck -x -s bash -S error >"$TMPDIR/shellcheck.log" 2>&1; then
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    yellow "  skipping shell lint (shellcheck not installed)"
+  elif echo "$STAGED_SH" | xargs shellcheck -x -s bash -S error >"$TMPDIR/shellcheck.log" 2>&1; then
     green "  ✓ Shell lint passed"
   else
-    red "  ✗ Shell lint failed — report:"
+    yellow "  Shell lint findings (non-blocking; CI blocks) — report:"
     cat "$TMPDIR/shellcheck.log"
-    failures=$((failures + 1))
   fi
 fi
 
@@ -208,9 +236,8 @@ if [[ -n "$STAGED_SOURCE" ]]; then
   # message no longer claims "could not run" when SPDX_CHECK=1 made a real
   # violation exit non-zero.
   if ! SPDX_OUT=$(echo "$STAGED_SOURCE" | xargs bun run scripts/check-spdx.ts 2>&1); then
-    red "  ✗ SPDX check did not pass — violations below, or the checker could not run. Headers NOT verified:"
+    yellow "  SPDX check could not run or found violations (non-blocking) — report:"
     echo "$SPDX_OUT"
-    failures=$((failures + 1))
   elif printf '%s' "$SPDX_OUT" | grep -q "Non-blocking - set SPDX_CHECK=1"; then
     yellow "  ⚠ SPDX header violations (non-blocking; SPDX_CHECK=1 enforces) — report:"
     echo "$SPDX_OUT"
