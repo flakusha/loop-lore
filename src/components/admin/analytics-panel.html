@@ -483,6 +483,12 @@
       >
         No LLM usage recorded
       </div>
+      <p
+        x-show="analyticsLlmUsageTruncated"
+        style="font-size: 12px; color: var(--text-muted, #6b7280); margin-bottom: var(--space-2)"
+      >
+        (partial: scan cap reached)
+      </p>
       <table
         x-show="analyticsLlmUsage.length > 0"
         class="admin-table"
