@@ -2,12 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
+import type { ContentRating, } from "../../db/enums";
+import { canAccessNsfw, } from "../../middleware/nsfw-gate";
+import { isNsfwRating, } from "../../middleware/nsfw-gate/constants";
 import { can, } from "../../users/permissions";
 import {
   ActorIdParams,
   ErrorResponse,
 } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "../nsfw/shared";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -17,6 +23,10 @@ import type { HandlerOpts, } from "./types";
  */
 export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, } = opts;
+  // Gate config: production wiring always passes the boot config; bare test
+  // doubles fall back to the file-default NSFW section (allowNsfw true).
+  const nsfwConfig: Config = opts.config ??
+    ({ nsfw: new NsfwSection({},), } as unknown as Config);
 
   return new Elysia({ name: "characters-read", },)
     .get(
@@ -42,6 +52,23 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
             message: ctx.t?.("characters.actorNotFound",) ?? "Actor not found",
             status: HttpStatus.NotFound,
           },);
+        }
+
+        // NSFW rating gate (BUG-character-list-and-detail-expose-nsfw-rated-
+        // characters-to-ga): a non-owner caller who fails the NSFW gate gets
+        // exactly what the gated encounters detail route answers — 403
+        // 'NSFW access denied: <reason>'. Owners and admins are unchanged;
+        // only EXPLICIT nsfw_* ratings are gated.
+        const userId = ctx.userId as string | null;
+        if (
+          !isAdminOrSolo && actor.user_id !== userId &&
+          actor.content_rating !== null &&
+          isNsfwRating(actor.content_rating as ContentRating,)
+        ) {
+          const gate = await canAccessNsfw(database, nsfwConfig, userId,);
+          if (!gate.allowed) {
+            return nsfwAccessErrorResponse(toNsfwRouteAccessFailure(gate.reason,),);
+          }
         }
 
         return jsonResponse(actor,);
