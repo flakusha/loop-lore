@@ -12,7 +12,13 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
-import { createWorktreeSlotQueue, type WorktreeSlotOutcome, } from "./queue";
+import {
+  createWorktreeSlotQueue,
+  DEFAULT_SLOT_POLL_MS,
+  DEFAULT_SLOT_WAIT_MS,
+  type WorktreeSlotOutcome,
+  worktreeSlotQueue,
+} from "./queue";
 
 const NOOP_SLEEP = async () => {};
 
@@ -308,5 +314,13 @@ describe("worktreeSlotQueue default capacity check", () => {
       reason: "per-token worktree limit reached",
       retryAfterSec: 1,
     },);
+  });
+});
+
+describe("worktreeSlotQueue module surface", () => {
+  test("default timings and the shared singleton are exported", () => {
+    expect(DEFAULT_SLOT_WAIT_MS,).toBe(30_000,);
+    expect(DEFAULT_SLOT_POLL_MS,).toBe(500,);
+    expect(typeof worktreeSlotQueue.waitForWorktreeSlot,).toBe("function",);
   });
 });
