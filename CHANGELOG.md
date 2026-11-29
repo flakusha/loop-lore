@@ -134,7 +134,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 First stable release. An operator can install loop-lore, gate who runs what, import cards without silent loss, and run chat from a phone browser, with a finalize cadence fast enough to ship fixes the same day.
 
-
 ### Fixed
 
 - **Honkbox artifacts fail closed on size, integrity and MIME** — a streamed download that crosses the byte cap is rejected instead of silently truncated; uploads verify the server descriptor against locally computed SHA-256 and byte length instead of trusting a missing `size_bytes` as zero; and MIME types the asset store forbids (e.g. SVG) are rejected before any request is issued.
@@ -756,4 +755,3 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - **The world list and search fragments no longer leak private worlds to anonymous callers (BUG-world-list-search-views-expose-private-worlds-to-anonymous-c)** — `GET /dynamic/worlds/list` and `GET /dynamic/worlds/search` are htmx fragments the central auth guard allowlists, and their owner filter applied only when a user id was present: an anonymous caller got the whole worlds table, private rows included (world id, name, description, location and NPC counts, updated-at). Both fragments now go through one views-layer visibility helper (`src/routes/views/access.ts`) with explicit arms — `admin.world` sees every world, a signed-in owner sees their own worlds, the guest tier sees public worlds only, and a caller with no identity at all sees an empty page. Regression coverage: `src/routes/views/worlds-anon-access.test.ts` (anonymous, guest, owner, admin).
 
 - Actor-scoped access control on RPG routes (`requireActorAccess`); pre-push hook blocks agent pushes (human-attested release pushes).
-
