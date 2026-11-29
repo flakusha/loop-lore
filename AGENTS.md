@@ -101,7 +101,15 @@ bun run check && bun run test:unit
 #   They are generated-artifact freshness checks that drift from concurrent
 #   dev-side merges and are reconciled post-merge anyway. The failure is
 #   still visible in the report as ADVISORY, so the signal is not lost —
-#   it just does not block finalization.
+#   it just does not block finalization. In a fresh worktree the generated
+#   artifacts do not exist, and the runner's plan-artifact prelude generates
+#   them (`bun run plan:artifacts`) before the sweep whenever a dependent
+#   gate is selected, so those gates report real staleness instead of a
+
+#   guaranteed miss.
+```
+
+#   guaranteed miss.
 ```
 
 ### Feature profiles
