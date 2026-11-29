@@ -3,7 +3,7 @@
 
 # TASK: tts-input-length-cap: reject over-long TTS input with 400
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-tts-foundation.md
@@ -31,9 +31,15 @@ The TTS template layer `src/generation/audio-prompt-profiles.ts` (Edge / ElevenL
 
 **Acceptance Criteria:**
 
-- [ ] TTS text input is capped (explicit character limit or derived PCM-duration limit) and the limit is documented in the ticket's resolution notes.
-- [ ] An over-long request returns 400 before any provider dispatch, with a message naming the limit.
-- [ ] A request exactly at the limit is accepted unchanged.
-- [ ] No silent truncation or clamping of the TTS text.
-- [ ] Regression test covers over-limit (400) and at-limit (accepted) inputs.
-- [ ] Tests passing, docs updated.
+- [x] TTS text input is capped (explicit character limit or derived PCM-duration limit) and the limit is documented in the ticket's resolution notes. Limit: `TTS_INPUT_MAX_CHARS = 20_000` characters (`src/generation/audio-prompt-profiles.ts`), documented in code + here.
+- [ ] An over-long request returns 400 before any provider dispatch, with a message naming the limit. **UNTICKED:** the 400 surface lives in `src/generation/audio-prompt-route.ts` / `audio-gen-route.ts` — both RESERVED (sibling branch `feat-aux-effort-classifier`). This lane ships the pure validator `assertTtsInputWithinLimit(text)` + `TtsInputTooLongError` (message names the limit) and the `resolveAudioProfile` `ttsInput` gate; route wiring lands after that branch merges.
+- [x] A request exactly at the limit is accepted unchanged.
+- [x] No silent truncation or clamping of the TTS text (reject-only validator; verbatim-return asserted in tests).
+- [x] Regression test covers over-limit (400) and at-limit (accepted) inputs (`src/generation/audio-prompt-profiles.test.ts` + resolver gate cases).
+- [ ] Tests passing, docs updated. Tests pass (18/18 across the two touched suites); **docs AC unticked:** no user-facing doc references the TTS route behavior yet and the wiring files are reserved — no CHANGELOG bullet either, since the validator is inert until the route calls it.
+
+## Status Notes
+
+- Validator lives at the profile seam (`audio-prompt-profiles.ts`) next to the profile rows; `resolveAudioProfile` gained an optional `ttsInput` option so the profile-resolution path enforces the cap the moment the (reserved) route passes text through it — wiring is then a one-field change.
+- Reject-not-clamp mirrors the honkbox `cfg_scale` rule; the error message names the limit.
+- Verification (targeted only, per wave rules): `bun test src/generation/audio-prompt-profiles.test.ts src/generation/audio-prompt-templates.test.ts` — 18 pass / 0 fail; eslint + dprint clean on the three changed files.
