@@ -10,7 +10,7 @@
  */
 
 import type { feFetch, } from "../fe-fetch";
-import { escapeHtml, } from "./shared";
+import { escapeHtml, } from "../html-escape";
 
 // Shared feFetch — caller passes it in to avoid circular import
 let _feFetch: typeof feFetch;

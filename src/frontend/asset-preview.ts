@@ -15,6 +15,7 @@ import { safeFetch, } from "../utils";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { renderTagsPanel, } from "./asset-preview-tags";
 import { feFetch, } from "./fe-fetch";
+import { escapeHtml, } from "./html-escape";
 import { previewEscapeState, } from "./preview-escape";
 
 /** Module-singleton Escape/focus state; host document bound per open. */
@@ -40,29 +41,6 @@ function formatSize(bytes: number,): string {
   if (bytes < 1024) { return `${bytes} B`; }
   if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
   return `${(bytes / 1_048_576).toFixed(1,)} MB`;
-}
-
-/**
- * @param s - raw string
- * @returns HTML-escaped string
- */
-function escapeHtml(s: string,): string {
-  return s.replace(/[&<>"']/g, (c,) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
-  },);
 }
 
 /**

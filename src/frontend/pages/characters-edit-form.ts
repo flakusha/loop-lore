@@ -9,8 +9,8 @@
 import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, } from "../ui";
-import { escapeHtml, } from "./shared";
 
 /**
  * @param id - form field element id

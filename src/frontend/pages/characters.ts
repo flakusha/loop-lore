@@ -8,8 +8,9 @@ import { log as rootLog, } from "../alpine/logger";
 import { fetchMood, happinessColor, moodToEmoji, moodToLabel, } from "../alpine/mood-panel";
 import { refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, } from "../ui";
-import { escapeHtml, fetchPartial, filterCards, } from "./shared";
+import { fetchPartial, filterCards, } from "./shared";
 
 // Initialize traits + proactive messaging modules
 import { initProactive, } from "./characters-proactive";

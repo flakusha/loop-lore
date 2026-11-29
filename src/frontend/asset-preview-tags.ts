@@ -12,6 +12,7 @@
  */
 import { jsonStringifyOr, } from "../utils";
 import { feFetch, } from "./fe-fetch";
+import { escapeHtml, } from "./html-escape";
 
 interface PreviewTag {
   id: string;
@@ -23,25 +24,6 @@ interface PreviewTag {
 interface TagProposition {
   tag: string;
   provenance: "alt_text" | "filename";
-}
-
-function escapeHtml(s: string,): string {
-  return s.replace(/[&<>"']/g, (c,) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
-  },);
 }
 
 /**

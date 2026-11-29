@@ -183,7 +183,7 @@ describeOrSkip("fetchPartial", () => {
   });
 
   test("escapeHtml encodes quotes so attribute values cannot break out", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     // No document installed on purpose: escaping must not depend on a DOM
     // round-trip, which leaves `"` and `'` unencoded in attribute context.
     expect(escapeHtml("<b>&\"'",),).toBe("&lt;b&gt;&amp;&quot;&#x27;",);
@@ -193,7 +193,7 @@ describeOrSkip("fetchPartial", () => {
 
 describeOrSkip("escapeHtml / filterCards", () => {
   test("escapeHtml escapes all five HTML-special characters", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     installDocument({ createElement: () => makeEl(), },);
     // The five-character contract: `& < > " '`. Escaping only `& < >` (what a
     // div.getHTML() text-node round-trip does) lets a quote close the
@@ -202,7 +202,7 @@ describeOrSkip("escapeHtml / filterCards", () => {
   });
 
   test("escapeHtml neutralizes an attribute-breakout payload", async () => {
-    const { escapeHtml, } = await import("./shared");
+    const { escapeHtml, } = await import("../html-escape");
     installDocument({ createElement: () => makeEl(), },);
     const escaped = escapeHtml(`x" onerror="alert(1)`,);
     expect(escaped,).toBe("x&quot; onerror=&quot;alert(1)",);

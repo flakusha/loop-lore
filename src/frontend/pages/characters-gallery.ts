@@ -11,7 +11,7 @@
  */
 
 import { feFetch, } from "../fe-fetch";
-import { escapeHtml, } from "./shared";
+import { escapeHtml, } from "../html-escape";
 
 /**
  * Load the character's linked gallery assets (avatars) into the modal's Gallery tab.
