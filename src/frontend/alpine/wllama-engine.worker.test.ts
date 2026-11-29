@@ -84,4 +84,18 @@ describe("wllama-engine.worker protocol", () => {
     expect(error?.id,).toBe(4,);
     expect(error?.message ?? "",).toMatch(/^worker request failed: /,);
   });
+
+  test("unload posts unloaded and a later generate reports no loaded model", async () => {
+    posted.length = 0;
+    send({ kind: "unload", id: 5, },);
+    await flushPosts(posted,);
+    expect(posted,).toContainEqual({ kind: "unloaded", id: 5, },);
+
+    posted.length = 0;
+    send({ kind: "generate", id: 6, input: "hi", maxTokens: 1, },);
+    await flushPosts(posted,);
+    const error = posted.find((p,) => p.kind === "error");
+    expect(error?.id,).toBe(6,);
+    expect(error?.message,).toBe("no browser model loaded",);
+  });
 });
