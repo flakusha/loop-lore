@@ -9,6 +9,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 
+- **The check runner generates missing plan artifacts before the sweep** — a fresh worktree has none of the gitignored generated `.plan/` artifacts, so the runner now runs `bun run plan:artifacts` once before the gates whenever a selected gate reads them, making the advisory plan-freshness gates report real staleness instead of a guaranteed miss.
 - **Browser model workers dispatch through one awaited handler** — the transformers.js and wllama workers replace `.then` waterfalls with `async/await` try/catch behind a single guarded handler; `ready`/`generated`/`error` shapes and messages are unchanged, and a throw while a request is prepared (previously an uncaught error inside the worker's message handler) now posts the same `error` shape.
 - **The matting backend description states the probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
 - **Prompt ordering and cache telemetry improve prefix reuse** — volatile timestamp, recent-event, and interaction context now follows chat history (including the Story GM preset), while Anthropic and OpenAI-compatible cache token counts survive streaming/non-streaming normalization and generation telemetry.
