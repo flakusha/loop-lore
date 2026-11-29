@@ -209,6 +209,30 @@ describeOrSkip("handleDocsRequest", () => {
     expect(res?.status,).toBe(404,);
   });
 
+  test("blocks ENCODED traversal outside the docs root (pathname stays percent-encoded)", () => {
+    for (
+      const pathname of [
+        "/docs/%2e%2e%2fsecret.txt",
+        "/docs/..%2fsecret.txt",
+        "/docs/%2e%2e/secret.txt",
+        "/docs/guide/%2e%2e%2f%2e%2e%2fsecret.txt",
+        "/docs/..%5csecret.txt",
+      ]
+    ) {
+      const url = { pathname, } as URL;
+      const res = handleDocsRequest(url, new Request(`http://localhost${pathname}`,), {},);
+      expect(res?.status, `encoded pathname ${pathname}`,).toBe(404,);
+    }
+  });
+
+  test("encoded dot-dot segments never alias an in-root document", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    const url = { pathname: "/docs/%2e%2e%2fguide%2findex.html", } as URL;
+    const res = handleDocsRequest(url, new Request("http://localhost/docs/%2e%2e%2fguide%2findex.html",), {},);
+    expect(res?.status,).toBe(404,);
+  });
+
   test("returns 304 when If-None-Match matches the ETag", async () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
