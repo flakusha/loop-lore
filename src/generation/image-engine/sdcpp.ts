@@ -14,9 +14,9 @@ import type { ImageGenOptions, ImageGenOutcome, } from "./types";
 
 /**
  * The module logger (null before logger init). The child is memoized per
- * module name, so every call writes into one stable queue instead of a
- * fresh logger and queue per statement. It is still a child logger: it owns
- * its queue and does not inherit the root's file (JSONL) transport.
+ * module name, so every call writes into one stable child instead of a fresh
+ * logger per statement. It shares the root's queue and transports, so its
+ * records reach the root's file (JSONL) and DB transports.
  * @returns the child logger, or null when no root logger exists yet
  */
 function log(): Logger | null {
