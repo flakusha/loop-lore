@@ -9,7 +9,15 @@ import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { deleteConfig, getAllConfig, getConfig, importConfigFromText, seedDefaults, setConfig, } from "./config";
+import {
+  ARCHIVE_RETENTION_DAYS_DEFAULT,
+  deleteConfig,
+  getAllConfig,
+  getConfig,
+  importConfigFromText,
+  seedDefaults,
+  setConfig,
+} from "./config";
 
 describe("getAllConfig", () => {
   let db: Kysely<DB>;
@@ -339,6 +347,16 @@ describe("seedDefaults", () => {
       expect(provider?.value,).toBe("openai",);
       const model = await getConfig(db, "default_model",);
       expect(model?.value,).toBe("",);
+    });
+
+    test("archive_retention_days is seeded from the exported default constant", async () => {
+      // Fails if the default itself changes without the test following it.
+      expect(ARCHIVE_RETENTION_DAYS_DEFAULT,).toBe(90,);
+
+      await expect(seedDefaults(db, {} as Config,),).resolves.toBeUndefined();
+      const seeded = await getConfig(db, "archive_retention_days",);
+      // Fails if seedDefaults stops sourcing the value from the constant.
+      expect(seeded?.value,).toBe(String(ARCHIVE_RETENTION_DAYS_DEFAULT,),);
     });
   });
 });
