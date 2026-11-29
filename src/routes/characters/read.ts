@@ -61,7 +61,7 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
         // only EXPLICIT nsfw_* ratings are gated.
         const userId = ctx.userId as string | null;
         if (
-          !isAdminOrSolo && actor.user_id !== userId &&
+          !isAdminOrSolo && actor.owner_id !== userId &&
           actor.content_rating !== null &&
           isNsfwRating(actor.content_rating as ContentRating,)
         ) {

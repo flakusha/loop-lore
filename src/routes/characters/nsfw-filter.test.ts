@@ -34,6 +34,8 @@ let nsfwId = "";
 let sfwId = "";
 let unratedId = "";
 let ownedNsfwId = "";
+let ownerNullUserId = "";
+let mismatchOwnerId = "";
 
 /**
  * @param allowNsfw file-config branch under test
@@ -105,11 +107,30 @@ describe("characters NSFW rating filter", () => {
       visibility: "public",
     },);
 
-    // The gated caller's OWN NSFW-rated actor (owner carve-out).
+    // The gated caller's OWN NSFW-rated actors (owner carve-out): one with
+    // user_id set, one with user_id NULL — ownership is the owner_id column.
     ownedNsfwId = await insertActors(db, "Owned NSFW", {
       user_id: GATED,
       owner_id: GATED,
       content_rating: "nsfw_intense",
+    },);
+
+    ownerNullUserId = await insertActors(db, "Owned Null User NSFW", {
+      owner_id: GATED,
+      user_id: null,
+      // PUBLIC so the legacy visibility arm (read.ts still keys private
+      // visibility off user_id) does not 404 before the rating gate runs.
+      visibility: "public",
+      content_rating: "nsfw_mild",
+    },);
+
+    // user_id matches the caller but owner_id does NOT: the carve-out must
+    // not exempt this stranger-owned row.
+    mismatchOwnerId = await insertActors(db, "Wrong Exemption NSFW", {
+      owner_id: OTHER,
+      user_id: GATED,
+      visibility: "public",
+      content_rating: "nsfw_mild",
     },);
   },);
 
@@ -120,7 +141,12 @@ describe("characters NSFW rating filter", () => {
 
   test("gated caller: NSFW actor absent from list, SFW/unrated listed, total consistent", async () => {
     const names = await listedNames(makeApp(GATED, false,),);
-    expect(names,).toEqual(["Owned NSFW", "Stranger SFW", "Stranger Unrated",],);
+    expect(names,).toEqual([
+      "Owned NSFW",
+      "Owned Null User NSFW",
+      "Stranger SFW",
+      "Stranger Unrated",
+    ],);
   });
 
   test("query params do not leak the NSFW row (type filter uses the same base query)", async () => {
@@ -133,9 +159,32 @@ describe("characters NSFW rating filter", () => {
     expect(body.data.map((a,) => a.display_name),).not.toContain("Stranger NSFW",);
   });
 
-  test("gated caller keeps their OWN NSFW actor in the list", async () => {
+  test("gated caller keeps their OWN NSFW actors in the list (owner column)", async () => {
     const names = await listedNames(makeApp(GATED, false,),);
     expect(names,).toContain("Owned NSFW",);
+    // owner_id = caller, user_id NULL — still the caller's own row.
+    expect(names,).toContain("Owned Null User NSFW",);
+  });
+
+  test("owner with an NSFW actor whose user_id is NULL still reads it (detail)", async () => {
+    const res = await makeApp(GATED, false,).handle(
+      new Request(`http://localhost/api/actors/${ownerNullUserId}`,),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("user_id matching the caller does NOT exempt a stranger-owned NSFW row (list)", async () => {
+    const names = await listedNames(makeApp(GATED, false,),);
+    expect(names,).not.toContain("Wrong Exemption NSFW",);
+  });
+
+  test("user_id matching the caller does NOT exempt a stranger-owned NSFW row (detail)", async () => {
+    const res = await makeApp(GATED, false,).handle(
+      new Request(`http://localhost/api/actors/${mismatchOwnerId}`,),
+    );
+
+    expect(res.status,).toBe(403,);
   });
 
   test("gated caller: direct get of a stranger's NSFW actor is refused 403 like the encounters route", async () => {
