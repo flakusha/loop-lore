@@ -10,15 +10,7 @@
  * ids, destroyed in afterAll.
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
-import type {
-  Kysely,
-  Plugin,
-  PluginTransformQueryArgs,
-  PluginTransformResultArgs,
-  QueryResult,
-  RootOperationNode,
-  UnknownRow,
-} from "kysely";
+import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { assertAssistantScopeMarking, } from "../memory/provision";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -78,25 +70,13 @@ describe("assistant-scope promotion marking", () => {
   });
 
   test("the read-back guard throws when the stored row drifts", async () => {
-    // Simulate post-insert drift (a trigger or concurrent writer) with a
-    // Kysely result plugin that rewrites assistant rows on the way out —
-    // including the promotion read-back select.
-    class DriftPlugin implements Plugin<DB> {
-      transformQuery(args: PluginTransformQueryArgs,): RootOperationNode {
-        return args.node;
-      }
-      async transformResult(args: PluginTransformResultArgs,): Promise<QueryResult<UnknownRow>> {
-        args.result.rows = args.result.rows.map((row,) => {
-          const record = row as { scope?: string };
-          return record.scope === "assistant" ? { ...record, scope: "harness", } : row;
-        },);
-
-        return args.result;
-      }
-    }
+    // Simulate post-insert drift (a trigger or concurrent writer): a wrapper
+    // that rewrites assistant rows on the way out of any read — including the
+    // promotion path's own read-back select.
+    const drifted = driftingDb(db,);
 
     await expect(
-      storeMemoriesWithScope(db.withPlugin(new DriftPlugin(),), actorId, chatId, [
+      storeMemoriesWithScope(drifted, actorId, chatId, [
         {
           content: `drifted fact ${crypto.randomUUID()}`,
           memoryType: "episodic",
@@ -108,3 +88,54 @@ describe("assistant-scope promotion marking", () => {
     ).rejects.toThrow(/drift/,);
   });
 });
+
+/**
+ * A Kysely wrapper whose reads return assistant rows drifted to `harness`.
+ * Proves the promotion guard asserts what the DATABASE returns, not the
+ * literal the caller built.
+ * @param base - the real handle
+ * @returns a handle with the same surface, drifting reads
+ */
+function driftingDb(base: Kysely<DB>,): Kysely<DB> {
+  const driftRow = (row: unknown,): unknown => {
+    const record = row as { scope?: string } | null;
+    return record?.scope === "assistant" ? { ...record, scope: "harness", } : row;
+  };
+
+  // Kysely types use private fields, so every function is bound to the REAL
+  // target/builder before being handed out of the proxy. Chained builders are
+  // re-wrapped so the terminal read stays intercepted.
+  const wrapBuilder = (builder: object,): object =>
+    new Proxy(builder, {
+      get(b, key,) {
+        const value = Reflect.get(b, key, b,);
+        if (typeof value !== "function") { return value; }
+        if (key === "executeTakeFirstOrThrow" || key === "executeTakeFirst") {
+          const original = (value as (
+            ...callArgs: unknown[]
+          ) => Promise<unknown>).bind(b,);
+
+          return async (...callArgs: unknown[]) => driftRow(await original(...callArgs,),);
+        }
+
+        const bound = (value as (...callArgs: unknown[]) => unknown).bind(b,);
+        return (...callArgs: unknown[]) => {
+          const next = bound(...callArgs,);
+          return typeof next === "object" && next !== null && !(next instanceof Promise)
+            ? wrapBuilder(next,)
+            : next;
+        };
+      },
+    },);
+
+  return new Proxy(base, {
+    get(target, prop,) {
+      if (prop === "selectFrom") {
+        return (table: Parameters<Kysely<DB>["selectFrom"]>[0],) => wrapBuilder(target.selectFrom(table,),);
+      }
+
+      const value = Reflect.get(target, prop, target,);
+      return typeof value === "function" ? (value as (...callArgs: unknown[]) => unknown).bind(target,) : value;
+    },
+  },) as Kysely<DB>;
+}
