@@ -92,10 +92,13 @@ export interface RegistryFilter {
  * @param filter see {@link RegistryFilter}
  * @returns the visible entries in registry order
  */
-export function filterRegistry(filter: RegistryFilter = {},): readonly ToolRegistryEntry[] {
+export function filterRegistry(
+  filter: RegistryFilter = {},
+  registry: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
+): readonly ToolRegistryEntry[] {
   const known = filter.role !== null && filter.role !== undefined && filter.role in ROLE_RANK;
   const rank = known ? ROLE_RANK[filter.role as ChatParticipantRole] : ROLE_RANK.guest;
-  return TOOL_REGISTRY.filter((entry,) =>
+  return registry.filter((entry,) =>
     ROLE_RANK[entry.minRole] <= rank &&
     (filter.taskType === undefined || entry.domain === filter.taskType) &&
     (filter.allowWrite === true || entry.sideEffects === "none")
@@ -126,13 +129,19 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
  * Full schema for ONE selected tool — the on-demand half of the
  * catalog-vs-schema loading rule.
  * @param name canonical tool name
+ * @param registry entries the selector is resolved against (defaults to the
+ *   full registry; pass a `filterRegistry` result to enforce the caller's role)
  * @returns the schema bundle, or undefined for an unknown/unregistered name
  */
-export function schemaFor(name: string,): {
+export function schemaFor(
+  name: string,
+  registry: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
+): {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
 } | undefined {
+  if (!registry.some((entry,) => entry.name === name)) { return undefined; }
   const tool = TOOL_DEFINITIONS[name];
   if (!tool) { return undefined; }
   return { name: tool.name, description: tool.description, parameters: tool.parameters, };

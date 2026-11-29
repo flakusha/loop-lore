@@ -10,7 +10,13 @@
  * chat row set, which is what the web assistant and TUI both render.
  */
 import { ctxCallTool, externalToolsEnabled, rtkRunTool, } from "../../harness/external-tools";
-import { catalogLines, filterRegistry, schemaFor, } from "../../harness/tool-registry";
+import {
+  catalogLines,
+  filterRegistry,
+  schemaFor,
+  TOOL_REGISTRY,
+  type ToolRegistryEntry,
+} from "../../harness/tool-registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
@@ -34,6 +40,8 @@ export interface ExternalCommandDeps {
     params: Record<string, unknown>,
     ctx?: ToolExecutionContext,
   ) => Promise<ToolResult>;
+  /** Registry entries the /tools surface resolves against (test seam). */
+  registry?: readonly ToolRegistryEntry[];
 }
 
 function toolContext(ctx: CommandContext,): ToolExecutionContext | undefined {
@@ -116,12 +124,15 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     if (!enabled()) { return disabledResult("tools",); }
     const [selector,] = args;
     const role = ctx.userRole ?? null;
+    const registry = deps.registry ?? TOOL_REGISTRY;
     if (selector) {
-      const schema = schemaFor(selector,);
+      // Schema expansion is role-filtered like the catalog: a tool above the
+      // caller's rank is simply unknown to them.
+      const schema = schemaFor(selector, filterRegistry({ role, allowWrite: true, }, registry,),);
       if (!schema) {
         return {
           systemMessage: `Unknown tool ${selector}. Registered: ${
-            filterRegistry({ role, allowWrite: true, },).map((entry,) => entry.name).join(", ",) || "none"
+            filterRegistry({ role, allowWrite: true, }, registry,).map((entry,) => entry.name).join(", ",) || "none"
           }.`,
           handled: true,
         };
@@ -130,7 +141,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
       return formatResult(`tool ${selector}`, { content: jsonStringifyOr(schema, "{}",), isError: false, },);
     }
 
-    const lines = catalogLines(filterRegistry({ role, allowWrite: true, },),);
+    const lines = catalogLines(filterRegistry({ role, allowWrite: true, }, registry,),);
     return {
       systemMessage: lines.length > 0 ? `**Tools**\n${lines.join("\n",)}` : "No tools available for your role.",
       handled: true,
