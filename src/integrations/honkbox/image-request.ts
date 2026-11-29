@@ -22,23 +22,22 @@ import { getChildLogger, } from "../../logger";
 import {
   CFG_SCALE_RANGE,
   DEFAULT_HONKBOX_OUTPUT_FORMAT,
-  HIRES_SCALE_RANGE,
   HONKBOX_OUTPUT_FORMATS,
   HONKBOX_SAMPLERS,
   HONKBOX_SCHEDULERS,
-  type HonkboxRange,
-  MIN_HIRES_DENOISE,
   N_RANGE,
   SAMPLER_TRANSLATIONS,
   SCHEDULER_TRANSLATIONS,
   STEPS_RANGE,
 } from "./image-request-catalog";
+import {
+  clampFinite,
+  honkboxHiresFix,
+  type HonkboxHiresFixBody,
+  honkboxSize,
+} from "./image-request-values";
 
-/** Size honkbox renders when the request carries neither a size nor dimensions. */
-const DEFAULT_HONKBOX_SIZE = "1024x1024";
-
-/** Edge honkbox renders when only one numeric dimension is given. */
-const DEFAULT_HONKBOX_EDGE = 1024;
+export type { HonkboxHiresFixBody, } from "./image-request-values";
 
 /** Wire body of `POST /v1/images/generations` (honkbox `ImagesGenerationRequest`).
  * Every field but the prompt set is optional; an absent option is omitted. */
@@ -67,14 +66,6 @@ export interface HonkboxImageRequestBody {
   readonly hires_fix?: HonkboxHiresFixBody;
 }
 
-/** Hires-fix second pass (honkbox `ImagesHiresFix`). */
-export interface HonkboxHiresFixBody {
-  /** Upscale factor over the requested size. */
-  readonly scale?: number;
-  /** Second-pass denoising strength. */
-  readonly denoise?: number;
-}
-
 /** Structured warning on the honkbox module logger (null before logger init).
  * @param message - the warning message
  * @param fields - the structured fields
@@ -82,54 +73,6 @@ export interface HonkboxHiresFixBody {
  */
 function warn(message: string, fields: Record<string, unknown>,): void {
   getChildLogger("integrations/honkbox",)?.warn(message, fields,);
-}
-
-/** Parse an openai-shaped `WxH` size.
- * @param size - the requested size string
- * @returns the size, or undefined when it is not `WxH` with positive edges
- */
-function parseHonkboxSize(size: string,): string | undefined {
-  const match = /^(\d+)[xX](\d+)$/.exec(size.trim(),);
-  if (!match) { return undefined; }
-  const width = Number(match[1],);
-  const height = Number(match[2],);
-  if (!Number.isFinite(width,) || !Number.isFinite(height,)) { return undefined; }
-  if (width <= 0 || height <= 0) { return undefined; }
-  return `${width}x${height}`;
-}
-
-/** One edge of the requested size.
- * @param edge - the requested edge length
- * @returns the edge, or undefined when it is not a positive integer
- */
-function positiveEdge(edge: number | undefined,): number | undefined {
-  if (edge === undefined || !Number.isFinite(edge,)) { return undefined; }
-  const rounded = Math.round(edge,);
-  return rounded > 0 ? rounded : undefined;
-}
-
-/** Compose the wire size (`"WxH"`): the requested dimensions win, then the
- * openai-shaped size, then honkbox's default square. The numeric dimensions
- * come first because the request route prefers them over `size` and the
- * ComfyUI sibling engine reads `opts.width`/`opts.height`. An edge honkbox
- * would reject (not a positive integer) falls back to the default edge.
- * @param imageOpts - the generation options
- * @returns the wire size
- */
-function honkboxSize(imageOpts: ImageGenOptions,): string {
-  const width = positiveEdge(imageOpts.width,);
-  const height = positiveEdge(imageOpts.height,);
-  if (width !== undefined || height !== undefined) {
-    return `${width ?? DEFAULT_HONKBOX_EDGE}x${height ?? DEFAULT_HONKBOX_EDGE}`;
-  }
-
-  const parsed = imageOpts.size ? parseHonkboxSize(imageOpts.size,) : undefined;
-  if (parsed) { return parsed; }
-  if (imageOpts.size) {
-    warn("honkbox size is not WxH — the default size is used", { size: imageOpts.size, },);
-  }
-
-  return DEFAULT_HONKBOX_SIZE;
 }
 
 /** The sampler name honkbox accepts: an sd.cpp spelling. A ComfyUI/loop-lore
@@ -186,16 +129,6 @@ function honkboxOutputFormat(outputFormat: string,): string {
   return DEFAULT_HONKBOX_OUTPUT_FORMAT;
 }
 
-/** Clamp a finite number into an inclusive range.
- * @param value - the requested value
- * @param range - the accepted range
- * @returns the clamped value, or undefined when the value is not finite
- */
-function clampFinite(value: number | undefined, range: HonkboxRange,): number | undefined {
-  if (value === undefined || !Number.isFinite(value,)) { return undefined; }
-  return Math.min(range.max, Math.max(range.min, value,),);
-}
-
 /** The step count honkbox accepts: an integer in `[1, 100]`.
  * @param steps - the requested step count
  * @returns the wire step count, or undefined when it is not a finite number
@@ -235,21 +168,6 @@ function honkboxSeed(seed: number | undefined,): number | undefined {
   return seed;
 }
 
-/** The hires-fix second pass: the sd-server sibling transport sends the same
- * trio (`enable_hr` + `hr_scale` + `denoising_strength`) as one hires pair.
- * @param imageOpts - the generation options
- * @returns the hires fix, or undefined when hires is off
- */
-function honkboxHiresFix(imageOpts: ImageGenOptions,): HonkboxHiresFixBody | undefined {
-  if (!imageOpts.enableHr) { return undefined; }
-  const scale = clampFinite(imageOpts.hrScale, HIRES_SCALE_RANGE,);
-  const denoise = clampFinite(imageOpts.denoise, { min: MIN_HIRES_DENOISE, max: 1, },);
-  return {
-    ...(scale !== undefined ? { scale, } : {}),
-    ...(denoise !== undefined ? { denoise, } : {}),
-  };
-}
-
 /** Build the honkbox image request body from the shared option bag.
  *
  * The request's `model` is NOT forwarded: honkbox resolves `model` against
@@ -264,7 +182,8 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
   const sampler = honkboxSampler(imageOpts.samplerName,);
   const scheduler = honkboxScheduler(imageOpts.schedulerName ?? imageOpts.scheduler,);
   const seed = honkboxSeed(imageOpts.seed,);
-  const hiresFix = honkboxHiresFix(imageOpts,);
+  const size = honkboxSize(imageOpts,);
+  const hiresFix = honkboxHiresFix(imageOpts, size.edge,);
   const cfgScale = clampFinite(imageOpts.cfgScale, CFG_SCALE_RANGE,);
   const steps = honkboxSteps(imageOpts.steps,);
 
@@ -277,7 +196,7 @@ export function honkboxImageRequestBody(imageOpts: ImageGenOptions,): HonkboxIma
   return {
     prompt: imageOpts.prompt,
     n: honkboxImageCount(imageOpts.n,),
-    size: honkboxSize(imageOpts,),
+    size: size.size,
     output_format: honkboxOutputFormat(imageOpts.outputFormat,),
     ...(imageOpts.negativePrompt ? { negative_prompt: imageOpts.negativePrompt, } : {}),
     ...(sampler ? { sampler, } : {}),

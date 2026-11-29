@@ -221,12 +221,13 @@ describe("resolveMattingProvider", () => {
     ).toBeNull();
   });
 
-  test("auto selects honkbox only once a probe proves it can serve matting", () => {
+  test("auto puts honkbox first once a probe proves it can serve matting", () => {
     const config = makeConfig({ backend: "auto", }, [], honkboxInstance("http://127.0.0.1:9011/v1",),);
 
     expect(resolveMattingProvider(config, honkboxFixture(true,),)?.name,).toBe("honkbox",);
-    // No probe yet: honkbox is not known capable, so it is not attempted.
-    expect(resolveMattingProvider(config, undefined,),).toBeNull();
+    // No probe yet: honkbox is not known capable, so it goes last — with no
+    // local backend it is still the only candidate.
+    expect(resolveMattingProvider(config, undefined,)?.name,).toBe("honkbox",);
   });
 
   test("decision table: honkbox availability vs explicit backend", () => {
@@ -381,7 +382,7 @@ describe("resolveMattingProvider", () => {
     expect(provider?.name,).toBe("http",);
   });
 
-  test("auto falls back to the local backend when the honkbox probe fails", async () => {
+  test("auto falls back to the local backend when there is no probe", async () => {
     const provider = resolveMattingProvider(
       makeConfig(
         { backend: "auto", endpoint: "http://127.0.0.1:7000/mat", },
@@ -391,8 +392,8 @@ describe("resolveMattingProvider", () => {
       undefined,
     );
 
-    // No probe (or a failed one) means honkbox is not known capable: it is
-    // never attempted, so the local backend serves the call directly.
+    // No probe means honkbox is not known capable: it goes last, so the local
+    // backend serves the call directly.
     expect(provider?.name,).toBe("http",);
 
     const calls = await withStubbedFetch(

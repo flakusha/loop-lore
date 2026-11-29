@@ -9,11 +9,13 @@
  * from the configured provider instance (`generation.providers.openaiCompatible`
  * entry named "honkbox") or from `HONKBOX_BASE_URL`; its capability is read
  * from the shared probe cache. `auto` orders the backends honkbox → ComfyUI →
- * rembg → generic HTTP and tries them in that order at call time, so an
- * unreachable honkbox falls back instead of failing the job. Honkbox takes the
- * first slot only once a probe proves it can serve matting; until then a local
- * backend serves the call, so a configured-but-down honkbox costs no failed
- * round trip. ComfyUI node
+ * rembg → generic HTTP and tries them in that order at call time. Honkbox takes
+ * the first slot only once a probe proves it can serve matting; until then a
+ * local backend serves the call and honkbox stays the last resort, so an
+ * instance nobody probed yet (an external honkbox no boot probe covers) stays
+ * reachable while a configured-but-down honkbox costs no failed round trip. A
+ * probe that proves honkbox CANNOT serve matting removes it from the chain.
+ * ComfyUI node
  * capability is verified lazily on the first matting call (`hasMattingNodes`),
  * so an outdated ComfyUI degrades to a failed job, never to a broken cut-out.
  */
@@ -192,7 +194,9 @@ function pickBackend(
  * configured and the shared probe proves it can serve matting), then ComfyUI
  * (when an sd provider with apiFamily "comfyui" is configured), then the
  * rembg sidecar, then the generic HTTP endpoint; they are tried in that order
- * at call time. An explicit backend always wins.
+ * at call time. Without a probe honkbox is not yet known capable, so it goes
+ * last — behind the local backend — instead of being dropped. An explicit
+ * backend always wins.
  * @param config - server config
  * @param honkboxProbe - the honkbox probe, injectable so tests touch no globals
  * @returns {MattingProvider | null}
@@ -219,9 +223,13 @@ export function resolveMattingProvider(
   }
 
   const candidates: MattingProvider[] = [];
-  if (endpoint && honkboxCanServeMatting(probe,)) {
-    candidates.push(createHonkboxMattingProvider({ ...endpoint, timeoutMs: matting.timeoutMs, },),);
-  }
+  const honkbox = endpoint
+    ? createHonkboxMattingProvider({ ...endpoint, timeoutMs: matting.timeoutMs, },)
+    : null;
+
+  const proven = honkbox !== null && honkboxCanServeMatting(probe,);
+
+  if (honkbox && proven) { candidates.push(honkbox,); }
 
   const local = pickBackend("comfy", matting, config,) ??
     // rembg shares `endpoint` with the generic http provider; a bare
@@ -230,6 +238,11 @@ export function resolveMattingProvider(
     pickBackend("http", matting, config,);
 
   if (local) { candidates.push(local,); }
+
+  // No probe yet: honkbox is not known capable, so a local backend serves the
+  // call first and honkbox stays the last resort — an instance nobody probed
+  // (an external honkbox no boot probe covers) must stay reachable.
+  if (honkbox && !proven && probe === undefined) { candidates.push(honkbox,); }
 
   return chainCandidates(candidates,);
 }

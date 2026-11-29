@@ -184,9 +184,39 @@ describe("honkboxImageRequestBody", () => {
   });
 
   test("out-of-range hires values are clamped into the published ranges", () => {
-    const body = honkboxImageRequestBody({ ...BASE, enableHr: true, hrScale: 9, denoise: 0, },);
+    const body = honkboxImageRequestBody({
+      ...BASE,
+      size: "256x256",
+      enableHr: true,
+      hrScale: 9,
+      denoise: 0,
+    },);
 
     expect(body.hires_fix,).toEqual({ scale: 4, denoise: 0.01, },);
+  });
+
+  test("an edge above the server maximum is clamped", () => {
+    const body = honkboxImageRequestBody({ ...BASE, size: "99999x99999", },);
+
+    expect(body.size,).toBe("2048x2048",);
+  });
+
+  test("an oversized dimension is clamped to the server maximum", () => {
+    const body = honkboxImageRequestBody({ ...BASE, width: 99999, },);
+
+    expect(body.size,).toBe("2048x1024",);
+  });
+
+  test("the hires scale is capped so the target fits the server maximum", () => {
+    const body = honkboxImageRequestBody({ ...BASE, enableHr: true, width: 1024, hrScale: 3, },);
+
+    expect(body.hires_fix,).toEqual({ scale: 2, },);
+  });
+
+  test("the default hires scale is sent when it would exceed the server maximum", () => {
+    const body = honkboxImageRequestBody({ ...BASE, enableHr: true, width: 1536, },);
+
+    expect(body.hires_fix,).toEqual({ scale: 1, },);
   });
 });
 
