@@ -109,7 +109,7 @@ export function useRequestStatus(opts: UseRequestStatusOptions = {},): {
       }
 
       timer = setTimeout(() => {
-        void poll(requestId, startedAt,);
+        void poll(requestId, startedAt,).catch(() => undefined);
       }, intervalMs,);
     } catch (err) {
       const payload: RequestStatusPayload = {
@@ -129,7 +129,7 @@ export function useRequestStatus(opts: UseRequestStatusOptions = {},): {
   function subscribe(requestId: string,): void {
     cancel();
     aborted = false;
-    void poll(requestId, Date.now(),);
+    void poll(requestId, Date.now(),).catch(() => undefined);
   }
 
   return { subscribe, cancel, };

@@ -248,9 +248,9 @@ export const exportProgress: ExportProgressState = {
       }
     };
 
-    void tick();
+    void tick().catch(() => undefined);
     this._pollTimer = setInterval(() => {
-      void tick();
+      void tick().catch(() => undefined);
     }, POLL_INTERVAL_MS,);
   },
 
