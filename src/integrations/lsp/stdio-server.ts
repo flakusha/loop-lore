@@ -86,5 +86,5 @@ export async function main(): Promise<void> {
 }
 
 if (import.meta.main) {
-  void runStdioEntrypoint(main(), "lsp-inbound",);
+  void runStdioEntrypoint(main(), { module: "lsp-inbound", },);
 }
