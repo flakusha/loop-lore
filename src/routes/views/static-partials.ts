@@ -3,8 +3,8 @@
 
 import { existsSync, readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { escapeHtml, } from "../../frontend/html-escape";
 import { ALLOWED_PARTIALS, COMPONENTS_DIR, PARTIALS_DIR, } from "./constants";
+import { escapeHtml, } from "./escape-html";
 
 /**
  * @param name
