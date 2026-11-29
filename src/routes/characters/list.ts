@@ -76,7 +76,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
             eb.or([
               eb("content_rating", "is", null,),
               eb("content_rating", "not in", NSFW_RATINGS,),
-              eb("user_id", "=", userId,),
+              eb("owner_id", "=", userId,),
             ],)
           );
 
@@ -84,7 +84,7 @@ export function listRoutes(opts: HandlerOpts, prefix = "/api",) {
             eb.or([
               eb("content_rating", "is", null,),
               eb("content_rating", "not in", NSFW_RATINGS,),
-              eb("user_id", "=", userId,),
+              eb("owner_id", "=", userId,),
             ],)
           );
         }
