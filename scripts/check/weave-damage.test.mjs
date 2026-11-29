@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { countConsecutiveDupes, hasDiffVsBase, } from "./weave-damage.mjs";
+import { advisoryDriftFiles, countConsecutiveDupes, hasDiffVsBase, } from "./weave-damage.mjs";
 
 const fifteen = '"aaaaaaaaaaaaa"'; // 15 chars — must NOT register
 const sixteen = '"aaaaaaaaaaaaaa"'; // 16 chars — must register
@@ -146,8 +146,8 @@ function withRepo(fn,) {
   }
 }
 
-function runGate(dir, { args = [], weaveBase = "HEAD", } = {},) {
-  const env = { ...isolatedGitEnv(), };
+function runGate(dir, { args = [], weaveBase = "HEAD", env: extraEnv = {}, } = {},) {
+  const env = { ...isolatedGitEnv(), ...extraEnv, };
   if (weaveBase !== null) { env.WEAVE_BASE = weaveBase; }
   else { delete env.WEAVE_BASE; }
   const proc = Bun.spawnSync(["bun", "run", join(dir, "scripts", "check", "weave-damage.mjs",), ...args,], {
@@ -229,9 +229,43 @@ test("an undeclared flag is a parse error, not a base ref named --nope", () => {
   },);
 });
 
+// cwd-injected so git runs against the FIXTURE repo, not the importing
+// worktree (the earlier version without `dir` diffed the real repo's
+// non-existent tracked.ts and passed regardless of the fixture — a tautology).
 test("hasDiffVsBase is false for content identical to the base", () => {
   withRepo((dir,) => {
-    expect(hasDiffVsBase("HEAD", "tracked.ts",),).toBe(false,);
+    expect(hasDiffVsBase("HEAD", "tracked.ts", dir,),).toBe(false,);
+  },);
+});
+
+test("hasDiffVsBase is true once the fixture diverges from its base", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",);
+    expect(hasDiffVsBase("HEAD", "tracked.ts", dir,),).toBe(true,);
+  },);
+});
+
+// Advisory half of the rule, unit-tested against the FIXTURE repo (cwd
+// injected): a dprint-flagged file whose content matches the base lands in
+// the advisory set; a genuinely changed file does not.
+test("advisoryDriftFiles splits drifting files by diff-vs-base", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "changed.ts",), "const other = 2;\n",);
+    spawnGit(dir, ["add", "changed.ts",],);
+    const scanned = ["tracked.ts", "changed.ts",];
+    const driftFiles = new Set(scanned,);
+    const advisory = advisoryDriftFiles("HEAD", scanned, driftFiles, dir,);
+    expect(advisory,).toEqual(["tracked.ts",],);
+    expect(advisoryDriftFiles("HEAD", scanned, new Set(), dir,),).toEqual([],);
+  },);
+});
+
+test("drift on a changed file is weave damage", () => {
+  withRepo((dir,) => {
+    writeFileSync(join(dir, "tracked.ts",), "const base = 2;\n",); // real diff
+    const { code, out, } = runGate(dir, { env: { WEAVE_DPRINT_STUB: "drift", }, },);
+    expect(code,).toBe(1,);
+    expect(out,).toContain("formatting drift",);
   },);
 });
 

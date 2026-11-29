@@ -119,9 +119,19 @@ function deriveWeaveBase(cwd = PROJECT_ROOT,) {
  * against), "diff" when dprint reports formatting differences, "error" when
  * dprint itself failed.
  */
-function dprintCheck(files,) {
+function dprintCheck(files, check,) {
   const output = (proc,) => new TextDecoder().decode(proc.stdout,) + new TextDecoder().decode(proc.stderr,);
   if (files.length === 0) { return { status: "clean", output: "", driftFiles: new Set(), }; }
+  // WEAVE_DPRINT_STUB is a TEST-ONLY hook: fixture repos cannot execute the
+  // repo's dprint (no plugin config), so a subprocess test drives the drift
+  // classification through it. "drift" marks every file, "clean" marks none.
+  const stub = process.env.WEAVE_DPRINT_STUB;
+  if (stub === "drift") {
+    return { status: "diff", output: "", driftFiles: new Set(files,), };
+  }
+  if (stub === "clean") {
+    return { status: "clean", output: "", driftFiles: new Set(), };
+  }
   // No config, no rules: there is nothing for dprint to check against.
   if (!existsSync(path.join(PROJECT_ROOT, "dprint.json",),)) {
     return { status: "clean", output: "", driftFiles: new Set(), };
@@ -131,25 +141,32 @@ function dprintCheck(files,) {
   // Per-file checks so drift can be attributed to exactly the files the
   // damage rule names (non-empty diff AND drift), and so pre-existing
   // drift in an unchanged file is advisory instead of gating.
+  const checkFile = check ?? defaultDprintCheckFile;
   for (const file of files) {
-    const proc = Bun.spawnSync(["bunx", "dprint", "check", file,], {
-      cwd: PROJECT_ROOT,
-      stdout: "pipe",
-      stderr: "pipe",
-    },);
-    if (proc.exitCode === 20) {
+    const exitCode = checkFile(file,);
+    if (exitCode === 20) {
       driftFiles.add(file,);
       continue;
     }
     // 14 = no files matched dprint's config; 0 = clean.
-    if (proc.exitCode !== 0 && proc.exitCode !== 14) {
-      errorOutput += output(proc,);
+    if (exitCode !== 0 && exitCode !== 14) {
+      errorOutput += `dprint check ${file} exited ${exitCode}\n`;
     }
   }
   if (errorOutput.length > 0) {
     return { status: "error", output: errorOutput, driftFiles, };
   }
   return { status: driftFiles.size > 0 ? "diff" : "clean", output: "", driftFiles, };
+}
+
+/** The production per-file dprint probe (injectable for in-process tests). */
+function defaultDprintCheckFile(file,) {
+  const proc = Bun.spawnSync(["bunx", "dprint", "check", file,], {
+    cwd: PROJECT_ROOT,
+    stdout: "pipe",
+    stderr: "pipe",
+  },);
+  return proc.exitCode;
 }
 
 function spawnStdout(args,) {
@@ -184,13 +201,26 @@ function readAtBase(base, file,) {
  * drift (repo bookkeeping reformats that predate the weave), which is
  * advisory and must not fail the gate.
  */
-function hasDiffVsBase(base, file,) {
+function hasDiffVsBase(base, file, cwd = PROJECT_ROOT,) {
   const proc = Bun.spawnSync(["git", "diff", "--quiet", base, "--", file,], {
-    cwd: PROJECT_ROOT,
+    cwd,
     stdout: "pipe",
     stderr: "pipe",
   },);
   return proc.exitCode !== 0;
+}
+
+/**
+ * The advisory half of the drift rule: scanned files dprint flags whose
+ * content is identical to <base> (non-empty diff required for damage).
+ * @param base the weave base ref
+ * @param scanned the files the scan touched
+ * @param driftFiles files dprint reported drift on
+ * @param cwd repo to run the diff in (injectable for fixture tests)
+ * @returns the pre-existing-drift subset in scan order
+ */
+function advisoryDriftFiles(base, scanned, driftFiles, cwd = PROJECT_ROOT,) {
+  return scanned.filter((file,) => driftFiles.has(file,) && !hasDiffVsBase(base, file, cwd,));
 }
 
 function main() {
@@ -257,10 +287,8 @@ function main() {
       console.error("weave - damage scan: dprint check could not run:",);
       console.error(dprint.output.trim(),);
     }
-    for (const file of unchanged) {
-      if (dprint.driftFiles.has(file,)) {
-        console.log(`weave - damage scan: drift (pre-existing) — ${file} is unchanged vs ${base}; not weave damage`,);
-      }
+    for (const file of advisoryDriftFiles(base, scanned, dprint.driftFiles,)) {
+      console.log(`weave - damage scan: drift (pre-existing) — ${file} is unchanged vs ${base}; not weave damage`,);
     }
     const damaged = changed.filter((file,) => dprint.driftFiles.has(file,));
     if (damaged.length > 0) {
@@ -283,7 +311,7 @@ function main() {
   process.exit(1,);
 }
 
-export { hasDiffVsBase, };
+export { advisoryDriftFiles, hasDiffVsBase, };
 
 // Guarded so importing this module (the test below) cannot run the scan
 // against the importer's argv and call process.exit out from under it.
