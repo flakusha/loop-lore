@@ -9,8 +9,13 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 
+<<<<<<< ours — heading `Changed` (F, confidence: medium)
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 - **Browser model workers dispatch through one awaited handler** — the transformers.js and wllama workers replace `.then` waterfalls with `async/await` try/catch behind a single guarded handler; `ready`/`generated`/`error` shapes and messages are unchanged, and a throw while a request is prepared (previously an uncaught error inside the worker's message handler) now posts the same `error` shape.
 - **The operator config schema states the matting probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
+=======
+- **The matting backend description states the probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
+>>>>>>> theirs — heading `Changed` (F, confidence: medium)
 - **Database migrations compacted into a 14-file pre-release baseline** — the 122 legacy migrations are replaced by 14 final-form per-domain files with unchanged schema; local databases must be recreated (export → `db:reinit` → import), no compatibility shim.
 
 ### Added
