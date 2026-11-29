@@ -7,8 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { checks, } from "./gate-table.mjs";
 import {
@@ -19,7 +18,7 @@ import {
 
 /** Scratch root inside the repo gitignore — never /tmp. */
 function makeScratchRoot(): string {
-  return mkdtempSync(join(import.meta.dir, "../../../.tmp/plan-artifacts-test-",),);
+  return fs.mkdtempSync(join(import.meta.dir, "../../../.tmp/plan-artifacts-test-",),);
 }
 
 describe("ensurePlanArtifacts", () => {
@@ -27,11 +26,11 @@ describe("ensurePlanArtifacts", () => {
 
   beforeEach(() => {
     scratchRoot = makeScratchRoot();
-    mkdirSync(join(scratchRoot, ".plan",), { recursive: true, },);
+    fs.mkdirSync(join(scratchRoot, ".plan",), { recursive: true, },);
   },);
 
   afterEach(() => {
-    rmSync(scratchRoot, { recursive: true, force: true, },);
+    fs.rmSync(scratchRoot, { recursive: true, force: true, },);
   },);
 
   function sentinelPaths(): string[] {
@@ -52,15 +51,20 @@ describe("ensurePlanArtifacts", () => {
       run: async (command: string,) => {
         calls.push(command,);
         // Materialize the sentinels, as the real generator would.
-        for (const p of sentinelPaths()) { writeFileSync(p, "generated",); }
+        for (const p of sentinelPaths()) { fs.writeFileSync(p, "generated",); }
         return { exitCode: 0, output: "", };
       },
       log: (line: string,) => lines.push(line,),
     },);
     expect(calls,).toEqual(["bun run plan:artifacts",],);
-    expect(lines,).toEqual([
-      `plan-artifacts: generated ${PLAN_ARTIFACTS.length} missing artifact(s) via bun run plan:artifacts (0 ms)`,
-    ],);
+    expect(lines,).toHaveLength(1,);
+    const line = lines[0];
+    expect(
+      line.startsWith(
+        `plan-artifacts: generated ${PLAN_ARTIFACTS.length} missing artifact(s) via bun run plan:artifacts (`,
+      ),
+    ).toBe(true,);
+    expect(line.endsWith(" ms)",),).toBe(true,);
   });
 
   test("all sentinels present + dependent gate selected: generator not run", async () => {

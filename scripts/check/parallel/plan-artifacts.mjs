@@ -12,7 +12,7 @@
  */
 
 // oxlint-disable-next-line import/no-nodejs-modules
-import { existsSync, } from "node:fs";
+import fs from "node:fs";
 import { DEFAULT_GATE_TIMEOUT_MS, runGateWithTimeout, } from "../gate-timeout.mjs";
 import { PROJECT_ROOT, } from "./config.mjs";
 
@@ -66,7 +66,7 @@ export const PLAN_ARTIFACT_DEPENDENT_GATES = new Set([
 export async function ensurePlanArtifacts({
   projectRoot = PROJECT_ROOT,
   selectedGateNames,
-  exists = existsSync,
+  exists = (absolutePath,) => fs.existsSync(absolutePath,),
   run = defaultRun,
   log = console.log,
 },) {
