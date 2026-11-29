@@ -190,6 +190,7 @@
   "INTEGRATIONS_NOSTR_RELAYURLS": "integrations.nostr.relayUrls",
   "PROMPT_LORETOKENBUDGET": "prompt.loreTokenBudget",
   "PROMPT_MEMORYTOKENBUDGET": "prompt.memoryTokenBudget",
+  "PROMPT_RECOMMENDEDCONTEXTTOKENS": "prompt.recommendedContextTokens",
   "WEB_EDITOR": "web.editor",
   "WEB_TERMINAL_ENABLED": "web.terminal.enabled",
   "WEB_TERMINAL_ALLOWREMOTE": "web.terminal.allowRemote",

@@ -7,7 +7,7 @@ import { FEATURE_PROFILES, } from "../schema/features";
 import { COMFYUI_MODEL_EXTENSIONS, isComfyUIModelName, } from "../schema/providers";
 import { validateAcpProfiles, } from "../sections/harness";
 import { validateMcpConfig, } from "../sections/mcp";
-import { PROMPT_BUDGET_BOUNDS, } from "../sections/prompt";
+import { PROMPT_BUDGET_BOUNDS, RECOMMENDED_CONTEXT_AUTO, RECOMMENDED_CONTEXT_BOUNDS, } from "../sections/prompt";
 
 /**
  * @param config - Merged config to check.
@@ -17,6 +17,24 @@ function validateByoKey(config: Config,): void {
   const secret = config.byoKey?.encryptionKey;
   if (config.byoKey?.enabled && secret && secret.length < 32) {
     throw new Error("byoKey.encryptionKey must be at least 32 characters when BYOK is enabled",);
+  }
+}
+
+/**
+ * @param value - operator-configured desired context window (0 = auto)
+ * @throws {Error} If the value is neither auto nor a bounded integer.
+ */
+function validateRecommendedContextTokens(value: number | undefined | null,): void {
+  if (value === undefined || value === null) { return; }
+
+  const valid = Number.isInteger(value,) &&
+    (value === RECOMMENDED_CONTEXT_AUTO ||
+      (value >= RECOMMENDED_CONTEXT_BOUNDS.min && value <= RECOMMENDED_CONTEXT_BOUNDS.max));
+  if (!valid) {
+    throw new Error(
+      `Invalid prompt.recommendedContextTokens: ${String(value,)}. ` +
+        `Must be ${RECOMMENDED_CONTEXT_AUTO} (auto) or ${RECOMMENDED_CONTEXT_BOUNDS.min}-${RECOMMENDED_CONTEXT_BOUNDS.max}`,
+    );
   }
 }
 
@@ -200,6 +218,10 @@ export const validate = (config: Config,): void => {
       );
     }
   }
+
+  // An explicit desired context window must be a bounded integer; 0 means
+  // "follow the model window" and is the shipped default.
+  validateRecommendedContextTokens(config.prompt.recommendedContextTokens,);
 
   // Declarative MCP servers: reject conflicting transports, shell-ish stdio
   // commands and non-http(s) endpoints at load, not at registration.

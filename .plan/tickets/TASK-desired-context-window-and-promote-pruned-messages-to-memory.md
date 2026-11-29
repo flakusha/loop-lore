@@ -3,7 +3,7 @@
 
 # TASK: desired context window and promote pruned messages to memory
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-chat-context-optimization.md
@@ -19,11 +19,11 @@ The chat context size is a hardcoded 32K token cap regardless of model window, a
 
 **Acceptance Criteria:**
 
-- [ ] 128K model no longer prunes at 32K
-- [ ] desired 4096 setting trips pruning earlier
-- [ ] promoted rows appear in actor_memories
-- [ ] quiet chats unchanged
+- [x] 128K model no longer prunes at 32K — `src/generation/auto-gen/context-pruning-desired-window.test.ts:96` (80K tokens against a 128K registered window: no prune, no hidden rows); resolver at `context-pruning.ts:55,241`
+- [x] desired 4096 setting trips pruning earlier — `context-pruning-desired-window.test.ts:117`; server-only value wired at `auto-generation.ts:212`, config default/bounds at `packages/core/src/config/sections/prompt.ts:22,103,142`
+- [x] promoted rows appear in actor_memories — `context-pruning.ts:173` via ownership-checked `promoteMessagesToMemories`; dedup/ownership proof at `context-pruning-desired-window.test.ts:150`
+- [x] quiet chats unchanged — `context-pruning-desired-window.test.ts:196` (no hidden rows, no memories)
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+Dev had already shipped model-window resolution and promotion persistence under `src/generation/auto-gen/context-pruning.ts` (the ticket's original `src/chat/context/context-pruning.ts` premise is stale). The remaining gap was the operator-supplied desired window: `prompt.recommendedContextTokens` is a server-only config key (0 = auto, 1024..2_000_000 explicit), resolved as `min(desired, model max)` with a 32K fallback when no model window is registered. No client input reaches it. Schemas were regenerated with `bun run schemas:check:fix`. Worktree-only; dev finalize pending.
