@@ -172,6 +172,18 @@ describe("resolveEffortOverride", () => {
     expect(result,).toEqual({ reasoningEffort: "medium", reasoningBudget: 100, },);
   });
 
+  test("off maps to the wire value none", async () => {
+    const t = stubTransport(stubResponse({ choice: "off", },),);
+    const result = await resolveEffortOverride({
+      config: classifierConfig(true,),
+      messages: MESSAGES,
+      maxTokens: 400,
+      call: t.call,
+    },);
+
+    expect(result,).toEqual({ reasoningEffort: "none", },);
+  });
+
   test("flag on + null classification: defaults untouched", async () => {
     const t = stubTransport(null,);
     const result = await resolveEffortOverride({
