@@ -9,7 +9,7 @@ import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
 import { getProvider, registerProvider, unregisterProvider, } from "../generation/providers/registry";
 import type { LLMProvider, } from "../generation/providers/types";
-import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { createLogger, getLogger, type Logger, setGlobalLogger, } from "../logger";
 import { recordRanking, } from "../models/rankings";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
@@ -242,6 +242,52 @@ describeReal("model-roles", () => {
 
       expect(dbWins.source,).toBe("db",);
       expect(dbWins.model,).toBe("db-model",);
+    });
+
+    test("logs the chosen source when ranking selects a model", async () => {
+      await recordRanking(db, {
+        scope: "global",
+        scopeKey: "",
+        subjectKey: "hf:org/logged-model",
+        metric: "quality_score",
+        value: 0.9,
+        basis: "imported",
+        source: "livebench",
+        observedAt: "2026-11-01T00:00:00.000Z",
+      },);
+
+      const config = makeConfig({
+        defaultModels: { [TEST_PROVIDER]: "logged-model", },
+        autorouteScenario: "general",
+      },);
+
+      const debugs: Record<string, unknown>[] = [];
+      const recorder: Logger = {
+        trace: () => {},
+        debug: (message: string | Record<string, unknown>, meta?: Record<string, unknown>,) => {
+          if (message === "Model role resolved" && meta) { debugs.push(meta,); }
+        },
+        info: () => {},
+        warn: () => {},
+        error: () => {},
+        fatal: () => {},
+        child: () => recorder,
+        addTransport: () => {},
+        setBindings: () => {},
+        setLevel: () => {},
+        flush: async () => {},
+      };
+
+      const prior = getLogger();
+      setGlobalLogger(recorder,);
+      try {
+        const ranked = await resolveModelRole(ModelRole.Main, config, db,);
+        expect(ranked.source,).toBe("ranking",);
+      } finally {
+        setGlobalLogger(prior,);
+      }
+
+      expect(debugs.some((meta,) => meta.source === "ranking" && meta.model === "logged-model"),).toBe(true,);
     });
   });
 
