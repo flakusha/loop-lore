@@ -487,5 +487,22 @@ describe("runGuardedToolCall — the per-session budget layer", () => {
     expect(outcome.allowed,).toBe(true,);
     expect(outcome.budgetExceeded?.limit,).toBe("outputBytes",);
     expect(outcome.reason,).toContain("session budget now over ceiling",);
+
+    // The NEXT call inside the window is hard-refused on the byte ceiling.
+    handlerRan = false;
+    const refused = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: [],
+      ctx: context(),
+      origin: "natural-language",
+      content: "again",
+      budget,
+    }, db,);
+
+    expect(handlerRan,).toBe(false,);
+    expect(refused.allowed,).toBe(false,);
+    expect(refused.budgetExceeded?.limit,).toBe("outputBytes",);
+    expect(refused.budgetExceeded?.hard,).toBe(true,);
+    expect(refused.result?.systemMessage,).toContain("Budget exceeded (outputBytes)",);
   });
 });

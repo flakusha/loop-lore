@@ -71,31 +71,40 @@ describe("session-budget", () => {
     expect(budget.check("s", { tool: "a", args: [], now: now() + 1_501, },),).toEqual({ status: "ok", toolCalls: 1, },);
   });
 
-  test("idle sessions are dropped by the time-based self-prune", () => {
-    const { now, } = clock(1_000_000, 10_000,);
-    const budget = new SessionBudget({ ceilings: { wallMs: 1_000, }, now, },);
-    // First check primes the self-prune timestamp.
-    budget.check("idle", { tool: "a", args: [], },);
-    budget.check("active", { tool: "a", args: [], },);
-    // Advance >= PRUNE_INTERVAL_MS: the sweep inside check drops the idle
-    // session (last seen far past the 1s window); the next check for it
-    // starts a fresh session.
-    while (budget.check("active", { tool: "a", args: [], },).status !== "ok") { /* ceiling impossible with defaults */ }
+  test("an idle session is dropped only when a self-triggered sweep runs", () => {
+    const t0 = 1_000_000;
+    const budget = new SessionBudget({ ceilings: { wallMs: 1_000, }, },);
+    // The first check primes the self-prune timestamp (sweep at t0).
+    expect(budget.check("idle", { tool: "a", args: [], now: t0, },).status,).toBe("ok",);
+    expect(budget.check("active", { tool: "a", args: [], now: t0 + 500, },).status,).toBe("ok",);
+    expect(budget.sessionCount,).toBe(2,);
+    // Inside the interval: "idle" is already past the 1s window, but the
+    // sweep runs at most once per PRUNE_INTERVAL_MS, so it survives.
+    expect(budget.check("active", { tool: "a", args: [], now: t0 + 30_000, },).status,).toBe("ok",);
+    expect(budget.sessionCount,).toBe(2,);
+    // At the next sweep boundary the sweep runs once and drops the idle
+    // session; the active one (last seen inside the window) survives.
+    expect(budget.check("active", { tool: "a", args: [], now: t0 + PRUNE_INTERVAL_MS, },).status,).toBe("ok",);
+    expect(budget.sessionCount,).toBe(1,);
     expect(PRUNE_INTERVAL_MS,).toBe(60_000,);
-    expect(budget.check("idle", { tool: "a", args: [], },),).toEqual({ status: "ok", toolCalls: 1, },);
   });
 
   test("reset forgets a session; explicit prune drops idle ones", () => {
-    const { now, } = clock(1_000_000, 10_000,);
-    const budget = new SessionBudget({ ceilings: { wallMs: 1_000, }, now, },);
-    budget.check("gone", { tool: "a", args: [], },);
+    const t0 = 1_000_000;
+    const budget = new SessionBudget({ ceilings: { wallMs: 1_000, }, },);
+    expect(budget.check("gone", { tool: "a", args: [], now: t0, },),).toEqual({ status: "ok", toolCalls: 1, },);
     budget.reset("gone",);
-    expect(budget.check("gone", { tool: "a", args: [], },),).toEqual({ status: "ok", toolCalls: 1, },);
+    expect(budget.sessionCount,).toBe(0,);
+    expect(budget.check("gone", { tool: "a", args: [], now: t0 + 1, },),).toEqual({ status: "ok", toolCalls: 1, },);
     budget.reset("gone",);
-    budget.check("idle", { tool: "a", args: [], },);
-    budget.prune(now() + 60_000,);
-    // Prune removed the idle session, so the next check starts a fresh window.
-    expect(budget.check("idle", { tool: "a", args: [], },),).toEqual({ status: "ok", toolCalls: 1, },);
+    expect(budget.check("idle", { tool: "a", args: [], now: t0 + 1, },).status,).toBe("ok",);
+    // Time passes with no sweep (still inside PRUNE_INTERVAL_MS of the t0
+    // sweep): the idle session survives even though it is past its window.
+    expect(budget.check("watcher", { tool: "a", args: [], now: t0 + 59_999, },).status,).toBe("ok",);
+    expect(budget.sessionCount,).toBe(2,);
+    // The explicit sweep drops exactly the idle session.
+    budget.prune(t0 + 60_000,);
+    expect(budget.sessionCount,).toBe(1,);
   });
 
   describe("repeat detection (agent-origin calls)", () => {
@@ -145,6 +154,22 @@ describe("session-budget", () => {
       const over = budget.probe("s",);
       expect(over?.limit,).toBe("outputBytes",);
       expect(over?.hard,).toBe(true,);
+    });
+
+    test("a session over the byte ceiling is refused until the window rolls", () => {
+      const t0 = 1_000_000;
+      const budget = new SessionBudget({ ceilings: { maxOutputBytes: 100, wallMs: 1_000, }, },);
+      expect(budget.check("s", { tool: "a", args: [], now: t0, },).status,).toBe("ok",);
+      budget.recordOutput("s", { bytes: 200, now: t0, },);
+      // Inside the window: hard refusal with limit outputBytes, uncounted.
+      const refused = budget.check("s", { tool: "b", args: [], now: t0 + 500, },);
+      expect(refused.status,).toBe("budget_exceeded",);
+      if (refused.status !== "budget_exceeded") { throw new Error("unreachable",); }
+      expect(refused.limit,).toBe("outputBytes",);
+      expect(refused.hard,).toBe(true,);
+      // After the window rolls: allowed again, counters fresh.
+      expect(budget.check("s", { tool: "b", args: [], now: t0 + 1_500, },),).toEqual({ status: "ok", toolCalls: 1, },);
+      expect(budget.probe("s",),).toBeNull();
     });
 
     test("ignores output for unknown sessions and negative bytes", () => {
