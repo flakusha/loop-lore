@@ -209,7 +209,12 @@ describe("worktreeSlotQueue", () => {
 
     abortSecond.abort();
     const timedOut = await second;
-    expect(timedOut,).toMatchObject({ acquired: false, position: 2, },);
+    // Position is the rank at walk-away time: only B remains in the queue.
+    expect(timedOut,).toMatchObject({
+      acquired: false,
+      position: 1,
+      reason: "aborted while waiting for a worktree slot",
+    },);
 
     // B also left: the queue is empty again.
     const next = await queue.waitForWorktreeSlot({
@@ -322,5 +327,145 @@ describe("worktreeSlotQueue module surface", () => {
     expect(DEFAULT_SLOT_WAIT_MS,).toBe(30_000,);
     expect(DEFAULT_SLOT_POLL_MS,).toBe(500,);
     expect(typeof worktreeSlotQueue.waitForWorktreeSlot,).toBe("function",);
+  });
+});
+
+describe("worktreeSlotQueue FIFO discipline", () => {
+  /** Each poll parks on a gate the test resolves in order. */
+  function gateSleep(): { sleep: (ms: number,) => Promise<void>; releaseAll: () => void; pending: () => number } {
+    const resolvers: Array<() => void> = [];
+    return {
+      sleep: async () => {
+        await new Promise<void>((resolve,) => {
+          resolvers.push(resolve,);
+        },);
+      },
+      releaseAll: () => {
+        for (const resolve of resolvers.splice(0,)) { resolve(); }
+      },
+      pending: () => resolvers.length,
+    };
+  }
+
+  const tick = async (): Promise<void> => {
+    await new Promise<void>((resolve,) => setTimeout(resolve, 0,));
+  };
+
+  test("with capacity for one, the first-enqueued waiter acquires before the second", async () => {
+    const queue = createWorktreeSlotQueue();
+    const { sleep, releaseAll, pending, } = gateSleep();
+    let allowed = false;
+    let probes = 0;
+    const check = async (): Promise<{ allowed: boolean; reason?: string }> => {
+      probes += 1;
+      return allowed ? { allowed: true, } : denied();
+    };
+
+    const order: string[] = [];
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+
+    const first = queue.waitForWorktreeSlot({
+      database: {} as Kysely<DB>,
+      tokenId: "token-a",
+      check,
+      waitMs: 60_000,
+      sleep,
+      now: () => 1_000_000,
+      signal: firstController.signal,
+    },).then((outcome,) => {
+      order.push("first",);
+      return outcome;
+    },);
+
+    const second = queue.waitForWorktreeSlot({
+      database: {} as Kysely<DB>,
+      tokenId: "token-b",
+      check,
+      waitMs: 60_000,
+      sleep,
+      now: () => 1_000_000,
+      signal: secondController.signal,
+    },).then((outcome,) => {
+      order.push("second",);
+      return outcome;
+    },);
+
+    await tick();
+    await tick();
+    // Both parked in their first poll; neither acquired, only the head probed.
+    expect(order,).toEqual([],);
+    expect(pending(),).toBe(2,);
+    expect(probes,).toBe(1,);
+
+    allowed = true;
+    releaseAll();
+    const firstOutcome = await first;
+    expect(firstOutcome,).toEqual({ acquired: true, },);
+    expect(order,).toEqual(["first",],);
+
+    // The second waiter has not acquired at this point.
+    expect(order,).toEqual(["first",],);
+
+    allowed = false;
+    releaseAll();
+    await tick();
+    secondController.abort();
+    releaseAll();
+    const secondOutcome = await second;
+    expect(secondOutcome,).toMatchObject({ acquired: false, position: 1, },);
+  });
+
+  test("a waiter behind the head walks away with position 2; the next one behind nothing is 1", async () => {
+    const queue = createWorktreeSlotQueue();
+    const check = async () => denied();
+
+    const headController = new AbortController();
+    const head = queue.waitForWorktreeSlot({
+      database: {} as Kysely<DB>,
+      tokenId: "token-a",
+      check,
+      waitMs: 60_000,
+      sleep: async () => {},
+      now: () => 1_000_000,
+      signal: headController.signal,
+    },);
+
+    // Non-head waiter with an already-elapsed deadline times out generically.
+    const behind = await queue.waitForWorktreeSlot({
+      database: {} as Kysely<DB>,
+      tokenId: "token-b",
+      check,
+      waitMs: 0,
+      sleep: async () => {},
+      now: () => 1_000_000,
+    },);
+
+    expect(behind,).toEqual({
+      acquired: false,
+      position: 2,
+      reason: "timed out waiting for a worktree slot",
+      retryAfterSec: 1,
+    },);
+
+    headController.abort();
+    const headOutcome = await head;
+    expect(headOutcome,).toMatchObject({
+      acquired: false,
+      position: 1,
+      reason: "aborted while waiting for a worktree slot",
+    },);
+
+    // The queue is empty: the next not-acquired waiter reports position 1.
+    const next = await queue.waitForWorktreeSlot({
+      database: {} as Kysely<DB>,
+      tokenId: "token-c",
+      check,
+      waitMs: 0,
+      sleep: async () => {},
+      now: () => 1_000_000,
+    },);
+
+    expect(next,).toMatchObject({ acquired: false, position: 1, },);
   });
 });

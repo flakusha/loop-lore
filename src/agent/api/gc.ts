@@ -116,8 +116,8 @@ export async function collectAgentWorktrees(
     const metadata = safeJsonStringify({ path: candidate.path, reason: candidate.reason, },);
     await recordAction(options.database, {
       tokenDigest: NO_AGENT_TOKEN_DIGEST,
-      action: "worktree.gc",
-      result: removalOk ? "success" : "failure",
+      action: "worktree_gc",
+      result: removalOk ? "removed" : "failure",
       worktreeId: candidate.id,
       metadata: metadata.ok ? metadata.value : null,
     },);
