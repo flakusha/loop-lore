@@ -50589,7 +50589,7 @@
       "kv-cache"
     ],
     "source": ".plan/tickets/TASK-llama-server-slot-persistence-playbook-with-slot-save-path.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-LLAMA-SWAP-COMFYUI-ENDPOINT-SUPPORT-COMFYUI-AUTO-WORKAROUNDS": {
     "epic": "",
@@ -50673,7 +50673,7 @@
       "config"
     ],
     "source": ".plan/tickets/TASK-llama-swap-setparamsbyid-per-alias-effort-variant-recipe.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-LLAMA-SWAP-STORE-PATH-EXPOSURE-OR-WONTFIX-WITH-RETENTION": {
     "hash": "125e373",
