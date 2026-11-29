@@ -90,12 +90,12 @@ export function buildDomainSchemas(): Map<string, string> {
   return schemas;
 }
 
-function main() {
+export function main(outputDir: string = resolve(__dirname, "..", "..", "..", "..", "schemas",),) {
   const log = createLogger({ level: "info", },);
   let generated = 0;
 
   for (const [fileName, content,] of buildDomainSchemas()) {
-    const outputPath = resolve(__dirname, "..", "..", "..", "..", "schemas", fileName,);
+    const outputPath = resolve(outputDir, fileName,);
     try {
       mkdirSync(dirname(outputPath,), { recursive: true, },);
       writeFileSync(outputPath, content,);
