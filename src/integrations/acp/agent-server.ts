@@ -161,6 +161,35 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
     send({ jsonrpc: "2.0", id, error: { code, message, ...(data === undefined ? {} : { data, }), }, },);
   };
 
+  // Shared case guard: resolves params.sessionId to a live session, failing
+  // the request with unknownSession when it is absent.
+  const resolveSession = (
+    id: number | string | null,
+    params: Record<string, unknown>,
+  ): { sessionId: string; session: AcpSession } | undefined => {
+    const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
+    const session = sessions.get(sessionId,);
+    if (session === undefined) {
+      fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
+      return undefined;
+    }
+
+    return { sessionId, session, };
+  };
+
+  // One frame shape for both the replay path and the prompt path, so nothing
+  // is emitted by one that the other cannot emit.
+  const sendAgentMessageChunk = (sessionId: string, text: string,): void => {
+    send({
+      jsonrpc: "2.0",
+      method: "session/update",
+      params: {
+        sessionId,
+        update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text, }, },
+      },
+    },);
+  };
+
   return async (line: string,) => {
     const trimmed = line.trim();
     if (trimmed === "") { return; }
@@ -232,12 +261,9 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       }
 
       case "session/resume": {
-        const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
-        const session = sessions.get(sessionId,);
-        if (session === undefined) {
-          fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
-          return;
-        }
+        const resolved = resolveSession(id, params,);
+        if (resolved === undefined) { return; }
+        const { sessionId, session, } = resolved;
 
         // Re-attach without replay: the next prompt continues the same chat.
         respond(id, { sessionId, cwd: session.cwd, },);
@@ -245,12 +271,9 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       }
 
       case "session/load": {
-        const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
-        const session = sessions.get(sessionId,);
-        if (session === undefined) {
-          fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
-          return;
-        }
+        const resolved = resolveSession(id, params,);
+        if (resolved === undefined) { return; }
+        const { sessionId, session, } = resolved;
 
         // Replay reuses the same facade op as the HTTP history surface, so
         // authorization and enrichment stay identical. The page size is the
@@ -280,14 +303,7 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
 
           if (typeof text !== "string" || text.length === 0) { continue; }
 
-          send({
-            jsonrpc: "2.0",
-            method: "session/update",
-            params: {
-              sessionId,
-              update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text, }, },
-            },
-          },);
+          sendAgentMessageChunk(sessionId, text,);
         }
 
         respond(id, { sessionId, },);
@@ -296,12 +312,9 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
 
       case "session/set_mode":
       case "set_mode": {
-        const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
-        const session = sessions.get(sessionId,);
-        if (session === undefined) {
-          fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
-          return;
-        }
+        const resolved = resolveSession(id, params,);
+        if (resolved === undefined) { return; }
+        const { session, } = resolved;
 
         const modeId = typeof params.modeId === "string" ? params.modeId : "";
         if (modeId === "") {
@@ -315,12 +328,9 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       }
 
       case "session/set_config_option": {
-        const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
-        const session = sessions.get(sessionId,);
-        if (session === undefined) {
-          fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
-          return;
-        }
+        const resolved = resolveSession(id, params,);
+        if (resolved === undefined) { return; }
+        const { session, } = resolved;
 
         const configId = typeof params.configId === "string" ? params.configId : "";
         const value = typeof params.value === "string" ? params.value : "";
@@ -371,12 +381,9 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       }
 
       case "session/prompt": {
-        const sessionId = typeof params.sessionId === "string" ? params.sessionId : "";
-        const session = sessions.get(sessionId,);
-        if (session === undefined) {
-          fail(id, ACP_ERRORS.unknownSession, `unknown session "${sessionId}"`,);
-          return;
-        }
+        const resolved = resolveSession(id, params,);
+        if (resolved === undefined) { return; }
+        const { sessionId, session, } = resolved;
 
         const prompt = Array.isArray(params.prompt,) ? params.prompt as PromptBlock[] : [];
         const content = prompt
@@ -400,14 +407,7 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
         }
 
         const text = extractReplyText(result.json,);
-        send({
-          jsonrpc: "2.0",
-          method: "session/update",
-          params: {
-            sessionId,
-            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text, }, },
-          },
-        },);
+        sendAgentMessageChunk(sessionId, text,);
 
         respond(id, { stopReason: "end_turn", },);
         return;
