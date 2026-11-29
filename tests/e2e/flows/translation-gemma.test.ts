@@ -28,6 +28,11 @@ const LIVE_BASE_URL = process.env.BYOK_E2E_BASE_URL ?? "https://openrouter.ai/ap
 const LIVE_KEY = process.env.BYOK_E2E_API_KEY ?? "";
 const LIVE_MODEL = process.env.E2E_TRANSLATE_MODEL ?? "google/gemma-4-26b-a4b-it:free";
 
+// 429 retry sleep, read once: TRANSLATION_E2E_RETRY_BACKOFF_MS — integer
+// milliseconds ≥ 0, default 15000 (default behavior unchanged when unset).
+const parsedBackoffMs = Number.parseInt(process.env.TRANSLATION_E2E_RETRY_BACKOFF_MS ?? "15000", 10,);
+const RETRY_BACKOFF_MS = Math.max(0, Number.isNaN(parsedBackoffMs,) ? 15000 : parsedBackoffMs,);
+
 const LIVE = LIVE_KEY !== "" && process.env.BYOK_E2E_SKIP !== "1";
 const describeLive = LIVE ? describe : describe.skip;
 
@@ -109,7 +114,9 @@ describeLive("live translation over the free chat model", () => {
       },);
 
       if (res.status !== 429 || attempt === 2) { break; }
-      await new Promise((resolve,) => setTimeout(resolve, 15000,));
+      // Retry sleep is env-bounded: TRANSLATION_E2E_RETRY_BACKOFF_MS (integer
+      // milliseconds ≥ 0, default 15000) — unset, the default 429 backoff holds.
+      await new Promise((resolve,) => setTimeout(resolve, RETRY_BACKOFF_MS,));
     }
 
     expect(res?.status,).toBe(200,);
