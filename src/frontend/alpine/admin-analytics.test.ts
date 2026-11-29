@@ -81,6 +81,10 @@ function routeResponses(): void {
       ],);
     }
 
+    if (url.startsWith("/api/v1/telemetry/analytics/llm-usage",)) {
+      return Response.json({ rollups: [], totalGroups: 0, sinceIso: "", untilIso: "", },);
+    }
+
     if (url.startsWith("/api/v1/telemetry/analytics/purge",)) { return Response.json({ ok: true, },); }
     if (url === "/api/v1/analytics/overview") {
       return Response.json({
