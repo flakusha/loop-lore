@@ -8,6 +8,7 @@
 
 import type { AuxTaskName, } from "../../aux-pipeline/types";
 import type { GenerationMessage, } from "../gen-types-options";
+import type { TokenUsage, } from "../gen-types-results";
 import type { HarnessCallContext, } from "./harness-context";
 
 // ── Capabilities ──────────────────────────────────────────
@@ -145,11 +146,7 @@ export interface GenerateResponse {
   thinking?: string;
   toolCalls?: ToolCall[];
   finishReason: "stop" | "length" | "error" | "cancelled";
-  usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
+  usage: TokenUsage;
 }
 
 /** */
@@ -158,7 +155,7 @@ export interface ChunkEvent {
   content?: string;
   toolCall?: ToolCall;
   finishReason?: string;
-  usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+  usage?: TokenUsage;
 }
 
 /** Stream handler called per chunk */

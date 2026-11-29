@@ -79,13 +79,20 @@ describe("completeDispatch", () => {
         jsonResponse({
           content: [{ type: "text", text: "Hello Claude!", },],
           stop_reason: "end_turn",
-          usage: { input_tokens: 10, output_tokens: 5, },
+          usage: { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, },
         },),
       async () => {
         const result = await completeDispatch(state, req(),);
         expect(result.content,).toBe("Hello Claude!",);
         expect(result.finishReason,).toBe("stop",);
-        expect(result.usage,).toEqual({ promptTokens: 10, completionTokens: 5, totalTokens: 15, },);
+        expect(result.usage,).toEqual({
+          promptTokens: 15,
+          completionTokens: 5,
+          totalTokens: 20,
+          cachedInputTokens: 3,
+          cacheCreationInputTokens: 2,
+        },);
+
         expect(result.toolCalls,).toBeUndefined();
       },
     );
@@ -157,7 +164,15 @@ describe("streamDispatch", () => {
     };
 
     const streamed = [
-      ["message_start", { type: "message_start", message: { usage: { input_tokens: 10, }, }, },],
+      [
+        "message_start",
+        {
+          type: "message_start",
+          message: {
+            usage: { input_tokens: 10, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, },
+          },
+        },
+      ],
       ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hel", }, },],
       ["content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "lo", }, },],
       ["message_delta", { type: "message_delta", delta: { stop_reason: "end_turn", }, usage: { output_tokens: 5, }, },],
@@ -169,7 +184,13 @@ describe("streamDispatch", () => {
         const result = await streamDispatch(state, req(), handler,);
         expect(result.content,).toBe("Hello",);
         expect(result.finishReason,).toBe("stop",);
-        expect(result.usage,).toEqual({ promptTokens: 10, completionTokens: 5, totalTokens: 15, },);
+        expect(result.usage,).toEqual({
+          promptTokens: 15,
+          completionTokens: 5,
+          totalTokens: 20,
+          cachedInputTokens: 3,
+          cacheCreationInputTokens: 2,
+        },);
       },
     );
 

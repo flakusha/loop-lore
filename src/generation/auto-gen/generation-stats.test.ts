@@ -77,7 +77,13 @@ runOrSkip("generation telemetry fields", () => {
         messageId: "msg-1",
         content: "Hello world, this message is long enough to analyze for entities.",
         thinking: undefined,
-        tokenUsage: { promptTokens: 10, completionTokens: 5, totalTokens: 15, },
+        tokenUsage: {
+          promptTokens: 10,
+          completionTokens: 5,
+          totalTokens: 15,
+          cachedInputTokens: 7,
+          cacheCreationInputTokens: 3,
+        },
         finishReason: "stop",
         moodShiftDelta: undefined,
         worldId: undefined,
@@ -93,6 +99,8 @@ runOrSkip("generation telemetry fields", () => {
       const data = await soleEventData(db, "generation.completed",);
       expect(data["model"],).toBe("latency-model",);
       expect(data["latencyMs"] as number,).toBeGreaterThanOrEqual(1000,);
+      expect(data["cachedInputTokens"],).toBe(7,);
+      expect(data["cacheCreationInputTokens"],).toBe(3,);
     } finally {
       sqlite.close();
     }

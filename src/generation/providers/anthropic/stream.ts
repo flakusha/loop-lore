@@ -24,6 +24,8 @@ interface StreamAccum {
   finishReason: GenerateResponse["finishReason"];
   inputTokens: number;
   outputTokens: number;
+  cachedInputTokens: number | undefined;
+  cacheCreationInputTokens: number | undefined;
 }
 
 /**
@@ -63,6 +65,8 @@ export async function streamDispatch(
     finishReason: "stop",
     inputTokens: 0,
     outputTokens: 0,
+    cachedInputTokens: undefined,
+    cacheCreationInputTokens: undefined,
   };
 
   const pending: PendingEvent = { name: "", };
@@ -120,9 +124,14 @@ export async function streamDispatch(
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
     finishReason: acc.finishReason,
     usage: {
-      promptTokens: acc.inputTokens,
+      promptTokens: acc.inputTokens + (acc.cachedInputTokens ?? 0) + (acc.cacheCreationInputTokens ?? 0),
       completionTokens: acc.outputTokens,
-      totalTokens: acc.inputTokens + acc.outputTokens,
+      totalTokens: acc.inputTokens + (acc.cachedInputTokens ?? 0) + (acc.cacheCreationInputTokens ?? 0) +
+        acc.outputTokens,
+      ...(acc.cachedInputTokens !== undefined && { cachedInputTokens: acc.cachedInputTokens, }),
+      ...(acc.cacheCreationInputTokens !== undefined && {
+        cacheCreationInputTokens: acc.cacheCreationInputTokens,
+      }),
     },
   };
 }
@@ -180,6 +189,14 @@ function applyEvent(event: AnthropicStreamEvent, handler: StreamHandler, acc: St
     case "message_start": {
       if (event.message?.usage?.input_tokens !== undefined) {
         acc.inputTokens += event.message.usage.input_tokens;
+      }
+
+      if (event.message?.usage?.cache_read_input_tokens !== undefined) {
+        acc.cachedInputTokens = event.message.usage.cache_read_input_tokens;
+      }
+
+      if (event.message?.usage?.cache_creation_input_tokens !== undefined) {
+        acc.cacheCreationInputTokens = event.message.usage.cache_creation_input_tokens;
       }
 
       break;

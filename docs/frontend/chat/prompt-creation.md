@@ -86,7 +86,9 @@ priority. When token budget is exceeded, sections are dropped **last-to-first**:
 > `src/assistant/prompt/registry.ts` (`PROMPT_SECTIONS`); the table above is
 > the original design sketch and lags the implementation (e.g. output-style,
 > nsfw-policy, author-note, emotion-avatar, gm-notes, dynamic-context and
-> more were added after it).
+> more were added after it). For prompt-cache reuse, examples precede chat
+> history; the volatile `dynamicContext`, `recentEvents`, and
+> `interactionContext` sections follow history and precede `postHistory`.
 
 #### Two-tier custom instructions (implemented)
 

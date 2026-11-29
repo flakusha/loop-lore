@@ -55,7 +55,13 @@ export interface AnthropicMessagesResponse {
 /** */
 export interface AnthropicMessageStart {
   type: "message_start";
-  message?: { usage?: { input_tokens?: number } };
+  message?: {
+    usage?: {
+      input_tokens?: number;
+      cache_creation_input_tokens?: number;
+      cache_read_input_tokens?: number;
+    };
+  };
 }
 
 /** */

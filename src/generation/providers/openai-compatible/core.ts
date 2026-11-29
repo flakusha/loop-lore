@@ -6,6 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Each dispatcher is
 // Threaded with an explicit `state` handle (the class's private fields).
 
+import type { TokenUsage, } from "../../gen-types-results";
 import type {
   GenerateRequest,
   GenerateResponse,
@@ -16,6 +17,17 @@ import { ProviderError, } from "../types";
 import { buildBody, fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReason, } from "./http";
 import { parseSSELine, } from "./sse";
 import type { OpenAiCompatibleState, OpenAIResponse, OpenAIStreamChunk, } from "./types";
+
+/** Normalize OpenAI-compatible usage, including cached prompt tokens. */
+function toTokenUsage(usage: OpenAIResponse["usage"],): TokenUsage {
+  const cachedInputTokens = usage?.prompt_tokens_details?.cached_tokens;
+  return {
+    promptTokens: usage?.prompt_tokens ?? 0,
+    completionTokens: usage?.completion_tokens ?? 0,
+    totalTokens: usage?.total_tokens ?? 0,
+    ...(cachedInputTokens !== undefined && { cachedInputTokens, }),
+  };
+}
 
 /**
  * @param state
@@ -49,11 +61,7 @@ export async function completeDispatch(
     thinking: choice.message?.reasoning_content,
     toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
     finishReason: mapFinishReason(choice.finish_reason,),
-    usage: {
-      promptTokens: data.usage?.prompt_tokens ?? 0,
-      completionTokens: data.usage?.completion_tokens ?? 0,
-      totalTokens: data.usage?.total_tokens ?? 0,
-    },
+    usage: toTokenUsage(data.usage,),
   };
 }
 
@@ -190,7 +198,7 @@ interface StreamAccum {
     { id?: string; type?: "function"; function: { name?: string; arguments: string } }
   >;
   finishReason: "stop" | "length" | "error" | "cancelled";
-  usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  usage: TokenUsage;
 }
 
 /**
@@ -220,6 +228,7 @@ function applyStreamLine(
   }
 
   const data = parsed as unknown as OpenAIStreamChunk;
+  if (data.usage) { acc.usage = toTokenUsage(data.usage,); }
   const delta = data.choices?.[0]?.delta;
   if (!delta) { return false; }
 
@@ -242,14 +251,6 @@ function applyStreamLine(
   const finish = data.choices?.[0]?.finish_reason;
   if (finish && finish !== "null") {
     acc.finishReason = mapFinishReason(finish,);
-    if (data.usage) {
-      acc.usage = {
-        promptTokens: data.usage.prompt_tokens ?? 0,
-        completionTokens: data.usage.completion_tokens ?? 0,
-        totalTokens: data.usage.total_tokens ?? 0,
-      };
-    }
-
     handler({ type: "done", finishReason: acc.finishReason, },);
   }
 

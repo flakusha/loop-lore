@@ -57,16 +57,16 @@ export const LLM_TEMPLATE_PRESETS: LlmTemplatePreset[] = [
   {
     id: "preset-story-gm",
     name: "Story GM",
-    description: "RPG turn: system, actor header, story context, recent events, chat history.",
+    description: "RPG turn: system, actor header, story context, chat history, volatile turn context.",
     detail_level: "detailed",
     sections: [
       { identifier: "system", role: "system", content: "", enabled: true, priority: 0, },
       { identifier: "gmNotes", role: "system", content: "", enabled: true, priority: 0, },
       { identifier: "actorHeader", role: "system", content: "", enabled: true, priority: 0, },
       { identifier: "storyContext", role: "system", content: "", enabled: true, priority: 1, },
-      { identifier: "recentEvents", role: "system", content: "", enabled: true, priority: 0, },
-      { identifier: "dynamicContext", role: "system", content: "", enabled: true, priority: 0, },
       { identifier: "chatHistory", role: "user", content: "", enabled: true, priority: 0, },
+      { identifier: "dynamicContext", role: "user", content: "", enabled: true, priority: 0, },
+      { identifier: "recentEvents", role: "user", content: "", enabled: true, priority: 0, },
     ],
   },
   {

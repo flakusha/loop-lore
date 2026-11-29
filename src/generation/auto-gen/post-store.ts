@@ -21,6 +21,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import type { TokenUsage, } from "../types";
 import type { GenDeps, } from "./deps";
 import { fireRandomEvent, } from "./fire-random-event";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
@@ -47,7 +48,7 @@ export interface PostStoreOpts {
   messageId: string;
   content: string;
   thinking: undefined | string;
-  tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  tokenUsage: TokenUsage;
   finishReason: "stop" | "length" | "error" | "cancelled";
   /** Mood-shift delta from the content hooks (undefined = none). */
   moodShiftDelta: number | undefined;
@@ -160,6 +161,8 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
         promptTokens: tokenUsage.promptTokens,
         completionTokens: tokenUsage.completionTokens,
         totalTokens: tokenUsage.totalTokens,
+        cachedInputTokens: tokenUsage.cachedInputTokens ?? null,
+        cacheCreationInputTokens: tokenUsage.cacheCreationInputTokens ?? null,
         latencyMs: startedAtMs != null ? Date.now() - startedAtMs : 0,
         model: resolvedModel,
         provider: resolvedProviderName,

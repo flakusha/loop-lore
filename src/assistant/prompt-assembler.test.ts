@@ -31,6 +31,7 @@ import {
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { PromptAssembler, } from "./prompt-assembler";
+import { PROMPT_SECTIONS, } from "./prompt/registry";
 
 const EMOTION_SENTINEL = "Current emotional state:";
 
@@ -327,6 +328,20 @@ describe("PromptAssembler two-tier custom instructions", () => {
   });
 });
 
+describe("prompt section cache order", () => {
+  test("volatile sections follow chat history and precede post-history", () => {
+    const names = PROMPT_SECTIONS.map((section,) => section.name);
+    const historyIndex = names.indexOf("chatHistory",);
+    const postHistoryIndex = names.indexOf("postHistory",);
+
+    expect(names.indexOf("examples",),).toBeLessThan(historyIndex,);
+    for (const name of ["dynamicContext", "recentEvents", "interactionContext",]) {
+      expect(names.indexOf(name,),).toBeGreaterThan(historyIndex,);
+      expect(names.indexOf(name,),).toBeLessThan(postHistoryIndex,);
+    }
+  });
+});
+
 describe("PromptAssembler post-history position", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
@@ -409,6 +424,18 @@ describe("PromptAssembler post-history position", () => {
       expect(idx,).toBeGreaterThanOrEqual(0,);
       expect(idx,).toBeLessThan(postHistoryIdx,);
     }
+
+    const dynamicContextIdx = assembled.messages.findIndex(
+      (m,) => typeof m.content === "string" && m.content.includes("[Current date:",),
+    );
+
+    expect(dynamicContextIdx,).toBeGreaterThanOrEqual(0,);
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      const idx = assembled.messages.findIndex((m,) => m.content === needle);
+      expect(idx,).toBeLessThan(dynamicContextIdx,);
+    }
+
+    expect(dynamicContextIdx,).toBeLessThan(postHistoryIdx,);
 
     // The post-history message must be the last message in the assembled
     // prompt — there are no trailing sections after it.
