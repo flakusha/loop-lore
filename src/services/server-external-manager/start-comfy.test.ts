@@ -5,11 +5,12 @@
 // ComfyUI auto-start lifecycle against a fake process spawner + fake health
 // prober. No real ComfyUI process is ever launched.
 
-import { beforeEach, expect, mock, test, } from "bun:test";
-import { writeFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
+import { afterAll, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
+import { rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
+  type ComfyUIStartDeps,
   DEFAULT_COMFYUI_BASE_URL,
   getComfyUIAutoStartStatus,
   resetComfyUIAutoStartForTests,
@@ -20,6 +21,7 @@ import type { ComfyUIOptions, ServerExternalHost, } from "./types";
 
 let healthOk = true;
 let healthTimeoutMsSeen: number | null = null;
+let externalRunning = false;
 
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: {},
@@ -35,9 +37,17 @@ mock.module("../external-server-utils", () => ({
 
 const log = mock((..._args: unknown[]) => {},);
 
-// A long-lived stub "ComfyUI": sleeps forever, killed by the lifecycle.
-const stubPath = join(tmpdir(), "comfyui-stub.mjs",);
-writeFileSync(stubPath, "#!/usr/bin/env bun\nawait new Promise(() => {});\n", { encoding: "utf8", mode: 0o755, },);
+// A long-lived stub "ComfyUI": sleeps forever, killed by the lifecycle. It
+// lives under the app-owned temp root and is removed in afterAll (R5).
+const stubPath = join(appTmpRoot("test",), "comfyui-stub.mjs",);
+
+beforeAll(() => {
+  writeFileSync(stubPath, "#!/usr/bin/env bun\nawait new Promise(() => {});\n", { encoding: "utf8", mode: 0o755, },);
+},);
+
+afterAll(() => {
+  rmSync(stubPath, { force: true, },);
+},);
 
 function makeHost(): ServerExternalHost {
   return {
@@ -52,15 +62,21 @@ function opts(over: Partial<ComfyUIOptions> = {},): ComfyUIOptions {
   return { enabled: true, binary: process.execPath, args: [stubPath,], ...over, };
 }
 
+/** Hermetic external-instance probe seam: answers `externalRunning`. */
+function deps(): ComfyUIStartDeps {
+  return { probeExternal: async () => externalRunning, };
+}
+
 beforeEach(() => {
   healthOk = true;
   healthTimeoutMsSeen = null;
+  externalRunning = false;
   resetComfyUIAutoStartForTests();
 },);
 
 test("starts when enabled: spawns, polls system_stats, pushes instance, reports ready", async () => {
   const host = makeHost();
-  const inst = await startComfyUI(host, opts(),);
+  const inst = await startComfyUI(host, opts(), deps(),);
   expect(inst,).not.toBeNull();
   expect(inst?.type,).toBe("comfyui",);
   expect(inst?.port,).toBe(8188,);
@@ -74,7 +90,12 @@ test("starts when enabled: spawns, polls system_stats, pushes instance, reports 
 
 test("polls the configured baseUrl and honours the readiness timeout knob", async () => {
   const host = makeHost();
-  const inst = await startComfyUI(host, opts({ baseUrl: "http://127.0.0.1:9555", readinessTimeoutMs: 5000, },),);
+  const inst = await startComfyUI(
+    host,
+    opts({ baseUrl: "http://127.0.0.1:9555", readinessTimeoutMs: 5000, },),
+    deps(),
+  );
+
   expect(healthTimeoutMsSeen,).toBe(5000,);
   expect(getComfyUIAutoStartStatus().baseUrl,).toBe("http://127.0.0.1:9555",);
   inst?.process.kill();
@@ -83,7 +104,7 @@ test("polls the configured baseUrl and honours the readiness timeout knob", asyn
 test("health-wait timeout kills the process and reports failed with a reason", async () => {
   healthOk = false;
   const host = makeHost();
-  const inst = await startComfyUI(host, opts({ readinessTimeoutMs: 1000, },),);
+  const inst = await startComfyUI(host, opts({ readinessTimeoutMs: 1000, },), deps(),);
   expect(inst,).toBeNull();
   expect(host.instances,).toHaveLength(0,);
   const status = getComfyUIAutoStartStatus();
@@ -94,18 +115,31 @@ test("health-wait timeout kills the process and reports failed with a reason", a
 
 test("a baseUrl without an explicit port fails closed before spawning", async () => {
   const host = makeHost();
-  const inst = await startComfyUI(host, opts({ baseUrl: "http://127.0.0.1", },),);
+  const inst = await startComfyUI(host, opts({ baseUrl: "http://127.0.0.1", },), deps(),);
   expect(inst,).toBeNull();
   expect(getComfyUIAutoStartStatus().state,).toBe("failed",);
   expect(getComfyUIAutoStartStatus().reason,).toContain("explicit port",);
 });
 
+test("adopt an external instance: probe answers before spawn, nothing spawned or pushed", async () => {
+  externalRunning = true;
+  const host = makeHost();
+  const inst = await startComfyUI(host, opts(), deps(),);
+  expect(inst,).toBeNull();
+  expect(host.instances,).toHaveLength(0,);
+  const status = getComfyUIAutoStartStatus();
+  expect(status.state,).toBe("ready",);
+  expect(status.reason,).toBe(`already running at ${DEFAULT_COMFYUI_BASE_URL} (not spawned by loop-lore)`,);
+  // The spawn + health-poll path was never entered.
+  expect(healthTimeoutMsSeen,).toBeNull();
+});
+
 test("skip when already running: a second start never double-spawns", async () => {
   const host = makeHost();
-  const first = await startComfyUI(host, opts(),);
+  const first = await startComfyUI(host, opts(), deps(),);
   expect(first,).not.toBeNull();
   const before = host.instances.length;
-  const second = await startComfyUI(host, opts(),);
+  const second = await startComfyUI(host, opts(), deps(),);
   expect(second,).toBeNull();
   expect(host.instances.length,).toBe(before,);
   expect(getComfyUIAutoStartStatus().state,).toBe("ready",);
@@ -113,9 +147,31 @@ test("skip when already running: a second start never double-spawns", async () =
   resetComfyUIAutoStartForTests();
 });
 
+test("an unplanned child death reports failed with the exit code", async () => {
+  const host = makeHost();
+  const inst = await startComfyUI(host, opts(), deps(),);
+  expect(inst,).not.toBeNull();
+  inst?.process.kill();
+  await inst?.process.exited;
+  const status = getComfyUIAutoStartStatus();
+  expect(status.state,).toBe("failed",);
+  expect(status.reason,).toContain("process exited with code",);
+  resetComfyUIAutoStartForTests();
+});
+
+test("an intentional stop still reads stopped after the child exits", async () => {
+  const host = makeHost();
+  const inst = await startComfyUI(host, opts(), deps(),);
+  expect(inst,).not.toBeNull();
+  stopComfyUIAutoStart();
+  await inst?.process.exited;
+  expect(getComfyUIAutoStartStatus().state,).toBe("stopped",);
+  resetComfyUIAutoStartForTests();
+});
+
 test("shutdown is idempotent: a second stop with nothing running is a no-op", async () => {
   const host = makeHost();
-  const inst = await startComfyUI(host, opts(),);
+  const inst = await startComfyUI(host, opts(), deps(),);
   expect(inst,).not.toBeNull();
   stopComfyUIAutoStart();
   expect(getComfyUIAutoStartStatus().state,).toBe("stopped",);

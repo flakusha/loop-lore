@@ -7,12 +7,19 @@
 // failed / stopped) instead of a silent catch.
 
 import { spawn, } from "bun";
+import { safeFetch, } from "../../utils";
 import { waitForHealth, } from "../external-server-utils";
 import type {
   ComfyUIOptions,
   ServerExternalHost,
   ServerInstance,
 } from "./types";
+
+/** Injectable seams for {@link startComfyUI}; production uses the defaults. */
+export interface ComfyUIStartDeps {
+  /** One-shot external-instance probe (default: {@link safeFetch}, 2s timeout). */
+  probeExternal?: (url: string,) => Promise<boolean>;
+}
 
 /** Default base URL a standalone ComfyUI answers on. */
 export const DEFAULT_COMFYUI_BASE_URL = "http://127.0.0.1:8188";
@@ -83,17 +90,22 @@ function resolveBaseUrl(opts: ComfyUIOptions,): { url: string; port: number } | 
 }
 
 /**
- * Start standalone ComfyUI: spawn `binary args…`, poll
- * `GET {baseUrl}/system_stats` until ready or the readiness budget expires.
- * On timeout the process is killed and the failure is surfaced through
+ * Start standalone ComfyUI: probe for an external instance, then spawn
+ * `binary args…` and poll `GET {baseUrl}/system_stats` until ready or the
+ * readiness budget expires. An external instance that already answers is
+ * adopted (status `ready`), never double-spawned and never pushed as an
+ * instance — loop-lore does not own that process. On timeout the process is
+ * killed and the failure is surfaced through
  * {@link getComfyUIAutoStartStatus} (never a silent catch).
  * @param host - manager runtime state (logger + instance list)
  * @param opts - the resolved `generation.autoStart.comfyui` config
- * @returns the pushed instance, or null when the launch failed
+ * @param deps - optional test seams (external probe)
+ * @returns the pushed instance, or null when nothing was spawned
  */
 export async function startComfyUI(
   host: ServerExternalHost,
   opts: ComfyUIOptions,
+  deps: ComfyUIStartDeps = {},
 ): Promise<ServerInstance | null> {
   // Skip when a standalone ComfyUI is already running or coming up: the
   // boot path must never double-spawn the GPU server.
@@ -113,12 +125,33 @@ export async function startComfyUI(
     return null;
   }
 
+  // "Already running" means the PORT: adopt an external ComfyUI that already
+  // answers, without spawning or claiming ownership of that process.
+  const probe = deps.probeExternal ?? probeExternalInstance;
+  if (await probe(`${base.url}/system_stats`,)) {
+    currentStatus = {
+      state: "ready",
+      baseUrl: base.url,
+      reason: `already running at ${base.url} (not spawned by loop-lore)`,
+    };
+
+    host.log.info("ComfyUI already running — adopting, not spawning", {
+      module: "server",
+      baseUrl: base.url,
+    },);
+
+    return null;
+  }
+
   currentStatus = { state: "starting", baseUrl: base.url, };
   host.log.info("Starting standalone ComfyUI", { module: "server", binary: opts.binary, baseUrl: base.url, },);
 
   let proc;
   try {
-    proc = spawn({ cmd: [opts.binary, ...(opts.args ?? []),], stdout: "pipe", stderr: "pipe", },);
+    // Child output is inherited (not piped): ComfyUI logs heavily and an
+    // unread pipe fills its ~64KB kernel buffer within minutes, freezing the
+    // child on write. inherit keeps the child unblocked with zero buffering.
+    proc = spawn({ cmd: [opts.binary, ...(opts.args ?? []),], stdout: "inherit", stderr: "inherit", },);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error,);
     currentStatus = { state: "failed", baseUrl: base.url, reason: `spawn failed: ${reason}`, };
@@ -156,5 +189,38 @@ export async function startComfyUI(
   host.instances.push(instance,);
   currentStatus = { state: "ready", baseUrl: base.url, pid: proc.pid, };
   host.log.info("ComfyUI ready", { module: "server", baseUrl: base.url, pid: proc.pid, },);
+
+  // Surface an unplanned child death. An intentional stop (or the timeout
+  // kill above) clears `currentProcess` first, so only a crash while we
+  // still own the process lands here.
+  void proc.exited.then((code,) => {
+    if (currentProcess !== proc) { return; }
+    currentProcess = null;
+    currentStatus = {
+      state: "failed",
+      baseUrl: base.url,
+      reason: `process exited with code ${String(code,)}`,
+      pid: proc.pid,
+    };
+
+    host.log.warn("ComfyUI process exited unexpectedly", {
+      module: "server",
+      baseUrl: base.url,
+      code,
+    },);
+  },);
+
   return instance;
+}
+
+/**
+ * One-shot external-instance probe: does something already answer ComfyUI on
+ * this URL? Production wraps {@link safeFetch} with the same 2s budget the
+ * health poller uses.
+ * @param url - readiness URL to probe once
+ * @returns true when anything answered with a 2xx
+ */
+async function probeExternalInstance(url: string,): Promise<boolean> {
+  const result = await safeFetch<string>(url, { timeout: 2_000, parseJson: false, },);
+  return result.ok;
 }
