@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { readLocal, writeLocal, } from "../storage";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, } from "./json";
 
@@ -8,10 +9,10 @@ settingsModal = function() {
   return {
     open: false,
     tab: "theme",
-    theme: localStorage.getItem("theme-preference",) || "default",
-    enterToSend: localStorage.getItem("chat-enter-to-send",) !== "0",
-    autoScroll: localStorage.getItem("chat-auto-scroll",) !== "0",
-    detailLevel: localStorage.getItem("chat-detail-level",) || "Immersion",
+    theme: readLocal("theme-preference",) || "default",
+    enterToSend: readLocal("chat-enter-to-send",) !== "0",
+    autoScroll: readLocal("chat-auto-scroll",) !== "0",
+    detailLevel: readLocal("chat-detail-level",) || "Immersion",
     provider: "OpenAI",
     model: "",
     temperature: 1,
@@ -112,9 +113,9 @@ settingsModal = function() {
 
       if (section === "chat" || this.tab === "chat") {
         payload.detailLevel = this.detailLevel;
-        localStorage.setItem("chat-enter-to-send", this.enterToSend ? "1" : "0",);
-        localStorage.setItem("chat-auto-scroll", this.autoScroll ? "1" : "0",);
-        localStorage.setItem("chat-detail-level", this.detailLevel,);
+        writeLocal("chat-enter-to-send", this.enterToSend ? "1" : "0",);
+        writeLocal("chat-auto-scroll", this.autoScroll ? "1" : "0",);
+        writeLocal("chat-detail-level", this.detailLevel,);
       }
 
       if (section === "api" || this.tab === "generation") {
@@ -147,7 +148,7 @@ settingsModal = function() {
       }
 
       document.body.classList.toggle("theme-no-icons", this.theme === "no-icons",);
-      localStorage.setItem("theme-preference", this.theme,);
+      writeLocal("theme-preference", this.theme,);
     },
 
     autoResize(el: HTMLTextAreaElement,) {

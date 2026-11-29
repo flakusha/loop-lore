@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { ChatListResponse, } from "../../../validation/schemas/responses";
+import { readLocal, } from "../../storage";
 import { destroyVnRenderer, } from "../../vn";
 import { DEFAULT_QUICK_EMOJIS, } from "../chat-utils/emoji";
 import { isNsfwBlurPrefOn, } from "../chat-utils/nsfw-blur";
@@ -65,7 +66,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
       uiStore.showMemoryPanel = false;
     }
 
-    const storedDetail = localStorage.getItem("chat-detail-level",);
+    const storedDetail = readLocal("chat-detail-level",);
     if (storedDetail === "Basic" || storedDetail === "Detailed") {
       this.detailLevel = storedDetail;
     }

@@ -13,6 +13,7 @@ import type { Locale, LocaleInfo, TranslationMap, } from "../i18n/types";
 import { TranslationMapSchema, } from "../validation/schemas/responses";
 import { parseOr, } from "./alpine/validation";
 import { feFetch, } from "./fe-fetch";
+import { readLocal, writeLocal, } from "./storage";
 
 export type { Locale, LocaleInfo, TranslationMap, };
 
@@ -177,7 +178,7 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
  * @returns {Locale}
  */
 export function getSavedLocale(): Locale {
-  const saved = localStorage.getItem("locale",);
+  const saved = readLocal("locale",);
   if (saved && (SUPPORTED_LOCALES as string[]).includes(saved,)) {
     return saved as Locale;
   }
@@ -191,7 +192,7 @@ export function getSavedLocale(): Locale {
  * @returns {void}
  */
 export function saveLocale(locale: Locale,): void {
-  localStorage.setItem("locale", locale,);
+  writeLocal("locale", locale,);
   // Cookie for server-side detection (middleware reads this)
 
   document.cookie = `ll_locale=${locale}; path=/; SameSite=Lax; max-age=31536000`;
