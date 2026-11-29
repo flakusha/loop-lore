@@ -9,12 +9,6 @@
 import { describe, expect, test, } from "bun:test";
 import { combineAbortSignals, makeHandleErrorResponse, } from "./http-shared";
 
-const json = (body: unknown,): Response =>
-  new Response(JSON.stringify(body,), {
-    status: 200,
-    headers: [],
-  },);
-
 const failing = (status: number, body: unknown, headers: Record<string, string> = {},): Response =>
   new Response(typeof body === "string" ? body : JSON.stringify(body,), {
     status,
