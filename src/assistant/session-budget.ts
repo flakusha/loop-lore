@@ -178,6 +178,16 @@ export class SessionBudget {
       );
     }
 
+    // Over the byte ceiling inside the window: refused hard and uncounted,
+    // until the window rolls (same semantics as the tool-call ceiling).
+    if (session.outputBytes > this.ceilings.maxOutputBytes) {
+      return exceeded(
+        "outputBytes",
+        true,
+        `${session.outputBytes} output bytes (ceiling ${this.ceilings.maxOutputBytes})`,
+      );
+    }
+
     const key = repeatKey(call.tool, call.args,);
     const repeats = (session.repeats.get(key,) ?? 0) + 1;
 
@@ -226,6 +236,14 @@ export class SessionBudget {
     }
 
     return null;
+  }
+
+  /**
+   * Number of live sessions (read-only observability seam; tests assert
+   * pruning on it instead of inferring from fresh-window verdicts).
+   */
+  get sessionCount(): number {
+    return this.sessions.size;
   }
 
   /** Forget one session (chat close, explicit reset). */
