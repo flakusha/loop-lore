@@ -88,6 +88,10 @@ export const llamaCppMeta = {
       type: "boolean",
       description: "Enable Jinja templates (default enabled)",
     },
+    slotPersistence: {
+      type: "boolean",
+      description: "Persist KV slots via --slot-save-path under <instance state dir>/llama-slots (default off)",
+    },
     extraArgs: {
       type: "array",
       items: { type: "string", },

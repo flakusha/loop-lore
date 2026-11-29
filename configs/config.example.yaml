@@ -180,6 +180,7 @@ generation:
   #     specType: "draft-eagle3,ngram-map-k4v"
   #     specDraftNMax: 4
   #     reasoningBudget: -1                # -1 = unlimited thinking
+  #     slotPersistence: false              # KV slots via --slot-save-path under the instance state dir
   #   sdCpp:
   #     enabled: true
   #     modelType: checkpoint                  # checkpoint (-m) or diffusion (--diffusion-model)

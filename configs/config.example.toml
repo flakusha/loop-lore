@@ -237,6 +237,7 @@ openaiCompatible = []
 # specDraftNMax = 4
 # reasoningBudget = -1
 # jinja = true
+# slotPersistence = false             # KV slots via --slot-save-path under the instance state dir
 # extraArgs = ["--log-colors", "on"]
 #
 # [generation.autoStart.llamaSwap]

@@ -81,6 +81,11 @@ export interface LlamaCppAutoStartConfig {
   reasoningBudget?: number;
   /** Enable Jinja template processing (default: enabled) */
   jinja?: boolean;
+  /**
+   * Persist KV-cache slots across restarts via llama-server `--slot-save-path`
+   * (default: off). The slot dir is `<instance state dir>/llama-slots`.
+   */
+  slotPersistence?: boolean;
 
   /** Extra CLI args passed to llama-server */
   extraArgs?: string[];
