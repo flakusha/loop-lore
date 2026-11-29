@@ -24770,6 +24770,25 @@
     "source": ".plan/tickets/SOL-blender-job-boundary-and-contract.md",
     "status": "open"
   },
+  "TASK-0-SHOT-AUX-CLASSIFICATION-OF-REQUIRED-BUDGET-AND-EFFORT-PER-": {
+    "hash": "d5b94bc",
+    "git_issue": "d5b94bc",
+    "extid": "TASK-0-SHOT-AUX-CLASSIFICATION-OF-REQUIRED-BUDGET-AND-EFFORT-PER-",
+    "type": "TASK",
+    "title": "0-shot aux classification of required budget and effort per request",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-aux-enrichment-pipeline",
+    "project": "",
+    "tags": [
+      "llm",
+      "aux-pipeline",
+      "reasoning",
+      "classifier"
+    ],
+    "source": ".plan/tickets/TASK-0-shot-aux-classification-of-required-budget-and-effort-per-.md",
+    "status": "open"
+  },
   "TASK-001": {
     "epic": "epic-frontend-components",
     "extid": "TASK-001",
@@ -47540,6 +47559,20 @@
     "source": ".plan/tickets/TASK-honkbox-audio-routes-for-tts-stt-vad.md",
     "status": "Blocked"
   },
+  "TASK-HONKBOX-EMBEDDED-RECIPE-INGEST": {
+    "hash": "ede9c53",
+    "git_issue": "ede9c53",
+    "extid": "TASK-HONKBOX-EMBEDDED-RECIPE-INGEST",
+    "type": "TASK",
+    "title": "Honkbox embedded recipe ingest",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-avatar-alpha-vn-layering",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-embedded-recipe-ingest.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-FACE-DETECTION-CONSUMER-FOR-AVATAR-CROP-GATE": {
     "hash": "9352e23",
     "git_issue": "9352e23",
@@ -47570,6 +47603,20 @@
     "source": ".plan/tickets/TASK-honkbox-feature-keys-decisions-flip-and-fizgig-gate.md",
     "status": "open"
   },
+  "TASK-HONKBOX-FORWARD-GENERATION-PARAMETERS": {
+    "hash": "a272b3f",
+    "git_issue": "a272b3f",
+    "extid": "TASK-HONKBOX-FORWARD-GENERATION-PARAMETERS",
+    "type": "TASK",
+    "title": "Honkbox forward generation parameters",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-image-video-scenario-studio",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-forward-generation-parameters.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-GENERATION-RESULT-DELIVERY-AND-ASSET-INGEST": {
     "hash": "22b5def",
     "extid": "TASK-HONKBOX-GENERATION-RESULT-DELIVERY-AND-ASSET-INGEST",
@@ -47583,6 +47630,48 @@
     "source": ".plan/tickets/TASK-honkbox-generation-result-delivery-and-asset-ingest.md",
     "status": "done",
     "git_issue": "22b5def"
+  },
+  "TASK-HONKBOX-HEALTH-CHECK-KIND-FILTER": {
+    "hash": "d64cd46",
+    "git_issue": "d64cd46",
+    "extid": "TASK-HONKBOX-HEALTH-CHECK-KIND-FILTER",
+    "type": "TASK",
+    "title": "Honkbox health-check kind filter",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-health-check-kind-filter.md",
+    "status": "open"
+  },
+  "TASK-HONKBOX-IMAGE-EDIT-ROUTE-PROVIDER-CASE": {
+    "hash": "dc1ce9c",
+    "git_issue": "dc1ce9c",
+    "extid": "TASK-HONKBOX-IMAGE-EDIT-ROUTE-PROVIDER-CASE",
+    "type": "TASK",
+    "title": "Honkbox image-edit route provider case",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-image-edit-route-provider-case.md",
+    "status": "open"
+  },
+  "TASK-HONKBOX-JOB-ARTIFACT-PIPELINE-DISPATCH-OR-DELETE": {
+    "hash": "c042a88",
+    "git_issue": "c042a88",
+    "extid": "TASK-HONKBOX-JOB-ARTIFACT-PIPELINE-DISPATCH-OR-DELETE",
+    "type": "TASK",
+    "title": "Honkbox job artifact pipeline dispatch or delete",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-job-artifact-pipeline-dispatch-or-delete.md",
+    "status": "open"
   },
   "TASK-HONKBOX-JOB-FRAME-ARTIFACT-METADATA-AND-JOBS-REPLAY": {
     "hash": "9368a8d",
@@ -47600,6 +47689,20 @@
     "source": ".plan/tickets/TASK-honkbox-job-frame-artifact-metadata-and-jobs-replay.md",
     "status": "open"
   },
+  "TASK-HONKBOX-KIND-AWARE-MULTI-ARTIFACT-INGEST": {
+    "hash": "fa34b25",
+    "git_issue": "fa34b25",
+    "extid": "TASK-HONKBOX-KIND-AWARE-MULTI-ARTIFACT-INGEST",
+    "type": "TASK",
+    "title": "Honkbox kind-aware multi-artifact ingest",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-kind-aware-multi-artifact-ingest.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-MEDIA-EDITING-OFFLOAD": {
     "hash": "ce6deca",
     "git_issue": "ce6deca",
@@ -47615,6 +47718,20 @@
       "deferred"
     ],
     "source": ".plan/tickets/TASK-honkbox-media-editing-offload.md",
+    "status": "open"
+  },
+  "TASK-HONKBOX-PROBE-BRANCH": {
+    "hash": "b5905d0",
+    "git_issue": "b5905d0",
+    "extid": "TASK-HONKBOX-PROBE-BRANCH",
+    "type": "TASK",
+    "title": "Honkbox probe branch",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-honkbox-probe-branch.md",
     "status": "open"
   },
   "TASK-HONKBOX-PROVIDER-WIRING-AND-GPU-ADMISSION-OWNERSHIP": {
@@ -50274,6 +50391,24 @@
     "source": ".plan/tickets/TASK-llama-cpp-decision-model-client-for-aux-classification.md",
     "status": "Not Started"
   },
+  "TASK-LLAMA-CPP-REASONINGEFFORT-AND-CHATTEMPLATEKWARGS-PASSTHROUGH": {
+    "hash": "816aa0a",
+    "git_issue": "816aa0a",
+    "extid": "TASK-LLAMA-CPP-REASONINGEFFORT-AND-CHATTEMPLATEKWARGS-PASSTHROUGH",
+    "type": "TASK",
+    "title": "llama.cpp reasoningEffort and chatTemplateKwargs passthrough",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-llama-swap",
+    "project": "",
+    "tags": [
+      "llm",
+      "llama-swap",
+      "reasoning"
+    ],
+    "source": ".plan/tickets/TASK-llama-cpp-reasoningeffort-and-chattemplatekwargs-passthrough.md",
+    "status": "open"
+  },
   "TASK-LLAMA-CPP-SUPPORT-FOR-CLASSIFIER-MODELS-GGUF-ENCODER-SERVING": {
     "epic": "epic-byok-local-models",
     "extid": "TASK-LLAMA-CPP-SUPPORT-FOR-CLASSIFIER-MODELS-GGUF-ENCODER-SERVING",
@@ -50286,6 +50421,24 @@
     "tags": [],
     "title": "llama.cpp support for classifier models (GGUF encoder serving)",
     "type": "TASK"
+  },
+  "TASK-LLAMA-SERVER-SLOT-PERSISTENCE-PLAYBOOK-WITH-SLOT-SAVE-PATH": {
+    "hash": "77c53da",
+    "git_issue": "77c53da",
+    "extid": "TASK-LLAMA-SERVER-SLOT-PERSISTENCE-PLAYBOOK-WITH-SLOT-SAVE-PATH",
+    "type": "TASK",
+    "title": "llama-server slot persistence playbook with slot-save-path",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-llama-swap",
+    "project": "",
+    "tags": [
+      "llm",
+      "llama-swap",
+      "kv-cache"
+    ],
+    "source": ".plan/tickets/TASK-llama-server-slot-persistence-playbook-with-slot-save-path.md",
+    "status": "open"
   },
   "TASK-LLAMA-SWAP-COMFYUI-ENDPOINT-SUPPORT-COMFYUI-AUTO-WORKAROUNDS": {
     "epic": "",
@@ -50351,6 +50504,44 @@
     "tags": [],
     "source": ".plan/tickets/TASK-llama-swap-sample-config-finalization-unblocks-rotation-poli.md",
     "status": "Not Started"
+  },
+  "TASK-LLAMA-SWAP-SETPARAMSBYID-PER-ALIAS-EFFORT-VARIANT-RECIPE": {
+    "hash": "ef8bf64",
+    "git_issue": "ef8bf64",
+    "extid": "TASK-LLAMA-SWAP-SETPARAMSBYID-PER-ALIAS-EFFORT-VARIANT-RECIPE",
+    "type": "TASK",
+    "title": "llama-swap setParamsByID per-alias effort variant recipe",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-llama-swap",
+    "project": "",
+    "tags": [
+      "llm",
+      "llama-swap",
+      "reasoning",
+      "config"
+    ],
+    "source": ".plan/tickets/TASK-llama-swap-setparamsbyid-per-alias-effort-variant-recipe.md",
+    "status": "open"
+  },
+  "TASK-LLAMA-SWAP-STORE-PATH-EXPOSURE-OR-WONTFIX-WITH-RETENTION": {
+    "hash": "125e373",
+    "git_issue": "125e373",
+    "extid": "TASK-LLAMA-SWAP-STORE-PATH-EXPOSURE-OR-WONTFIX-WITH-RETENTION",
+    "type": "TASK",
+    "title": "llama-swap store.path exposure-or-wontfix with retention",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-llama-swap",
+    "project": "",
+    "tags": [
+      "llm",
+      "llama-swap",
+      "storage",
+      "retention"
+    ],
+    "source": ".plan/tickets/TASK-llama-swap-store-path-exposure-or-wontfix-with-retention.md",
+    "status": "open"
   },
   "TASK-LLM-CAPTIONER-TAGPROPOSITIONSOURCE-FOR-ASSET-ALT-TEXT-AND-TA": {
     "hash": "f9538d2",
@@ -58622,6 +58813,24 @@
       "research-gap"
     ],
     "source": ".plan/tickets/TASK-real-rng-outside-the-model-dice-enforcement-pattern.md",
+    "status": "open"
+  },
+  "TASK-REASONING-FORMAT-DEEPSEEK-SPLIT-FOR-MEASURABLE-REASONING": {
+    "hash": "6fbfe31",
+    "git_issue": "6fbfe31",
+    "extid": "TASK-REASONING-FORMAT-DEEPSEEK-SPLIT-FOR-MEASURABLE-REASONING",
+    "type": "TASK",
+    "title": "reasoning_format deepseek split for measurable reasoning",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-llama-swap",
+    "project": "",
+    "tags": [
+      "llm",
+      "llama-swap",
+      "reasoning"
+    ],
+    "source": ".plan/tickets/TASK-reasoning-format-deepseek-split-for-measurable-reasoning.md",
     "status": "open"
   },
   "TASK-RECON-CRITICAL-FIXES": {
