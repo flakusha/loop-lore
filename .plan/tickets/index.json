@@ -40814,7 +40814,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-durable-video-matting-builder-and-export-job-stores-survive-.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-DYNAMIC-AVATARS-DOTA-STYLE": {
     "epic": "epic-character-core-system",
@@ -47181,7 +47181,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-queue-boot-recovery-reports-failure-instead-of-unobs.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-HARNESS-REUSABLE-CHAT-ROUTE-FILES-FROM-THE-GENERATE-ROUTE-PA": {
     "hash": "bc92e99",
@@ -49164,7 +49164,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-instance-scoped-restart-sweeps-for-multi-instance-deployment.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-INSTANCE-STATE-ADVERTISEMENT-ENDPOINT": {
     "epic": "epic-federation-swarm-sync",
@@ -67307,7 +67307,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-validate-interrupted-work-against-provider-completion-before.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "TASK-VALIDATE-NPC-MOVETOLOCATION-AND-ACTOR-POSITION-SETS-SAME-WOR": {
     "hash": "417d672",
