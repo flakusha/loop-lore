@@ -39,10 +39,12 @@ production exploit.
 
 - `FanOutContent` is a shared base plus a discriminated union:
   `{ kind: "chat"; chatId: string }` or `{ kind: "blob"; chatId?: never }`.
-- `chatDerived` and all marker inference are removed. The pre-reservation gate
-  and pre-push re-check run only for `kind === "chat"`.
-- A runtime guard rejects malformed chat payloads without a non-empty string
-  `chatId` before reservation, push, or retry queuing.
+- `chatDerived` and all marker inference are removed. Only exact
+  `kind === "blob"` takes the ungated path; the pre-reservation gate and
+  pre-push re-check run for `kind === "chat"`.
+- Runtime guards reject missing/invalid discriminators and malformed chat
+  payloads without a non-empty string `chatId` before reservation, push, or
+  retry queuing.
 - Outbox retry metadata receives `chatId` only for chat content.
 
 **Why it is filed here.** `TASK-licensing-publish-enforcement-point.md` names
@@ -59,8 +61,9 @@ rather than discovered later.
 - [x] Chat content requires `chatId`; non-chat content requires explicit
       `kind: "blob"` — the optional marker skip is gone
 - [x] The invariant is enforced by the discriminated union and runtime
-      malformed-chat denial, not by a doc comment
+      discriminator/malformed-chat denial, not by a doc comment
 - [x] The former implicit no-chatId test is rewritten as an explicit blob path,
-      with a malformed-chat test proving no reserve, push, or retry
+      with malformed-chat and missing-kind tests proving no reserve, push, or
+      retry
 - [x] Consented chat pushes are behaviorally unchanged
 - [x] Existing non-chat fixtures use the explicit, tested blob path
