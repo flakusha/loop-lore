@@ -36391,6 +36391,20 @@
     "source": ".plan/tickets/TASK-close-the-i18n-command-registry-gap-and-add-a-runtime-regist.md",
     "status": "open"
   },
+  "TASK-CLOSE-THE-VERIFIED-GAPS-IN-THE-LOG-ENTRIES-RETENTION-CHAIN": {
+    "hash": "be4d8b1",
+    "git_issue": "be4d8b1",
+    "extid": "TASK-CLOSE-THE-VERIFIED-GAPS-IN-THE-LOG-ENTRIES-RETENTION-CHAIN",
+    "type": "TASK",
+    "title": "Close the verified gaps in the log_entries retention chain",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-close-the-verified-gaps-in-the-log-entries-retention-chain.md",
+    "status": "done"
+  },
   "TASK-CODE-QUALITY": {
     "epic": "epic-code-quality",
     "extid": "TASK-CODE-QUALITY",
@@ -60462,6 +60476,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-remove-or-record-intent-for-stale-empty-diff-worktrees-g2-ti.md",
     "status": "Not Started"
+  },
+  "TASK-REMOVE-PER-CALL-LOGGER-CHILD-ALLOCATION-ON-HOT-PATHS": {
+    "hash": "250c933",
+    "git_issue": "250c933",
+    "extid": "TASK-REMOVE-PER-CALL-LOGGER-CHILD-ALLOCATION-ON-HOT-PATHS",
+    "type": "TASK",
+    "title": "Remove per-call logger child allocation on hot paths",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-remove-per-call-logger-child-allocation-on-hot-paths.md",
+    "status": "in_progress"
   },
   "TASK-REMOVE-UNUSED-BUN-PLUGIN-HTML-DEPENDENCY": {
     "hash": "49947e0",
