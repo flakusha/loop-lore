@@ -33,12 +33,12 @@ import {
   enforceInjectionGate,
   enforceMuteGate,
   enforceNsfwConsentGate,
-  enforceVnDecisionGate,
 } from "./guards";
 import { serviceErrorToResponse, } from "./helpers";
 import { flagNsfwUserMessage, } from "./nsfw-user-flag";
 import { findByIdempotencyKey, } from "./swipe-race-insert";
 import { translateInboundContent, } from "./translate-inbound";
+import { enforceTurnSendGate, } from "./turn-send-gate";
 
 /** Inputs for the intake phase; identity arrives pre-extracted. */
 export interface SendIntakeParams {
@@ -137,7 +137,9 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
     return { ok: false, response: jsonCreated({ id: existingId, context: {}, },), };
   }
 
-  // ── VN decision gate ────────────────────────────────────────
+  // ── Turn-state gate ───────────────────────────────────────
+  // Pending VN decision, paused chat, and strict turn order share one
+  // authoritative verdict (409 with a machine-readable `data.reason`).
   // Deliberately AFTER the idempotency short-circuit above, not beside
   // enforceMuteGate: that block documents that a retried POST returns
   // the original row without re-running any side effect. Gating earlier
@@ -146,8 +148,8 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   //
   // Still precedes every real side effect (message row write, backoff
   // resets, GM tool execution), which is what makes the gate meaningful.
-  const vnDecisionRejection = await enforceVnDecisionGate(database, chatId, actorId,);
-  if (vnDecisionRejection) { return { ok: false, response: vnDecisionRejection, }; }
+  const turnGateRejection = await enforceTurnSendGate(database, chatId, actorId,);
+  if (turnGateRejection) { return { ok: false, response: turnGateRejection, }; }
 
   // ── `@asset:<id>` attachment mentions (component-buttons AC6/AC4) ──
   // Capture the ids before translation/moderation see the text, then

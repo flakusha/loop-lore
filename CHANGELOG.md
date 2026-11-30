@@ -7,11 +7,9 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
-
 ### Added
 
 - **Assistant tool calls run under a per-session budget** — every guarded assistant tool call runs through a session-budget guard: up to 200 calls and 4 MB of handler output per rolling 15-minute window (the window rolls automatically, so a session is never permanently stuck), and identical-call loop protection (`confirm at 3, hard stop past 5`) applies to agent-origin calls only — a human repeating the same slash command is normal usage and is never repeat-stopped. A stopped call answers with a structured "Budget exceeded" message instead of hanging.
-
 
 ### Changed
 
@@ -30,10 +28,26 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 
+- **Turn-state send gate blocks blocked turns with a machine-readable reason** — sends in a chat with an unresolved VN choice, a paused story state or a strict round-robin/scene-based turn order answer 409 with `data.reason` (`pending_choice` / `pending_question`, `chat_paused`, `not_your_turn`); the composer disables Send with the same visible reason while drafts and edits stay writable, and the existing Skip-turn control remains the one-click escape hatch.
+- **Browser model workers dispatch through one awaited handler** — the transformers.js and wllama workers replace `.then` waterfalls with `async/await` try/catch behind a single guarded handler; `ready`/`generated`/`error` shapes and messages are unchanged, and a throw while a request is prepared (previously an uncaught error inside the worker's message handler) now posts the same `error` shape.
+- **Promoted config files gain missing keys on version bumps** — boot appends newly required first-boot secret keys to `config.local.yaml` without reformatting the file or overwriting operator values, logs `config upgraded: N keys added`, and keeps the original file usable if the atomic write fails; a missing promoted key is the upgrade signal because the schema has no persisted version field.
+- **The matting backend description states the probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
+- **Prompt ordering and cache telemetry improve prefix reuse** — volatile timestamp, recent-event, and interaction context now follows chat history (including the Story GM preset), while Anthropic and OpenAI-compatible cache token counts survive streaming/non-streaming normalization and generation telemetry.
+- **Anthropic requests mark stable and conversation cache boundaries** — system text blocks and append-only history receive explicit ephemeral breakpoints, while volatile turn context stays outside the reusable prefix and internal cache metadata is stripped from OpenAI-compatible payloads.
+- **Chat readiness requires an LLM-capable catalog entry** — the setup-state `provider.health` and `model.roles` checks no longer pass for a reachable provider whose model catalog only reports non-LLM kinds (e.g. an SD-only honkbox box); they fail with a "no LLM-capable entry (kind llm)" hint while the raw connectivity signal stays unchanged.
+- **Database migrations compacted into a 14-file pre-release baseline** — the 122 legacy migrations are replaced by 14 final-form per-domain files with unchanged schema; local databases must be recreated (export → `db:reinit` → import), no compatibility shim.
+
+### Added
+
+- **Assistant tool calls run under a per-session budget** — every guarded assistant tool call runs through a session-budget guard: up to 200 calls and 4 MB of handler output per rolling 15-minute window (the window rolls automatically, so a session is never permanently stuck), and identical-call loop protection (`confirm at 3, hard stop past 5`) applies to agent-origin calls only — a human repeating the same slash command is normal usage and is never repeat-stopped. A stopped call answers with a structured "Budget exceeded" message instead of hanging.
+
+### Changed
+
 - **The check runner generates missing plan artifacts before the sweep** — a fresh worktree has none of the gitignored generated `.plan/` artifacts, so the runner now runs `bun run plan:artifacts` once before the gates whenever a selected gate reads them, making the advisory plan-freshness gates report real staleness instead of a guaranteed miss.
 - **Server-rendered templates escape through `Bun.escapeHTML`** — the canonical server helper (`src/routes/views/escape-html.ts`) and the attribute variants in the character edit form, the auth error pages and the chat export now delegate to the runtime escaper, which encodes the apostrophe (`&#x27;`) in addition to `& < > "`; the duplicate per-file escape tables are deleted, and the dual-context Alpine attribute escaper stays hand-rolled because `Bun.escapeHTML` does not cover the backslash/newline handling its JS-string half needs.
 
 - **Lore entries compete for the prompt budget by relevance** — when the admitted lore exceeds `prompt.loreTokenBudget` (default 1024), entries of equal priority are now ranked by the number of selective keys they matched in the conversation before insertion order decides, so the most conversation-relevant lore survives the cap instead of the earliest-defined row; output is unchanged while everything fits.
+- **Dice rolls honor adv/dis/x and provably reach the model** — `/roll`/`/dice` now parse the extended flags (`1d20 adv` rolls two sets and keeps the higher total, `dis` the lower, `1d6 x` explodes max faces with a 2×count reroll cap), the roller takes an injectable RNG seam so tests are deterministic, and a regression test pins that the persisted roll message reaches assembled LLM history as a `<system_event>` entry.
 - **Browser model workers dispatch through one awaited handler** — the transformers.js and wllama workers replace `.then` waterfalls with `async/await` try/catch behind a single guarded handler; `ready`/`generated`/`error` shapes and messages are unchanged, and a throw while a request is prepared (previously an uncaught error inside the worker's message handler) now posts the same `error` shape.
 - **Promoted config files gain missing keys on version bumps** — boot appends newly required first-boot secret keys to `config.local.yaml` without reformatting the file or overwriting operator values, logs `config upgraded: N keys added`, and keeps the original file usable if the atomic write fails; a missing promoted key is the upgrade signal because the schema has no persisted version field.
 - **The matting backend description states the probe condition** — the operator config schema now states that `auto` prefers honkbox only once a cached probe proves it can serve matting; until then the local backends are tried first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it.
@@ -106,6 +120,13 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 - **Gallery card thumbnails cannot break out of their attributes** — a hostile `thumbUrl` or asset id (a URL or id containing `"` and `onerror=`) is entity-escaped in the thumbnail `src` attribute, so a provider- or user-influenced value can no longer close the attribute and inject an event handler; the same hostile id is now also escaped across the card wrapper (`data-testid` attributes get the canonical HTML escape, and the three Alpine `x-on:*` handlers embed it through the dual-context attribute+JS-string escape, so neither a `"` attribute breakout nor a `'` early string termination is possible) (`fix(views): escape gallery card thumbnail attributes`, `fix(views): escape the asset id across gallery card attributes`).
 
+- **Frontend HTML escaping now matches the server's byte-for-byte** — the canonical frontend `escapeHtml` (`src/frontend/html-escape.ts`, consumed by the Alpine modules) emits `&#x27;` for apostrophes like `Bun.escapeHTML` does instead of the legacy `&#39;` spelling (same decoded value, same injection protection — only the emitted entity spelling changes); an equivalence unit test pins the helper's output against `Bun.escapeHTML` on fixtures and randomized strings.
+
+- **Battle markup entity-encodes apostrophes** — battle render (status, combatant names, hp strings) now goes through the canonical frontend `escapeHtml`, so `'` is emitted as `&#x27;` instead of raw (stricter than the deleted 4-character local copy; decoded value unchanged). Part of the canonical-escapeHtml sweep; the cross-branch CHANGELOG bullet pairing this with the `&#x27;` alignment lands with the alpine lane's commit.
+
+- **Browser preferences keep working when storage is blocked or full** — theme, locale, chat and VN template preferences now read from guarded local storage and fall back to the same defaults as a missing key; a quota or private-mode failure no longer aborts the settings save or leaves later preferences unsaved.
+
+- **Reopening a chat no longer leaves stale popover listeners behind** — the message read-receipt popover now binds its document listener to the chat instance and retires it when that chat is torn down, so repeated chat loads do not stack handlers that can open old popovers.
 - **Failed stdio server entrypoints are reported** — the inbound LSP/MCP/ACP entrypoints log a rejection as a structured error attributed to the server and exit with code 1 immediately, so a half-open server never stays alive holding stdin; and a rejected unified-search tier is logged at warn (tier index, mode and error) while the remaining tiers still answer.
 - **Honkbox requests stay inside the published server limits, and the operator TOML schema is regenerated** — the image-request mapping caps every edge at the 2048 px maximum the server renders and clamps the hires scale so the rendered target never exceeds it (an over-cap target is a 400, an over-cap size a 500), the OpenAI-compatible client validates the output container and builds its size from the numeric dimensions, an unprobed honkbox stays reachable as the last matting backend instead of being dropped, and `schemas/loop-lore-config.toml.schema.json` is regenerated and gated by `bun run schemas:check` so the matting backend list can no longer drift from the shipped config.
 - **The inline honkbox image path applies the server limits before the request leaves** — the inline honkbox image path caps the requested size at the longest edge the server renders, clamps the image count to the published range and sends an accepted output container before the request leaves.
@@ -144,7 +165,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ## [1.0.0] - 2026-11-18
 
 First stable release. An operator can install loop-lore, gate who runs what, import cards without silent loss, and run chat from a phone browser, with a finalize cadence fast enough to ship fixes the same day.
-
 
 ### Fixed
 
