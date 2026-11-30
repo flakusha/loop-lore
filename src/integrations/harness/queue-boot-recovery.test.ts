@@ -80,6 +80,7 @@ function failingRecoveryDb(failure: unknown,): Kysely<DB> {
     where: () => select,
     execute: async () => [{ id: "turn-1", },],
   };
+
   return {
     selectFrom: (): InterruptedSelect => select,
     updateTable: (): never => {

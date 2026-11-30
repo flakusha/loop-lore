@@ -31,11 +31,11 @@ describe("projectQualityTrend", () => {
     ],);
 
     expect(rows,).toHaveLength(2,);
-    expect(rows[0].latencyPct,).toBe(100,);
-    expect(rows[0].tokensPerSecondPct,).toBe(50,);
-    expect(rows[0].repetitionPct,).toBe(100,);
-    expect(rows[1].latencyPct,).toBe(50,);
-    expect(rows[1].tokensPerSecondPct,).toBe(100,);
+    expect(rows[0]?.latencyPct,).toBe(100,);
+    expect(rows[0]?.tokensPerSecondPct,).toBe(50,);
+    expect(rows[0]?.repetitionPct,).toBe(100,);
+    expect(rows[1]?.latencyPct,).toBe(50,);
+    expect(rows[1]?.tokensPerSecondPct,).toBe(100,);
   });
 
   test("undefined input projects to an empty series", () => {
@@ -49,9 +49,10 @@ describe("projectQualityModels", () => {
       {
         model: "a",
         provider: "p",
-        calls: 3,
-        successes: 3,
-        failures: 0,
+        generations: 3,
+        promptTokens: 300,
+        completionTokens: 120,
+        totalTokens: 420,
         avgLatencyMs: 400,
         avgTokensPerSecond: 20,
         avgRepetitionRate: 0.1,
@@ -59,18 +60,19 @@ describe("projectQualityModels", () => {
       {
         model: "b",
         provider: "p",
-        calls: 1,
-        successes: 1,
-        failures: 0,
+        generations: 1,
+        promptTokens: 100,
+        completionTokens: 40,
+        totalTokens: 140,
         avgLatencyMs: 200,
         avgTokensPerSecond: 10,
         avgRepetitionRate: 0.2,
       },
     ],);
 
-    expect(rows[0].latencyPct,).toBe(100,);
-    expect(rows[1].latencyPct,).toBe(50,);
-    expect(rows[1].tokensPerSecondPct,).toBe(50,);
+    expect(rows[0]?.latencyPct,).toBe(100,);
+    expect(rows[1]?.latencyPct,).toBe(50,);
+    expect(rows[1]?.tokensPerSecondPct,).toBe(50,);
   });
 
   test("undefined input projects to an empty series", () => {
@@ -85,8 +87,8 @@ describe("projectFinishReasons", () => {
       { reason: "length", count: 4, },
     ],);
 
-    expect(rows[0].pct,).toBe(100,);
-    expect(rows[1].pct,).toBe(50,);
+    expect(rows[0]?.pct,).toBe(100,);
+    expect(rows[1]?.pct,).toBe(50,);
   });
 
   test("undefined input projects to an empty series", () => {

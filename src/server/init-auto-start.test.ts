@@ -23,6 +23,7 @@ describe("initAutoStartServers", () => {
         throw new Error("must not be reached",);
       },
     } as unknown as Db;
+
     const config = { generation: {}, } as Config;
     const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, } as unknown as Logger;
     const manager = new Proxy({} as ServerExternalManager, {

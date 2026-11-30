@@ -98,7 +98,6 @@ export function chatState() {
     ...chatActivity,
     ...chatManagement,
     ...chatEditing,
-    ...attachValidateDraft(createComposerPreSend(),),
     ...chatActions,
     ...promptImproveActions,
     ...promptAnalyzeActions,
@@ -142,6 +141,10 @@ export function chatState() {
   // actorModelActions declares the _actorModelRows getter — a plain spread
   // (as in chatSettings) would freeze it to a static empty array.
   mergeReactiveSource(state, actorModelActions,);
+  // createComposerPreSend declares sendBlockedReason / sendGateHint /
+  // turnSkipSuggested getters — merge descriptor-preserving with the
+  // validateDraft shim attached instead of freezing them via spread.
+  mergeReactiveSource(state, attachValidateDraft(createComposerPreSend(),),);
 
   return state as unknown as AlpineState<ChatState>;
 }

@@ -278,7 +278,7 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     const body = doc.querySelector("#preview-modal",)!.querySelector("[data-field='preview-body']",)!;
     expect(body.innerHTML,).toBe(
-      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#39;x" style="width:100%;display:block" />`,
+      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#x27;x" style="width:100%;display:block" />`,
     );
   });
 
