@@ -212,4 +212,31 @@ describe("fan-out clearance wiring", () => {
 
     expect(rows,).toHaveLength(0,);
   });
+
+  test("missing kind is denied before reserve, push, or retry", async () => {
+    const { db, } = await createTestDb();
+    await trustedPeer(db,);
+    const calls: string[] = [];
+    const post = (async (url: string,) => {
+      calls.push(url,);
+      return { ok: true, status: 200, body: { verdict: "stored", }, };
+    }) as PeerPost;
+
+    // Simulate an untyped caller omitting the discriminator entirely.
+    const malformed = { id: "fan-missing-kind", content: "secret", } as unknown as FanOutContent;
+
+    const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, malformed,);
+
+    expect(result.failed,).toHaveLength(1,);
+    expect(result.failed[0]?.error,).toContain("content clearance denied: kind-invalid",);
+    expect(calls,).toEqual([],);
+
+    const rows = await db
+      .selectFrom("mesh_outbox",)
+      .select("id",)
+      .where("content_id", "=", "fan-missing-kind",)
+      .execute();
+
+    expect(rows,).toHaveLength(0,);
+  });
 });

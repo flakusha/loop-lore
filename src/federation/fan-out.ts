@@ -183,8 +183,13 @@ export async function fanOutContent(
   const candidates = await selectDuplicationTargets(database, policy, senderOrigin, content.worldId,);
   const fit = await selectTargetsWithCapacity(database, candidates, probe.size,);
   const settled = await Promise.allSettled(fit.targets.map(async (target,) => {
+    const kind: unknown = content.kind;
+    if (kind !== "chat" && kind !== "blob") {
+      throw new Error("content clearance denied: kind-invalid",);
+    }
+
     // Chat consent is checked per target before any reservation or push.
-    // Blobs are explicit; malformed chat payloads fail closed at runtime.
+    // Only an explicit blob bypasses chat clearance.
     const chatId: unknown = content.kind === "chat" && "chatId" in content ? content.chatId : undefined;
     if (content.kind === "chat") {
       if (typeof chatId !== "string" || chatId.length === 0) {
