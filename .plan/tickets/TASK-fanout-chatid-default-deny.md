@@ -3,7 +3,7 @@
 
 # TASK: Make `FanOutContent.chatId` Non-Optional or Default-Deny
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-licensing
