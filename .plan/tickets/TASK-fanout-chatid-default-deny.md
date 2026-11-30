@@ -42,8 +42,9 @@ production exploit.
 - `chatDerived` and all marker inference are removed. Only exact
   `kind === "blob"` takes the ungated path; the pre-reservation gate and
   pre-push re-check run for `kind === "chat"`.
-- Runtime guards reject missing/invalid discriminators and malformed chat
-  payloads without a non-empty string `chatId` before reservation, push, or
+- Runtime guards reject missing/invalid discriminators, malformed chat
+  payloads without a non-empty string `chatId`, and blobs carrying
+  `contentType: "chat"` or any defined `chatId` before reservation, push, or
   retry queuing.
 - Outbox retry metadata receives `chatId` only for chat content.
 
@@ -63,7 +64,7 @@ rather than discovered later.
 - [x] The invariant is enforced by the discriminated union and runtime
       discriminator/malformed-chat denial, not by a doc comment
 - [x] The former implicit no-chatId test is rewritten as an explicit blob path,
-      with malformed-chat and missing-kind tests proving no reserve, push, or
-      retry
+      with malformed-chat, missing-kind, and contradictory blob-marker tests
+      proving no reserve, push, or retry
 - [x] Consented chat pushes are behaviorally unchanged
 - [x] Existing non-chat fixtures use the explicit, tested blob path
