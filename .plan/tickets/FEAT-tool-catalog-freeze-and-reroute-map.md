@@ -1,0 +1,79 @@
+<!-- SPDX-License-Identifier: Apache-2.0-->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors-->
+
+# FEAT: Tool catalog freeze and reroute map
+
+**Status:** Not Started
+**Priority:** Medium
+**Effort:** Medium
+**Epic:** epic-harness-integration
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Summary:** One versioned tool-catalog artifact for `rtk_run`, `ctx_call` and the dispatch targets, hashed into the prompt, transcripts and SFT rows, plus the reroute map that turns a model-emitted call into an executor invocation with a typed unknown-tool failure instead of a silent fallback.
+
+**Context:**
+
+The discovery loop needs the small model to pick from a frozen surface, and
+`rtk_run` / `ctx_call` are the first-class tools that surface is built for.
+Today the MCP wrapper is ticketed (`TASK-harness-lean-ctx-tools`) but nothing
+defines *which* names the model may pick, what their schemas are, or how those
+names reach an executor after the model answers. Evidence:
+`src/harness/external-tools.ts`, `src/assistant/prompt/sections/external-tools.ts`,
+`src/generation/generate-route/tool-execution.ts`, `src/plugins/{types,registry,tool-executor}.ts`.
+Honkbox side: `.tmp/research/tool-routing-rotation-gaps-2026-11-30.md` §1.3 and
+`TASK-tool-grammar-tier-routing` (honkbox issue 7f1dcdc) constrains generation to
+the selected tool's schema and reports the catalog hash — it depends on this
+artifact existing and being stable.
+
+## Change
+
+- Catalog module: one authored source (JSON/YAML) compiled to a typed artifact;
+  `sha256` over canonicalized entries (names + descriptions + schemas +
+  executor ids), stable across restarts and key order.
+
+- Prompt section renders from the artifact only and stamps the hash in the
+  transcript record; SFT export rows carry the same hash.
+
+- Reroute map: `name -> executor` with the argument translation each executor
+  needs (`rtk_run` takes an argv array; `ctx_call` takes a tool name + JSON
+  args; dispatch targets keep their existing shape).
+
+- Unknown or stale name: typed tool-error result re-injected into the
+  conversation so the model can recover; never a shell call, never a silent
+  no-op.
+
+- Contract tests for canonicalization, rename-changes-hash, reroute 1:1, and
+  unknown-name failure.
+
+**Acceptance Criteria:**
+
+- [ ] The same catalog content hashes identically across restarts and entry
+      order; renaming or editing any entry changes the hash.
+
+- [ ] Prompt, transcript and SFT row carry the identical hash for one fixture.
+- [ ] `rtk_run` argv array and `ctx_call` name+args reach their executors 1:1;
+      an unknown name yields a typed error turn with no execution.
+
+- [ ] Execution still flows through `executeToolCalls()` — no second execution
+      path or per-route fork.
+
+- [ ] Unit tests cover canonicalization, hash change, reroute mapping and the
+      unknown-name path; no model or network required.
+
+## Out of scope
+
+MCP client transport (`TASK-harness-lean-ctx-tools`), sandboxing
+(`TASK-harness-tool-sandbox`), model training, adding new tools.
+
+## Links
+
+- honkbox: `.tmp/research/tool-routing-rotation-gaps-2026-11-30.md` §1.2-§1.3;
+  `TASK-tool-grammar-tier-routing` (issue 7f1dcdc),
+  `TASK-toolcall-adapter-provenance` (issue fde5e8f).
+
+- loop-lore: `TASK-harness-lean-ctx-tools` (issue 9ab6eea),
+  `TASK-harness-assistant-tool-registry-discovery`,
+  `TASK-DATASET-EXPORT-LAYER-SFT-DPO-IMAGE-AUDIO` (issue 64d38ce).
+
+git issue: bb9ea34
+
