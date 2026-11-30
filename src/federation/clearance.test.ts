@@ -239,4 +239,38 @@ describe("fan-out clearance wiring", () => {
 
     expect(rows,).toHaveLength(0,);
   });
+
+  for (
+    const [name, marker,] of [
+      ["contentType", { contentType: "chat", },],
+      ["chatId", { chatId: "chat-gated", },],
+    ] as const
+  ) {
+    test(`blob with ${name} chat marker is denied before reserve, push, or retry`, async () => {
+      const { db, } = await createTestDb();
+      await trustedPeer(db,);
+      const calls: string[] = [];
+      const post = (async (url: string,) => {
+        calls.push(url,);
+        return { ok: true, status: 200, body: { verdict: "stored", }, };
+      }) as PeerPost;
+
+      const id = `fan-blob-${name}`;
+      const malformed = { id, content: "secret", kind: "blob", ...marker, } as unknown as FanOutContent;
+
+      const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, malformed,);
+
+      expect(result.failed,).toHaveLength(1,);
+      expect(result.failed[0]?.error,).toContain("content clearance denied: blob-chat-markers",);
+      expect(calls,).toEqual([],);
+
+      const rows = await db
+        .selectFrom("mesh_outbox",)
+        .select("id",)
+        .where("content_id", "=", id,)
+        .execute();
+
+      expect(rows,).toHaveLength(0,);
+    });
+  }
 });

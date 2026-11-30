@@ -188,6 +188,11 @@ export async function fanOutContent(
       throw new Error("content clearance denied: kind-invalid",);
     }
 
+    const markers: { contentType?: unknown; chatId?: unknown } = content;
+    if (content.kind === "blob" && (markers.contentType === "chat" || markers.chatId !== undefined)) {
+      throw new Error("content clearance denied: blob-chat-markers",);
+    }
+
     // Chat consent is checked per target before any reservation or push.
     // Only an explicit blob bypasses chat clearance.
     const chatId: unknown = content.kind === "chat" && "chatId" in content ? content.chatId : undefined;
