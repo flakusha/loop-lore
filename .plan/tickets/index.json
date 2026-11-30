@@ -4286,6 +4286,24 @@
     "title": "Export status/download endpoints leak other users jobs via unguessable jobId",
     "type": "BUG"
   },
+  "BUG-EXPORT-ZIPS-ASSET-STORAGE-PATH-ROWS-WITHOUT-STORAGE-ROOT-CON": {
+    "hash": "1ec067a",
+    "git_issue": "1ec067a",
+    "extid": "BUG-EXPORT-ZIPS-ASSET-STORAGE-PATH-ROWS-WITHOUT-STORAGE-ROOT-CON",
+    "type": "BUG",
+    "title": "Export zips asset storage_path rows without storage-root containment",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-assistant-entity-access",
+    "project": "",
+    "tags": [
+      "security",
+      "assets",
+      "export"
+    ],
+    "source": ".plan/tickets/BUG-export-zips-asset-storage-path-rows-without-storage-root-con.md",
+    "status": "open"
+  },
   "BUG-EXTRACTJSONOBJECT-SLICES-AN-UNBOUNDED-LLM-RESPONSE-BEFORE-JS": {
     "hash": "cb56562",
     "git_issue": "cb56562",
@@ -37913,6 +37931,24 @@
     "source": ".plan/tickets/TASK-consolidate-image-gen-route-to-persistgeneratedimages.md",
     "status": "Not Started"
   },
+  "TASK-CONSOLIDATE-PER-COMMAND-ASSISTANT-CONFIRM-FLOWS-INTO-A-SHARE": {
+    "hash": "be163fc",
+    "git_issue": "be163fc",
+    "extid": "TASK-CONSOLIDATE-PER-COMMAND-ASSISTANT-CONFIRM-FLOWS-INTO-A-SHARE",
+    "type": "TASK",
+    "title": "Consolidate per-command assistant confirm flows into a shared approval gate",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-assistant-entity-access",
+    "project": "",
+    "tags": [
+      "assistant",
+      "approval",
+      "refactoring"
+    ],
+    "source": ".plan/tickets/TASK-consolidate-per-command-assistant-confirm-flows-into-a-share.md",
+    "status": "open"
+  },
   "TASK-CONSOLIDATE-QUEST-ENGINES": {
     "epic": "epic-quests-encounters",
     "extid": "TASK-CONSOLIDATE-QUEST-ENGINES",
@@ -42625,7 +42661,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-explicit-approval-flow-for-assistant-mutations.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Explicit approval flow for assistant mutations",
     "type": "TASK"
