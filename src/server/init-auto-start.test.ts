@@ -7,7 +7,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../config/schema/config";
-import type { Db, } from "../db/schema";
+import type { Db, } from "../db/index";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
 import { initAutoStartServers, type InitJob, } from "./init-auto-start";

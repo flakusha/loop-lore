@@ -20,7 +20,7 @@ describe("nsfw-gate constants", () => {
       expect(isNsfwRating(rating,),).toBe(true,);
     }
 
-    expect(isNsfwRating("safe",),).toBe(false,);
+    expect(isNsfwRating("sfw",),).toBe(false,);
   });
 
   test("NSFW_INTIMACY_THRESHOLD stays at the documented floor", () => {
