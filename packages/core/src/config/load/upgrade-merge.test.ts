@@ -113,10 +113,10 @@ describe("appendMissingYamlKeys", () => {
       }
     >;
     const parsed = Bun.YAML.parse(result,) as ParsedUpgrade;
-    expect(parsed.server.port,).toBe(8080,);
-    expect(parsed.server.host,).toBe("localhost",);
-    expect(parsed.nsfw.piiSecret,).toBe("user-value",);
-    expect(parsed.nsfw.reporterHashSecret,).toBe("new-hash",);
+    expect(parsed.server?.port,).toBe(8080,);
+    expect(parsed.server?.host,).toBe("localhost",);
+    expect(parsed.nsfw?.piiSecret,).toBe("user-value",);
+    expect(parsed.nsfw?.reporterHashSecret,).toBe("new-hash",);
     expect(parsed.observability?.telemetry?.piiSecret,).toBe("new-secret",);
   });
 
