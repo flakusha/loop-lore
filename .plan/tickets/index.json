@@ -37792,7 +37792,7 @@
     "title": "Config upgrade merge on version bump (defaultsDeep-style)",
     "label": "task",
     "priority": "medium",
-    "epic": "first-run-auto-setup",
+    "epic": "epic-first-run-auto-setup",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-config-upgrade-merge-on-version-bump-defaultsdeep-style.md",
