@@ -1251,6 +1251,20 @@
     "source": ".plan/tickets/BUG-auto-started-llama-cpp-skips-circuit-breaker-registration.md",
     "status": "done"
   },
+  "BUG-AUTO-STARTED-SERVERS-BLOCK-ON-A-FULL-STDOUT-STDERR-PIPE-NOBO": {
+    "hash": "682b6d3",
+    "git_issue": "682b6d3",
+    "extid": "BUG-AUTO-STARTED-SERVERS-BLOCK-ON-A-FULL-STDOUT-STDERR-PIPE-NOBO",
+    "type": "BUG",
+    "title": "Auto-started servers block on a full stdout/stderr pipe nobody reads",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-auto-started-servers-block-on-a-full-stdout-stderr-pipe-nobo.md",
+    "status": "open"
+  },
   "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY": {
     "epic": "epic-aux-enrichment-pipeline",
     "extid": "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY",
@@ -37802,6 +37816,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-config-init-close-pii-node-env-boot-gate-promote-defaults-to.md",
     "status": "Not Started"
+  },
+  "TASK-CONFIG-JSON-SCHEMAS-OMIT-AUTOSTART-LLAMASWAP-HONKBOX-AND-COM": {
+    "hash": "38729c6",
+    "git_issue": "38729c6",
+    "extid": "TASK-CONFIG-JSON-SCHEMAS-OMIT-AUTOSTART-LLAMASWAP-HONKBOX-AND-COM",
+    "type": "TASK",
+    "title": "Config JSON schemas omit autoStart llamaSwap, honkbox and comfyui",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-config-json-schemas-omit-autostart-llamaswap-honkbox-and-com.md",
+    "status": "done"
   },
   "TASK-CONFIG-MIGRATION-TOOL": {
     "epic": "epic-config-file-separation",
