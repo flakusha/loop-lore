@@ -63,6 +63,31 @@ function captureLogs(): void {
   },);
 }
 
+interface InterruptedSelect {
+  select(): InterruptedSelect;
+  where(): InterruptedSelect;
+  execute(): Promise<{ id: string }[]>;
+}
+
+/**
+ * Recovery lists interrupted turns before updating them. One listed row lets
+ * the injected updateTable failure reach boot recovery as the intended error.
+ * @throws The injected failure when recovery calls updateTable.
+ */
+function failingRecoveryDb(failure: unknown,): Kysely<DB> {
+  const select: InterruptedSelect = {
+    select: () => select,
+    where: () => select,
+    execute: async () => [{ id: "turn-1", },],
+  };
+  return {
+    selectFrom: (): InterruptedSelect => select,
+    updateTable: (): never => {
+      throw failure;
+    },
+  } as unknown as Kysely<DB>;
+}
+
 describe("initHarnessTurnQueue boot recovery", () => {
   let fixture: TestDb;
 
@@ -79,11 +104,7 @@ describe("initHarnessTurnQueue boot recovery", () => {
 
   test("a rejected recovery is reported once at error level and boot proceeds", async () => {
     const failure = new Error("dead store",);
-    const brokenDb = {
-      updateTable(): never {
-        throw failure;
-      },
-    } as unknown as Kysely<DB>;
+    const brokenDb = failingRecoveryDb(failure,);
 
     // Composing must resolve synchronously even though recovery will reject.
     expect(() => initHarnessTurnQueue({ database: brokenDb, runtime: () => null as unknown as HarnessRuntime, },)).not
@@ -103,11 +124,7 @@ describe("initHarnessTurnQueue boot recovery", () => {
   });
 
   test("a non-Error rejection still reaches the log via metadata", async () => {
-    const brokenDb = {
-      updateTable(): never {
-        throw "string failure";
-      },
-    } as unknown as Kysely<DB>;
+    const brokenDb = failingRecoveryDb("string failure",);
 
     initHarnessTurnQueue({ database: brokenDb, runtime: () => null as unknown as HarnessRuntime, },);
 
