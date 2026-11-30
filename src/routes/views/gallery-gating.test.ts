@@ -85,8 +85,7 @@ beforeAll(async () => {
 
   const makeAsset = async (filename: string, width: number,) => {
     const src = makeMinimalPng(width, 3,);
-    const buffer = new Uint8Array(src.length,);
-    buffer.set(src,);
+    const buffer = Buffer.from(src,);
     const { asset, } = await createAsset({
       database: db,
       input: {
