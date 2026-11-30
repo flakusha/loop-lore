@@ -188,8 +188,11 @@ export async function fanOutContent(
       throw new Error("content clearance denied: kind-invalid",);
     }
 
-    const markers: { contentType?: unknown; chatId?: unknown } = content;
-    if (content.kind === "blob" && (markers.contentType === "chat" || markers.chatId !== undefined)) {
+    const markers: { contentType?: unknown; chatId?: unknown; chatDerived?: unknown } = content;
+    if (
+      content.kind === "blob" &&
+      (markers.contentType === "chat" || markers.chatId !== undefined || markers.chatDerived === true)
+    ) {
       throw new Error("content clearance denied: blob-chat-markers",);
     }
 

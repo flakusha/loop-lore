@@ -44,8 +44,8 @@ production exploit.
   pre-push re-check run for `kind === "chat"`.
 - Runtime guards reject missing/invalid discriminators, malformed chat
   payloads without a non-empty string `chatId`, and blobs carrying
-  `contentType: "chat"` or any defined `chatId` before reservation, push, or
-  retry queuing.
+  `contentType: "chat"`, any defined `chatId`, or `chatDerived: true` before
+  reservation, push, or retry queuing.
 - Outbox retry metadata receives `chatId` only for chat content.
 
 **Why it is filed here.** `TASK-licensing-publish-enforcement-point.md` names

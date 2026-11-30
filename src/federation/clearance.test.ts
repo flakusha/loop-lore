@@ -244,6 +244,7 @@ describe("fan-out clearance wiring", () => {
     const [name, marker,] of [
       ["contentType", { contentType: "chat", },],
       ["chatId", { chatId: "chat-gated", },],
+      ["chatDerived", { chatDerived: true, },],
     ] as const
   ) {
     test(`blob with ${name} chat marker is denied before reserve, push, or retry`, async () => {
