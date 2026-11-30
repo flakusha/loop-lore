@@ -2380,6 +2380,7 @@
     "create": "Create char/loc/world/item",
     "ctx": "Call a lean-ctx tool from chat (/ctx <tool> <json-args>)",
     "debug": "Toggle prompt debug view",
+    "tools": "List available external tool integrations (/tools)",
     "detail": "Set detail level (immersion/basic/detailed)",
     "dice": "Roll dice (e.g., /dice 2d6+3) — alias for /roll",
     "doctor": "Show setup health and next steps (/doctor)",

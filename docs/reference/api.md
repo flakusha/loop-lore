@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1076 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1077 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -916,6 +916,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/tasks/{id}/cancel | Cancel an offload task (reserved) |
 | GET | /api/v1/telemetry/analytics/daily | Get daily analytics |
 | GET | /api/v1/telemetry/analytics/errors | Get error analytics |
+| GET | /api/v1/telemetry/analytics/llm-usage | Get LLM usage rollups |
 | GET | /api/v1/telemetry/analytics/models | Get model analytics |
 | DELETE | /api/v1/telemetry/analytics/purge | Purge old telemetry |
 | GET | /api/v1/telemetry/analytics/summary | Get summary analytics |

@@ -74,7 +74,7 @@ export function scanAndReport(
 }
 
 const parser = object({
-  patches: multiple(argument(string({ display: "PATCH_FILE", },),),),
+  patches: multiple(argument(string({ metavar: "PATCH_FILE", },),),),
   allowlist: multiple(option("--allowlist", string(),),),
 },);
 

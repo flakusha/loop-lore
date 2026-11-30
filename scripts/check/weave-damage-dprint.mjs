@@ -70,7 +70,7 @@ export function dprintCheck(files, check, root = PROJECT_ROOT,) {
  * Returns dprint's own stdout/stderr next to the exit code so a broken
  * toolchain is diagnosable instead of a bare "exited N".
  */
-export function defaultDprintCheckFile(file,) {
+function defaultDprintCheckFile(file,) {
   const proc = Bun.spawnSync(["bunx", "dprint", "check", file,], {
     cwd: PROJECT_ROOT,
     stdout: "pipe",
