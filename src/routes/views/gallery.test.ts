@@ -131,7 +131,7 @@ describe("views/gallery-cards renderer", () => {
 
     // Plain attribute: HTML entities, so the double quote cannot close
     // data-testid (a raw `'` inside a double-quoted attribute is inert).
-    expect(plain,).toContain(`data-testid="asset-card-x&quot;o'a&lt;t&gt;)"`,);
+    expect(plain,).toContain(`data-testid="asset-card-x&quot;o&#x27;a&lt;t&gt;)"`,);
     // The card wrapper stays ONE tag: the encoded id is followed directly
     // by the tag-close, no injected attribute boundary.
     expect(plain,).toContain(`a&lt;t&gt;)">`,);
@@ -146,7 +146,7 @@ describe("views/gallery-cards renderer", () => {
 
     // NSFW branch: the reveal button's testid is escaped the same way.
     const nsfw = renderGalleryCards({ assets: [{ ...base, nsfw: true, },], page: 1, pageSize: 200, },);
-    expect(nsfw,).toContain(`data-testid="nsfw-reveal-x&quot;o'a&lt;t&gt;)"`,);
+    expect(nsfw,).toContain(`data-testid="nsfw-reveal-x&quot;o&#x27;a&lt;t&gt;)"`,);
     expect(nsfw,).toContain(`x-on:click="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
     expect(nsfw,).not.toContain('"onerror=',);
     expect(nsfw,).not.toContain("');",);
