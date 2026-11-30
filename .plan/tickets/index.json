@@ -64852,6 +64852,20 @@
     "source": ".plan/tickets/TASK-task-web-aa-axe-ratchet.md",
     "status": "Not Started"
   },
+  "TASK-TEAR-DOWN-PER-INSTANCE-WINDOW-AND-DOCUMENT-LISTENERS-FOR-KEY": {
+    "hash": "c4e3092",
+    "git_issue": "c4e3092",
+    "extid": "TASK-TEAR-DOWN-PER-INSTANCE-WINDOW-AND-DOCUMENT-LISTENERS-FOR-KEY",
+    "type": "TASK",
+    "title": "Tear down per-instance window and document listeners for keynav help and outbox badge",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tear-down-per-instance-window-and-document-listeners-for-key.md",
+    "status": "open"
+  },
   "TASK-TELEMETRY-ENDPOINT-TRUSTS-USERID-FROM-REQUEST-BODY": {
     "epic": "",
     "extid": "TASK-TELEMETRY-ENDPOINT-TRUSTS-USERID-FROM-REQUEST-BODY",
