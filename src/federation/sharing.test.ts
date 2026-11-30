@@ -420,6 +420,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-1",
       content: "fan payload",
+      kind: "blob",
       clock: 7,
     },);
 
@@ -450,6 +451,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-2",
       content: "fallback payload",
+      kind: "blob",
       clock: 8,
     },);
 
@@ -479,6 +481,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-3",
       content: "partial payload",
+      kind: "blob",
       clock: 9,
     },);
 
@@ -503,7 +506,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       { mode: "none", peers: [], },
       encryption,
-      { id: "fan-4", content: "nowhere", clock: 10, },
+      { id: "fan-4", content: "nowhere", kind: "blob", clock: 10, },
     );
 
     expect(result,).toEqual({ targets: [], stored: [], stale: [], failed: [], skipped: [], },);
@@ -530,7 +533,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       POLICY,
       encryption,
-      { id: "fan-5", content: "eleven bytes!", clock: 11, },
+      { id: "fan-5", content: "eleven bytes!", kind: "blob", clock: 11, },
     );
 
     expect(result.skipped,).toHaveLength(1,);
@@ -554,6 +557,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-retry",
       content: "retry me",
+      kind: "blob",
       clock: 12,
     },);
 
@@ -593,6 +597,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-noconsent",
       content: "secret",
+      kind: "chat",
       chatId: "chat-noconsent",
       clock: 13,
     },);
@@ -634,6 +639,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-toctou",
       content: "secret",
+      kind: "chat",
       chatId: "chat-toctou",
       clock: 14,
     },);
