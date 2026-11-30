@@ -34,7 +34,7 @@ import {
   insertChats,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { checkNsfwTargetAccess, nsfwAccessErrorResponse, } from "./shared";
+import { checkNsfwTargetAccess, nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "./shared";
 
 let db: Kysely<DB>;
 
@@ -162,5 +162,21 @@ describe("nsfwAccessErrorResponse (export gap: consent mapping at the route laye
     expect(res.status,).toBe(403,);
     const body = await res.json() as Record<string, unknown>;
     expect(String(body.error ?? "",),).toContain("consent_revoked",);
+  });
+});
+
+describe("toNsfwRouteAccessFailure", () => {
+  test("maps dynamic underage reasons onto the stable union", () => {
+    expect(toNsfwRouteAccessFailure("underage:17",),).toBe("underage",);
+  });
+
+  test("absent reasons fall back to predefined", () => {
+    expect(toNsfwRouteAccessFailure(undefined,),).toBe("predefined",);
+    expect(toNsfwRouteAccessFailure("",),).toBe("predefined",);
+  });
+
+  test("known reasons pass through unchanged", () => {
+    expect(toNsfwRouteAccessFailure("consent_required",),).toBe("consent_required",);
+    expect(toNsfwRouteAccessFailure("blocked",),).toBe("blocked",);
   });
 });

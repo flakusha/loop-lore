@@ -14,6 +14,7 @@ import {
   repeatKey,
   SESSION_BUDGET_DEFAULTS,
   SessionBudget,
+  sessionBudget,
 } from "./session-budget";
 
 /**
@@ -194,5 +195,13 @@ describe("session-budget", () => {
     expect(repeatKey("roll", ["1d6",],),).toBe('roll::["1d6"]',);
     expect(repeatKey("roll", ["1d6",],),).toBe(repeatKey("roll", ["1d6",],),);
     expect(repeatKey("roll", ["2d6",],),).not.toBe(repeatKey("roll", ["1d6",],),);
+  });
+});
+
+describe("sessionBudget singleton", () => {
+  test("exports a shared SessionBudget instance", () => {
+    expect(sessionBudget,).toBeInstanceOf(SessionBudget,);
+    expect(typeof sessionBudget.check,).toBe("function",);
+    expect(typeof sessionBudget.reset,).toBe("function",);
   });
 });
