@@ -137,6 +137,8 @@ describe("release-candidate versions", () => {
 describe("duplicate bullets", () => {
   test("duplicate bullet in one block is rejected and names both lines", () => {
     // Merge artifact: the same bullet pasted twice under one block.
+    const bulletA = "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.";
+    const bulletB = bulletA;
     const fixture = [
       "# Changelog",
       "",
@@ -144,8 +146,8 @@ describe("duplicate bullets", () => {
       "",
       "### Added",
       "",
-      "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.",
-      "- **RSI agent API: scoped token auth** — admins mint per-scope bearer tokens.",
+      bulletA,
+      bulletB,
       "",
       "### Fixed",
       "",
@@ -231,6 +233,8 @@ describe("duplicate bullet edge cases", () => {
   });
 
   test("bullet-looking lines inside a code fence are sample content", () => {
+    const sampleA = "- key: value";
+    const sampleB = sampleA;
     const fixture = [
       "# Changelog",
       "",
@@ -241,8 +245,8 @@ describe("duplicate bullet edge cases", () => {
       "- **Config example** — the config:",
       "",
       "```yaml",
-      "- key: value",
-      "- key: value",
+      sampleA,
+      sampleB,
       "```",
     ].join("\n",);
     expect(checkUnreleasedDuplicateBullets(fixture.split("\n",),),).toEqual([],);
