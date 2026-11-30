@@ -68509,7 +68509,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-wire-intent-output-to-workflow-runner-startworkflow.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [
       "assistant",
       "workflow",
