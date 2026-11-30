@@ -38067,7 +38067,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-context-budget-lore-prune-order.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Context budget lore prune order",
     "type": "TASK"
