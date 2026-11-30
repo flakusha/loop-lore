@@ -6,9 +6,16 @@
  * these cover the contract that matters offline: constrained-schema
  * validation and reject-on-invalid.
  */
-import { describe, expect, test, } from "bun:test";
+import { beforeAll, describe, expect, test, } from "bun:test";
+import { createLogger, } from "../logger";
 import { parseAction, VERB, } from "./action-parser";
 import { createStage2Parser, MAX_STAGE2_RAW_CHARS, MAX_STAGE2_REF_CHARS, validateStage2Output, } from "./stage2-llm";
+
+// The module logger is null until a root exists; initialize one so the
+// warn-argument expressions on both fallback paths are exercised.
+beforeAll(() => {
+  createLogger({ level: "error", },);
+},);
 
 const CTX = { inventory: ["iron sword", "health potion",], sceneActors: ["orc warlord",], };
 
