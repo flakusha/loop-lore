@@ -3,7 +3,7 @@
 
 # TASK: Make fan-out content an explicit chat/blob union
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-licensing
@@ -68,3 +68,5 @@ rather than discovered later.
       proving no reserve, push, or retry
 - [x] Consented chat pushes are behaviorally unchanged
 - [x] Existing non-chat fixtures use the explicit, tested blob path
+
+**Resolved:** 2026-11-30 registry-driven close: git issue b990548 (registry tip: bf7cc0459 Konstantin Fedotov Close issue)

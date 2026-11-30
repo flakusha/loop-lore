@@ -43296,7 +43296,7 @@
     "epic": "epic-licensing",
     "tags": [],
     "source": ".plan/tickets/TASK-fanout-chatid-default-deny.md",
-    "status": "Not Started",
+    "status": "done",
     "git_issue": "b990548"
   },
   "TASK-FAST-ACTION-PROMPT-PIPELINE": {
