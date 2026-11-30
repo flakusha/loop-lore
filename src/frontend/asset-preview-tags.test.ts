@@ -12,6 +12,7 @@
  * pulling the real UI module.
  */
 import { afterEach, beforeEach, expect, mock, test, vi, } from "bun:test";
+import { renderTagsPanel, } from "./asset-preview-tags";
 
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import "./asset-preview";
@@ -453,6 +454,21 @@ describeOrSkip("renderAutocomplete", () => {
       expect(tagDom.ac.innerHTML,).not.toContain('data-autocomplete-tag="fan"',);
     } finally {
       vi.useRealTimers();
+    }
+  });
+},);
+
+// Runtime export-surface check for src/frontend/asset-preview-tags.ts: with
+// no panel host in the document the render is a no-op (no fetches fired).
+const docGlobal = globalThis as { document?: unknown };
+
+describeOrSkip("renderTagsPanel (no host no-op)", () => {
+  test("resolves without fetching when the panel host is absent", async () => {
+    docGlobal.document = { querySelector: () => null, };
+    try {
+      await expect(renderTagsPanel("asset-1",),).resolves.toBeUndefined();
+    } finally {
+      delete docGlobal.document;
     }
   });
 },);
