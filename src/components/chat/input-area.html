@@ -76,8 +76,8 @@
       data-testid="battle-panel"
     ></div>
     <!-- Gate escape hatch: a hard send gate points at the skip control (epic-actor-turn-skip) -->
-    <div class="turn-skip-hint" x-show="_turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
-      <span x-text="_sendBlockedHint"></span>
+    <div class="turn-skip-hint" x-show="sendBlockedReason !== null && turnSkipSuggested && !_turnSkipOpen" data-testid="turn-skip-hint">
+      <span x-text="sendGateHint"></span>
       <button
         type="button"
         class="turn-skip-hint-action"
@@ -436,8 +436,8 @@
       <button
         type="submit"
         class="btn btn-primary"
-        title="Send"
-        :disabled="!activeChat"
+        :title="sendGateHint || 'Send'"
+        :disabled="!activeChat || sendBlockedReason !== null"
         data-testid="send-button"
       >
         ➤

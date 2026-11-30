@@ -19,14 +19,12 @@ import { isNsfwRating, } from "../../middleware/nsfw-gate/constants";
 import { logNsfwEvent, } from "../../middleware/nsfw-gate/logging";
 import { NsfwModerationService, } from "../../nsfw/moderation-service";
 import { isNsfwGateReason, type NsfwGateReason, } from "../../nsfw/pii-redaction";
-import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { safeJsonStringify, } from "../../utils";
 import { checkPromptInjection, } from "../../validation/prompt-injection";
 import {
-  conflictResponse,
   ErrorCode,
   forbiddenResponse,
   HttpStatus,
-  internalErrorResponse,
   jsonError,
   jsonResponse,
 } from "../http-utils";
@@ -264,135 +262,5 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     status: HttpStatus.Forbidden,
     code: stableReason as ErrorCode,
     data: { reason: stableReason, surface, },
-  },);
-}
-
-/**
- * Shared 409 body. One source for the choice and question branches so the two
- * cannot drift apart in wording.
- * @param kind
- * @returns {string}
- */
-function vnDecisionMessage(kind: "choice" | "question",): string {
-  return `Resolve the pending VN ${kind} before sending a message. Skip it from the card to continue.`;
-}
-
-/**
- * VN decision gate: while a chat has an unresolved branching choice or Q&A
- * question, the player must decide before free-sending a message.
- *
- * Server-side and authoritative. A client-only gate is bypassable —
- * `chat-quick-replies.ts` posts through the same `sendMessage` path without
- * going through the composer UI at all.
- *
- * SCOPE is the whole chat, not the current scene: the send path carries no
- * scene index to scope against, and a row left `available` at scene 0 is still
- * dangling at scene 12. Scoping the gate down to the current scene would
- * reintroduce exactly those dangling rows — the player could advance past an
- * unresolved decision and send freely.
- *
- * RECOVERY follows from that scope. Cards only ever render for the CURRENT
- * scene (`listVnChoices`/`listVnQuestions` filter on `scene_index`), so a
- * decision left pending at scene 0 shows no card — and therefore no Skip
- * button — while the player sits at scene 12. Blocking without a way out is a
- * wedge. So the 409 carries the blocking row's `sceneIndex`, and the client
- * navigates there (`chat-send.ts` → `jumpToScene`), putting the Skip control
- * exactly where the player is blocked.
- *
- * EXCLUSIONS, all intentional — the gate is about PLAYER free-send:
- *   - `messages/forward.ts` has its own idempotency block and is not gated;
- *     forwarding a historical message is not authoring a new turn.
- *   - Proactive/automated sends (`chat-proactive.ts`) post elsewhere and are
- *     not gated either. They still get rejected by this gate on the shared
- *     route if they traverse it; the client-side guard exempts `_autoFired`
- *     only to avoid a toast storm, not to bypass the server.
- *
- * Cost control: one by-primary-key read of `chats.gm_config`, early-out when the
- * chat never opted in. Deliberately does NOT widen `checkChatAccess`'s select to
- * reuse its chats row — it has dozens of importers and trading a shared
- * contract for one by-pk column read is not worth it.
- * @param database
- * @param chatId
- * @param actorId Sending actor (session user).
- * @returns 409 response while a decision is pending; null to proceed.
- */
-export async function enforceVnDecisionGate(
-  database: Kysely<DB>,
-  chatId: string,
-  actorId: string,
-): Promise<Response | null> {
-  const chat = await database
-    .selectFrom("chats",)
-    .select("gm_config",)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  if (!chat?.gm_config) { return null; }
-
-  // FAIL CLOSED on unparseable gm_config. `gm_config` is hand-written JSON
-  // from several writers, so malformed text is the likeliest real-world fault,
-  // and returning null here would silently permit every send in a chat that
-  // DID opt in — the gate's only fail-open path, while every other failure
-  // (query error, missing table) already surfaces as a 500. A chat that
-  // genuinely never opted in has parseable JSON with the key absent, which is
-  // the early-out below and stays permitted.
-  const parsed = safeJsonParse<{ vnChoicesEnabled?: boolean }>(chat.gm_config,);
-  if (!parsed.ok) {
-    getChildLogger("messages/create",)?.error(
-      "VN decision gate: malformed gm_config, refusing to guess the opt-in",
-      new Error("Malformed gm_config JSON",),
-      { chatId, actorId, },
-    );
-
-    return internalErrorResponse("Cannot evaluate VN settings for this chat",);
-  }
-
-  if (!parsed.value.vnChoicesEnabled) { return null; }
-
-  // Both tables carry a parallel `status` column defaulting to 'available', so
-  // the gate has to consult both. `dismissed` rows are resolved and must not
-  // block. Sequential awaits, not Promise.all: the project bans it (an
-  // unhandled rejection here would silently unblock the gate) and these are
-  // two indexed LIMIT 1 lookups on the same connection anyway.
-  const pendingChoice = await database
-    .selectFrom("vn_choices",)
-    .select(["id", "scene_index",],)
-    .where("chat_id", "=", chatId,)
-    .where("status", "=", "available",)
-    .limit(1,)
-    .execute();
-
-  if (pendingChoice[0]) {
-    getChildLogger("messages/create",)?.info(
-      "Message rejected: a VN choice is still pending",
-      { chatId, actorId, sceneIndex: pendingChoice[0].scene_index, },
-    );
-
-    return conflictResponse(vnDecisionMessage("choice",), {
-      kind: "choice",
-      decisionId: pendingChoice[0].id,
-      sceneIndex: pendingChoice[0].scene_index,
-    },);
-  }
-
-  const pendingQuestion = await database
-    .selectFrom("vn_questions",)
-    .select(["id", "scene_index",],)
-    .where("chat_id", "=", chatId,)
-    .where("status", "=", "available",)
-    .limit(1,)
-    .execute();
-
-  if (!pendingQuestion[0]) { return null; }
-
-  getChildLogger("messages/create",)?.info(
-    "Message rejected: a VN question is still pending",
-    { chatId, actorId, sceneIndex: pendingQuestion[0].scene_index, },
-  );
-
-  return conflictResponse(vnDecisionMessage("question",), {
-    kind: "question",
-    decisionId: pendingQuestion[0].id,
-    sceneIndex: pendingQuestion[0].scene_index,
   },);
 }

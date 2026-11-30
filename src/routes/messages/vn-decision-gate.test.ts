@@ -17,7 +17,7 @@ import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { enforceVnDecisionGate, } from "./guards";
+import { enforceTurnSendGate, } from "./turn-send-gate";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -114,7 +114,7 @@ async function resolveAll(chat: string, status: VnChoiceStatus,): Promise<void> 
     .execute();
 }
 
-describe("enforceVnDecisionGate", () => {
+describe("enforceTurnSendGate", () => {
   beforeAll(async () => {
     createLogger({ level: "error", },);
     const created: TestDb = await createTestDb();
@@ -138,19 +138,21 @@ describe("enforceVnDecisionGate", () => {
   test("passes when the chat never opted in", async () => {
     await seedChoice(optedOut, "stale",);
 
-    expect(await enforceVnDecisionGate(db, optedOut, ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, optedOut, ownerId,),).toBeNull();
   });
 
   test("passes with no pending decision", async () => {
-    expect(await enforceVnDecisionGate(db, optedIn, ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, optedIn, ownerId,),).toBeNull();
   });
 
   test("409s while a choice is pending", async () => {
     await seedPending();
 
-    const res = await enforceVnDecisionGate(db, optedIn, ownerId,);
+    const res = await enforceTurnSendGate(db, optedIn, ownerId,);
     expect(res,).not.toBeNull();
     expect(res!.status,).toBe(409,);
+    const body = await res!.json() as { data?: { reason?: string } };
+    expect(body.data?.reason,).toBe("pending_choice",);
   });
 
   // A timestamp-based skip would leave status='available' and wedge the chat;
@@ -159,7 +161,7 @@ describe("enforceVnDecisionGate", () => {
     await seedPending();
     await resolveAll(optedIn, "dismissed",);
 
-    expect(await enforceVnDecisionGate(db, optedIn, ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, optedIn, ownerId,),).toBeNull();
   });
 
   test("one resolved table is not enough while the other still has a pending row", async () => {
@@ -170,7 +172,7 @@ describe("enforceVnDecisionGate", () => {
       .where("chat_id", "=", optedIn,)
       .execute();
 
-    expect(await enforceVnDecisionGate(db, optedIn, ownerId,),).not.toBeNull();
+    expect(await enforceTurnSendGate(db, optedIn, ownerId,),).not.toBeNull();
   });
 
   test("names the blocking kind in the message", async () => {
@@ -181,7 +183,7 @@ describe("enforceVnDecisionGate", () => {
       .where("chat_id", "=", optedIn,)
       .execute();
 
-    const res = await enforceVnDecisionGate(db, optedIn, ownerId,);
+    const res = await enforceTurnSendGate(db, optedIn, ownerId,);
     expect(await res!.text(),).toContain("choice",);
   });
 
@@ -189,11 +191,11 @@ describe("enforceVnDecisionGate", () => {
     const other = await makeChat("Other", true,);
     await seedChoice(other, "theirs",);
 
-    expect(await enforceVnDecisionGate(db, optedIn, ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, optedIn, ownerId,),).toBeNull();
   });
 
   test("passes for a chat that does not exist", async () => {
-    expect(await enforceVnDecisionGate(db, uid(), ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, uid(), ownerId,),).toBeNull();
   });
 
   // DEADLOCK REGRESSION. The gate is chat-scoped (the send path carries no
@@ -205,12 +207,13 @@ describe("enforceVnDecisionGate", () => {
     const stranded = await makeChat("Stranded", true,);
     await seedChoiceAtScene(stranded, "left behind", 0,);
 
-    const res = await enforceVnDecisionGate(db, stranded, ownerId,);
+    const res = await enforceTurnSendGate(db, stranded, ownerId,);
     expect(res!.status,).toBe(409,);
 
-    const body = await res!.json() as { data?: { sceneIndex?: number; kind?: string } };
+    const body = await res!.json() as { data?: { sceneIndex?: number; kind?: string; reason?: string } };
     expect(body.data?.sceneIndex,).toBe(0,);
     expect(body.data?.kind,).toBe("choice",);
+    expect(body.data?.reason,).toBe("pending_choice",);
   });
 
   test("a question stranded at a later scene carries that sceneIndex", async () => {
@@ -227,8 +230,8 @@ describe("enforceVnDecisionGate", () => {
       },)
       .execute();
 
-    const res = await enforceVnDecisionGate(db, stranded, ownerId,);
-    const body = await res!.json() as { data?: { sceneIndex?: number; kind?: string } };
+    const res = await enforceTurnSendGate(db, stranded, ownerId,);
+    const body = await res!.json() as { data?: { sceneIndex?: number; kind?: string; reason?: string } };
     expect(body.data?.sceneIndex,).toBe(12,);
     expect(body.data?.kind,).toBe("question",);
   });
@@ -240,7 +243,7 @@ describe("enforceVnDecisionGate", () => {
     const broken = await makeChatWithConfig("Broken Config", "{not valid json",);
     await seedChoice(broken, "pending",);
 
-    const res = await enforceVnDecisionGate(db, broken, ownerId,);
+    const res = await enforceTurnSendGate(db, broken, ownerId,);
     expect(res,).not.toBeNull();
     expect(res!.status,).toBe(500,);
   });
@@ -249,6 +252,6 @@ describe("enforceVnDecisionGate", () => {
     const noKey = await makeChatWithConfig("No Key", JSON.stringify({ assistantRole: "gm", },),);
     await seedChoice(noKey, "pending",);
 
-    expect(await enforceVnDecisionGate(db, noKey, ownerId,),).toBeNull();
+    expect(await enforceTurnSendGate(db, noKey, ownerId,),).toBeNull();
   });
 });
