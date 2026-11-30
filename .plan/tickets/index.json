@@ -2283,6 +2283,20 @@
     "title": "character-licensing upsert records license_history for any actor_type including non-character actors",
     "type": "BUG"
   },
+  "BUG-CHARACTER-LIST-AND-DETAIL-EXPOSE-NSFW-RATED-CHARACTERS-TO-GA": {
+    "hash": "b37893a",
+    "git_issue": "b37893a",
+    "extid": "BUG-CHARACTER-LIST-AND-DETAIL-EXPOSE-NSFW-RATED-CHARACTERS-TO-GA",
+    "type": "BUG",
+    "title": "Character list and detail expose NSFW-rated characters to gated principals",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-character-list-and-detail-expose-nsfw-rated-characters-to-ga.md",
+    "status": "open"
+  },
   "BUG-CHARACTER-SEED-DEDUPES-ON-DISPLAY-NAME": {
     "hash": "b49e30e",
     "git_issue": "b49e30e",
