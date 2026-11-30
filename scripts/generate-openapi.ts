@@ -36,6 +36,7 @@ import { registerPlugins, } from "../src/app/register-plugins";
 import type { AsyncStore, } from "../src/async/store";
 import { loadConfig, } from "../src/config/load";
 import type { DB, } from "../src/db/schema";
+import { createLogger, } from "../src/logger";
 import { v1Routes, } from "../src/routes/v1/index";
 import { createTestDb, } from "../src/test-utils/create-test-db";
 
@@ -57,6 +58,9 @@ function stubAsyncStore(): AsyncStore {
   };
 }
 
+// loadConfig() runs template expansion, which logs through getLogger();
+// the app route modules no longer initialize a root logger as a side effect.
+createLogger({ level: "error", },);
 const config = loadConfig();
 const asyncStore = stubAsyncStore();
 const { db, } = await createTestDb() as unknown as { db: Kysely<DB> };
