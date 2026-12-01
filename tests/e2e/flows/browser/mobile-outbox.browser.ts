@@ -148,14 +148,13 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     }
   }, 60_000,);
 
-  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix; was skipped 2026-11-12): the offline FAILURE-path
-  // enqueue never fires in the browser. Instrumented runs with the classifier
-  // fix in place show the failure is UPSTREAM of it: the offline FAST path
-  // (`isOffline()` gate) runs `queueOfflineSend` → returns false with NO
-  // outbox write and no error (the local copy in chat-send.ts swallows the
-  // throw silently), so the row rolls back before the catch path is ever
-  // reached. Suspects: `buildBody()` (encryption/compress) or the enqueue
-  // throwing inside the silent catch. Next: surface that error, then re-run.
+  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix; was skipped 2026-11-12).
+  // Root cause of the earlier enqueue-never-fires failures (fixed in
+  // bootstrap.ts): the composer pre-send getters were plain-spread into
+  // chatState, freezing sendBlockedReason at its bootstrap-time
+  // "no_active_chat" snapshot and permanently disabling the send button —
+  // clicks never reached sendMessage, so no outbox write ever happened.
+  // mergeReactiveSource now preserves the getters as live properties.
   // Unit-level outbox behaviour (incl. the fixed classifier) is green.
   test("offline send queues under the banner and delivers on reconnect", async () => {
     const page = await ctx.openPage();
@@ -173,6 +172,11 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     try {
       await openChatAtViewport(page, ctx.url, PHONE_VIEWPORTS[0]!,);
       await closeChatList(page,);
+
+      // The composer's send gate re-enables once chat participants load; wait
+      // for it while still ONLINE — going offline mid-load would cut the
+      // participants fetch and leave the gate stuck closed.
+      await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 
       // Connectivity drops: the persistent banner appears.
       await ctx.browser.setOffline(true,);
@@ -194,10 +198,12 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
 
       await page.fill("[data-testid='message-input']", sent,);
       const valueBefore = await page.inputValue("[data-testid='message-input']",);
+      // Playwright click: waits for the send gate (which re-enables once chat
+      // participants load) — a raw DOM click() silently no-ops on the
+      // transiently disabled button.
+      await page.click("[data-testid='send-button']", { timeout: 15_000, },);
       const immediate = await page.evaluate(() => {
         const scopes = document.querySelectorAll("[x-data='chatState()']",).length;
-        const btn = document.querySelector("[data-testid='send-button']",) as HTMLElement | null;
-        btn?.click();
         const data = (globalThis as unknown as { Alpine?: { $data?: (el: Element,) => { messages?: unknown[] } } })
           .Alpine
           ?.$data?.(
@@ -286,15 +292,18 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
 
       expect(row,).not.toBeNull();
     } finally {
+      // A failure above must not leave the shared browser context offline for
+      // the next test (setOffline is context-wide; pages share it).
+      await ctx.browser.setOffline(false,).catch(() => null);
       errors.assert();
       errors.detach();
       await page.close();
     }
   }, 60_000,);
 
-  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix) — same upstream fast-path
-  // note as above (this test exercises the same enqueue path twice). The
-  // pending list + discard UI stays unit-covered in outbox-badge.test.ts.
+  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix) — same frozen send-gate
+  // root cause as above (this test exercises the same enqueue path twice).
+  // The pending list + discard UI stays unit-covered in outbox-badge.test.ts.
   test("outbox badge pending list supports per-entry discard with confirm", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
@@ -309,6 +318,10 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     try {
       await openChatAtViewport(page, ctx.url, PHONE_VIEWPORTS[1]!,);
       await closeChatList(page,);
+
+      // Same gate-open wait as the reconnect test: go offline only once the
+      // composer is fully initialized (participants loaded).
+      await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 
       await ctx.browser.setOffline(true,);
       await page.locator("[data-testid='offline-banner']",).waitFor({ state: "visible", timeout: 15_000, },);
@@ -347,6 +360,9 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
 
       expect(row,).toBeUndefined();
     } finally {
+      // A failure above must not leave the shared browser context offline for
+      // the next test (setOffline is context-wide; pages share it).
+      await ctx.browser.setOffline(false,).catch(() => null);
       errors.assert();
       errors.detach();
       await page.close();
