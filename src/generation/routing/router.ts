@@ -15,6 +15,7 @@
  * carry no cost/latency annotations: with nothing to score, every candidate
  * keeps its input order, which is the pre-routing behaviour.
  */
+import { getChildLogger, } from "../../logger";
 import type { GenerationRoutingConfig, ModelRoutingStrategy, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
 
@@ -55,13 +56,47 @@ export const ROUTING_STRATEGIES: ModelRoutingStrategy[] = [
  * only by `round-robin`; every other strategy ignores it, so routing stays
  * deterministic for a fixed counter value.
  */
+function isKnownStrategy(strategy: string,): strategy is ModelRoutingStrategy {
+  return (ROUTING_STRATEGIES as readonly string[]).includes(strategy,);
+}
+
+/**
+ * Fail-closed normalization for a routing config: unknown strategies degrade
+ * to `capability-match`, the no-op default, with a warning — never a throw,
+ * never a silently-misrouted dispatch. The JSON-schema `strategy` field is a
+ * plain string (no enum), so a typo in hand-edited config reaches this
+ * constructor unchecked.
+ */
+function normalizeRoutingConfig(
+  config?: GenerationRoutingConfig,
+): GenerationRoutingConfig | undefined {
+  if (!config) { return undefined; }
+  const valid = isKnownStrategy(config.strategy,) &&
+    (config.rules ?? []).every((rule,) => isKnownStrategy(rule.strategy,));
+  if (valid) { return config; }
+  getChildLogger("model-router",)?.warn(
+    "Unknown model routing strategy; failing closed to capability-match",
+    { strategy: config.strategy, },
+  );
+  return {
+    ...config,
+    strategy: isKnownStrategy(config.strategy,) ? config.strategy : "capability-match",
+    rules: config.rules?.map((rule,) =>
+      isKnownStrategy(rule.strategy,) ? rule : { ...rule, strategy: "capability-match", }
+    ),
+  };
+}
+
 export class ModelRouter {
   private rrOffset = 0;
 
   /**
    * @param config - `config.generation.routing`; absent = capability-match with no rules.
+   * Unknown strategies fail closed to `capability-match` (with a warning).
    */
-  constructor(private readonly config?: GenerationRoutingConfig,) {}
+  constructor(private readonly config?: GenerationRoutingConfig,) {
+    this.config = normalizeRoutingConfig(config,);
+  }
 
   /**
    * Order candidates for a signal: `{ primary, fallbacks }`. Never throws —

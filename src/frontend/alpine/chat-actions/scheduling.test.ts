@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { toDate, } from "../../../utils/date";
-import { localInputToIso, schedulingActions, } from "./scheduling";
+import { localInputToIso, REMINDER_OFFSET_MINUTES, schedulingActions, } from "./scheduling";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
 
@@ -26,6 +26,7 @@ interface Host {
   _scheduling: boolean;
   _scheduled: { id: string }[];
   _reminderFor: string | null;
+  _reminderOffsets: readonly number[];
   _reminders: { id: string }[];
   $dispatch?: (event: string, detail?: unknown,) => void;
   toggleSchedulePicker?: () => void;
@@ -60,6 +61,10 @@ function buildHost(overrides?: Partial<Host>,): Host {
 
   return host;
 }
+
+test("reminder ladder is single-sourced from REMINDER_OFFSET_MINUTES", () => {
+  expect(buildHost()._reminderOffsets,).toBe(REMINDER_OFFSET_MINUTES,);
+});
 
 /** Composer textarea the schedule action reads the draft from. */
 function withDraft(value: string,): void {
