@@ -39,6 +39,9 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
 
     try {
       const response = await apiFetch(`/api/v1/generation/status/${chatId}`,);
+      // The user may have switched chats while this poll was in flight;
+      // never write another chat's generation state into the new chat.
+      if (this.activeChat !== chatId) { return; }
 
       const data = await response.json();
 
@@ -97,6 +100,7 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
       },);
     }
   },
+
   /**
    * @param {string} chatId
    * @param {() => void} onDone

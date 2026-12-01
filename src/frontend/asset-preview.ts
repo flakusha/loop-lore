@@ -160,11 +160,11 @@ export async function copyAssetUrl(): Promise<void> {
   try {
     const url = (await requestSignedUrl(a.id, "raw",)) ?? `${location.origin}/api/v1/assets/${a.id}/raw`;
     await navigator.clipboard.writeText(url,);
-    const { showToast, } = await import("./ui");
-    showToast("success", "URL copied",);
+    const { showToast, t, } = await import("./ui");
+    showToast("success", t("toasts.urlCopied",),);
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to copy",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedCopy",),);
   }
 }
 
@@ -188,8 +188,8 @@ export async function downloadAsset(): Promise<void> {
     el.click();
     el.remove();
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to download",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedDownload",),);
   }
 }
 
@@ -199,13 +199,13 @@ export async function downloadAsset(): Promise<void> {
 export async function deleteAssetPreview(): Promise<boolean> {
   const a = globalThis.__previewAsset;
   if (!a?.id || !confirm("Delete this asset?",)) { return false; }
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${a.id}`, { method: "DELETE", },);
     if (res.ok) {
       document.querySelector("#preview-modal",)?.classList.remove("open",);
       globalThis.__previewAsset = null;
-      showToast("success", "Asset deleted",);
+      showToast("success", t("toasts.assetDeleted",),);
       const grid = document.querySelector("#asset-grid",);
       if (grid) {
         (globalThis.htmx as { trigger(el: HTMLElement, evt: string,): void }).trigger(grid as HTMLElement, "load",);
@@ -214,7 +214,7 @@ export async function deleteAssetPreview(): Promise<boolean> {
       return true;
     }
   } catch {
-    showToast("error", "Failed to delete",);
+    showToast("error", t("toasts.failedDelete",),);
   }
 
   return false;

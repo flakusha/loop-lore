@@ -7,7 +7,7 @@
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
-import { showToast, } from "../ui";
+import { showToast, t, } from "../ui";
 
 const log = rootLog.child({ module: "world-timeline", },);
 
@@ -124,13 +124,13 @@ function worldTimelineBarImpl(
           this.showCreate = false;
           this.newName = "";
           this.newDesc = "";
-          showToast("success", "Timeline created",);
+          showToast("success", t("toasts.timelineCreated",),);
         } else {
           const err = (await res.json()) as { message?: string };
-          showToast("error", err.message ?? "Failed to create timeline",);
+          showToast("error", err.message ?? t("toasts.failedCreateTimeline",),);
         }
       } catch {
-        showToast("error", "Network error",);
+        showToast("error", t("toasts.networkError",),);
       }
     },
 

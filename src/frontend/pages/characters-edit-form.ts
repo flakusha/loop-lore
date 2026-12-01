@@ -10,7 +10,7 @@ import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
-import { showToast, } from "../ui";
+import { showToast, t, } from "../ui";
 
 /**
  * @param id - form field element id
@@ -92,10 +92,10 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
         await saveProactive(characterId,);
       }
 
-      showToast("success", "Character saved",);
+      showToast("success", t("toasts.characterSaved",),);
       location.assign("/views/characters",);
     } else {
-      let message = "Failed to save character";
+      let message = t("toasts.failedSaveCharacter",);
       try {
         const data = await res.json();
         message = data?.message ?? message;
@@ -106,7 +106,7 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
       showToast("error", message,);
     }
   } catch {
-    showToast("error", "Failed to save character",);
+    showToast("error", t("toasts.failedSaveCharacter",),);
   }
 };
 
@@ -119,7 +119,7 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
   try {
     const res = await feFetch("/api/v1/assets", { method: "POST", body: formData, },);
     if (!res.ok) {
-      showToast("error", "Avatar upload failed",);
+      showToast("error", t("toasts.avatarUploadFailed",),);
       return;
     }
 
@@ -133,9 +133,9 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
       }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`;
     }
 
-    showToast("success", "Avatar uploaded — save to apply",);
+    showToast("success", t("toasts.avatarUploadedApply",),);
   } catch {
-    showToast("error", "Avatar upload failed",);
+    showToast("error", t("toasts.avatarUploadFailed",),);
   }
 };
 
@@ -144,5 +144,5 @@ globalThis.clearAvatar = function() {
   if (hidden) { hidden.value = ""; }
   const preview = document.querySelector("#avatar-preview",);
   if (preview) { preview.innerHTML = "<span>👤</span>"; }
-  showToast("info", "Avatar cleared — save to apply",);
+  showToast("info", t("toasts.avatarClearedApply",),);
 };

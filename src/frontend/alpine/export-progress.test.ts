@@ -363,3 +363,55 @@ describeOrSkip("exportProgressFactory", () => {
     expect(b.jobId,).toBe("",);
   });
 },);
+
+describeOrSkip("exportProgress stale poll guard", () => {
+  test("drops a stale in-flight response after a new export starts", async () => {
+    let release: (v: Response,) => void = () => {};
+    handler = () =>
+      new Promise<Response>((resolve,) => {
+        release = resolve;
+      },);
+
+    const ctx = baseCtx();
+    ctx.jobId = "job-a";
+    ctx.status = "processing";
+    ctx.startPolling();
+    // A new export starts while poll A is still in flight.
+    ctx.jobId = "job-b";
+    ctx.status = "queued";
+    release(Response.json({
+      id: "job-a",
+      status: "completed",
+      progress: 1,
+      total: 1,
+      percentage: 100,
+      currentStep: "chats",
+      createdAt: "2026-01-01T00:00:00Z",
+    },),);
+
+    await Bun.sleep(20,);
+    ctx.stopTracking();
+    expect(ctx.jobId,).toBe("job-b",);
+    expect(ctx.status,).toBe("queued",);
+    expect(ctx.downloadUrl,).toBe("",);
+  });
+
+  test("applySnapshot ignores snapshots for a previous job", () => {
+    const ctx = baseCtx();
+    ctx.jobId = "job-b";
+    ctx.status = "queued";
+    ctx.applySnapshot({
+      id: "job-a",
+      status: "completed",
+      progress: 1,
+      total: 1,
+      percentage: 100,
+      currentStep: "chats",
+      createdAt: "2026-01-01T00:00:00Z",
+    },);
+
+    expect(ctx.jobId,).toBe("job-b",);
+    expect(ctx.status,).toBe("queued",);
+    expect(ctx.downloadUrl,).toBe("",);
+  });
+},);
