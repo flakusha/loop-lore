@@ -173,12 +173,13 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
 }
 
 /**
- * Detect saved locale from localStorage.
- * Returns the saved locale if valid, otherwise the default.
+ * Resolve the active locale: an explicit localStorage preference wins, then
+ * the server-rendered `<html lang>` (Accept-Language detection), then default.
  * @returns {Locale}
  */
 export function getSavedLocale(): Locale {
-  const saved = readLocal("locale",);
+  const serverLocale = globalThis.document?.documentElement?.lang ?? "";
+  const saved = readLocal("locale",) || serverLocale;
   if (saved && (SUPPORTED_LOCALES as string[]).includes(saved,)) {
     return saved as Locale;
   }

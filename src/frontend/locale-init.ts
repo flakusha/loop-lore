@@ -4,7 +4,7 @@
 import { readLocal, } from "./storage";
 
 {
-  const saved = readLocal("locale",) || "en";
+  const saved = readLocal("locale",) || document.documentElement.lang || "en";
   document.documentElement.lang = saved;
   document.documentElement.dir = saved === "ar" ? "rtl" : "ltr";
   globalThis.currentLocale = saved;

@@ -11,6 +11,7 @@
  * variant for inline display. Failures degrade to the original message —
  * never blocks rendering.
  */
+import { getSavedLocale, } from "../i18n";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -30,7 +31,7 @@ export const messageTranslate: Partial<ChatState> & ThisType<ChatState> = {
    */
   mtLocale(): string {
     const match = /(?:^|;\s*)ll_locale=([^;]+)/.exec(document.cookie,);
-    return match?.[1] ?? "en";
+    return match?.[1] ?? getSavedLocale();
   },
 
   /**

@@ -19,6 +19,10 @@ import { initTelemetry, } from "./telemetry";
 
 const log = rootLog.child({ module: "app", },);
 
+// Captured while the core bundle evaluates, before locale-init.js rewrites
+// <html lang>; keeps the server-injected catalog authoritative on first visit.
+const injectedLocale = (globalThis.document?.documentElement?.lang ?? "") as Locale;
+
 globalThis.app = function() {
   return {
     toasts: [] as Array<{ type: string; msg: string; icon: string }>,
@@ -136,6 +140,11 @@ globalThis.app = function() {
      * @returns {Promise<void>}
      */
     async loadLocale(locale: string,) {
+      if (locale === injectedLocale && Object.keys(globalThis.__localeStrings ?? {},).length > 0) {
+        applyDirection(locale as Locale,);
+        return;
+      }
+
       try {
         const res = await apiFetch(`/locales/${locale}.json`,);
         if (res.ok) {
