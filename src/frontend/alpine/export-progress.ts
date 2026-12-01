@@ -237,10 +237,15 @@ export const exportProgress: ExportProgressState = {
         return;
       }
 
+      // Capture the job at request start: a newer export can begin while the
+      // response is in flight (same guard idiom as chat-branches.ts).
+      const jobId = this.jobId;
       try {
-        const res = await apiFetch(`/api/v1/export/status/${this.jobId}`, {},);
+        const res = await apiFetch(`/api/v1/export/status/${jobId}`, {},);
         if (!res.ok) { return; }
         const snapshot = (await res.json()) as JobStatusSnapshot;
+        // Stale-response guard: B started while A's status was in flight.
+        if (this.jobId !== jobId) { return; }
         const terminal = this.applySnapshot(snapshot,);
         if (terminal) { this.stopTracking(); }
       } catch (error) {

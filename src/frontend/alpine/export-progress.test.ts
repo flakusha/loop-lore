@@ -300,6 +300,41 @@ describeOrSkip("exportProgress.startPolling tick", () => {
     expect(ctx.status,).toBe("completed",);
     expect(ctx._pollTimer,).toBeNull();
   });
+
+  test("a stale A snapshot cannot overwrite a newly started B", async () => {
+    const resolvers: Array<(res: Response,) => void> = [];
+    handler = () =>
+      new Promise<Response>((resolve,) => {
+        resolvers.push(resolve,);
+      },);
+
+    const ctx = baseCtx();
+    ctx.jobId = "j1";
+    ctx.status = "processing";
+    ctx.startPolling();
+    expect(calls[0]?.url,).toBe("/api/v1/export/status/j1",);
+
+    // Switch to export B while A's status response is still in flight.
+    ctx.reset();
+    ctx.applyEvent({ type: "job_created", jobId: "j2", status: "processing", },);
+
+    resolvers[0]?.(Response.json({
+      id: "j1",
+      status: "completed",
+      progress: 1,
+      total: 1,
+      percentage: 100,
+      currentStep: "chats",
+      createdAt: "2026-01-01T00:00:00Z",
+    },),);
+
+    await Bun.sleep(20,);
+
+    expect(ctx.jobId,).toBe("j2",);
+    expect(ctx.status,).toBe("processing",);
+    expect(ctx.downloadUrl,).toBe("",);
+    ctx.stopTracking();
+  });
 },);
 
 describeOrSkip("exportProgress._sse teardown", () => {
