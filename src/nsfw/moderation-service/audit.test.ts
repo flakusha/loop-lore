@@ -281,6 +281,7 @@ describe("audit — notifyUser", () => {
       ["shadow", "Some of your NSFW interactions have been limited.",],
       ["unshadow", "Your NSFW access restrictions have been lifted.",],
     ];
+
     let n = 0;
     for (const [actionType, body,] of cases) {
       n++;
@@ -290,16 +291,19 @@ describe("audit — notifyUser", () => {
         birth_date: "1990-01-01",
         age_gate_accepted_at: "2026-01-01T00:00:00Z",
       },);
+
       await notifyUser(
         { db, log: svc["log"], } as any,
         id,
         actionType,
       );
+
       const notif = await db
         .selectFrom("notifications",)
         .select(["body",],)
         .where("user_id", "=", id,)
         .executeTakeFirst();
+
       expect(notif?.body,).toBe(body,);
     }
   });
