@@ -2,13 +2,100 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import type { Kysely, } from "kysely";
 import { getLocationHistory, } from "../../chat/service";
-import { ChatParticipantRole, } from "../../db/enums";
+import { ChatParticipantRole, ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
+import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { forbiddenResponse as forbidden, jsonCreated, jsonError, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
+
+/**
+ * Outcome of the join gate.
+ */
+interface JoinGate {
+  /** Rejection reason (403), or null when the join may proceed. */
+  reason: string | null;
+  /** The caller is already a participant (400 on a redundant join). */
+  alreadyParticipant: boolean;
+}
+
+/**
+ * Who may join a chat.
+ *
+ * Owners (`chat_owners`) and participants (`chat_participants`) already hold
+ * chat access — see `checkChatAccess` — so they are never blocked here. Any
+ * other caller may only join a PUBLIC chat, and only when that chat lives in
+ * a world the caller can access (world owner/admin, public world, or world
+ * member). A private chat stays closed: joining grants participant read
+ * access to every message of the chat.
+ * @param database
+ * @param chatId
+ * @param worldId the chat's world (a join requires a world-linked chat)
+ * @param visibility the chat's `chats.visibility`
+ * @param userId the joining user
+ * @param userRole the joining user's role
+ * @returns {Promise<JoinGate>}
+ */
+async function checkJoinGate(
+  database: Kysely<DB>,
+  chatId: string,
+  worldId: string,
+  visibility: string,
+  userId: string,
+  userRole: string | null,
+): Promise<JoinGate> {
+  const owner = await database
+    .selectFrom("chat_owners",)
+    .select("user_id",)
+    .where("chat_id", "=", chatId,)
+    .where("user_id", "=", userId,)
+    .executeTakeFirst();
+
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("chat_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (owner || participant) {
+    return { reason: null, alreadyParticipant: participant !== undefined, };
+  }
+
+  // Check user can access the chat's world (owner/admin, public, or world member)
+  const world = await database
+    .selectFrom("worlds",)
+    .select(["owner_id", "visibility",],)
+    .where("id", "=", worldId,)
+    .executeTakeFirst();
+
+  const isOwnerOrAdmin = world !== undefined &&
+    (world.owner_id === userId || can(userRole, "admin.chat",));
+
+  const isPublicWorld = world?.visibility === WorldVisibility.Public;
+  if (!isOwnerOrAdmin && !isPublicWorld) {
+    const member = await database
+      .selectFrom("world_members",)
+      .select("actor_id",)
+      .where("world_id", "=", worldId,)
+      .where("actor_id", "=", userId,)
+      .executeTakeFirst();
+
+    if (!member) {
+      return { reason: "You are not a member of this world", alreadyParticipant: false, };
+    }
+  }
+
+  // Private (and unlisted) chats are closed to non-members.
+  if (visibility !== ChatVisibility.Public) {
+    return { reason: "This chat is private", alreadyParticipant: false, };
+  }
+
+  return { reason: null, alreadyParticipant: false, };
+}
 
 /**
  * @param opts
@@ -32,7 +119,7 @@ export function joinRoutes(opts: HandlerOpts, prefix = "/api",) {
           // Check chat exists and is world-linked (joinable)
           const chatWorld = await database
             .selectFrom("chats",)
-            .select("world_id",)
+            .select(["world_id", "visibility",],)
             .where("id", "=", chatId,)
             .executeTakeFirst();
 
@@ -40,40 +127,23 @@ export function joinRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonError({ message: "Chat is not joinable — no world assigned", status: 400, },);
           }
 
-          // Check user can access the chat's world (owner/admin, public, or world member)
-          const world = await database
-            .selectFrom("worlds",)
-            .select(["owner_id", "visibility",],)
-            .where("id", "=", chatWorld.world_id,)
-            .executeTakeFirst();
-
           const userRole = ctx.userRole as string | null;
-          const isOwnerOrAdmin = world !== undefined &&
-            (world.owner_id === userId || can(userRole, "admin.chat",));
 
-          const isPublicWorld = world?.visibility === WorldVisibility.Public;
-          if (!isOwnerOrAdmin && !isPublicWorld) {
-            const member = await database
-              .selectFrom("world_members",)
-              .select("actor_id",)
-              .where("world_id", "=", chatWorld.world_id,)
-              .where("actor_id", "=", userId,)
-              .executeTakeFirst();
+          const gate = await checkJoinGate(
+            database,
+            chatId,
+            chatWorld.world_id,
+            chatWorld.visibility,
+            userId,
+            userRole,
+          );
 
-            if (!member) {
-              return forbidden("You are not a member of this world",);
-            }
+          if (gate.reason) {
+            return forbidden(gate.reason,);
           }
 
           // Check user is not already a participant
-          const existing = await database
-            .selectFrom("chat_participants",)
-            .select("chat_id",)
-            .where("chat_id", "=", chatId,)
-            .where("actor_id", "=", userId,)
-            .executeTakeFirst();
-
-          if (existing) {
+          if (gate.alreadyParticipant) {
             return jsonError({ message: "Already a participant in this chat", status: 400, },);
           }
 

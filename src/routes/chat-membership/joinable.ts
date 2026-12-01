@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
+import { ChatVisibility, } from "../../db/enums";
+import { WorldVisibility, } from "../../db/enums-story";
+import { can, } from "../../users/permissions";
 import { jsonPaginated, requireUserId, } from "../http-utils";
 import { log, } from "./log";
 import { type HandlerOpts, JoinableQuery, } from "./types";
@@ -29,7 +32,8 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           // Find chats where:
           // 1. Chat has a world_id (world-linked chats are discoverable)
-          // 2. User is NOT already a participant
+          // 2. Chat is PUBLIC (private chats must not be enumerable)
+          // 3. User is NOT already a participant
           let qb = database
             .selectFrom("chats",)
             .innerJoin("chat_participants", "chat_participants.chat_id", "chats.id",)
@@ -43,6 +47,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
               database.fn.count<number>("chat_participants.actor_id",).as("participantCount",),
             ],)
             .where("chats.world_id", "is not", null,)
+            .where("chats.visibility", "=", ChatVisibility.Public,)
             .groupBy("chats.id",);
 
           // Exclude chats user is already in
@@ -61,6 +66,31 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           // Location filter
           if (query.location) {
             qb = qb.where("chats.current_location_id", "=", query.location,);
+          }
+
+          // Restrict to worlds the caller can access: worlds they own, public
+          // worlds, worlds they are a member of — or, for admins (`admin.chat`),
+          // every world. Mirrors the world-access check in `join.ts`.
+          const userRole = ctx.userRole as string | null;
+          if (!can(userRole, "admin.chat",)) {
+            const accessibleWorlds = database
+              .selectFrom("worlds",)
+              .select("worlds.id",)
+              .where((eb,) =>
+                eb.or([
+                  eb("worlds.owner_id", "=", userId,),
+                  eb("worlds.visibility", "=", WorldVisibility.Public,),
+                  eb.exists(
+                    eb
+                      .selectFrom("world_members",)
+                      .select("world_members.world_id",)
+                      .whereRef("world_members.world_id", "=", "worlds.id",)
+                      .where("world_members.actor_id", "=", userId,),
+                  ),
+                ],)
+              );
+
+            qb = qb.where("chats.world_id", "in", accessibleWorlds,);
           }
 
           const results = await qb
