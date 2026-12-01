@@ -19,7 +19,6 @@
 
 import { stripLeadingMention, } from "../../group-chat/mention-parser";
 import { isVnDecisionPending, } from "../vn/pending-decision";
-import { mergeReactiveSource, } from "./chat/merge-reactive";
 import { DRAFT_STORAGE_KEY, DRAFT_TTL_MS, STREAM_PREF_KEY, } from "./composer-pre-send/constants";
 import { decodeStoredDraft, type StoredDraft, } from "./composer-pre-send/draft-codec";
 import {
@@ -253,29 +252,30 @@ export function createComposerPreSend(deps: ComposerPreSendDeps = {},): Composer
  * @returns {ComposerPreSendState}
  */
 export function attachValidateDraft(factory: ComposerPreSendState,): ComposerPreSendState {
-  // Descriptor-preserving merge: the factory declares `sendBlockedReason`,
-  // `sendGateHint` and `turnSkipSuggested` as getters — a plain spread
-  // evaluates them once and freezes a stale snapshot before bootstrap.
-  // The factory type has no index signature; the merge writes through the
-  // property descriptor surface, so the accumulator is keyed generically and
-  // narrowed back to the factory type for the caller.
-  const composed: Record<string, unknown> = {};
-  mergeReactiveSource(composed, factory,);
+  const merged: ComposerPreSendState = {
+    ...factory,
+    /**
+     * @param {unknown} text
+     * @param {unknown} participants
+     * @param {unknown} pendingAssetIds
+     * @returns {PreSendValidation}
+     */
+    validateDraft(text, participants, pendingAssetIds,) {
+      return validatePreSend(text, participants, pendingAssetIds,);
+    },
+  };
 
-  /**
-   * @param {unknown} text
-   * @param {unknown} participants
-   * @param {unknown} pendingAssetIds
-   * @returns {PreSendValidation}
-   */
-  const validateDraft = (
-    text: Parameters<typeof validatePreSend>[0],
-    participants: Parameters<typeof validatePreSend>[1],
-    pendingAssetIds: Parameters<typeof validatePreSend>[2],
-  ) => validatePreSend(text, participants, pendingAssetIds,);
+  // The spread above EVALUATES the factory getters (sendBlockedReason,
+  // sendGateHint, turnSkipSuggested) once at bootstrap time — when
+  // `this.activeChat` is still null — and freezes a stale snapshot that
+  // permanently disables the send button. Re-attach the accessors so they
+  // stay live on the chat state (same trap mergeReactiveSource documents).
+  for (const name of Object.getOwnPropertyNames(factory,)) {
+    const desc = Object.getOwnPropertyDescriptor(factory, name,);
+    if (desc && !("value" in desc)) { Object.defineProperty(merged, name, desc,); }
+  }
 
-  composed.validateDraft = validateDraft;
-  return composed as unknown as ComposerPreSendState;
+  return merged;
 }
 
 /** Re-exported so the test surface has a single entry point. */
