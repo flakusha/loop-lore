@@ -26,6 +26,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { AsyncStore, } from "../../async/store";
 import { ChatType, MessageRole, } from "../../db/enums";
+import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -35,6 +36,7 @@ import {
   insertChats,
   insertMessages,
   insertUsers,
+  insertWorldMembers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { v1Routes, } from "../v1";
@@ -274,5 +276,102 @@ describe("GET /api/v1/chats — filter dimensions", () => {
     const paged = await listChats(db, F_USER, `?type=${ChatType.Group}&pageSize=1`,);
     expect(paged.data.length,).toBe(1,);
     expect(paged.pagination.total,).toBe(2,);
+  });
+});
+
+describe("GET /api/v1/chats — public chats in private worlds", () => {
+  const outsider = "world-gate-outsider";
+  const worldOwner = "world-gate-owner";
+  const member = "world-gate-member";
+  const third = "world-gate-third";
+  const privateWorld = "world-gate-private";
+  const publicWorld = "world-gate-public";
+  const hidden = "world-gate-hidden-chat";
+  const shownWorld = "world-gate-public-world-chat";
+  const shownWorldless = "world-gate-worldless-chat";
+  const privateChat = "world-gate-private-chat";
+
+  let db: Kysely<DB>;
+
+  async function listAs(userId: string | null, userRole: string,): Promise<Paginated> {
+    const app = new Elysia({ name: "test-chats-list-world-gate", },)
+      .derive(() => ({ userId, userRole, sessionId: null, locale: "en", t: (k: string,) => k, }))
+      .use(v1Routes({ database: db, config: {} as never, asyncStore: stubAsyncStore(), },),) as unknown as Elysia;
+
+    const res = await app.handle(new Request("http://localhost/api/v1/chats",),);
+    expect(res.status,).toBe(200,);
+    return await res.json() as Paginated;
+  }
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    for (const id of [outsider, worldOwner, member, third,]) {
+      await insertUsers(db, id, id, { id: id as never, },);
+      await insertActors(db, id, { id: id as never, user_id: id as never, owner_id: id as never, },);
+    }
+
+    await insertWorlds(db, worldOwner, "Private", { id: privateWorld as never, visibility: WorldVisibility.Private, },);
+    await insertWorlds(db, worldOwner, "Public", { id: publicWorld as never, visibility: WorldVisibility.Public, },);
+    await insertWorldMembers(db, privateWorld, member,);
+
+    await insertChats(db, "Hidden In Private", third, {
+      id: hidden as never,
+      visibility: "public",
+      world_id: privateWorld as never,
+    },);
+
+    await insertChats(db, "Shown In Public World", third, {
+      id: shownWorld as never,
+      visibility: "public",
+      world_id: publicWorld as never,
+    },);
+
+    await insertChats(db, "Shown Worldless", third, {
+      id: shownWorldless as never,
+      visibility: "public",
+    },);
+
+    await insertChats(db, "Private In Private", third, {
+      id: privateChat as never,
+      visibility: "private",
+      world_id: privateWorld as never,
+    },);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  test("an outsider receives no row or fields for a public chat in a private world", async () => {
+    const body = await listAs(outsider, "user",);
+    const ids = body.data.map((c,) => c.id);
+    expect(ids,).not.toContain(hidden,);
+    expect(ids,).not.toContain(privateChat,);
+    expect(ids,).toContain(shownWorld,);
+    expect(ids,).toContain(shownWorldless,);
+    expect(body.data.some((c,) => c.name === "Hidden In Private"),).toBe(false,);
+    expect(JSON.stringify(body,),).not.toContain(hidden,);
+    expect(body.pagination.total,).toBe(body.data.length,);
+  });
+
+  test("the world owner and a world member see the private-world public chat", async () => {
+    for (const viewer of [worldOwner, member,]) {
+      const ids = (await listAs(viewer, "user",)).data.map((c,) => c.id);
+      expect(ids,).toContain(hidden,);
+    }
+  });
+
+  test("an admin sees public chats in every world", async () => {
+    const ids = (await listAs(outsider, "admin",)).data.map((c,) => c.id);
+    expect(ids,).toContain(hidden,);
+  });
+
+  test("guest listing stays limited to public worlds and worldless public chats", async () => {
+    const ids = (await listAs(null, "guest",)).data.map((c,) => c.id);
+    expect(ids,).toContain(shownWorld,);
+    expect(ids,).toContain(shownWorldless,);
+    expect(ids,).not.toContain(hidden,);
+    expect(ids,).not.toContain(privateChat,);
   });
 });
