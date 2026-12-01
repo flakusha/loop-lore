@@ -2,14 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // Parallel-safe: per-test in-memory DB and injected worktree removal.
-import { afterEach, beforeEach, expect, test, } from "bun:test";
+import { afterEach, beforeEach, expect, test, vi, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { AgentTokenScope, } from "../db/enums-core/agent-tokens";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { installFakeLogger, } from "../test-utils/fake-logger";
 import { insertAgentTokens, insertRsiAgentWorktrees, } from "../test-utils/insert-helpers";
-import { cleanupIdleWorktrees, MAX_WORKTREE_IDLE_MS, } from "./cleanup";
+import { CLEANUP_INTERVAL_MS, cleanupIdleWorktrees, MAX_WORKTREE_IDLE_MS, startWorktreeCleanup, } from "./cleanup";
 
 const NOW = 1_800_000_000_000;
 
@@ -33,6 +34,11 @@ async function seedWorktree(): Promise<string> {
     last_active_at: new Date(NOW - MAX_WORKTREE_IDLE_MS - 1_000,).toISOString(),
     disk_bytes: 0,
   },);
+}
+
+/** Drain pending promise microtasks after a fake-timer tick. */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 16; i++) { await Promise.resolve(); }
 }
 
 test("a collected worktree writes one audit row", async () => {
@@ -87,4 +93,34 @@ test("a failed removal leaves no audit row", async () => {
     .execute();
 
   expect(actions,).toHaveLength(0,);
+});
+
+test("a failed hourly sweep emits one structured warning", async () => {
+  const { calls, restore, } = installFakeLogger();
+  vi.useFakeTimers();
+  let stop: (() => void) | undefined;
+  try {
+    const failingDb = {
+      selectFrom: () => {
+        throw new Error("db down",);
+      },
+    } as unknown as Kysely<DB>;
+
+    stop = startWorktreeCleanup({
+      database: failingDb,
+      removeWorktree: async () => {},
+    },);
+
+    vi.advanceTimersByTime(CLEANUP_INTERVAL_MS,);
+    await flushMicrotasks();
+
+    const warns = calls.filter((call,) => call.level === "warn");
+    expect(warns,).toHaveLength(1,);
+    expect(warns[0]?.message,).toContain("sweep failed",);
+    expect(warns[0]?.args[0],).toEqual({ error: "Error: db down", },);
+  } finally {
+    stop?.();
+    vi.useRealTimers();
+    restore();
+  }
 });

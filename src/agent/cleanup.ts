@@ -8,6 +8,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
 import { parseExpiryMs, toDate, } from "../utils/date";
 import { MAX_WORKTREE_BYTES, } from "./api/sandbox";
@@ -72,8 +73,11 @@ export async function cleanupIdleWorktrees(opts: CleanupOpts,): Promise<number> 
 /** Starts the hourly timer; returns a stop handle for tests/shutdown. */
 export function startWorktreeCleanup(opts: CleanupOpts,): () => void {
   const timer = setInterval(() => {
-    void cleanupIdleWorktrees(opts,).catch(() => {
+    void cleanupIdleWorktrees(opts,).catch((error: unknown,) => {
       // best effort — a failed sweep is retried next hour
+      getLogger().warn("cleanup: hourly worktree sweep failed", {
+        error: String(error,),
+      },);
     },);
   }, CLEANUP_INTERVAL_MS,);
 
