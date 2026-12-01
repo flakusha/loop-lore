@@ -113,6 +113,7 @@ interface ExternalRun {
 async function runExternal(
   argv: string[],
   options: ExternalToolOptions,
+  signal?: AbortSignal,
 ): Promise<ExternalRun> {
   const spawn = options.spawn ?? ((opts,) => Bun.spawn(opts,) as unknown as ExternalProcess);
   const child = spawn({
@@ -125,17 +126,26 @@ async function runExternal(
   },);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_resolve, reject,) => {
-    timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`external tool timed out after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`,),);
-    }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
-  },);
+  const deadline = Promise.withResolvers<never>();
+  timer = setTimeout(() => {
+    child.kill();
+    deadline.reject(new Error(`external tool timed out after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`,),);
+  }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
+
+  // Reject before killing: the caller must see the abort, not a killed exit code.
+  const onAbort = () => {
+    deadline.reject(new Error("external tool aborted",),);
+    child.kill();
+  };
+
+  if (signal?.aborted) { onAbort(); }
+  else { signal?.addEventListener("abort", onAbort, { once: true, },); }
 
   try {
-    await Promise.race([child.exited, deadline,],);
+    await Promise.race([child.exited, deadline.promise,],);
   } finally {
     if (timer !== undefined) { clearTimeout(timer,); }
+    signal?.removeEventListener("abort", onAbort,);
   }
 
   const stdout = await readCapped(child.stdout,);
@@ -180,7 +190,7 @@ export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefini
       additionalProperties: false,
     },
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    handler: async (params,): Promise<ToolResult> => {
+    handler: async (params, ctx,): Promise<ToolResult> => {
       const argv = params.argv;
       if (
         !Array.isArray(argv,) || argv.length === 0 ||
@@ -194,7 +204,7 @@ export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefini
       }
 
       try {
-        return toResult("rtk", await runExternal(["rtk", ...argv,], options,),);
+        return toResult("rtk", await runExternal(["rtk", ...argv,], options, ctx?.signal,),);
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }
@@ -221,7 +231,7 @@ export function createCtxCallTool(options: ExternalToolOptions = {},): ToolDefin
       additionalProperties: false,
     },
     timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    handler: async (params,): Promise<ToolResult> => {
+    handler: async (params, ctx,): Promise<ToolResult> => {
       const tool = params.tool;
       const args = params.args;
       if (typeof tool !== "string" || !CTX_TOOLS.has(tool,)) {
@@ -240,15 +250,19 @@ export function createCtxCallTool(options: ExternalToolOptions = {},): ToolDefin
       try {
         return toResult(
           tool,
-          await runExternal([
-            "lean-ctx",
-            "call",
-            tool,
-            "--project-root",
-            options.cwd ?? process.cwd(),
-            "--json",
-            json,
-          ], options,),
+          await runExternal(
+            [
+              "lean-ctx",
+              "call",
+              tool,
+              "--project-root",
+              options.cwd ?? process.cwd(),
+              "--json",
+              json,
+            ],
+            options,
+            ctx?.signal,
+          ),
         );
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);

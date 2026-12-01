@@ -44,6 +44,11 @@ export async function executePluginTool(
   ctx?: ToolExecutionContext,
 ): Promise<ToolResult> {
   const timeoutMs = tool.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
+  const controller = new AbortController();
+  // Handlers that ignore `signal` keep the exact same context shape as before.
+  const handlerCtx: ToolExecutionContext | undefined = ctx === undefined
+    ? undefined
+    : { ...ctx, signal: controller.signal, };
   try {
     assertToolPolicySatisfied(tool,);
     // Residual TOCTOU (accepted): the guard validates the params as passed,
@@ -58,9 +63,10 @@ export async function executePluginTool(
       requestRootChange: ctx?.requestRootChange,
     },);
 
-    const handler = Promise.resolve(tool.handler(params, ctx));
+    const handler = Promise.resolve(tool.handler(params, handlerCtx));
     return await new Promise<ToolResult>((resolve, reject) => {
       const timer = setTimeout(() => {
+        controller.abort();
         reject(new Error(`Tool "${tool.name}" timed out after ${timeoutMs}ms`));
       }, timeoutMs);
 

@@ -124,4 +124,34 @@ describe("external harness tools", () => {
     expect(badArgs.isError,).toBe(true,);
     expect(fake.calls(),).toBeUndefined();
   });
+
+  it("kills a running child when the execution context signal aborts", async () => {
+    const exited = Promise.withResolvers<number>();
+    let killed = false;
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: stream("partial",),
+      stderr: stream("",),
+      exited: exited.promise,
+      kill: () => {
+        killed = true;
+        exited.resolve(137,);
+      },
+    });
+
+    const controller = new AbortController();
+    const tool = createRtkRunTool({ spawn, timeoutMs: 60_000, },);
+    const resultPromise = tool.handler({ argv: ["status",], }, {
+      db: {} as never,
+      actorId: "actor",
+      chatId: "chat",
+      signal: controller.signal,
+    },);
+
+    controller.abort();
+    const result = await resultPromise;
+
+    expect(killed,).toBe(true,);
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("aborted",);
+  });
 });
