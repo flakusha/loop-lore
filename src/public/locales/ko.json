@@ -1845,6 +1845,7 @@
     "sort": "Sort"
   },
   "toasts": {
+    "newMessage": "New message in {name}",
     "confirmModifyEntity": "\"{name}\"에 제안된 변경 사항을 적용하시겠습니까?",
     "entityModified": "{name}에 변경 사항을 적용했습니다",
     "failedModifyEntity": "{name}에 변경 사항을 적용하지 못했습니다",

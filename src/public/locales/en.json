@@ -1968,6 +1968,7 @@
     }
   },
   "toasts": {
+    "newMessage": "New message in {name}",
     "confirmModifyEntity": "Apply the suggested changes to \"{name}\"?",
     "entityModified": "Changes applied to {name}",
     "failedModifyEntity": "Failed to apply changes to {name}",
