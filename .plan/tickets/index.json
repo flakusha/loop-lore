@@ -2545,6 +2545,20 @@
     "title": "Chat input fills up but send is impossible",
     "type": "BUG"
   },
+  "BUG-CHAT-JOIN-AND-DISCOVERY-IGNORE-CHATS-VISIBILITY": {
+    "hash": "4857a34",
+    "git_issue": "4857a34",
+    "extid": "BUG-CHAT-JOIN-AND-DISCOVERY-IGNORE-CHATS-VISIBILITY",
+    "type": "BUG",
+    "title": "Chat join and discovery ignore chats.visibility",
+    "label": "bug",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-chat-join-and-discovery-ignore-chats-visibility.md",
+    "status": "done"
+  },
   "BUG-CHAT-KEY-HISTORY-LOSS-JOIN-LEAVE": {
     "epic": "epic-crypto",
     "extid": "BUG-CHAT-KEY-HISTORY-LOSS-JOIN-LEAVE",
