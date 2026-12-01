@@ -101,6 +101,12 @@ export interface ToolExecutionContext {
    * outside the worktree root. Every escalation is logged; default is deny.
    */
   requestRootChange?: boolean;
+  /**
+   * Aborted by `executePluginTool` when the tool timeout fires. Handlers that
+   * do cancellable work should observe it; ignoring it keeps the old
+   * fire-and-forget behaviour.
+   */
+  signal?: AbortSignal;
 }
 
 /**

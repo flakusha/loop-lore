@@ -77,7 +77,7 @@ describeReal("executeToolCalls context forwarding", () => {
       { id: "call-1", function: { name: "echo_ctx", arguments: "{}", }, },
     ], ctx,);
 
-    expect(received,).toEqual(ctx,);
+    expect(received,).toEqual({ ...ctx, signal: expect.any(AbortSignal,), },);
     expect(results[0]?.role,).toBe("tool",);
     expect(results[0]?.content,).toBe("ok",);
   });
