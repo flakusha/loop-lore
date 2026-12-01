@@ -8,8 +8,18 @@
  */
 import { type Context, Elysia, t, } from "elysia";
 import { ActorPositionService, type LocationTreeNode, LocationTreeService, } from "../../locations";
+import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, routeDetail, routeErrors, } from "../http-utils";
+import { resolveActorAccess, } from "../actor-access";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  routeDetail,
+  routeErrors,
+  unauthorizedResponse,
+} from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -75,6 +85,12 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
         if (!physLoc) { return jsonError({ message: "physical location not found", status: HttpStatus.NotFound, },); }
         const worldErr = await requireWorldOwner(database, physLoc.world_id, userId, userRole,);
         if (worldErr) { return worldErr; }
+        if (typeof userId !== "string") { return unauthorizedResponse(); }
+        const actorDenied = await resolveActorAccess(database, ctx.params.actorId, userId,);
+        if (actorDenied && (actorDenied.status !== 403 || !can(userRole, "admin.character",))) {
+          return actorDenied;
+        }
+
         try {
           await positions.setPosition(ctx.params.actorId, ctx.body.physicalLocationId, ctx.body.spatialLocationId,);
           return jsonResponse({ ok: true, },);
