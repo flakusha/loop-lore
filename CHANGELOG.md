@@ -87,6 +87,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **New-message toasts are localized** — the unread-message toast now resolves through `toasts.newMessage` (with `chats.untitledChat` for unnamed chats) instead of hardcoded English, so non-English sessions see the toast in their own catalog language.
+
 - **Gallery card thumbnails cannot break out of their attributes** — a hostile `thumbUrl` or asset id (a URL or id containing `"` and `onerror=`) is entity-escaped in the thumbnail `src` attribute, so a provider- or user-influenced value can no longer close the attribute and inject an event handler; the same hostile id is now also escaped across the card wrapper (`data-testid` attributes get the canonical HTML escape, and the three Alpine `x-on:*` handlers embed it through the dual-context attribute+JS-string escape, so neither a `"` attribute breakout nor a `'` early string termination is possible) (`fix(views): escape gallery card thumbnail attributes`, `fix(views): escape the asset id across gallery card attributes`).
 
 - **Frontend HTML escaping now matches the server's byte-for-byte** — the canonical frontend `escapeHtml` (`src/frontend/html-escape.ts`, consumed by the Alpine modules) emits `&#x27;` for apostrophes like `Bun.escapeHTML` does instead of the legacy `&#39;` spelling (same decoded value, same injection protection — only the emitted entity spelling changes); an equivalence unit test pins the helper's output against `Bun.escapeHTML` on fixtures and randomized strings.

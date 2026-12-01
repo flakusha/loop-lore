@@ -27,6 +27,7 @@ const originalApiFetch = globalState.apiFetch;
 const originalShowToast = globalState.showToast;
 const originalDocument = globalState.document;
 const originalCss = globalState.CSS;
+const originalLocaleStrings = globalState.__localeStrings;
 // Save the pre-file window state: assigning a window here must not leak into
 // later files in a shared-process serial run (a location-less window breaks
 // any code that evaluates window.location).
@@ -43,6 +44,10 @@ beforeEach(() => {
   globalState.EventSource = FakeEventSource;
   globalState.apiFetch = async () => Response.json({ chats: {}, },);
   globalState.showToast = () => {};
+  globalState.__localeStrings = {
+    toasts: { newMessage: "New message in {name}", },
+    chats: { untitledChat: "Chat", },
+  };
 },);
 
 afterEach(() => {
@@ -51,6 +56,7 @@ afterEach(() => {
   globalState.showToast = originalShowToast;
   globalState.document = originalDocument;
   globalState.CSS = originalCss;
+  globalState.__localeStrings = originalLocaleStrings;
   if (installedWindow) {
     if (hadWindow) {
       (globalThis as { window?: unknown }).window = originalWindow;
@@ -201,6 +207,33 @@ describe("NotificationsManager activity snapshot", () => {
 
     expect(m.getUnseenCount("chat-3",),).toBe(2,);
     expect(toasts,).toEqual(["New message in Third",],);
+    m.stop();
+  });
+
+  test("the toast text resolves through t() under a non-English locale", () => {
+    globalState.__localeStrings = {
+      toasts: { newMessage: "Nouveau message dans {name}", },
+      chats: { untitledChat: "Conversation", },
+    };
+
+    installBadgeDom("chat-5",);
+    const m = new NotificationsManager();
+    m.start();
+    const activity = FakeEventSource.instances[0]!.listeners.get("activity",);
+    const toasts: string[] = [];
+    globalState.showToast = (_kind: string, message: string,) => {
+      toasts.push(message,);
+    };
+
+    activity?.({
+      data: JSON.stringify({
+        chats: {
+          "chat-5": { unseenCount: 1, lastMessageCreatedAt: null, chatName: "Third", },
+        },
+      },),
+    },);
+
+    expect(toasts,).toEqual(["Nouveau message dans Third",],);
     m.stop();
   });
 

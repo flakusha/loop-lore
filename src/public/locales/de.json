@@ -1845,6 +1845,7 @@
     "sort": "Sort"
   },
   "toasts": {
+    "newMessage": "New message in {name}",
     "confirmModifyEntity": "Die vorgeschlagenen Änderungen auf \"{name}\" anwenden?",
     "entityModified": "Änderungen auf {name} angewendet",
     "failedModifyEntity": "Änderungen auf {name} konnten nicht angewendet werden",

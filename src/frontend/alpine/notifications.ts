@@ -10,6 +10,7 @@
 // by the next SSE event. Unseen counts drive sidebar/chat-list badges
 // and a toast when a message lands in a chat the user isn't viewing.
 import { ActivitySnapshot, } from "../../validation/schemas/responses";
+import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
@@ -177,7 +178,7 @@ export class NotificationsManager {
 
       // Toast only on a genuine increase in a chat not currently open.
       if (next > prev && chatId !== this.state.activeChatId) {
-        showToast("info", `New message in ${entry.chatName ?? "a chat"}`,);
+        showToast("info", t("toasts.newMessage", { name: entry.chatName ?? t("chats.untitledChat",), },),);
       }
     }
   }
