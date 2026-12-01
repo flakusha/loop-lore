@@ -15,6 +15,7 @@
  *   and parties (world-travel simulation) from /travel/status, refreshed
  *   whenever the conditions SSE stream ticks
  */
+import { t, } from "./i18n";
 import { estimateTravelMinutes, formatEta, resolveTravelMethod, } from "./travel-methods";
 import { fetchWorldJson, } from "./world-fetch";
 import type {
@@ -171,7 +172,7 @@ export const travelInterface: Partial<WorldPageState> & ThisType<WorldPageState>
   /** @returns {void} */
   openTravelConfirm() {
     if (!this.destinationId) {
-      showToast("error", "Choose a destination first",);
+      showToast("error", t("toasts.chooseDestinationFirst",),);
       return;
     }
 

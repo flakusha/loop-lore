@@ -146,6 +146,9 @@ export const exportProgress: ExportProgressState = {
   },
 
   applySnapshot(snapshot: JobStatusSnapshot,) {
+    // Drop snapshots for a job this panel no longer tracks (a stale
+    // in-flight poll resolving after reset/startExport started a new job).
+    if (this.jobId && snapshot.id !== this.jobId) { return this.isTerminal(); }
     this.jobId = snapshot.id;
     this.status = snapshot.status;
     this.progress = snapshot.progress;
@@ -232,7 +235,8 @@ export const exportProgress: ExportProgressState = {
     this.stopTracking();
     if (!this.jobId) { return; }
     const tick = async () => {
-      if (!this.jobId || this.isTerminal()) {
+      const jobId = this.jobId;
+      if (!jobId || this.isTerminal()) {
         this.stopTracking();
         return;
       }
@@ -243,6 +247,9 @@ export const exportProgress: ExportProgressState = {
       try {
         const res = await apiFetch(`/api/v1/export/status/${jobId}`, {},);
         if (!res.ok) { return; }
+        // A new export may have started while this poll was in flight;
+        // drop the stale response so it cannot overwrite the new job.
+        if (this.jobId !== jobId) { return; }
         const snapshot = (await res.json()) as JobStatusSnapshot;
         // Stale-response guard: B started while A's status was in flight.
         if (this.jobId !== jobId) { return; }

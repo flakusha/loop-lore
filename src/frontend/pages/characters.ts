@@ -9,7 +9,7 @@ import { fetchMood, happinessColor, moodToEmoji, moodToLabel, } from "../alpine/
 import { refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
-import { showToast, } from "../ui";
+import { showToast, t, } from "../ui";
 import { fetchPartial, filterCards, } from "./shared";
 
 // Initialize traits + proactive messaging modules
@@ -107,20 +107,20 @@ export async function unlinkCharacterAsset(btn: HTMLElement,) {
     },);
 
     if (res.ok) {
-      showToast("success", "Asset unlinked",);
+      showToast("success", t("toasts.assetUnlinked",),);
       await loadCharacterGallery(modal, actorId,);
     } else {
-      showToast("error", "Failed to unlink asset",);
+      showToast("error", t("toasts.failedUnlinkAsset",),);
     }
   } catch {
-    showToast("error", "Failed to unlink asset",);
+    showToast("error", t("toasts.failedUnlinkAsset",),);
   }
 }
 
 export async function selectCharacterCard(id: string,) {
   const modal = await ensureModal();
   if (!modal) {
-    showToast("error", "Character detail unavailable",);
+    showToast("error", t("toasts.characterDetailUnavailable",),);
     return;
   }
 
@@ -136,21 +136,21 @@ export async function selectCharacterCard(id: string,) {
       id,
     },);
 
-    showToast("error", "Failed to load character",);
+    showToast("error", t("toasts.failedLoadCharacter",),);
     return;
   }
 
   try {
     await populateModal(modal, char, id,);
   } catch {
-    showToast("error", "Failed to load character",);
+    showToast("error", t("toasts.failedLoadCharacter",),);
   }
 }
 
 export async function startChatFromChar(btn: HTMLElement,) {
   const id = btn.dataset.id;
   if (!id) {
-    showToast("error", "Character not loaded yet",);
+    showToast("error", t("toasts.characterNotLoaded",),);
     return;
   }
 
@@ -165,10 +165,10 @@ export async function startChatFromChar(btn: HTMLElement,) {
       const data = await res.json();
       location.assign(`/views/chat?chatid=${encodeURIComponent(data.id,)}`,);
     } else {
-      showToast("error", "Failed to start chat",);
+      showToast("error", t("toasts.failedStartChat",),);
     }
   } catch {
-    showToast("error", "Failed to start chat",);
+    showToast("error", t("toasts.failedStartChat",),);
   }
 }
 
@@ -187,7 +187,7 @@ export async function deleteCharacter(btn: HTMLElement,) {
 
     if (res.ok) {
       document.querySelector("#character-detail-modal",)?.classList.remove("open",);
-      showToast("success", "Character deleted",);
+      showToast("success", t("toasts.characterDeleted",),);
       refreshHtmx("#character-grid",);
     } else {
       showToast("error", "Failed to delete character",);

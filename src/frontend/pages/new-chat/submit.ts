@@ -4,7 +4,7 @@
 import { jsonBody, } from "../../alpine/json";
 import { $, } from "../../dom";
 import { feFetch, } from "../../fe-fetch";
-import { showToast, } from "../../ui";
+import { showToast, t, } from "../../ui";
 import { getErrorMessage, } from "../shared";
 import { hasValidationHarness, type NewChatCtx, } from "./state";
 
@@ -47,14 +47,14 @@ export function bindSubmitHandler(ctx: NewChatCtx,): void {
           payload.gmGuided as boolean,
         );
       } else {
-        showToast("error", await getErrorMessage(res, "Failed to create chat",),);
+        showToast("error", await getErrorMessage(res, t("toasts.failedCreateChat",),),);
         if (btn) {
           btn.disabled = false;
           btn.textContent = "Create Chat";
         }
       }
     } catch {
-      showToast("error", "Network error",);
+      showToast("error", t("toasts.networkError",),);
       if (btn) {
         btn.disabled = false;
         btn.textContent = "Create Chat";

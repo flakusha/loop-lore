@@ -632,3 +632,42 @@ describeOrSkip("cleanupSSE", () => {
     expect(host._streamContent,).toBe("",);
   });
 },);
+
+describeOrSkip("generation poll chat-switch guard", () => {
+  test("checkGenerationStatus leaves the new chat untouched after a switch", async () => {
+    stubGlobals(null,);
+    genHandler = () =>
+      jsonRes({
+        isActive: true,
+        attemptId: "a1",
+        generation: { attemptId: "a1", status: "running", elapsedMs: 2000, chunksReceived: 2, charsReceived: 50, },
+      },);
+
+    const host = genHost();
+    const pending = chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    host.activeChat = "chat-2";
+    await pending;
+    expect(host.isGenerating,).toBe(false,);
+    expect(host.activeAttemptId,).toBeNull();
+    expect(host.generationDetail,).toBeNull();
+    expect(host.loads,).toEqual([],);
+  });
+
+  test("sendWithPreferredMode aborts when the active chat changes mid-poll", async () => {
+    const host = buildPreferredModeHost(false,);
+    let done = false;
+    host.checkGenerationStatus = async () => {
+      host.calls.push("status",);
+      host.isGenerating = true;
+      host.activeChat = "chat-2";
+    };
+
+    await chatGenerations.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
+      done = true;
+    },);
+
+    expect(host.calls.filter((c,) => c === "status"),).toHaveLength(1,);
+    expect(host.calls,).not.toContain("messages",);
+    expect(done,).toBe(false,);
+  });
+},);

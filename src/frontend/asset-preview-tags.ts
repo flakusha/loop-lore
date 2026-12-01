@@ -194,7 +194,7 @@ async function renderAutocomplete(
 }
 
 async function submitTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
       method: "POST",
@@ -205,12 +205,12 @@ async function submitTag(assetId: string, tag: string, scope: "user" | "global",
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to add tag",);
+    showToast("error", t("toasts.failedAddTag",),);
   }
 }
 
 async function removeTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
       method: "DELETE",
@@ -221,7 +221,7 @@ async function removeTag(assetId: string, tag: string, scope: "user" | "global",
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to remove tag",);
+    showToast("error", t("toasts.failedRemoveTag",),);
   }
 }
 
@@ -233,7 +233,7 @@ async function removeTag(assetId: string, tag: string, scope: "user" | "global",
  * @param newTag
  */
 async function renameTag(assetId: string, oldTag: string, newTag: string,): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/tags/rename`, {
       method: "POST",
@@ -244,12 +244,12 @@ async function renameTag(assetId: string, oldTag: string, newTag: string,): Prom
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to rename tag",);
+    showToast("error", t("toasts.failedRenameTag",),);
   }
 }
 
 async function dismissTag(assetId: string, tag: string,): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`, {
       method: "DELETE",
@@ -260,6 +260,6 @@ async function dismissTag(assetId: string, tag: string,): Promise<void> {
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to dismiss",);
+    showToast("error", t("toasts.failedDismiss",),);
   }
 }
