@@ -11,6 +11,7 @@ import { closeHarnessRuntime, } from "../integrations/harness/runtime";
 import { clearBootSentinel, } from "../integrity/boot";
 import { getLogger, } from "../logger";
 import { unloadAllPlugins, } from "../plugins";
+import { getJobJournal, } from "../services/job-journal";
 
 /** Exit code for a clean, signal-triggered shutdown. */
 const CLEAN_EXIT_CODE = 0;
@@ -66,6 +67,10 @@ export function registerShutdownHandlers(
     backgroundServices.stop();
     getScheduler()?.stop();
     await flushActiveStore();
+    // Drain the durable job journal before anything exits: put/release writes
+    // still queued here would otherwise never reach background_jobs, leaving
+    // boot reconciliation with nothing to fail and clients polling 404s.
+    await getJobJournal()?.flush();
     await serverManager.stopAll();
     closeHarnessRuntime();
     await unloadAllPlugins();
