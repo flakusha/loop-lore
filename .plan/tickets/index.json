@@ -24430,6 +24430,20 @@
     "title": "Persisted tool-call bubble for ToolCall/ToolResult rows",
     "type": "FEAT"
   },
+  "FEAT-TOOL-CATALOG-FREEZE-AND-REROUTE-MAP": {
+    "hash": "bb9ea34",
+    "git_issue": "bb9ea34",
+    "extid": "FEAT-TOOL-CATALOG-FREEZE-AND-REROUTE-MAP",
+    "type": "FEAT",
+    "title": "Tool catalog freeze and reroute map",
+    "label": "feat",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/FEAT-tool-catalog-freeze-and-reroute-map.md",
+    "status": "open"
+  },
   "FEAT-TOOL-EXECUTION-SANDBOX-WASM-CONTAINER-ISOLATION": {
     "epic": "epic-security-sandboxing",
     "extid": "FEAT-TOOL-EXECUTION-SANDBOX-WASM-CONTAINER-ISOLATION",
@@ -61595,6 +61609,20 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-rollback-ledger-append-only-mutation-log-blob-store-for-tmp-.md",
+    "status": "open"
+  },
+  "TASK-ROTATION-BEHAVIOUR-TRAINING-TARGETS": {
+    "hash": "90fa066",
+    "git_issue": "90fa066",
+    "extid": "TASK-ROTATION-BEHAVIOUR-TRAINING-TARGETS",
+    "type": "TASK",
+    "title": "Rotation behaviour training targets",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-training-finetune-datasets",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-rotation-behaviour-training-targets.md",
     "status": "open"
   },
   "TASK-ROUTE-PLUGIN-CALLS-THROUGH-THE-SHARED-PROVIDER-PATH": {
