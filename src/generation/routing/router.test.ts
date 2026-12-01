@@ -142,10 +142,12 @@ describe("ModelRouter", () => {
       const router = new ModelRouter({
         strategy: "bogus" as unknown as GenerationRoutingConfig["strategy"],
       },);
+
       const result = router.route(INTERACTIVE_TURN, [
         { ...bare("b",), costPer1kTokens: 2, },
         { ...bare("a",), costPer1kTokens: 1, },
       ],);
+
       expect(order(result,),).toEqual(["b", "a",],);
     });
 
@@ -157,10 +159,12 @@ describe("ModelRouter", () => {
           strategy: "bogus" as unknown as GenerationRoutingConfig["strategy"],
         },],
       },);
+
       const result = router.route(INTERACTIVE_TURN, [
         { ...bare("b",), costPer1kTokens: 2, },
         { ...bare("a",), costPer1kTokens: 1, },
       ],);
+
       expect(order(result,),).toEqual(["b", "a",],);
     });
   });

@@ -73,11 +73,13 @@ function normalizeRoutingConfig(
   if (!config) { return undefined; }
   const valid = isKnownStrategy(config.strategy,) &&
     (config.rules ?? []).every((rule,) => isKnownStrategy(rule.strategy,));
+
   if (valid) { return config; }
   getChildLogger("model-router",)?.warn(
     "Unknown model routing strategy; failing closed to capability-match",
     { strategy: config.strategy, },
   );
+
   return {
     ...config,
     strategy: isKnownStrategy(config.strategy,) ? config.strategy : "capability-match",
