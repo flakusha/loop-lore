@@ -34,6 +34,8 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { ChatVisibility, } from "../../db/enums";
+import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -75,6 +77,7 @@ async function seedChat(
     id,
     world_id: worldId,
     current_location_id: opts.currentLocationId ?? null,
+    visibility: ChatVisibility.Public,
   },);
 
   // Seed at least one participant so the INNER JOIN keeps the chat visible.
@@ -118,8 +121,15 @@ describe("joinableRoutes", () => {
 
     worldA = uid();
     worldB = uid();
-    await insertWorlds(db, otherUserId, "World A", { id: worldA, },);
-    await insertWorlds(db, otherUserId, "World B", { id: worldB, },);
+    await insertWorlds(db, otherUserId, "World A", {
+      id: worldA,
+      visibility: WorldVisibility.Public,
+    },);
+
+    await insertWorlds(db, otherUserId, "World B", {
+      id: worldB,
+      visibility: WorldVisibility.Public,
+    },);
 
     locationA = uid();
     locationB = uid();

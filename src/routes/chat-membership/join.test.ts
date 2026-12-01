@@ -5,7 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
-import { ChatParticipantRole, } from "../../db/enums";
+import { ChatParticipantRole, ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
@@ -181,6 +181,7 @@ describe("joinRoutes — POST /api/chats/:id/join", () => {
       type: "group",
       mode: "story",
       world_id: worldId,
+      visibility: ChatVisibility.Public,
     } as never,);
 
     const app = makeApp(db, userId,);
@@ -257,6 +258,7 @@ describe("joinRoutes — POST /api/chats/:id/join", () => {
       type: "group",
       mode: "story",
       world_id: worldId,
+      visibility: ChatVisibility.Public,
     } as never,);
 
     // admin role grants admin.chat
@@ -291,6 +293,7 @@ describe("joinRoutes — POST /api/chats/:id/join", () => {
       type: "group",
       mode: "story",
       world_id: worldId,
+      visibility: ChatVisibility.Public,
     } as never,);
 
     const app = makeApp(db, memberId,);
@@ -364,6 +367,7 @@ describe("joinRoutes — POST /api/chats/:id/join", () => {
       mode: "story",
       world_id: worldId,
       current_location_id: locationB,
+      visibility: ChatVisibility.Public,
     } as never,);
 
     await insertChatLocationEvents(db, chatId, "manual", {
@@ -409,6 +413,7 @@ describe("joinRoutes — POST /api/chats/:id/join", () => {
       mode: "story",
       world_id: worldId,
       current_location_id: null,
+      visibility: ChatVisibility.Public,
     } as never,);
 
     const app = makeApp(db, userId,);
