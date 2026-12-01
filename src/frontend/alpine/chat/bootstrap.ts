@@ -130,6 +130,11 @@ export function chatState() {
   mergeReactiveSource(state, chatUtils,);
   mergeReactiveSource(state, chatSections,);
   mergeReactiveSource(state, chatSectionsNav,);
+  // Composer pre-send declares getters (sendBlockedReason, sendGateHint,
+  // turnSkipSuggested) — a plain spread evaluates them once at bootstrap
+  // (activeChat still null) and freezes a stale "no_active_chat", permanently
+  // disabling the send button (BUG-mobile-outbox-send-button-frozen-gate).
+  mergeReactiveSource(state, attachValidateDraft(createComposerPreSend(),),);
   // chatParticipants declares getters (isGroupChat, filteredAvailableActors) —
   // a plain spread would freeze them, so merge descriptor-preserving.
   mergeReactiveSource(state, chatParticipants,);
@@ -141,10 +146,6 @@ export function chatState() {
   // actorModelActions declares the _actorModelRows getter — a plain spread
   // (as in chatSettings) would freeze it to a static empty array.
   mergeReactiveSource(state, actorModelActions,);
-  // createComposerPreSend declares sendBlockedReason / sendGateHint /
-  // turnSkipSuggested getters — merge descriptor-preserving with the
-  // validateDraft shim attached instead of freezing them via spread.
-  mergeReactiveSource(state, attachValidateDraft(createComposerPreSend(),),);
 
   return state as unknown as AlpineState<ChatState>;
 }
