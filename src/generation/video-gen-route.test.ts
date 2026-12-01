@@ -17,6 +17,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import * as realDelete from "../assets/service/delete";
 import * as realPersist from "../assets/service/persist-generated";
 import * as realConfigLoad from "../config/load";
 import { createConfigSchema, } from "../config/schema-class";
@@ -41,6 +42,13 @@ let engineOutcome: { ok: true } | { ok: false; error: string; status: number } =
 let engineCalls = 0;
 /** Invoked inside the engine stub to cancel the chat mid-render. */
 let engineCancel: (() => void) | null = null;
+/**
+ * Invoked inside the persist stub to cancel the chat mid-persist: the render
+ * settled, but the discard lands while the asset write is in flight.
+ */
+let persistCancel: (() => void) | null = null;
+/** Asset ids the delete stub removed (post-persist discard cleanup). */
+const deletedAssetIds: string[] = [];
 /** Quota refusal to throw, or null for the pass-through path. */
 let quotaRefusal: StorageWriteRefusedError | null = null;
 /** Persisted asset the stub returns; null simulates a persistence miss. */
@@ -125,8 +133,17 @@ if (ISOLATED) {
       links: Array<{ entityType: string; entityId: string; label: string }>;
       assetType?: string;
     },) => {
+      persistCancel?.();
       lastPersistOpts = { links: opts.links, assetType: opts.assetType, };
       return persistAsset ? [{ asset: persistAsset, duplicate: false, },] : [];
+    },
+  }),);
+
+  mock.module("../assets/service/delete", () => ({
+    ...realDelete,
+    deleteAsset: async (opts: { assetId: string },) => {
+      deletedAssetIds.push(opts.assetId,);
+      return true;
     },
   }),);
 }
@@ -519,6 +536,8 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     quotaRefusal = null;
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
     lastPersistOpts = null;
+    persistCancel = null;
+    deletedAssetIds.length = 0;
   },);
 },);
 
@@ -541,6 +560,8 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
     quotaRefusal = null;
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
     lastPersistOpts = null;
+    persistCancel = null;
+    deletedAssetIds.length = 0;
   },);
 
   test("submit returns 202 + jobId immediately, poll reaches done", async () => {
@@ -691,6 +712,71 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
 
       if (previousChat === undefined) { chatToAttempt.delete("discard-chat",); }
       else { chatToAttempt.set("discard-chat", previousChat,); }
+    }
+  });
+
+  test("cancel during persist deletes the orphaned asset and fails the job with 499", async () => {
+    await insertUsers(
+      pollDb,
+      "video-persist-cancel-user",
+      "Persist Cancel User",
+      { id: "video-persist-cancel-user", } as never,
+    );
+
+    await insertChats(
+      pollDb,
+      "Persist Cancel Chat",
+      "video-persist-cancel-user",
+      { id: "persist-cancel-chat", } as never,
+    );
+
+    const attemptId = randomUUID();
+    const previousGen = activeGenerations.get(attemptId,);
+    const previousChat = chatToAttempt.get("persist-cancel-chat",);
+    const active = {
+      attemptId,
+      chatId: "persist-cancel-chat",
+      status: GenerationStatus.Streaming,
+      abortController: new AbortController(),
+      repetitionDetector: { getBufferText: () => "", },
+      sideEffectJobs: undefined,
+      events: undefined,
+    } as unknown as ActiveGeneration;
+
+    try {
+      activeGenerations.set(attemptId, active,);
+      chatToAttempt.set("persist-cancel-chat", attemptId,);
+      // The engine settles fine; the user cancels while the asset write
+      // is in flight. The post-persist discard branch must remove the
+      // just-written asset instead of leaving a cancelled clip behind.
+      persistCancel = () => {
+        cancelGeneration({
+          attemptId,
+          reason: CancelReason.UserCancel,
+          source: CancelSource.User,
+          detail: "stop",
+        },);
+      };
+
+      const { submitStatus, terminal, } = await submitAndPoll(
+        { prompt: "a doomed clip", chatId: "persist-cancel-chat", },
+        pollDb,
+        "video-persist-cancel-user",
+      );
+
+      expect(submitStatus,).toBe(202,);
+      expect(terminal["status"],).toBe("failed",);
+      expect(terminal["code"],).toBe(499,);
+      // The render settled, so the write started before the cancel landed.
+      expect(lastPersistOpts,).not.toBeNull();
+      expect(deletedAssetIds,).toContain("video-asset-1",);
+    } finally {
+      persistCancel = null;
+      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
+      else { activeGenerations.set(attemptId, previousGen,); }
+
+      if (previousChat === undefined) { chatToAttempt.delete("persist-cancel-chat",); }
+      else { chatToAttempt.set("persist-cancel-chat", previousChat,); }
     }
   });
 

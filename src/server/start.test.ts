@@ -349,6 +349,42 @@ describeOrSkip("start", () => {
     }
   });
 
+  test("shutdown flushes the durable job journal before process exit", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    await start();
+
+    const order: string[] = [];
+    setJobJournal({
+      put: () => {},
+      release: () => {},
+      flush: async () => {
+        order.push("flush",);
+      },
+    },);
+
+    const exitCodes: number[] = [];
+    const originalExit = process.exit;
+    const stubExit = (code?: number,): void => {
+      order.push("exit",);
+      exitCodes.push(code ?? 0,);
+    };
+
+    process.exit = stubExit as unknown as typeof process.exit;
+
+    try {
+      const terminate = processOnCalls.find(([event,],) => event === "SIGTERM");
+      expect(terminate,).toBeDefined();
+      terminate?.[1]();
+      await waitFor(() => exitCodes.length > 0);
+      expect(order,).toEqual(["flush", "exit",],);
+      expect(exitCodes.at(-1,),).toBe(0,);
+    } finally {
+      process.exit = originalExit;
+      setJobJournal(undefined,);
+    }
+  });
+
   test("registers graceful-shutdown process handlers", async () => {
     const port = findFreePort();
     currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };

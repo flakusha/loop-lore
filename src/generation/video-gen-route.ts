@@ -13,6 +13,7 @@
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { persistGeneratedImages, } from "../assets/service";
+import { deleteAsset, } from "../assets/service/delete";
 import { extensionForMime, } from "../assets/service/detect";
 import { getStore, } from "../async/store-registry";
 import { callAux, } from "../aux-pipeline/runner";
@@ -573,6 +574,14 @@ async function runVideoRender(job: {
     ...(job.chatId ? [{ entityType: "chat" as const, entityId: job.chatId, label: "generated", },] : []),
   ];
 
+  // A cancel landing between the post-settle discard check and the write
+  // below would otherwise persist a clip nobody will watch: re-check on
+  // the persist boundary and skip the write entirely when discarded.
+  if (job.discard.isDiscarded()) {
+    cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
+    return;
+  }
+
   const persisted = await persistGeneratedImages({
     database: job.database,
     uploadDir: job.uploadDir,
@@ -596,6 +605,15 @@ async function runVideoRender(job: {
   }
 
   if (job.discard.isDiscarded()) {
+    // Cancel landed during the persist await: remove the just-written row +
+    // file so a cancelled render never surfaces in the gallery. Cleanup runs
+    // before the job goes terminal so a failed delete cannot strand it.
+    try {
+      await deleteAsset({ database: job.database, assetId: asset.id, uploadDir: job.uploadDir, },);
+    } catch (error) {
+      log?.warn("cancelled video asset cleanup failed", { jobId: job.jobId, error: String(error,), },);
+    }
+
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
   }
