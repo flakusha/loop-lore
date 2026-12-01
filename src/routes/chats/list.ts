@@ -4,6 +4,7 @@
 import { Elysia, t, } from "elysia";
 import { type Expression, type ExpressionBuilder, type SqlBool, } from "kysely";
 import { ChatVisibility, } from "../../db/enums";
+import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { extractAuth, jsonPaginated, parsePagination, } from "../http-utils";
@@ -47,10 +48,10 @@ const ChatListQuery = t.Object({
 
 /**
  * The access predicate both chat-list queries share: chats the viewer created
- * OR participates in, OR that are public. Public chats are enumerable by any
- * authenticated caller AND the synthetic guest tier (userId null with the
- * guest role on a guest-enabled route); guests pass NULL and match only the
- * public arm. A null id with a null role (no authenticated identity — e.g.
+ * OR participates in, OR that are public in an accessible world (or with no
+ * world at all). Public chats are enumerable by any authenticated caller AND
+ * the synthetic guest tier (userId null with the guest role on a guest-enabled
+ * route); guests pass NULL and match only public worlds in the public arm. A null id with a null role (no authenticated identity — e.g.
  * the derive denied the request or a bare test double) matches nothing.
  * Mirrors `visibleToViewer` in `src/routes/views/chats.ts`; without the
  * participant arm a chat you were invited to is reachable in htmx but missing
@@ -70,7 +71,47 @@ function visibleToViewer(
       // Public arm, guest-gated like checkChatAccess: an authenticated id, or
       // the guest role. A null id with a null role (no derive ran, e.g. a
       // bare test double) matches nothing — no account-less enumeration.
-      ...(userId !== null || can(userRole, "chat.join",) ? [eb("chats.visibility", "=", ChatVisibility.Public,),] : []),
+      // Public chats stay world-scoped like chat-membership/joinable: a
+      // worldless public chat remains visible, a world-bound one must be in a
+      // world the viewer owns, that is public, or that they joined (admins see
+      // every world). Guests match only public worlds.
+      ...(userId !== null || can(userRole, "chat.join",)
+        ? [
+          eb.and([
+            eb("chats.visibility", "=", ChatVisibility.Public,),
+            ...(can(userRole, "admin.chat",)
+              ? []
+              : [
+                eb.or([
+                  eb("chats.world_id", "is", null,),
+                  eb.exists(
+                    eb
+                      .selectFrom("worlds",)
+                      .select("worlds.id",)
+                      .whereRef("worlds.id", "=", "chats.world_id",)
+                      .where((web,) =>
+                        web.or([
+                          web("worlds.visibility", "=", WorldVisibility.Public,),
+                          ...(userId !== null
+                            ? [
+                              web("worlds.owner_id", "=", userId,),
+                              web.exists(
+                                web
+                                  .selectFrom("world_members",)
+                                  .select("world_members.world_id",)
+                                  .whereRef("world_members.world_id", "=", "worlds.id",)
+                                  .where("world_members.actor_id", "=", userId,),
+                              ),
+                            ]
+                            : []),
+                        ],)
+                      ),
+                  ),
+                ],),
+              ]),
+          ],),
+        ]
+        : []),
       ...(userId === null
         ? []
         : [
