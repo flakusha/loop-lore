@@ -88,6 +88,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ### Fixed
 
 - **New-message toasts are localized** — the unread-message toast now resolves through `toasts.newMessage` (with `chats.untitledChat` for unnamed chats) instead of hardcoded English, so non-English sessions see the toast in their own catalog language.
+- **Stale export status polls no longer overwrite a newer export** — a poll response for a job that was replaced while the request was in flight is discarded, so switching from export A to B cannot leave A's job id, status or download URL on B's panel.
 
 - **Gallery card thumbnails cannot break out of their attributes** — a hostile `thumbUrl` or asset id (a URL or id containing `"` and `onerror=`) is entity-escaped in the thumbnail `src` attribute, so a provider- or user-influenced value can no longer close the attribute and inject an event handler; the same hostile id is now also escaped across the card wrapper (`data-testid` attributes get the canonical HTML escape, and the three Alpine `x-on:*` handlers embed it through the dual-context attribute+JS-string escape, so neither a `"` attribute breakout nor a `'` early string termination is possible) (`fix(views): escape gallery card thumbnail attributes`, `fix(views): escape the asset id across gallery card attributes`).
 
