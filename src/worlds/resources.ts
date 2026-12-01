@@ -32,7 +32,7 @@ import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { emitWorldEvent, } from "../rpg/world-discovery/events";
 import { discoveryDb, } from "../rpg/world-discovery/types";
-import { jsonParseOr, jsonStringifyOr, } from "../utils";
+import { jsonStringifyOr, } from "../utils";
 import {
   calculateExtractionDifficulty,
   type ExtractionActorModifiers,
@@ -254,11 +254,6 @@ export async function regenerateResources(
   if (regenerated > 0) { getLogger().info("regenerated gathering nodes", { regenerated, },); }
 
   return { regenerated, };
-}
-
-/** Decode a stored `extraction_rolls.yield` blob back into entries. */
-export function parseStoredYield(raw: string,): ExtractionYieldEntry[] {
-  return jsonParseOr<ExtractionYieldEntry[]>(raw, [],);
 }
 
 /** Re-exported so callers get the whole extraction surface from one module. */

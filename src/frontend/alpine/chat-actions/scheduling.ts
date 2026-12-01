@@ -53,6 +53,7 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
   _scheduled: [],
   _scheduling: false,
   _reminderFor: null,
+  _reminderOffsets: REMINDER_OFFSET_MINUTES,
   _reminders: [],
 
   /** @returns {void} */

@@ -137,6 +137,34 @@ describe("ModelRouter", () => {
     });
   });
 
+  describe("unknown strategy", () => {
+    it("fails closed to capability-match order instead of throwing", () => {
+      const router = new ModelRouter({
+        strategy: "bogus" as unknown as GenerationRoutingConfig["strategy"],
+      },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("b",), costPer1kTokens: 2, },
+        { ...bare("a",), costPer1kTokens: 1, },
+      ],);
+      expect(order(result,),).toEqual(["b", "a",],);
+    });
+
+    it("fails closed on an unknown per-rule strategy", () => {
+      const router = new ModelRouter({
+        strategy: "cheapest",
+        rules: [{
+          taskType: "interactive-turn",
+          strategy: "bogus" as unknown as GenerationRoutingConfig["strategy"],
+        },],
+      },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("b",), costPer1kTokens: 2, },
+        { ...bare("a",), costPer1kTokens: 1, },
+      ],);
+      expect(order(result,),).toEqual(["b", "a",],);
+    });
+  });
+
   describe("edge cases", () => {
     it("returns an empty route for an empty candidate list", () => {
       const result = new ModelRouter().route(INTERACTIVE_TURN, [],);

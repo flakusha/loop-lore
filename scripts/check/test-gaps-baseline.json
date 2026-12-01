@@ -1379,7 +1379,6 @@
     "src/worlds/resource-node.ts#respawnDelaySeconds",
     "src/worlds/resource-node.ts#rollYield",
     "src/worlds/resources.ts#EXTRACTION_ROLLED",
-    "src/worlds/resources.ts#parseStoredYield",
     "src/worlds/storage-access.ts#assertMayAccess",
     "src/worlds/storage-access.ts#readAccessControl",
     "src/worlds/storage.ts#readStorageContents"
