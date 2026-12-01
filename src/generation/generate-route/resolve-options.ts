@@ -17,6 +17,7 @@ import type { Config, } from "../../config/schema";
 import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
 import { parseAssistantTuning, resolveAssistantMaxTokens, resolveAssistantTemperature, } from "../assistant-tuning";
+import { clampMaxTokensToModelLimit, } from "../max-tokens";
 import type { ResolvedProvider, } from "../providers/registry";
 import type { GenerationMessage, GenerationOptions, } from "../types";
 import type { GenerateRequest, } from "./types";
@@ -126,7 +127,16 @@ export async function resolveOptions({
   }
 
   const temperature = resolveAssistantTemperature(input.temperature, tuningTemperature,);
-  const maxTokens = resolveAssistantMaxTokens(input.maxTokens, tuningMaxTokens,);
+  // Clamp the effective budget to what the model can actually emit: a
+  // requested maxTokens is a request for OUTPUT tokens and is billed as such
+  // (shared clamp: src/generation/max-tokens.ts).
+  const maxTokens = await clampMaxTokensToModelLimit({
+    requested: resolveAssistantMaxTokens(input.maxTokens, tuningMaxTokens,),
+    db: database,
+    provider: resolved.resolvedProviderName,
+    model: resolved.resolvedModel,
+  },);
+
   const genOptions: GenerationOptions = {
     chatId: input.chatId,
     parentMessageId: input.parentMessageId,

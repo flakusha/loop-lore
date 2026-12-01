@@ -24,6 +24,7 @@ import {
   resolveLimitsPolicy,
 } from "../flow-control";
 import { isGenerationHeld, } from "../global-hold";
+import { validatePromptArray, } from "./prompt-limits";
 import type { GenerateRequest, } from "./types";
 
 /** Inputs for {@link validateGenerateRequest}. */
@@ -146,9 +147,8 @@ export async function validateGenerateRequest({
     .executeTakeFirst();
 
   if (!participant) { return notFoundResponse("Actor is not a participant of this chat",); }
-  if (input.prompt !== undefined && !Array.isArray(input.prompt,)) {
-    return jsonError({ message: "prompt must be an array", status: 400, },);
-  }
+  const promptRejection = promptArrayRejection(input,);
+  if (promptRejection !== null) { return promptRejection; }
 
   if (input.provider !== undefined && typeof input.provider !== "string") {
     return jsonError({ message: "provider must be a string", status: 400, },);
@@ -170,6 +170,29 @@ export async function validateGenerateRequest({
   // default). Runs LAST so consumed budget always corresponds to admitted
   // requests — post-gate skips above never charge the bucket.
   return generationRequestRateRejection({ userId, clientIp, limits, requestLimiter, },);
+}
+
+/**
+ * Size guard for an explicit prompt array.
+ *
+ * An explicit prompt bypasses the assembler token budget, so its size is
+ * capped here — the one boundary both dispatch paths share.
+ * @param input - The request as received.
+ * @returns the 400 response, or null when the prompt is within the caps
+ */
+function promptArrayRejection(input: GenerateRequest,): Response | null {
+  if (input.prompt === undefined) { return null; }
+
+  if (!Array.isArray(input.prompt,)) {
+    return jsonError({ message: "prompt must be an array", status: 400, },);
+  }
+
+  const promptError = validatePromptArray(input.prompt,);
+  if (promptError !== null) {
+    return jsonError({ message: promptError, status: 400, },);
+  }
+
+  return null;
 }
 
 /**

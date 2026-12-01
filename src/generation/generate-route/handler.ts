@@ -21,6 +21,7 @@ import type { DB, } from "../../db/schema";
 import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
 import { hasInFlightGeneration, IdempotencyKeyConflictError, startGenerationTracking, } from "../cancellation-manager";
 import { applyChatFormat, } from "../generate-format";
+import { clampMaxTokens, MAX_OUTPUT_TOKENS_CEILING, } from "../max-tokens";
 import { harnessContext, } from "../providers/harness-context";
 import {
   buildFailoverList,
@@ -93,7 +94,13 @@ export async function handleGenerate({
     try {
       const provisioned = await callWithResource(
         resourceId,
-        { model, messages: input.prompt ?? [], params: { maxTokens: input.maxTokens, }, },
+        {
+          model,
+          messages: input.prompt ?? [],
+          // Bounded at the trust boundary; the facade narrows it further to
+          // the model output ceiling once the provider is resolved.
+          params: { maxTokens: clampMaxTokens(input.maxTokens, MAX_OUTPUT_TOKENS_CEILING,), },
+        },
         { db: database, config: cfg, userId, quota: getQuotaEngine(), },
       );
 
