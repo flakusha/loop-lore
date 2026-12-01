@@ -173,6 +173,31 @@ async function checkNsfwAccessForParticipants(
 }
 
 /**
+ * Resolve which requested participant ids have no `actors` row.
+ *
+ * `chat_participants.actor_id` references `actors.id`, so an unknown id is a
+ * caller error — it must be reported instead of silently dropped.
+ * @param database
+ * @param participantIds
+ * @returns The unknown ids (empty when every id exists)
+ */
+async function findUnknownParticipantIds(
+  database: HandlerOpts["database"],
+  participantIds: string[] | undefined,
+): Promise<string[]> {
+  if (!participantIds || participantIds.length === 0) { return []; }
+  const ids = [...new Set(participantIds,),];
+  const rows = await database
+    .selectFrom("actors",)
+    .select("id",)
+    .where("id", "in", ids,)
+    .execute();
+
+  const known = new Set(rows.map((row,) => row.id),);
+  return ids.filter((id,) => !known.has(id,));
+}
+
+/**
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { post: { body: { ...; }; params: {}; query: unknown; headers: unknown; response: { ...; }; }; }; }; }, { .....}
@@ -196,6 +221,14 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (ageError) { return ageError; }
 
           const body = ctx.body as typeof ChatCreateBody.static;
+
+          // ── Participant validation ──────────────────────────
+          // Every requested participant must be an existing actor; an unknown
+          // id is rejected here instead of failing deep in the service layer.
+          const unknownParticipantIds = await findUnknownParticipantIds(database, body.participantIds,);
+          if (unknownParticipantIds.length > 0) {
+            return badRequest(`Unknown participant actor id(s): ${unknownParticipantIds.join(", ",)}`,);
+          }
 
           // ── NSFW access gate ─────────────────────────────────
           const nsfwError = await checkNsfwAccessForParticipants(opts, userId, body.participantIds,);
