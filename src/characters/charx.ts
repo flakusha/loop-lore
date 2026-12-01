@@ -101,13 +101,3 @@ export async function createCharx(
 
   return zip.generateAsync({ type: "nodebuffer", },);
 }
-
-/**
- * Convert embeded:// URI to asset path.
- * @param uri
- * @returns void
- */
-export function resolveEmbededUri(uri: string,): string | null {
-  if (!uri.startsWith("embeded://",)) { return null; }
-  return uri.slice("embeded://".length,);
-}
