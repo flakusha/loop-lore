@@ -3,7 +3,7 @@
 
 # TASK: lolo symlink in ~/.local/bin
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-cross-platform-portability
