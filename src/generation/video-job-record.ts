@@ -39,6 +39,8 @@ export interface VideoJobRecord {
   scheduledFor?: number | null;
   retryOf?: string;
   started?: boolean;
+  /** Cancelled jobs stay flagged across journal snapshot/restore. */
+  discarded?: boolean;
 }
 
 /**
@@ -87,7 +89,8 @@ export function isVideoJobRecord(value: unknown,): value is VideoJobRecord {
     optional(record.deferred, (v,) => typeof v === "boolean",) &&
     optional(record.scheduledFor, (v,) => v === null || isNumber(v,),) &&
     optional(record.retryOf, isString,) &&
-    optional(record.started, (v,) => typeof v === "boolean",);
+    optional(record.started, (v,) => typeof v === "boolean",) &&
+    optional(record.discarded, (v,) => typeof v === "boolean",);
 }
 
 /**

@@ -135,6 +135,7 @@ describe("restoreVideoJob", () => {
       },],
       cancel: () => {},
       resume: () => {},
+      discarded: true,
     };
 
     const snap = toVideoJobRecord(job,);
@@ -142,6 +143,9 @@ describe("restoreVideoJob", () => {
     expect("resume" in snap ? snap.resume : undefined,).toBeUndefined();
     expect("apiKey" in snap.providers[0]!,).toBe(false,);
     expect(reviveVideoJob(snap,).id,).toBe("vr-record",);
+    expect(snap.discarded,).toBe(true,);
+    expect(reviveVideoJob(snap,).discarded,).toBe(true,);
+    expect(isVideoJobRecord({ ...record("ok",), discarded: "yes", },),).toBe(false,);
 
     setJobJournal(createJobJournal(fixture.db,),);
     journalVideoJob(job,);

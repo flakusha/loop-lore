@@ -17,6 +17,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { existsSync, } from "node:fs";
+import { mkdir, mkdtemp, rm, } from "node:fs/promises";
+import { join, } from "node:path";
 import * as realDelete from "../assets/service/delete";
 import * as realPersist from "../assets/service/persist-generated";
 import * as realConfigLoad from "../config/load";
@@ -32,6 +35,7 @@ import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import { handleJobCancel, } from "./job-control";
 import * as realVideoEngine from "./video-engine";
 import type * as videoGenRoute from "./video-gen-route";
 import { __resetVideoJobsForTests, getVideoJob, storeVideoJob, type VideoJob, } from "./video-jobs";
@@ -49,6 +53,10 @@ let engineCancel: (() => void) | null = null;
 let persistCancel: (() => void) | null = null;
 /** Asset ids the delete stub removed (post-persist discard cleanup). */
 const deletedAssetIds: string[] = [];
+/** Asset id the persist stub writes for the job-control cancel regression. */
+let orphanAssetId: string | null = null;
+/** Upload dir override used by that regression (a real file is written there). */
+let videoUploadDir = join(".tmp", "video-route-upload",);
 /** Quota refusal to throw, or null for the pass-through path. */
 let quotaRefusal: StorageWriteRefusedError | null = null;
 /** Persisted asset the stub returns; null simulates a persistence miss. */
@@ -96,7 +104,7 @@ if (ISOLATED) {
     ...realConfigLoad,
     loadConfig: () => ({
       ...structuredClone(createConfigSchema().defaults,),
-      assets: { uploadDir: "/tmp", },
+      assets: { uploadDir: videoUploadDir, },
       generation: { providers: { video: videoProviders, }, },
     }),
   }),);
@@ -130,18 +138,44 @@ if (ISOLATED) {
   mock.module("../assets/service/persist-generated", () => ({
     ...realPersist,
     persistGeneratedImages: async (opts: {
+      database: Kysely<DB>;
+      ownerId: string;
+      uploadDir: string;
       links: Array<{ entityType: string; entityId: string; label: string }>;
       assetType?: string;
     },) => {
       persistCancel?.();
       lastPersistOpts = { links: opts.links, assetType: opts.assetType, };
+      if (orphanAssetId) {
+        const storagePath = `${orphanAssetId}.mp4`;
+        await opts.database.insertInto("assets",).values({
+          id: orphanAssetId,
+          owner_id: opts.ownerId,
+          filename: storagePath,
+          mime_type: "video/mp4",
+          asset_type: "video",
+          size_bytes: 7,
+          storage_path: storagePath,
+        },).execute();
+
+        await Bun.write(join(opts.uploadDir, storagePath,), "clip",);
+        return [{ asset: { id: orphanAssetId, filename: storagePath, mime_type: "video/mp4", }, duplicate: false, },];
+      }
+
       return persistAsset ? [{ asset: persistAsset, duplicate: false, },] : [];
     },
   }),);
 
   mock.module("../assets/service/delete", () => ({
     ...realDelete,
-    deleteAsset: async (opts: { assetId: string },) => {
+    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
+      // Mirror the production delete effect (row + file); the real service is
+      // mocked process-wide, so it cannot be called from this stub.
+      if (opts.assetId === orphanAssetId) {
+        await opts.database.deleteFrom("assets",).where("id", "=", opts.assetId,).execute();
+        await rm(join(opts.uploadDir, `${opts.assetId}.mp4`,), { force: true, },);
+      }
+
       deletedAssetIds.push(opts.assetId,);
       return true;
     },
@@ -190,16 +224,24 @@ async function submitAndPoll(body: unknown, db: Kysely<DB>, userId: string,): Pr
 }> {
   const submit = await handleVideoGeneration(body, db, userId, "user",);
   const submitBody = (await submit.json()) as { data: { jobId: string; status: string } };
+  return {
+    submitStatus: submit.status,
+    jobId: submitBody.data.jobId,
+    terminal: await pollToTerminal(submitBody.data.jobId, db, userId,),
+  };
+}
+
+async function pollToTerminal(jobId: string, db: Kysely<DB>, userId: string,): Promise<Record<string, unknown>> {
   let terminal: Record<string, unknown> = {};
   for (let tick = 0; tick < 50; tick += 1) {
-    const poll = handleVideoGenerationStatus(submitBody.data.jobId, db, userId, "user",);
+    const poll = handleVideoGenerationStatus(jobId, db, userId, "user",);
     const payload = (await poll.json()) as { data: Record<string, unknown> };
     terminal = payload.data;
     if (terminal["status"] !== "pending") { break; }
     await new Promise((resolve,) => setTimeout(resolve, 10,));
   }
 
-  return { submitStatus: submit.status, jobId: submitBody.data.jobId, terminal, };
+  return terminal;
 }
 
 describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
@@ -777,6 +819,51 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
 
       if (previousChat === undefined) { chatToAttempt.delete("persist-cancel-chat",); }
       else { chatToAttempt.set("persist-cancel-chat", previousChat,); }
+    }
+  });
+
+  test("job-control cancel during persist leaves no asset row or file", async () => {
+    const userId = "video-job-control-user";
+    await insertUsers(pollDb, userId, "Job Control User", { id: userId, } as never,);
+    await mkdir(".tmp", { recursive: true, },);
+    const uploadDir = await mkdtemp(join(".tmp", "video-cancel-discard-",),);
+    const assetId = randomUUID();
+    orphanAssetId = assetId;
+    videoUploadDir = uploadDir;
+    let cancelResult: Promise<Response> | undefined;
+    try {
+      const submit = await handleVideoGeneration({ prompt: "a job-control cancelled clip", }, pollDb, userId, "user",);
+      expect(submit.status,).toBe(202,);
+      const submitBody = (await submit.json()) as { data: { jobId: string; status: string } };
+      expect(submitBody.data.status,).toBe("pending",);
+      // Cancel through the control endpoint, not the chat discard handle:
+      // the shipped orphan fix only reads the latter.
+      persistCancel = () => {
+        cancelResult = handleJobCancel(submitBody.data.jobId, userId,);
+      };
+
+      const terminal = await pollToTerminal(submitBody.data.jobId, pollDb, userId,);
+      expect(terminal["status"],).toBe("failed",);
+      expect(terminal["code"],).toBe(499,);
+      await cancelResult;
+      // The poll sees the cancelled job before the render cleanup await
+      // finishes; wait for the delete stub to record its completed delete.
+      for (let tick = 0; tick < 50 && !deletedAssetIds.includes(assetId,); tick += 1) {
+        await new Promise((resolve,) => setTimeout(resolve, 10,));
+      }
+
+      expect(lastPersistOpts,).not.toBeNull();
+      expect(deletedAssetIds,).toContain(assetId,);
+      expect(
+        await pollDb.selectFrom("assets",).select("id",).where("id", "=", assetId,).executeTakeFirst(),
+      ).toBeUndefined();
+
+      expect(existsSync(join(uploadDir, `${assetId}.mp4`,),),).toBe(false,);
+    } finally {
+      persistCancel = null;
+      orphanAssetId = null;
+      videoUploadDir = join(".tmp", "video-route-upload",);
+      await rm(uploadDir, { recursive: true, force: true, },);
     }
   });
 

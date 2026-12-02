@@ -492,6 +492,17 @@ export function startVideoRender(job: VideoJob, deps: {
 }
 
 /**
+ * Cancellation arrives either through the chat side-effect handle or through
+ * the job-control endpoint; both must trip the same persistence guards.
+ * @param jobId - job whose render is settling
+ * @param handle - chat-side discard registration
+ * @returns true when either cancellation path fired
+ */
+function isDiscarded(jobId: string, handle: DiscardOnCancelHandle,): boolean {
+  return handle.isDiscarded() || getVideoJob(jobId,)?.discarded === true;
+}
+
+/**
  * Settle one submitted video job: per-box gate admission (local providers),
  * engine failover, then the persistence block, then mark the job done (or
  * failed with the engine/persist code). A render resolving after its
@@ -549,7 +560,7 @@ async function runVideoRender(job: {
     return;
   }
 
-  if (job.discard.isDiscarded()) {
+  if (isDiscarded(job.jobId, job.discard,)) {
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
   }
@@ -577,7 +588,7 @@ async function runVideoRender(job: {
   // A cancel landing between the post-settle discard check and the write
   // below would otherwise persist a clip nobody will watch: re-check on
   // the persist boundary and skip the write entirely when discarded.
-  if (job.discard.isDiscarded()) {
+  if (isDiscarded(job.jobId, job.discard,)) {
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
   }
@@ -604,7 +615,7 @@ async function runVideoRender(job: {
     return;
   }
 
-  if (job.discard.isDiscarded()) {
+  if (isDiscarded(job.jobId, job.discard,)) {
     // Cancel landed during the persist await: remove the just-written row +
     // file so a cancelled render never surfaces in the gallery. Cleanup runs
     // before the job goes terminal so a failed delete cannot strand it.

@@ -6,6 +6,7 @@
  * pure wiring step. `process.on` is stubbed so no signal or exit handler runs.
  */
 import { describe, expect, test, } from "bun:test";
+import { getJobJournal, type JobJournal, setJobJournal, } from "../services/job-journal";
 import { registerShutdownHandlers, } from "./shutdown";
 
 describe("registerShutdownHandlers", () => {
@@ -38,5 +39,98 @@ describe("registerShutdownHandlers", () => {
     expect(events,).toContain("SIGINT",);
     expect(events,).toContain("uncaughtException",);
     expect(events,).toContain("unhandledRejection",);
+  });
+});
+
+describe("graceful shutdown journal drain", () => {
+  test("awaits queued journal writes before stopping servers or exiting", async () => {
+    const previousJournal = getJobJournal();
+    // process.on/exit are swapped for the duration of this test only.
+    const proc = process as unknown as { on: typeof process.on; exit: typeof process.exit };
+    const originalOn = proc.on;
+    const originalExit = proc.exit;
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const order: string[] = [];
+    const exitCodes: number[] = [];
+    const drained = Promise.withResolvers<void>();
+    const flushStarted = Promise.withResolvers<void>();
+    const exited = Promise.withResolvers<void>();
+
+    try {
+      proc.on = ((event: string, handler: (...args: unknown[]) => void,) => {
+        handlers.set(event, handler,);
+        return process;
+      }) as typeof process.on;
+
+      proc.exit = ((code?: number,) => {
+        exitCodes.push(code ?? 0,);
+        exited.resolve();
+      }) as typeof process.exit;
+
+      const journal: JobJournal = {
+        put() {},
+        release() {},
+        async flush() {
+          order.push("journal-flush",);
+          flushStarted.resolve();
+          await drained.promise;
+          order.push("journal-drained",);
+        },
+      };
+
+      setJobJournal(journal,);
+
+      registerShutdownHandlers({
+        domainConfigWatcher: undefined,
+        backgroundServices: {
+          stop: () => {
+            order.push("services-stop",);
+          },
+        },
+        serverManager: {
+          stopAll: async () => {
+            order.push("servers-stop",);
+          },
+          killAllSync: () => {},
+        },
+        stdioProxy: undefined,
+        httpServer: { stop: () => {}, },
+        httpsServer: undefined,
+        logger: {
+          flush: async () => {
+            order.push("logger-flush",);
+          },
+          fatal: () => {},
+        } as never,
+      }, { installCrashHandlers: false, },);
+
+      const sigterm = handlers.get("SIGTERM",);
+      expect(sigterm,).toBeDefined();
+      sigterm?.();
+      await flushStarted.promise;
+
+      expect([...order,],).toEqual(["services-stop", "journal-flush",],);
+      expect(exitCodes,).toEqual([],);
+
+      drained.resolve();
+      await exited.promise;
+
+      expect(order,).toEqual([
+        "services-stop",
+        "journal-flush",
+        "journal-drained",
+        "servers-stop",
+        "logger-flush",
+      ],);
+
+      expect(exitCodes,).toEqual([0,],);
+    } finally {
+      drained.resolve();
+      exited.resolve();
+      await exited.promise;
+      proc.on = originalOn;
+      proc.exit = originalExit;
+      setJobJournal(previousJournal,);
+    }
   });
 });
