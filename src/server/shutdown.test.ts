@@ -134,3 +134,86 @@ describe("graceful shutdown journal drain", () => {
     }
   });
 });
+
+describe("graceful shutdown journal flush failure", () => {
+  test("continues teardown after a rejected journal flush", async () => {
+    const previousJournal = getJobJournal();
+    const proc = process as unknown as { on: typeof process.on; exit: typeof process.exit };
+    const originalOn = proc.on;
+    const originalExit = proc.exit;
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const order: string[] = [];
+    const logged: string[] = [];
+    const exited = Promise.withResolvers<void>();
+
+    try {
+      proc.on = ((event: string, handler: (...args: unknown[]) => void,) => {
+        handlers.set(event, handler,);
+        return process;
+      }) as typeof process.on;
+
+      proc.exit = ((code?: number,) => {
+        order.push(`exit:${code ?? 0}`,);
+        exited.resolve();
+      }) as typeof process.exit;
+
+      setJobJournal({
+        put() {},
+        release() {},
+        async flush() {
+          order.push("journal-flush",);
+          throw new Error("flush failed",);
+        },
+      },);
+
+      registerShutdownHandlers({
+        domainConfigWatcher: undefined,
+        backgroundServices: {
+          stop: () => {
+            order.push("services-stop",);
+          },
+        },
+        serverManager: {
+          stopAll: async () => {
+            order.push("servers-stop",);
+          },
+          killAllSync: () => {},
+        },
+        stdioProxy: undefined,
+        httpServer: {
+          stop: () => {
+            order.push("http-stop",);
+          },
+        },
+        httpsServer: undefined,
+        logger: {
+          flush: async () => {
+            order.push("logger-flush",);
+          },
+          error: (message: string,) => {
+            logged.push(message,);
+          },
+        } as never,
+      }, { installCrashHandlers: false, },);
+
+      handlers.get("SIGTERM",)?.();
+      await exited.promise;
+
+      expect(order,).toEqual([
+        "services-stop",
+        "journal-flush",
+        "servers-stop",
+        "http-stop",
+        "logger-flush",
+        "exit:0",
+      ],);
+
+      expect(logged.length,).toBe(1,);
+    } finally {
+      exited.resolve();
+      proc.on = originalOn;
+      proc.exit = originalExit;
+      setJobJournal(previousJournal,);
+    }
+  });
+});

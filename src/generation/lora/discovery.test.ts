@@ -519,6 +519,44 @@ describe("getCacheStatus", () => {
     expect(status.entries,).toBe(1,);
     expect(status.nextExpiration,).not.toBeNull();
   });
+
+  it("counts only live entries and reports a future expiration", async () => {
+    await cachedDiscovery("comfyui:live", async () => "live",);
+    await cachedDiscovery("comfyui:expired", async () => "expired", { ttlMs: -1, },);
+
+    const status = getCacheStatus();
+    expect(status.entries,).toBe(1,);
+    expect(status.nextExpiration,).toBeGreaterThan(Date.now(),);
+  });
+});
+
+describe("discoverLoras cache TTL", () => {
+  beforeEach(() => {
+    clearDiscoveryCache();
+  },);
+
+  it("uses DISCOVERY_TTL_MS regardless of a custom request timeout", async () => {
+    await withMockFetch(
+      () =>
+        Response.json({
+          LoraLoader: {
+            input: {
+              required: {
+                lora_name: [["model.safetensors",], {},],
+                strength_model: [1, {},],
+                strength_clip: [1, {},],
+              },
+            },
+          },
+        },),
+      async () => {
+        await discoverLoras("comfyui", "http://localhost:8188", { timeoutMs: 1000, },);
+        const status = getCacheStatus();
+        expect(status.entries,).toBe(1,);
+        expect(status.nextExpiration,).toBeGreaterThan(Date.now() + 60_000,);
+      },
+    );
+  });
 });
 
 describe("discoverAllLoras", () => {

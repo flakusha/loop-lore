@@ -70,7 +70,12 @@ export function registerShutdownHandlers(
     // Drain the durable job journal before anything exits: put/release writes
     // still queued here would otherwise never reach background_jobs, leaving
     // boot reconciliation with nothing to fail and clients polling 404s.
-    await getJobJournal()?.flush();
+    try {
+      await getJobJournal()?.flush();
+    } catch (err) {
+      logger.error("[shutdown] job journal flush failed; continuing teardown", err as Error,);
+    }
+
     await serverManager.stopAll();
     closeHarnessRuntime();
     await unloadAllPlugins();
