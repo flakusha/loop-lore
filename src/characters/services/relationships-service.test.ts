@@ -4,10 +4,11 @@
  * Unit tests for character relationships, standing, trust,
  * and familiarity.
  */
-import { beforeAll, describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { createTestDb, } from "../../test-utils/create-test-db";
+import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
+import type { TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { RelationshipsService, } from "./relationships-service";
 import { createTestActors, } from "./test-helpers";
@@ -266,6 +267,148 @@ describe("RelationshipsService", () => {
         .where("actor_id", "=", a,).where("target_actor_id", "=", b,).execute();
 
       expect(after.map((r,) => r.id),).toEqual(["rel-scope-world",],);
+    });
+  });
+
+  describe("bidirectional writes and missing-row guards", () => {
+    let fixture: TestDb;
+    let svc: RelationshipsService;
+
+    async function makeActors(prefix: string,): Promise<[string, string,]> {
+      const from = `${prefix}-from`;
+      const to = `${prefix}-to`;
+      await createTestActors(fixture.db, from,);
+      await createTestActors(fixture.db, to,);
+      return [from, to,];
+    }
+
+    beforeAll(async () => {
+      fixture = await createTestDb();
+      svc = RelationshipsService(fixture.db,);
+    },);
+
+    afterAll(async () => {
+      await destroyTestDb(fixture,);
+    },);
+
+    it("rejects a self-relationship without writing a row", async () => {
+      const [actor,] = await makeActors("rel-write-self",);
+
+      await expect(svc.createRelationship({
+        actorId: actor,
+        targetActorId: actor,
+        relationshipType: "friend",
+      },),).rejects.toThrow("An actor cannot have a relationship with itself",);
+
+      const rows = await fixture.db.selectFrom("character_relationships",)
+        .selectAll()
+        .where("actor_id", "=", actor,)
+        .execute();
+
+      expect(rows.length,).toBe(0,);
+    });
+
+    it("creates both directions of a bidirectional relationship with the same values", async () => {
+      const [from, to,] = await makeActors("rel-write-create",);
+
+      const id = await svc.createRelationship({
+        actorId: from,
+        targetActorId: to,
+        relationshipType: "ally",
+        standing: 12,
+        trust: 34,
+        familiarity: 56,
+        isBidirectional: true,
+        metadata: { note: "pact", },
+      },);
+
+      const forward = await svc.getRelationship(from, to,);
+      const reverse = await svc.getRelationship(to, from,);
+      expect(forward?.id,).toBe(id,);
+      expect(reverse?.id,).not.toBe(id,);
+      expect(forward?.isBidirectional,).toBe(true,);
+      expect(reverse?.isBidirectional,).toBe(true,);
+      expect(reverse?.metadata,).toEqual({ note: "pact", },);
+      expect([
+        reverse?.relationshipType,
+        reverse?.standing,
+        reverse?.trust,
+        reverse?.familiarity,
+      ],).toEqual(["ally", 12, 34, 56,],);
+    });
+
+    it("updates both directions including clamped familiarity and metadata", async () => {
+      const [from, to,] = await makeActors("rel-write-update",);
+      const id = await svc.createRelationship({
+        actorId: from,
+        targetActorId: to,
+        relationshipType: "friend",
+        isBidirectional: true,
+        metadata: { stage: "old", },
+      },);
+
+      const reverseId = (await svc.getRelationship(to, from,))?.id;
+
+      await svc.updateRelationship(from, to, undefined, {
+        relationshipType: "rival",
+        standing: 150,
+        trust: -150,
+        familiarity: 150,
+        metadata: { stage: "new", },
+      },);
+
+      const forward = await svc.getRelationship(from, to,);
+      const reverse = await svc.getRelationship(to, from,);
+      expect(forward?.id,).toBe(id,);
+      expect(reverse?.id,).toBe(reverseId,);
+      expect([
+        forward?.relationshipType,
+        forward?.standing,
+        forward?.trust,
+        forward?.familiarity,
+      ],).toEqual(["rival", 100, -100, 100,],);
+
+      expect(forward?.metadata,).toEqual({ stage: "new", },);
+      expect([
+        reverse?.relationshipType,
+        reverse?.standing,
+        reverse?.trust,
+        reverse?.familiarity,
+      ],).toEqual(["rival", 100, -100, 100,],);
+
+      expect(reverse?.metadata,).toEqual({ stage: "new", },);
+    });
+
+    it("deletes both directions of a bidirectional relationship", async () => {
+      const [from, to,] = await makeActors("rel-write-delete",);
+      await svc.createRelationship({
+        actorId: from,
+        targetActorId: to,
+        relationshipType: "ally",
+        isBidirectional: true,
+      },);
+
+      await svc.deleteRelationship(from, to,);
+
+      expect(await svc.getRelationship(from, to,),).toBeUndefined();
+      expect(await svc.getRelationship(to, from,),).toBeUndefined();
+    });
+
+    it("throws for updates and deletes of a missing relationship", async () => {
+      const [from, to,] = await makeActors("rel-write-missing",);
+
+      await expect(svc.updateRelationship(from, to, undefined, { standing: 1, },),)
+        .rejects.toThrow(`Relationship not found between ${from} and ${to}`,);
+
+      await expect(svc.deleteRelationship(from, to,),)
+        .rejects.toThrow(`Relationship not found between ${from} and ${to}`,);
+
+      const rows = await fixture.db.selectFrom("character_relationships",)
+        .selectAll()
+        .where("actor_id", "=", from,)
+        .execute();
+
+      expect(rows.length,).toBe(0,);
     });
   });
 });
