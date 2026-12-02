@@ -156,6 +156,34 @@ describe("normalizeHeaderSlot — multi-slot resolution", () => {
     expect(moved,).toEqual([{ h: full, ref: root, },],);
   });
 
+  test("keeps the view's Alpine data stack on a hoisted header", () => {
+    const removed: unknown[] = [];
+    const empty = slot(0, removed,);
+    const viewScope = [{ unreadCount: () => 1, },];
+    const header = {
+      _id: "header-slot",
+      _removed: false,
+      children: [{},],
+      parentElement: { _x_dataStack: viewScope, parentElement: null, },
+      _x_dataStack: undefined as unknown[] | undefined,
+      remove() {
+        this._removed = true;
+      },
+    };
+
+    const moved: { h: unknown; ref: unknown }[] = [];
+    const root = appRoot(() => true, moved,);
+    const doc = mockDoc({
+      querySelectorAll: liveSlots([empty, header,],),
+      querySelector: (sel: string,) => (sel === "#app-root" ? root : null),
+    },);
+
+    // Double implements only the document members normalizeHeaderSlot reads.
+    globalThis.document = doc as unknown as Document;
+    normalizeHeaderSlot();
+    expect(header._x_dataStack,).toBe(viewScope,);
+  });
+
   test("keeps zero remaining slots without crashing", () => {
     const removed: any[] = [];
     const a = slot(0, removed,);
