@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import { withTransaction, } from "../../../characters/services/shared-service-utils";
 import type { DB, } from "../../../db/schema";
+import { withTransaction, } from "../../../db/transaction";
 import { emitPluginEvent, } from "../../../plugins/event-bus";
 import { registry, } from "../../../plugins/registry";
 import { jsonStringifyOr, } from "../../../utils";
