@@ -2454,6 +2454,20 @@
     "title": "chat carryHistory: skipped ciphertext messages orphan all descendants",
     "type": "BUG"
   },
+  "BUG-CHAT-CREATION-SWALLOWS-UNKNOWN-PARTICIPANT-FK-AND-IS-NOT-ATO": {
+    "hash": "6719ea5",
+    "git_issue": "6719ea5",
+    "extid": "BUG-CHAT-CREATION-SWALLOWS-UNKNOWN-PARTICIPANT-FK-AND-IS-NOT-ATO",
+    "type": "BUG",
+    "title": "chat creation swallows unknown participant FK and is not atomic",
+    "label": "bug",
+    "priority": "Medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-chat-creation-swallows-unknown-participant-fk-and-is-not-ato.md",
+    "status": "open"
+  },
   "BUG-CHAT-FORMAT-WRAPPER-CORRUPTS-CONTENT-VIA-STRING-REPLACE-REPL": {
     "hash": "a58851b",
     "git_issue": "a58851b",
