@@ -11,13 +11,13 @@
  */
 
 import type { InsertObject, Kysely, Selectable, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import {
   RpgQuestionInputKind,
   RpgQuestionStatus,
   RpgQuestionType,
 } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { safeJsonStringify, uid, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { getRpgLog, parseJsonField, } from "../shared/rpg-service-utils";

@@ -7,7 +7,7 @@
  * Records a mood event and (optionally) applies its happiness delta.
  */
 import { randomUUID, } from "node:crypto";
-import { withTransaction, } from "../shared-service-utils";
+import { withTransaction, } from "../../../db/transaction";
 import { applyHappinessDelta, } from "./apply-happiness-delta";
 import type { LogMoodEventOpts, MoodServiceContext, } from "./types";
 

@@ -4,12 +4,12 @@
 // size-allow: 389
 
 import type { Kysely, Selectable, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import { triggerItemOutfitChange, } from "../../characters/services/wardrobe/item-trigger";
 import { CraftingAttemptStatus, DiscoveryMethod, EquipState, } from "../../db/enums";
 import type { ItemCategory, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { CraftingRecipeMaterials, } from "../../db/schema-crafting";
+import { withTransaction, } from "../../db/transaction";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { emitRecipeDiscovered, hasDiscovery, insertDiscovery, } from "./discovery";
 import { craftXpForAttempt, LEVEL_XP, MAX_LEVEL, progressionBonuses, titleForLevel, } from "./professions";
