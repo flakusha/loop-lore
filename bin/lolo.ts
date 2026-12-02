@@ -36,7 +36,14 @@ import { loadConfig, } from "../src/config/load";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, } from "../src/utils";
 
-const COMMANDS: Record<string, true> = { chat: true, generate: true, assets: true, characters: true, uninstall: true, };
+const COMMANDS: Record<string, true> = {
+  chat: true,
+  generate: true,
+  assets: true,
+  characters: true,
+  uninstall: true,
+  backends: true,
+};
 
 const HELP_TEXT = `lolo — Loop Lore CLI (headless subcommands + TUI)
 
@@ -364,7 +371,25 @@ async function runUninstall(args: string[], flags: GlobalFlags,): Promise<never>
   process.stdout.write(
     "operator-owned leftovers (NOT deleted): external binaries, ComfyUI, systemd units, Docker volumes, PATH symlinks\n",
   );
+
   process.stdout.write("no secure wipe performed; secrets may remain recoverable\n",);
+  process.exit(0,);
+}
+
+async function runBackends(args: string[], flags: GlobalFlags,): Promise<never> {
+  const { preflight, } = await import("../src/services/backends");
+  const json = args.includes("--json",);
+  const strict = args.includes("--strict",);
+  const report = preflight();
+  if (json) {
+    process.stdout.write(jsonStringifyOr({ backends: report, },) + "\n",);
+  } else {
+    for (const r of report) {
+      process.stdout.write(`${r.id}: ${r.status}${r.hint ? " - " + r.hint : ""}\n`,);
+    }
+  }
+
+  if (strict && report.some((r,) => r.status === "missing")) { process.exit(1,); }
   process.exit(0,);
 }
 
@@ -393,6 +418,7 @@ async function main(): Promise<void> {
   else if (command === "generate") { await runGenerate(rest, flags, token,); }
   else if (command === "assets") { await runAssets(rest, flags, token,); }
   else if (command === "uninstall") { await runUninstall(rest, flags,); }
+  else if (command === "backends") { await runBackends(rest, flags,); }
   else { await runCharacters(rest, flags, token,); }
 }
 
