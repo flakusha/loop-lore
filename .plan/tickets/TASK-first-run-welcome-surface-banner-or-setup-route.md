@@ -3,7 +3,7 @@
 
 # TASK: First-run welcome surface (banner or /setup route)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** first-run-auto-setup

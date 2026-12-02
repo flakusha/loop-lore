@@ -2,6 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!-- Chat View (swapped into #app-root by htmx) -->
+<!-- First-run welcome banner (dismissible, persisted in localStorage) -->
+<div
+  x-data="{ setupOk: true, dismissed: localStorage.getItem('ll-setup-banner-dismissed') === '1' }"
+  x-init="fetch('/api/v1/setup/state').then(r=>r.json()).then(d=>{ setupOk = d.ok === true }).catch(()=>{ setupOk=true })"
+  x-show="!setupOk && !dismissed"
+  class="setup-banner"
+>
+  <p>First-run setup incomplete. <a href="/admin">Open provider wizard</a> or run <code>/doctor</code>.</p>
+  <button @click="dismissed=true; localStorage.setItem('ll-setup-banner-dismissed','1')">Dismiss</button>
+</div>
 <!-- Header: moved to #header-slot by htmx:after:init handler -->
 {{> chat/chat-header.html }}
 
