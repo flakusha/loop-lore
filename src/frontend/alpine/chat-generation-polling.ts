@@ -42,6 +42,10 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
 
       const data = await response.json();
 
+      // Stale-response guard: generation state is shared across chats, so a
+      // poll that lands after the user switched must not write the new chat.
+      if (this.activeChat !== chatId) { return; }
+
       const hadActiveAttempt = !!this.activeAttemptId;
 
       if (data.isActive) {
@@ -107,10 +111,16 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
       return;
     }
 
+    const isStale = () => this.activeChat !== chatId;
+
     const end = Date.now() + 30_000;
 
     do {
+      if (isStale()) { return; }
+
       await this.checkGenerationStatus(chatId,);
+
+      if (isStale()) { return; }
 
       if (!this.isGenerating || Date.now() >= end) {
         break;
@@ -120,6 +130,8 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
         setTimeout(resolve, 1000,);
       },);
     } while (Date.now() < end);
+
+    if (isStale()) { return; }
 
     await this.loadMessages();
 

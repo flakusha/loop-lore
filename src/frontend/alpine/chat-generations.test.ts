@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, mock, test, } from "bun:test";
+import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatActions, } from "./chat-actions";
 import { chatGenerations, } from "./chat-generations";
@@ -125,6 +125,7 @@ function buildPreferredModeHost(stream: boolean,) {
   const calls: string[] = [];
   return {
     calls,
+    activeChat: "chat-1",
     isGenerating: false,
     _streamResponses: stream,
     getStreamPreference(_chatId: string,) {
@@ -161,10 +162,74 @@ describeOrSkip("sendWithPreferredMode", () => {
     expect(host.calls.join(" ",),).not.toContain("sse:",);
     expect(done,).toBe(true,);
   });
+
+  test("switching chats mid-poll drops stale state writes and reloads", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+
+    try {
+      const host = genHost();
+      host._streamResponses = false;
+
+      const resolveStatus: ((res: Response,) => void)[] = [];
+      genHandler = () => {
+        const gate = Promise.withResolvers<Response>();
+        resolveStatus.push(gate.resolve,);
+        return gate.promise;
+      };
+
+      const settle = async () => {
+        for (let i = 0; i < 6; i++) { await Promise.resolve(); }
+      };
+
+      let done = false;
+      const pending = chatGenerations.sendWithPreferredMode!.call(
+        asState(host,),
+        "chat-1",
+        () => {
+          done = true;
+        },
+      );
+
+      await settle();
+      expect(resolveStatus.length,).toBe(1,);
+
+      resolveStatus[0]!(jsonRes({
+        isActive: true,
+        attemptId: "a1",
+        generation: { attemptId: "a1", status: "running", elapsedMs: 2000, chunksReceived: 2, charsReceived: 50, },
+      },),);
+
+      await settle();
+      expect(host.activeAttemptId,).toBe("a1",);
+      const detail = host.generationDetail;
+
+      await vi.advanceTimersByTime(1000,);
+      await settle();
+      expect(resolveStatus.length,).toBe(2,);
+
+      host.activeChat = "chat-2";
+      resolveStatus[1]!(jsonRes({ isActive: false, attemptId: "a2", },),);
+
+      await settle();
+      await pending;
+
+      expect(host.activeAttemptId,).toBe("a1",);
+      expect(host.generationDetail,).toBe(detail,);
+      expect(host.loads,).toEqual([],);
+      expect(done,).toBe(false,);
+
+      await vi.advanceTimersByTime(30_000,);
+      expect(resolveStatus.length,).toBe(2,);
+    } finally {
+      vi.useRealTimers();
+      genHandler = null;
+    }
+  });
 },);
 
 // ── Generation SSE lifecycle (stale-guard + status poll + cancel) ──
-let genHandler: ((url: string,) => Response) | null = null;
+let genHandler: ((url: string,) => Response | Promise<Response>) | null = null;
 const apiCalls: { url: string; init?: RequestInit }[] = [];
 // Hoisted: chat-generations binds the stubbed apiFetch for the tests below.
 if (ISOLATED) {
@@ -208,6 +273,8 @@ class FakeEventSource {
 
 interface GenHost {
   activeChat: string | null;
+  _streamResponses?: boolean;
+  checkGenerationStatus(chatId: string,): Promise<void>;
   isGenerating: boolean;
   activeAttemptId: string | null;
   generationDetail: unknown;
@@ -236,6 +303,7 @@ function genHost(): GenHost {
     _streamToolCalls: [],
     toasts: [],
     loads: [],
+    checkGenerationStatus: chatGenerations.checkGenerationStatus!,
     $dispatch(_event: string, detail: unknown,) {
       host.toasts.push(detail,);
     },
