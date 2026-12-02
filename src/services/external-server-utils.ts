@@ -59,6 +59,8 @@ export interface FindBinaryOptions {
   globSync?: (pattern: string,) => string[];
   /** Injectable existence check for literal absolute candidates. */
   exists?: (path: string,) => boolean;
+  /** Explicit binary path override (config-provided). Wins over discovery. */
+  binaryPath?: string | null;
 }
 
 /**
@@ -83,6 +85,11 @@ export function findBinary(
     ((pattern: string,) => Array.from(new Glob(pattern.slice(1,),).scanSync("/",), (p,) => `/${p}`,));
 
   const exists = options.exists ?? fs.existsSync;
+
+  // Explicit override (config-provided binaryPath) wins over discovery.
+  if (options.binaryPath) {
+    if (exists(options.binaryPath,)) { return options.binaryPath; }
+  }
 
   for (const candidate of BINARY_CANDIDATES[type]) {
     for (const actualName of getBinaryNameWithSuffix(candidate,)) {
