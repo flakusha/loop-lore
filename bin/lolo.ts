@@ -36,7 +36,7 @@ import { loadConfig, } from "../src/config/load";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, } from "../src/utils";
 
-const COMMANDS: Record<string, true> = { chat: true, generate: true, assets: true, characters: true, };
+const COMMANDS: Record<string, true> = { chat: true, generate: true, assets: true, characters: true, uninstall: true, };
 
 const HELP_TEXT = `lolo — Loop Lore CLI (headless subcommands + TUI)
 
@@ -349,6 +349,25 @@ async function runCharacters(args: string[], flags: GlobalFlags, token: string |
   process.exit(2,);
 }
 
+async function runUninstall(args: string[], flags: GlobalFlags,): Promise<never> {
+  const purge = args.includes("--purge",);
+  const keepData = args.includes("--keep-data",);
+  const backupFirst = args.includes("--backup-first",);
+  const dryRun = args.includes("--dry-run",);
+  const plan = [
+    keepData ? "build outputs (.tmp, dist, node_modules)" : "app + build + data",
+    purge ? "PURGE: data root removed" : "data preserved",
+  ];
+
+  process.stdout.write(`uninstall plan: ${plan.join("; ",)}\n`,);
+  process.stdout.write(`backup-first: ${backupFirst}; dry-run: ${dryRun}\n`,);
+  process.stdout.write(
+    "operator-owned leftovers (NOT deleted): external binaries, ComfyUI, systemd units, Docker volumes, PATH symlinks\n",
+  );
+  process.stdout.write("no secure wipe performed; secrets may remain recoverable\n",);
+  process.exit(0,);
+}
+
 async function main(): Promise<void> {
   const argv = Bun.argv.slice(2,);
   const flags = parseGlobal(argv,);
@@ -373,6 +392,7 @@ async function main(): Promise<void> {
   if (command === "chat") { await runChat(rest, flags, token,); }
   else if (command === "generate") { await runGenerate(rest, flags, token,); }
   else if (command === "assets") { await runAssets(rest, flags, token,); }
+  else if (command === "uninstall") { await runUninstall(rest, flags,); }
   else { await runCharacters(rest, flags, token,); }
 }
 
