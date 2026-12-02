@@ -8,6 +8,7 @@
  *
  * Source-level assertion - exercises the DOM walk via a minimal stub.
  */
+import "../alpine/i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
 // Stub the DOM just enough for exportCharacter's traversal to work.
