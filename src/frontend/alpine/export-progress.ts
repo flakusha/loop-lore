@@ -242,6 +242,7 @@ export const exportProgress: ExportProgressState = {
         this.stopTracking();
         return;
       }
+
       try {
         const res = await apiFetch(`/api/v1/export/status/${jobId}`, {},);
         if (!res.ok) { return; }
