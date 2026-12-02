@@ -69,12 +69,24 @@ export function setVideoPreDispatchHook(hook: VideoPreDispatchHook,): void {
 }
 
 /**
- * Reset the hook to its no-op default (tests only).
- * @returns {void}
+ * Reset the hook to its no-op default for the duration of one test (tests
+ * only).
+ *
+ * The reset is a scoped window, never a permanent clobber: it returns a
+ * disposer that restores the exact prior hook, so a test file cannot leave
+ * the process-global hook replaced and make a sibling file outcome depend
+ * on file execution order. The per-box queue is cleared with it and stays
+ * cleared: a tail is an in-flight promise, and restoring a stale one would
+ * make the next file chain onto a dispatch nobody is waiting for.
+ * @returns a disposer that restores the exact prior hook
  */
-export function __resetVideoPreDispatchHookForTests(): void {
+export function __resetVideoPreDispatchHookForTests(): () => void {
+  const previousHook = preDispatchHook;
   preDispatchHook = noopAsync;
   tails.clear();
+  return () => {
+    preDispatchHook = previousHook;
+  };
 }
 
 /** Per-box FIFO tail: the promise the next waiter appends to. */
