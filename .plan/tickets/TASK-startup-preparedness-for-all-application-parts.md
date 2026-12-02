@@ -3,7 +3,7 @@
 
 # TASK: Startup preparedness for all application parts
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-first-run-auto-setup
