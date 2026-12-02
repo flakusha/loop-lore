@@ -3,7 +3,7 @@
 
 # TASK: Native module prebuild info message (no CI matrix yet)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** low
 **Effort:** Small
 **Epic:** first-run-auto-setup
