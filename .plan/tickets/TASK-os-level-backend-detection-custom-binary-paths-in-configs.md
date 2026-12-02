@@ -3,7 +3,7 @@
 
 # TASK: OS-level backend detection + custom binary paths in configs
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** backend-auto-provisioner
