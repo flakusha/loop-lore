@@ -235,15 +235,13 @@ export const exportProgress: ExportProgressState = {
     this.stopTracking();
     if (!this.jobId) { return; }
     const tick = async () => {
+      // Capture the job at request start: a newer export can begin while the
+      // response is in flight (same guard idiom as chat-branches.ts).
       const jobId = this.jobId;
       if (!jobId || this.isTerminal()) {
         this.stopTracking();
         return;
       }
-
-      // Capture the job at request start: a newer export can begin while the
-      // response is in flight (same guard idiom as chat-branches.ts).
-      const jobId = this.jobId;
       try {
         const res = await apiFetch(`/api/v1/export/status/${jobId}`, {},);
         if (!res.ok) { return; }
