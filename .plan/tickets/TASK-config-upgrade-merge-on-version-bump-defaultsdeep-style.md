@@ -3,7 +3,7 @@
 
 # TASK: Config upgrade merge on version bump (defaultsDeep-style)
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-first-run-auto-setup
