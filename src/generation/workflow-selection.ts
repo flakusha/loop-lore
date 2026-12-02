@@ -7,7 +7,10 @@
  * Defaults and the supported set per use case live in
  * `configs/workflow-defaults.json`; user overrides live in
  * `users.settings.workflowSelections`. Overrides are validated against the
- * configured set — an unknown id never reaches a generation call.
+ * configured set — an unknown id never reaches a generation call. A use case
+ * that ships no catalogue (`audio.generate`, whose workflows the operator
+ * supplies) has nothing to validate against: its explicit selection is
+ * passed through and the loader surfaces a typed error.
  */
 import type { Kysely, } from "kysely";
 import fs from "node:fs";
@@ -143,7 +146,15 @@ export async function resolveWorkflowForUseCase({
   if (!configured) { return fallback; }
 
   const stored = (await getUserWorkflowSelections(database, userId,))[useCase];
-  if (stored && configured.supported.includes(stored,)) { return stored; }
+  // ponytail: an empty supported list means "no shipped catalogue for this
+  // use case" (audio workflows are operator-supplied), not "nothing allowed" —
+  // honour the stored id and let the loader/provider surface a typed error
+  // instead of silently running a default, the way getWorkflowCatalog keeps
+  // an explicit id.
+  if (stored && (configured.supported.length === 0 || configured.supported.includes(stored,))) {
+    return stored;
+  }
+
   return configured.default || fallback;
 }
 

@@ -172,18 +172,22 @@ describe("resolveWorkflowForUseCase", () => {
     expect(
       await resolveWorkflowForUseCase({
         database: db,
-        userId: bogusUser,
-        useCase: "audio.generate",
-      },),
-    ).toBeUndefined();
-
-    expect(
-      await resolveWorkflowForUseCase({
-        database: db,
         userId: userA,
         useCase: "video.generate",
       },),
     ).toBe(defaults["video.generate"].default,);
+  });
+
+  test("a use case with no shipped catalogue honours the stored selection", async () => {
+    // audio.generate ships no workflow graph (the operator supplies one), so
+    // there is no catalogue to validate against: the stored id must survive.
+    expect(
+      await resolveWorkflowForUseCase({
+        database: db,
+        userId: bogusUser,
+        useCase: "audio.generate",
+      },),
+    ).toBe("test:audio-workflow",);
   });
 
   test("fallback is used when no config entry exists", async () => {
