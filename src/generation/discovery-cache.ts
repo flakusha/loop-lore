@@ -84,10 +84,12 @@ export function clearCachedDiscovery(prefix?: string,): void {
  * @returns Cache entry count and soonest expiry
  */
 export function getCacheStatus(prefixes?: string[],): { entries: number; nextExpiration: number | null } {
+  const now = Date.now();
   let entries = 0;
   let nextExpiration: number | null = null;
   for (const [key, entry,] of cache) {
     if (prefixes && !prefixes.some((prefix,) => key.startsWith(prefix,))) { continue; }
+    if (entry.expiresAt <= now) { continue; }
 
     entries += 1;
     if (nextExpiration === null || entry.expiresAt < nextExpiration) { nextExpiration = entry.expiresAt; }

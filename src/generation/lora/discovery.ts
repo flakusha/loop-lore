@@ -62,7 +62,7 @@ export async function discoverLoras(
       }
     },
     {
-      ttlMs: options?.timeoutMs ?? DISCOVERY_TTL_MS,
+      ttlMs: DISCOVERY_TTL_MS,
       forceRefresh: options?.forceRefresh,
       shouldCache: (result,) => !result.error,
     },
