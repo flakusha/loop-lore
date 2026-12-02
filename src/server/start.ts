@@ -262,6 +262,16 @@ export async function start() {
   );
 
   await seedDefaultActors(database, config,);
+
+  // Demo autosetup observability: announce the passwordless demo account once
+  // per boot (warn level) so operators see that the instance is in demo mode.
+  // Gated on auth.demoAutoSetup (default true); no password/hash is logged.
+  if (config.auth.demoAutoSetup === true) {
+    serverLogger.warn(
+      `Demo solo user enabled: username "${config.auth.demoUsername}" (admin-equivalent in solo mode); log in passwordlessly via POST /api/demo-login`,
+    );
+  }
+
   await seedHarnessModelCapabilities(database,); // codex/* + claude/* enrichment rows (idempotent)
   const effectiveSeeding = applyEnvironmentOverrides(config.seeding,);
   await seedConfiguredUsers(database, { ...config, seeding: effectiveSeeding, },);
