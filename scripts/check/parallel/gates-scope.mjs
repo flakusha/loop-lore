@@ -158,3 +158,36 @@ export function applyDiffScopedStaticGates(
     );
   }
 }
+
+// Cargo gates only re-evaluate crates the diff touched. On a Rust-free diff
+// they burn a 900 s build-directory lock to report what the base already
+// proved. rustfmt gates are deliberately absent: they parse only the crate's
+// own files (~0.03 s) and stay as the cheap Rust signal in every run.
+export const CARGO_DIFF_GATES = ["lint - native (clippy)", "lint - egui (clippy)", "test - egui",];
+const RUST_DIFF_PATH =
+  /\.rs$|(^|\/)(Cargo\.(toml|lock)|rust-toolchain[^/]*)$|(^|\/)\.cargo\/|(^|\/)scripts\/(build-native|build-egui-wasm)\.ts$/;
+
+/**
+ * No-op the three cargo gates when a diff-scoped run has no Rust/Cargo paths.
+ * Plain runs never skip: a full check must still enforce every gate.
+ *
+ * Called BEFORE the --gates/--skip-gates filter, so an explicit user selection
+ * still decides WHICH gates exist — this only changes whether an existing
+ * cargo gate can be evaluated, and the no-op marker carries the reason into
+ * the report instead of hiding it.
+ *
+ * @param checks - The assembled gate table; mutated in place.
+ * @param files - Changed paths; defaults to the diff scope (injected in tests).
+ * @param scoped - Whether `--diff-base` is set (injected in tests).
+ */
+export function applyRustDiffSkip(
+  checks,
+  files = CHANGED_FILES,
+  scoped = Boolean(DIFF_BASE,),
+) {
+  if (!scoped || files.some((f,) => RUST_DIFF_PATH.test(f,))) { return; }
+  const reason = noopSkip("no Rust/Cargo files in diff",);
+  for (const name of CARGO_DIFF_GATES) {
+    if (name in checks) { checks[name] = reason; }
+  }
+}
