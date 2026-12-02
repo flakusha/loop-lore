@@ -35,8 +35,9 @@ function dedupeParticipantIds(participantIds: string[] | undefined, createdBy: s
  *
  * Every write runs in one transaction, so a failing participant insert rolls
  * the whole chat back instead of leaving a half-created chat behind. The
- * `chat.created` plugin event is emitted after the transaction commits — never
- * inside it, so plugin handlers never observe uncommitted rows.
+ * `chat.created` plugin event is emitted once the writes complete — after the
+ * commit when `createChat` owns the transaction, but before the caller's
+ * commit when the caller supplies an ambient transaction.
  * @param database
  * @param params
  * @returns The new chat ID
