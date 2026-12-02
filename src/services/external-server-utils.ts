@@ -86,11 +86,29 @@ export function findBinary(
 
   const exists = options.exists ?? fs.existsSync;
 
-  // Explicit override (config-provided binaryPath) wins over discovery.
-  if (options.binaryPath) {
-    if (exists(options.binaryPath,)) { return options.binaryPath; }
+  const override = resolveBinaryOverride(options.binaryPath, exists,);
+  if (override) { return override; }
+
+  const pathHit = resolvePathCandidate(type, which,);
+  if (pathHit) { return pathHit; }
+
+  if (type === "blender") {
+    const blenderHit = resolveBlenderCandidate(BLENDER_ABSOLUTE_CANDIDATES, homedir, globSync, exists,);
+    if (blenderHit) { return blenderHit; }
   }
 
+  return null;
+}
+
+function resolveBinaryOverride(binaryPath: string | null | undefined, exists: (p: string,) => boolean,): string | null {
+  if (binaryPath && exists(binaryPath,)) { return binaryPath; }
+  return null;
+}
+
+function resolvePathCandidate(
+  type: keyof typeof BINARY_CANDIDATES,
+  which: (name: string,) => string | null,
+): string | null {
   for (const candidate of BINARY_CANDIDATES[type]) {
     for (const actualName of getBinaryNameWithSuffix(candidate,)) {
       const result = which(actualName,);
@@ -98,27 +116,45 @@ export function findBinary(
     }
   }
 
-  if (type === "blender") {
-    for (const candidate of BLENDER_ABSOLUTE_CANDIDATES) {
-      for (const actualName of getBinaryNameWithSuffix(candidate,)) {
-        if (actualName.startsWith("~",)) {
-          const expanded = actualName.replace(/^~\/?/, `${homedir()}/`,);
-          if (exists(expanded,)) { return expanded; }
-          continue;
-        }
+  return null;
+}
 
-        if (!actualName.includes("*",)) {
-          if (exists(actualName,)) { return actualName; }
-          continue;
-        }
-
-        const matches = globSync(actualName,);
-        matches.sort(actualName.startsWith("/opt/blender-bin-",) ? compareDescending : undefined,);
-        if (matches.length > 0) { return matches[0]!; }
-      }
+function resolveBlenderCandidate(
+  candidates: readonly string[],
+  homedir: () => string,
+  globSync: (pattern: string,) => string[],
+  exists: (path: string,) => boolean,
+): string | null {
+  for (const candidate of candidates) {
+    for (const actualName of getBinaryNameWithSuffix(candidate,)) {
+      const hit = resolveBlenderName(actualName, homedir, globSync, exists,);
+      if (hit) { return hit; }
     }
   }
 
+  return null;
+}
+
+function resolveBlenderName(
+  actualName: string,
+  homedir: () => string,
+  globSync: (pattern: string,) => string[],
+  exists: (path: string,) => boolean,
+): string | null {
+  if (actualName.startsWith("~",)) {
+    const expanded = actualName.replace(/^~\/?/, `${homedir()}/`,);
+    if (exists(expanded,)) { return expanded; }
+    return null;
+  }
+
+  if (!actualName.includes("*",)) {
+    if (exists(actualName,)) { return actualName; }
+    return null;
+  }
+
+  const matches = globSync(actualName,);
+  matches.sort(actualName.startsWith("/opt/blender-bin-",) ? compareDescending : undefined,);
+  if (matches.length > 0) { return matches[0]!; }
   return null;
 }
 
