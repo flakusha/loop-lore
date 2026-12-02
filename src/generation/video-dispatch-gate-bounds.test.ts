@@ -8,15 +8,23 @@
  * Synchronization is deterministic: every wait is on a real signal (a
  * deferred) — never a guessed wall-clock duration.
  */
-import { beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import {
   __resetVideoPreDispatchHookForTests,
   dispatchThroughVideoGate,
   VIDEO_QUEUE_WAIT_MS,
 } from "./video-dispatch-gate";
 
+/** Disposer that puts the shared hook back the way this file found it. */
+let restorePreDispatchHook: (() => void) | undefined;
+
 beforeEach(() => {
-  __resetVideoPreDispatchHookForTests();
+  restorePreDispatchHook = __resetVideoPreDispatchHookForTests();
+},);
+
+afterEach(() => {
+  restorePreDispatchHook?.();
+  restorePreDispatchHook = undefined;
 },);
 
 /** Deferred gate for overlap assertions. */
