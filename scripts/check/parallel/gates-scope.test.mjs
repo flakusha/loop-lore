@@ -11,7 +11,13 @@
 
 import { expect, test, } from "bun:test";
 import { noopReason, noopSkip, } from "./context.mjs";
-import { applyDiffScopedStaticGates, browserSpecPaths, pickScopedFiles, } from "./gates-scope.mjs";
+import {
+  applyDiffScopedStaticGates,
+  applyRustDiffSkip,
+  browserSpecPaths,
+  CARGO_DIFF_GATES,
+  pickScopedFiles,
+} from "./gates-scope.mjs";
 
 const TS = /\.(ts|tsx|js|jsx|mjs|cjs|md)$/;
 const MD = /\.md$/;
@@ -120,4 +126,45 @@ test("plain mode leaves plan and static gates byte-identical", () => {
   const before = { ...checks, };
   applyDiffScopedStaticGates(checks, [], false,);
   expect(checks,).toEqual(before,);
+});
+
+test("cargo gates skip only for a Rust-free diff-scoped run", () => {
+  const realChecks = () => ({
+    "lint - native (clippy)": "bun run lint:native",
+    "lint - egui (clippy)": "bun run lint:egui",
+    "test - egui": "bun run test:egui",
+    "format - native (rustfmt)": "bun run format:native:check",
+    "format - egui (rustfmt)": "bun run format:egui:check",
+  });
+  const skipped = noopSkip("no Rust/Cargo files in diff",);
+  const tsDiff = ["src/a.ts", "docs/b.md",];
+
+  const rustFree = realChecks();
+  applyRustDiffSkip(rustFree, tsDiff, true,);
+  for (const name of CARGO_DIFF_GATES) {
+    expect(rustFree[name], name,).toBe(skipped,);
+  }
+  expect(noopReason(rustFree["lint - native (clippy)"],),).toBe("no Rust/Cargo files in diff",);
+  // Both rustfmt gates keep running — they are the cheap Rust signal.
+  expect(rustFree["format - native (rustfmt)"],).toBe("bun run format:native:check",);
+  expect(rustFree["format - egui (rustfmt)"],).toBe("bun run format:egui:check",);
+
+  for (
+    const path of [
+      "native/loop-lore-native/src/lib.rs",
+      "native/loop-lore-egui/Cargo.toml",
+      "Cargo.lock",
+      ".cargo/config.toml",
+      "rust-toolchain.toml",
+      "scripts/build-native.ts",
+    ]
+  ) {
+    const withRust = realChecks();
+    applyRustDiffSkip(withRust, [...tsDiff, path,], true,);
+    expect(withRust, path,).toEqual(realChecks(),);
+  }
+
+  const plain = realChecks();
+  applyRustDiffSkip(plain, [], false,);
+  expect(plain,).toEqual(realChecks(),);
 });

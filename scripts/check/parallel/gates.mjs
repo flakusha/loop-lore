@@ -41,7 +41,7 @@ import {
 } from "./context.mjs";
 import { applyGateFilter, } from "./filter.mjs";
 import { ADVISORY_GATES, checks, } from "./gate-table.mjs";
-import { applyDiffScopedStaticGates, browserSpecPaths, } from "./gates-scope.mjs";
+import { applyDiffScopedStaticGates, applyRustDiffSkip, browserSpecPaths, } from "./gates-scope.mjs";
 import { scopedCoverageCommand, } from "./scoped-overlap.mjs";
 import { filterPaths, SKIP_PATTERNS, } from "./test-skip.mjs";
 
@@ -425,4 +425,5 @@ checks["size - strict"] = "bun run scripts/check-file-size.ts --strict";
 // --gates filter, so the filter narrows the SCOPED table rather than the
 // static one.
 applyDiffScopedStaticGates(checks,);
+applyRustDiffSkip(checks,);
 applyGateFilter(checks,);
