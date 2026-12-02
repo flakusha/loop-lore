@@ -28,7 +28,6 @@ import type { Logger, } from "../../logger/types";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
-import { runContentHooks, } from "./content-hooks";
 import type { GenDeps, } from "./deps";
 
 /** */
@@ -50,7 +49,7 @@ export interface StoryStoreOpts {
   latencyMs: number;
   deps: Pick<
     GenDeps,
-    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest"
+    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest" | "runContentHooks"
   >;
   log: Logger;
 }
@@ -113,7 +112,7 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
   let dominantEmotion: string | null = null;
   let effectiveActorId = actorId;
   try {
-    const hooks = await runContentHooks({
+    const hooks = await deps.runContentHooks({
       database,
       config,
       chatId,

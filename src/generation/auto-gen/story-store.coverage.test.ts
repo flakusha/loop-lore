@@ -12,6 +12,12 @@
  * Covered: happy path (assistant row persisted with encrypted content),
  * swipe index computation with/without parent, ensureActorKey invoked when
  * an SMK exists, and content-hook denial → null + no row (fail closed).
+ *
+ * The content-hook chain is injected through GenDeps (the real chain by
+ * default) instead of being read from the module registry: bun's
+ * mock.module is process-global, so a sibling suite that replaces
+ * ./content-hooks would otherwise decide whether this suite's turns are
+ * blocked.
  */
 import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test, } from "bun:test";
@@ -23,6 +29,7 @@ import { setTestDatabase, } from "../../db/index";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { runContentHooks, } from "./content-hooks";
 import type { GenDeps, } from "./deps";
 import { storeStoryResponse, } from "./story-store";
 let db: Kysely<DB>;
@@ -92,9 +99,12 @@ function makeConfig(): Config {
 }
 
 /** @param opts */
-function makeDeps(opts?: { smk?: string | null },): Pick<
+function makeDeps(opts?: {
+  smk?: string | null;
+  runContentHooks?: GenDeps["runContentHooks"];
+},): Pick<
   GenDeps,
-  "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest"
+  "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest" | "runContentHooks"
 > {
   return {
     getSmk: (() => opts?.smk ?? null) as unknown as GenDeps["getSmk"],
@@ -106,6 +116,9 @@ function makeDeps(opts?: { smk?: string | null },): Pick<
       storedContent: `enc:${plaintext}`,
       keyId: null,
     })) as unknown as GenDeps["encryptAtRest"],
+    // The REAL chain by default: the fail-closed case below must exercise
+    // the production NSFW gate, not a stub.
+    runContentHooks: opts?.runContentHooks ?? runContentHooks,
   };
 }
 
@@ -354,6 +367,52 @@ test("content-hook denial returns null and persists nothing (fail closed)", asyn
     log: logger,
   },);
 
+  expect(result,).toBeNull();
+  const rows = await db
+    .selectFrom("messages",).selectAll()
+    .where("chat_id", "=", chatId,).execute();
+
+  expect(rows,).toHaveLength(0,);
+});
+
+test("the content-hook chain comes from the injected dep, not the ambient module", async () => {
+  // bun's mock.module is process-global: a sibling suite that replaces
+  // ./content-hooks leaks into every file that loads afterwards. The chain
+  // therefore travels as an injected dependency, so an ambient mock cannot
+  // decide whether a turn is blocked. If storeStoryResponse goes back to
+  // importing ./content-hooks directly, the injected stub is never reached,
+  // the real (allowing) chain decides, and both assertions below fail.
+  const { chatId, actorId, } = await seedScenario();
+  let injectedCalls = 0;
+
+  const result = await storeStoryResponse({
+    database: db,
+    config: makeConfig(),
+    chatId,
+    userId: "user-1",
+    parentMessageId: null,
+    actorId,
+    response: "text the injected chain rejects",
+    usedModel: "m",
+    usedProviderName: "p",
+    completionTokens: 5,
+    finishReason: "stop",
+    latencyMs: 250,
+    deps: makeDeps({
+      runContentHooks: async () => {
+        injectedCalls += 1;
+        return {
+          allowed: false,
+          dominantEmotion: undefined,
+          moodShiftDelta: undefined,
+          actorId: undefined,
+        };
+      },
+    },),
+    log: logger,
+  },);
+
+  expect(injectedCalls,).toBe(1,);
   expect(result,).toBeNull();
   const rows = await db
     .selectFrom("messages",).selectAll()

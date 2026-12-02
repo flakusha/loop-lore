@@ -32,6 +32,7 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { runContentHooks, } from "./content-hooks";
 import type { GenDeps, } from "./deps";
 
 // ── GM boundary mock (isolate-gated; see story-mode.test.ts) ───
@@ -316,6 +317,9 @@ function makeDeps(): GenDeps {
     getChatEncryptionLevel: (async () => "none") as unknown as GenDeps["getChatEncryptionLevel"],
     encryptAtRest:
       (async () => ({ storedContent: "stored-content", keyId: null, })) as unknown as GenDeps["encryptAtRest"],
+    // The REAL chain: the fail-closed case below must exercise the
+    // production NSFW gate, not a stub.
+    runContentHooks,
   } as unknown as GenDeps;
 }
 

@@ -22,6 +22,10 @@
  * the chat's actorModels overrides, so the stored-message assertions pin
  * the real story-mode plumbing, not the double.
  *
+ * The content-hook chain is injected through GenDeps instead of being
+ * mock.module'd: bun's mock.module is process-global and would leak the
+ * always-allow stub into every suite that loads afterwards.
+ *
  * Parallel-safe: one :memory: DB per test (createTestDb), uid() row ids,
  * no shared buffers; every case seeds its own chat + actors and passes
  * database: explicitly.
@@ -152,15 +156,6 @@ mock.module("../../story", () => ({
   },
 }),);
 
-mock.module("./content-hooks", () => ({
-  runContentHooks: async (args: { actorId: string; content: string },) => ({
-    allowed: true,
-    dominantEmotion: undefined,
-    moodShiftDelta: undefined,
-    actorId: args.actorId,
-  }),
-}),);
-
 /** Canned provider shared by resolveProvider/buildFailoverList. */
 const cannedProvider = {
   capabilities: { streaming: false, },
@@ -222,6 +217,14 @@ function makeDeps(): Partial<GenDeps> {
       assemble: async () => ({ messages: [{ role: "system" as const, content: "sys", },], }),
     })) as unknown as GenDeps["createPromptAssembler"],
     markedParse: ((src: string,) => `<p>${src}</p>`) as unknown as GenDeps["markedParse"],
+    // Injected, not mock.module'd: bun's mock.module is process-global
+    // and would leak this always-allow stub into every suite loaded after.
+    runContentHooks: async (args: { actorId?: string },) => ({
+      allowed: true,
+      dominantEmotion: undefined,
+      moodShiftDelta: undefined,
+      actorId: args.actorId,
+    }),
   };
 }
 

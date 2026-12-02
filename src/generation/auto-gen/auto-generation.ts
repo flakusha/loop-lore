@@ -20,7 +20,7 @@ import { getLogger, } from "../../logger";
 import { parseAssistantTuning, } from "../assistant-tuning";
 import { callLlm, } from "./call-llm";
 import { combineTrackingAbortSignal, } from "./cascade-pause-watcher";
-import { checkNsfwEligibility, runContentHooks, } from "./content-hooks";
+import { checkNsfwEligibility, } from "./content-hooks";
 import { checkAndPruneContext, } from "./context-pruning";
 import { createDefaultDeps, type GenDeps, } from "./deps";
 import { handleGenerationError, } from "./handle-generation-error";
@@ -258,7 +258,7 @@ export async function triggerAutoGeneration(opts: AutoGenOpts,): Promise<void> {
       requestId,
     },);
 
-    const hooks = await runContentHooks({
+    const hooks = await d.runContentHooks({
       database,
       config,
       chatId,

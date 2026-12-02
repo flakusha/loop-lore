@@ -11,6 +11,10 @@
  *
  * mock.module is gated to the isolated canonical gate (`bun run test:unit` /
  * `bun run check`). See src/test-utils/isolate-only.ts.
+ *
+ * The content-hook chain is injected through GenDeps instead of being
+ * mock.module'd: bun's mock.module is process-global and leaks into every
+ * suite that loads afterwards.
  */
 import { beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
@@ -92,18 +96,6 @@ if (STRICTLY_ISOLATED) {
       }
     },
   }),);
-
-  mock.module("./content-hooks", () => ({
-    runContentHooks: async (args: { content: unknown },) => {
-      capturedHooksContent = args.content;
-      return {
-        allowed: hooksAllowed,
-        dominantEmotion: undefined,
-        moodShiftDelta: undefined,
-        actorId: "actor-gm",
-      };
-    },
-  }),);
 }
 
 const { triggerStoryModeGeneration, } = await import("./story-mode");
@@ -132,6 +124,17 @@ function makeDeps(): GenDeps {
         keyId: null,
       };
     },) as unknown as GenDeps["encryptAtRest"],
+    // Injected, not mock.module'd: bun's mock.module is process-global
+    // and would leak this stub into every suite loaded after.
+    runContentHooks: async (args: { content?: unknown },) => {
+      capturedHooksContent = args.content;
+      return {
+        allowed: hooksAllowed,
+        dominantEmotion: undefined,
+        moodShiftDelta: undefined,
+        actorId: "actor-gm",
+      };
+    },
   } as unknown as GenDeps;
 }
 
