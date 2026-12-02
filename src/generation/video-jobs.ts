@@ -67,6 +67,8 @@ export interface VideoJob {
   retryOf?: string;
   /** True once the render closure entered the dispatch gate. */
   started?: boolean;
+  /** True once a cancel settled the job; read by the render persistence guards. */
+  discarded?: boolean;
 }
 
 /** In-memory job store. */
@@ -189,6 +191,7 @@ export function cancelVideoJob(jobId: string, ownerId: string, reason = "cancell
   job.status = "failed";
   job.error = reason;
   job.errorStatus = 499;
+  job.discarded = true;
   job.completedAt = Date.now();
   releaseVideoJob(jobId,);
   return true;

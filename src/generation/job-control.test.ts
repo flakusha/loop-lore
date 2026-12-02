@@ -87,6 +87,7 @@ describe("generation job control", () => {
     expect(second.status,).toBe(200,);
     expect(cancel,).toHaveBeenCalledTimes(1,);
     expect(job.errorStatus,).toBe(499,);
+    expect(job.discarded,).toBe(true,);
   });
 
   test("defer records scheduledFor on the async job record and is idempotent", async () => {
