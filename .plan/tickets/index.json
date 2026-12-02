@@ -21294,7 +21294,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/FEAT-backend-auto-provisioner-managed-binary-acquisition-backend-.md",
-    "status": "open"
+    "status": "done"
   },
   "FEAT-BACKGROUND": {
     "epic": "epic-avatar-alpha-vn-layering",
@@ -32936,7 +32936,7 @@
     "epic": "epic-first-run-auto-setup",
     "tags": [],
     "source": ".plan/tickets/TASK-boot-readiness-summary-off-capabilities-log-line-at-ready-tr.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-BOOT-RESTART-RECOVERY-REGISTRY-SWEEPS-DURABLE-IN-FLIGHT-STOR": {
     "hash": "b14cae0",
@@ -37898,7 +37898,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-config-upgrade-merge-on-version-bump-defaultsdeep-style.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-CONNECTION-HARDENING-FOR-HONKBOX-DISPATCH": {
     "hash": "197ed90",
@@ -40083,7 +40083,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-deinstallation-scenarios-clean-removal.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-DELETE-69-DEAD-SRC-FILES-REPORTED-BY-KNIP": {
     "hash": "4612157",
@@ -44075,7 +44075,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-first-run-welcome-surface-banner-or-setup-route.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-FIRST-RUN-WELCOME-SURFACE-GETTING-STARTED-BANNER": {
     "hash": "f6db84a",
@@ -51471,7 +51471,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-lolo-symlink-in-local-bin.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-LOOP-LORE-BACKUP-EXPORT-CONTRACT-SNAPSHOT-PRODUCER-ASSETS-MA": {
     "hash": "f2df1ce",
@@ -54245,7 +54245,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-native-module-prebuild-info-message-no-ci-matrix-yet.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-NATURAL-LANGUAGE-PICTURE-OF-THE-CHARACTER-DISPATCHES-TO-AVAT": {
     "hash": "6e2d4a2",
@@ -55904,7 +55904,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-os-level-backend-detection-custom-binary-paths-in-configs.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-OTLP-SINK-DECIDE-BACKEND-SIGNALS-AND-WHETHER-TO-BUILD": {
     "hash": "0b67182",
@@ -64240,7 +64240,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-startup-preparedness-for-all-application-parts.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-STATE-FOLDER-GROWTH-BUDGET-GIT-CLEAN-SAFETY": {
     "hash": "pending",
