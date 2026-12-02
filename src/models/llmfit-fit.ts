@@ -68,6 +68,9 @@ function runLlmfit(args: string[],): { ok: boolean; stdout: string } {
     const result = Bun.spawnSync(["llmfit", ...args,], {
       stdout: "pipe",
       stderr: "pipe",
+      // 120s per-spawn ceiling: a hung llmfit fails the call (and the
+      // caller degrades to "no fit data") instead of hanging the suite.
+      // Callers that wait on this must budget less than this ceiling.
       timeout: 120_000,
     },);
 

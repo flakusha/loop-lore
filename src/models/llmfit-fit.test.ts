@@ -10,6 +10,12 @@ import { describe, expect, it, } from "bun:test";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { cacheFitVerdicts, detectSystem, fitTable, hardwareFingerprint, } from "./llmfit-fit";
 
+// Two sequential external `llmfit` spawns cost ~3.4-4.4s each under load,
+// above Bun 5s default, so the timeout killed the in-flight child and the
+// fit table came back empty; 60s stays under the implementation 120s
+// per-spawn ceiling, so a hung binary fails instead of hanging the suite.
+const LLMFIT_TIMEOUT_MS = 60_000;
+
 describe("llmfit fit service", () => {
   it("hardwareFingerprint is stable and hardware-sensitive", () => {
     const box = {
@@ -34,7 +40,7 @@ describe("llmfit fit service", () => {
     if (system !== null) {
       expect(typeof system.cpu_cores,).toBe("number",);
     }
-  });
+  }, LLMFIT_TIMEOUT_MS,);
 
   it("fitTable returns null or a shaped table, never throws", () => {
     const table = fitTable(2,);
@@ -45,7 +51,7 @@ describe("llmfit fit service", () => {
         expect(typeof table.models[0]?.name,).toBe("string",);
       }
     }
-  });
+  }, LLMFIT_TIMEOUT_MS,);
 
   it("cacheFitVerdicts persists rows per fingerprint when llmfit is present", async () => {
     if (fitTable(1,) === null) { return; }
@@ -67,5 +73,5 @@ describe("llmfit fit service", () => {
     } finally {
       sqlite.close();
     }
-  });
+  }, LLMFIT_TIMEOUT_MS,);
 });
