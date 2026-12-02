@@ -3,7 +3,7 @@
 
 # FEAT: Backend auto-provisioner (managed binary acquisition + backend lifecycle)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-first-run-auto-setup
