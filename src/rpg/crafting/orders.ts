@@ -16,10 +16,10 @@
  * payment from requester to crafter.
  */
 import { type Kysely, type Selectable, sql, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import type { QualityLevel, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { CraftingOrders, } from "../../db/schema-crafting";
+import { withTransaction, } from "../../db/transaction";
 import { TradeService, } from "../../services/trade";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { CraftingProcessService, type CraftResult, } from "./process";

@@ -29,8 +29,8 @@
  * progression pipeline (BUG-addxp-accepts-negative-xp is a separate ticket).
  */
 import type { Kysely, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import type { DB, } from "../../db/schema.js";
+import { withTransaction, } from "../../db/transaction";
 import { applyGrant, type LedgerGrant, } from "./award.js";
 import { isLedgerUniqueViolation, replayGrant, } from "./replay.js";
 import { type AwardXpInput, type AwardXpResult, LevelServiceError, } from "./types.js";
