@@ -10,8 +10,10 @@
  * (world, turn strategy, visibility) ride along in both cases - the world in
  * particular is the one field the variant does NOT own, so it must survive.
  */
+import "../../alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
+import { t, } from "../../alpine/i18n";
 import { createCtx, } from "./state";
 
 interface FakeEl {
@@ -52,7 +54,7 @@ if (ISOLATED) {
     getCsrfToken: () => "",
   }),);
 
-  mock.module("../../ui", () => ({ showToast: () => {}, }),);
+  mock.module("../../ui", () => ({ showToast: () => {}, t, }),);
 }
 
 const host = globalThis as unknown as { document?: unknown; location?: unknown };

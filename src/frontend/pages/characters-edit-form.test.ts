@@ -12,8 +12,10 @@
  * page modules (`./shared`, `../ui`) are stubbed on globalThis with
  * listener-stashing fakes.
  */
+import "../alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { t, } from "../alpine/i18n";
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let feHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
@@ -32,6 +34,7 @@ if (ISOLATED) {
     showToast: (type: string, message: string,) => {
       toastCalls.push({ type, message, },);
     },
+    t,
   }),);
 
   mock.module("./shared", () => ({

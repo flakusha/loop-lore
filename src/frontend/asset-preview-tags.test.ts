@@ -11,7 +11,9 @@
  * `./ui` is stubbed so the fire-and-forget toast import resolves without
  * pulling the real UI module.
  */
+import "./alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, vi, } from "bun:test";
+import { t, } from "./alpine/i18n";
 import { renderTagsPanel, } from "./asset-preview-tags";
 
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -33,6 +35,7 @@ if (ISOLATED) {
 
   mock.module("./ui", () => ({
     showToast: (_type: string, _message: string,) => {},
+    t,
   }),);
 }
 
