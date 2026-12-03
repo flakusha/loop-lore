@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 270
+// size-allow: 290
 
 /**
  * src/cli/init.ts — `bun run init [--force] [--with-vendor]`: run the
@@ -74,10 +74,26 @@ export function parseInitArgs(argv: string[],): { force: boolean; withVendor: bo
   return { force, withVendor, };
 }
 
-/** Converge vendor sources from the repo root, inheriting the sync's output. */
+/**
+ * Find the checkout carrying scripts/vendor.ts (a linked worktree's own root wins).
+ * @param directory - Init directory, possibly nested inside a checkout.
+ * @returns cwd for the vendor sync spawn.
+ */
+export function resolveVendorSyncRoot(directory: string,): string {
+  const start = path.resolve(directory,);
+  let dir = start;
+  while (dir !== path.dirname(dir,)) {
+    if (fs.existsSync(path.join(dir, "scripts", "vendor.ts",),)) { return dir; }
+    if (fs.existsSync(path.join(dir, ".git",),)) { return findMainRepoRoot(dir,) ?? start; }
+    dir = path.dirname(dir,);
+  }
+  return start;
+}
+
+/** Converge vendor sources from the checkout holding the script, inheriting output. */
 function defaultVendorSync(directory: string,): { ok: boolean; error?: string } {
   const result = Bun.spawnSync(["bun", "run", "scripts/vendor.ts", "sync",], {
-    cwd: findMainRepoRoot(directory,) ?? directory,
+    cwd: resolveVendorSyncRoot(directory,),
     stdio: ["ignore", "inherit", "inherit",],
   },);
   return result.exitCode === 0 ? { ok: true, } : { ok: false, error: `exit code ${result.exitCode}`, };
