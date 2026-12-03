@@ -21,3 +21,6 @@
 - [ ] Documentation updated (state/instance guide).
 
 **Caveats:** Sweeps must respect the single writer (no lock contention; back off on busy). Project scope is never auto-purged without an explicit operator opt-in; only window/session/sprint sweep by default.
+
+
+git issue: f381fd1

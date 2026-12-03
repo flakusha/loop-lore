@@ -21,3 +21,6 @@
 - [ ] Documentation updated (state/instance guide: where state lives, what the budget is).
 
 **Caveats:** Budget ceilings are advisory alerts first, hard failures only with operator approval — a full disk from a hard-failing budget check is worse than growth. Gitignore rules do not apply to already-tracked files; if a state artifact is tracked, it must be `git rm --cached` first.
+
+
+git issue: a070e9f

@@ -21,3 +21,6 @@
 - [ ] Tests cover backup-during-writes and contention backoff; `bun run check` green.
 
 **Caveats:** No `wal_checkpoint(TRUNCATE)` before copies (known failure mode per the checkpoint BUG ticket). Archive DBs, if introduced by tiered storage, join the same snapshot chain rather than growing a second scheduler.
+
+
+git issue: 6b98efe

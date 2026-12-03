@@ -27,3 +27,6 @@
 - `TASK-harness-subagent-delegation`, `TASK-harness-multi-agent-turn-queue`, `TASK-harness-assistant-tool-registry-discovery` (subset rule)
 
 *Sync pending: no git issue yet — register via `giwt ticket` / `bun run plan:sync`.*
+
+
+git issue: 6480912

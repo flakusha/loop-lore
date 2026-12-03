@@ -29,6 +29,9 @@ Two independent failures with one root cause — the slug does not know the port
 1. **F2 (identity).** `state-dir.ts:89-99` reads only `LOOP_LORE_INSTANCE` and `process.env.PORT`. `env-map.ts:109` maps `PORT` → `server.port`, but nothing maps a config-file `server.port` → slug. Runtime proof from report 01 §(c) F2: config-file ports 7169 vs 7170, no `PORT` env → both resolve to `/home/flak/.local/state/loop-lore/default`. Two processes on one SQLite file: concurrent migrations at boot, `SQLITE_BUSY` write failures, WAL contention, and asset rows pointing into the wrong upload dir. The shipped doc admits it ("Config-file-only ports share the `default` instance dir — set `LOOP_LORE_INSTANCE` for a stable name") — a documented landmine, not a fix.
 2. **F1 (the hint).** `src/server/port-conflict.ts:67-73` prints "use a different port via the PORT env var (server.port), e.g. PORT=7170". Following that advice changes the slug from `default` to `port-7170`, so the operator boots a zero-user, zero-chat, zero-asset instance and concludes the data is gone. The port conflict was the only thing that protected them, and the app's own remedy defeats it.
 
+git issue: 9572396
+
+
 Fix (report 01 §(c) F1/F2 minimal fix):
 
 - Make the port→slug derivation read the **effective** port — the same resolved `config.server.port` the server binds to — not just the env var. Precedence becomes `LOOP_LORE_INSTANCE` > effective `server.port` > `PORT` env > `default`.

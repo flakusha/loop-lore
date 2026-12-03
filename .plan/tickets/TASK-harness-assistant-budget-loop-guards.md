@@ -25,3 +25,6 @@
 - `src/integrations/harness/queue.ts` (usage-ledger consumer pattern), `TASK-harness-subagent-delegation` (spawn-side budgets)
 
 *Sync pending: no git issue yet — register via `giwt ticket` / `bun run plan:sync`.*
+
+
+git issue: cb2e68c

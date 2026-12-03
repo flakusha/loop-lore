@@ -29,6 +29,9 @@ Matting already has a durable fallback (asset `alpha_status`); the rest degrade 
 - [ ] If any store decides "persist", file the follow-up build ticket (schema + migration 019 + rehydrate) rather than growing this ticket.
 - [ ] Docs updated where the contract is user-visible (status-route 404 semantics: "unknown, not failed" vs "done").
 
+git issue: 0277314
+
+
 **Related:**
 
 - `src/generation/video-jobs.ts`

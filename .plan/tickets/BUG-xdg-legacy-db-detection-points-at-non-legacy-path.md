@@ -29,6 +29,9 @@ Explicitly NOT building:
 - The real historical locations (report 01 §(b) rows 2-3, the state-location table) are `<repo>/loop-lore-data/loop-lore.db` (4096 B, 0 tables, mtime 2026-11-10) and `<repo>/data/loop-lore.db` (1.5 MB, 89 tables — the one with the operator's real data).
 - Consequence: the "legacy database detected" warning never appears, so an operator who ran the app before the XDG landing sees zero users / zero chats / zero assets after the upgrade and concludes the data is gone. Combined with **F12** (`db:reinit`'s cleanup path is dead code) the checkout ends up with three plausible database files and no signal about which one is live.
 
+git issue: 7c111dd
+
+
 Minimal fix (report 01 §(c) F5): make `LEGACY_DATA_DIR` a **list** of historical locations and have `findLegacyDb` check all of them — one constant becomes `LEGACY_DATA_DIRS: string[]`, one loop. Each candidate that exists but is not the live path is reported with its path and size, so the operator can act.
 
 **Acceptance Criteria:**

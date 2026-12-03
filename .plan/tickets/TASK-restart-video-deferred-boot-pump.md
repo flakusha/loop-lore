@@ -29,4 +29,7 @@
 - `TASK-video-gen-route.md`
 - `epic-runtime-integrity-fail-safes.md`
 
+git issue: 4e2bd5f
+
+
 **Caveats:** Do NOT build a durable video-job store in this ticket — that decision lives in `TASK-restart-inmemory-job-store-durability.md`. This ticket is the pump seam plus a terminal state for deferred rows. The 500-entry Map cap stays; a boot pump must not resurrect more work than the gate can hold.

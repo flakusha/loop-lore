@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** High
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -27,6 +26,9 @@ Verified 2026-12-03 (parent research §2): `TASK-per-user-isolation-gate` (Done)
 - [ ] FS root = thread dir; `requestRootChange` escalation stays explicit + audited.
 - [ ] Tests: cross-user row access denied, secret absent from child env, escalation audited.
 - [ ] `bun run check` green.
+
+
+git issue: 68233a4
 
 ## Related Files
 

@@ -28,6 +28,9 @@ Unticked ACs and why:
 - `discover_skills` — the skill runtime is TASK-harness-skills-runtime (Not Started); listing skills without inlining bodies has no loader to reuse yet, so it would be a stub.
 - Minimal-context rule ENFORCEMENT in tool gating — the prompt side is in (guidance line); the gating side lives in the reserved/in-flight tool-gate + loop-state files (jscpd-design-cut owns loop-state.ts/non-stream.ts/stream-to-client.ts), so enforcing order-of-use there is that lane's surface; output caps (64KiB external) are unchanged and still pinned by the external-tools tests.
 
+
+git issue: 15d17e4
+
 Tests: `src/harness/tool-registry.test.ts` (14) — metadata contract shape, role/task-type/write filtering, unknown-role lowest-rank, catalog lines carry no schemas, schemaFor on-demand, read-only subagent subset + explicit grant; `src/assistant/commands/external-tools.test.ts` + prompt-section tests stay green (24 pass / 0 fail across the three files).
 
 ## Related Files

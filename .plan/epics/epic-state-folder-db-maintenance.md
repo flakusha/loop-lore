@@ -29,6 +29,9 @@ Own the on-disk state folder (`LOOP_LORE_STATE_DIR`, default under `XDG_STATE_HO
 
 ## Acceptance Criteria
 
+git issue: f800667
+
+
 - [ ] Each state-folder scope (window, session, sprint, project) has a documented retention/TTL with a config knob and a sweep that enforces it.
 - [ ] VACUUM and online backups run on a schedule that never contends with the single writer (busy_timeout-respecting, failure leaves no partial snapshot).
 - [ ] The state folder has a growth budget (size/file-count ceiling plus alert) and scratch/spill/snapshot artifacts stay untracked by git.

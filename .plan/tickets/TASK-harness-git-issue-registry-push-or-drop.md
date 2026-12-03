@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -27,3 +26,6 @@ Verified 2026-12-03 (addendum-tracking): the git-issue registry is machine-local
 - [ ] `bun run check` green.
 
 **Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03-addendum-tracking.md`, `TASK-plan-index-orphan-phantom-cleanup` (neighbor cleanup — coordinate, do not duplicate), `epic-harness-integration.md`
+
+
+git issue: e574fba

@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -28,6 +27,9 @@ Verified 2026-12-03 (parent research §4.1): `src/integrations/lsp/` (initialize
 - [ ] `bun run check` green.
 
 ## Related Files
+
+git issue: e6d10fc
+
 
 - `src/integrations/lsp/` (protocol/handler — extend, do not fork for agent use)
 - `src/harness/tool-registry.ts` (`filterRegistry`, `subagentSubset`)

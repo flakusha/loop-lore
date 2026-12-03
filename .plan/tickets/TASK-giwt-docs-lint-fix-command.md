@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -28,3 +27,6 @@ Verified 2026-12-03. giwt document surface today: `docs list/show/search/dump/sy
 - [ ] `bun run check` green (repo side); giwt-side suite green.
 
 **Related:** `TASK-giwt-object-to-md-serializer-for-lossless-ticket-regeneratio` (Done — reuse the roundtrip machinery, do not rebuild), `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (promotion note), giwt `src/doctor/generators/markdownlint.ts`, `epic-harness-integration.md`
+
+
+git issue: bc4835f
