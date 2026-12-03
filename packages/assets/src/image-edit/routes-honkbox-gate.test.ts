@@ -17,6 +17,7 @@ import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import {
   HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
   HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
+  honkboxEditCapabilityGate,
   isHonkboxEditCompatible,
 } from "./provider-selection";
 import * as realProviderSelection from "./provider-selection";
@@ -144,6 +145,14 @@ afterAll(async () => {
 describe("POST /api/v1/image-edit/run honkbox capability gate", () => {
   test("a honkbox-only template is not covered by the chat-path compatibility rule", () => {
     expect(isHonkboxEditCompatible(template,),).toBe(false,);
+  });
+
+  test("the shared gate classifies stubbed probe outcomes for the route", () => {
+    expect(honkboxEditCapabilityGate(undefined,),).toBe("unavailable",);
+    expect(honkboxEditCapabilityGate(unreachableProbe,),).toBe("unavailable",);
+    expect(honkboxEditCapabilityGate(unsupportedVersionProbe,),).toBe("unsupported",);
+    expect(honkboxEditCapabilityGate(noImageOpsProbe,),).toBe("unsupported",);
+    expect(honkboxEditCapabilityGate(capableProbe,),).toBe("allowed",);
   });
 
   test("capability-on dispatches to the honkbox adapter", async () => {
