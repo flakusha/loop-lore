@@ -1055,6 +1055,20 @@
     "title": "assistant intent regexes hijack normal chat messages",
     "type": "BUG"
   },
+  "BUG-ASSISTANT-PERSONALITY-CHARACTER-VOICE-OWNERSHIP": {
+    "hash": "567fe0f",
+    "git_issue": "567fe0f",
+    "extid": "BUG-ASSISTANT-PERSONALITY-CHARACTER-VOICE-OWNERSHIP",
+    "type": "BUG",
+    "title": "Character-voice persona can render another user's private card",
+    "label": "bug",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-assistant-personality-character-voice-ownership.md",
+    "status": "open"
+  },
   "BUG-ASYNC-ORPHAN-SPILL-RETENTION-SWEEP-SILENTLY-DELETED-BY-WORKT": {
     "hash": "91b384a",
     "git_issue": "91b384a",
@@ -3588,6 +3602,20 @@
     "tags": [],
     "source": ".plan/tickets/BUG-dead-code-guard-in-advancepartytravel.md",
     "status": "done"
+  },
+  "BUG-DELEGATE-SPAWN-CHATID-OWNERSHIP-NOT-CHECKED": {
+    "hash": "e6b9ee9",
+    "git_issue": "e6b9ee9",
+    "extid": "BUG-DELEGATE-SPAWN-CHATID-OWNERSHIP-NOT-CHECKED",
+    "type": "BUG",
+    "title": "Delegated spawn accepts a chat the caller cannot write",
+    "label": "bug",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-delegate-spawn-chatid-ownership-not-checked.md",
+    "status": "open"
   },
   "BUG-DELETE-ALL-DATA-CALLS-NONEXISTENT-DELETE-USERS-ME-ROUTE": {
     "hash": "8d44816",
@@ -9400,6 +9428,20 @@
     "title": "RPG route authz gaps: XP award/ledger + world-trait IDOR + world tick",
     "type": "BUG",
     "verified_on_dev": "2026-08-22"
+  },
+  "BUG-RUNEXTERNAL-TIMEOUT-DROPS-PARTIAL-STDOUT": {
+    "hash": "d202b7a",
+    "git_issue": "d202b7a",
+    "extid": "BUG-RUNEXTERNAL-TIMEOUT-DROPS-PARTIAL-STDOUT",
+    "type": "BUG",
+    "title": "External tool timeout discards already-read stdout",
+    "label": "bug",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-runexternal-timeout-drops-partial-stdout.md",
+    "status": "open"
   },
   "BUG-RUNOFFLOADPASS-PHASE1-SPILL-AND-DB-UPDATE-NOT-ATOMIC": {
     "epic": "",
@@ -47170,6 +47212,20 @@
     "status": "open",
     "git_issue": "08680eb"
   },
+  "TASK-HARNESS-INTERCOM-WATCH-PUSH-AWARENESS": {
+    "hash": "81ec7da",
+    "git_issue": "81ec7da",
+    "extid": "TASK-HARNESS-INTERCOM-WATCH-PUSH-AWARENESS",
+    "type": "TASK",
+    "title": "Intercom watch push-awareness spike",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-intercom-watch-push-awareness.md",
+    "status": "open"
+  },
   "TASK-HARNESS-IRC-TTSR": {
     "hash": "1bdc949",
     "extid": "TASK-HARNESS-IRC-TTSR",
@@ -47235,6 +47291,20 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-lfs-xet-inclusion-surface-research.md",
+    "status": "open"
+  },
+  "TASK-HARNESS-MACHINE-READABLE-CHECK-GATE-MANIFEST": {
+    "hash": "2b6e075",
+    "git_issue": "2b6e075",
+    "extid": "TASK-HARNESS-MACHINE-READABLE-CHECK-GATE-MANIFEST",
+    "type": "TASK",
+    "title": "Machine-readable check-gate manifest for agents",
+    "label": "task",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-machine-readable-check-gate-manifest.md",
     "status": "open"
   },
   "TASK-HARNESS-MCP-CALL-AUDIT": {
@@ -47383,6 +47453,20 @@
     "status": "open",
     "git_issue": "68233a4"
   },
+  "TASK-HARNESS-PER-TOOL-CALL-CANCEL-ADVERTISEMENT": {
+    "hash": "eef96b3",
+    "git_issue": "eef96b3",
+    "extid": "TASK-HARNESS-PER-TOOL-CALL-CANCEL-ADVERTISEMENT",
+    "type": "TASK",
+    "title": "Per-tool-call cancellation advertisement spike",
+    "label": "task",
+    "priority": "Low",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-per-tool-call-cancel-advertisement.md",
+    "status": "open"
+  },
   "TASK-HARNESS-PLUGIN-RUNTIME": {
     "hash": "49ae132",
     "extid": "TASK-HARNESS-PLUGIN-RUNTIME",
@@ -47451,6 +47535,20 @@
     "source": ".plan/tickets/TASK-harness-promote-web-search-and-sandbox-run-as-opt-in-harness.md",
     "status": "open"
   },
+  "TASK-HARNESS-PROVIDER-KEY-AND-TOKEN-SECRET-POSTURE": {
+    "hash": "64adc8d",
+    "git_issue": "64adc8d",
+    "extid": "TASK-HARNESS-PROVIDER-KEY-AND-TOKEN-SECRET-POSTURE",
+    "type": "TASK",
+    "title": "Decide provider-key config and token-in-argv secret posture",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-provider-key-and-token-secret-posture.md",
+    "status": "open"
+  },
   "TASK-HARNESS-PROVIDER-QUOTA-SURFACES-BEYOND-OMP": {
     "hash": "56a6267",
     "extid": "TASK-HARNESS-PROVIDER-QUOTA-SURFACES-BEYOND-OMP",
@@ -47492,6 +47590,20 @@
     "source": ".plan/tickets/TASK-harness-queue-boot-recovery-reports-failure-instead-of-unobs.md",
     "status": "done"
   },
+  "TASK-HARNESS-READ-SCOPE-FOR-AGENT-HISTORY": {
+    "hash": "589ce05",
+    "git_issue": "589ce05",
+    "extid": "TASK-HARNESS-READ-SCOPE-FOR-AGENT-HISTORY",
+    "type": "TASK",
+    "title": "Harness read scope for agent-facing history and logs",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-read-scope-for-agent-history.md",
+    "status": "open"
+  },
   "TASK-HARNESS-REUSABLE-CHAT-ROUTE-FILES-FROM-THE-GENERATE-ROUTE-PA": {
     "hash": "bc92e99",
     "git_issue": "bc92e99",
@@ -47531,6 +47643,20 @@
     "source": ".plan/tickets/TASK-harness-scoped-fallback-chain.md",
     "status": "Not Started",
     "git_issue": "bfad1d6"
+  },
+  "TASK-HARNESS-SECRET-DENY-ALIAS-RESOLVE-REPROBE": {
+    "hash": "ae6ec2a",
+    "git_issue": "ae6ec2a",
+    "extid": "TASK-HARNESS-SECRET-DENY-ALIAS-RESOLVE-REPROBE",
+    "type": "TASK",
+    "title": "Re-probe secret-file deny across alias-then-resolve paths",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-secret-deny-alias-resolve-reprobe.md",
+    "status": "open"
   },
   "TASK-HARNESS-SKILL-DOCS-PROJECT-SPACES-ROW-SCOPING-NOTE": {
     "hash": "c173261",
