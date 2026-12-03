@@ -66942,7 +66942,7 @@
     "epic": "epic-conversation-branching",
     "tags": [],
     "source": ".plan/tickets/TASK-tui-branch-split-side-channel-slash-commands.md",
-    "status": "Not Started"
+    "status": "In Progress"
   },
   "TASK-TUI-CHAT-CREATE-API-SILENT-CATCH": {
     "hash": "0dbdc9f",

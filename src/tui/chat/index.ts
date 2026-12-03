@@ -318,6 +318,8 @@ export class ChatWidget implements Component, ChatHost {
     // server still dispatches its own `/image` command for other clients).
     // HTTP-backed branch/character commands are not message text for the LLM.
     if (/^\/(branch|fork|branches|switch|split|reunite|side|chars)(\s|$)/.test(trimmed,)) {
+      this.input.setValue("",);
+      this.completer.update("",);
       void routeClientCommand(this, trimmed,);
       return;
     }
