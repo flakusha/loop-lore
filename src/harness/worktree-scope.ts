@@ -133,6 +133,12 @@ export interface ScopeGuardInput {
   root?: string;
   /** Explicit escalation: allow outside-scope paths and log the crossing. */
   requestRootChange?: boolean;
+  /**
+   * The thread-bound subject the call is attributed to (a harness thread's
+   * id). It rides the escalation audit line so a reviewer can attribute the
+   * crossing; it is never a secret.
+   */
+  subject?: string;
 }
 
 /**
@@ -158,7 +164,7 @@ export async function assertParamsWithinScope(input: ScopeGuardInput,): Promise<
       await resolveWithinScope(root, value,);
     } catch (error) {
       if (input.requestRootChange === true) {
-        logEscalation(input.toolName, paramKeyFor(input.params, value,), value, root,);
+        logEscalation(input.toolName, paramKeyFor(input.params, value,), value, root, input.subject,);
         continue;
       }
 
@@ -236,13 +242,23 @@ function detectScopeRoot(): string {
 }
 
 /** One structured warn per escalated path. Never console — the app logger. */
-function logEscalation(toolName: string, key: string, value: string, root: string,): void {
+function logEscalation(
+  toolName: string,
+  key: string,
+  value: string,
+  root: string,
+  subject?: string,
+): void {
   const log = logSource();
   log?.warn("tool escalated outside worktree scope via requestRootChange", {
     tool: toolName,
     param: key,
     path: value,
     root,
+    // The thread-bound subject rides the audit line so a reviewer can
+    // attribute the crossing to the thread that asked for it. It is absent
+    // (not null) when the caller has no thread.
+    ...(subject === undefined ? {} : { subject, }),
   },);
 }
 

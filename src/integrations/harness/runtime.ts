@@ -290,14 +290,18 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   const permissions = new PermissionQueue({ connection: (profile,) => registry?.connection(profile,), },);
   const queueFactory: HarnessAdapterFactory = (profile, command, opts,) => {
     const configured = sandboxRootFor(options.acp, profile,);
+    // A THREAD's FS root is its thread dir: the thread scope wins over the
+    // profile's configured sandbox root, so a thread never works in (and is
+    // never judged against) a directory another principal owns.
+    const threadRoot = opts?.thread?.root;
     // The read/write bridges are confined to the SAME root the asks are
     // judged against, so the advertised `fs` capabilities are backed. ACP
     // routes no permission ask through a file read or write.
-    const root = configured ?? opts?.cwd ?? process.cwd();
+    const root = threadRoot ?? configured ?? opts?.cwd ?? process.cwd();
     const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
     return baseFactory(profile, command, {
       ...opts,
-      cwd: configured ?? opts?.cwd,
+      cwd: threadRoot ?? configured ?? opts?.cwd,
       readTextFile: (path,) => readSandboxedText(root, path,),
       writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
       protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,

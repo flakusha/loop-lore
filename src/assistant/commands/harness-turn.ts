@@ -128,8 +128,12 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
 
 registerCommand("harness", runHarnessTurn, {
   requiredRole: ChatParticipantRole.Member,
-  // The turn runs an external process on the server and writes into the chat:
-  // admin-only (the isolation gate's role) plus the chat write.
-  capabilities: ["admin-only", "write-chat",],
+  // The turn runs an external process on the server and writes into the chat.
+  // The ADMISSION decision is the dispatch's isolation gate, not this tag: an
+  // admin runs the turn directly, a plain member runs it under its own
+  // thread binding (a per-thread principal, a secret mount, the thread's dir
+  // as the FS root). Without a binding the gate refuses the caller, so the
+  // admin-only posture is kept where it decides.
+  capabilities: ["write-chat",],
   limits: HARNESS_LIMITS,
 },);

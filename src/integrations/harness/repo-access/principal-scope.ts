@@ -55,6 +55,12 @@ export interface RepoAccessPrincipal {
    * every other kind.
    */
   readonly agentWorktree?: string;
+  /**
+   * The harness thread this principal is bound to (the thread's subject).
+   * Server-resolved, never caller-supplied: it rides the escalation audit
+   * row so a reviewer can attribute the request to the thread.
+   */
+  readonly threadId?: string | null;
 }
 
 /** Success: the resolved scope root plus what it was derived from. */
@@ -238,6 +244,8 @@ export async function assertParamsWithinPrincipalScope(
     toolName: input.toolName,
     params: input.params,
     root: resolution.root,
+    // The thread-bound subject rides the escalation audit line.
+    subject: input.principal.threadId ?? undefined,
   },);
 
   return resolution;

@@ -252,10 +252,30 @@ export interface PendingPermission {
   kind: string | null;
 }
 
+/**
+ * The per-thread spawn scope a thread-scoped connection runs under: the
+ * thread id (the subject its work is attributed to), the thread dir (the
+ * child's cwd and the FS bridge root) and the mount paths the child may
+ * read. It carries NO secret value — only the path of a 0600 artifact.
+ */
+export interface ThreadSpawnScope {
+  /** The thread id — the subject the thread's work is attributed to. */
+  readonly threadId: string;
+  /** The thread dir: the child's cwd and the FS bridge root. */
+  readonly root: string;
+  /** Extra child env: mount PATHS only, never a secret value. */
+  readonly env: Record<string, string>;
+}
+
 /** Optional per-connection knobs a flavor factory may pass through. */
 export interface HarnessAdapterCommandOptions {
   /** Working directory for session/new. */
   cwd?: string;
+  /**
+   * The per-thread spawn scope (thread id, FS root, mount paths). Absent on
+   * the shared per-profile connection.
+   */
+  thread?: ThreadSpawnScope;
   /** Per-request timeout in ms. */
   requestTimeoutMs?: number;
   /** ACP protocol version to request at initialize (default 1; 2 for v2-capable flavors). */

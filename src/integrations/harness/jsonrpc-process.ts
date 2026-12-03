@@ -36,6 +36,11 @@ export interface JsonRpcProcessOptions {
   command: string[];
   /** Working directory passed to the child. */
   cwd?: string;
+  /**
+   * Extra child env — mount PATHS only, never a secret value. It is applied
+   * ON TOP of the scrubbed environment, so `scrubEnv()` stays the floor.
+   */
+  env?: Record<string, string>;
   /** Per-request timeout in ms (default 120000). */
   requestTimeoutMs?: number;
   /** Called when the child exits (spawn failure or close). */
@@ -264,7 +269,11 @@ export class JsonRpcProcess {
 
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(cmd, args, { cwd: this.opts.cwd, stdio: ["pipe", "pipe", "pipe",], env: scrubEnv(), },);
+      // `scrubEnv()` stays the floor: the mount env is merged in first and
+      // the known secret names are stripped afterwards, so a mount can
+      // never smuggle a value back into the child environment.
+      const env = scrubEnv({ ...process.env, ...(this.opts.env ?? {}), },);
+      child = spawn(cmd, args, { cwd: this.opts.cwd, stdio: ["pipe", "pipe", "pipe",], env, },);
     } catch (error) {
       this.closed = true;
       this.opts.onExit?.((error as Error).message,);

@@ -241,6 +241,32 @@ describe("assertParamsWithinScope", () => {
       resetScopeLogSourceForTests();
     }
   });
+
+  test("requestRootChange logs the thread subject the crossing belongs to", async () => {
+    const warns: WarnRecord[] = [];
+    setScopeLogSourceForTests(() => makeRecordingLogger(warns,));
+    try {
+      const outsideFile = join(outside, "escalated-thread.txt",);
+      await assertParamsWithinScope({
+        toolName: "writer",
+        params: { file: outsideFile, },
+        root,
+        requestRootChange: true,
+        subject: "user-a:chat-1:actor-1",
+      },);
+
+      expect(warns.length,).toBe(1,);
+      expect(warns[0]!.meta,).toEqual({
+        tool: "writer",
+        param: "file",
+        path: outsideFile,
+        root,
+        subject: "user-a:chat-1:actor-1",
+      },);
+    } finally {
+      resetScopeLogSourceForTests();
+    }
+  });
 });
 
 describe("detectScopeRoot (default root detection)", () => {
