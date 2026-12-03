@@ -199,6 +199,7 @@ process.stdin.on("data", (c) => {
       } });
     } else if (m.method === "session/load") {
       activeSession = typeof m.params?.sessionId === "string" && m.params.sessionId !== "" ? m.params.sessionId : activeSession;
+      logEvent({ event: "load_session", sessionId: typeof m.params?.sessionId === "string" ? m.params.sessionId : null });
       send({ jsonrpc: "2.0", method: "session/update", params: {
         sessionId: activeSession,
         update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_REPLY ?? "ok" } },
@@ -300,6 +301,7 @@ export type FakeAcpLogEntry =
   | { event: "write_text"; path: string; content: unknown }
   | { event: "set_mode"; modeId: string | null }
   | { event: "delete_session"; sessionId: string | null }
+  | { event: "load_session"; sessionId: string | null }
   | { event: "initialize"; params: Record<string, unknown> }
   | { event: "session_new"; params: Record<string, unknown> };
 
@@ -311,6 +313,7 @@ const LOG_EVENTS = new Set([
   "write_text",
   "set_mode",
   "delete_session",
+  "load_session",
   "initialize",
   "session_new",
 ],);

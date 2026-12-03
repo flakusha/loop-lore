@@ -11,6 +11,7 @@ import type { Config, } from "../../config/schema";
 import { ChatVisibility, MessageContentType, MessageRole, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -313,6 +314,40 @@ describe("readRoutes coverage", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("assistant messages carry the board ranking rendered in the bubble badge", async () => {
+    const rankedModel = uid();
+    await recordRanking(db, {
+      scope: "global",
+      scopeKey: "",
+      subjectKey: `hf:org/${rankedModel}`,
+      metric: "quality_score",
+      value: 42.5,
+      unit: "score",
+      basis: "imported",
+      source: "ugi",
+      observedAt: "2025-09-06T00:00:00.000Z",
+    },);
+
+    const rankedId = uid();
+    await insertMessages(db, chatId, owner, MessageRole.Assistant, "ranked", {
+      id: rankedId,
+      model_id: rankedModel,
+      provider: "test",
+    } as never,);
+
+    const app = makeApp(db, owner, "user",);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${chatId}/messages`,),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      data: { id: string; globalScore?: { value: number; source: string } | null }[];
+    };
+
+    expect(body.data.find((m,) => m.id === rankedId)?.globalScore,).toMatchObject({
+      value: 42.5,
+      source: "ugi",
+    },);
   });
 });
 

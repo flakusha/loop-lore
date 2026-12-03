@@ -359,9 +359,13 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   async loadSession(sessionId: string,): Promise<HarnessTurnTranscript> {
     try {
       await this.ensureTransport();
+      if (this.agentCapabilities["loadSession"] !== true) {
+        throw new HarnessAcpError("session", "session/load is not advertised by this agent",);
+      }
       // Bind the target id BEFORE the request: the replay notifications name
       // it, and the foreign-session filter drops anything not naming the
       // bound session. The previous binding is restored on failure.
+
       const previous = this.session;
       this.session = { sessionId, options: previous?.options ?? null, };
       this.transcript = new TurnTranscriptCollector();

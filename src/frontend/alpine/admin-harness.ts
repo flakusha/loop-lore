@@ -46,9 +46,6 @@ import {
   type HarnessStatCard,
 } from "./admin-harness-rows";
 import {
-  decodeHarnessAdminSignals,
-  HarnessLedgerResponse,
-  type HarnessLedgerRow,
   HarnessRunsResponse,
   HarnessStatsSchema,
 } from "./admin-harness-schema";
@@ -60,12 +57,11 @@ import {
   loadHarnessSettings,
   onHarnessToggle,
 } from "./admin-harness-settings";
+import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 
 const STATS_URL = "/api/v1/harness/stats";
-const LEDGER_URL = "/api/v1/harness/ledger";
-const METRICS_URL = "/api/v1/harness/metrics";
 /** Page size requested from `/runs`; the endpoint applies its own cap. */
 const RUNS_LIMIT = 50;
 
@@ -74,9 +70,6 @@ export const adminHarness = {
   harnessStatCards: [] as HarnessStatCard[],
   harnessModelRows: [] as HarnessModelRow[],
   harnessGapRows: [] as HarnessGapRow[],
-  // Usage-ledger rows + admin-only metric families (state owned by this module).
-  harnessLedgerRows: [] as HarnessLedgerRow[],
-  harnessAdminSignals: [] as string[],
   harnessDetail: null as HarnessDetailView | null,
   harnessRunId: "",
   harnessTaskType: "",
@@ -100,6 +93,9 @@ export const adminHarness = {
 
   // Discovered models slice (state owned by ./admin-harness-models).
   ...harnessModels,
+
+  // Usage ledger + breaker slice (state owned by ./admin-harness-usage).
+  ...harnessUsage,
 
   // Settings/profiles slice (state owned by ./admin-harness-settings).
   harnessSettingsEnabled: false,
@@ -207,41 +203,6 @@ export const adminHarness = {
     this.harnessStatCards = buildStatCards(data,);
     this.harnessModelRows = buildModelRows(data.byModel,);
     this.harnessGapRows = buildGapRows(data.toolingGaps,);
-  },
-
-  /**
-   * Fetch the already-served ledger + metrics endpoints and expose their
-   * decoded rows next to the stats rollup. Each response is classified on
-   * its own — a 503 from a not-composed runtime leaves the section empty
-   * without blanking the runs table.
-   * @returns {Promise<void>}
-   */
-  async loadHarnessUsage() {
-    const [ledgerRes, metricsRes,] = await Promise.allSettled([
-      apiFetch(LEDGER_URL, JSON_HEADERS,),
-      apiFetch(METRICS_URL,),
-    ],);
-
-    if (ledgerRes.status === "fulfilled" && ledgerRes.value.ok) {
-      const data = parseOr(
-        HarnessLedgerResponse,
-        await ledgerRes.value.json(),
-        { items: [] as HarnessLedgerRow[], },
-        () => {
-          showToast("error", t("harness.errorShape",),);
-        },
-      );
-
-      this.harnessLedgerRows = data.items;
-    } else {
-      this.harnessLedgerRows = [];
-    }
-
-    if (metricsRes.status === "fulfilled" && metricsRes.value.ok) {
-      this.harnessAdminSignals = decodeHarnessAdminSignals(await metricsRes.value.text(),);
-    } else {
-      this.harnessAdminSignals = [];
-    }
   },
 
   /**
