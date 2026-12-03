@@ -180,4 +180,27 @@ describe("createHonkboxTtsProvider", () => {
       },
     );
   });
+
+  test("uses the explicit model and omits voice when no family is advertised", async () => {
+    const url = baseUrl(19107,);
+    const provider = createHonkboxTtsProvider({
+      baseUrl: url,
+      model: "kokoro-cpu",
+      probe: probe(true, [],),
+    },);
+
+    await withStubbedFetch(
+      () => new Response(new Uint8Array([1,],), { status: 200, },),
+      async (calls,) => {
+        const outcome = await provider.generate(request("hello",),);
+        const body = JSON.parse(String(calls[0]!.init.body,),) as Record<string, unknown>;
+
+        expect(body.model,).toBe("kokoro-cpu",);
+        expect("voice" in body,).toBe(false,);
+        expect(outcome.ok,).toBe(true,);
+        if (!outcome.ok) { return; }
+        expect(outcome.mimeType,).toBe("audio/wav",);
+      },
+    );
+  });
 });

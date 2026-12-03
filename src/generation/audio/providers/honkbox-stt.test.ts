@@ -192,4 +192,32 @@ describe("createHonkboxSttProvider", () => {
     expect(outcome.status,).toBe(400,);
     expect(outcome.error,).toContain("transcribe()",);
   });
+
+  test("srt subtitles carry query overrides and use the SubRip mime type", async () => {
+    const url = baseUrl(19207,);
+    const provider = createHonkboxSttProvider({
+      baseUrl: url,
+      language: "en",
+      probe: probe(true,),
+      sampleRate: 16_000,
+    },);
+
+    await withStubbedFetch(
+      () => new Response("1\n00:00:00,000 --> 00:00:00,900\nhello\n", { status: 200, },),
+      async (calls,) => {
+        const outcome = await provider.transcribe({ audio: WAV, responseFormat: "srt", },);
+
+        expect(calls[0]!.url,).toBe(`${url}/v1/audio/transcriptions`,);
+        const form = calls[0]!.init.body as FormData;
+        expect(form.get("response_format",),).toBe("srt",);
+        expect(form.get("language",),).toBe("en",);
+        expect(form.get("sample_rate",),).toBe("16000",);
+
+        expect(outcome.ok,).toBe(true,);
+        if (!outcome.ok) { return; }
+        expect(outcome.text,).toContain("00:00:00,000",);
+        expect(outcome.mimeType,).toBe("application/x-subrip",);
+      },
+    );
+  });
 });
