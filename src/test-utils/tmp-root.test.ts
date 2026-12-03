@@ -8,17 +8,26 @@ import path from "node:path";
 import { appTmpRoot, } from "./tmp-root";
 
 describe("appTmpRoot", () => {
-  test("creates an isolated subsystem directory under the default base", () => {
+  test("creates an isolated subsystem directory under the configured base", () => {
     const subsystem = `tmp-root-${process.pid}`;
+    const base = process.env.LOOP_LORE_TMP_ROOT?.trim() || tmpdir();
     const root = appTmpRoot(subsystem,);
     try {
-      expect(root,).toBe(path.join(tmpdir(), "loop-lore", subsystem,),);
+      expect(root,).toBe(path.join(base, "loop-lore", subsystem,),);
       expect(root.endsWith(subsystem,),).toBe(true,);
     } finally {
       rmSync(root, { recursive: true, force: true, },);
     }
   });
 
+  test("bare tmpdir() fixtures resolve inside the app test bucket", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "tmp-root-preload-",),);
+    try {
+      expect(path.dirname(dir,),).toBe(appTmpRoot("test",),);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
   test("honors an override and rejects a symlink escape", () => {
     const previous = process.env.LOOP_LORE_TMP_ROOT;
     const base = mkdtempSync(path.join(tmpdir(), "tmp-root-base-",),);

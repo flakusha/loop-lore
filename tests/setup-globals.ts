@@ -15,19 +15,27 @@ import { ISOLATED, } from "../src/test-utils/isolate-only";
 // to materialize a 2+ MB SQLite file in the repo (BUG-eager-db-init-creates-on-disk-db-on-test-import).
 // Production callers go through `src/db/index.ts` which still defaults to DATA_DIR for the
 // actual server, so this only affects test workers.
-if (typeof process !== "undefined" && !process.env.LOOP_LORE_DB_PATH) {
+if (typeof process !== "undefined") {
   const { mkdtempSync, rmSync, } = await import("node:fs");
-  const { join, } = await import("node:path");
+  const { dirname, join, } = await import("node:path");
   const { appTmpRoot, } = await import("../src/test-utils/tmp-root");
-  const dir = mkdtempSync(join(appTmpRoot("test",), "db-",),);
-  process.env.LOOP_LORE_DB_PATH = join(dir, "loop-lore-test.db",);
-  process.on("exit", () => {
-    try {
-      rmSync(dir, { recursive: true, force: true, },);
-    } catch {
-      // Best-effort test scratch cleanup.
-    }
-  },);
+  const testRoot = appTmpRoot("test",);
+  // ponytail: bare tmpdir() fixtures and appTmpRoot(subsystem) share one
+  // machine-temp tree. LOOP_LORE_TMP_ROOT stays the BASE so a second call
+  // still resolves <base>/loop-lore/<subsystem>, never a double-nested path.
+  process.env.TMPDIR = testRoot;
+  process.env.LOOP_LORE_TMP_ROOT = dirname(dirname(testRoot,),);
+  if (!process.env.LOOP_LORE_DB_PATH) {
+    const dir = mkdtempSync(join(testRoot, "db-",),);
+    process.env.LOOP_LORE_DB_PATH = join(dir, "loop-lore-test.db",);
+    process.on("exit", () => {
+      try {
+        rmSync(dir, { recursive: true, force: true, },);
+      } catch {
+        // Best-effort test scratch cleanup.
+      }
+    },);
+  }
 }
 if (typeof globalThis.document === "undefined") {
   (globalThis as any).document = {
