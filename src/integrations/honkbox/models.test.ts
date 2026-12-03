@@ -7,11 +7,16 @@
  */
 import { afterEach, describe, expect, test, } from "bun:test";
 import {
+  DEFAULT_HONKBOX_MODELS_TIMEOUT_MS,
   discoverHonkboxModels,
+  HONKBOX_MODELS_PATH,
   honkboxModelLimits,
 } from "./models";
 
 const running: Bun.Server<never>[] = [];
+
+/** Catalog path as the loopback stub sees it (`/v1` base + exported path). */
+const catalogPath = `/v1${HONKBOX_MODELS_PATH}`;
 
 /** Start a fresh loopback catalog stub; returns a `/v1`-inclusive base URL. */
 function serving(handler: (req: Request,) => Response,): string {
@@ -48,14 +53,17 @@ const catalog = {
 };
 
 describe("discoverHonkboxModels", () => {
-  test("returns every catalog kind with typed id/slug/kind and skips id-less rows", async () => {
+  test("requests the exported catalog path and returns every kind", async () => {
+    const seen: { path?: string } = {};
     const baseUrl = serving((req,) => {
-      expect(new URL(req.url,).pathname,).toBe("/v1/models",);
+      seen.path = new URL(req.url,).pathname;
+
       return Response.json(catalog,);
     },);
 
     const result = await discoverHonkboxModels(baseUrl,);
 
+    expect(seen.path,).toBe(catalogPath,);
     expect(result.ok,).toBe(true,);
     if (!result.ok) { return; }
     expect(result.models.map((m,) => m.kind),).toEqual(["llm", "sd", "lora", "unknown",],);
@@ -83,6 +91,23 @@ describe("discoverHonkboxModels", () => {
     expect(Object.keys(limits,),).toEqual(["local-chat", "sd-xl", "detail-lora", "plain",],);
     expect(limits["local-chat"],).toEqual({ contextLimit: 32_768, maxOutput: 4_096, },);
     expect(limits["plain"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
+  });
+
+  test("aborts a stalled catalog at the exported default timeout", async () => {
+    const baseUrl = serving(async () => {
+      await Bun.sleep(DEFAULT_HONKBOX_MODELS_TIMEOUT_MS + 250,);
+
+      return Response.json({ data: [], },);
+    },);
+
+    const started = Date.now();
+    const result = await discoverHonkboxModels(baseUrl,);
+    const elapsed = Date.now() - started;
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.reason,).toBe("unreachable",);
+    expect(elapsed,).toBeLessThan(DEFAULT_HONKBOX_MODELS_TIMEOUT_MS + 1_500,);
   });
 
   test("reports unreachable when nothing listens", async () => {
