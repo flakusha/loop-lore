@@ -50,6 +50,7 @@ function fixture(label: string,): Fixture {
   git(upstream, "config", "user.email", "vendor@example.test",);
   git(upstream, "config", "user.name", "Vendor Test",);
   writeFileSync(join(upstream, "README.md",), "first\n",);
+  writeFileSync(join(upstream, "OTHER.txt",), "other\n",);
   git(upstream, "add", ".",);
   git(upstream, "commit", "-qm", "first",);
   const rev = git(upstream, "rev-parse", "HEAD",);
@@ -160,6 +161,20 @@ describe("vendor sync", () => {
     expect(read(f, "README.md",),).toBe("patched\n",);
   });
 
+  test("unrelated tracked edit beside an applied patch refuses", () => {
+    const f = fixture("extra-dirt",);
+    writeFileSync(join(f.upstream, "README.md",), "first\n",);
+    git(f.upstream, "add", "README.md",);
+    writeFileSync(join(f.upstream, "README.md",), "patched\n",);
+    addPatch(f, "0001-readme.patch", rawDiff(f.upstream, "README.md",),);
+    expect(sync(f,).status,).toBe("converged",);
+    writeFileSync(join(vendorDir(f,), "OTHER.txt",), "user edit\n",);
+    const result = sync(f,);
+    expect(result.status,).toBe("refused",);
+    expect(result.detail,).toContain("OTHER.txt",);
+    expect(read(f, "OTHER.txt",),).toBe("user edit\n",);
+  });
+
   test("a patch-created file is detected as applied on re-run", () => {
     const f = fixture("created",);
     writeFileSync(join(f.upstream, "created.txt",), "new file\n",);
@@ -184,6 +199,17 @@ describe("vendor sync", () => {
     expect(result.status,).toBe("needs-sync",);
     expect(result.detail,).toContain("would clone",);
     expect(existsSync(vendorDir(f,),),).toBe(false,);
+    expect(sync(f,).status,).toBe("converged",);
+  });
+
+  test("dry-run on a settled patchless source is converged and mutation-free", () => {
+    const f = fixture("dry-settled",);
+    expect(sync(f,).status,).toBe("converged",);
+    const before = git(vendorDir(f,), "status", "--porcelain",);
+    const dry = sync(f, true,);
+    expect(dry.status,).toBe("converged",);
+    expect(dry.detail,).toBe("clean at pin",);
+    expect(git(vendorDir(f,), "status", "--porcelain",),).toBe(before,);
     expect(sync(f,).status,).toBe("converged",);
   });
 
