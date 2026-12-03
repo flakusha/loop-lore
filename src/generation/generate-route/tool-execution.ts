@@ -42,8 +42,9 @@ import {
   stripUnsafeUrlAttributes,
 } from "../../regex/html-sanitize";
 import { indexMessageSearchTokens, } from "../../search";
-import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../../utils";
+import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import type { GenerationMessage, } from "../types";
+import { healToolCallArguments, } from "./tool-args-heal";
 import { encryptStoredContent, } from "./tool-result-persist";
 
 /** Maximum rounds of tool calls in the generation loop. */
@@ -194,16 +195,20 @@ export async function executeToolCalls(
       continue;
     }
 
-    const parsed = safeJsonParse<Record<string, unknown>>(tc.function.arguments,);
-    const valueIsObject = parsed.ok &&
-      parsed.value !== null &&
-      typeof parsed.value === "object" &&
-      !Array.isArray(parsed.value,);
+    // Lenient healing first: valid JSON is untouched; near-valid shapes
+    // (fences, trailing commas, single/smart quotes, raw newlines, unbalanced
+    // brackets) are repaired before the object contract is enforced. Anything
+    // still unparseable fails closed below.
+    const parsed = healToolCallArguments(tc.function.arguments,);
+    if (parsed.ok && parsed.healed) {
+      log()?.warn(
+        "healed near-valid JSON in tool-call arguments",
+        { tool: tc.function.name, healedLength: parsed.healedText.length, },
+      );
+    }
 
-    if (!valueIsObject) {
-      const detail = parsed.ok
-        ? `got ${parsed.value === null ? "null" : Array.isArray(parsed.value,) ? "array" : typeof parsed.value}`
-        : parsed.error.message;
+    if (!parsed.ok) {
+      const detail = parsed.error.message;
 
       results.push({
         role: "tool",

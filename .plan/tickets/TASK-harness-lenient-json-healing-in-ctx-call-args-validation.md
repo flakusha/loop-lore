@@ -3,7 +3,7 @@
 
 # TASK: Harness: lenient JSON healing in ctx_call args validation
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -19,11 +19,11 @@ Add a normalization step before validation: try `JSON.parse`, on failure attempt
 
 **Acceptance Criteria:**
 
-- [ ] Healing runs before validation in `ctx_call` args handling: `JSON.parse` first, repair + trim + re-stringify on failure.
-- [ ] Strict validation still rejects what healing cannot fix; healing never bypasses the gate.
-- [ ] Healed inputs are logged (best-effort, one line each).
-- [ ] Unit tests cover trailing commas, multiline strings, unbalanced brackets, and still-invalid input.
-- [ ] No new dependency unless edge cases force `json5` (decision recorded in the ticket).
+- [x] Healing runs before validation in `ctx_call` args handling: `JSON.parse` first, repair + trim + re-stringify on failure. — `src/generation/generate-route/tool-args-heal.ts:149-161` (`healToolCallArguments`: strict parse first, heal on failure); applied at the shared args-parse seam in `executeToolCalls` (`src/generation/generate-route/tool-execution.ts:202-212`), which is where `ctx_call` args reach their object validation.
+- [x] Strict validation still rejects what healing cannot fix; healing never bypasses the gate. — anything still failing `JSON.parse` after repair fails closed (`tool-args-heal.ts:173-191`, `healMalformedToolArgs`); mixed-up closers return `null` instead of being rewritten (`tool-args-heal.ts:67-128`); valid JSON that is not an object (array/null) is not healed.
+- [x] Healed inputs are logged (best-effort, one line each). — `tool-execution.ts:203-208` one `log()?.warn` line per healed call.
+- [x] Unit tests cover trailing commas, multiline strings, unbalanced brackets, and still-invalid input. — `src/generation/generate-route/tool-args-heal.test.ts` (fences, trailing commas, single/smart quotes, raw newlines, missing/stray closers, garbage fail-closed, mixed-closer fail-closed, byte-for-byte valid pass-through, idempotence).
+- [x] No new dependency; hand-rolled repair only (decision recorded).
 
 ## Related Files
 
@@ -31,3 +31,7 @@ Add a normalization step before validation: try `JSON.parse`, on failure attempt
 - `src/assistant/commands/external-tools.ts` (chat-side output cap — untouched, noted for scope)
 
 **Related:** `.tmp/research/harness-toolcall-improvement-review-2026-12-03.md` (§3, §7.2), `epic-harness-integration.md` (§6 RTK/lean-ctx seam)
+
+**Implementation note (this worktree):**
+
+Healing lives in `src/generation/generate-route/tool-args-heal.ts` (pure, typed, no new dependency) and is applied at the shared tool-call args-parse seam in `executeToolCalls` — the point where the provider's `arguments` string becomes the params object that `ctx_call` then validates. The shapes healed are exactly: fenced ```json blocks, trailing commas, single quotes, smart quotes, raw newlines inside string literals, missing closers, and stray trailing closers. Everything else fails closed. Tests were written but NOT run (operator no-tests directive); run `bun test src/generation/generate-route/tool-args-heal.test.ts` before landing.
