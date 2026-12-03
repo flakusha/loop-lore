@@ -15,7 +15,7 @@
  * through the spawn seam's own runner (no second spawn path), and every
  * failure degrades to a short note: the advisory NEVER fails a spawn.
  */
-import { existsSync, readFileSync, statSync, } from "node:fs";
+import fs from "node:fs";
 import { join, resolve, } from "node:path";
 
 /** Sample paths reported alongside the count. */
@@ -51,12 +51,12 @@ export interface AnnexProbeOptions {
  */
 function gitDirOf(repoRoot: string,): string | null {
   const dotGit = join(repoRoot, ".git",);
-  const stat = statSync(dotGit, { throwIfNoEntry: false, },);
+  const stat = fs.statSync(dotGit, { throwIfNoEntry: false, },);
   if (stat?.isDirectory()) { return dotGit; }
   if (!stat?.isFile()) { return null; }
 
   try {
-    const match = /gitdir:\s*(\S+)/.exec(readFileSync(dotGit, "utf8",),);
+    const match = /gitdir:\s*(\S+)/.exec(fs.readFileSync(dotGit, "utf8",),);
     if (match?.[1] === undefined) { return null; }
     return resolve(repoRoot, match[1],);
   } catch {
@@ -75,10 +75,10 @@ function commonGitDirOf(repoRoot: string,): string | null {
   if (gitDir === null) { return null; }
 
   const commonFile = join(gitDir, "commondir",);
-  if (!existsSync(commonFile,)) { return gitDir; }
+  if (!fs.existsSync(commonFile,)) { return gitDir; }
 
   try {
-    return resolve(gitDir, readFileSync(commonFile, "utf8",).trim(),);
+    return resolve(gitDir, fs.readFileSync(commonFile, "utf8",).trim(),);
   } catch {
     return gitDir;
   }
@@ -95,7 +95,7 @@ export async function probeAnnexAdvisory(
 ): Promise<AnnexAdvisory | null> {
   try {
     const commonDir = commonGitDirOf(repoRoot,);
-    if (commonDir === null || !existsSync(join(commonDir, "annex",),)) { return null; }
+    if (commonDir === null || !fs.existsSync(join(commonDir, "annex",),)) { return null; }
 
     const { code, detail, stdout, } = await runGit(repoRoot, [
       "annex",
