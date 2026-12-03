@@ -17,7 +17,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve, } from "node:path";
+import { dirname, join, resolve, } from "node:path";
+import { appTmpRoot, } from "../test-utils/tmp-root";
 import {
   __resetPythonLocks,
   parsePythonCapabilities,
@@ -117,6 +118,32 @@ test("run passes the recipe, separator, and JSON payload", async () => {
   expect(argv[0],).not.toBe(recipe,);
   expect(argv.slice(1,),).toEqual(["--", '{"a":1}',],);
   expect(readFileSync(executedCopy,),).toEqual(readFileSync(recipe,),);
+});
+
+test("staged recipe is confined to the python app temp bucket", async () => {
+  const stagePath = join(dir, "stage-path",);
+  const stub = writeStub("stage.sh", `dirname "$1" > ${stagePath}\necho done`,);
+  const recipe = writeRecipe();
+
+  const result = await runPythonJob({ scriptPath: recipe, binary: stub, },);
+  expect(result.ok,).toBe(true,);
+  const staged = readFileSync(stagePath, "utf8",).trim();
+  expect(dirname(staged,),).toBe(appTmpRoot("python",),);
+  expect(existsSync(staged,),).toBe(false,);
+});
+
+test("staged recipe is released when the python job fails", async () => {
+  const stagePath = join(dir, "failed-stage-path",);
+  const stub = writeStub("fail.sh", `dirname "$1" > ${stagePath}\nexit 3`,);
+  const recipe = writeRecipe();
+
+  const result = await runPythonJob({ scriptPath: recipe, binary: stub, },);
+  expect(result.ok,).toBe(false,);
+  if (result.ok) { return; }
+  expect(result.status,).toBe("failed",);
+  const staged = readFileSync(stagePath, "utf8",).trim();
+  expect(dirname(staged,),).toBe(appTmpRoot("python",),);
+  expect(existsSync(staged,),).toBe(false,);
 });
 
 test("run executes in the workdir under its root", async () => {

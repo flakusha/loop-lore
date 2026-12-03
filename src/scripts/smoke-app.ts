@@ -2,13 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { Database, } from "bun:sqlite";
 import { Kysely, } from "kysely";
-import { tmpdir, } from "node:os";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
 import { loadConfig, } from "../config/load";
 import { createSqliteDialect, } from "../db/index";
 import { getMigrationFiles, } from "../db/migrate";
 import type { DB, } from "../db/schema";
 import { createApp, } from "../elysia-app";
 import { createLogger, getChildLogger, type Logger, } from "../logger";
+import { appTmpRoot, } from "../test-utils/tmp-root";
 import { safeFetch, } from "../utils";
 
 /** Apply the consolidated 14-file baseline to this one-shot DB. */
@@ -30,7 +32,15 @@ await applyBaseline(db as unknown as Kysely<unknown>,);
 const config = loadConfig();
 config.db.sqliteFilename = ":memory:";
 config.auth.required = false;
-config.assets.uploadDir = tmpdir();
+const uploadDir = mkdtempSync(join(appTmpRoot("smoke",), "uploads-",),);
+process.on("exit", () => {
+  try {
+    rmSync(uploadDir, { recursive: true, force: true, },);
+  } catch {
+    // Best-effort smoke scratch cleanup.
+  }
+},);
+config.assets.uploadDir = uploadDir;
 
 const app = createApp({
   database: db,

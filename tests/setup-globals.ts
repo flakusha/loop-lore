@@ -28,12 +28,18 @@ if (typeof process !== "undefined") {
   if (!process.env.LOOP_LORE_DB_PATH) {
     const dir = mkdtempSync(join(testRoot, "db-",),);
     process.env.LOOP_LORE_DB_PATH = join(dir, "loop-lore-test.db",);
-    process.on("exit", () => {
+    const release = () => {
       try {
         rmSync(dir, { recursive: true, force: true, },);
       } catch {
         // Best-effort test scratch cleanup.
       }
+    };
+    process.on("exit", release,);
+    // Gate-timeout kills workers with SIGTERM before SIGKILL; release there too.
+    process.on("SIGTERM", () => {
+      release();
+      process.exit(143,);
     },);
   }
 }
