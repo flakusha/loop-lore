@@ -8,6 +8,8 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import {
   type BlenderJobRequest,
   HONKBOX_BLENDER_JOB_PATH,
+  HONKBOX_BLENDER_TOOL_CAPABILITY,
+  HONKBOX_BLENDER_TOOL_ID,
   HONKBOX_MESH_REROUTE_PATH,
   HonkboxBlenderUnavailableError,
   submitHonkboxBlenderJob,
@@ -120,6 +122,20 @@ function meshRequest() {
   };
 }
 
+test("external-tool constants match the advertised honkbox descriptor", () => {
+  expect(HONKBOX_BLENDER_TOOL_ID,).toBe("blender",);
+  expect(HONKBOX_BLENDER_TOOL_CAPABILITY,).toBe("render",);
+
+  const probe = liveProbe();
+  if (!probe.ok) { throw new Error("probe fixture did not parse",); }
+  const tool = probe.capabilities.externalTools?.tools.find(
+    (entry,) => entry.id === HONKBOX_BLENDER_TOOL_ID,
+  );
+
+  expect(tool?.available,).toBe(true,);
+  expect(tool?.capabilities,).toContain(HONKBOX_BLENDER_TOOL_CAPABILITY,);
+});
+
 describe("honkbox Blender job gate and submit", () => {
   test("fails closed without the external tool, its render capability or job flags", async () => {
     const mutations: ReadonlyArray<(doc: CapsDoc,) => void> = [
@@ -127,10 +143,10 @@ describe("honkbox Blender job gate and submit", () => {
         doc.external_tools.tools[0]!.available = false;
       },
       (doc,) => {
-        doc.external_tools.tools[0]!.capabilities = ["cycles",];
+        doc.external_tools.tools[0]!.capabilities = [`not-${HONKBOX_BLENDER_TOOL_CAPABILITY}`,];
       },
       (doc,) => {
-        doc.external_tools.tools[0]!.id = "openscad";
+        doc.external_tools.tools[0]!.id = `not-${HONKBOX_BLENDER_TOOL_ID}`;
       },
       (doc,) => {
         doc.features.blender = false;
