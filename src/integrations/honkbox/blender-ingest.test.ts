@@ -9,13 +9,18 @@ import { createHash, } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, } from "node:fs";
 import { join, } from "node:path";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
+import { honkboxArtifactKindRule, } from "./artifact-selection";
 import {
   cleanupHonkboxArtifact,
   HonkboxArtifactDeliveryUnavailableError,
   HonkboxArtifactValidationError,
 } from "./artifacts";
 import { HonkboxBlenderUnavailableError, } from "./blender";
-import { ingestBlenderJobArtifact, selectBlenderArtifact, } from "./blender-ingest";
+import {
+  HONKBOX_BLENDER_ARTIFACT_KIND,
+  ingestBlenderJobArtifact,
+  selectBlenderArtifact,
+} from "./blender-ingest";
 import { type HonkboxProbeSuccess, parseHonkboxCapabilities, } from "./capabilities";
 import { type HonkboxJobEvent, } from "./result-ingest";
 
@@ -60,7 +65,7 @@ function frame(id: string, kind: string, index: number,): HonkboxJobEvent {
 
 function resultFrame(id: string, bytes: Uint8Array,): HonkboxJobEvent {
   return {
-    ...frame(id, "model", 0,),
+    ...frame(id, HONKBOX_BLENDER_ARTIFACT_KIND, 0,),
     sha256: createHash("sha256",).update(bytes,).digest("hex",),
     sizeBytes: bytes.byteLength,
     artifactPrimary: true,
@@ -102,6 +107,14 @@ function stubArtifact(port: number, id: string, bytes: Uint8Array, contentType =
     },);
   }) as typeof fetch;
 }
+
+test("the Blender deliverable kind is the kind the asset store accepts", () => {
+  expect(HONKBOX_BLENDER_ARTIFACT_KIND,).toBe("model",);
+  expect(honkboxArtifactKindRule(HONKBOX_BLENDER_ARTIFACT_KIND,),).toEqual({
+    assetType: "model",
+    mimePrefix: "model/",
+  },);
+});
 
 describe("Blender artifact selection", () => {
   test("picks the model frame over previews and texture maps", () => {
