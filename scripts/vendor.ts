@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 340
 
-// Opt-in vendor sync: `bun scripts/vendor.ts sync [--dry-run] [--json]`.
+// Opt-in vendor sync: `bun scripts/vendor.ts sync [--dry-run] [--json] [--backend <...>]`.
 // vendor/ is gitignored scratch; sync converges [vendor.<name>] pins, prunes
 // top-level dirs, then applies patches in order. Reverse --check skips an
 // applied stack; wrong HEAD, non-git dir or unexplained tracked dirt refuses.
@@ -11,15 +11,25 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import {
+  BUILT_BACKENDS,
+  type BuiltBackend,
+  type BuiltSelector,
   defaultBuiltIO,
   ensureBuilt,
   parseBuilt,
   resetHint,
+  selectBuilt,
   type VendorBuilt,
   type VendorBuiltIO,
 } from "./vendor-built.js";
 
-export type { BuiltArchive, VendorBuilt, VendorBuiltIO, } from "./vendor-built.js";
+export type {
+  BuiltArchive,
+  BuiltBackend,
+  BuiltSelector,
+  VendorBuilt,
+  VendorBuiltIO,
+} from "./vendor-built.js";
 
 const LF = ["-c", "core.autocrlf=false", "-c", "core.eol=lf",];
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -39,6 +49,8 @@ export interface SourceResult {
   name: string;
   status: SourceStatus;
   detail: string;
+  /** Repo-relative installed binary path for built sources. */
+  binaryPath?: string;
 }
 export interface SyncReport {
   sources: SourceResult[];
@@ -59,7 +71,10 @@ function segments(value: unknown, field: string,): string[] {
 
 /** Parse and strictly validate the manifest.
  * @throws On any invalid field. */
-export function parseManifest(text: string,): VendorSource[] {
+export function parseManifest(
+  text: string,
+  selector: BuiltSelector | null = { platform: process.platform, arch: process.arch, },
+): VendorSource[] {
   const parsed = Bun.TOML.parse(text,) as { vendor?: Record<string, unknown> };
   const table = parsed?.vendor;
   if (table === null || typeof table !== "object" || Array.isArray(table,)) {
@@ -77,7 +92,8 @@ export function parseManifest(text: string,): VendorSource[] {
     if (typeof entry.rev !== "string" || !SHA.test(entry.rev,)) {
       throw new Error(`invalid vendor.${source}.rev: ${JSON.stringify(entry.rev,)} (expected 40 hex chars)`,);
     }
-    const built = entry.built === undefined ? undefined : parseBuilt(entry.built, source,);
+    const pins = entry.built === undefined ? undefined : parseBuilt(entry.built, source,);
+    const built = pins === undefined || selector === null ? undefined : selectBuilt(pins, source, selector,);
     return {
       name: source,
       url: entry.url,
@@ -279,18 +295,29 @@ if (import.meta.main) {
   const argv = Bun.argv.slice(2,);
   const json = argv.includes("--json",);
   const dryRun = argv.includes("--dry-run",);
-  const args = argv.filter((arg,) => arg !== "--json" && arg !== "--dry-run");
+  const backendAt = argv.indexOf("--backend",);
+  const backendValue = backendAt === -1 ? undefined : argv[backendAt + 1];
+  const backend = backendValue === undefined ? undefined : backendValue as BuiltBackend;
+  const args = argv.filter((arg, index,) => {
+    if (arg === "--json" || arg === "--dry-run") { return false; }
+    return backendAt === -1 || (index !== backendAt && index !== backendAt + 1);
+  },);
   const usage = (): never => {
-    const text = "usage: bun scripts/vendor.ts sync [--dry-run] [--json]";
+    const text = "usage: bun scripts/vendor.ts sync [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]";
     if (json) { process.stdout.write(`${JSON.stringify({ error: text, },)}\n`,); }
     else { process.stderr.write(`${text}\n`,); }
     process.exit(2,);
   };
-  if (args.length !== 1 || args[0] !== "sync" || new Set(argv,).size !== argv.length) { usage(); }
+  const badBackend = backendAt !== -1 &&
+    (backendValue === undefined || !BUILT_BACKENDS.includes(backend as BuiltBackend,));
+  if (args.length !== 1 || args[0] !== "sync" || new Set(argv,).size !== argv.length || badBackend) { usage(); }
 
   try {
     const root = join(import.meta.dir, "..",);
-    const sources = parseManifest(readFileSync(join(root, "vendor.manifest.toml",), "utf8",),);
+    const selector: BuiltSelector | undefined = backend === undefined
+      ? undefined
+      : { platform: process.platform, arch: process.arch, backend, };
+    const sources = parseManifest(readFileSync(join(root, "vendor.manifest.toml",), "utf8",), selector,);
     const report = syncSources(root, sources, dryRun,);
     const ok = report.sources.every((source,) => source.status === "converged");
     if (json) {
@@ -298,7 +325,8 @@ if (import.meta.main) {
     } else {
       for (const source of report.sources) {
         const prefix = source.status === "refused" ? "ERROR" : source.status.toUpperCase();
-        process.stdout.write(`${prefix} ${source.name}: ${source.detail}\n`,);
+        const path = source.binaryPath === undefined ? "" : ` (binaryPath ${source.binaryPath})`;
+        process.stdout.write(`${prefix} ${source.name}: ${source.detail}${path}\n`,);
       }
     }
     process.exit(ok ? 0 : 1,);

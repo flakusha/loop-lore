@@ -225,7 +225,7 @@ if (import.meta.main) {
   try {
     const root = join(import.meta.dir, "..",);
     const manifest = await Bun.file(join(root, "vendor.manifest.toml",),).text();
-    const sources = parseManifest(manifest,);
+    const sources = parseManifest(manifest, null,);
     const plan = planBuild(root, sources, { name, backend, },);
     const result = runBuild(plan, defaultRunner, dryRun,);
     if (json) {

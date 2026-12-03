@@ -78,6 +78,29 @@ describe("vendor build planning", () => {
     expect(() => resolveSource(two,)).toThrow(/cannot pick a default/,);
   });
 
+  test("build-path parse skips built-pin selection when the host has no pin", () => {
+    const foreign = process.platform === "linux" ? "darwin" : "linux";
+    const text = [
+      "[vendor.llama-swap]",
+      'url = "https://example.test/llama-swap.git"',
+      'rev = "f849095365d5ac1f560886a4e6574531d559e96f"',
+      "[[vendor.llama-swap.built]]",
+      `os = "${foreign}"`,
+      'arch = "x64"',
+      'url = "https://example.test/llama-swap.tar.gz"',
+      `sha256 = "${"b".repeat(64,)}"`,
+      'files = [["llama-swap", "bin/llama-swap"]]',
+      "",
+    ].join("\n",);
+    expect(() => parseManifest(text,)).toThrow(/no pin for/,);
+    const sources = parseManifest(text, null,);
+    expect(sources,).toHaveLength(1,);
+    expect(sources[0]!.name,).toBe("llama-swap",);
+    expect(sources[0]!.url,).toBe("https://example.test/llama-swap.git",);
+    expect(sources[0]!.rev,).toBe("f849095365d5ac1f560886a4e6574531d559e96f",);
+    expect(sources[0]!.built,).toBeUndefined();
+  });
+
   test("per-platform backend default, rpath and sample flags", () => {
     const cases = [
       { platform: "linux" as NodeJS.Platform, backend: "vulkan", rpath: "$ORIGIN:$ORIGIN/../lib64", },
