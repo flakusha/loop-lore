@@ -589,6 +589,9 @@ const TUI_ENDPOINTS: TuiEndpoint[] = [
   { method: "GET", path: "/api/v1/chats/:id/branches", caller: "chat/branch-api.ts listBranches", },
   { method: "POST", path: "/api/v1/chats/:id/branches", caller: "chat/branch-api.ts createBranch", },
   { method: "POST", path: "/api/v1/chats/:id/branches/:branchId/merge", caller: "chat/branch-api.ts mergeBranch", },
+  { method: "PATCH", path: "/api/v1/chats/:id/active-branch", caller: "chat/branch-api.ts switchActiveBranch", },
+  { method: "GET", path: "/api/v1/chats/:id/side", caller: "chat/branch-api.ts listSideChannels", },
+  { method: "POST", path: "/api/v1/chats/:id/side", caller: "chat/branch-api.ts createSideChannel", },
   { method: "POST", path: "/api/v1/chats/:id/split", caller: "chat/branch-api.ts splitChat", },
   { method: "POST", path: "/api/v1/chats/:id/reunite", caller: "chat/branch-api.ts reuniteChats", },
   { method: "GET", path: "/api/v1/actors", caller: "chat/characters-api.ts listCharacters", },
@@ -611,7 +614,7 @@ describe("TUI endpoint inventory — real createApp() route registry", () => {
   });
 
   test("the pin list is the full inventory, not a five-endpoint sample", () => {
-    expect(TUI_ENDPOINTS.length,).toBe(37,);
+    expect(TUI_ENDPOINTS.length,).toBe(40,);
   });
 });
 

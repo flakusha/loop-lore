@@ -3,7 +3,7 @@
 
 # TASK: TUI branch-split-side-channel slash commands
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-conversation-branching
