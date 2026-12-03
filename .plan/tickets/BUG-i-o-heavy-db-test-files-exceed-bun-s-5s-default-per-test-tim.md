@@ -3,7 +3,7 @@
 
 # BUG: I/O-heavy DB test files exceed Bun's 5s default per-test timeout under finalize load
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -15,6 +15,10 @@ Under a loaded finalize host, 16 tests across 6 test files exceeded Bun's defaul
 Fixed by a file-level setDefaultTimeout(30_000,) in each of the 6 files, which overrides the runner-level --timeout=15000 for those files only: src/db/backup-restore.test.ts, src/routes/admin/db-backup.test.ts, src/integrations/harness/queue-store.test.ts, src/characters/services/emotion-avatar-service/restart-reconcile.test.ts, src/scripts/backfill-users-encryption-secret.test.ts, src/search/token-backfill.test.ts.
 
 Evidence: research note .tmp/research/test-timeout-budgets-2026-12-03.md (16-failure inventory, per-file phase attribution, probe matrix, idle-vs-load measurements, repo timeout convention) and .tmp/intercom/FIXED-fix-test-file-timeouts-2026-12-03.md. Implementation commit d9590a8df248722714d38b036eb42b6ff7fac520 on branch fix-test-file-timeouts-2026-12-03.
+
+**Related:** .plan/tickets/TASK-finalize-phase-2-unit-suite-flakes-on-hard-5000ms-budgets-un.md, .plan/tickets/BUG-admin-model-news-weight-change-test-times-out-under-parallel.md
+
+Two earlier tickets cover the same defect CLASS (Bun's 5000 ms default timeout under parallel/finalize load): the first is the general class (2026-11-01, still Not Started, proposes raising the budget or serialising the suite), the second is a sibling instance in src/routes/admin/news.test.ts. This ticket is the concrete 6-file instance that now has a measured fix; the class ticket should be closed out or narrowed once this lands.
 
 **Context:**
 
@@ -29,3 +33,4 @@ to hook budgets.
 - [x] File-level setDefaultTimeout(30_000,) present in all 6 affected test files
 - [x] No per-test timeout used as a substitute for the hook budget
 - [x] Runner-level --timeout=15000 behaviour unchanged for every other test file
+- [ ] Fix landed on dev and one full finalize run completes with these 6 files green
