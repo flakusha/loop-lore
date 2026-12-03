@@ -9,6 +9,7 @@ import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { adminHarness, } from "./admin-harness";
 import { buildStatCards, EMPTY_STATS, } from "./admin-harness-rows";
+import { harnessUsage, } from "./admin-harness-usage";
 
 import type { ApiFetchMock, } from "../tests/test-types";
 import { RUN, STATS, } from "./admin-harness-fixtures";
@@ -320,11 +321,32 @@ describe("adminHarness.loadHarnessUsage", () => {
         ].join("\n",),);
       }
 
+      if (url === "/api/v1/harness/usage") {
+        return Response.json({
+          items: [{
+            profile: "omp",
+            breakerOpen: true,
+            breakerTrips: 2,
+            breakerCooldownRemainingMs: 1_500,
+          },],
+        },);
+      }
+
       return new Response("", { status: 404, },);
     };
 
     const state = freshState();
     await state.loadHarnessUsage();
+
+    expect(adminHarness.loadHarnessUsage,).toBe(harnessUsage.loadHarnessUsage,);
+    expect(state.harnessUsageRows,).toEqual([{
+      profile: "omp",
+      breakerOpen: true,
+      breakerTrips: 2,
+      breakerCooldownRemainingMs: 1_500,
+    },],);
+
+    expect(calls,).toContain("/api/v1/harness/usage",);
 
     expect(state.harnessLedgerRows,).toEqual([
       { profile: "omp", dispatchesInWindow: 3, tokensInDay: 1200, quotaResetAt: 1_800_000_000_000, },

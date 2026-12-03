@@ -26,6 +26,8 @@ import {
   HarnessQueuedTurnSchema,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessUsageResponse,
+  HarnessUsageRowSchema,
 } from "./admin-harness-schema";
 
 /** A well-formed parked ask, as produced by the permission queue. */
@@ -185,6 +187,14 @@ const ledgerRow = {
   quotaResetAt: 1_760_000_000,
 };
 
+/** A well-formed `/harness/usage` row, including the breaker snapshot. */
+const usageRow = {
+  profile: "omp",
+  breakerOpen: true,
+  breakerTrips: 2,
+  breakerCooldownRemainingMs: 1_500,
+};
+
 describe("admin harness ledger schema + admin signals", () => {
   it("HarnessLedgerRowSchema accepts numeric and null quota resets", () => {
     expect(Value.Check(HarnessLedgerRowSchema, ledgerRow,),).toBe(true,);
@@ -203,6 +213,20 @@ describe("admin harness ledger schema + admin signals", () => {
     expect(Value.Check(HarnessLedgerResponse, { items: [], },),).toBe(true,);
     expect(Value.Check(HarnessLedgerResponse, { items: [ledgerRow, 3,], },),).toBe(false,);
     expect(Value.Check(HarnessLedgerResponse, {},),).toBe(false,);
+  });
+
+  it("HarnessUsageRowSchema accepts breaker state and rejects wrong shapes", () => {
+    expect(Value.Check(HarnessUsageRowSchema, usageRow,),).toBe(true,);
+    expect(Value.Check(HarnessUsageRowSchema, { ...usageRow, breakerOpen: "yes", },),).toBe(false,);
+    const { breakerTrips, ...withoutTrips } = usageRow;
+    expect(Value.Check(HarnessUsageRowSchema, withoutTrips,),).toBe(false,);
+  });
+
+  it("HarnessUsageResponse wraps decoded usage rows and rejects malformed bodies", () => {
+    expect(Value.Check(HarnessUsageResponse, { items: [usageRow,], },),).toBe(true,);
+    expect(Value.Check(HarnessUsageResponse, { items: [], },),).toBe(true,);
+    expect(Value.Check(HarnessUsageResponse, { items: [{ ...usageRow, breakerOpen: null, },], },),).toBe(false,);
+    expect(Value.Check(HarnessUsageResponse, {},),).toBe(false,);
   });
 
   it("decodeHarnessAdminSignals keeps only admin sample lines, dropping metadata and public families", () => {
