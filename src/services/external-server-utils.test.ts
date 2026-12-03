@@ -203,10 +203,14 @@ describe("findBinary", () => {
     expect(path,).toBeNull();
   });
 
-  test("explicit binaryPath wins over PATH discovery", () => {
+  test("explicit binaryPath wins over both llama-server PATH candidates", () => {
     const explicit = "/opt/vendor/llama-server";
+    const onPath = (name: string,) => name === "llama-server" || name === "llama-server-vk" ? `/usr/bin/${name}` : null;
+    expect(onPath("llama-server",),).toBe("/usr/bin/llama-server",);
+    expect(onPath("llama-server-vk",),).toBe("/usr/bin/llama-server-vk",);
+
     const path = findBinary("llama-cpp", {
-      which: (name,) => `/usr/bin/${name}`,
+      which: onPath,
       exists: (p,) => p === explicit,
       binaryPath: explicit,
     },);
@@ -250,6 +254,7 @@ describe("binaryResolutionHint", () => {
       const hint = binaryResolutionHint(type,);
       expect(hint.length,).toBeGreaterThan(0,);
       expect(hint,).toContain("docs/guide/installation.md#build-scenarios",);
+      expect(hint,).toContain("wins over PATH",);
       expect(hint,).toBe(binaryResolutionHint(type,),);
     }
   });
@@ -257,6 +262,7 @@ describe("binaryResolutionHint", () => {
   test("llama.cpp names vendor sync, optional source build, and binaryPath", () => {
     const hint = binaryResolutionHint("llama-cpp",);
     expect(hint,).toContain("bun run vendor:sync",);
+    expect(hint,).toContain("bun run init --with-vendor",);
     expect(hint,).toContain("prebuilt",);
     expect(hint,).toContain("bun run vendor:build",);
     expect(hint,).toContain("llama-server",);
@@ -266,6 +272,7 @@ describe("binaryResolutionHint", () => {
 
   test("llama-swap names the vendored prebuilt and no CMake source build", () => {
     const hint = binaryResolutionHint("llama-swap",);
+    expect(hint,).toContain("bun run init --with-vendor",);
     expect(hint,).toContain("bun run vendor:sync",);
     expect(hint,).toContain("prebuilt",);
     expect(hint,).toContain("vendor/",);

@@ -17,6 +17,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 - **Opt-in vendor source sync** — `bun run vendor:sync` converges pinned source trees in the gitignored `vendor/` scratch checkout from `vendor.manifest.toml`, refusing dirty checkouts instead of discarding local edits; `bun run vendor:sync -- --dry-run` reports pending changes without network access, and `bun run init --with-vendor` chains the sync after a successful config promotion.
 
+- **Multi-OS prebuilt vendor pins** — `vendor.manifest.toml` pins one prebuilt binary per published OS/arch asset, each with its own SHA-256 checksum; `bun run vendor:sync` selects the pin for the host's own `process.platform`/`process.arch` before any download and fails before downloading when the host has no pin, an optional `backend` dimension narrows pins that share an OS/arch (`bun run vendor:sync -- --backend <cpu|vulkan|cuda|metal>`), the sync report prints the installed `binaryPath` in both human and `--json` output, and `bun run init --with-vendor` records that reported llama-swap path in the existing `generation.autoStart.llamaSwap.binaryPath` without overwriting a value you set yourself. No new config field is added.
+
 - **XML tool-call fallback parser** — when a provider returns zero native tool calls for a turn, the generation tool loop (streaming and non-streaming) recovers tool calls embedded in the plain content as XML: DeepSeek/qwen-style `<tool_call>{JSON}</tool_call>` blocks, qwen `<tool_call><function=…><parameter=…>` XML, and legacy `<function_calls><invoke name="…">` XML. The provider-native path stays preferred and byte-identical; malformed XML or unparsable arguments fail closed to the unchanged plain-text path and never throw into the stream loop.
 
 - **Lenient JSON healing for tool-call arguments** — near-valid JSON in tool-call `arguments` (fenced ```json blocks, trailing commas, single or smart quotes, raw newlines inside string literals, unbalanced brackets) is repaired in one pass before the args-object validation gate, and every applied heal is logged; already-valid JSON passes through byte-for-byte and anything that still fails to parse fails closed with the original input retained.
@@ -101,6 +103,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 - **Turn-state send gate blocks blocked turns with a machine-readable reason** — sends in a chat with an unresolved VN choice, a paused story state or a strict round-robin/scene-based turn order answer 409 with `data.reason` (`pending_choice` / `pending_question`, `chat_paused`, `not_your_turn`); the composer disables Send with the same visible reason while drafts and edits stay writable, and the existing Skip-turn control remains the one-click escape hatch.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 
 ### Fixed
 
@@ -110,6 +113,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Actor position writes are owner-authorized** — `POST /api/v1/actors/:actorId/position` now resolves the targeted actor through the shared actor-access guard (404 unknown, 403 foreign) before writing `actor_locations`; a world owner can no longer relocate a foreign actor, while the actor owner and admins keep the write.
 - **First-visit language follows the server instead of silently falling back to English** — when no locale is stored locally, the client now keeps the locale the server detected from `Accept-Language` (including Arabic RTL direction) instead of overwriting `<html lang>`, the injected translation catalog and the per-message translate target with English; an explicit saved preference still wins.
 - **Gallery card thumbnails cannot break out of their attributes** — a hostile `thumbUrl` or asset id (a URL or id containing `"` and `onerror=`) is entity-escaped in the thumbnail `src` attribute, so a provider- or user-influenced value can no longer close the attribute and inject an event handler; the same hostile id is now also escaped across the card wrapper (`data-testid` attributes get the canonical HTML escape, and the three Alpine `x-on:*` handlers embed it through the dual-context attribute+JS-string escape, so neither a `"` attribute breakout nor a `'` early string termination is possible) (`fix(views): escape gallery card thumbnail attributes`, `fix(views): escape the asset id across gallery card attributes`).
+// hint: Structural change (rename/retype). Check callers of this entity.
 - **Matte generation is charged to the generation rate budget** — `POST /api/v1/assets/:id/matte` is id-bearing, so no prefix rule reached it and its image-gen fan-out used the 300/min default; a `/matte` suffix rule now resolves the 20/min generation policy, while the `/matted` serve path stays unmatched and the status probe on the same path shares the generation bucket because the guard is pathname-only.
 
 - **Frontend HTML escaping now matches the server's byte-for-byte** — the canonical frontend `escapeHtml` (`src/frontend/html-escape.ts`, consumed by the Alpine modules) emits `&#x27;` for apostrophes like `Bun.escapeHTML` does instead of the legacy `&#39;` spelling (same decoded value, same injection protection — only the emitted entity spelling changes); an equivalence unit test pins the helper's output against `Bun.escapeHTML` on fixtures and randomized strings.
@@ -260,6 +264,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 
 // hint: Structural change (rename/retype). Check callers of this entity.
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Fixed
 
 - **Honkbox artifacts fail closed on size, integrity and MIME** — a streamed download that crosses the byte cap is rejected instead of silently truncated; uploads verify the server descriptor against locally computed SHA-256 and byte length instead of trusting a missing `size_bytes` as zero; and MIME types the asset store forbids (e.g. SVG) are rejected before any request is issued.
@@ -293,6 +298,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 
 // hint: Structural change (rename/retype). Check callers of this entity.
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Fixed
 
 - **Harness queue is safe across processes** — claims honour the conditional update's affected-row count, boot recovery touches only turns owned by the booting instance, and per-profile exclusion is evaluated in the database.
@@ -301,6 +307,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 - **First boot refuses to trust zero-byte or group-readable claim files**, guards symlink writes and reclaims stale claims only with fresh content.
 - **Runtime paths and shipped defaults stay inside the instance state directory**; upload dedup hits are scoped to this instance's upload dir.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
 ### Fixed
 
@@ -321,6 +328,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 
 - **The browser E2E suite gates the release paths, and the gate can actually finish (TASK-browser-suite-release-gate-wiring)** — the suite ran in CI, but the release workflows never installed a Chromium, so the browser gate inside `bun run check:ci` could only fail on the release path (missing-browser error), and the gate-suite job timeouts could not outlast the browser gate's own budget — which runs last in the suite, so the job was killed as the gate expired. `release.yml` and `dev-release.yml` install a Chromium before the gate suite runs, the three gate-suite jobs get 90 minutes, and CI installs Chromium without `--with-deps`: the runner image already ships all 26 shared libraries Playwright asks apt for, the extra apt packages are FONT packages whose download fails with DNS errors, and the browser specs assert DOM state, never rendered pixels. The `wiring - check` gate (`scripts/check/release-gate-wiring.ts`) now fails when a workflow JOB runs a browser-backed step without installing a browser first in that same job.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
 ## [0.1.0] - 2026-11-09
 
@@ -502,6 +510,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
 // hint: Structural change (rename/retype). Check callers of this entity.
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Added
 
 - **Split and Reunite are reachable from the web chat UI (TASK-web-ui-buttons-for-party-split-reunite-parity-with-split-reu)** — the slash commands `/split` and `/reunite` were the only way to run them. The `party-split-panel.html` modal (mounted in the chat view) is backed by `chatPartySplit` (`src/frontend/alpine/chat-party-split.ts`) and posts the same specs to `POST /api/v1/chats/:id/split` and `POST /api/v1/chats/:id/reunite`: a branch draft pairs a location with an actor set (the pickers are fed from the chat's own location and participant scope), the reunite picker lists the chat's child branches, and success or refusal is surfaced as a toast with a transcript refresh after a successful run. Tests: `src/frontend/alpine/chat-party-split.test.ts`.
@@ -678,6 +687,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
 // hint: Structural change (rename/retype). Check callers of this entity.
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.
@@ -714,6 +724,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - In-range dependency bumps (kysely, smol-toml, js-yaml, alpine, eslint, unicorn, typescript-eslint, etc.).
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
 ### Fixed
 
@@ -869,6 +880,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Image-edit input images reach ComfyUI as uploaded bytes** — the ComfyUI image-edit provider now uploads every `image`-typed parameter (`input_image`, `mask_image`, `control_image`) before the workflow is built and substitutes the name ComfyUI stored the bytes under, so a `LoadImage` node no longer names a file the server never uploaded. The parameter carries the ASSET ID of an image the caller owns: the provider checks the owner, decrypts with the chat key when the asset is encrypted, and reads the bytes through the asset row — a path on the server is never opened. The run body is validated against one shared TypeBox schema (`src/validation/schemas/image-edit.ts`): the route declares it as its `body:` — so the served OpenAPI document carries the contract — and `handleRun` applies the same validator, which covers the chain-run executor that calls the handler directly.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
 ### Removed
 

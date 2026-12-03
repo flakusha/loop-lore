@@ -42,17 +42,17 @@ export const BINARY_CANDIDATES = {
 /** Static build/install guidance; no runtime values, discovery, or secrets. */
 const BINARY_RESOLUTION_HINTS: Record<keyof typeof BINARY_CANDIDATES, string> = {
   "llama-cpp":
-    "Run bun run vendor:sync (prebuilt binary if the manifest requests it, otherwise pinned source), then put the stored llama-server (llama-server.exe on Windows) from vendor/ on PATH or set config binaryPath to it; optionally run bun run vendor:build for a from-source build in the OS temp dir; see docs/guide/installation.md#build-scenarios.",
+    "Run bun run init --with-vendor (or bun run vendor:sync) to install the prebuilt llama-server under vendor/ and record its binaryPath in config.local.yaml; a configured binaryPath wins over PATH, or put the stored llama-server (llama-server.exe on Windows) on PATH; optionally run bun run vendor:build for a from-source build in the OS temp dir; see docs/guide/installation.md#build-scenarios.",
   "llama-swap":
-    "bun run vendor:sync can store the prebuilt llama-swap binary in vendor/ when the manifest pins a release; put llama-swap on PATH or set config binaryPath to it; it is a proxy and does not need the CMake vendor:build path; see docs/guide/installation.md#build-scenarios.",
+    "Run bun run init --with-vendor (or bun run vendor:sync) to install the prebuilt llama-swap binary under vendor/ and record its binaryPath in config.local.yaml; a configured binaryPath wins over PATH, otherwise put llama-swap on PATH; it is a proxy and does not need the CMake vendor:build path; see docs/guide/installation.md#build-scenarios.",
   "sd-cpp":
-    "Build stable-diffusion.cpp with CMake and a C++ toolchain, then put sd-server (sd-server.exe on Windows) on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+    "Build stable-diffusion.cpp with CMake and a C++ toolchain, then put sd-server (sd-server.exe on Windows) on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
   honkbox:
-    "Build honkbox with the Rust toolchain, then put honkbox on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+    "Build honkbox with the Rust toolchain, then put honkbox on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
   blender:
-    "Install Blender from upstream (no build required), then put blender on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+    "Install Blender from upstream (no build required), then put blender on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
   python:
-    "Install Python 3 from your OS package manager (no build required), then put python3 on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+    "Install Python 3 from your OS package manager (no build required), then put python3 on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
 };
 
 /**
