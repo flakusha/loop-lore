@@ -3,7 +3,7 @@
 
 # TASK: Harness: annex advisory at agent worktree spawn
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
