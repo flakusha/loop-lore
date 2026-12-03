@@ -89,7 +89,9 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     name: SANDBOX_RUN,
     domain: "sandbox",
     cost: "cheap",
-    sideEffects: "none",
+    // Fail closed: ctx_execute runs code, so it mutates sandbox state exactly
+    // like ctx_call does — a scoped subagent needs an explicit write grant.
+    sideEffects: "write",
     minRole: ChatParticipantRole.Guest,
     requiresExternalTools: true,
     discoveryOnly: false,

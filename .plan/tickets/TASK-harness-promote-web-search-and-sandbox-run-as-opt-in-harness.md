@@ -21,7 +21,7 @@ Today `mcp__rivalsearchmcp_web_search` et al. are MCP tools, not loop-lore harne
 
 - [x] `web_search` and `sandbox_run` registered only when `LOOP_LORE_EXTERNAL_TOOLS=1`; absent otherwise (no prompt/registry surface change when off).
 - [x] Both delegate to the existing MCP mounts (no reimplementation, no new dependency).
-- [x] `filterRegistry` role gating enforced; subagents receive the read-only subset.
+- [x] `filterRegistry` role gating enforced; `web_search` is read-only (subagents inherit it), `sandbox_run` is write-classified because `ctx_execute` runs code, so a subagent needs an explicit write grant.
 - [x] Tests cover flag-off absence, flag-on registration, and role-gate filtering.
 - [x] Docs note the opt-in posture and the delegation targets.
 
