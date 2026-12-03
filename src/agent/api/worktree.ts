@@ -47,10 +47,17 @@ function isGpgBlock(text: string,): boolean {
   return /pinentry|gpg|signing failed/i.test(text,);
 }
 
-/** Default TTY-free spawn. Never touches GPG state. */
-export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): Promise<void> {
-  const args = ["worktree", "add", "-b", branch, path,];
-  if (base) { args.push(base,); }
+/**
+ * One TTY-free git invocation with the module's spawn policy (stdin closed,
+ * scrubbed env). Shared by the resolve/fetch ladder and the spawn itself.
+ * @param cwd - directory the command runs in
+ * @param args - git arguments (without the `git` name)
+ * @returns exit code and trimmed stderr/stdout detail.
+ */
+async function runGit(
+  cwd: string,
+  args: string[],
+): Promise<{ code: number; detail: string }> {
   const child = Bun.spawn({
     cmd: ["git", ...args,],
     cwd,
@@ -62,9 +69,83 @@ export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): 
 
   const out = await new Response(child.stdout,).text();
   const err = await new Response(child.stderr,).text();
-  const code = await child.exited;
+  return { code: await child.exited, detail: (err || out).trim(), };
+}
+
+/**
+ * @param cwd - repo toplevel
+ * @param base - ref the spawn wants to branch from
+ * @returns true when the ref resolves to a commit locally (no network). */
+async function resolveBase(cwd: string, base: string,): Promise<boolean> {
+  const { code, } = await runGit(
+    cwd,
+    ["rev-parse", "--verify", "--quiet", `${base}^{commit}`,],
+  );
+
+  return code === 0;
+}
+
+/** @returns the repo's first configured remote name, or undefined when none. */
+async function firstRemote(cwd: string,): Promise<string | undefined> {
+  const { code, detail, } = await runGit(cwd, ["remote",],);
+  if (code !== 0) { return undefined; }
+  const first = detail.split("\n",)[0]?.trim();
+  return first === "" ? undefined : first;
+}
+
+/**
+ * Resolve-check the base ref, fetch the repo's configured remote once on a
+ * miss, then retry resolution once. Fetch failures are never masked — their
+ * detail rides on the actionable error — and there is no retry beyond the
+ * single fetch. Runs before `worktree add`, so this path never leaves a
+ * partial worktree behind.
+ * @param cwd - repo toplevel
+ * @param base - base ref to make locally resolvable
+ * @throws {AgentWorktreeError} 404 `base_unresolvable` when the ref still does
+ * not resolve after the fetch, carrying the remote name, the base ref and any
+ * fetch failure detail verbatim.
+ */
+async function ensureBaseResolvable(cwd: string, base: string,): Promise<void> {
+  if (await resolveBase(cwd, base,)) { return; }
+  const remote = await firstRemote(cwd,);
+  const fetch = await runGit(
+    cwd,
+    remote === undefined ? ["fetch", "--all",] : ["fetch", remote,],
+  );
+
+  if (await resolveBase(cwd, base,)) { return; }
+  const remoteNote = remote === undefined
+    ? "the repository has no configured remote"
+    : `remote "${remote}"`;
+
+  const fetchNote = fetch.code === 0
+    ? ""
+    : ` (fetch exited ${fetch.code}: ${fetch.detail})`;
+
+  throw new AgentWorktreeError(
+    `base ${base} does not resolve locally and ${remoteNote} could not provide it${fetchNote}`,
+    404,
+    "base_unresolvable",
+  );
+}
+
+/** Default TTY-free spawn. Never touches GPG state.
+ * @throws {AgentWorktreeError} 404 `base_unresolvable` when the base ref does
+ * not resolve even after the resolve→fetch→retry ladder, 503
+ * `gpg_unlock_required` / 409 `worktree_spawn_failed` when `git worktree add`
+ * itself fails. */
+export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): Promise<void> {
+  if (base) { await ensureBaseResolvable(cwd, base,); }
+  const { code, detail, } = await runGit(cwd, [
+    "worktree",
+    "add",
+    "-b",
+    branch,
+    path,
+    ...(base ? [base,] : []),
+  ],);
+
   if (code === 0) { return; }
-  const detail = (err || out).trim();
   if (isGpgBlock(detail,)) {
     throw new AgentWorktreeError(
       "git requested GPG signing. Run `giwt gpg-unlock` in the agent's own session and retry.",

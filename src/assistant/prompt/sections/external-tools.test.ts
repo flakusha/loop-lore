@@ -51,6 +51,7 @@ describe("externalToolsSection", () => {
     const content = out[0]?.content as string;
     expect(content,).toContain("rtk_run",);
     expect(content,).toContain("ctx_call",);
+    expect(content,).toContain("two-track",);
   });
 
   test("registered in the prompt section pipeline", () => {
