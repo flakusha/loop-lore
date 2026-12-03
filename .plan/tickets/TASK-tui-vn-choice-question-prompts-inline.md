@@ -3,7 +3,7 @@
 
 # TASK: TUI VN choice-question prompts inline
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-visual-novel-mode
