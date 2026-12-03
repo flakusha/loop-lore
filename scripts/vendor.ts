@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
 
 // Opt-in vendor sync: `bun scripts/vendor.ts sync [--dry-run] [--json]`.
 // vendor/ is gitignored scratch; sync converges [vendor.<name>] pins, prunes
@@ -126,6 +127,26 @@ function applyPatch(root: string, source: VendorSource, dir: string, patch: stri
   return git(dir, ["apply", ...flags, "-",], lf,);
 }
 
+// Paths from LF-normalized ---/+++ headers; /dev/null has no a/ or b/ side.
+function patchPaths(root: string, source: VendorSource,): Set<string> {
+  const paths = new Set<string>();
+  for (const patch of source.patches) {
+    const text = readFileSync(patchPath(root, source, patch,), "utf8",).replace(/\r\n/g, "\n",);
+    for (const line of text.split("\n",)) {
+      const match = /^(?:\+\+\+|---) [ab]\/(.+)$/.exec(line.trimEnd(),);
+      if (match) { paths.add(match[1]!.split("\t",)[0]!,); }
+    }
+  }
+  return paths;
+}
+
+function changedPaths(dir: string,): string[] {
+  const out = [git(dir, ["diff", "--name-only",],).out, git(dir, ["diff", "--cached", "--name-only",],).out,].join(
+    "\n",
+  );
+  return [...new Set(out.split("\n",).map((line,) => line.trim()).filter(Boolean,),),];
+}
+
 function allApplied(root: string, source: VendorSource, dir: string,): boolean {
   return source.patches.length > 0 &&
     source.patches.every((patch,) => applyPatch(root, source, dir, patch, ["--reverse", "--check",],).code === 0);
@@ -189,13 +210,24 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
       `HEAD ${head.out || "?"} != pin ${source.rev}; rm -rf vendor/${source.name} then sync`,
     );
   }
-  const dirty = git(dir, ["diff", "--quiet",],).code !== 0 ||
-    git(dir, ["diff", "--cached", "--quiet",],).code !== 0;
+  const changed = changedPaths(dir,);
+  const allowed = patchPaths(root, source,);
+  const unexpected = changed.filter((path,) => !allowed.has(path,));
+  if (unexpected.length > 0) {
+    return refused(
+      source.name,
+      `dirty tracked worktree in vendor/${source.name}: ${unexpected.join(", ",)}; user edits kept, rm -rf to reset`,
+    );
+  }
   const applied = allApplied(root, source, dir,);
-  if (dirty && !applied) {
-    return refused(source.name, `dirty tracked worktree in vendor/${source.name}; user edits kept, rm -rf to reset`,);
+  if (changed.length > 0 && !applied) {
+    return refused(
+      source.name,
+      `dirty tracked worktree in vendor/${source.name}: changes do not match the patch stack; user edits kept, rm -rf to reset`,
+    );
   }
   if (applied) { return converged(source.name, "patches already applied",); }
+  if (source.patches.length === 0) { return converged(source.name, "clean at pin",); }
   if (dryRun) {
     return { name: source.name, status: "needs-sync", detail: `would apply ${source.patches.length} patch(es)`, };
   }
