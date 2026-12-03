@@ -5,12 +5,12 @@
 
 import { beforeEach, describe, expect, test, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
-import { join, } from "node:path";
+import { join, resolve, } from "node:path";
 import { ensureFirstBootPiiSecretsWithOutcome, FIRST_BOOT_FILE, } from "../config/load/first-boot";
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
-import { classifyPromotion, parseInitArgs, runInit, } from "./init";
+import { classifyPromotion, parseInitArgs, resolveVendorSyncRoot, runInit, } from "./init";
 
 beforeEach(() => {
   createLogger({ level: "error", },);
@@ -72,6 +72,33 @@ describe("parseInitArgs", () => {
 
   test("rejects unknown arguments", () => {
     expect(() => parseInitArgs(["--wat",],)).toThrow(/unknown argument/u,);
+  });
+});
+
+describe("resolveVendorSyncRoot", () => {
+  test("prefers the checkout holding scripts/vendor.ts, even from a nested directory", () => {
+    const { dir, cleanup, } = scratchDir();
+    try {
+      mkdirSync(join(dir, "scripts",), { recursive: true, },);
+      writeFileSync(join(dir, "scripts", "vendor.ts",), "// fixture\n",);
+      writeFileSync(join(dir, ".git",), "gitdir: /nonexistent/main/.git/worktrees/fixture\n",);
+      const nested = join(dir, "nested",);
+      mkdirSync(nested,);
+      expect(resolveVendorSyncRoot(dir,),).toBe(resolve(dir,),);
+      expect(resolveVendorSyncRoot(nested,),).toBe(resolve(dir,),);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("falls back to the init directory when its checkout has no vendor script", () => {
+    const { dir, cleanup, } = scratchDir();
+    try {
+      mkdirSync(join(dir, ".git",),);
+      expect(resolveVendorSyncRoot(dir,),).toBe(resolve(dir,),);
+    } finally {
+      cleanup();
+    }
   });
 });
 
