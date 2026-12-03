@@ -40,6 +40,7 @@ process.on("exit", () => {
     // Best-effort smoke scratch cleanup.
   }
 },);
+
 config.assets.uploadDir = uploadDir;
 
 const app = createApp({
