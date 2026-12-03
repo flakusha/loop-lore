@@ -68,3 +68,7 @@ No OpenSCAD or Blender job wiring, multi-artifact bundle ingest, immutable-versi
 - `.plan/tickets/TASK-consume-honkbox-capabilities-contract.md` — capability gate source.
 - `.plan/tickets/TASK-honkbox-provider-wiring-and-gpu-admission-ownership.md` — single-sided admission boundary.
 - `.tmp/research/full-cycle-app-integrations-2026-11-25/plan-promotion-map.md` — P6 multi-artifact boundary.
+
+## 2026-12-03 path-correction addendum
+
+- The Context path `src/generation/providers/honkbox/provider.ts:406` is obsolete: `runHonkboxImageJob` lives at `src/integrations/honkbox/provider.ts:401-421` (artifact-delivery overload `:406-410`, implementation `:412-421`), with its production call site at `src/generation/honkbox-image-dispatch.ts:100`. The "zero non-module references" sentence in Context describes the pre-implementation inventory, not current state. Status remains Done.

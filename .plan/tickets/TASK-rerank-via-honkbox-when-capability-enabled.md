@@ -22,3 +22,7 @@ Scope: memory rerank scorer swaps when isHonkboxFeatureEnabled rerank; local ord
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+## 2026-12-03 verification note
+
+- Honkbox TEI `score` parsing is landed at `src/memory/rerank.ts:14-16,150,181-193` with coverage at `src/memory/rerank.test.ts:161-198`, but no `isHonkboxFeatureEnabled` gate exists in `src/memory`; the capability-triggered scorer swap and the "feature off keeps local scorer byte-identical" AC remain unimplemented, so Status stays Not Started.
