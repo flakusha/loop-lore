@@ -103,7 +103,7 @@ export async function dispatchBranchCommand(host: ChatHost, text: string,): Prom
   }
 
   if (name === "switch") {
-    const token = parts[1];
+    const token = parts.slice(1,).join(" ",);
     if (!token) {
       host.showError("Usage: /switch <n|name|id> — run /branches for the list.",);
       return true;
@@ -136,7 +136,7 @@ export async function dispatchBranchCommand(host: ChatHost, text: string,): Prom
       return true;
     }
 
-    const result = await createBranch({ ...base, messageId, name: parts[2], },);
+    const result = await createBranch({ ...base, messageId, name: parts.slice(2,).join(" ",) || undefined, },);
     report(host, result, (data,) => `Branch ${data.branch.name} (${data.branch.id}) created.`,);
     return true;
   }
@@ -168,7 +168,7 @@ export async function dispatchBranchCommand(host: ChatHost, text: string,): Prom
         return true;
       }
 
-      const result = await createBranch({ ...base, messageId, name: parts[3], },);
+      const result = await createBranch({ ...base, messageId, name: parts.slice(3,).join(" ",) || undefined, },);
       report(host, result, (data,) => `Branch ${data.branch.name} (${data.branch.id}) created.`,);
       return true;
     }
