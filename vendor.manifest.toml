@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+#
+# Declarative pins for opt-in companion sources, consumed by:
+#   bun scripts/vendor.ts sync [--dry-run] [--json]
+# vendor/ is gitignored scratch, never committed. loop-lore detects and advises
+# these companions; it never spawns them. Sync is opt-in setup tooling only.
+#
+# Format: one [vendor.<name>] table per source.
+#   url     HTTPS clone URL, installed as remote "origin" in vendor/<name>.
+#   rev     full 40-hex commit SHA; checkout is detached at this pin.
+#   patches optional ordered filenames under vendor_patches/<name>/, applied
+#           with `git apply` after checkout. An already-applied patch is
+#           detected by reverse --check and skipped; missing file or failed
+#           hunk is a loud error. Omit when the stack is empty.
+#   prune   optional top-level directory names removed inside the clone after
+#           checkout, before patches.
+# Source names, patches and prune entries are top-level names only (no ".."
+# or separators); the tool refuses anything else before touching the tree.
+#
+# Idempotence: existing checkout at the pin, clean, is a no-op; a different
+# HEAD, a non-git directory, or unexplained dirty tracked files are refused
+# loudly — user edits are never discarded. Move the base: bump rev here, then
+# `rm -rf vendor/<name>` and sync; that escape hatch is the only move flow.
+# `sync --dry-run` is network-free and mutation-free and reports would-clone /
+# would-apply / already-applied, exiting non-zero unless everything is settled.
+
+[vendor.comfyui]
+url = "https://github.com/flakusha/comfyui.git"
+rev = "8a9074ff682b60f1642aed3e9fd488f21cb4883c"
+
+[vendor.honkbox]
+url = "https://github.com/flakusha/honkbox.git"
+rev = "e2390e9cc8a77450c492b89c6dc26e60b6852e48"
+
+[vendor.llama-cpp-atomic]
+url = "https://github.com/AtomicBot-ai/llama.cpp.git"
+rev = "f849095365d5ac1f560886a4e6574531d559e96f"

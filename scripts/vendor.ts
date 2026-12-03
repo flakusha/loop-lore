@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// Opt-in vendor sync: `bun scripts/vendor.ts sync [--dry-run] [--json]`.
+// vendor/ is gitignored scratch; sync converges [vendor.<name>] pins, prunes
+// top-level dirs, then applies patches in order. Reverse --check skips an
+// applied stack; wrong HEAD, non-git dir or unexplained tracked dirt refuses.
+// --dry-run validates with no network/mutation, non-zero unless settled.
+
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, } from "node:fs";
+import { join, } from "node:path";
+
+const LF = ["-c", "core.autocrlf=false", "-c", "core.eol=lf",];
+const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const SHA = /^[0-9a-f]{40}$/;
+
+export interface VendorSource {
+  name: string;
+  url: string;
+  rev: string;
+  patches: string[];
+  prune: string[];
+}
+export type SourceStatus = "converged" | "needs-sync" | "refused";
+export interface SourceResult {
+  name: string;
+  status: SourceStatus;
+  detail: string;
+}
+export interface SyncReport {
+  sources: SourceResult[];
+}
+
+function segment(value: unknown, field: string,): string {
+  if (typeof value !== "string" || !SEGMENT.test(value,) || value.includes("..",)) {
+    throw new Error(`invalid ${field}: ${JSON.stringify(value,)} (top-level name, no separators or "..")`,);
+  }
+  return value;
+}
+
+function segments(value: unknown, field: string,): string[] {
+  if (value === undefined) { return []; }
+  if (!Array.isArray(value,)) { throw new Error(`invalid ${field}: expected an array`,); }
+  return value.map((item,) => segment(item, field,));
+}
+
+/** Parse and strictly validate the manifest.
+ * @throws On any invalid field. */
+export function parseManifest(text: string,): VendorSource[] {
+  const parsed = Bun.TOML.parse(text,) as { vendor?: Record<string, unknown> };
+  const table = parsed?.vendor;
+  if (table === null || typeof table !== "object" || Array.isArray(table,)) {
+    throw new Error("invalid vendor: expected [vendor.<name>] tables",);
+  }
+  return Object.entries(table,).map(([name, raw,],) => {
+    const source = segment(name, `vendor.${name} name`,);
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) {
+      throw new Error(`invalid vendor.${source}: expected a table`,);
+    }
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.url !== "string" || !/^https:\/\/\S+$/.test(entry.url,)) {
+      throw new Error(`invalid vendor.${source}.url: ${JSON.stringify(entry.url,)} (expected an HTTPS URL)`,);
+    }
+    if (typeof entry.rev !== "string" || !SHA.test(entry.rev,)) {
+      throw new Error(`invalid vendor.${source}.rev: ${JSON.stringify(entry.rev,)} (expected 40 hex chars)`,);
+    }
+    return {
+      name: source,
+      url: entry.url,
+      rev: entry.rev,
+      patches: segments(entry.patches, `vendor.${source}.patches`,),
+      prune: segments(entry.prune, `vendor.${source}.prune`,),
+    };
+  },);
+}
+
+function patchPath(root: string, source: VendorSource, patch: string,): string {
+  return join(root, "vendor_patches", source.name, patch,);
+}
+
+/** Refuse before any mutation when a declared patch file is absent.
+ * @throws On a missing patch file. */
+export function validatePatchFiles(root: string, sources: VendorSource[],): void {
+  for (const source of sources) {
+    for (const patch of source.patches) {
+      if (!existsSync(patchPath(root, source, patch,),)) {
+        throw new Error(`vendor ${source.name}: missing patch file vendor_patches/${source.name}/${patch}`,);
+      }
+    }
+  }
+}
+
+interface GitResult {
+  code: number;
+  out: string;
+  err: string;
+}
+
+function git(cwd: string, args: string[], stdin?: Buffer,): GitResult {
+  const proc = Bun.spawnSync(["git", ...LF, ...args,], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+    ...(stdin === undefined ? {} : { stdin, }),
+  },);
+  return {
+    code: proc.exitCode ?? 1,
+    out: proc.stdout.toString().trim(),
+    err: proc.stderr.toString().trim(),
+  };
+}
+
+function refused(name: string, detail: string,): SourceResult {
+  return { name, status: "refused", detail, };
+}
+function converged(name: string, detail: string,): SourceResult {
+  return { name, status: "converged", detail, };
+}
+
+// LF-normalize patch context on stdin: a CRLF patch must match the LF tree.
+function applyPatch(root: string, source: VendorSource, dir: string, patch: string, flags: string[],): GitResult {
+  const bytes = readFileSync(patchPath(root, source, patch,),);
+  const lf = bytes.includes(0x0d,)
+    ? Buffer.from(bytes.toString("binary",).replace(/\r\n/g, "\n",), "binary",)
+    : bytes;
+  return git(dir, ["apply", ...flags, "-",], lf,);
+}
+
+function allApplied(root: string, source: VendorSource, dir: string,): boolean {
+  return source.patches.length > 0 &&
+    source.patches.every((patch,) => applyPatch(root, source, dir, patch, ["--reverse", "--check",],).code === 0);
+}
+
+function applyPatches(root: string, source: VendorSource, dir: string,): SourceResult {
+  let applied = 0;
+  let skipped = 0;
+  for (const patch of source.patches) {
+    if (applyPatch(root, source, dir, patch, ["--reverse", "--check",],).code === 0) {
+      skipped++;
+      continue;
+    }
+    const check = applyPatch(root, source, dir, patch, ["--check",],);
+    if (check.code !== 0) { return refused(source.name, `patch ${patch} failed: ${check.err || check.out}`,); }
+    const result = applyPatch(root, source, dir, patch, [],);
+    if (result.code !== 0) { return refused(source.name, `patch ${patch} failed: ${result.err || result.out}`,); }
+    applied++;
+  }
+  const detail = source.patches.length === 0 ? "clean at pin" : `applied ${applied}, already applied ${skipped}`;
+  return converged(source.name, detail,);
+}
+
+function cloneSource(source: VendorSource, dir: string,): SourceResult | null {
+  mkdirSync(dir, { recursive: true, },);
+  const steps = [
+    ["init", "-q",],
+    ["remote", "add", "origin", source.url,],
+    ["fetch", "--depth", "1", "origin", source.rev,],
+    ["checkout", "--detach", "FETCH_HEAD",],
+  ];
+  for (const args of steps) {
+    const result = git(dir, args,);
+    if (result.code !== 0) { return refused(source.name, `${args[0]} failed: ${result.err || result.out}`,); }
+  }
+  return null;
+}
+
+function prune(dir: string, names: string[],): void {
+  for (const name of names) { rmSync(join(dir, name,), { recursive: true, force: true, },); }
+}
+
+function ensureSource(root: string, source: VendorSource, dryRun: boolean,): SourceResult {
+  const dir = join(root, "vendor", source.name,);
+  if (!existsSync(dir,)) {
+    if (dryRun) {
+      return { name: source.name, status: "needs-sync", detail: `would clone ${source.url} at ${source.rev}`, };
+    }
+    const failure = cloneSource(source, dir,);
+    if (failure) { return failure; }
+    prune(dir, source.prune,);
+    return applyPatches(root, source, dir,);
+  }
+  if (!statSync(dir,).isDirectory() || !existsSync(join(dir, ".git",),)) {
+    return refused(source.name, `vendor/${source.name} is not a git checkout; rm -rf vendor/${source.name} then sync`,);
+  }
+  const head = git(dir, ["rev-parse", "HEAD",],);
+  if (head.code !== 0 || head.out !== source.rev) {
+    return refused(
+      source.name,
+      `HEAD ${head.out || "?"} != pin ${source.rev}; rm -rf vendor/${source.name} then sync`,
+    );
+  }
+  const dirty = git(dir, ["diff", "--quiet",],).code !== 0;
+  const applied = allApplied(root, source, dir,);
+  if (dirty && !applied) {
+    return refused(source.name, `dirty tracked worktree in vendor/${source.name}; user edits kept, rm -rf to reset`,);
+  }
+  if (applied) { return converged(source.name, "patches already applied",); }
+  if (dryRun) {
+    return { name: source.name, status: "needs-sync", detail: `would apply ${source.patches.length} patch(es)`, };
+  }
+  prune(dir, source.prune,);
+  return applyPatches(root, source, dir,);
+}
+
+/** Converge every declared source; no network or mutation under dryRun.
+ * @throws On invalid manifest input or a missing patch file. */
+export function syncSources(root: string, sources: VendorSource[], dryRun = false,): SyncReport {
+  validatePatchFiles(root, sources,);
+  return { sources: sources.map((source,) => ensureSource(root, source, dryRun,)), };
+}
+
+// Importing this module for its pure helpers must not run the CLI.
+if (import.meta.main) {
+  const argv = Bun.argv.slice(2,);
+  const json = argv.includes("--json",);
+  const dryRun = argv.includes("--dry-run",);
+  const args = argv.filter((arg,) => arg !== "--json" && arg !== "--dry-run");
+  const usage = (): never => {
+    const text = "usage: bun scripts/vendor.ts sync [--dry-run] [--json]";
+    if (json) { process.stdout.write(`${JSON.stringify({ error: text, },)}\n`,); }
+    else { process.stderr.write(`${text}\n`,); }
+    process.exit(2,);
+  };
+  if (args.length !== 1 || args[0] !== "sync" || new Set(argv,).size !== argv.length) { usage(); }
+
+  try {
+    const root = join(import.meta.dir, "..",);
+    const sources = parseManifest(readFileSync(join(root, "vendor.manifest.toml",), "utf8",),);
+    const report = syncSources(root, sources, dryRun,);
+    const ok = report.sources.every((source,) => source.status === "converged");
+    if (json) {
+      process.stdout.write(`${JSON.stringify({ data: report, },)}\n`,);
+    } else {
+      for (const source of report.sources) {
+        const prefix = source.status === "refused" ? "ERROR" : source.status.toUpperCase();
+        process.stdout.write(`${prefix} ${source.name}: ${source.detail}\n`,);
+      }
+    }
+    process.exit(ok ? 0 : 1,);
+  } catch (error) {
+    const text = `vendor: ERROR: ${error instanceof Error ? error.message : String(error,)}`;
+    if (json) { process.stdout.write(`${JSON.stringify({ error: text, },)}\n`,); }
+    else { process.stderr.write(`${text}\n`,); }
+    process.exit(1,);
+  }
+}
