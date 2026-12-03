@@ -13,14 +13,14 @@
  * child process, no ports, no cross-test state.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { mintIntegrationToken, } from "../../middleware/auth/integration-token";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertIntegrationTokens, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
@@ -73,7 +73,7 @@ beforeEach(async () => {
   actorId = `actor-lsp-${tag}`;
   chatId = `chat-lsp-${tag}`;
   fixture = await createTestDb();
-  execLog = join(mkdtempSync(join(tmpdir(), "lsp-stdio-",),), "executions.jsonl",);
+  execLog = join(mkdtempSync(join(appTmpRoot("lsp",), "lsp-stdio-",),), "executions.jsonl",);
   setExecLogPath(execLog,);
   initHarnessAdminSettings(acpConfig(),);
 
@@ -110,6 +110,11 @@ beforeEach(async () => {
 afterEach(async () => {
   resetHarnessAdminSettings();
   resetExecLogPath();
+
+  const fixtureDir = dirname(execLog,);
+  rmSync(fixtureDir, { recursive: true, force: true, },);
+  expect(existsSync(fixtureDir,),).toBe(false,);
+
   await destroyTestDb(fixture,);
 },);
 
@@ -705,5 +710,11 @@ describe("lsp completion dispatcher", () => {
 
     await expect(dispatcher.requestCompletion(target,),).rejects.toBeInstanceOf(CompletionTimeoutError,);
     await expect(dispatcher.requestCompletion(target,),).resolves.toBe("back()",);
+  });
+
+  it("keeps the lsp-stdio fixture under the lsp app temp root", () => {
+    const fixtureDir = dirname(execLog,);
+    expect(dirname(fixtureDir,),).toBe(appTmpRoot("lsp",),);
+    expect(existsSync(fixtureDir,),).toBe(true,);
   });
 });

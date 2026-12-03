@@ -19,13 +19,13 @@
  * paths — order-independent under the parallel runner.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "./admin-settings";
 import {
   dispatchHarnessTurn,
@@ -185,6 +185,14 @@ afterEach(async () => {
   resetHarnessRuntime();
   resetHarnessAdminSettings();
   resetExecLogPath();
+
+  if (execLog) {
+    const fixtureDir = dirname(execLog,);
+    rmSync(fixtureDir, { recursive: true, force: true, },);
+    expect(existsSync(fixtureDir,),).toBe(false,);
+    execLog = "";
+  }
+
   await destroyTestDb(fixture,);
 },);
 
@@ -478,7 +486,7 @@ describe("singleton", () => {
 
 describe("end to end through the real dispatch", () => {
   it("lands the assistant row the dispatch produced", async () => {
-    execLog = join(mkdtempSync(join(tmpdir(), "harness-queue-",),), "executions.jsonl",);
+    execLog = join(mkdtempSync(join(appTmpRoot("harness",), "harness-queue-",),), "executions.jsonl",);
     setExecLogPath(execLog,);
     initHarnessAdminSettings(acpConfig(),);
     const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "queued answer", }, },);
@@ -496,6 +504,7 @@ describe("end to end through the real dispatch", () => {
     expect(queued?.status,).toBe("completed",);
     expect(queued?.result_message_id,).toBe(rows[0]?.id,);
     expect(existsSync(execLog,),).toBe(true,);
+    expect(dirname(dirname(execLog,),),).toBe(appTmpRoot("harness",),);
   });
 });
 
@@ -506,7 +515,7 @@ describe("authorization at admission", () => {
    * composed runtime; queues run production dispatch by default.
    */
   function setupAuthRuntime(): void {
-    execLog = join(mkdtempSync(join(tmpdir(), "harness-queue-auth-",),), "executions.jsonl",);
+    execLog = join(mkdtempSync(join(appTmpRoot("harness",), "harness-queue-auth-",),), "executions.jsonl",);
     setExecLogPath(execLog,);
     initHarnessAdminSettings(acpConfig(),);
     const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "queued answer", }, },);

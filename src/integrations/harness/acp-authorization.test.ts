@@ -29,13 +29,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "./admin-settings";
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { type FakeAcpServer, startFakeAcp, } from "./fake-acp-server";
@@ -116,7 +116,7 @@ beforeEach(async () => {
   actorId = `actor-acp-auth-${tag}`;
   chatId = `chat-acp-auth-${tag}`;
   fixture = await createTestDb();
-  execLog = join(mkdtempSync(join(tmpdir(), "acp-auth-",),), "executions.jsonl",);
+  execLog = join(mkdtempSync(join(appTmpRoot("acp",), "acp-auth-",),), "executions.jsonl",);
   setExecLogPath(execLog,);
 
   await fixture.db.insertInto("users",).values({
@@ -154,6 +154,11 @@ afterEach(async () => {
 
   resetHarnessAdminSettings();
   resetExecLogPath();
+
+  const fixtureDir = dirname(execLog,);
+  rmSync(fixtureDir, { recursive: true, force: true, },);
+  expect(existsSync(fixtureDir,),).toBe(false,);
+
   await destroyTestDb(fixture,);
 },);
 
@@ -250,5 +255,11 @@ describe("ACP path — permission approval over the real wire", () => {
     expect(lines[0]?.task_type,).toBe("harness",);
     expect(lines[0]?.profile,).toBe(PROFILE,);
     expect(lines[0]?.result,).toBe("ok",);
+  });
+
+  it("keeps the acp-auth fixture under the acp app temp root", () => {
+    const fixtureDir = dirname(execLog,);
+    expect(dirname(fixtureDir,),).toBe(appTmpRoot("acp",),);
+    expect(existsSync(fixtureDir,),).toBe(true,);
   });
 });

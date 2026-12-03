@@ -12,13 +12,13 @@
  * ports, no cross-test state.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
@@ -82,7 +82,7 @@ beforeEach(async () => {
   actorId = `actor-harness-dispatch-${tag}`;
   chatId = `chat-harness-dispatch-${tag}`;
   fixture = await createTestDb();
-  execLog = join(mkdtempSync(join(tmpdir(), "harness-dispatch-",),), "executions.jsonl",);
+  execLog = join(mkdtempSync(join(appTmpRoot("harness",), "harness-dispatch-",),), "executions.jsonl",);
   setExecLogPath(execLog,);
   initHarnessAdminSettings(acpConfig(),);
 
@@ -119,6 +119,11 @@ beforeEach(async () => {
 afterEach(async () => {
   resetHarnessAdminSettings();
   resetExecLogPath();
+
+  const fixtureDir = dirname(execLog,);
+  rmSync(fixtureDir, { recursive: true, force: true, },);
+  expect(existsSync(fixtureDir,),).toBe(false,);
+
   await destroyTestDb(fixture,);
 },);
 
@@ -466,5 +471,11 @@ describe("dispatchHarnessTurn", () => {
     expect(lines[0]?.profile,).not.toBe("default",);
     expect(lines[0]?.turn_id,).toBe("alias-failure-turn",);
     expect(typeof lines[0]?.error,).toBe("string",);
+  });
+
+  it("keeps the exec-log fixture under the harness app temp root", () => {
+    const fixtureDir = dirname(execLog,);
+    expect(dirname(fixtureDir,),).toBe(appTmpRoot("harness",),);
+    expect(existsSync(fixtureDir,),).toBe(true,);
   });
 });
