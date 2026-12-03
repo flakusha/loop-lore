@@ -33,7 +33,7 @@ import { characterCreationTool, } from "../../../../src/generation/tools/create-
 import { worldCreationTool, } from "../../../../src/generation/tools/create-world";
 import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
 import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
-import { ctxCallTool, externalToolsEnabled, rtkRunTool, } from "../../../../src/harness/external-tools";
+import { optInExternalTools, } from "../../../../src/harness/web-tools";
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
@@ -105,7 +105,7 @@ export async function loadAllPlugins(
     locationCreationTool,
     itemCreationTool,
   ];
-  if (externalToolsEnabled()) { coreTools.push(rtkRunTool, ctxCallTool,); }
+  coreTools.push(...optInExternalTools(),);
   registry.addTools("core", coreTools,);
 
   // Routes are only registered by now, so this is the earliest point at which

@@ -8,12 +8,18 @@
  */
 
 import { CTX_CALL, externalToolsEnabled, RTK_RUN, } from "../../harness/external-tools";
+import { SANDBOX_RUN, WEB_SEARCH, } from "../../harness/web-tools";
 import { getLogger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import type { ToolDefinition, } from "../../plugins/types";
 
 /** Tools that require explicit role assignment even when globally enabled. */
-const EXTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([RTK_RUN, CTX_CALL,],);
+const EXTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
+  RTK_RUN,
+  CTX_CALL,
+  WEB_SEARCH,
+  SANDBOX_RUN,
+],);
 
 /**
  * Gate plugin tools by the actor's assigned agent role.
