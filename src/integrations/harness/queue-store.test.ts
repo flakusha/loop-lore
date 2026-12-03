@@ -13,15 +13,15 @@
 import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, } from "bun:test";
 import { Kysely, } from "kysely";
-import { mkdtempSync, rmSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { createSqliteDialect, } from "../../db/index";
 import { runMigrations, } from "../../db/migrate";
 import { type DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   cancelQueuedTurn,
   claimNextQueuedTurn,
@@ -454,7 +454,7 @@ describe("multi-instance queue (two connections, one DB)", () => {
   let fixture: SharedFixture;
 
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), "harness-queue-store-",),);
+    dir = mkdtempSync(join(appTmpRoot("harness",), "harness-queue-store-",),);
     const file = join(dir, "loop-lore.db",);
     dbA = await openSharedConnection(file,);
     dbB = await openSharedConnection(file,);
@@ -465,7 +465,12 @@ describe("multi-instance queue (two connections, one DB)", () => {
     await dbA.destroy();
     await dbB.destroy();
     rmSync(dir, { recursive: true, force: true, },);
+    expect(existsSync(dir,),).toBe(false,);
   },);
+
+  it("keeps the shared-DB fixture under the harness app temp root", () => {
+    expect(dirname(dir,),).toBe(appTmpRoot("harness",),);
+  });
 
   it("H1: two racing claimers get one row between them; the loser gets null", async () => {
     await insertQueuedTurns(dbA, [sharedTurn("shared-1", fixture,),],);
