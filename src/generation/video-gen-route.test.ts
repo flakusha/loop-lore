@@ -1188,4 +1188,62 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     expect(failed?.error,).toContain("retry-after",);
     expect(engineCalls,).toBe(0,);
   });
+
+  test("a live honkbox retry-after probe denies before dispatch", async () => {
+    let probes = 0;
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request,) {
+        if (new URL(request.url,).pathname !== "/v1/capabilities") {
+          return new Response("not found", { status: 404, },);
+        }
+
+        probes += 1;
+        return Response.json({
+          api_version: "v1",
+          queue: { gpu_slots: 1, queue_wait_secs: 30, retry_after_secs: 2, },
+        },);
+      },
+    },);
+
+    const previousBaseUrl = process.env.HONKBOX_BASE_URL;
+    const previousApiKey = process.env.HONKBOX_API_KEY;
+    process.env.HONKBOX_BASE_URL = `http://127.0.0.1:${String(server.port,)}/v1`;
+    process.env.HONKBOX_API_KEY = "video-route-queue-key";
+
+    try {
+      const job = renderJob({
+        providers: [{ localBox: "box-a", },] as unknown as VideoJob["providers"],
+      },);
+
+      storeVideoJob(job,);
+      startVideoRender(job, deps,);
+
+      let failed = getVideoJob(job.id,);
+      for (let tick = 0; tick < 50 && failed?.status === "pending"; tick += 1) {
+        await Bun.sleep(10,);
+        failed = getVideoJob(job.id,);
+      }
+
+      expect(probes,).toBe(1,);
+      expect(failed?.status,).toBe("failed",);
+      expect(failed?.errorStatus,).toBe(429,);
+      expect(failed?.error,).toContain("retry-after",);
+      expect(engineCalls,).toBe(0,);
+    } finally {
+      server.stop(true,);
+      if (previousBaseUrl === undefined) {
+        delete process.env.HONKBOX_BASE_URL;
+      } else {
+        process.env.HONKBOX_BASE_URL = previousBaseUrl;
+      }
+
+      if (previousApiKey === undefined) {
+        delete process.env.HONKBOX_API_KEY;
+      } else {
+        process.env.HONKBOX_API_KEY = previousApiKey;
+      }
+    }
+  });
 },);
