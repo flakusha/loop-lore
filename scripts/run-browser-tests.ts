@@ -49,6 +49,7 @@ const BROWSER_JOBS = Math.max(
   1,
   Number.parseInt(process.env.BROWSER_JOBS ?? "2", 10,) || 2,
 );
+console.log(`BROWSER_JOBS=${BROWSER_JOBS}`,);
 
 const failed: string[] = [];
 let next = 0;
