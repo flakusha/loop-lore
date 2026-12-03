@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 290
+// size-allow: 360
 
 /**
  * src/cli/init.ts — `bun run init [--force] [--with-vendor]`: run the
@@ -26,6 +26,8 @@ import {
 } from "../config/load/first-boot";
 import type { FirstBootPromotion, } from "../config/load/first-boot";
 import { findConfigFile, } from "../config/load/fs";
+import { parseFileContent, } from "../config/load/parse";
+import { appendMissingYamlKeys, readConfigPath, } from "../config/load/upgrade-merge";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
 import { findMainRepoRoot, } from "../utils/git-worktree";
@@ -39,7 +41,14 @@ export interface InitCliOptions {
   /** Opt-in: converge pinned vendor sources after a successful promotion. */
   withVendor?: boolean;
   /** Injected vendor sync; the default runs it at the repo root. */
-  syncVendor?: () => { ok: boolean; error?: string };
+  syncVendor?: () => VendorSyncResult;
+}
+
+/** Outcome of one vendor sync. `binaryPaths` is optional: mocks and source-only syncs omit it. */
+export interface VendorSyncResult {
+  ok: boolean;
+  error?: string;
+  binaryPaths?: Record<string, string>;
 }
 
 /** Outcome of one init run: process exit code plus the operator-facing line. */
@@ -94,13 +103,63 @@ export function resolveVendorSyncRoot(directory: string,): string {
   return start;
 }
 
-/** Converge vendor sources from the checkout holding the script, inheriting output. */
-function defaultVendorSync(directory: string,): { ok: boolean; error?: string } {
-  const result = Bun.spawnSync([process.execPath, "run", "scripts/vendor.ts", "sync",], {
+const LLAMA_SWAP_BINARY_PATH = "generation.autoStart.llamaSwap.binaryPath";
+
+/** Converge vendor sources and read the installed binary paths from `--json` output. */
+function defaultVendorSync(directory: string,): VendorSyncResult {
+  const result = Bun.spawnSync([process.execPath, "run", "scripts/vendor.ts", "sync", "--json",], {
     cwd: resolveVendorSyncRoot(directory,),
-    stdio: ["ignore", "inherit", "inherit",],
+    stdio: ["ignore", "pipe", "inherit",],
   },);
-  return result.exitCode === 0 ? { ok: true, } : { ok: false, error: `exit code ${result.exitCode}`, };
+  const stdout = result.stdout.toString("utf8",);
+  // Keep the sync report visible to the operator, success or failure.
+  if (stdout !== "") { process.stdout.write(stdout,); }
+  if (result.exitCode !== 0) { return { ok: false, error: `exit code ${result.exitCode}`, }; }
+
+  let report: unknown;
+  try {
+    report = JSON.parse(stdout,);
+  } catch {
+    return { ok: false, error: "malformed vendor sync JSON output", };
+  }
+  const sources = (report as { data?: { sources?: unknown } } | null)?.data?.sources;
+  if (!Array.isArray(sources,)) {
+    return { ok: false, error: "malformed vendor sync JSON output: missing data.sources", };
+  }
+
+  const binaryPaths: Record<string, string> = {};
+  for (const source of sources) {
+    if (typeof source !== "object" || source === null) {
+      return { ok: false, error: "malformed vendor sync JSON output: invalid source", };
+    }
+    const { name, binaryPath, } = source as Record<string, unknown>;
+    if (typeof name === "string" && typeof binaryPath === "string" && binaryPath !== "") {
+      binaryPaths[name] = binaryPath;
+    }
+  }
+
+  return { ok: true, binaryPaths, };
+}
+
+/**
+ * Record a sync-reported llama-swap binary in the promoted config. Only
+ * missing keys are appended, so an operator-set binaryPath and every other
+ * line (secrets, comments) stay byte-identical.
+ * @returns The path actually configured, for the init message.
+ */
+function configureLlamaSwapBinaryPath(filePath: string, binaryPath: string,): string {
+  const original = fs.readFileSync(filePath, "utf8",);
+  const configured = readConfigPath(parseFileContent(original, "yaml",), LLAMA_SWAP_BINARY_PATH,);
+  if (configured.found) {
+    if (typeof configured.value !== "string" || configured.value === "") {
+      throw new Error(`Refusing to overwrite invalid ${LLAMA_SWAP_BINARY_PATH} in ${filePath}`,);
+    }
+    return configured.value;
+  }
+
+  const updated = appendMissingYamlKeys({ original, added: { [LLAMA_SWAP_BINARY_PATH]: binaryPath, }, },);
+  fs.writeFileSync(filePath, updated, { mode: 0o600, },);
+  return binaryPath;
 }
 
 /**
@@ -246,6 +305,12 @@ export function runInit(options: InitCliOptions,): InitCliResult {
             outcome.error ? `: ${outcome.error}` : ""
           }; retry with \`bun run vendor:sync\` or check first with \`bun run vendor:sync -- --dry-run\``,
         };
+      }
+
+      const reported = outcome.binaryPaths?.["llama-swap"];
+      if (result.filePath !== undefined && reported !== undefined) {
+        const configured = configureLlamaSwapBinaryPath(result.filePath, reported,);
+        return { ...result, message: `${result.message} llama-swap binaryPath: ${configured}`, };
       }
     }
 

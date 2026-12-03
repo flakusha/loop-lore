@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 #
 # Declarative pins for opt-in companion sources, consumed by:
-#   bun scripts/vendor.ts sync [--dry-run] [--json]
+#   bun scripts/vendor.ts sync [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]
 # vendor/ is gitignored scratch, never committed. loop-lore detects and advises
 # these companions; it never spawns them. Sync is opt-in setup tooling only.
 #
@@ -39,20 +39,29 @@ rev = "e2390e9cc8a77450c492b89c6dc26e60b6852e48"
 url = "https://github.com/AtomicBot-ai/llama.cpp.git"
 rev = "f849095365d5ac1f560886a4e6574531d559e96f"
 
-# Prebuilt binary-only install (opt-in): add a [vendor.<name>.built] table under
-# an existing [vendor.<name>] and `vendor:sync` downloads and verifies a release
+# Prebuilt binary-only pins (opt-in): add [[vendor.<name>.built]] entries under
+# an existing [vendor.<name>] and `vendor:sync` selects the pin for this host's
+# os/arch (and optional backend), then downloads and verifies that release
 # archive instead of cloning or applying patches. Prebuilt is the default when
 # requested; from-source (`bun run vendor:build`) stays opt-in and is recommended
 # for maximum optimization, the most recent version, or when no binary exists.
 # The commented llama.cpp sample below is a template: fill url/sha256 from a
-# signed release. The verified llama-swap pin follows it.
+# signed release. The verified llama-swap pins follow it.
+#   os       required process.platform value (linux, darwin, win32, freebsd, ...)
+#   arch     required process.arch value (amd64 -> x64, aarch64 -> arm64)
+#   backend  optional cpu | vulkan | cuda | metal; when several pins share an
+#            os/arch, the default is darwin -> metal, else vulkan, or pass
+#            `vendor:sync -- --backend <backend>` to force an exact match
 #   url      HTTPS release asset URL; required.
-#   sha256   exact 64-hex checksum of the archive; mismatch refuses, no extract.
+#   sha256   exact 64-hex checksum of that archive; mismatch refuses, no extract.
 #   archive  "zip" | "tar.gz"; inferred from url when omitted.
 #   files    archive paths copied into vendor/<name>/; use
 #            ["archive/path", "vendor/path"] when the archive has a top-level
-#            folder. Keep the sample layout bin/llama-server + lib64/.
-# [vendor.llama-cpp-atomic.built]
+#            folder. The first destination is reported as the installed binaryPath.
+# [[vendor.llama-cpp-atomic.built]]
+# os = "linux"
+# arch = "x64"
+# backend = "cuda"  # optional; cpu | vulkan | cuda | metal
 # url = "https://example.invalid/REPLACE-WITH-VERIFIED-RELEASE-ASSET.zip"
 # sha256 = "REPLACE-WITH-64-HEX-CHECKSUM"
 # archive = "zip"
@@ -62,13 +71,52 @@ rev = "f849095365d5ac1f560886a4e6574531d559e96f"
 # ]
 
 # llama-swap: prebuilt Go binary; vendor:build stays CMake/llama.cpp only.
-# v278 linux-amd64 pin verified 2026-12-03 from release checksums.txt + GitHub API digest.
+# Six v278 pins, one per published OS/arch asset; each SHA verified 2026-12-03
+# from release checksums.txt + GitHub API digest. No CUDA/Vulkan llama-swap asset
+# exists at v278, so none of these pins declares a backend.
 # rev is parser bookkeeping — built sync never clones.
 [vendor.llama-swap]
 url = "https://github.com/mostlygeek/llama-swap.git"
 rev = "c86d9139654b011f94b0118ac147a3aa21d4d6a6"
 
-[vendor.llama-swap.built]
+[[vendor.llama-swap.built]]
+os = "darwin"
+arch = "x64"
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_darwin_amd64.tar.gz"
+sha256 = "1ffeb693df37da5f5d53bd23f9f7c2a591bc68a1b6d8920fa0c4173afdad7f55"
+files = [["llama-swap", "bin/llama-swap"]]
+
+[[vendor.llama-swap.built]]
+os = "darwin"
+arch = "arm64"
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_darwin_arm64.tar.gz"
+sha256 = "85ab06cd9038b49a1612fc6e5f31830babd1bc61e7e011ef9afd3bdffc226eb7"
+files = [["llama-swap", "bin/llama-swap"]]
+
+[[vendor.llama-swap.built]]
+os = "freebsd"
+arch = "x64"
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_freebsd_amd64.tar.gz"
+sha256 = "2400677cf6058b2dc18ad5c6a9efe71f526d8528de07885de91dcbc68d3f94f8"
+files = [["llama-swap", "bin/llama-swap"]]
+
+[[vendor.llama-swap.built]]
+os = "linux"
+arch = "x64"
 url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_linux_amd64.tar.gz"
 sha256 = "c1b425f9d3a90269d9f157e27bf7fd2a70f1b1657c2f2f1248bdef393b6e1a65"
 files = [["llama-swap", "bin/llama-swap"]]
+
+[[vendor.llama-swap.built]]
+os = "linux"
+arch = "arm64"
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_linux_arm64.tar.gz"
+sha256 = "c5dbf43ffce3c11142f310a22a7110d3912221d85f5ccee981fb6469ef0bbf04"
+files = [["llama-swap", "bin/llama-swap"]]
+
+[[vendor.llama-swap.built]]
+os = "win32"
+arch = "x64"
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_windows_amd64.zip"
+sha256 = "418ff47f4f0cb3ce60ac0234a07d2064a90aab552be2caed7793f84b1591dc9a"
+files = [["llama-swap.exe", "bin/llama-swap.exe"]]

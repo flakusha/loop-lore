@@ -354,6 +354,7 @@ describe("runInit", () => {
       expect(result.message,).toContain("bun run vendor:sync",);
       expect(result.message,).toContain("bun run vendor:sync -- --dry-run",);
       expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(true,);
+      expect(readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",),).not.toContain("binaryPath",);
       expect(calls,).toBe(1,);
     } finally {
       restore();
@@ -378,6 +379,80 @@ describe("runInit", () => {
       },);
       expect(result.code,).toBe(1,);
       expect(calls,).toBe(0,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--with-vendor forwards the sync-reported llama-swap binaryPath into the promoted config", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const binaryPath = "vendor/llama-swap/bin/llama-swap";
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => ({ ok: true, binaryPaths: { "llama-swap": binaryPath, }, }),
+      },);
+      expect(result.code,).toBe(0,);
+      expect(result.message,).toContain(binaryPath,);
+      const content = readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",);
+      expect(Bun.YAML.parse(content,),).toMatchObject({
+        generation: { autoStart: { llamaSwap: { binaryPath, }, }, },
+      },);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--with-vendor keeps an operator-set binaryPath when the sync reports another", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const operatorPath = "/opt/custom/llama-swap";
+      const promoted = join(dir, FIRST_BOOT_FILE,);
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => {
+          const original = readFileSync(promoted, "utf8",);
+          writeFileSync(
+            promoted,
+            `${original}generation:\n  autoStart:\n    llamaSwap:\n      binaryPath: ${operatorPath}\n`,
+            { mode: 0o600, },
+          );
+          return { ok: true, binaryPaths: { "llama-swap": "vendor/llama-swap/bin/llama-swap", }, };
+        },
+      },);
+      expect(result.code,).toBe(0,);
+      expect(result.message,).toContain(operatorPath,);
+      const parsed = Bun.YAML.parse(readFileSync(promoted, "utf8",),) as {
+        generation: { autoStart: { llamaSwap: { binaryPath: string } } };
+      };
+      expect(parsed.generation.autoStart.llamaSwap.binaryPath,).toBe(operatorPath,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--with-vendor success without binaryPaths leaves the promoted config untouched", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => ({ ok: true, }),
+      },);
+      expect(result.code,).toBe(0,);
+      expect(result.message,).not.toContain("binaryPath",);
+      expect(readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",),).not.toContain("binaryPath",);
     } finally {
       restore();
       cleanup();

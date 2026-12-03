@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
 
-// Binary-only opt-in vendor path used by vendor.ts when [vendor.<name>.built]
-// is declared. Download and unpack run under the OS temp root; only declared
-// files land in vendor/<name>/. No source build, clone or patch happens here.
+// Binary-only opt-in vendor path used by vendor.ts when [[vendor.<name>.built]]
+// pins are declared. parseBuilt validates every pin and selectBuilt collapses
+// them to the one for this host (or explicit backend). Download and unpack run
+// under the OS temp root; only declared files land in vendor/<name>/. No source
+// build, clone or patch happens here.
 
 import { createHash, } from "node:crypto";
 import {
@@ -24,12 +27,51 @@ const SHA256 = /^[0-9a-f]{64}$/i;
 
 export type BuiltArchive = "zip" | "tar.gz";
 
+// Same vocabulary as vendor-build.ts plus cuda (prebuilt-only); importing it cycles.
+export const BUILT_BACKENDS = ["cpu", "vulkan", "cuda", "metal",] as const;
+export type BuiltBackend = (typeof BUILT_BACKENDS)[number];
+
+const PLATFORMS = new Set<NodeJS.Platform>([
+  "aix",
+  "android",
+  "cygwin",
+  "darwin",
+  "freebsd",
+  "haiku",
+  "linux",
+  "netbsd",
+  "openbsd",
+  "sunos",
+  "win32",
+],);
+const ARCHES = new Set<NodeJS.Architecture>([
+  "arm",
+  "arm64",
+  "ia32",
+  "loong64",
+  "mips",
+  "ppc64",
+  "riscv64",
+  "s390x",
+  "x64",
+],);
+
 /** Archive member -> destination under vendor/<name>/; a string maps to itself. */
 export interface VendorBuilt {
+  os: NodeJS.Platform;
+  arch: NodeJS.Architecture;
+  backend?: BuiltBackend;
   url: string;
   sha256: string;
   archive: BuiltArchive;
   files: [string, string,][];
+}
+
+/** Host selection; tests inject platform/arch, the CLI adds an explicit backend. */
+export interface BuiltSelector {
+  platform: NodeJS.Platform;
+  arch: NodeJS.Architecture;
+  backend?: BuiltBackend;
 }
 
 /** Injectable download/unpack keeps the sync path deterministic in tests. */
@@ -42,6 +84,8 @@ export interface BuiltResult {
   name: string;
   status: "converged" | "needs-sync" | "refused";
   detail: string;
+  /** Repo-relative installed binary path, for built sources. */
+  binaryPath?: string;
 }
 
 interface BuiltSource {
@@ -79,33 +123,88 @@ function builtFiles(value: unknown, field: string,): [string, string,][] {
   },);
 }
 
-/** Strictly validate an optional [vendor.<name>.built] table. */
-export function parseBuilt(raw: unknown, name: string,): VendorBuilt {
+/** Strictly validate [[vendor.<name>.built]] pins; every field error is indexed. */
+export function parseBuilt(raw: unknown, name: string,): VendorBuilt[] {
   const field = `vendor.${name}.built`;
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) {
-    throw new Error(`invalid ${field}: expected a table`,);
+  if (!Array.isArray(raw,) || raw.length === 0) {
+    throw new Error(`invalid ${field}: expected a non-empty array of built tables`,);
   }
-  const entry = raw as Record<string, unknown>;
-  if (typeof entry.url !== "string" || !/^https:\/\/\S+$/.test(entry.url,)) {
-    throw new Error(`invalid ${field}.url: ${JSON.stringify(entry.url,)} (expected an HTTPS URL)`,);
+  const seen = new Set<string>();
+  const plain = new Set<string>();
+  return raw.map((item, index,) => {
+    const at = `${field}[${index}]`;
+    if (item === null || typeof item !== "object" || Array.isArray(item,)) {
+      throw new Error(`invalid ${at}: expected a table`,);
+    }
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.os !== "string" || !PLATFORMS.has(entry.os as NodeJS.Platform,)) {
+      throw new Error(`invalid ${at}.os: ${JSON.stringify(entry.os,)} (expected a Node platform value)`,);
+    }
+    if (typeof entry.arch !== "string" || !ARCHES.has(entry.arch as NodeJS.Architecture,)) {
+      throw new Error(`invalid ${at}.arch: ${JSON.stringify(entry.arch,)} (expected a Node arch value)`,);
+    }
+    let backend: BuiltBackend | undefined;
+    if (entry.backend !== undefined) {
+      if (typeof entry.backend !== "string" || !BUILT_BACKENDS.includes(entry.backend as BuiltBackend,)) {
+        throw new Error(`invalid ${at}.backend: ${JSON.stringify(entry.backend,)} (expected cpu|vulkan|cuda|metal)`,);
+      }
+      backend = entry.backend as BuiltBackend;
+    }
+    const pair = `${entry.os}/${entry.arch}`;
+    if (seen.has(`${pair}/${backend ?? ""}`,) || plain.has(pair,)) {
+      throw new Error(`invalid ${at}.os: duplicate pin for ${pair}${backend ? ` (${backend})` : ""}`,);
+    }
+    seen.add(`${pair}/${backend ?? ""}`,);
+    if (backend === undefined) { plain.add(pair,); }
+    if (typeof entry.url !== "string" || !/^https:\/\/\S+$/.test(entry.url,)) {
+      throw new Error(`invalid ${at}.url: ${JSON.stringify(entry.url,)} (expected an HTTPS URL)`,);
+    }
+    if (typeof entry.sha256 !== "string" || !SHA256.test(entry.sha256,)) {
+      throw new Error(`invalid ${at}.sha256: ${JSON.stringify(entry.sha256,)} (expected 64 hex chars)`,);
+    }
+    let archive: BuiltArchive;
+    if (entry.archive === undefined) {
+      const path = new URL(entry.url,).pathname.toLowerCase();
+      if (path.endsWith(".zip",)) { archive = "zip"; }
+      else if (path.endsWith(".tar.gz",) || path.endsWith(".tgz",)) { archive = "tar.gz"; }
+      else { throw new Error(`invalid ${at}.archive: cannot infer from url ${entry.url} (set "zip" or "tar.gz")`,); }
+    } else if (entry.archive === "zip" || entry.archive === "tar.gz") { archive = entry.archive; }
+    else { throw new Error(`invalid ${at}.archive: ${JSON.stringify(entry.archive,)} (expected "zip" or "tar.gz")`,); }
+    return {
+      os: entry.os as NodeJS.Platform,
+      arch: entry.arch as NodeJS.Architecture,
+      backend,
+      url: entry.url,
+      sha256: entry.sha256.toLowerCase(),
+      archive,
+      files: builtFiles(entry.files, `${at}.files`,),
+    };
+  },);
+}
+
+/** Collapse validated pins to the one for this host, or an explicit backend. */
+export function selectBuilt(
+  entries: VendorBuilt[],
+  name: string,
+  selector: BuiltSelector,
+): VendorBuilt {
+  const matches = entries.filter((entry,) => entry.os === selector.platform && entry.arch === selector.arch);
+  let found: VendorBuilt | undefined;
+  if (selector.backend !== undefined) {
+    found = matches.find((entry,) => entry.backend === selector.backend);
+  } else if (matches.length === 1) {
+    found = matches[0];
+  } else if (matches.length > 1) {
+    const fallback = selector.platform === "darwin" ? "metal" : "vulkan";
+    found = matches.find((entry,) => entry.backend === fallback);
   }
-  if (typeof entry.sha256 !== "string" || !SHA256.test(entry.sha256,)) {
-    throw new Error(`invalid ${field}.sha256: ${JSON.stringify(entry.sha256,)} (expected 64 hex chars)`,);
-  }
-  let archive: BuiltArchive;
-  if (entry.archive === undefined) {
-    const path = new URL(entry.url,).pathname.toLowerCase();
-    if (path.endsWith(".zip",)) { archive = "zip"; }
-    else if (path.endsWith(".tar.gz",) || path.endsWith(".tgz",)) { archive = "tar.gz"; }
-    else { throw new Error(`invalid ${field}.archive: cannot infer from url ${entry.url} (set "zip" or "tar.gz")`,); }
-  } else if (entry.archive === "zip" || entry.archive === "tar.gz") { archive = entry.archive; }
-  else { throw new Error(`invalid ${field}.archive: ${JSON.stringify(entry.archive,)} (expected "zip" or "tar.gz")`,); }
-  return {
-    url: entry.url,
-    sha256: entry.sha256.toLowerCase(),
-    archive,
-    files: builtFiles(entry.files, `${field}.files`,),
-  };
+  if (found !== undefined) { return found; }
+  const available = entries.map((entry,) => `${entry.os}/${entry.arch}${entry.backend ? ` ${entry.backend}` : ""}`)
+    .join(", ",);
+  const want = `${selector.platform}/${selector.arch}${selector.backend ? ` (backend ${selector.backend})` : ""}`;
+  throw new Error(
+    `vendor.${name}.built: no pin for ${want}; available: ${available}; pass --backend <cpu|vulkan|cuda|metal> or use bun run vendor:build`,
+  );
 }
 
 /** Argument-array system tools only; no shell string is built from manifest data. */
@@ -144,6 +243,11 @@ export function resetHint(name: string,): string {
   return process.platform === "win32" ? `Remove-Item -Recurse -Force vendor\\${name}` : `rm -rf vendor/${name}`;
 }
 
+// First declared destination is the binary; keep separator stable across hosts.
+function builtBinaryPath(name: string, built: VendorBuilt,): string {
+  return ["vendor", name, ...built.files[0]![1].split("/",),].join("/",);
+}
+
 function builtInstalled(dir: string, built: VendorBuilt,): boolean {
   const marker = join(dir, ".built-sha256",);
   if (!existsSync(marker,) || readFileSync(marker, "utf8",).trim() !== built.sha256) { return false; }
@@ -158,6 +262,7 @@ export function ensureBuilt(root: string, source: BuiltSource, dryRun: boolean, 
     name: source.name,
     status,
     detail,
+    binaryPath: builtBinaryPath(source.name, built,),
   });
   if (existsSync(dir,) && !statSync(dir,).isDirectory()) {
     return result("refused", `vendor/${source.name} is not a directory; ${resetHint(source.name,)} then sync`,);

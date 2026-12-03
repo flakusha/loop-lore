@@ -50,20 +50,30 @@ binaries, never a CMake build tree. No CI/CD, bundling, or package-script
 changes are part of these scenarios.
 
 `bun run vendor:sync` is the default provisioning step: when the manifest
-requests a prebuilt binary it downloads and unpacks only the binary/archive,
-with no source build; otherwise it clones the pinned source. Either way
-`vendor/<name>` ends up holding source or final binaries; for a source
-checkout, `bun run vendor:build` is optional. Building from source in `/tmp`
-(OS temp dir on Windows) is the RECOMMENDED path for maximum optimization,
-the newest version, or when no prebuilt binary is available.
+requests prebuilt binaries it selects the pin for this host's OS/arch (and
+optional backend), then downloads and unpacks only that archive with no source
+build; otherwise it clones the pinned source. The manifest declares one
+`[[vendor.<name>.built]]` entry per pin, each with its own URL and SHA-256.
+`bun run vendor:sync -- --backend <cpu|vulkan|cuda|metal>` forces an exact
+backend match when several pins share an OS/arch; an unpinned host is refused
+before any download. Either way `vendor/<name>` ends up holding source or final
+binaries; for a source checkout, `bun run vendor:build` is optional. Building
+from source in `/tmp` (OS temp dir on Windows) is the RECOMMENDED path for
+maximum optimization, the newest version, or when no prebuilt binary is available.
 
-`llama-swap` can be vendored the same way: when the manifest carries a verified
-prebuilt pin, `vendor:sync` obtains the proxy binary and stores it under
-`vendor/` ([INFERENCE] a single Go binary, no shared libraries to stage). No
-CMake/source-build stage applies to the proxy — the `/tmp` build flow above is
-for llama.cpp/CMake companions only. Resolve `llama-swap` via PATH or
-`binaryPath` as with the other servers; no release URL or checksum is
-documented here, since the manifest owner reports whether a verified pin exists.
+`llama-swap` carries verified v278 prebuilt pins for darwin/x64, darwin/arm64,
+freebsd/x64, linux/x64, linux/arm64 and win32/x64 — a Go proxy binary, no shared
+libraries to stage. v278 publishes no CUDA/Vulkan assets, so those pins carry no
+backend. Sync reports the repo-relative installed path (for example
+`vendor/llama-swap/bin/llama-swap.exe` on Windows); the same value is the
+`binaryPath` field in `--json` output. No CMake/source-build stage applies to the
+proxy — the `/tmp` build flow above is for llama.cpp/CMake companions only.
+Resolve `llama-swap` via PATH or runtime `binaryPath` as with the other servers;
+`binaryPath` stays the explicit override, not a new config field. A standalone
+`bun run vendor:sync` prints the installed path for you to copy into config by
+hand; `bun run init --with-vendor` records the sync-reported llama-swap path in
+the existing `generation.autoStart.llamaSwap.binaryPath` when it promotes the
+config, and never overwrites a value you set yourself.
 
 ### macOS
 
@@ -101,7 +111,9 @@ cmake --install "$build"
 # launch: vendor/<name>/bin/llama-server
 ```
 
-`vendor:build` uses Metal by default on macOS. Linkage differs by OS:
+`vendor:build` uses Metal by default on macOS. Prebuilt selection uses the
+same default when several pins share an OS/arch (darwin → metal, elsewhere →
+vulkan); a lone pin or an explicit `--backend` wins over it. Linkage differs by OS:
 
 | OS      | Default backend | Installed-binary linkage                  |
 | ------- | --------------- | ----------------------------------------- |
@@ -155,9 +167,14 @@ tree is stored there.
 loop-lore resolves the installed server by PATH name `llama-server` or
 `llama-server-vk` (with `.exe` on Windows), or by an explicit `binaryPath`
 override passed to `findBinary` in `src/services/external-server-utils.ts`;
-the override wins over PATH. Point PATH or `binaryPath` at the stored binary,
-for example `vendor/llama-cpp/bin/llama-server.exe`, then run
-`bun run doctor`. With no resolvable binary, auto-start is skipped with a
+the override wins over PATH. `vendor:sync` prints the installed repo-relative
+path as `binaryPath` (also in `--json`); copy it into config `binaryPath` to run
+that exact binary, for example `vendor/llama-cpp/bin/llama-server.exe` — a
+standalone `bun run vendor:sync` only prints the path, so the copy is manual.
+`bun run init --with-vendor` records the sync-reported llama-swap path itself
+in the existing `generation.autoStart.llamaSwap.binaryPath` when it promotes the
+config, and never overwrites a value you set yourself. The sync-time backend
+choice is `--backend`, not another config field, then run `bun run doctor`. With no resolvable binary, auto-start is skipped with a
 warning that links back to [Build scenarios](#build-scenarios); the rest of
 the app still runs.
 
@@ -192,6 +209,7 @@ put the executables on PATH or set an explicit `binaryPath`, then run
 | `bun run db:migrate`   | Run pending migrations             |
 | `bun run init`         | Promote first-boot config without starting the server |
 | `bun run vendor:sync`  | Sync pinned vendor sources or prebuilt binaries into `vendor/` |
+| `bun run vendor:sync -- --backend <cpu\|vulkan\|cuda\|metal>` | Force an exact backend pin when several exist |
 | `bun run lint`         | Run ESLint                         |
 | `bun run format`       | Check formatting with dprint (`format:fix` to write) |
 | `bun run docs:dev`     | Start documentation dev server     |
@@ -262,7 +280,12 @@ and no migrations are run.
 
 `bun run vendor:sync` is an opt-in provisioning step driven by
 `vendor.manifest.toml`: a source pin clones the pinned revision; a prebuilt
-pin downloads and unpacks only the binary/archive, with no source build.
+pin is one entry in an array-of-tables per OS/arch (and optional backend) and
+downloads only its own archive, with no source build. Sync selects the pin for
+the current host; `bun run vendor:sync -- --backend <cpu|vulkan|cuda|metal>`
+forces an exact backend match and an unpinned host is refused before any
+download. The report prints the installed `binaryPath`, also present in
+`--json` output; it is a repo-relative path, not a new config field.
 It converges the gitignored `vendor/` tree (source or final binaries);
 nothing under `vendor/` is committed. `bun run vendor:sync -- --dry-run`
 reports what would change without network access. A dirty checkout — a

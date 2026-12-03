@@ -216,6 +216,7 @@ generation:
   #   # llamaSwap:
   #   #   enabled: true
   #   #   configPath: "~/git-ai/ai-scripts/llama-swap.yaml"  # ~ expands to $HOME
+  #   #   binaryPath: vendor/llama-swap/bin/llama-swap  # written by bun run init --with-vendor; wins over PATH
   #   # ── standalone ComfyUI (auto-start, default OFF) ─────
   #   # comfyui:
   #   #   enabled: true
