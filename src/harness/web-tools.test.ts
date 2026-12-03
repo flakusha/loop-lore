@@ -29,6 +29,7 @@ import {
   createSandboxRunTool,
   createWebSearchTool,
   optInExternalTools,
+  SANDBOX_CTX_TOOL,
   SANDBOX_RUN,
   sandboxRunTool,
   WEB_SEARCH,
@@ -253,10 +254,11 @@ describe("sandbox_run delegation", () => {
     const result = await tool.handler({ code: "print(1)", language: "python", },);
 
     expect(result.isError,).toBeUndefined();
+    expect(SANDBOX_CTX_TOOL,).toBe("ctx_execute",);
     expect(fake.calls()?.cmd,).toEqual([
       "lean-ctx",
       "call",
-      "ctx_execute",
+      SANDBOX_CTX_TOOL,
       "--project-root",
       "/repo",
       "--json",

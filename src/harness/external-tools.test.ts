@@ -8,13 +8,17 @@ import {
   createRtkRunTool,
   CTX_CALL,
   CTX_TOOLS,
+  ctxCallArgv,
   ctxCallTool,
+  DEFAULT_TIMEOUT_MS,
+  errorResult,
   EXTERNAL_TOOLS_ENV,
   externalToolsEnabled,
   MAX_EXTERNAL_OUTPUT_BYTES,
   RTK_RUN,
   RTK_SUBCOMMANDS,
   rtkRunTool,
+  runCtxTool,
 } from "./external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 
@@ -153,5 +157,41 @@ describe("external harness tools", () => {
     expect(killed,).toBe(true,);
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("aborted",);
+  });
+});
+
+describe("shared external tool seams", () => {
+  it("exposes the shared timeout and argv-only builder", () => {
+    expect(DEFAULT_TIMEOUT_MS,).toBe(20_000,);
+    expect(ctxCallArgv("ctx_execute", "{}", "/repo",),).toEqual([
+      "lean-ctx",
+      "call",
+      "ctx_execute",
+      "--project-root",
+      "/repo",
+      "--json",
+      "{}",
+    ],);
+  });
+
+  it("builds a structured error result without throwing", () => {
+    const result = errorResult("boom",);
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("boom",);
+  });
+
+  it("routes one lean-ctx tool through the shared spawn seam", async () => {
+    const fake = fakeSpawn({ stdout: "ok", },);
+    const result = await runCtxTool(
+      "ctx_read",
+      { path: "src/a.ts", },
+      { spawn: fake.spawn, cwd: "/repo", },
+    );
+
+    expect(result.isError,).toBeUndefined();
+    expect(result.content,).toBe("ok",);
+    expect(fake.calls()?.cmd,).toEqual(
+      ctxCallArgv("ctx_read", JSON.stringify({ path: "src/a.ts", },), "/repo",),
+    );
   });
 });
