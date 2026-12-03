@@ -51,6 +51,7 @@ hint when the configured port is already in use.
 | `bun run tui`          | Start TUI interface                |
 | `bun run build`        | Build static assets for production |
 | `bun run db:migrate`   | Run pending migrations             |
+| `bun run init`         | Promote first-boot config without starting the server |
 | `bun run vendor:sync`  | Converge pinned vendor sources in `vendor/` |
 | `bun run lint`         | Run ESLint                         |
 | `bun run format`       | Check formatting with dprint (`format:fix` to write) |
@@ -109,7 +110,7 @@ fails these checks with a "no LLM-capable entry (kind llm)" hint.
 
 Without booting the server, `bun run init` runs the same promotion writer and
 prints the path of the generated `config.local.yaml`. Like first boot, it
-refuses when any config file already exists; `bun run init --force` overwrites
+refuses when any config file already exists; `bun run init -- --force` overwrites
 only the promoted `config.local.yaml` (other config files are never touched).
 `bun run doctor` prints the same setup-state report as `GET /api/v1/setup/state`
 without a running server (`--json` for machine-readable output; exit 1 when any
@@ -125,11 +126,13 @@ and no migrations are run.
 nothing under `vendor/` is committed. `bun run vendor:sync -- --dry-run`
 reports what would change without network access. A dirty checkout — a
 different revision or local edits — is refused, never discarded: keep your work,
-then `rm -rf vendor/<name>` and sync again to move to a new pin.
+then follow the printed reset hint and sync again to move to a new pin.
 
-`bun run init --with-vendor` chains the same sync after config promotion
+`bun run init -- --with-vendor` chains the same sync after config promotion
 succeeds. A sync failure is reported after the promotion outcome, so a
 successful promotion is never reported as a failed one.
+
+Reset hints are platform-specific (`rm -rf` on POSIX, `Remove-Item -Recurse -Force` on Windows); vendored trees are local source checkouts, so Windows users build companion binaries themselves.
 
 ## Verification
 

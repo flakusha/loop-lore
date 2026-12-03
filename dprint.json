@@ -4,6 +4,7 @@
   "lineWidth": 120,
   "excludes": [
     "**/.plan/**",
+    "**/vendor/**",
     "**/dist",
     "eslint.config.mjs",
     "**/data",
