@@ -30,6 +30,7 @@ import { getLogger, } from "../../logger";
 import { jsonError, jsonResponse, } from "../../routes/http-utils";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { activeGenerations, failGeneration, } from "../cancellation-manager";
+import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { createToolLoopState, } from "./loop-state";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
@@ -75,14 +76,19 @@ export async function runNonStreaming({
         scheduler,
       },);
 
-      if (!response.toolCalls || response.toolCalls.length === 0) {
-        finalResponse = response;
+      // XML tool-call fallback
+      // (TASK-HARNESS-XML-TOOL-CALL-FALLBACK-PARSER-FOR-NON-OPENAI-FORMATS):
+      // recover calls only when the provider-native parse produced none;
+      // fails closed to the byte-identical response.
+      const effective = recoverXmlToolCalls(response,);
+      if (!effective.toolCalls || effective.toolCalls.length === 0) {
+        finalResponse = effective;
         break;
       }
 
-      currentMessages = [...currentMessages, buildToolCallAssistantMessage(response.content, response.toolCalls,),];
+      currentMessages = [...currentMessages, buildToolCallAssistantMessage(effective.content, effective.toolCalls,),];
 
-      const toolResults = await executeToolCalls(response.toolCalls, {
+      const toolResults = await executeToolCalls(effective.toolCalls, {
         db: database,
         actorId: input.actorId,
         chatId: input.chatId,
