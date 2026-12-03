@@ -79,6 +79,7 @@
     "check:ci": "bun run check:parallel --ci",
     "check:fix": "bun run check:parallel --fix",
     "check:report-ls": "bun run check:parallel --report-ls",
+    "check:gates": "bun run scripts/check/parallel/gate-manifest.mjs",
     "check:fast": "bun run check:parallel --gates 'typecheck - backend,typecheck - bun,typecheck - frontend,typecheck - scripts,lint - eslint,wiring - check,changelog - gate,db - schema gate,migrations - ordering,size - check,size - strict,no - shell - refs,frontend - template preflight,frontend - innerHTML xss'",
     "check:default": "bun run check:parallel --skip-gates 'coverage - per-module line %,tests - unit (src),tests - e2e (inproc),tests - plugins,tests - scripts (colocated),plan - validate,format - dprint,md - lint,dead - code (knip)'",
     "check:full": "bun run build:frontend && bun run check:extended",
