@@ -201,25 +201,36 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
       failed: failedCount,
       durationMs,
     },
-    checks: checks.map((check,) => ({
-      // The gate NAME, not just its command. Every consumer that has to group
-      // per-gate numbers (the profiler in .tmp/finalize-profile.ts, `giwt
-      // report`) had to re-infer it from the command string, which is lossy:
-      // two gates can share a tool invocation and a scoped gate embeds a
-      // per-run path list. Cheap to persist, impossible to recover later.
-      name: check.name,
-      command: check.command,
-      passed: check.passed,
-      skipped: check.skipped === true,
-      advisory: check.advisory === true,
-      // True when the gate blew its budget and was killed; the failure output
-      // names the gate and the budget (see runCheck).
-      timedOut: check.timedOut === true,
-      exitCode: check.exitCode,
-      durationMs: check.durationMs ?? 0,
-      output: check.passed ? null : clipOutput(check.output ?? "", MAX_OUTPUT_CHARS,),
-      truncated: check.passed ? false : (check.output ?? "").length > MAX_OUTPUT_CHARS,
-    })),
+    // ponytail: PASS stays output-free for every gate except the coverage
+    // table — the one report field operators actually ask for. The table is
+    // small; dumping all 60 passing outputs is not.
+    checks: checks.map((check,) => {
+      const keepCoverageTable = check.passed &&
+        check.name === "coverage - per-module line %" &&
+        (check.output ?? "").includes("| module | line % | lines hit / total | floor | status |",);
+      const output = check.passed && !keepCoverageTable
+        ? null
+        : clipOutput(check.output ?? "", MAX_OUTPUT_CHARS,);
+      return {
+        // The gate NAME, not just its command. Every consumer that has to group
+        // per-gate numbers (the profiler in .tmp/finalize-profile.ts, `giwt
+        // report`) had to re-infer it from the command string, which is lossy:
+        // two gates can share a tool invocation and a scoped gate embeds a
+        // per-run path list. Cheap to persist, impossible to recover later.
+        name: check.name,
+        command: check.command,
+        passed: check.passed,
+        skipped: check.skipped === true,
+        advisory: check.advisory === true,
+        // True when the gate blew its budget and was killed; the failure output
+        // names the gate and the budget (see runCheck).
+        timedOut: check.timedOut === true,
+        exitCode: check.exitCode,
+        durationMs: check.durationMs ?? 0,
+        output,
+        truncated: output !== null && (check.output ?? "").length > MAX_OUTPUT_CHARS,
+      };
+    },),
     nonBlocking,
   };
 }
