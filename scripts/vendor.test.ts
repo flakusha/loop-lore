@@ -5,12 +5,15 @@ import { afterEach, describe, expect, test, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { pathToFileURL, } from "node:url";
 import { parseManifest, syncSources, type VendorSource, } from "./vendor.js";
 
 // RESOURCE CONTRACT: every test owns a fresh temp root with its own local bare
 // git remote; afterEach removes all roots. No shared state, no network, no
 // sibling repo fetches. Tests call the exported helpers, not the CLI.
 const roots: string[] = [];
+
+const RESET_HINT = process.platform === "win32" ? "Remove-Item -Recurse -Force vendor\\demo" : "rm -rf vendor/demo";
 
 afterEach(() => {
   for (const dir of roots.splice(0,)) {
@@ -59,7 +62,12 @@ function fixture(label: string,): Fixture {
   git(upstream, "commit", "-qm", "second",);
   const remote = join(root, "remote.git",);
   git(root, "clone", "--bare", "-q", upstream, remote,);
-  return { root, upstream, remote, source: { name: "demo", url: remote, rev, patches: [], prune: [], }, };
+  return {
+    root,
+    upstream,
+    remote,
+    source: { name: "demo", url: pathToFileURL(remote,).href, rev, patches: [], prune: [], },
+  };
 }
 
 function vendorDir(f: Fixture,): string {
@@ -111,7 +119,7 @@ describe("vendor sync", () => {
     );
     const result = sync(f,);
     expect(result.status,).toBe("refused",);
-    expect(result.detail,).toContain("rm -rf vendor/demo",);
+    expect(result.detail,).toContain(RESET_HINT,);
     expect(read(f, "README.md",),).toBe("moved\n",);
   });
 
@@ -122,6 +130,7 @@ describe("vendor sync", () => {
     const result = sync(f,);
     expect(result.status,).toBe("refused",);
     expect(result.detail,).toContain("dirty tracked worktree",);
+    expect(result.detail,).toContain(RESET_HINT,);
     expect(read(f, "README.md",),).toBe("user edit\n",);
   });
 
@@ -133,6 +142,7 @@ describe("vendor sync", () => {
     expect(git(vendorDir(f,), "diff", "--name-only",),).toBe("",);
     const result = sync(f,);
     expect(result.status,).toBe("refused",);
+    expect(result.detail,).toContain(RESET_HINT,);
     expect(read(f, "README.md",),).toBe("staged edit\n",);
   });
 
@@ -142,6 +152,7 @@ describe("vendor sync", () => {
     const result = sync(f,);
     expect(result.status,).toBe("refused",);
     expect(result.detail,).toContain("not a git checkout",);
+    expect(result.detail,).toContain(RESET_HINT,);
     expect(existsSync(join(vendorDir(f,), ".git",),),).toBe(false,);
   });
 
@@ -172,6 +183,7 @@ describe("vendor sync", () => {
     const result = sync(f,);
     expect(result.status,).toBe("refused",);
     expect(result.detail,).toContain("OTHER.txt",);
+    expect(result.detail,).toContain(RESET_HINT,);
     expect(read(f, "OTHER.txt",),).toBe("user edit\n",);
   });
 

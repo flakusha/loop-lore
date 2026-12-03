@@ -100,6 +100,24 @@ describe("resolveVendorSyncRoot", () => {
       cleanup();
     }
   });
+
+  test("declines a main repo root that lacks scripts/vendor.ts", () => {
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const main = resolve(dir, "main",);
+      const worktree = resolve(dir, "worktree",);
+      mkdirSync(join(main, ".git",), { recursive: true, },);
+      mkdirSync(worktree,);
+      writeFileSync(join(worktree, ".git",), `gitdir: ${join(main, ".git", "worktrees", "fixture",)}\n`,);
+      mkdirSync(join(main, "scripts",), { recursive: true, },);
+      writeFileSync(join(main, "scripts", "vendor.ts",), "// fixture\n",);
+      expect(resolveVendorSyncRoot(worktree,),).toBe(resolve(main,),);
+      rmSync(join(main, "scripts", "vendor.ts",),);
+      expect(resolveVendorSyncRoot(worktree,),).toBe(resolve(worktree,),);
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe("classifyPromotion", () => {

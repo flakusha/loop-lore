@@ -22,7 +22,7 @@ Inspired by:
 loop-lore rebuilds the core — characters, chats, lorebooks, multi-backend
 LLM — on a sane foundation:
 
-- **TypeScript + Bun** — no compilation step, fast runtime
+- **TypeScript + Bun** — frontend and server are transpiled by Bun (no ahead-of-time compilation); native Rust/WASM stages are optional and opt-in
 - **Database-backed** — `bun:sqlite` local via Kysely (`src/db/index.ts`
   `createSqliteDialect`); PostgreSQL exists only as a `DbType` enum value,
   no dialect wiring yet

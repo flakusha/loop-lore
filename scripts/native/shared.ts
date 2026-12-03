@@ -8,6 +8,7 @@
  * host locations they agree on, and the install record both read.
  */
 import { existsSync, readFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 
 /** The one target the native build stages need. */
@@ -41,12 +42,14 @@ export function pinnedWasmBindgenVersion(): string | null {
 export const DIST_BASE = "https://static.rust-lang.org/dist";
 
 /**
- * Shared build-scratch root: cargo's `CARGO_TARGET_DIR` default
- * (`/tmp/cargo` per operator directive 2026-11-24). Build outputs never live
- * under the repo's `.tmp/` — that tree is the check-runner/report cache, and
- * a repo-local overlay would re-download once per worktree.
+ * Shared build-scratch root: the cargo `CARGO_TARGET_DIR` default, from the
+ * platform temp dir (`tmpdir()`, `/tmp/cargo` on Linux — the operator shared
+ * scratch). Build outputs never live under the repo `.tmp/` — that tree is
+ * the check-runner/report cache, and a repo-local overlay would re-download
+ * once per worktree. `CARGO_TARGET_DIR` overrides the default; set it
+ * consistently at build and runtime.
  */
-export const BUILD_SCRATCH_ROOT = process.env.CARGO_TARGET_DIR ?? "/tmp/cargo";
+export const BUILD_SCRATCH_ROOT = process.env.CARGO_TARGET_DIR ?? join(tmpdir(), "cargo",);
 
 /** wasm std overlay root under the shared build scratch. */
 export const OVERLAY_ROOT = join(BUILD_SCRATCH_ROOT, "native-toolchain",);

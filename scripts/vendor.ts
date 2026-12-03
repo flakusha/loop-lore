@@ -185,8 +185,13 @@ function cloneSource(source: VendorSource, dir: string,): SourceResult | null {
   return null;
 }
 
+/** Platform-appropriate reset command for a refused vendor checkout. */
+function resetHint(name: string,): string {
+  return process.platform === "win32" ? `Remove-Item -Recurse -Force vendor\\${name}` : `rm -rf vendor/${name}`;
+}
+
 function prune(dir: string, names: string[],): void {
-  for (const name of names) { rmSync(join(dir, name,), { recursive: true, force: true, },); }
+  for (const name of names) { rmSync(join(dir, name,), { recursive: true, force: true, maxRetries: 3, },); }
 }
 
 function ensureSource(root: string, source: VendorSource, dryRun: boolean,): SourceResult {
@@ -201,13 +206,16 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
     return applyPatches(root, source, dir,);
   }
   if (!statSync(dir,).isDirectory() || !existsSync(join(dir, ".git",),)) {
-    return refused(source.name, `vendor/${source.name} is not a git checkout; rm -rf vendor/${source.name} then sync`,);
+    return refused(
+      source.name,
+      `vendor/${source.name} is not a git checkout; ${resetHint(source.name,)} then sync`,
+    );
   }
   const head = git(dir, ["rev-parse", "HEAD",],);
   if (head.code !== 0 || head.out !== source.rev) {
     return refused(
       source.name,
-      `HEAD ${head.out || "?"} != pin ${source.rev}; rm -rf vendor/${source.name} then sync`,
+      `HEAD ${head.out || "?"} != pin ${source.rev}; ${resetHint(source.name,)} then sync`,
     );
   }
   const changed = changedPaths(dir,);
@@ -216,14 +224,18 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
   if (unexpected.length > 0) {
     return refused(
       source.name,
-      `dirty tracked worktree in vendor/${source.name}: ${unexpected.join(", ",)}; user edits kept, rm -rf to reset`,
+      `dirty tracked worktree in vendor/${source.name}: ${unexpected.join(", ",)}; user edits kept, ${
+        resetHint(source.name,)
+      } to reset`,
     );
   }
   const applied = allApplied(root, source, dir,);
   if (changed.length > 0 && !applied) {
     return refused(
       source.name,
-      `dirty tracked worktree in vendor/${source.name}: changes do not match the patch stack; user edits kept, rm -rf to reset`,
+      `dirty tracked worktree in vendor/${source.name}: changes do not match the patch stack; user edits kept, ${
+        resetHint(source.name,)
+      } to reset`,
     );
   }
   if (applied) { return converged(source.name, "patches already applied",); }

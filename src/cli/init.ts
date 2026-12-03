@@ -84,7 +84,11 @@ export function resolveVendorSyncRoot(directory: string,): string {
   let dir = start;
   while (dir !== path.dirname(dir,)) {
     if (fs.existsSync(path.join(dir, "scripts", "vendor.ts",),)) { return dir; }
-    if (fs.existsSync(path.join(dir, ".git",),)) { return findMainRepoRoot(dir,) ?? start; }
+    if (fs.existsSync(path.join(dir, ".git",),)) {
+      const mainRoot = findMainRepoRoot(dir,);
+      if (mainRoot && fs.existsSync(path.join(mainRoot, "scripts", "vendor.ts",),)) { return mainRoot; }
+      return start;
+    }
     dir = path.dirname(dir,);
   }
   return start;
@@ -92,7 +96,7 @@ export function resolveVendorSyncRoot(directory: string,): string {
 
 /** Converge vendor sources from the checkout holding the script, inheriting output. */
 function defaultVendorSync(directory: string,): { ok: boolean; error?: string } {
-  const result = Bun.spawnSync(["bun", "run", "scripts/vendor.ts", "sync",], {
+  const result = Bun.spawnSync([process.execPath, "run", "scripts/vendor.ts", "sync",], {
     cwd: resolveVendorSyncRoot(directory,),
     stdio: ["ignore", "inherit", "inherit",],
   },);
