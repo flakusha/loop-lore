@@ -15,6 +15,8 @@ export interface LlamaCppAutoStartConfig {
   modelPath: string;
   /** Port for llama-server (default: 9011) */
   port: number;
+  /** Explicit path to llama-server; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
 
   // ── Model / hardware ───────────────────────────────────
   /** Model alias for API reference. Defaults to model filename. */
@@ -101,6 +103,8 @@ export interface SdCppAutoStartConfig {
   modelPath: string;
   /** Port for sd-server (default: 9010) */
   port: number;
+  /** Explicit path to sd-server; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
 
   // ── Text encoders (pick one or none) ────────────────────
   /** Path to LLM text encoder GGUF (Qwen, Mistral, etc.). Needed for most diffusion models. */
@@ -176,6 +180,8 @@ export interface LlamaSwapAutoStartConfig {
   enabled: boolean;
   /** Path to llama-swap config YAML */
   configPath: string;
+  /** Explicit path to llama-swap; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
   /**
    * Proxy listen port passed as `--listen` (default: 8080, the upstream
    * proxy default). The YAML `startPort` stays the `${PORT}` macro base
@@ -200,6 +206,8 @@ export interface HonkboxAutoStartConfig {
   apiKey?: string;
   /** Path to an optional honkbox config file, passed as `--config` */
   configPath?: string;
+  /** Explicit path to honkbox; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
   /** Model alias exposed through the OpenAI-compatible API (default: "local-chat") */
   model?: string;
   /** Extra CLI args passed to `honkbox serve` */

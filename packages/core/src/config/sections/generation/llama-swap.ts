@@ -8,6 +8,7 @@ export const llamaSwapMeta = {
   properties: {
     enabled: { type: "boolean", description: "Enable auto-start of llama-swap proxy", },
     configPath: { type: "string", description: "Path to llama-swap config YAML", },
+    binaryPath: { type: "string", description: "Explicit path to llama-swap; wins over PATH and must exist", },
     listenPort: {
       type: "integer",
       description:

@@ -7,6 +7,7 @@ import { join, resolve, } from "node:path";
 import { resolveInstanceDir, } from "../../config/state-dir";
 import {
   BINARY_CANDIDATES,
+  binaryResolutionHint,
   findBinary,
   isHuggingFaceRef,
   isPortFree,
@@ -118,10 +119,11 @@ export async function startLlamaCpp(
   host: ServerExternalHost,
   opts: LlamaCppOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("llama-cpp",);
+  const binary = findBinary("llama-cpp", { binaryPath: opts.binaryPath, },);
   if (!binary) {
     host.log.warn("llama-server not found in PATH — skipping auto-start", {
       binaryCandidates: BINARY_CANDIDATES["llama-cpp"],
+      hint: binaryResolutionHint("llama-cpp",),
     },);
 
     return null;
@@ -190,9 +192,11 @@ export async function startLlamaSwap(
   host: ServerExternalHost,
   opts: LlamaSwapOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("llama-swap",);
+  const binary = findBinary("llama-swap", { binaryPath: opts.binaryPath, },);
   if (!binary) {
-    host.log.warn("llama-swap not found in PATH — skipping auto-start",);
+    host.log.warn("llama-swap not found in PATH — skipping auto-start", {
+      hint: binaryResolutionHint("llama-swap",),
+    },);
     return null;
   }
 

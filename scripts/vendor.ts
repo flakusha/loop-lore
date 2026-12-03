@@ -10,6 +10,16 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, } from "node:fs";
 import { join, } from "node:path";
+import {
+  defaultBuiltIO,
+  ensureBuilt,
+  parseBuilt,
+  resetHint,
+  type VendorBuilt,
+  type VendorBuiltIO,
+} from "./vendor-built.js";
+
+export type { BuiltArchive, VendorBuilt, VendorBuiltIO, } from "./vendor-built.js";
 
 const LF = ["-c", "core.autocrlf=false", "-c", "core.eol=lf",];
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -21,7 +31,9 @@ export interface VendorSource {
   rev: string;
   patches: string[];
   prune: string[];
+  built?: VendorBuilt;
 }
+
 export type SourceStatus = "converged" | "needs-sync" | "refused";
 export interface SourceResult {
   name: string;
@@ -65,12 +77,14 @@ export function parseManifest(text: string,): VendorSource[] {
     if (typeof entry.rev !== "string" || !SHA.test(entry.rev,)) {
       throw new Error(`invalid vendor.${source}.rev: ${JSON.stringify(entry.rev,)} (expected 40 hex chars)`,);
     }
+    const built = entry.built === undefined ? undefined : parseBuilt(entry.built, source,);
     return {
       name: source,
       url: entry.url,
       rev: entry.rev,
       patches: segments(entry.patches, `vendor.${source}.patches`,),
       prune: segments(entry.prune, `vendor.${source}.prune`,),
+      built,
     };
   },);
 }
@@ -185,11 +199,6 @@ function cloneSource(source: VendorSource, dir: string,): SourceResult | null {
   return null;
 }
 
-/** Platform-appropriate reset command for a refused vendor checkout. */
-function resetHint(name: string,): string {
-  return process.platform === "win32" ? `Remove-Item -Recurse -Force vendor\\${name}` : `rm -rf vendor/${name}`;
-}
-
 function prune(dir: string, names: string[],): void {
   for (const name of names) { rmSync(join(dir, name,), { recursive: true, force: true, maxRetries: 3, },); }
 }
@@ -249,9 +258,20 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
 
 /** Converge every declared source; no network or mutation under dryRun.
  * @throws On invalid manifest input or a missing patch file. */
-export function syncSources(root: string, sources: VendorSource[], dryRun = false,): SyncReport {
-  validatePatchFiles(root, sources,);
-  return { sources: sources.map((source,) => ensureSource(root, source, dryRun,)), };
+export function syncSources(
+  root: string,
+  sources: VendorSource[],
+  dryRun = false,
+  io: VendorBuiltIO = defaultBuiltIO,
+): SyncReport {
+  validatePatchFiles(root, sources.filter((source,) => source.built === undefined),);
+  return {
+    sources: sources.map((source,) =>
+      source.built === undefined
+        ? ensureSource(root, source, dryRun,)
+        : ensureBuilt(root, source, dryRun, io,)
+    ),
+  };
 }
 
 // Importing this module for its pure helpers must not run the CLI.

@@ -21,6 +21,7 @@ export const honkboxMeta = {
       description: "Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none)",
     },
     configPath: { type: "string", description: "Path to an optional honkbox config file, passed as `--config`", },
+    binaryPath: { type: "string", description: "Explicit path to honkbox; wins over PATH and must exist", },
     model: {
       type: "string",
       description: "Model alias exposed through the OpenAI-compatible API (default: local-chat)",

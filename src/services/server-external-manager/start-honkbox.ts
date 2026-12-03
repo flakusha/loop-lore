@@ -4,6 +4,7 @@
 import { resolve, } from "node:path";
 import {
   BINARY_CANDIDATES,
+  binaryResolutionHint,
   findBinary,
   isPortFree,
   waitForHealth,
@@ -43,10 +44,11 @@ export async function startHonkbox(
   host: ServerExternalHost,
   opts: HonkboxOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("honkbox",);
+  const binary = findBinary("honkbox", { binaryPath: opts.binaryPath, },);
   if (!binary) {
     host.log.warn("honkbox not found in PATH — skipping auto-start", {
       binaryCandidates: BINARY_CANDIDATES["honkbox"],
+      hint: binaryResolutionHint("honkbox",),
     },);
 
     return null;
