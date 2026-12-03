@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Injectable seams shared by the agent worktree + check route plugins. */
+import type { AnnexAdvisory, } from "./annex-advisory";
 import type { AgentAuthDeps, } from "./auth";
 import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
 
@@ -12,7 +13,13 @@ export interface SpawnArgs {
   path: string;
 }
 
-export type SpawnWorktree = (args: SpawnArgs,) => Promise<void>;
+/** Outcome of a worktree spawn — advisory-only annex findings, never a failure. */
+export interface SpawnResult {
+  /** Annex findings for the spawned worktree; absent when the repo has no annex store. */
+  annex?: AnnexAdvisory;
+}
+
+export type SpawnWorktree = (args: SpawnArgs,) => Promise<SpawnResult>;
 
 export interface RemoveArgs {
   cwd: string;

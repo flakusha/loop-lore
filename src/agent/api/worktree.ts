@@ -21,10 +21,11 @@ import {
   jsonResponse,
 } from "../../routes/http-utils";
 import { safeJsonStringify, } from "../../utils";
+import { probeAnnexAdvisory, } from "./annex-advisory";
 import { requireAgentScope, } from "./auth";
 import { type WorktreeSlotOutcome, worktreeSlotQueue, } from "./queue";
 import { MAX_WORKTREE_BYTES, measureDirectoryBytes, } from "./sandbox";
-import type { AgentRouteOpts, RemoveArgs, SpawnArgs, } from "./types";
+import type { AgentRouteOpts, RemoveArgs, SpawnArgs, SpawnResult, } from "./types";
 
 /** Git ref / branch names we accept from an agent — no options or traversal. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
@@ -57,7 +58,7 @@ function isGpgBlock(text: string,): boolean {
 async function runGit(
   cwd: string,
   args: string[],
-): Promise<{ code: number; detail: string }> {
+): Promise<{ code: number; detail: string; stdout: string }> {
   const child = Bun.spawn({
     cmd: ["git", ...args,],
     cwd,
@@ -69,7 +70,7 @@ async function runGit(
 
   const out = await new Response(child.stdout,).text();
   const err = await new Response(child.stderr,).text();
-  return { code: await child.exited, detail: (err || out).trim(), };
+  return { code: await child.exited, detail: (err || out).trim(), stdout: out.trim(), };
 }
 
 /**
@@ -134,7 +135,7 @@ async function ensureBaseResolvable(cwd: string, base: string,): Promise<void> {
  * not resolve even after the resolve→fetch→retry ladder, 503
  * `gpg_unlock_required` / 409 `worktree_spawn_failed` when `git worktree add`
  * itself fails. */
-export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): Promise<void> {
+export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): Promise<SpawnResult> {
   if (base) { await ensureBaseResolvable(cwd, base,); }
   const { code, detail, } = await runGit(cwd, [
     "worktree",
@@ -145,16 +146,21 @@ export async function gitWorktreeAdd({ cwd, branch, base, path, }: SpawnArgs,): 
     ...(base ? [base,] : []),
   ],);
 
-  if (code === 0) { return; }
-  if (isGpgBlock(detail,)) {
-    throw new AgentWorktreeError(
-      "git requested GPG signing. Run `giwt gpg-unlock` in the agent's own session and retry.",
-      503,
-      "gpg_unlock_required",
-    );
+  if (code !== 0) {
+    if (isGpgBlock(detail,)) {
+      throw new AgentWorktreeError(
+        "git requested GPG signing. Run `giwt gpg-unlock` in the agent's own session and retry.",
+        503,
+        "gpg_unlock_required",
+      );
+    }
+
+    throw new AgentWorktreeError(detail || `git worktree add exited ${code}`, 409, "worktree_spawn_failed",);
   }
 
-  throw new AgentWorktreeError(detail || `git worktree add exited ${code}`, 409, "worktree_spawn_failed",);
+  // Advisory only: the probe reports, it never fails the spawn.
+  const annex = await probeAnnexAdvisory({ repoRoot: path, runGit, },);
+  return annex === null ? {} : { annex, };
 }
 
 /** Default TTY-free removal. */
@@ -236,7 +242,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
         const id = randomUUID();
         const path = resolve(root, "tree", `agent-${id}`,);
         try {
-          await spawn({ cwd: root, branch, base, path, },);
+          const outcome = await spawn({ cwd: root, branch, base, path, },);
           const bytes = await measure(path,);
           if (bytes > MAX_WORKTREE_BYTES) {
             await remove({ cwd: root, path, },);
@@ -254,7 +260,9 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
             disk_bytes: bytes,
           },).execute();
 
-          return jsonResponse({ data: { worktreeId: id, path, branch, }, }, 201,);
+          return jsonResponse({
+            data: { worktreeId: id, path, branch, ...(outcome.annex === undefined ? {} : { annex: outcome.annex, }), },
+          }, 201,);
         } catch (error) {
           if (error instanceof AgentWorktreeError) {
             return jsonEnvelope({ error: error.code, message: error.message, }, {
@@ -279,6 +287,11 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
             worktreeId: t.String(),
             path: t.String(),
             branch: t.String(),
+            annex: t.Optional(t.Object({
+              dropped: t.Number(),
+              sample: t.Array(t.String(),),
+              note: t.Optional(t.String(),),
+            },),),
           },),
         },),
         beforeHandle: [requireAgentScope("agent:worktree", opts,),] as any,
