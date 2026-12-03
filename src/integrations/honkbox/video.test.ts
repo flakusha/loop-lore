@@ -9,7 +9,9 @@ import {
   parseHonkboxCapabilities,
 } from "./capabilities";
 import {
+  assertHonkboxVideoAvailable,
   createHonkboxVideoClient,
+  HONKBOX_VIDEO_JOBS_PATH,
   HonkboxVideoUnavailableError,
 } from "./video";
 
@@ -81,6 +83,10 @@ describe("honkbox video client", () => {
     ).toThrow(HonkboxVideoUnavailableError,);
 
     expect(auth(),).toBeNull();
+
+    expect(() => assertHonkboxVideoAvailable(undefined,)).toThrow(HonkboxVideoUnavailableError,);
+    expect(() => assertHonkboxVideoAvailable(videoProbe(false,),)).toThrow(HonkboxVideoUnavailableError,);
+    expect(() => assertHonkboxVideoAvailable(videoProbe(true,),)).not.toThrow();
   });
 
   test("submits, polls and selects the primary artifact with bearer auth", async () => {
@@ -130,6 +136,8 @@ describe("honkbox video client", () => {
     },);
 
     expect(auth(),).toBe("Bearer test-key",);
+    expect(paths[0],).toBe(`POST /v1${HONKBOX_VIDEO_JOBS_PATH}`,);
+
     expect(paths,).toEqual([
       "POST /v1/videos/jobs",
       "GET /v1/videos/jobs/job-7",
