@@ -18,8 +18,8 @@ import { spawn, } from "bun";
 import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
-import { tmpdir, } from "node:os";
 import { join, relative, resolve, sep, } from "node:path";
+import { appTmpRoot, } from "../test-utils/tmp-root";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 
 /** What a probe learned from one python3 binary. */
@@ -428,7 +428,7 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
 
     let tempDir: string | undefined;
     try {
-      tempDir = await fsPromises.mkdtemp(join(tmpdir(), "loop-lore-python-",),);
+      tempDir = await fsPromises.mkdtemp(join(appTmpRoot("python",), "loop-lore-python-",),);
       const executedPath = join(tempDir, "recipe.py",);
       await fsPromises.writeFile(executedPath, recipe,);
       const out = await runProcess(
