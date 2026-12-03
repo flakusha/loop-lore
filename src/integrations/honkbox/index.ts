@@ -123,3 +123,33 @@ export type {
   IngestHonkboxJobResultOptions,
   IngestHonkboxJobResultOutcome,
 } from "./result-ingest";
+
+export {
+  HONKBOX_BLENDER_JOB_PATH,
+  HONKBOX_BLENDER_TOOL_CAPABILITY,
+  HONKBOX_BLENDER_TOOL_ID,
+  HONKBOX_MESH_REROUTE_PATH,
+  HonkboxBlenderUnavailableError,
+  submitHonkboxBlenderJob,
+  submitHonkboxMeshReroute,
+} from "./blender";
+export type {
+  BlenderJobAccepted,
+  BlenderJobRequest,
+  BlenderMeshFormat,
+  BlenderStage,
+  MeshRerouteHints,
+  MeshRerouteOutcome,
+  MeshRerouteRequest,
+  SubmitHonkboxBlenderOptions,
+} from "./blender";
+export {
+  HONKBOX_BLENDER_ARTIFACT_KIND,
+  ingestBlenderJobArtifact,
+  selectBlenderArtifact,
+} from "./blender-ingest";
+export type {
+  BlenderArtifactIngest,
+  IngestBlenderJobArtifactOptions,
+  IngestBlenderJobArtifactOutcome,
+} from "./blender-ingest";
