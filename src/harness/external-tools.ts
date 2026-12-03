@@ -54,7 +54,8 @@ export const CTX_TOOLS: ReadonlySet<string> = new Set([
 /** Child stdout ceiling; truncation is reported in the tool result metadata. */
 export const MAX_EXTERNAL_OUTPUT_BYTES = 64 * 1024;
 const MAX_CTX_ARGS_BYTES = 32 * 1024;
-const DEFAULT_TIMEOUT_MS = 20_000;
+/** Default child timeout for every external tool. */
+export const DEFAULT_TIMEOUT_MS = 20_000;
 
 /** Minimal structural contract satisfied by `Bun.spawn`. */
 export interface ExternalProcess {
@@ -93,7 +94,12 @@ export function externalToolsEnabled(env: NodeJS.ProcessEnv = process.env,): boo
   return env[EXTERNAL_TOOLS_ENV] === "1";
 }
 
-function errorResult(message: string,): ToolResult {
+/**
+ * The shared failure result — a structured error, never a throw.
+ * @param message - what went wrong
+ * @returns an error tool result
+ */
+export function errorResult(message: string,): ToolResult {
   return { content: jsonStringifyOr({ error: message, },), isError: true, };
 }
 
@@ -170,6 +176,40 @@ function toResult(label: string, run: ExternalRun,): ToolResult {
   };
 }
 
+/**
+ * Build the argv for one lean-ctx MCP tool call — the single calling
+ * convention shared by ctx_call and sandbox_run.
+ * @param tool - the lean-ctx tool name
+ * @param json - the serialized tool arguments
+ * @param cwd - the project root handed to lean-ctx
+ * @returns the argv array (never a shell string)
+ */
+export function ctxCallArgv(tool: string, json: string, cwd: string,): string[] {
+  return ["lean-ctx", "call", tool, "--project-root", cwd, "--json", json,];
+}
+
+/**
+ * Run one lean-ctx MCP tool through the argv-only spawn path.
+ * @param tool - the lean-ctx tool name
+ * @param args - the tool arguments
+ * @param options - the shared external tool options
+ * @param signal - abort signal from the execution context
+ * @returns the tool result — an error result when the child fails
+ */
+export async function runCtxTool(
+  tool: string,
+  args: unknown,
+  options: ExternalToolOptions,
+  signal?: AbortSignal,
+): Promise<ToolResult> {
+  const json = jsonStringifyOr(args,);
+  if (json.length > MAX_CTX_ARGS_BYTES) {
+    return errorResult(`args exceed ${MAX_CTX_ARGS_BYTES} bytes`,);
+  }
+
+  return toResult(tool, await runExternal(ctxCallArgv(tool, json, options.cwd ?? process.cwd(),), options, signal,),);
+}
+
 /** Build the rtk tool. Read-only subcommands only; argv never passes a shell. */
 export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefinition {
   return {
@@ -242,28 +282,8 @@ export function createCtxCallTool(options: ExternalToolOptions = {},): ToolDefin
         return errorResult("args must be an object",);
       }
 
-      const json = jsonStringifyOr(args,);
-      if (json.length > MAX_CTX_ARGS_BYTES) {
-        return errorResult(`args exceed ${MAX_CTX_ARGS_BYTES} bytes`,);
-      }
-
       try {
-        return toResult(
-          tool,
-          await runExternal(
-            [
-              "lean-ctx",
-              "call",
-              tool,
-              "--project-root",
-              options.cwd ?? process.cwd(),
-              "--json",
-              json,
-            ],
-            options,
-            ctx?.signal,
-          ),
-        );
+        return await runCtxTool(tool, args, options, ctx?.signal,);
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }

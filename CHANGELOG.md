@@ -9,6 +9,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **Opt-in `web_search` and `sandbox_run` harness tools** — `web_search` delegates to the configured MCP search server (`[mcp.servers.*]`, stdio transport, already-declared `@modelcontextprotocol/sdk` — no new dependency), `sandbox_run` delegates to the lean-ctx `ctx_execute` sandbox through the same argv-only spawn path `ctx_call` uses; both register only when `LOOP_LORE_EXTERNAL_TOOLS=1`, both are read-only in the tool registry (a subagent inherits them), and an unconfigured or failed delegation answers with a structured error instead of throwing.
+
 - **XML tool-call fallback parser** — when a provider returns zero native tool calls for a turn, the generation tool loop (streaming and non-streaming) recovers tool calls embedded in the plain content as XML: DeepSeek/qwen-style `<tool_call>{JSON}</tool_call>` blocks, qwen `<tool_call><function=…><parameter=…>` XML, and legacy `<function_calls><invoke name="…">` XML. The provider-native path stays preferred and byte-identical; malformed XML or unparsable arguments fail closed to the unchanged plain-text path and never throw into the stream loop.
 
 - **Lenient JSON healing for tool-call arguments** — near-valid JSON in tool-call `arguments` (fenced ```json blocks, trailing commas, single or smart quotes, raw newlines inside string literals, unbalanced brackets) is repaired in one pass before the args-object validation gate, and every applied heal is logged; already-valid JSON passes through byte-for-byte and anything that still fails to parse fails closed with the original input retained.

@@ -21,6 +21,7 @@
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
 import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, } from "./external-tools";
+import { SANDBOX_RUN, sandboxRunTool, WEB_SEARCH, webSearchTool, } from "./web-tools";
 
 /** Declared invocation cost class. */
 export type ToolCost = "free" | "cheap" | "expensive";
@@ -75,6 +76,24 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     requiresExternalTools: true,
     discoveryOnly: false,
   },
+  {
+    name: WEB_SEARCH,
+    domain: "web-search",
+    cost: "cheap",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+  },
+  {
+    name: SANDBOX_RUN,
+    domain: "sandbox",
+    cost: "cheap",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+  },
 ];
 
 /** Filter inputs shared by registry queries. */
@@ -123,6 +142,8 @@ export function catalogLines(entries: readonly ToolRegistryEntry[],): string[] {
 const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [RTK_RUN]: rtkRunTool,
   [CTX_CALL]: ctxCallTool,
+  [WEB_SEARCH]: webSearchTool,
+  [SANDBOX_RUN]: sandboxRunTool,
 };
 
 /**
