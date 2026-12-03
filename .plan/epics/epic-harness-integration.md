@@ -544,6 +544,14 @@ Concrete gaps with evidence; each has an explicit `IN or OUT?` marker.
 - [ ] TASK-harness-delegated-permission-grants — spawn-time capability grants persisted on chat_branches
 - [x] TASK-harness-worktree-scope-guard — worktree-root path guard + explicit request_root_change escalation — Done (`TASK-harness-worktree-scope-guard`)
 - [ ] TASK-harness-multi-agent-turn-queue — assistant participant turns + detached-job parallelism (deferred until Option C); harness-profile turn queue + admin surface delivered on `orchestration-queue` (migration `100_harness_queue_turns`, `src/integrations/harness/queue.ts`, `/api/v1/harness/queue`) — assistant-participant flavor remains
+- [ ] TASK-harness-xml-tool-call-fallback-parser-for-non-openai-formats — provider-agnostic XML tool-call fallback when the provider returns none (2026-12-03 review §7.1, highest value)
+- [ ] TASK-harness-lenient-json-healing-in-ctx-call-args-validation — best-effort JSON repair before strict args validation (2026-12-03 review §7.2)
+- [ ] TASK-harness-promote-web-search-and-sandbox-run-as-opt-in-harness — web_search/sandbox_run behind LOOP_LORE_EXTERNAL_TOOLS=1 with role gating (2026-12-03 review §7.3)
+- [ ] TASK-harness-transparent-native-to-lean-ctx-adapter-for-file-ops — deferred adapter; prompt-doc decision record (2026-12-03 review §7.4)
+- [ ] TASK-harness-dsml-tool-call-leakage-recovery-for-deepseek-promote — DeepSeek-class DSML markup recovery, generic-XML sibling built first
+- [ ] TASK-harness-annex-advisory-at-agent-worktree-spawn — annex content-absent advisory at spawn, mirroring giwt annexAdvisory (addendum-binary)
+- [ ] TASK-harness-explicit-fetch-before-agent-worktree-spawn — resolve-check → fetch → retry → actionable failure; two-track doc paragraph
+- [ ] TASK-harness-lfs-xet-inclusion-surface-research — LFS/Xet inclusion verdicts: passthrough rows, smudge-vs-caps, Xet re-check trigger
 
 Closeout 2026-11-19: shipped — harness-profile turn queue + admin surface (migration `100_harness_queue_turns`, `src/integrations/harness/queue.ts`, `/api/v1/harness/queue`); the assistant-participant flavor remains unbuilt.
 
