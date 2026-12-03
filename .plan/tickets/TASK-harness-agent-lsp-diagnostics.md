@@ -4,6 +4,8 @@
 # TASK: Harness agent LSP diagnostics
 
 **Status:** Not Started
+
+**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
