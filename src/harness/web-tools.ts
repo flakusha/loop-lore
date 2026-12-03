@@ -9,7 +9,9 @@
  * the app config); no search is reimplemented here and no dependency is added
  * — `@modelcontextprotocol/sdk` is already declared in package.json.
  * sandbox_run delegates to the lean-ctx MCP execute tool through the SAME
- * argv-only spawn path `ctx_call` uses.
+ * argv-only spawn path `ctx_call` uses. It executes code, so the registry
+ * classifies it as a write tool (fail closed) — only an explicitly granted
+ * caller inherits it.
  *
  * The set registers only when LOOP_LORE_EXTERNAL_TOOLS=1 (see
  * {@link optInExternalTools}): a production chat server must not expose
@@ -235,7 +237,7 @@ export function createSandboxRunTool(options: ExternalToolOptions = {},): ToolDe
   return {
     name: SANDBOX_RUN,
     description:
-      "Run code in the lean-ctx sandbox (MCP ctx_execute). Pass {code, language}; the sandboxed lean-ctx process runs it and returns its output. Never invent a shell or a raw exec tool.",
+      "Run code in the lean-ctx sandbox (MCP ctx_execute). Pass {code, language}; the sandboxed lean-ctx process runs it and returns its output. It executes code, so it is write-gated — a scoped subagent needs an explicit write grant to inherit it. Never invent a shell or a raw exec tool.",
     parameters: {
       type: "object",
       properties: {

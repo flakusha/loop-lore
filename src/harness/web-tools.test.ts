@@ -3,8 +3,9 @@
 
 /**
  * Tests for the opt-in web_search/sandbox_run harness tools: the
- * LOOP_LORE_EXTERNAL_TOOLS gate, the read-only role gate, the delegation to
- * the configured MCP server and the structured failure result.
+ * LOOP_LORE_EXTERNAL_TOOLS gate, the role gate (web_search read-only,
+ * sandbox_run write-gated), the delegation to the configured MCP server and
+ * the structured failure result.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
 import { mkdtemp, rm, writeFile, } from "node:fs/promises";
@@ -145,19 +146,25 @@ describe("prompt surface", () => {
 });
 
 describe("role gate", () => {
-  test("both tools are read-only, so a subagent inherits them", () => {
+  test("web_search is read-only; sandbox_run needs an explicit write grant", () => {
     const inherited = subagentSubset(false,).map((entry,) => entry.name);
     expect(inherited,).toContain(WEB_SEARCH,);
-    expect(inherited,).toContain(SANDBOX_RUN,);
+    expect(inherited,).not.toContain(SANDBOX_RUN,);
+
+    const granted = subagentSubset(true,).map((entry,) => entry.name);
+    expect(granted,).toContain(SANDBOX_RUN,);
 
     const guest = filterRegistry({ role: "guest", allowWrite: false, },).map((entry,) => entry.name);
     expect(guest,).toContain(WEB_SEARCH,);
-    expect(guest,).toContain(SANDBOX_RUN,);
+    expect(guest,).not.toContain(SANDBOX_RUN,);
+
+    const guestWithWrite = filterRegistry({ role: "guest", allowWrite: true, },).map((entry,) => entry.name);
+    expect(guestWithWrite,).toContain(SANDBOX_RUN,);
   });
 
-  test("no write tool was introduced", () => {
+  test("the write-classified tools are ctx_call and sandbox_run", () => {
     const writers = TOOL_REGISTRY.filter((entry,) => entry.sideEffects === "write").map((entry,) => entry.name);
-    expect(writers,).toEqual(["ctx_call",],);
+    expect(writers,).toEqual(["ctx_call", "sandbox_run",],);
   });
 
   test("the catalog lines carry both names and no schema", () => {

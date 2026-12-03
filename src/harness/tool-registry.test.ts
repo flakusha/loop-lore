@@ -49,6 +49,7 @@ describe("tool registry filtering", () => {
     const names = (taskType?: string,) => filterRegistry({ taskType, allowWrite: true, },).map((e,) => e.name);
     expect(names("source-code",),).toEqual(["rtk_run", "ctx_call",],);
     expect(names("web-search",),).toEqual(["web_search",],);
+    expect(names("sandbox",),).toEqual(["sandbox_run",],);
     expect(names("music",),).toEqual([],);
   });
 
@@ -58,6 +59,8 @@ describe("tool registry filtering", () => {
     expect(withWrite.length,).toBeGreaterThan(readOnly.length,);
     expect(readOnly,).not.toContain("ctx_call",);
     expect(withWrite,).toContain("ctx_call",);
+    expect(readOnly,).not.toContain("sandbox_run",);
+    expect(withWrite,).toContain("sandbox_run",);
   });
 
   test("unknown roles rank lowest, not highest", () => {
@@ -97,10 +100,12 @@ describe("subagent subset inheritance", () => {
     }
 
     expect(subset.map((e,) => e.name),).not.toContain("ctx_call",);
+    expect(subset.map((e,) => e.name),).not.toContain("sandbox_run",);
   });
 
   test("an explicit write grant widens the subset to the full registry", () => {
     expect(subagentSubset(true,).length,).toBe(TOOL_REGISTRY.length,);
+    expect(subagentSubset(true,).map((e,) => e.name),).toContain("sandbox_run",);
   });
 });
 

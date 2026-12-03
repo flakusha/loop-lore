@@ -27,7 +27,7 @@ export const externalToolsSection: SectionBuilder = {
         "ctx_call takes {tool, args}; allowed tools are ctx_read, ctx_patch, ctx_glob, ctx_search, ctx_tree, ctx_delta, ctx_compose, ctx_callgraph and ctx_graph.",
         "Prefer structure discovery (rtk status/ls/tree, ctx_tree/ctx_glob/ctx_callgraph) before full reads (ctx_read/grep).",
         "Anchored hashes for ctx_patch come from a prior ctx_read. Never invent a shell, file-read or file-write tool.",
-        "web_search queries the configured MCP search server ([mcp.servers.*]); sandbox_run runs code in the lean-ctx sandbox (ctx_execute). Both are opt-in: they exist only when LOOP_LORE_EXTERNAL_TOOLS=1.",
+        "web_search queries the configured MCP search server ([mcp.servers.*]); sandbox_run runs code in the lean-ctx sandbox (ctx_execute) and is write-gated, so a scoped subagent inherits it only with an explicit write grant. Both are opt-in: they exist only when LOOP_LORE_EXTERNAL_TOOLS=1.",
         "Chat users can invoke /rtk and /ctx directly; site admins see their output as a chat message on web and TUI.",
         "VCS is two-track: the harness worktree API shells raw git directly (a resolve → fetch → retry ladder runs before `git worktree add`, with no giwt call), while giwt stays the operator's managed worktree/VCS CLI outside the harness; push and other network sync are operator-owned on both tracks.",
       ].join("\n",),
