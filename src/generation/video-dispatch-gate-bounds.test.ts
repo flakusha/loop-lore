@@ -164,7 +164,7 @@ describe("video dispatch gate — bounds", () => {
   test("external providers bypass honkbox queue admission", async () => {
     let ran = false;
     await dispatchThroughVideoGate({
-      providers: [{ name: "external", },],
+      providers: [{},],
       queueDecision: { action: "deny", reason: "retry-after", waitMs: 0, retryAfterMs: 5_000, },
       run: async () => {
         ran = true;
