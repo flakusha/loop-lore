@@ -40,6 +40,17 @@ async function openAndSelectChat(
     (state,) => state.activeChat === SEED.soloChat.id,
     10_000,
   );
+
+  // `activeChat` is assigned before chat participants load, so the send gate
+  // can still be closed here. Under load a plain click then times out on the
+  // disabled button (sendBlockedReason === "no_active_chat").
+  await waitForAlpineState(
+    page,
+    "[x-data='chatState()']",
+    (state,) => state.sendBlockedReason === null,
+    10_000,
+  );
+  await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 }
 
 describe("Chat send round-trip (plaintext)", () => {
