@@ -3,7 +3,7 @@
 
 # TASK: Harness: annex advisory at agent worktree spawn
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -19,10 +19,10 @@ giwt's dump gate (giwt `src/backup/annex-gate.ts`) stores annex symlinks, not co
 
 **Acceptance Criteria:**
 
-- [ ] Spawn probes `.git/annex` presence filesystem-only; absent = zero extra spawns.
-- [ ] When present, run `git annex find --not --in here` and attach count + sample paths to the spawn result.
-- [ ] Probe failure (no git-annex binary, command error) degrades to a note, never fails the spawn.
-- [ ] Unit tests: non-annex repo (no spawn), annex-clean repo (empty), annex with dropped content (reported), probe failure (note, spawn succeeds).
+- [x] Spawn probes `.git/annex` presence filesystem-only; absent = zero extra spawns.
+- [x] When present, run `git annex find --not --in here` and attach count + sample paths to the spawn result.
+- [x] Probe failure (no git-annex binary, command error) degrades to a note, never fails the spawn.
+- [x] Unit tests: non-annex repo (no spawn), annex-clean repo (empty), annex with dropped content (reported), probe failure (note, spawn succeeds).
 
 ## Related Files
 

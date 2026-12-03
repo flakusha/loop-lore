@@ -21,7 +21,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/crea
 import { cleanupIdleWorktrees, } from "../cleanup";
 import { mintAgentToken, } from "./auth";
 import { createWorktreeSlotQueue, type WorktreeSlotOutcome, } from "./queue";
-import type { WaitWorktreeSlot, } from "./types";
+import type { SpawnResult, WaitWorktreeSlot, } from "./types";
 import {
   AgentWorktreeError,
   gitWorktreeAdd,
@@ -58,7 +58,7 @@ async function tokenWithWorktreeScope(): Promise<{ id: string; raw: string }> {
 }
 
 function makeApp(opts: {
-  spawn?: (args: { path: string; branch: string },) => Promise<void>;
+  spawn?: (args: { path: string; branch: string },) => Promise<SpawnResult>;
   waitSlot?: WaitWorktreeSlot;
 } = {},) {
   const queue = createWorktreeSlotQueue();
@@ -69,6 +69,7 @@ function makeApp(opts: {
     globalLimiter: createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     spawnWorktree: opts.spawn ?? (async () => {
       // Route cases assert the DB row; the real git path has its own case.
+      return {};
     }),
     measureDirectoryBytes: async () => 1_024,
     // Deterministic route tests: one capacity probe, never a real timer.
@@ -150,6 +151,7 @@ describe("POST /agent/worktrees", () => {
     const app = makeApp({
       spawn: async () => {
         spawnCalls += 1;
+        return {};
       },
       waitSlot: () => deniedSlot(3,),
     },);
