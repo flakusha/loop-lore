@@ -108,7 +108,12 @@ export class McpClient {
       const raw = await this.client.callTool(
         { name, arguments: args, },
         undefined,
-        { signal: ctx?.signal, timeout: this.config.server.timeoutMs || undefined, },
+        {
+          signal: ctx?.signal,
+          timeout: this.config.server.timeoutMs === 0
+            ? Number.MAX_SAFE_INTEGER
+            : this.config.server.timeoutMs || undefined,
+        },
       );
 
       return mcpResultToToolResult(raw,);

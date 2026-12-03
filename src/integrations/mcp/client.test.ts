@@ -117,13 +117,23 @@ describe("mcpToolToDefinition", () => {
     expect(result?.content,).toContain("server gone",);
   });
 
-  test("timeout 0 keeps the native no-timeout contract", () => {
-    const client = newClient({}, {
+  test("timeout 0 keeps the native no-timeout contract", async () => {
+    const sdk = fakeClient();
+    const config: McpClientConfig = {
       namespace: "lean-ctx",
       server: { transport: "http", url: "http://127.0.0.1/mcp", timeoutMs: 0, },
-    },);
+    };
 
-    expect(mcpToolToDefinition(client, TOOL, new Set(),)?.timeoutMs,).toBe(Number.MAX_SAFE_INTEGER,);
+    const client = new McpClient(config, { client: sdk, transport: fakeTransport(), },);
+    const def = mcpToolToDefinition(client, TOOL, new Set(),);
+
+    expect(def?.timeoutMs,).toBe(Number.MAX_SAFE_INTEGER,);
+    await def?.handler({},);
+    expect(sdk.callTool,).toHaveBeenCalledWith(
+      { name: "ctx_read", arguments: {}, },
+      undefined,
+      { signal: undefined, timeout: Number.MAX_SAFE_INTEGER, },
+    );
   });
 });
 
