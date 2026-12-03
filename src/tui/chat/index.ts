@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 386
+// size-allow: 570
 /**
  * TUI Chat Widget (pi-tui)
  *
@@ -37,6 +37,14 @@ import { dispatchModerationCommand, MODERATION_COMMANDS, } from "./moderation-co
 import { applyStreamRow, } from "./stream-row";
 import { TranscriptPane, } from "./transcript";
 import type { ChatHost, ChatMessage, ChatWidgetOptions, } from "./types";
+import {
+  answerVnPrompt as answerVnPromptDispatch,
+  formatVnPromptRows,
+  loadVnPrompts,
+  numberedOptions,
+  type NumberedVnOption,
+  type VnPrompt,
+} from "./vn-prompts";
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
@@ -74,6 +82,12 @@ export class ChatWidget implements Component, ChatHost {
   private onChatChange?: (chatId: string,) => void;
   private onAssetsRefresh: () => void;
   private linkAsset?: (assetId: string,) => Promise<boolean>;
+  /** Scene the VN card routes are queried about; no scene renderer in the TUI. */
+  vnSceneIndex = 0;
+  /** Pending cards currently rendered as numbered transcript rows. */
+  private vnPrompts: VnPrompt[] = [];
+  private vnPromptRows = 0;
+  private vnLoadSeq = 0;
 
   /** @returns row count of the transcript, placeholder included. */
   get itemCount(): number {
@@ -228,6 +242,9 @@ export class ChatWidget implements Component, ChatHost {
     // gone with the old rows.
     this.typingRow = null;
     this.streamRow = null;
+    this.vnPrompts = [];
+    this.vnPromptRows = 0;
+    this.vnLoadSeq += 1;
     this.transcriptLines = Array.from(messages, (msg,) => formatMessageLine(msg,),);
     this.scrollToBottom();
   }
@@ -237,6 +254,9 @@ export class ChatWidget implements Component, ChatHost {
     this.messages = [];
     this.typingRow = null;
     this.streamRow = null;
+    this.vnPrompts = [];
+    this.vnPromptRows = 0;
+    this.vnLoadSeq += 1;
     this.transcriptLines = [];
     this.syncTranscript();
   }
@@ -282,6 +302,74 @@ export class ChatWidget implements Component, ChatHost {
     this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
     this.scrollToBottom();
   }
+  /** Remove the numbered block from the transcript tail. */
+  private clearVnPrompts(): void {
+    if (this.vnPromptRows === 0) { return; }
+    this.transcriptLines.splice(this.transcriptLines.length - this.vnPromptRows, this.vnPromptRows,);
+    this.vnPromptRows = 0;
+    this.vnPrompts = [];
+  }
+
+  /** Replace the tail block with rows for the pending cards. */
+  private setVnPrompts(prompts: VnPrompt[],): void {
+    this.clearVnPrompts();
+    this.vnPrompts = prompts;
+    const rows = formatVnPromptRows(prompts,);
+    this.transcriptLines.push(...rows,);
+    this.vnPromptRows = rows.length;
+    this.scrollToBottom();
+  }
+
+  /** Fetch pending cards once and render them; stale/changed chats are ignored. */
+  async refreshVnPrompts(): Promise<void> {
+    const chatId = this.chatId;
+    if (chatId === null) { return; }
+    const seq = ++this.vnLoadSeq;
+    const prompts = await loadVnPrompts({
+      chatId,
+      sessionToken: this.sessionToken,
+      sceneIndex: this.vnSceneIndex,
+    },);
+
+    if (seq !== this.vnLoadSeq || chatId !== this.chatId) { return; }
+    // A live typing/stream row owns the tail; do not splice it away.
+    if (this.typingRow !== null || this.streamRow !== null) { return; }
+    this.setVnPrompts(prompts,);
+  }
+
+  /** A bare option number resolves a pending card instead of sending a message. */
+  private tryAnswerVnPrompt(value: string,): boolean {
+    if (!/^[0-9]+$/.test(value,)) { return false; }
+    const target = numberedOptions(this.vnPrompts,)[Number(value,) - 1];
+    if (target === undefined) { return false; }
+    this.input.setValue("",);
+    this.completer.update("",);
+    void this.answerVnPrompt(target,);
+    return true;
+  }
+
+  /** POST the number's decision; the resolved card becomes plain history. */
+  private async answerVnPrompt(target: NumberedVnOption,): Promise<void> {
+    const chatId = this.chatId;
+    if (chatId === null) { return; }
+    const seq = this.vnLoadSeq;
+    const result = await answerVnPromptDispatch({
+      chatId,
+      sessionToken: this.sessionToken,
+      prompt: target.prompt,
+      option: target.option,
+    },);
+
+    if (seq !== this.vnLoadSeq || chatId !== this.chatId) { return; }
+    if (!result.ok) {
+      this.showError(result.error,);
+      return;
+    }
+
+    this.clearVnPrompts();
+    this.addMessage({ id: crypto.randomUUID(), role: "system", content: result.data, },);
+    await this.refreshVnPrompts();
+  }
 
   /** @inheritdoc */
   requestRender(): void {
@@ -312,6 +400,11 @@ export class ChatWidget implements Component, ChatHost {
     }
 
     const trimmed = value.trim();
+    if (this.tryAnswerVnPrompt(trimmed,)) {
+      this.requestRender();
+      return;
+    }
+
     // Client-side image-gen and upload: the TUI cannot rely on the web
     // frontend's command-action dispatch, so `/image` and `/upload` are
     // handled here. Anything else goes through the normal send path (the
@@ -478,6 +571,7 @@ export class ChatWidget implements Component, ChatHost {
    * @returns resolves once the list holds that page.
    */
   async loadMessages(): Promise<void> {
-    return loadMessagesDispatch(this,);
+    await loadMessagesDispatch(this,);
+    await this.refreshVnPrompts();
   }
 }
