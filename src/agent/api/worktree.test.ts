@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { mkdtemp, rm, stat, writeFile, } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { AgentTokenScope, } from "../../db/enums";
@@ -287,6 +287,159 @@ describe("real TTY-free git worktree", () => {
     } finally {
       await rm(repo, { recursive: true, force: true, },);
       await rm(target, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+});
+
+/**
+ * The explicit-fetch ladder is driven through a fake `git` shim on PATH: it
+ * records every invocation to $GIT_LOG, answers `rev-parse --verify` from
+ * $REVPARSE_MAX_FAILS (1 until that many misses were served, then 0) and
+ * `fetch` from $FETCH_CODE. Arguments are logged verbatim so the tests assert
+ * the exact refs the ladder hands to git.
+ */
+async function makeFakeGitRepo(): Promise<{ bin: string; repo: string; log: string }> {
+  const bin = await mkdtemp(join(tmpdir(), "rsi-fetch-bin-",),);
+  const repo = await mkdtemp(join(tmpdir(), "rsi-fetch-repo-",),);
+  const log = join(repo, "git-calls.log",);
+  await writeFile(
+    join(bin, "git",),
+    [
+      "#!/bin/sh",
+      'echo "$@" >> "$GIT_LOG"',
+      'case "$1" in',
+      "  rev-parse)",
+      '    seen="${GIT_LOG}.seen"',
+      '    count=$(cat "$seen" 2>/dev/null || echo 0)',
+      '    count=$((count + 1)); echo "$count" > "$seen"',
+      '    [ "$count" -gt "${REVPARSE_MAX_FAILS:-0}" ] && exit 0',
+      "    exit 1 ;;",
+      '  fetch) exit "${FETCH_CODE:-0}" ;;',
+      '  remote) echo "${FAKE_REMOTE:-origin}" ;;',
+      "  *) exit 0 ;;",
+      "esac",
+    ].join("\n",) + "\n",
+  );
+
+  await chmod(join(bin, "git",), 0o755,);
+  return { bin, repo, log, };
+}
+
+async function readGitLog(log: string,): Promise<string[]> {
+  try {
+    return (await readFile(log, "utf8",)).split("\n",).filter(Boolean,);
+  } catch {
+    return [];
+  }
+}
+
+describe("explicit fetch before agent worktree spawn", () => {
+  const savedPath = process.env.PATH;
+  const saved: Record<string, string | undefined> = {};
+  const take = (name: string,) => {
+    saved[name] = process.env[name];
+  };
+
+  const restore = () => {
+    process.env.PATH = savedPath;
+    for (const [name, value,] of Object.entries(saved,)) {
+      if (value === undefined) { delete process.env[name]; }
+      else { process.env[name] = value; }
+    }
+  };
+
+  test("base present locally: worktree add runs, no fetch spawned", async () => {
+    const { bin, repo, log, } = await makeFakeGitRepo();
+    take("GIT_LOG",);
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.GIT_LOG = log;
+    process.env.REVPARSE_MAX_FAILS = "0";
+    try {
+      await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "main", path: join(repo, "wt",), },);
+      const calls = await readGitLog(log,);
+      expect(calls.some((c,) => c.startsWith("fetch",)),).toBe(false,);
+      expect(calls,).toContain("worktree add -b agent/x wt main",);
+    } finally {
+      restore();
+      await rm(bin, { recursive: true, force: true, },);
+      await rm(repo, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+
+  test("base missing then found after one fetch of the configured remote", async () => {
+    const { bin, repo, log, } = await makeFakeGitRepo();
+    take("GIT_LOG",);
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.GIT_LOG = log;
+    process.env.REVPARSE_MAX_FAILS = "1";
+    try {
+      await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "origin/main", path: join(repo, "wt",), },);
+      const calls = await readGitLog(log,);
+      expect(calls.filter((c,) => c.startsWith("fetch",)),).toEqual(["fetch origin",],);
+      expect(calls,).toContain("worktree add -b agent/x wt origin/main",);
+    } finally {
+      restore();
+      await rm(bin, { recursive: true, force: true, },);
+      await rm(repo, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+
+  test("base still missing after fetch: clean failure naming remote + ref, no spawn, no leftovers", async () => {
+    const { bin, repo, log, } = await makeFakeGitRepo();
+    take("GIT_LOG",);
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.GIT_LOG = log;
+    process.env.REVPARSE_MAX_FAILS = "999";
+    try {
+      let error: unknown;
+      try {
+        await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "origin/main", path: join(repo, "wt",), },);
+      } catch (e) {
+        error = e;
+      }
+
+      expect(error instanceof AgentWorktreeError,).toBe(true,);
+      const err = error as AgentWorktreeError;
+      expect(err.code,).toBe("base_unresolvable",);
+      expect(err.status,).toBe(404,);
+      expect(err.message,).toContain('remote "origin"',);
+      expect(err.message,).toContain("origin/main",);
+      const calls = await readGitLog(log,);
+      expect(calls.filter((c,) => c.startsWith("worktree",)),).toEqual([],);
+      expect(await stat(join(repo, "wt",),).then(() => true, () => false,),).toBe(false,);
+    } finally {
+      restore();
+      await rm(bin, { recursive: true, force: true, },);
+      await rm(repo, { recursive: true, force: true, },);
+    }
+  }, 30_000,);
+
+  test("fetch failure surfaces verbatim after exactly one fetch attempt", async () => {
+    const { bin, repo, log, } = await makeFakeGitRepo();
+    take("GIT_LOG",);
+    process.env.PATH = `${bin}:${process.env.PATH}`;
+    process.env.GIT_LOG = log;
+    process.env.REVPARSE_MAX_FAILS = "999";
+    process.env.FETCH_CODE = "128";
+    try {
+      let error: unknown;
+      try {
+        await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "origin/main", path: join(repo, "wt",), },);
+      } catch (e) {
+        error = e;
+      }
+
+      expect(error instanceof AgentWorktreeError,).toBe(true,);
+      const err = error as AgentWorktreeError;
+      expect(err.message,).toContain("fetch exited 128",);
+      expect(err.message,).toContain('remote "origin"',);
+      const calls = await readGitLog(log,);
+      expect(calls.filter((c,) => c.startsWith("fetch",)).length,).toBe(1,);
+      expect(calls.filter((c,) => c.startsWith("worktree",)),).toEqual([],);
+    } finally {
+      restore();
+      await rm(bin, { recursive: true, force: true, },);
+      await rm(repo, { recursive: true, force: true, },);
     }
   }, 30_000,);
 });

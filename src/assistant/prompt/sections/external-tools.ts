@@ -28,6 +28,7 @@ export const externalToolsSection: SectionBuilder = {
         "Prefer structure discovery (rtk status/ls/tree, ctx_tree/ctx_glob/ctx_callgraph) before full reads (ctx_read/grep).",
         "Anchored hashes for ctx_patch come from a prior ctx_read. Never invent a shell, file-read or file-write tool.",
         "Chat users can invoke /rtk and /ctx directly; site admins see their output as a chat message on web and TUI.",
+        "VCS is two-track: the harness worktree API shells raw git directly (a resolve → fetch → retry ladder runs before `git worktree add`, with no giwt call), while giwt stays the operator's managed worktree/VCS CLI outside the harness; push and other network sync are operator-owned on both tracks.",
       ].join("\n",),
     ),
   },],
