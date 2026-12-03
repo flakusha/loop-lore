@@ -4,6 +4,7 @@
 # TASK: Wire intent output to workflow-runner.startWorkflow
 
 **Status:** Done
+**Priority:** medium
 **Effort:** Small
 **Epic:** epic-workflow-engine
 **Tags:** assistant, workflow, intent

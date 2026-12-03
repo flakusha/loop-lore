@@ -3,7 +3,10 @@
 
 # TASK: Turn send gate (block send/accept, allow edit)
 
-**Status:** In Progress
+**Summary:** (see ## Summary below)
+**Context:** (see ## Status Notes below)
+**Acceptance Criteria:** (see ## Acceptance Criteria below)
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-actor-turn-skip
@@ -25,3 +28,5 @@ One authoritative seam: `enforceTurnSendGate` (`src/routes/messages/turn-send-ga
 ## Status Notes
 
 2026-11-29 (backend finisher): implemented the backend verdict + one shared send-pipeline seam, removed the old VN-only gate from `guards.ts`, wired the composer button to the reactive verdict and kept the shipped skip control as the escape hatch. Status stays In Progress until the branch lands; no full `bun run check` was run in this lane (narrow gates only).
+
+**Resolved:** 2026-12-03 plan-only closeout against dev `02e1a2246`. Work landed on dev as `62366c2f1` (rebase of `fc3d4521c`, wave2 finalize 2026-11-30; evidence `.tmp/intercom/FIXED-wave2-finalize-2026-11-30.md:8,20,24`). On-dev code: `src/routes/messages/turn-send-gate.ts` (`evaluateTurnSendGate` / `enforceTurnSendGate`, reasons at `:21-25`), wired at `src/routes/messages/send-intake.ts`; frontend `src/components/chat/input-area.html:79-80,439-440` + `src/frontend/alpine/composer-pre-send.ts:90-115` + `src/frontend/alpine/composer-pre-send/send-gate.ts:31-36`. Tests: `turn-send-gate.test.ts`, `vn-decision-gate.test.ts`, `composer-pre-send.test.ts` — 76 pass / 0 fail; backend+frontend typecheck PASS; 5/5 narrow gates PASS.
