@@ -95,6 +95,21 @@ function route(opts: {
 
     if (url.startsWith("/api/v1/harness/models",)) { return modelsResponse(opts,); }
 
+    if (url.startsWith("/api/v1/harness/usage",)) {
+      return Response.json({
+        items: [{
+          profile: "p",
+          dispatchesInWindow: 2,
+          tokensInDay: 10,
+          quotaResetAt: null,
+          quotaSurface: "none",
+          breakerOpen: true,
+          breakerTrips: 1,
+          breakerCooldownRemainingMs: 500,
+        },],
+      },);
+    }
+
     return new Response("", { status: 404, },);
   };
 }
@@ -118,6 +133,7 @@ describe("adminHarness.loadHarness", () => {
     expect(state.harnessModelRows,).toHaveLength(2,);
     expect(state.harnessGapRows,).toEqual([{ toolingGap: "no-web-search", count: 4, },],);
     expect(state.harnessRunsEmpty(),).toBe(false,);
+    expect(state.harnessUsageRows[0]?.breakerOpen,).toBe(true,);
     expect(calls.sort(),).toEqual([
       "/api/v1/harness/escalations",
       "/api/v1/harness/ledger",
@@ -127,6 +143,7 @@ describe("adminHarness.loadHarness", () => {
       "/api/v1/harness/runs?limit=50",
       "/api/v1/harness/settings",
       "/api/v1/harness/stats",
+      "/api/v1/harness/usage",
     ],);
   });
 

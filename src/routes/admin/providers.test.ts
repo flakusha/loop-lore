@@ -12,6 +12,7 @@ import { getWatchdogHealth, resetHealthCache, scanAllProviders, } from "../../ad
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { LLMProvider, } from "../../generation/providers/types";
+import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { describeOrSkip, } from "../../test-utils/isolate-only";
 // The rescan test must work with an empty registry; registry-mutating suites
@@ -386,5 +387,37 @@ describeOrSkip("providers routes — populated registry + health cache", () => {
     expect(body.label,).toBe("Coverage Provider",);
     expect(body.models.map((m,) => m.id),).toEqual(["cov-model-1", "cov-model-2",],);
     expect(body.status,).toBe("healthy",);
+  });
+
+  test("admin models dashboard receives the same board ranking as chat messages", async () => {
+    await recordRanking(db, {
+      scope: "global",
+      scopeKey: "",
+      subjectKey: "hf:org/cov-model-1",
+      metric: "quality_score",
+      value: 55.5,
+      unit: "score",
+      basis: "imported",
+      source: "ugi",
+      observedAt: "2025-09-06T00:00:00.000Z",
+    },);
+
+    await scanAllProviders();
+    const app = makeAppWithRole(db, "admin",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/admin/providers/${COV_PROVIDER}/models`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      models: { id: string; globalScore?: { value: number; source: string } | null }[];
+    };
+
+    expect(body.models.find((m,) => m.id === "cov-model-1")?.globalScore,).toMatchObject({
+      value: 55.5,
+      source: "ugi",
+    },);
+
+    expect(body.models.find((m,) => m.id === "cov-model-2")?.globalScore,).toBeNull();
   });
 },);

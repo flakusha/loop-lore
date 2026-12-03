@@ -164,14 +164,28 @@ describe("session persistence (fake ACP fixture)", () => {
     expect(turn.text,).toBe("ok",);
   });
 
-  it("session/load replays one chunk into the transcript", async () => {
-    const server = serve({ FAKE_MODELS: "m", FAKE_REPLY: "replayed-history", },);
+  it("session/load replays one chunk when the agent advertises loadSession", async () => {
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_REPLY: "replayed-history",
+      FAKE_CAPABILITIES: '{"loadSession":true}',
+    },);
+
     const adapter = makeAdapter(server,);
 
     const transcript = await adapter.loadSession("remembered-9",);
 
     expect(transcript.text,).toBe("replayed-history",);
     expect(transcript.modes,).toEqual([],);
+    expect(server.readLog().some((item,) => item.event === "load_session"),).toBe(true,);
+  });
+
+  it("never calls session/load when the agent did not advertise it", async () => {
+    const server = serve({ FAKE_MODELS: "m", FAKE_CAPABILITIES: '{"loadSession":false}', },);
+    const adapter = makeAdapter(server,);
+
+    await expect(adapter.loadSession("remembered-9",),).rejects.toThrow(/not advertised/,);
+    expect(server.readLog().some((item,) => item.event === "load_session"),).toBe(false,);
   });
 });
 

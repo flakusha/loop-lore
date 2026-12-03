@@ -16,6 +16,7 @@ import type { Config, RegexTransform, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
 import { detectLocale, } from "../../middleware/i18n";
+import { globalScoresForModels, } from "../../models/global-score";
 import { notFound, } from "../../validation/middleware";
 import { jsonPaginated, } from "../http-utils";
 import { enrichMessageForList, } from "./helpers";
@@ -95,6 +96,32 @@ export async function listChatMessagesPage(
   } catch (error) {
     getChildLogger("routes.messages.read",)?.error(
       "Failed to attach message avatars",
+      error instanceof Error ? error : undefined,
+      { chatId, },
+    );
+  }
+
+  // Reuse the admin providers' global-score lookup so a board verdict is
+  // reachable on assistant messages too. A lookup failure leaves scores
+  // absent; it never costs the reader their message page.
+  try {
+    const modelIds = [
+      ...new Set(
+        enriched
+          .map((row,) => row.model_id)
+          .filter((id,): id is string => typeof id === "string" && id !== ""),
+      ),
+    ];
+
+    if (modelIds.length > 0) {
+      const scores = await globalScoresForModels(database, modelIds,);
+      for (const row of enriched) {
+        if (typeof row.model_id === "string") { row.globalScore = scores.get(row.model_id,) ?? null; }
+      }
+    }
+  } catch (error) {
+    getChildLogger("routes.messages.read",)?.error(
+      "Failed to attach model ranking scores",
       error instanceof Error ? error : undefined,
       { chatId, },
     );

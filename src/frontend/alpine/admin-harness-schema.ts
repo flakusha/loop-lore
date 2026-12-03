@@ -414,6 +414,22 @@ export const HarnessLedgerResponse = Type.Object({
 /** Static view of one ledger row, for typed table shaping. */
 export type HarnessLedgerRow = Static<typeof HarnessLedgerRowSchema>;
 
+/** One row of `GET /api/v1/harness/usage` (ledger snapshot + breaker state). */
+export const HarnessUsageRowSchema = Type.Object({
+  profile: Type.String(),
+  breakerOpen: Type.Boolean(),
+  breakerTrips: Type.Number(),
+  breakerCooldownRemainingMs: Type.Number(),
+},);
+
+/** `GET /api/v1/harness/usage` body. */
+export const HarnessUsageResponse = Type.Object({
+  items: Type.Array(HarnessUsageRowSchema,),
+},);
+
+/** Static view of one usage row, for typed table shaping. */
+export type HarnessUsageRow = Static<typeof HarnessUsageRowSchema>;
+
 /**
  * Admin-only Prometheus families that `/harness/metrics` adds over the public
  * scrape. The shared families are already covered by the stats cards.

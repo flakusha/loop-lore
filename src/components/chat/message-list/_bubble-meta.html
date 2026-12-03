@@ -61,4 +61,13 @@
       x-text="Math.round(turnForMessage(msg.id).qualityScore ?? 0) + '/100'"
     ></span>
   </template>
+  <!-- Board ranking from the same lookup the admin models dashboard renders -->
+  <template x-if="msg.globalScore">
+    <span
+      class="global-score-badge"
+      :title="msg.globalScore.metric + ' · ' + msg.globalScore.source"
+      data-testid="global-score-badge"
+      x-text="msg.globalScore.source + ' ' + msg.globalScore.value"
+    ></span>
+  </template>
 </div>
