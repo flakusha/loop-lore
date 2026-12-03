@@ -36,6 +36,7 @@ import {
   insertUsers,
 } from "../../../../src/test-utils/insert-helpers";
 import { uid, } from "../../../../src/utils";
+import { HONKBOX_EDIT_CAPABILITY_UNAVAILABLE, } from "./provider-selection";
 import { comfyuiProvider, handleRun, handleTemplates, imageEditRoutes, } from "./routes";
 import { templateRegistry, } from "./template-registry";
 import type { ImageEditBackend, ImageEditResult, WorkflowTemplate, } from "./types";
@@ -545,7 +546,7 @@ describe("POST /api/v1/image-edit/run", () => {
     }
   });
 
-  test("honkbox backend resolves to the honkbox adapter", async () => {
+  test("honkbox backend is refused when no capability probe is configured", async () => {
     const template: WorkflowTemplate = {
       id: `honkbox-coverage-${uid()}`,
       name: "Honkbox Coverage Only",
@@ -562,10 +563,13 @@ describe("POST /api/v1/image-edit/run", () => {
       const res = await authedApp.handle(
         jsonRequest(`${BASE}/run`, "POST", { template_id: template.id, backend: "honkbox", params: {}, },),
       );
-      // Before the fix getProvider threw here, so the body named the backend
-      // instead of reaching the adapter's missing-input-image guard.
-      expect(res.status,).toBe(500,);
-      expect(await res.text(),).toContain("honkbox image edit requires an input image parameter",);
+      // The capability gate runs before the adapter, so an unconfigured
+      // honkbox is a named 503 rather than a provider-level 500.
+      expect(res.status,).toBe(503,);
+      expect((await res.json()) as ErrorEnvelope,).toMatchObject({
+        error: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
+        code: "SERVICE_UNAVAILABLE",
+      },);
     } finally {
       templateRegistry.unregister(template.id,);
     }

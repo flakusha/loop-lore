@@ -9,6 +9,28 @@
  * `HONKBOX_BASE_URL` configured at all) leaves the ComfyUI action path alone.
  */
 
+/** Named error for a honkbox edit run whose probe is absent or unreachable. */
+export const HONKBOX_EDIT_CAPABILITY_UNAVAILABLE =
+  "Honkbox image edits unavailable: capability probe is absent or unreachable";
+
+/** Named error for a honkbox that does not advertise image edits. */
+export const HONKBOX_EDIT_CAPABILITY_UNSUPPORTED =
+  "Honkbox image edits unsupported: imageOps capability is not advertised";
+
+/**
+ * HTTP gate for an explicitly requested honkbox edit. Unlike
+ * {@link shouldUseHonkbox}, template compatibility is irrelevant here: the
+ * caller named the backend, so only the shipped `imageOps` gate decides.
+ * @param probe - the cached or fresh honkbox probe
+ * @returns whether the run is allowed, or why it must be refused
+ */
+export function honkboxEditCapabilityGate(
+  probe: HonkboxProbeResult | undefined,
+): "allowed" | "unavailable" | "unsupported" {
+  if (!probe?.ok) { return "unavailable"; }
+  return isHonkboxFeatureEnabled(probe, "imageOps",) ? "allowed" : "unsupported";
+}
+
 import {
   getHonkboxCapabilities,
   type HonkboxProbeResult,
