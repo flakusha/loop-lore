@@ -11681,7 +11681,8 @@
       "host"
     ],
     "source": ".plan/tickets/BUG-xdg-instance-slug-collides-on-same-port-different-host.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "2f43dc0"
   },
   "BUG-XDG-INSTANCE-SLUG-NOT-DERIVED-FROM-CONFIGURED-PORT": {
     "hash": "pending",
@@ -11701,7 +11702,8 @@
       "data-loss"
     ],
     "source": ".plan/tickets/BUG-xdg-instance-slug-not-derived-from-configured-port.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "9572396"
   },
   "BUG-XDG-LEGACY-DB-DETECTION-POINTS-AT-NON-LEGACY-PATH": {
     "hash": "pending",
@@ -11720,7 +11722,8 @@
       "warning"
     ],
     "source": ".plan/tickets/BUG-xdg-legacy-db-detection-points-at-non-legacy-path.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "7c111dd"
   },
   "BUG-XSS-FAIL-OPEN-WHEN-DOMPURIFY-MISSING": {
     "epic": "",
@@ -19186,7 +19189,8 @@
       "maintenance"
     ],
     "source": ".plan/tickets/epic-state-folder-db-maintenance.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "f800667"
   },
   "EPIC-STEALTH-CRIME": {
     "epic": "",
@@ -45954,7 +45958,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-giwt-docs-lint-fix-command.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "bc4835f"
   },
   "TASK-GIWT-ISSUES-GAINS-STATE-OPEN-CLOSED-ALL-FILTER": {
     "epic": "",
@@ -46682,7 +46687,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-agent-lsp-diagnostics.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "e6d10fc"
   },
   "TASK-HARNESS-ANNEX-ADVISORY-AT-AGENT-WORKTREE-SPAWN": {
     "hash": "3bca275",
@@ -46728,7 +46734,8 @@
       "loop-prevention"
     ],
     "source": ".plan/tickets/TASK-harness-assistant-budget-loop-guards.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "cb2e68c"
   },
   "TASK-HARNESS-ASSISTANT-PERSONALITIES": {
     "hash": "949aa8a",
@@ -46760,7 +46767,8 @@
       "context-budget"
     ],
     "source": ".plan/tickets/TASK-harness-assistant-tool-registry-discovery.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "15d17e4"
   },
   "TASK-HARNESS-AST-LAYER-CONSUMPTION-RESEARCH": {
     "hash": "pending",
@@ -46773,7 +46781,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-ast-layer-consumption-research.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "ee4cc8f"
   },
   "TASK-HARNESS-BACKLOG-JIRA": {
     "hash": "7ab14da",
@@ -47044,7 +47053,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-fresh-session-entrypoint-doc.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "c65b992"
   },
   "TASK-HARNESS-FRONTEND-CONSOLIDATION": {
     "hash": "4ae6238",
@@ -47070,7 +47080,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-git-issue-registry-push-or-drop.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "e574fba"
   },
   "TASK-HARNESS-GIWT-JSON-SURFACE": {
     "hash": "cd6c8b5",
@@ -47142,7 +47153,8 @@
       "coordination"
     ],
     "source": ".plan/tickets/TASK-harness-inter-agent-messaging-lanes.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "6480912"
   },
   "TASK-HARNESS-INTERCOM-BOARD-SOURCE-OF-TRUTH": {
     "hash": "pending",
@@ -47155,7 +47167,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-intercom-board-source-of-truth.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "08680eb"
   },
   "TASK-HARNESS-IRC-TTSR": {
     "hash": "1bdc949",
@@ -47367,7 +47380,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-per-thread-principal-and-secret-mount.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "68233a4"
   },
   "TASK-HARNESS-PLUGIN-RUNTIME": {
     "hash": "49ae132",
@@ -47638,7 +47652,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-ticket-index-sync-enforcement-decision.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "67e702f"
   },
   "TASK-HARNESS-TOOL-SANDBOX": {
     "hash": "13bfecb",
@@ -61602,7 +61617,8 @@
       "reliability"
     ],
     "source": ".plan/tickets/TASK-restart-inmemory-job-store-durability.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "0277314"
   },
   "TASK-RESTART-REQUIRED-INDICATOR-ON-SYSTEM-CONFIG-CHANGES": {
     "epic": "epic-frontend-admin",
@@ -61633,7 +61649,8 @@
       "reliability"
     ],
     "source": ".plan/tickets/TASK-restart-sweep-async-request-results.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "c03b489"
   },
   "TASK-RESTART-SWEEP-IVSS-SCENARIO-FRAGMENTS": {
     "hash": "pending",
@@ -61651,7 +61668,8 @@
       "reliability"
     ],
     "source": ".plan/tickets/TASK-restart-sweep-ivss-scenario-fragments.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "f46edcb"
   },
   "TASK-RESTART-VIDEO-DEFERRED-BOOT-PUMP": {
     "hash": "pending",
@@ -61669,7 +61687,8 @@
       "reliability"
     ],
     "source": ".plan/tickets/TASK-restart-video-deferred-boot-pump.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "4e2bd5f"
   },
   "TASK-RESTORE-ACCEPTANCE-EXTERNAL-ARCHIVES-ROW-COUNT-TABLE-PRESENC": {
     "hash": "a329812",
@@ -64474,7 +64493,8 @@
       "maintenance"
     ],
     "source": ".plan/tickets/TASK-state-folder-growth-budget-git-clean-safety.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "a070e9f"
   },
   "TASK-STATE-FOLDER-RETENTION-TTL-POLICY-PER-SCOPE": {
     "hash": "pending",
@@ -64492,7 +64512,8 @@
       "maintenance"
     ],
     "source": ".plan/tickets/TASK-state-folder-retention-ttl-policy-per-scope.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "f381fd1"
   },
   "TASK-STATE-FOLDER-VACUUM-ONLINE-BACKUP-SCHEDULE": {
     "hash": "pending",
@@ -64511,7 +64532,8 @@
       "maintenance"
     ],
     "source": ".plan/tickets/TASK-state-folder-vacuum-online-backup-schedule.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "6b98efe"
   },
   "TASK-STATE-MANAGEMENT-MODE-TRANSITIONS": {
     "epic": "epic-rpg-mechanics",
@@ -69806,7 +69828,8 @@
       "packaging"
     ],
     "source": ".plan/tickets/TASK-xdg-state-home-migration.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "1d36456"
   },
   "TASK-XMPP-INTEGRATION": {
     "epic": "epic-communications-integrations",
