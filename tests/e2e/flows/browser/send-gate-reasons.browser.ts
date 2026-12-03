@@ -186,7 +186,10 @@ describe("Composer send-gate reason matrix", () => {
 
         await waitForDomState(page, () => {
           const button = document.querySelector<HTMLButtonElement>("[data-testid='send-button']",);
-          const stateEl = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+          const stateEl = document.querySelector<HTMLElement>("[x-data='chatState()']",) as
+            | (HTMLElement & { _x_dataStack?: { sendGateHint?: string }[] })
+            | null;
+
           const hint = (stateEl?._x_dataStack?.[0] as { sendGateHint?: string } | undefined)?.sendGateHint;
           return button?.disabled === true && button.title === hint;
         }, 10_000,);
