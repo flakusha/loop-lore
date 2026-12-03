@@ -358,7 +358,7 @@ describe("explicit fetch before agent worktree spawn", () => {
       await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "main", path: join(repo, "wt",), },);
       const calls = await readGitLog(log,);
       expect(calls.some((c,) => c.startsWith("fetch",)),).toBe(false,);
-      expect(calls,).toContain("worktree add -b agent/x wt main",);
+      expect(calls,).toContain(`worktree add -b agent/x ${join(repo, "wt",)} main`,);
     } finally {
       restore();
       await rm(bin, { recursive: true, force: true, },);
@@ -376,7 +376,7 @@ describe("explicit fetch before agent worktree spawn", () => {
       await gitWorktreeAdd({ cwd: repo, branch: "agent/x", base: "origin/main", path: join(repo, "wt",), },);
       const calls = await readGitLog(log,);
       expect(calls.filter((c,) => c.startsWith("fetch",)),).toEqual(["fetch origin",],);
-      expect(calls,).toContain("worktree add -b agent/x wt origin/main",);
+      expect(calls,).toContain(`worktree add -b agent/x ${join(repo, "wt",)} origin/main`,);
     } finally {
       restore();
       await rm(bin, { recursive: true, force: true, },);
