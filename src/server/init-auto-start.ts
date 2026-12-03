@@ -15,6 +15,7 @@ import {
   HONKBOX_FEATURE_KEYS,
   isHonkboxFeatureEnabled,
 } from "../integrations/honkbox/capabilities";
+import { discoverHonkboxModels, honkboxModelLimits, } from "../integrations/honkbox/models";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
@@ -159,6 +160,26 @@ export async function initAutoStartServers(
           return;
         }
 
+        // Discover the catalog once at setup; failures keep the configured
+        // fallback model and never unregister the provider.
+        const baseUrl = `http://127.0.0.1:${instance.port}/v1`;
+        const discovery = await discoverHonkboxModels(
+          baseUrl,
+          honkboxCfg.apiKey,
+        );
+
+        if (discovery.ok) {
+          logger.info("honkbox models discovered", { module: "server", count: discovery.models.length, },);
+        } else {
+          logger.warn("honkbox model discovery failed — using configured model", {
+            module: "server",
+            reason: discovery.reason,
+            detail: discovery.detail,
+          },);
+        }
+
+        const models = discovery.ok ? honkboxModelLimits(discovery.models,) : {};
+
         // Supplemental provider: unlike llama.cpp, this never hijacks
         // generation.defaultProvider / defaultModels.
         registerProvider(
@@ -166,13 +187,13 @@ export async function initAutoStartServers(
           new OpenAiCompatibleProvider({
             name: "honkbox",
             label: "Auto-started honkbox",
-            baseUrl: `http://127.0.0.1:${instance.port}/v1`,
+            baseUrl,
             model: honkboxCfg.model ?? "local-chat",
             timeout: 60_000,
             retries: 2,
             allowUserApiKey: false,
             ...(honkboxCfg.apiKey ? { apiKey: honkboxCfg.apiKey, } : {}),
-            models: {},
+            models,
           },),
         );
 
@@ -181,7 +202,7 @@ export async function initAutoStartServers(
         // Probe capabilities at setup — never assumed. A failed probe
         // does NOT unregister the provider; honkbox features degrade off.
         const probe = await getHonkboxCapabilities({
-          baseUrl: `http://127.0.0.1:${instance.port}/v1`,
+          baseUrl,
           ...(honkboxCfg.apiKey ? { apiKey: honkboxCfg.apiKey, } : {}),
         },);
 
