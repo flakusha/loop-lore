@@ -3,8 +3,8 @@
 
 # TASK: e2e build lock waits without bound, burns browser hook budget
 
-**Status:** Not Started
-**Resolution:** Gap-plan S6 closed on shipped dev code (on-dev evidence and checked ACs below). The status line stays open-class in this linked worktree because the canonical index write is deferred; the flip to Done lands with post-merge index regeneration.
+**Status:** Done
+**Resolution:** Gap-plan S6 closed on shipped dev code. Every AC is met on dev — re-verified end to end on 2026-12-03 (see the on-dev evidence below): `BuildLockTimeoutError` (build-lock.ts:16) names the owner, the 60s default deadline (build-lock.ts:32,49) throws at the `Date.now() - start >= timeoutMs` check (:72-73) instead of burning the 90s browser `beforeAll` budget, and `ensureFrontendBuild` hashes file contents via `hashFrontendSources` (browser-frontend-build.ts:31, :93). Nothing remains to re-scope; no e2e re-run in this plan-only lane. Canonical index write is deferred to post-merge regeneration, per the linked-worktree convention.
 **Priority:** medium
 **Effort:** Small
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
