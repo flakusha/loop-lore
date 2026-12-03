@@ -7,8 +7,12 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { HonkboxAdmissionDecision, } from "../integrations/honkbox/capabilities";
+import { createLogger, } from "../logger";
 import type { ServerInstance, ServerLaunch, } from "../services/server-external-manager/types";
+import { releaseModelsForRender, } from "./llama-swap-release";
 import { buildMultiBackendCoordinator, } from "./multi-backend-composition";
+
+createLogger({ level: "error", },);
 
 /**
  * @param type - instance discriminator
@@ -153,6 +157,52 @@ describe("buildMultiBackendCoordinator", () => {
     expect(composed.snapshot(),).toEqual([],);
     expect(composed.compositionDecisions(),).toEqual([
       { kind: "deferred", instanceId: "honkbox", reason: "unregistered", },
+    ],);
+  });
+
+  test("composed fleet drives a render release that spares honkbox", async () => {
+    const composed = buildMultiBackendCoordinator(simultaneousInstances(),);
+    const seen: { url: string; method: string }[] = [];
+    const unloaded = new Set<string>();
+    const warmByPort: Record<string, string[]> = {
+      "9010": ["remote-a",],
+      "8080": ["llm-a",],
+      "9011": ["cpp-a",],
+      "9012": ["cpp-b",],
+    };
+
+    const summary = await releaseModelsForRender({
+      instances: composed,
+      drainPollMs: 1,
+      drainTimeoutMs: 100,
+      fetchImpl: (async (url: unknown, init?: RequestInit,) => {
+        const raw = String(url,);
+        seen.push({ url: raw, method: init?.method ?? "GET", },);
+        const parsed = new URL(raw,);
+        if (parsed.pathname === "/running") {
+          const warm = warmByPort[parsed.port] ?? [];
+          return Response.json({
+            running: warm.filter((model,) => !unloaded.has(model,)).map((model,) => ({ model, })),
+          },);
+        }
+
+        unloaded.add(decodeURIComponent(parsed.pathname.split("/",).pop() ?? "",),);
+        return Response.json({ msg: "ok", },);
+      }) as typeof fetch,
+    },);
+
+    expect(summary,).toEqual({
+      released: ["llm-a", "cpp-a", "cpp-b",],
+      probeOk: true,
+    },);
+
+    expect(seen.some((call,) => new URL(call.url,).port === "9010"),).toBe(false,);
+    expect(composed.releasable(),).toEqual([],);
+    expect(composed.snapshot().map((record,) => record.status),).toEqual([
+      "registered",
+      "released",
+      "released",
+      "released",
     ],);
   });
 });
