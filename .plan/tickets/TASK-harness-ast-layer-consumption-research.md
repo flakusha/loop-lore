@@ -1,0 +1,32 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Harness AST-layer consumption research
+
+**Status:** Not Started
+**Priority:** Medium
+**Effort:** Small
+**Epic:** epic-harness-integration
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Summary:**
+
+Research ticket: Serena vs ast-grep-mcp (vs own LSP backend) for agent-facing AST/symbol tools, with the license verdict FIRST. No code — a decision doc with a consumption recommendation.
+
+**Context:**
+
+Verified 2026-12-03 (parent research §4): agents get `rg`/`grep` via `rtk_run` — no ast-grep/tree-sitter/comby in scripts or the agent surface. LSP is editor-only; harness never calls it. External pattern (websearch 2026-12-03): everyone stopped giving agents raw grep — Serena (~31k stars, drives real language servers: find-symbol/outline/references over MCP, 40+ langs), `ast-grep/ast-grep-mcp` (MIT, pattern search/replace as tools), xerjj/rywalker comparisons. LICENSE FLAG: a JP writeup notes Serena v2 GPL-ification — verify against REUSE/SPDX policy (loop-lore is LGPL-3.0-or-later) before any vendoring; stdio-spawn keeps it at arm-s length but the verdict must be explicit. `TASK-harness-lean-ctx-tools` (Not Started) already carries a "Serena analogue documented" AC — this research feeds it, it does not replace it.
+
+**Acceptance Criteria:**
+
+- [ ] Decision doc (research note under `.tmp/research/`, filename-dated): Serena vs ast-grep-mcp vs own-LSP-backend, with per-option license verdict (REUSE/SPDX-compatible or not, and why), token-cost argument, and transport shape (stdio spawn, allowlist-per-server as in `[mcp.servers.*]`).
+- [ ] Explicit REUSE clearance line for the recommended option (compatible / arm-s-length-only / rejected).
+- [ ] Consumption sketch: which tools the agent gets (find-symbol, outline, references minimum) and what stays out (write/edit ops until the wrapper ticket lands).
+- [ ] No code, no dependency, no config changes — verdicts only; implementation is a follow-up ticket.
+
+## Related Files
+
+- `packages/core/src/config/schema/mcp.ts` (allowlist-per-server shape to reuse)
+- `src/harness/external-tools.ts` (registration pattern to follow)
+
+**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.2–4.3), `TASK-harness-lean-ctx-tools`, `TASK-harness-mcp-client-wrapper`, `epic-harness-integration.md`
