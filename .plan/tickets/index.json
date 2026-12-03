@@ -6110,6 +6110,20 @@
     "source": ".plan/tickets/BUG-humanoverride-silently-drops-the-gm-decision-when-serializat.md",
     "status": "done"
   },
+  "BUG-I-O-HEAVY-DB-TEST-FILES-EXCEED-BUN-S-5S-DEFAULT-PER-TEST-TIM": {
+    "hash": "e1b3e13",
+    "git_issue": "e1b3e13",
+    "extid": "BUG-I-O-HEAVY-DB-TEST-FILES-EXCEED-BUN-S-5S-DEFAULT-PER-TEST-TIM",
+    "type": "BUG",
+    "title": "I/O-heavy DB test files exceed Bun's 5s default per-test timeout under finalize load",
+    "label": "bug",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-i-o-heavy-db-test-files-exceed-bun-s-5s-default-per-test-tim.md",
+    "status": "in_progress"
+  },
   "BUG-I18N-TEST-RESTORE-GUARD-LEAKS-STUBBED-LOCALE-STRINGS-ACROSS-": {
     "hash": "bb51e44",
     "git_issue": "bb51e44",
@@ -36581,6 +36595,20 @@
     ],
     "title": "Codemod fetch to apiFetch and JSON to safeJson utils",
     "type": "TASK"
+  },
+  "TASK-CODIFY-A-PER-FILE-TIMEOUT-CONVENTION-FOR-TESTS-WHOSE-SETUP-D": {
+    "hash": "e252343",
+    "git_issue": "e252343",
+    "extid": "TASK-CODIFY-A-PER-FILE-TIMEOUT-CONVENTION-FOR-TESTS-WHOSE-SETUP-D",
+    "type": "TASK",
+    "title": "Codify a per-file timeout convention for tests whose setup does real I/O",
+    "label": "task",
+    "priority": "medium",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-codify-a-per-file-timeout-convention-for-tests-whose-setup-d.md",
+    "status": "open"
   },
   "TASK-COGNITIVE-COMPLEXITY-CAP-REFACTOR": {
     "epic": "epic-tooling-improvement",
