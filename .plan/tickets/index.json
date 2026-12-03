@@ -41037,7 +41037,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-e2e-build-lock-waits-without-bound-burns-browser-hook-budget.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-E2E-ENV-GATED-SCENARIO": {
     "hash": "e8e777f",
