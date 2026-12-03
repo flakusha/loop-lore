@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -27,3 +26,6 @@ Verified 2026-12-03 (addendum-tracking): 4,763 index entries in a 2.27 MB tracke
 - [ ] `bun run plan:sync` / `plan:validate` green under the chosen posture.
 
 **Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03-addendum-tracking.md`, `TASK-plan-index-orphan-phantom-cleanup`, `TASK-plan-validate-debt-cleanup`, `BUG-giwt-sync-fix-needs-two-passes-to-converge-when-an-index-ent`, `epic-harness-integration.md`
+
+
+git issue: 67e702f

@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -27,6 +26,9 @@ Verified 2026-12-03 (parent research §4): agents get `rg`/`grep` via `rtk_run` 
 - [ ] No code, no dependency, no config changes — verdicts only; implementation is a follow-up ticket.
 
 ## Related Files
+
+
+git issue: ee4cc8f
 
 - `packages/core/src/config/schema/mcp.ts` (allowlist-per-server shape to reuse)
 - `src/harness/external-tools.ts` (registration pattern to follow)

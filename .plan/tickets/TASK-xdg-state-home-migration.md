@@ -28,6 +28,9 @@ Implement in one place: the `DATA_DIR` constant becomes `process.env.LOOP_LORE_S
 
 Precedence stays: `LOOP_LORE_DB_PATH` > `config.db.sqliteFilename` > new default; same pattern for `ASSETS_UPLOAD_DIR`. `LOOP_LORE_STATE_DIR` is the escape hatch for tests and packaging and overrides everything.
 
+
+git issue: 1d36456
+
 Per-instance: state-root plus instance-name, where instance-name = `LOOP_LORE_INSTANCE` else `port-<server.port>` else `default`. Never two writers on one sqlite file. Multi-instance matrix: same-port instances still collide on bind (good); different-port instances separate automatically; `INSTANCE_COUNT>1` plus sqlite still boot-throws; NFS/EFS sqlite warning unchanged — XDG is usually local disk, which fixes the common case.
 
 NEVER move into state-home: repo-tracked migration sources, seed scripts, `.tmp` scratch, generated compressed static assets, config and env files.

@@ -28,6 +28,9 @@ This is safe to sweep unconditionally (ground-truth F1/F2): the deferral's resum
 - `src/server/start.ts`
 - `src/characters/services/emotion-avatar-service/restart-reconcile.ts`
 - `TASK-emotion-avatar-job-restart-reconciliation.md`
+
+git issue: c03b489
+
 - `epic-runtime-integrity-fail-safes.md`
 
 **Caveats:** Async-store writes are fire-and-forget via a background queue — order the sweep before the store starts accepting writes so a boot-time sweep cannot race a fresh `track()`. There is no owner/instance column on `request_results`, so on a shared-DB multi-instance topology this sweep could fail another live instance's rows; single-instance SQLite is the supported topology (see `docs/spec/deployment.md` hard rule), but note the scope limit. `failed` rows replay verbatim through the idempotency table backend — accepted, matches the emotion-avatar precedent.

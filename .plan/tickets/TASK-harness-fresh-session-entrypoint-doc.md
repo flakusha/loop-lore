@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Low
 **Effort:** Small
 **Epic:** epic-harness-integration
@@ -26,3 +25,6 @@ Verified 2026-12-03 (parent research §3.1): AGENTS.md documents the pieces (int
 - [ ] markdownlint clean (`bun run md:lint` scope if covered, else `markdownlint-cli2` on the file).
 
 **Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§3), `.tmp/research/harness-capabilities-pre-promotion-2026-12-03-addendum-tracking.md`, `TASK-harness-intercom-board-source-of-truth`, `epic-harness-integration.md`
+
+
+git issue: c65b992

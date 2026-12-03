@@ -28,6 +28,9 @@
 - `src/characters/services/emotion-avatar-service/restart-reconcile.ts`
 - `TASK-emotion-avatar-job-restart-reconciliation.md`
 - `TASK-ivss-video-run-pipeline.md`
+
+git issue: f46edcb
+
 - `epic-runtime-integrity-fail-safes.md`
 
 **Caveats:** No provider completion check is possible (no durable prompt id) — orphans are failed unconditionally, never resumed, matching the shipped emotion-avatar behavior. No owner/instance column on `scenario_fragments`, so the sweep is instance-blind; acceptable under the single-instance SQLite topology, noted as a limit for shared-DB topologies. Scene aggregate update must mirror the pipeline exactly (no aggregate recompute exists — `assembly.ts:146` only filters `Completed`).

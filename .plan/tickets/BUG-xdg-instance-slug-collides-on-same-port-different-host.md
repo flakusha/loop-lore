@@ -28,6 +28,9 @@ Failure scenario: instance A binds `0.0.0.0:3000`, instance B binds `127.0.0.1:3
 
 Minimal fix (report 01 §(c) F3): include the bind host in the slug (`port-<port>-<sanitized-host>`) and refuse `port-0` as a slug source (fall back to a per-process discriminator, e.g. the PID or a random suffix) — a port of 0 carries zero identity information.
 
+
+git issue: 2f43dc0
+
 Related: `BUG-xdg-instance-slug-not-derived-from-configured-port` (the port must reach the slug at all).
 
 **Acceptance Criteria:**

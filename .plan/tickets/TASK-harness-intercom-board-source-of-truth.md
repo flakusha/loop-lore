@@ -5,7 +5,6 @@
 
 **Status:** Not Started
 
-**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -28,6 +27,9 @@ Verified 2026-12-03 (`.tmp/research/harness-capabilities-pre-promotion-2026-12-0
 - [ ] `bun run check` green.
 
 ## Related Files
+
+git issue: 08680eb
+
 
 - `node_modules/giwt/src/intercom/` (`claims.ts`, `cmd-report.ts`, `gc.ts`) — fix site is the giwt package
 - `.tmp/intercom/` (symlink to `~/.local/state/giwt/intercom/loop-lore-*/`)
