@@ -58,11 +58,16 @@ function normalize(content: string,): string {
 
 describe("parseInitArgs", () => {
   test("recognizes --force", () => {
-    expect(parseInitArgs(["--force",],),).toEqual({ force: true, },);
+    expect(parseInitArgs(["--force",],),).toEqual({ force: true, withVendor: false, },);
   });
 
-  test("defaults to no force", () => {
-    expect(parseInitArgs([],),).toEqual({ force: false, },);
+  test("recognizes --with-vendor alone and combined with --force", () => {
+    expect(parseInitArgs(["--with-vendor",],),).toEqual({ force: false, withVendor: true, },);
+    expect(parseInitArgs(["--force", "--with-vendor",],),).toEqual({ force: true, withVendor: true, },);
+  });
+
+  test("defaults to no force and no vendor sync", () => {
+    expect(parseInitArgs([],),).toEqual({ force: false, withVendor: false, },);
   });
 
   test("rejects unknown arguments", () => {
@@ -257,6 +262,80 @@ describe("runInit", () => {
       restore();
       bootDir.cleanup();
       cliDir.cleanup();
+    }
+  });
+
+  test("--with-vendor calls the injected seam once after a successful promotion", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    let calls = 0;
+    try {
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => {
+          calls++;
+          return { ok: true, };
+        },
+      },);
+      expect(result.code,).toBe(0,);
+      expect(result.message,).toContain("Promoted config written",);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(true,);
+      expect(calls,).toBe(1,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("--with-vendor failure exits 2, keeps the promotion outcome, and names retry commands", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    let calls = 0;
+    try {
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => {
+          calls++;
+          return { ok: false, error: "manifest pin unreachable", };
+        },
+      },);
+      expect(result.code,).toBe(2,);
+      expect(result.message,).toContain("Promoted config written",);
+      expect(result.message,).toContain("manifest pin unreachable",);
+      expect(result.message,).toContain("bun run vendor:sync",);
+      expect(result.message,).toContain("bun run vendor:sync -- --dry-run",);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(true,);
+      expect(calls,).toBe(1,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("a refused promotion never invokes the vendor seam", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    let calls = 0;
+    try {
+      writeFileSync(join(dir, "config.yaml",), "server:\n  port: 1\n",);
+      const result = runInit({
+        directory: dir,
+        force: false,
+        withVendor: true,
+        syncVendor: () => {
+          calls++;
+          return { ok: true, };
+        },
+      },);
+      expect(result.code,).toBe(1,);
+      expect(calls,).toBe(0,);
+    } finally {
+      restore();
+      cleanup();
     }
   });
 });

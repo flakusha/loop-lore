@@ -51,6 +51,7 @@ hint when the configured port is already in use.
 | `bun run tui`          | Start TUI interface                |
 | `bun run build`        | Build static assets for production |
 | `bun run db:migrate`   | Run pending migrations             |
+| `bun run vendor:sync`  | Converge pinned vendor sources in `vendor/` |
 | `bun run lint`         | Run ESLint                         |
 | `bun run format`       | Check formatting with dprint (`format:fix` to write) |
 | `bun run docs:dev`     | Start documentation dev server     |
@@ -116,6 +117,19 @@ check fails). It opens — and on a fresh clone creates — the instance SQLite
 database via the server's lazy `getDatabase()` (the checks read in-process
 state; the database handle is only passed through for model-role overrides),
 and no migrations are run.
+
+### Vendor sources
+
+`bun run vendor:sync` is an opt-in source-tree sync from the pinned revisions in
+`vendor.manifest.toml`. It converges the gitignored `vendor/` scratch checkout;
+nothing under `vendor/` is committed. `bun run vendor:sync -- --dry-run`
+reports what would change without network access. A dirty checkout — a
+different revision or local edits — is refused, never discarded: keep your work,
+then `rm -rf vendor/<name>` and sync again to move to a new pin.
+
+`bun run init --with-vendor` chains the same sync after config promotion
+succeeds. A sync failure is reported after the promotion outcome, so a
+successful promotion is never reported as a failed one.
 
 ## Verification
 

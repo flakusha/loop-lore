@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
 
 /**
- * src/cli/init.ts — `bun run init`: run the first-boot promotion writer
- * without booting the server.
+ * src/cli/init.ts — `bun run init [--force] [--with-vendor]`: run the
+ * first-boot promotion writer without booting the server.
  *
  * One writer, one code path: the CLI calls
  * {@link ensureFirstBootPiiSecretsWithOutcome} (the same writer first boot
  * uses), so the promoted `config.local.yaml` is byte-identical to what a
  * prod-like first boot produces for the same defaults. The skip-if-any-config-
  * exists guard stays the default; `--force` is the only override and removes
- * nothing but the promoted file itself.
+ * nothing but the promoted file itself. Opt-in `--with-vendor` converges the
+ * pinned source trees after promotion succeeds; a sync failure exits 2.
  */
 
 import "../config/instance-flag";
@@ -34,15 +36,19 @@ export interface InitCliOptions {
   directory: string;
   /** Set an existing promoted file aside; discard it only when the writer publishes a fresh one. */
   force: boolean;
+  /** Opt-in: converge pinned vendor sources after a successful promotion. */
+  withVendor?: boolean;
+  /** Injected vendor sync; the default runs it at the repo root. */
+  syncVendor?: () => { ok: boolean; error?: string };
 }
 
 /** Outcome of one init run: process exit code plus the operator-facing line. */
 export interface InitCliResult {
-  /** 0 on success (written, adopted, or nothing to do), 1 on refusal. */
-  code: 0 | 1;
+  /** 0 on success (written, adopted, or nothing to do), 1 on refusal, 2 on vendor sync failure. */
+  code: 0 | 1 | 2;
   /** Absolute path of the promoted file, when one exists or was written. */
   filePath?: string;
-  /** One-line explanation for stdout (success) or stderr (refusal). */
+  /** One-line explanation for stdout (success) or stderr (refusal/failure). */
   message: string;
 }
 
@@ -52,17 +58,29 @@ export interface InitCliResult {
  * @returns The recognized flags.
  * @throws {Error} On any unrecognized argument.
  */
-export function parseInitArgs(argv: string[],): { force: boolean } {
+export function parseInitArgs(argv: string[],): { force: boolean; withVendor: boolean } {
   let force = false;
+  let withVendor = false;
   for (const arg of argv) {
     if (arg === "--force") {
       force = true;
+    } else if (arg === "--with-vendor") {
+      withVendor = true;
     } else {
-      throw new Error(`unknown argument: ${arg} (usage: bun run init [--force])`,);
+      throw new Error(`unknown argument: ${arg} (usage: bun run init [--force] [--with-vendor])`,);
     }
   }
 
-  return { force, };
+  return { force, withVendor, };
+}
+
+/** Converge vendor sources from the repo root, inheriting the sync's output. */
+function defaultVendorSync(directory: string,): { ok: boolean; error?: string } {
+  const result = Bun.spawnSync(["bun", "run", "scripts/vendor.ts", "sync",], {
+    cwd: findMainRepoRoot(directory,) ?? directory,
+    stdio: ["ignore", "inherit", "inherit",],
+  },);
+  return result.exitCode === 0 ? { ok: true, } : { ok: false, error: `exit code ${result.exitCode}`, };
 }
 
 /**
@@ -166,12 +184,14 @@ export function classifyPromotion(promotion: FirstBootPromotion, directory: stri
  * path so the writer sees the fresh-clone state, and the aside copy is
  * restored on every non-published outcome or throw — `--force` only ever
  * discards the old file after the writer has actually published a new one.
- * @param options - Directory and force flag.
+ * When promoted, opt-in `--with-vendor` runs the sync at the repo root; a
+ * failed sync reports both outcomes and exits 2.
+ * @param options - Directory, force and optional vendor sync flags.
  * @returns The exit code and operator-facing message.
  * @throws Whatever the writer throws, after restoring any aside file.
  */
 export function runInit(options: InitCliOptions,): InitCliResult {
-  const { directory, force, } = options;
+  const { directory, force, withVendor = false, syncVendor, } = options;
   const promotedPath = path.join(directory, FIRST_BOOT_FILE,);
   let aside: string | undefined;
   if (force && fs.existsSync(promotedPath,)) {
@@ -186,11 +206,27 @@ export function runInit(options: InitCliOptions,): InitCliResult {
     );
 
     const result = classifyPromotion(promotion, directory,);
-    if (aside === undefined) { return result; }
-    if (promotion === "created" || promotion === "existed-adopted") {
-      fs.rmSync(aside, { force: true, },);
-    } else {
-      fs.renameSync(aside, promotedPath,);
+    if (aside === undefined && !(withVendor && result.code === 0)) { return result; }
+    if (aside !== undefined) {
+      if (promotion === "created" || promotion === "existed-adopted") {
+        fs.rmSync(aside, { force: true, },);
+      } else {
+        fs.renameSync(aside, promotedPath,);
+      }
+    }
+
+    if (withVendor && result.code === 0) {
+      const sync = syncVendor ?? (() => defaultVendorSync(directory,));
+      const outcome = sync();
+      if (!outcome.ok) {
+        return {
+          code: 2,
+          filePath: result.filePath,
+          message: `${result.message} Vendor sync failed${
+            outcome.error ? `: ${outcome.error}` : ""
+          }; retry with \`bun run vendor:sync\` or check first with \`bun run vendor:sync -- --dry-run\``,
+        };
+      }
     }
 
     return result;
@@ -207,14 +243,14 @@ export function runInit(options: InitCliOptions,): InitCliResult {
 
 /**
  * CLI entry: parse argv, run init, print the message on stdout (success) or
- * stderr (refusal), and exit with the mapped code. Usage or write failures
- * exit 2.
+ * stderr (refusal), and exit with the mapped code. Usage, write failures and
+ * vendor sync failures exit 2.
  */
 async function main(): Promise<void> {
   createLogger();
   try {
-    const { force, } = parseInitArgs(Bun.argv.slice(2,),);
-    const result = runInit({ directory: process.cwd(), force, },);
+    const { force, withVendor, } = parseInitArgs(Bun.argv.slice(2,),);
+    const result = runInit({ directory: process.cwd(), force, withVendor, },);
     const sink = result.code === 0 ? process.stdout : process.stderr;
     sink.write(`${result.message}\n`,);
     process.exit(result.code,);
