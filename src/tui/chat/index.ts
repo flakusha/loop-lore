@@ -86,7 +86,8 @@ export class ChatWidget implements Component, ChatHost {
   vnSceneIndex = 0;
   /** Pending cards currently rendered as numbered transcript rows. */
   private vnPrompts: VnPrompt[] = [];
-  private vnPromptRows = 0;
+  /** Exact rows rendered for the pending block; the identity clear removes. */
+  private vnPromptRows: string[] = [];
   private vnLoadSeq = 0;
 
   /** @returns row count of the transcript, placeholder included. */
@@ -243,7 +244,7 @@ export class ChatWidget implements Component, ChatHost {
     this.typingRow = null;
     this.streamRow = null;
     this.vnPrompts = [];
-    this.vnPromptRows = 0;
+    this.vnPromptRows = [];
     this.vnLoadSeq += 1;
     this.transcriptLines = Array.from(messages, (msg,) => formatMessageLine(msg,),);
     this.scrollToBottom();
@@ -255,7 +256,7 @@ export class ChatWidget implements Component, ChatHost {
     this.typingRow = null;
     this.streamRow = null;
     this.vnPrompts = [];
-    this.vnPromptRows = 0;
+    this.vnPromptRows = [];
     this.vnLoadSeq += 1;
     this.transcriptLines = [];
     this.syncTranscript();
@@ -302,12 +303,27 @@ export class ChatWidget implements Component, ChatHost {
     this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
     this.scrollToBottom();
   }
-  /** Remove the numbered block from the transcript tail. */
+  /** Remove the exact rendered prompt block, wherever it now sits in the transcript. */
   private clearVnPrompts(): void {
-    if (this.vnPromptRows === 0) { return; }
-    this.transcriptLines.splice(this.transcriptLines.length - this.vnPromptRows, this.vnPromptRows,);
-    this.vnPromptRows = 0;
+    const rows = this.vnPromptRows;
+    this.vnPromptRows = [];
     this.vnPrompts = [];
+    if (rows.length === 0) { return; }
+
+    for (let start = this.transcriptLines.length - rows.length; start >= 0; start--) {
+      if (!rows.every((row, i,) => this.transcriptLines[start + i] === row)) { continue; }
+      this.transcriptLines.splice(start, rows.length,);
+      // Rows appended after the block shift down; a row inside it is gone.
+      const shift = (index: number | null,): number | null => {
+        if (index === null || index < start) { return index; }
+        return index < start + rows.length ? null : index - rows.length;
+      };
+
+      this.typingRow = shift(this.typingRow,);
+      this.streamRow = shift(this.streamRow,);
+      return;
+    }
+    // No exact match: leave rows alone rather than deleting unrelated history.
   }
 
   /** Replace the tail block with rows for the pending cards. */
@@ -316,7 +332,7 @@ export class ChatWidget implements Component, ChatHost {
     this.vnPrompts = prompts;
     const rows = formatVnPromptRows(prompts,);
     this.transcriptLines.push(...rows,);
-    this.vnPromptRows = rows.length;
+    this.vnPromptRows = rows;
     this.scrollToBottom();
   }
 
