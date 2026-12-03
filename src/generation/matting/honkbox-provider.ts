@@ -41,6 +41,9 @@ export interface HonkboxMattingProviderOptions {
   readonly apiKey?: string;
   /** Request timeout in ms (default 120000). */
   readonly timeoutMs?: number;
+  /** True when the caller already holds a loop-lore scheduler slot. The
+   * image-op route is CPU-side, so it holds none by default. */
+  readonly localAdmission?: boolean;
 }
 
 /** Cap on the image-ops response body: a base64 RGBA PNG of a 4k cut-out
@@ -53,10 +56,15 @@ const MAX_IMAGE_OPS_RESPONSE_BYTES = 64 * 1024 * 1024;
  * Probe the honkbox instance and assert it can serve matting.
  * @param baseUrl - the `/v1`-inclusive honkbox base URL
  * @param apiKey - optional bearer credential
+ * @param localAdmission - whether the caller holds a loop-lore scheduler slot
  * @throws {Error} when honkbox is unreachable, degraded or lacks the sidecar
  * @returns {void}
  */
-async function assertHonkboxMattingReady(baseUrl: string, apiKey?: string,): Promise<void> {
+async function assertHonkboxMattingReady(
+  baseUrl: string,
+  apiKey: string | undefined,
+  localAdmission: boolean,
+): Promise<void> {
   const probe = await getHonkboxCapabilities({ baseUrl, ...(apiKey ? { apiKey, } : {}), },);
   if (!probe.ok) {
     throw new Error(`honkbox capabilities unavailable: ${probe.reason} — ${probe.detail}`,);
@@ -74,9 +82,9 @@ async function assertHonkboxMattingReady(baseUrl: string, apiKey?: string,): Pro
     throw new Error("honkbox matting sidecar is unavailable",);
   }
 
-  // The image-op route is CPU-side, so this dispatch holds no loop-lore
-  // scheduler slot: the one-GPU-owner rule cannot be violated by it.
-  assertNoDoubleGpuAdmission(honkboxAdmissionDecision(probe.capabilities,), false,);
+  // CPU-side image-ops holds no loop-lore slot unless the caller says it does;
+  // callers inside a generation flow must pass localAdmission: true.
+  assertNoDoubleGpuAdmission(honkboxAdmissionDecision(probe.capabilities,), localAdmission,);
 }
 
 /**
@@ -98,7 +106,7 @@ export function createHonkboxMattingProvider(
      * @returns the RGBA PNG cut-out
      */
     async removeBackground(buffer: Buffer,): Promise<Buffer> {
-      await assertHonkboxMattingReady(baseUrl, opts.apiKey,);
+      await assertHonkboxMattingReady(baseUrl, opts.apiKey, opts.localAdmission ?? false,);
 
       const png = looksLikePng(buffer,) ? buffer : await sharp(buffer,).png().toBuffer();
 
