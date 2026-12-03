@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { Database, } from "bun:sqlite";
 import { Kysely, } from "kysely";
-import { mkdtempSync, rmSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 import { loadConfig, } from "../config/load";
 import { createSqliteDialect, } from "../db/index";
@@ -32,10 +32,10 @@ await applyBaseline(db as unknown as Kysely<unknown>,);
 const config = loadConfig();
 config.db.sqliteFilename = ":memory:";
 config.auth.required = false;
-const uploadDir = mkdtempSync(join(appTmpRoot("smoke",), "uploads-",),);
+const uploadDir = fs.mkdtempSync(join(appTmpRoot("smoke",), "uploads-",),);
 process.on("exit", () => {
   try {
-    rmSync(uploadDir, { recursive: true, force: true, },);
+    fs.rmSync(uploadDir, { recursive: true, force: true, },);
   } catch {
     // Best-effort smoke scratch cleanup.
   }
