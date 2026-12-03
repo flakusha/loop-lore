@@ -122,6 +122,14 @@ describe("policyForRoute", () => {
     expect(policyForRoute("/api/proactive-messaging/config",),).toBe(defaultPolicy,);
   });
 
+  test("matte generation resolves the generation policy (rate-policies-missing-for-matte-routes)", () => {
+    // POST /api/v1/assets/:id/matte is id-bearing — the suffix rule is the
+    // only way to pull its image-gen fan-out out of the 300/min default.
+    expect(policyForRoute("/api/v1/assets/a1/matte",),).toBe(generationPolicy,);
+    // The served matted image ends in /matted, not /matte: no false positive.
+    expect(policyForRoute("/api/v1/assets/a1/matted",),).toBe(defaultPolicy,);
+  });
+
   test("auth prefix resolves the auth policy", () => {
     expect(policyForRoute("/api/v1/auth/login",),).toBe(authPolicy,);
   });

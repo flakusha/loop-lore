@@ -150,6 +150,10 @@ export const routePolicies: Array<[pattern: string, policy: RatePolicy, match?: 
   ["/image-edit/run", generationPolicy, "suffix",],
   ["/comfyui-builder/runs", generationPolicy, "suffix",],
   ["/proactive-messaging/send", generationPolicy, "suffix",],
+  // Matting generation is POST /api/v1/assets/:id/matte — id-bearing, so no
+  // prefix rule reaches it; this moves its image-gen fan-out out of the
+  // 300/min default. The /matted serve path does not end in /matte.
+  ["/matte", generationPolicy, "suffix",],
   // ── Prefix rules — steady-state UI buckets, evaluated after the suffix ──
   // exceptions above.
   ["/api/v1/chats", chatPolicy,],
