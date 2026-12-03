@@ -24,6 +24,7 @@ afterEach(() => {
     closeSync(lockFd,);
     lockFd = null;
   }
+
   if (root) { rmSync(root, { recursive: true, force: true, },); }
 },);
 

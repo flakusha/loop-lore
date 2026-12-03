@@ -50,6 +50,7 @@ async function openAndSelectChat(
     (state,) => state.sendBlockedReason === null,
     10_000,
   );
+
   await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 }
 

@@ -22,7 +22,9 @@ export class BuildLockTimeoutError extends Error {
         (ownerPid === null ? "" : ` held by pid ${ownerPid}`) +
         "; another worker is building — wait for it or remove the lock if that pid has exited.",
     );
+
     this.name = "BuildLockTimeoutError";
+
     this.ownerPid = ownerPid;
   }
 }
@@ -70,6 +72,7 @@ export function acquireBuildLock(
     if (Date.now() - start >= timeoutMs) {
       throw new BuildLockTimeoutError(lockPath, timeoutMs, owner,);
     }
+
     Bun.sleepSync(25,);
   }
 
