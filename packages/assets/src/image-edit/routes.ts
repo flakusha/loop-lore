@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Five cohesive edit endpoints + wiring; handlers stay with their route table.
-// size-allow: 430
+// size-allow: 455
 
 /**
  * Image Edit API Routes — ComfyUI, sd-server + honkbox unified endpoints
@@ -36,7 +36,13 @@ import {
 } from "../../../../src/validation/schemas";
 import { resolveEditApiKey, } from "./credentials";
 import type { NodeDiscovery, } from "./node-availability";
-import { createHonkboxEditProvider, honkboxProbeForImgEdit, } from "./provider-selection";
+import {
+  createHonkboxEditProvider,
+  HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
+  HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
+  honkboxEditCapabilityGate,
+  honkboxProbeForImgEdit,
+} from "./provider-selection";
 import { ComfyUIEditProvider, } from "./providers/comfyui-provider";
 import { ensureWorkflowFileTemplates, } from "./providers/comfyui-workflow-template";
 import { SDServerEditProvider, } from "./providers/sd-server-provider";
@@ -190,6 +196,26 @@ export async function handleRun(
     return jsonError({ message: `Unknown template: ${body.template_id}`, status: HttpStatus.NotFound, },);
   }
 
+  // Explicit honkbox runs clear the shipped imageOps gate before the adapter
+  // is built or executed. Template compatibility is not a factor: the caller
+  // named the backend. Non-honkbox backends never probe and stay unchanged.
+  if (body.backend === "honkbox") {
+    const gate = honkboxEditCapabilityGate(await honkboxProbeForImgEdit(),);
+    if (gate === "unavailable") {
+      return jsonError({
+        message: HONKBOX_EDIT_CAPABILITY_UNAVAILABLE,
+        code: ErrorCode.ServiceUnavailable,
+        status: HttpStatus.ServiceUnavailable,
+      },);
+    }
+    if (gate === "unsupported") {
+      return jsonError({
+        message: HONKBOX_EDIT_CAPABILITY_UNSUPPORTED,
+        code: ErrorCode.BadRequest,
+        status: HttpStatus.BadRequest,
+      },);
+    }
+  }
   if (!template.backends.includes(body.backend,)) {
     return jsonError({
       message: `Template "${body.template_id}" does not support backend "${body.backend}"`,
