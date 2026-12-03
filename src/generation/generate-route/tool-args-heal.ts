@@ -67,6 +67,7 @@ function isTrailingComma(text: string, i: number,): boolean {
 function repairShape(text: string,): string | null {
   let out = "";
   let inString = false;
+  let quote = '"';
   const closers: string[] = [];
 
   for (let i = 0; i < text.length; i++) {
@@ -79,9 +80,14 @@ function repairShape(text: string,): string | null {
         continue;
       }
 
-      if (ch === '"') {
+      if (ch === quote) {
         inString = false;
-        out += ch;
+        out += '"';
+        continue;
+      }
+
+      if (ch === '"' && quote !== '"') {
+        out += '\\"';
         continue;
       }
 
@@ -97,6 +103,7 @@ function repairShape(text: string,): string | null {
     const smart = ch === undefined ? undefined : SMART_QUOTES[ch];
     if (smart !== undefined || ch === "'" || ch === '"') {
       inString = true;
+      quote = ch === "\u201c" ? "\u201d" : ch === "\u2018" ? "\u2019" : ch ?? '"';
       out += '"';
       continue;
     }
@@ -112,8 +119,10 @@ function repairShape(text: string,): string | null {
         // Mixed-up closer while brackets are still open — cannot be repaired
         // without changing meaning, so healing refuses the input.
         return null;
+      } else {
+        // Closer with an empty stack: stray trailing garbage — drop it.
+        continue;
       }
-      // Closer with an empty stack: stray trailing garbage — drop it.
     } else if (ch === "," && isTrailingComma(text, i,)) {
       continue;
     }

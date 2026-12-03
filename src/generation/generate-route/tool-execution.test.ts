@@ -100,7 +100,7 @@ describeReal("executeToolCalls context forwarding", () => {
     expect(results[0]?.content,).toContain("Tool not found",);
   });
 
-  test("malformed JSON in arguments emits explicit error without invoking handler", async () => {
+  test("healed arguments invoke the handler; unhealable arguments emit an explicit error", async () => {
     let invoked = false;
     registry.addTools("test-plugin", [
       {
@@ -114,15 +114,23 @@ describeReal("executeToolCalls context forwarding", () => {
       },
     ],);
 
+    const healed = await executeToolCalls([
+      { id: "call-healed", function: { name: "echo_ctx", arguments: '{"name": "foo",}', }, },
+    ], ctx,);
+
+    expect(invoked,).toBe(true,);
+    expect(healed[0]?.content,).toBe("ok",);
+
+    invoked = false;
     const results = await executeToolCalls([
-      { id: "call-malformed", function: { name: "echo_ctx", arguments: '{"name": "foo",}', }, },
+      { id: "call-malformed", function: { name: "echo_ctx", arguments: "completely not json", }, },
     ], ctx,);
 
     expect(invoked,).toBe(false,);
     expect(results[0]?.tool_call_id,).toBe("call-malformed",);
     const parsed = JSON.parse(results[0]?.content ?? "{}",);
     expect(parsed.error,).toContain("tool arguments must be a JSON object",);
-    expect(parsed.received,).toBe('{"name": "foo",}',);
+    expect(parsed.received,).toBe("completely not json",);
   });
 
   test("non-object JSON (array) emits explicit error without invoking handler", async () => {
