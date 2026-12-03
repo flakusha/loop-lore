@@ -393,5 +393,6 @@ export function waitForDomState(
   predicate: () => boolean,
   timeoutMs = 8000,
 ): Promise<void> {
-  return page.waitForFunction(predicate, null, { timeout: timeoutMs, },).then(() => undefined);
+  // Explicit polling: rAF can be starved when browser workers share a busy box.
+  return page.waitForFunction(predicate, null, { polling: 100, timeout: timeoutMs, },).then(() => undefined);
 }
