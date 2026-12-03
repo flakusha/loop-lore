@@ -18,7 +18,11 @@ import {
   SceneMode,
   SceneStatus,
 } from "../../db/enums-generation";
-import type { IvssComfyClient, } from "../../generation/ivss/run-pipeline";
+import type {
+  IvssComfyClient,
+  IvssHonkboxOffload,
+} from "../../generation/ivss/run-pipeline";
+import { HonkboxVideoOffloadError, } from "../../generation/ivss/run-pipeline";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   insertAssets,
@@ -160,7 +164,12 @@ describe("IVSS fragment run route", () => {
    * @param userId - injected authenticated caller
    * @returns app plus the first workflow variable snapshot
    */
-  function makeApp(userId: string | null, providerName?: string,) {
+  function makeApp(
+    userId: string | null,
+    providerName?: string,
+    honkboxOffloadAdapter?: IvssHonkboxOffload,
+    workflowClass = "Stub",
+  ) {
     let capture: ((vars: Record<string, string | number | boolean>,) => void) | undefined;
     const varsSeen = new Promise<Record<string, string | number | boolean>>(
       (resolve,) => {
@@ -175,9 +184,10 @@ describe("IVSS fragment run route", () => {
         config: makeConfig(providerName,),
         uploadDir,
         createClient: () => stubClient(),
+        ...(honkboxOffloadAdapter ? { honkboxOffloadAdapter, } : {}),
         loadWorkflow: async (_name, vars,) => {
           capture?.(vars,);
-          return { "1": { class_type: "Stub", inputs: {}, }, };
+          return { "1": { class_type: workflowClass, inputs: {}, }, };
         },
         dispatch: async (runOpts,) => {
           await runOpts.run?.();
@@ -192,7 +202,7 @@ describe("IVSS fragment run route", () => {
    * @param body - optional run body
    * @returns POST request against the run route
    */
-  function postRequest(id: string, body: Record<string, string>,): Request {
+  function postRequest(id: string, body: Record<string, unknown>,): Request {
     return new Request(`http://localhost/api/v1/ivss/fragments/${id}/run`, {
       method: "POST",
       headers: { "content-type": "application/json", },
@@ -288,4 +298,77 @@ describe("IVSS fragment run route", () => {
     expect(res.status,).toBe(202,);
     expect(await timeoutSeen,).toBe(45_000,);
   }, 15_000,);
+
+  test("explicit honkbox opt-in reaches the offload adapter", async () => {
+    let requestedFragmentId: string | undefined;
+    let remoteSubmits = 0;
+    let resolveSubmit!: () => void;
+    const submitted = new Promise<void>((resolve,) => {
+      resolveSubmit = resolve;
+    },);
+
+    const remote: IvssComfyClient = {
+      ...stubClient(),
+      async submitWorkflow() {
+        remoteSubmits += 1;
+        resolveSubmit();
+        return { prompt_id: "remote-prompt", };
+      },
+    };
+
+    const adapter: IvssHonkboxOffload = async (request,) => {
+      requestedFragmentId = request.fragmentId;
+      return { ok: true, client: remote, };
+    };
+
+    const { app, } = makeApp(ownerId, undefined, adapter, "SaveVideo",);
+
+    const res = await app.handle(postRequest(fragmentId, { videoBackend: "honkbox", },),);
+    await submitted;
+
+    expect(res.status,).toBe(202,);
+    expect(requestedFragmentId,).toBe(fragmentId,);
+    expect(remoteSubmits,).toBe(1,);
+  });
+
+  test("honkboxOffload true also opts in", async () => {
+    let offloadCalls = 0;
+    const adapter: IvssHonkboxOffload = async () => {
+      offloadCalls += 1;
+      return { ok: true, client: stubClient(), };
+    };
+
+    const { app, } = makeApp(ownerId, undefined, adapter,);
+
+    const res = await app.handle(postRequest(fragmentId, { honkboxOffload: true, },),);
+
+    expect(res.status,).toBe(202,);
+    expect(offloadCalls,).toBe(1,);
+  });
+
+  test("a default request stays on the local ComfyUI path", async () => {
+    let offloadCalls = 0;
+    const adapter: IvssHonkboxOffload = async () => {
+      offloadCalls += 1;
+      return { ok: false, reason: "unexpected offload", };
+    };
+
+    const { app, } = makeApp(ownerId, undefined, adapter,);
+
+    const res = await app.handle(postRequest(fragmentId, {},),);
+
+    expect(res.status,).toBe(202,);
+    expect(offloadCalls,).toBe(0,);
+  });
+
+  test("honkbox opt-in surfaces the named offload error", async () => {
+    const { app, } = makeApp(ownerId,);
+
+    const res = await app.handle(postRequest(fragmentId, { videoBackend: "honkbox", },),);
+
+    expect(res.status,).toBe(503,);
+    const body = (await res.json()) as { error: string; data?: { error?: string } };
+    expect(body.error,).toContain("no video job route",);
+    expect(body.data?.error,).toBe(HonkboxVideoOffloadError.name,);
+  });
 });

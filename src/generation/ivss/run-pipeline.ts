@@ -80,6 +80,10 @@ export type IvssHonkboxOffload = (
 
 /** Raised when honkbox offload is selected but no video job route is available. */
 export class HonkboxVideoOffloadError extends Error {
+  /** HTTP status for route error mapping. */
+  readonly status = 503;
+
+  /** @param message - fail-closed reason from the offload adapter */
   constructor(message: string,) {
     super(message,);
     this.name = "HonkboxVideoOffloadError";
@@ -100,7 +104,8 @@ export interface StartIvssFragmentRunOptions {
   uploadDir: string;
   ownerId: string;
   fragmentId: string;
-  client: IvssComfyClient;
+  /** Render client for the local ComfyUI backend; honkbox supplies its own. */
+  client?: IvssComfyClient;
   /** Backend for this render; honkbox is fail-closed until a video job route exists. */
   videoBackend?: "comfyui" | "honkbox";
   /** Consulted only when `videoBackend` is "honkbox". */
@@ -287,7 +292,7 @@ export async function startIvssFragmentRun(
   }
 
   const backend = opts.videoBackend ?? "comfyui";
-  let renderClient = opts.client;
+  let renderClient: IvssComfyClient;
   if (backend === "honkbox") {
     const decision = await (opts.honkboxOffload ?? stubHonkboxVideoOffload)({
       fragmentId: fragment.id,
@@ -297,6 +302,12 @@ export async function startIvssFragmentRun(
 
     if (!decision.ok) { throw new HonkboxVideoOffloadError(decision.reason,); }
     renderClient = decision.client;
+  } else {
+    if (!opts.client) {
+      throw new Error("IVSS run requires a render client for the comfyui backend",);
+    }
+
+    renderClient = opts.client;
   }
 
   // The shared cache keeps discovery to one /object_info fetch per backend.
