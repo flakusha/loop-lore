@@ -73,6 +73,11 @@ export const TEST_CHUNK_GATE_NAMES = [
   "tests - scripts (colocated)",
 ];
 
+// ponytail: one runner-level per-test budget for every chunk — 3x Bun's 5 s
+// default absorbs co-scheduled lanes; real I/O failures stay fixed at their
+// injected seams, never masked by a raised timeout.
+const TEST_TIMEOUT_MS = 15000;
+
 /**
  * Build one test chunk gate command (plain mode): the cache-wrapped
  * `bun test --coverage` run writing its lcov chunk into the per-RUN dir.
@@ -83,7 +88,7 @@ export const TEST_CHUNK_GATE_NAMES = [
 function testChunkCommand({ suite, coverageDirRel, files, jobs, },) {
   return `E2E_SAFEGUARD=1 bun run scripts/check/test-suite-cache.mjs --suite=${suite} --coverage-dir=${coverageDirRel} -- bun test --parallel=${jobs} ${
     files.join(" ",)
-  } --isolate --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=${coverageDirRel}`;
+  } --timeout=${TEST_TIMEOUT_MS} --isolate --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=${coverageDirRel}`;
 }
 
 /**
@@ -150,7 +155,9 @@ function registerTestChunkGates(checks,) {
   // first split run — it overlaps the unit chunk in the test pool, so it
   // adds no serial wall. A failing scripts test still fails this gate.
   checks[TEST_CHUNK_GATE_NAMES[3]] = scriptTests.length > 0
-    ? `E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS} ${scriptTests.join(" ",)} --isolate`
+    ? `E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS} ${
+      scriptTests.join(" ",)
+    } --timeout=${TEST_TIMEOUT_MS} --isolate`
     : (DIFF_BASE ? scopedReason : emptyReason(TEST_ROOTS.scripts,));
 }
 

@@ -5,10 +5,11 @@
  * Plan-artifact prelude for the parallel check runner: a fresh worktree has
  * none of the gitignored generated `.plan/` artifacts, so every artifact
  * freshness gate would report a guaranteed miss. Before the sweep, if any
- * selected gate depends on the artifacts, generate them once via
- * `bun run plan:artifacts`. The prelude never fails or aborts the run — the
- * dependent gates are advisory by design; generation failure degrades to
- * exactly the pre-prelude behaviour (advisory misses).
+ * selected gate depends on the artifacts, regenerate them once via
+ * `bun run plan:artifacts` — presence does not imply freshness after a rebase.
+ * The prelude never fails or aborts the run — the dependent gates are
+ * advisory by design; generation failure degrades to exactly the
+ * pre-prelude behaviour (advisory misses).
  */
 
 // oxlint-disable-next-line import/no-nodejs-modules
@@ -53,7 +54,7 @@ export const PLAN_ARTIFACT_DEPENDENT_GATES = new Set([
 ],);
 
 /**
- * Generate any missing plan artifacts before the gate sweep.
+ * Regenerate plan artifacts before the gate sweep when a dependent gate is selected.
  *
  * @param {object} options
  * @param {string} [options.projectRoot] Repo root the sentinels resolve against (defaults to PROJECT_ROOT).
@@ -74,13 +75,11 @@ export async function ensurePlanArtifacts({
   const needed = [...PLAN_ARTIFACT_DEPENDENT_GATES,].filter((name,) => selected.has(name,));
   if (needed.length === 0) { return; }
 
+  // `exists` proves presence, not freshness: a rebase leaves old generated
+  // files in place and the freshness gates then emit stale advisories.
   const missing = PLAN_ARTIFACTS
     .map((relative,) => `${projectRoot}/.plan/${relative}`)
     .filter((absolute,) => !exists(absolute,));
-  if (missing.length === 0) {
-    log("plan-artifacts: present",);
-    return;
-  }
 
   const startedAt = performance.now();
   let result;
@@ -88,14 +87,14 @@ export async function ensurePlanArtifacts({
     result = await run("bun run plan:artifacts",);
   } catch {
     log(
-      "plan-artifacts: WARNING — generation failed; plan freshness gates will report missing artifacts",
+      "plan-artifacts: WARNING — generation failed; plan freshness gates will report missing or stale artifacts",
     );
     return;
   }
   const durationMs = Math.round(performance.now() - startedAt,);
   if (result.exitCode !== 0) {
     log(
-      `plan-artifacts: WARNING — generation failed (exit ${result.exitCode}); plan freshness gates will report missing artifacts`,
+      `plan-artifacts: WARNING — generation failed (exit ${result.exitCode}); plan freshness gates will report missing or stale artifacts`,
     );
     const tail = result.output.trimEnd().split("\n",).slice(-10,).join("\n",);
     if (tail.length > 0) {
@@ -104,7 +103,9 @@ export async function ensurePlanArtifacts({
     return;
   }
   log(
-    `plan-artifacts: generated ${missing.length} missing artifact(s) via bun run plan:artifacts (${durationMs} ms)`,
+    missing.length > 0
+      ? `plan-artifacts: generated ${missing.length} missing artifact(s) via bun run plan:artifacts (${durationMs} ms)`
+      : `plan-artifacts: refreshed artifacts via bun run plan:artifacts (${durationMs} ms)`,
   );
 }
 

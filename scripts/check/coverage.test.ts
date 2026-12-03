@@ -72,8 +72,8 @@ describe("coverage.mjs", () => {
     );
 
     expect(result.status,).toBe(0,);
-    expect(result.stderr,).not.toContain("elysia-app.ts",);
-    const report = JSON.parse(result.stdout,);
+    expect(result.stdout,).not.toContain("elysia-app.ts",);
+    const report = JSON.parse(result.stdout.trimEnd().split("\n",).at(-1,) ?? "",);
     expect(report.modules.map((row: { mod: string },) => row.mod).sort(),).toEqual(["(root)", "server",].sort(),);
   });
 
@@ -84,7 +84,7 @@ describe("coverage.mjs", () => {
     );
 
     expect(result.status,).toBe(0,);
-    const row = JSON.parse(result.stdout,).files[0];
+    const row = JSON.parse(result.stdout.trimEnd().split("\n",).at(-1,) ?? "",).files[0];
     expect(row.mod,).toBe("native",);
     expect(row.floor,).toBe(77,);
   });
@@ -96,9 +96,9 @@ describe("coverage.mjs", () => {
       "TN:\nSF:src/services/x.ts\nLF:2\nLH:0\nend_of_record\n",
     );
     expect(result.status,).toBe(1,);
-    const report = JSON.parse(result.stdout,);
+    const report = JSON.parse(result.stdout.trimEnd().split("\n",).at(-1,) ?? "",);
     expect(report.fail,).toBe(1,);
-    expect(result.stderr,).toContain("| services | 0.0% | 0/2 | 78% | FAIL |",);
+    expect(result.stdout,).toContain("| services | 0.0% | 0/2 | 78% | FAIL |",);
   });
 
   test("--files buckets a top-level core file under (root)", () => {
@@ -108,7 +108,7 @@ describe("coverage.mjs", () => {
     );
 
     expect(result.status,).toBe(0,);
-    const row = JSON.parse(result.stdout,).files[0];
+    const row = JSON.parse(result.stdout.trimEnd().split("\n",).at(-1,) ?? "",).files[0];
     expect(row.mod,).toBe("(root)",);
     expect(row.floor,).toBe(75,);
   });
@@ -119,7 +119,7 @@ describe("coverage.mjs", () => {
   test("no args still floors at 80", () => {
     const result = runCoverage(HALF, [],);
     expect(result.status,).toBe(1,);
-    expect(JSON.parse(result.stdout,).floor,).toBe(80,);
+    expect(JSON.parse(result.stdout.trimEnd().split("\n",).at(-1,) ?? "",).floor,).toBe(80,);
   });
 
   test("--floor raises the bar: 50% fails at 80 and passes at 40", () => {
