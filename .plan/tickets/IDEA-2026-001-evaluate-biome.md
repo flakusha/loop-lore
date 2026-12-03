@@ -51,3 +51,5 @@ Key findings:
 What would flip the decision: Biome 2.0 type-aware lint, or dropping dprint for HTML/YAML/shell (unlikely).
 
 Status remains 💡 Deferred — the research is complete, the answer is "not now".
+
+git issue: 48f6d6e

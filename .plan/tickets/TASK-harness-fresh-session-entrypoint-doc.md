@@ -4,6 +4,8 @@
 # TASK: Harness fresh-session entrypoint doc
 
 **Status:** Not Started
+
+**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Low
 **Effort:** Small
 **Epic:** epic-harness-integration

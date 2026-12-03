@@ -4,6 +4,8 @@
 # TASK: Harness per-thread principal and secret mount
 
 **Status:** Not Started
+
+**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** High
 **Effort:** Medium
 **Epic:** epic-harness-integration

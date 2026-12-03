@@ -20,3 +20,5 @@ Proactive outreach is interval plus quiet-hours plus backoff (src/chat/proactive
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+git issue: 14eff4a

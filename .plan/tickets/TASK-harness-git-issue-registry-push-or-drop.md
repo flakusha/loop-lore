@@ -4,6 +4,8 @@
 # TASK: Harness git-issue registry push or drop
 
 **Status:** Not Started
+
+**Git Issue:** none — decision pending, see TASK-harness-git-issue-registry-push-or-drop
 **Priority:** Medium
 **Effort:** Small
 **Epic:** epic-harness-integration
