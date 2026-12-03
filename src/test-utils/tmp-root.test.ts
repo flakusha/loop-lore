@@ -28,6 +28,7 @@ describe("appTmpRoot", () => {
       rmSync(dir, { recursive: true, force: true, },);
     }
   });
+
   test("honors an override and rejects a symlink escape", () => {
     const previous = process.env.LOOP_LORE_TMP_ROOT;
     const base = mkdtempSync(path.join(tmpdir(), "tmp-root-base-",),);
