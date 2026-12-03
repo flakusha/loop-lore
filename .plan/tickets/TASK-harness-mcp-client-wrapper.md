@@ -3,7 +3,8 @@
 
 # TASK: MCP client wrapper (ToolDefinition bridge)
 
-**Status:** Not Started
+**Status:** In Progress
+**Scope:** rank-5 generic MCP client to ToolDefinition bridge
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
