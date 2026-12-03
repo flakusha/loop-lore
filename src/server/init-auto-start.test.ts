@@ -3,14 +3,109 @@
 
 /**
  * Auto-start init seam contract: without `[generation.autoStart]` configured
- * the boot hook schedules no jobs and never touches the server manager.
+ * the boot hook schedules no jobs and never touches the server manager. With
+ * honkbox enabled, discovery fills the provider's model map; a failed probe
+ * leaves the configured fallback and an empty map.
  */
-import { describe, expect, test, } from "bun:test";
+import { afterEach, describe, expect, mock, test, } from "bun:test";
+import type { ProviderInstanceConfig, } from "../config/schema";
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
-import { initAutoStartServers, type InitJob, } from "./init-auto-start";
+import type { InitJob, } from "./init-auto-start";
+
+/** Captures the provider config the honkbox job hands to the registry. */
+const captured: { name?: string; config?: ProviderInstanceConfig } = {};
+const warnings: string[] = [];
+
+// Bun's mock.module is process-global and cannot be unmocked; the suite runs
+// this file with --isolate. Capture the constructor config without standing
+// up a real generation stack.
+mock.module("../generation", () => ({
+  OpenAiCompatibleProvider: class {
+    constructor(config: ProviderInstanceConfig,) {
+      captured.config = config;
+    }
+  },
+  registerProvider: (name: string, provider: unknown,) => {
+    captured.name = name;
+    void provider;
+  },
+}),);
+
+// Static import would evaluate ./init-auto-start before mock.module replaces
+// ../generation, so the seam must be loaded after the mock is installed.
+const { initAutoStartServers, } = await import("./init-auto-start");
+
+const running: Bun.Server<never>[] = [];
+
+afterEach(() => {
+  for (const server of running.splice(0,)) { server.stop(true,); }
+  delete captured.name;
+  delete captured.config;
+  warnings.length = 0;
+},);
+
+/** Stub honkbox: catalog on /models, 404 capabilities (probe degrades off). */
+function serveHonkbox(modelsStatus: number,): Bun.Server<never> {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (req,) => {
+      const path = new URL(req.url,).pathname;
+      if (path === "/v1/models") {
+        return modelsStatus === 200
+          ? Response.json({
+            data: [
+              { id: "local-chat", slug: "llm:qwen", kind: "llm", },
+              { id: "sd-xl", slug: "comfy:sd-xl", kind: "sd", },
+            ],
+          },)
+          : new Response("busy", { status: modelsStatus, },);
+      }
+
+      return new Response("not found", { status: 404, },);
+    },
+  },);
+
+  running.push(server,);
+  return server;
+}
+
+/** Build the boot seam: one honkbox job awaited before assertions. */
+async function runHonkbox(server: Bun.Server<never>,): Promise<void> {
+  const database = {
+    selectFrom: () => {
+      throw new Error("must not be reached",);
+    },
+  } as unknown as Db;
+
+  const config = {
+    generation: {
+      autoStart: {
+        honkbox: { enabled: true, port: server.port, model: "configured-chat", },
+      },
+    },
+  } as Config;
+
+  const logger = {
+    debug: () => {},
+    info: () => {},
+    warn: (message: string,) => {
+      warnings.push(message,);
+    },
+    error: () => {},
+  } as unknown as Logger;
+
+  const manager = {
+    startHonkbox: async () => ({ port: server.port, }),
+  } as unknown as ServerExternalManager;
+
+  const jobs: InitJob[] = [];
+  await initAutoStartServers(database, config, logger, manager, jobs,);
+  await Promise.all(jobs.map((job,) => job.promise),);
+}
 
 describe("initAutoStartServers", () => {
   test("schedules nothing when autoStart is not configured", async () => {
@@ -36,5 +131,27 @@ describe("initAutoStartServers", () => {
 
     expect(jobs,).toEqual([],);
     expect(managerTouched,).toBe(false,);
+  });
+
+  test("registers honkbox with discovered models from the catalog", async () => {
+    const server = serveHonkbox(200,);
+
+    await runHonkbox(server,);
+
+    expect(captured.name,).toBe("honkbox",);
+    expect(captured.config?.model,).toBe("configured-chat",);
+    expect(Object.keys(captured.config?.models ?? {},),).toEqual(["local-chat", "sd-xl",],);
+    expect(captured.config?.models["local-chat"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
+  });
+
+  test("keeps the configured model and empty map when discovery fails", async () => {
+    const server = serveHonkbox(503,);
+
+    await runHonkbox(server,);
+
+    expect(captured.name,).toBe("honkbox",);
+    expect(captured.config?.model,).toBe("configured-chat",);
+    expect(captured.config?.models,).toEqual({},);
+    expect(warnings.some((message,) => message.includes("model discovery failed",)),).toBe(true,);
   });
 });
