@@ -242,3 +242,9 @@ describe("vendor sync", () => {
       .toThrow("invalid vendor.../evil name",);
   });
 });
+
+test("source without built still uses the git clone flow", () => {
+  const f = fixture("still-clone",);
+  expect(f.source.built,).toBeUndefined();
+  expect(sync(f,).status,).toBe("converged",);
+});

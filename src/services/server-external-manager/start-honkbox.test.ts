@@ -15,6 +15,7 @@ import type { HonkboxOptions, ServerExternalHost, } from "./types";
 let noBinary = "";
 let portFree = true;
 let healthOk = true;
+const findBinaryCalls: Array<{ type: string; options?: { binaryPath?: string } }> = [];
 
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: {
@@ -23,7 +24,11 @@ mock.module("../external-server-utils", () => ({
     "sd-cpp": ["sd-server",],
     honkbox: ["honkbox",],
   },
-  findBinary: mock((type: string,) => type === noBinary ? null : join(tmpdir(), "honkbox-stub.mjs",)),
+  binaryResolutionHint: (type: string,) => `hint:${type}`,
+  findBinary: mock((type: string, options?: { binaryPath?: string },) => {
+    findBinaryCalls.push({ type, options, },);
+    return type === noBinary ? null : join(tmpdir(), "honkbox-stub.mjs",);
+  },),
   isPortFree: mock(async (_port: number,) => portFree),
   waitForHealth: mock(async (_url: string, _opts: unknown,) => healthOk),
   waitForPort: mock(async (_port: number, _opts: unknown,) => true),
@@ -74,10 +79,18 @@ async function waitForListen(port: number,): Promise<void> {
   throw new Error("stub never listened",);
 }
 
+test("startHonkbox passes the configured binaryPath to findBinary", async () => {
+  const binaryPath = "/opt/honkbox/honkbox";
+  const inst = await startHonkbox(makeHost(), { enabled: true, port: freshPort(), binaryPath, },);
+  expect(findBinaryCalls.some((c,) => c.type === "honkbox" && c.options?.binaryPath === binaryPath),).toBe(true,);
+  inst?.process.kill();
+});
+
 test("startHonkbox returns null when the binary is missing", async () => {
   noBinary = "honkbox";
   await expect(startHonkbox(makeHost(), { enabled: true, port: freshPort(), },),).resolves.toBeNull();
   expect(warn.mock.calls.some((c,) => String(c[0],).includes("not found in PATH",)),).toBe(true,);
+  expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:honkbox"),).toBe(true,);
 });
 
 test("startHonkbox returns null when the port is busy", async () => {

@@ -10,6 +10,7 @@
 import { Glob, } from "bun";
 import fs from "node:fs";
 import { homedir as osHomedir, } from "node:os";
+import { resolve, } from "node:path";
 import { platform, } from "node:process";
 import { safeFetch, } from "../utils";
 
@@ -38,6 +39,30 @@ export const BINARY_CANDIDATES = {
   python: ["python3",],
 } as const;
 
+/** Static build/install guidance; no runtime values, discovery, or secrets. */
+const BINARY_RESOLUTION_HINTS: Record<keyof typeof BINARY_CANDIDATES, string> = {
+  "llama-cpp":
+    "Run bun run vendor:sync (prebuilt binary if the manifest requests it, otherwise pinned source), then put the stored llama-server (llama-server.exe on Windows) from vendor/ on PATH or set config binaryPath to it; optionally run bun run vendor:build for a from-source build in the OS temp dir; see docs/guide/installation.md#build-scenarios.",
+  "llama-swap":
+    "bun run vendor:sync can store the prebuilt llama-swap binary in vendor/ when the manifest pins a release; put llama-swap on PATH or set config binaryPath to it; it is a proxy and does not need the CMake vendor:build path; see docs/guide/installation.md#build-scenarios.",
+  "sd-cpp":
+    "Build stable-diffusion.cpp with CMake and a C++ toolchain, then put sd-server (sd-server.exe on Windows) on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+  honkbox:
+    "Build honkbox with the Rust toolchain, then put honkbox on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+  blender:
+    "Install Blender from upstream (no build required), then put blender on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+  python:
+    "Install Python 3 from your OS package manager (no build required), then put python3 on PATH or set config binaryPath; see docs/guide/installation.md#build-scenarios.",
+};
+
+/**
+ * Build guidance for a missing binary, safe to attach to a log field.
+ * @param type
+ */
+export function binaryResolutionHint(type: keyof typeof BINARY_CANDIDATES,): string {
+  return BINARY_RESOLUTION_HINTS[type];
+}
+
 /**
  * @param name
  */
@@ -59,7 +84,7 @@ export interface FindBinaryOptions {
   globSync?: (pattern: string,) => string[];
   /** Injectable existence check for literal absolute candidates. */
   exists?: (path: string,) => boolean;
-  /** Explicit binary path override (config-provided). Wins over discovery. */
+  /** Explicit binary path override (config-provided). Wins over PATH; invalid paths throw. */
   binaryPath?: string | null;
 }
 
@@ -67,6 +92,9 @@ export interface FindBinaryOptions {
  * Resolve a binary for `type`. Candidate order for entries that mix PATH
  * names and absolute paths:
  *
+ * 0. An explicit `binaryPath` (config override), when supplied. It must
+ *    resolve to an existing file; a bad value throws instead of falling
+ *    through to discovery.
  * 1. The PATH name (`which`), so an operator install on PATH wins.
  * 2. Literal tilde paths in listed order (`~` expands via os.homedir(),
  *    never a shell); taken when the expanded file exists.
@@ -101,8 +129,21 @@ export function findBinary(
 }
 
 function resolveBinaryOverride(binaryPath: string | null | undefined, exists: (p: string,) => boolean,): string | null {
-  if (binaryPath && exists(binaryPath,)) { return binaryPath; }
-  return null;
+  if (binaryPath === undefined || binaryPath === null) { return null; }
+  if (binaryPath.trim() === "") {
+    throw new Error("Invalid binaryPath: expected an absolute path or a path relative to the repo root",);
+  }
+
+  // Config paths follow the other auto-start path knobs: relative paths
+  // resolve against the process cwd (the repo root for the running app).
+  const resolved = resolve(binaryPath,);
+  if (!exists(resolved,)) {
+    throw new Error(
+      `Configured binaryPath does not exist: ${resolved}. Fix binaryPath or remove it to fall back to PATH discovery.`,
+    );
+  }
+
+  return resolved;
 }
 
 function resolvePathCandidate(

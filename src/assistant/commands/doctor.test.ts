@@ -51,6 +51,9 @@ describe("/doctor", () => {
     }
 
     expect(message,).toContain("admin provider settings",);
+    expect(message,).toContain("llama.cpp",);
+    expect(message,).toContain("honkbox",);
+    expect(message,).toContain("docs/guide/installation.md#build-scenarios",);
     expect(message,).toContain("SERVER_ENCRYPTION_KEY",);
   });
 

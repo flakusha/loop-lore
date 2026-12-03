@@ -98,6 +98,7 @@ export async function initAutoStartServers(
           const instance = await serverManager.startLlamaSwap({
             configPath: llamaSwapCfg.configPath,
             listenPort: llamaSwapCfg.listenPort,
+            binaryPath: llamaSwapCfg.binaryPath,
           },);
 
           if (instance) {

@@ -147,6 +147,10 @@
                   "type": "integer",
                   "description": "llama-server port"
                 },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-server; wins over PATH and must exist"
+                },
                 "alias": {
                   "type": "string",
                   "description": "Model alias for API reference"
@@ -277,6 +281,10 @@
                   "type": "string",
                   "description": "Path to llama-swap config YAML"
                 },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-swap; wins over PATH and must exist"
+                },
                 "listenPort": {
                   "type": "integer",
                   "description": "Proxy listen port passed as `--listen` (default: 8080). The YAML `startPort` stays the `${PORT}` macro base for the first model — keep them different"
@@ -310,6 +318,10 @@
                 "port": {
                   "type": "integer",
                   "description": "sd-server port"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to sd-server; wins over PATH and must exist"
                 },
                 "llmPath": {
                   "type": "string",
@@ -461,6 +473,10 @@
                 "configPath": {
                   "type": "string",
                   "description": "Path to an optional honkbox config file, passed as `--config`"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to honkbox; wins over PATH and must exist"
                 },
                 "model": {
                   "type": "string",

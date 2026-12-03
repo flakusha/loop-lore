@@ -33,6 +33,42 @@ rev = "8a9074ff682b60f1642aed3e9fd488f21cb4883c"
 url = "https://github.com/flakusha/honkbox.git"
 rev = "e2390e9cc8a77450c492b89c6dc26e60b6852e48"
 
+# Upstream https://github.com/ggml-org/llama.cpp is the ordinary build path;
+# this AtomicBot fork is an OPTIONAL local pin, never spawned by loop-lore.
 [vendor.llama-cpp-atomic]
 url = "https://github.com/AtomicBot-ai/llama.cpp.git"
 rev = "f849095365d5ac1f560886a4e6574531d559e96f"
+
+# Prebuilt binary-only install (opt-in): add a [vendor.<name>.built] table under
+# an existing [vendor.<name>] and `vendor:sync` downloads and verifies a release
+# archive instead of cloning or applying patches. Prebuilt is the default when
+# requested; from-source (`bun run vendor:build`) stays opt-in and is recommended
+# for maximum optimization, the most recent version, or when no binary exists.
+# The commented llama.cpp sample below is a template: fill url/sha256 from a
+# signed release. The verified llama-swap pin follows it.
+#   url      HTTPS release asset URL; required.
+#   sha256   exact 64-hex checksum of the archive; mismatch refuses, no extract.
+#   archive  "zip" | "tar.gz"; inferred from url when omitted.
+#   files    archive paths copied into vendor/<name>/; use
+#            ["archive/path", "vendor/path"] when the archive has a top-level
+#            folder. Keep the sample layout bin/llama-server + lib64/.
+# [vendor.llama-cpp-atomic.built]
+# url = "https://example.invalid/REPLACE-WITH-VERIFIED-RELEASE-ASSET.zip"
+# sha256 = "REPLACE-WITH-64-HEX-CHECKSUM"
+# archive = "zip"
+# files = [
+#   ["RELEASE-PREFIX/bin/llama-server", "bin/llama-server"],
+#   ["RELEASE-PREFIX/lib64/", "lib64/"],
+# ]
+
+# llama-swap: prebuilt Go binary; vendor:build stays CMake/llama.cpp only.
+# v278 linux-amd64 pin verified 2026-12-03 from release checksums.txt + GitHub API digest.
+# rev is parser bookkeeping — built sync never clones.
+[vendor.llama-swap]
+url = "https://github.com/mostlygeek/llama-swap.git"
+rev = "c86d9139654b011f94b0118ac147a3aa21d4d6a6"
+
+[vendor.llama-swap.built]
+url = "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_linux_amd64.tar.gz"
+sha256 = "c1b425f9d3a90269d9f157e27bf7fd2a70f1b1657c2f2f1248bdef393b6e1a65"
+files = [["llama-swap", "bin/llama-swap"]]

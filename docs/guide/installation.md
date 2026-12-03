@@ -42,6 +42,145 @@ hint when the configured port is already in use.
 
 **Windows considerations:** OpenSSL needed for TLS cert auto-gen. Binary paths (`llama-server.exe`, `sd-server.exe`) must be in system PATH for auto-start features.
 
+## Build scenarios
+
+Build loop-lore from source; companion servers are separate local installs.
+`vendor/` is local-only opt-in: it holds a pinned source checkout or the final
+binaries, never a CMake build tree. No CI/CD, bundling, or package-script
+changes are part of these scenarios.
+
+`bun run vendor:sync` is the default provisioning step: when the manifest
+requests a prebuilt binary it downloads and unpacks only the binary/archive,
+with no source build; otherwise it clones the pinned source. Either way
+`vendor/<name>` ends up holding source or final binaries; for a source
+checkout, `bun run vendor:build` is optional. Building from source in `/tmp`
+(OS temp dir on Windows) is the RECOMMENDED path for maximum optimization,
+the newest version, or when no prebuilt binary is available.
+
+`llama-swap` can be vendored the same way: when the manifest carries a verified
+prebuilt pin, `vendor:sync` obtains the proxy binary and stores it under
+`vendor/` ([INFERENCE] a single Go binary, no shared libraries to stage). No
+CMake/source-build stage applies to the proxy — the `/tmp` build flow above is
+for llama.cpp/CMake companions only. Resolve `llama-swap` via PATH or
+`binaryPath` as with the other servers; no release URL or checksum is
+documented here, since the manifest owner reports whether a verified pin exists.
+
+### macOS
+
+Install Bun v1.0+ and Git; source builds also need Xcode Command Line Tools
+(`xcode-select --install`) and CMake (`brew install cmake`). From the repo root:
+
+```bash
+bun install
+bun run db:migrate
+bun run dev
+```
+
+`bun run build` produces the production build (`build:frontend`, `build:server`,
+then the optional Rust native cdylib and eGUI/WASM stages). Those native stages
+warn and skip without `cargo`/`wasm-bindgen`; the app runs on the pure-TS
+fallback in `src/native/fallback/`. `bun run doctor` reports setup state without
+a running server.
+
+Companion `llama-server` — ordinary upstream `https://github.com/ggml-org/llama.cpp`
+is the default source. Clone it locally (or use a pinned checkout under
+`vendor/<name>` for `bun run vendor:build`), then build OUT OF TREE in a platform
+temp dir and stage the install there too:
+
+```bash
+src="$PWD/vendor/llama-cpp"          # or your local upstream clone
+build="$(mktemp -d)/build"           # temp dir — never inside vendor/
+stage="$(mktemp -d)/install"         # install staging, also in temp
+cmake -S "$src" -B "$build" \
+  -DGGML_METAL=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$stage" \
+  -DCMAKE_INSTALL_RPATH='@loader_path:@loader_path/../lib64'
+cmake --build "$build" --config Release -j
+cmake --install "$build"
+# Copy only stage/bin/ and stage/lib64/ into vendor/<name>/bin/ and vendor/<name>/lib64/;
+# launch: vendor/<name>/bin/llama-server
+```
+
+`vendor:build` uses Metal by default on macOS. Linkage differs by OS:
+
+| OS      | Default backend | Installed-binary linkage                  |
+| ------- | --------------- | ----------------------------------------- |
+| Linux   | Vulkan          | `$ORIGIN:$ORIGIN/../lib64`                |
+| macOS   | Metal           | `@loader_path:@loader_path/../lib64`      |
+| Windows | Vulkan          | DLLs beside `llama-server.exe` (no RPATH) |
+
+### Windows
+
+Install Bun v1.0+ for Windows and Git for Windows. Source builds also need CMake
+and the Visual Studio C++ Build Tools ("Desktop development with C++" workload);
+loop-lore's TLS certificate auto-generation needs OpenSSL (`openssl.exe` on PATH).
+From the repo root in PowerShell:
+
+```powershell
+bun install
+bun run db:migrate
+bun run dev
+```
+
+`bun run build` produces the production build (frontend + server, then the
+optional Rust native DLL and eGUI/WASM stages); without `cargo`/`wasm-bindgen`
+those stages warn and skip and the app runs on the pure-TS fallback in
+`src/native/fallback/`. `bun run doctor` reports setup state without a running
+server.
+
+Launchers: double-click `scripts\start.bat`, or run `.\scripts\start.ps1`
+(add `-Tui` for the TUI). Both set `NODE_ENV`, run `bun install` when
+`node_modules` is missing, and start the server. The TUI needs Windows Terminal
+or WSL — plain PowerShell/CMD lacks mouse and resize support.
+
+Companion `llama-server.exe` — upstream `ggml-org/llama.cpp` is the default
+source. `vendor:build` defaults to Vulkan on Windows (Vulkan SDK required; omit
+`-DGGML_VULKAN=ON` for a CPU build). Build out of tree in the OS temp dir and
+stage the install there too:
+
+```powershell
+$src = "$PWD\vendor\llama-cpp"                # or your local upstream clone
+$build = Join-Path $env:TEMP 'llama-build'    # never inside vendor/
+$stage = Join-Path $env:TEMP 'llama-install'
+cmake -S $src -B $build -DGGML_VULKAN=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$stage
+cmake --build $build --config Release
+cmake --install $build --config Release
+# Copy $stage\bin\* (EXE + DLLs) into vendor\llama-cpp\bin\:
+# DLLs beside llama-server.exe; the build tree stays in temp.
+```
+
+Only `bin/` plus required `lib64/` are copied into `vendor/<name>`; no build
+tree is stored there.
+
+loop-lore resolves the installed server by PATH name `llama-server` or
+`llama-server-vk` (with `.exe` on Windows), or by an explicit `binaryPath`
+override passed to `findBinary` in `src/services/external-server-utils.ts`;
+the override wins over PATH. Point PATH or `binaryPath` at the stored binary,
+for example `vendor/llama-cpp/bin/llama-server.exe`, then run
+`bun run doctor`. With no resolvable binary, auto-start is skipped with a
+warning that links back to [Build scenarios](#build-scenarios); the rest of
+the app still runs.
+
+Optional `llama.cpp.atomic` variant — commented, NOT the default build path:
+
+```text
+# [INFERENCE] Local research describes the AtomicBot fork as upstream llama.cpp
+# plus TurboQuant and other patches; its patch set is not verified here.
+# git clone https://github.com/AtomicBot-ai/llama.cpp   # into a local source dir
+# macOS:   cmake -S <src> -B <tmp>/build -DGGML_METAL=ON -DCMAKE_INSTALL_PREFIX=<tmp>/stage -DCMAKE_INSTALL_RPATH='@loader_path:@loader_path/../lib64'
+# Linux:   cmake -S <src> -B <tmp>/build -DGGML_VULKAN=ON -DCMAKE_INSTALL_PREFIX=<tmp>/stage -DCMAKE_INSTALL_RPATH='$ORIGIN:$ORIGIN/../lib64'
+# Windows: cmake -S <src> -B <tmp>\build -DGGML_VULKAN=ON -DCMAKE_INSTALL_PREFIX=<tmp>\stage
+```
+
+`vendor.manifest.toml` currently pins that fork as an opt-in local source pin;
+loop-lore never spawns vendored sources — build and resolve the binary yourself
+as above.
+
+If `llama-server`, `sd-server`, `honkbox` or `llama-swap` cannot be resolved,
+build or install them following the scenario above or their own project docs,
+put the executables on PATH or set an explicit `binaryPath`, then run
+`bun run doctor` to recheck.
+
 ## Scripts
 
 | Command                | Description                        |
@@ -52,7 +191,7 @@ hint when the configured port is already in use.
 | `bun run build`        | Build static assets for production |
 | `bun run db:migrate`   | Run pending migrations             |
 | `bun run init`         | Promote first-boot config without starting the server |
-| `bun run vendor:sync`  | Converge pinned vendor sources in `vendor/` |
+| `bun run vendor:sync`  | Sync pinned vendor sources or prebuilt binaries into `vendor/` |
 | `bun run lint`         | Run ESLint                         |
 | `bun run format`       | Check formatting with dprint (`format:fix` to write) |
 | `bun run docs:dev`     | Start documentation dev server     |
@@ -121,8 +260,10 @@ and no migrations are run.
 
 ### Vendor sources
 
-`bun run vendor:sync` is an opt-in source-tree sync from the pinned revisions in
-`vendor.manifest.toml`. It converges the gitignored `vendor/` scratch checkout;
+`bun run vendor:sync` is an opt-in provisioning step driven by
+`vendor.manifest.toml`: a source pin clones the pinned revision; a prebuilt
+pin downloads and unpacks only the binary/archive, with no source build.
+It converges the gitignored `vendor/` tree (source or final binaries);
 nothing under `vendor/` is committed. `bun run vendor:sync -- --dry-run`
 reports what would change without network access. A dirty checkout — a
 different revision or local edits — is refused, never discarded: keep your work,
@@ -132,7 +273,7 @@ then follow the printed reset hint and sync again to move to a new pin.
 succeeds. A sync failure is reported after the promotion outcome, so a
 successful promotion is never reported as a failed one.
 
-Reset hints are platform-specific (`rm -rf` on POSIX, `Remove-Item -Recurse -Force` on Windows); vendored trees are local source checkouts, so Windows users build companion binaries themselves.
+Reset hints are platform-specific (`rm -rf` on POSIX, `Remove-Item -Recurse -Force` on Windows); vendored trees hold local source checkouts or final binaries, so Windows users build companion binaries themselves when no prebuilt is available.
 
 ## Verification
 

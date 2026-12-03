@@ -4,6 +4,7 @@
 import { homedir, } from "node:os";
 import { resolve, } from "node:path";
 import {
+  binaryResolutionHint,
   findBinary,
   isPortFree,
   waitForPort,
@@ -119,9 +120,11 @@ export async function startSdCpp(
   host: ServerExternalHost,
   opts: SdCppOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("sd-cpp",);
+  const binary = findBinary("sd-cpp", { binaryPath: opts.binaryPath, },);
   if (!binary) {
-    host.log.warn("sd-server not found in PATH — skipping auto-start",);
+    host.log.warn("sd-server not found in PATH — skipping auto-start", {
+      hint: binaryResolutionHint("sd-cpp",),
+    },);
     return null;
   }
 

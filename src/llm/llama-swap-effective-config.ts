@@ -23,6 +23,8 @@ export interface LlamaSwapEffectiveConfig {
   enabled: boolean;
   configPath: string;
   listenPort?: number;
+  /** Explicit binary path from file config (no admin override). */
+  binaryPath?: string;
 }
 
 /** @param raw - stored boolean value; malformed values fall through to file config. */
@@ -57,5 +59,10 @@ export async function readEffectiveLlamaSwapConfig(
   const configPath = pathRaw?.trim() || file?.configPath.trim() || "";
   const listenPort = parsePort(portRaw,) ?? file?.listenPort;
   if (enabled === undefined && configPath === "" && listenPort === undefined) { return undefined; }
-  return { enabled: enabled ?? false, configPath, ...(listenPort === undefined ? {} : { listenPort, }), };
+  return {
+    enabled: enabled ?? false,
+    configPath,
+    ...(listenPort === undefined ? {} : { listenPort, }),
+    ...(file?.binaryPath === undefined ? {} : { binaryPath: file.binaryPath, }),
+  };
 }

@@ -41,6 +41,8 @@ export interface LlamaSwapOptions {
   configPath: string;
   /** Proxy listen port for `--listen` (default: 8080). */
   listenPort?: number;
+  /** Explicit path to the llama-swap binary; wins over PATH discovery. */
+  binaryPath?: string;
 }
 
 /** */

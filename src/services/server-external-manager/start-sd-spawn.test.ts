@@ -29,6 +29,7 @@ let portReady = true;
 
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: { "llama-cpp": ["llama-server",], "llama-swap": ["llama-swap",], "sd-cpp": ["sd-server",], },
+  binaryResolutionHint: (type: string,) => `hint:${type}`,
   findBinary: mock((_type: string,) => missingBinary ? null : STUB_PATH),
   isHuggingFaceRef: mock((_path: string,) => false),
   isPortFree: mock(async (_port: number,) => portFree),
@@ -260,6 +261,7 @@ test("missing binary returns null without spawning", async () => {
   expect(inst,).toBeNull();
   expect(host.instances,).toHaveLength(0,);
   expect(warn.mock.calls.some((c,) => String(c[0],).includes("not found in PATH",)),).toBe(true,);
+  expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:sd-cpp"),).toBe(true,);
 });
 
 test("busy port returns null without spawning", async () => {

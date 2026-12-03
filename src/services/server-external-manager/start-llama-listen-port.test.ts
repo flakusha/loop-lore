@@ -11,6 +11,7 @@ import type { LlamaCppOptions, LlamaSwapOptions, ServerExternalHost, } from "./t
 let noBinary = "";
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: { "llama-cpp": ["llama-server",], "llama-swap": ["llama-swap",], "sd-cpp": ["sd-server",], },
+  binaryResolutionHint: (type: string,) => `hint:${type}`,
   findBinary: mock((type: string,) => type === noBinary ? null : join(tmpdir(), "swap-llama-stub.mjs",)),
   isHuggingFaceRef: mock((_path: string,) => false),
   isPortFree: mock(async (_port: number,) => true),
@@ -75,6 +76,10 @@ test("startLlamaCpp starts and pushes the instance on success", async () => {
 test("startLlamaCpp/Swap return null when the binary is missing", async () => {
   noBinary = "llama-swap";
   await expect(startLlamaSwap(makeHost(), { configPath: cfgA, } as LlamaSwapOptions,),).resolves.toBeNull();
+  expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:llama-swap"),).toBe(
+    true,
+  );
   noBinary = "llama-cpp";
   await expect(startLlamaCpp(makeHost(), { port: 1, modelPath: "m", } as LlamaCppOptions,),).resolves.toBeNull();
+  expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:llama-cpp"),).toBe(true,);
 });

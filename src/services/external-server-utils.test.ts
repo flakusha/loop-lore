@@ -12,7 +12,9 @@
  * requiring mock plumbing.
  */
 import { describe, expect, test, } from "bun:test";
+import { resolve, } from "node:path";
 import {
+  binaryResolutionHint,
   findBinary,
   isHuggingFaceRef,
   isPortFree,
@@ -199,6 +201,76 @@ describe("findBinary", () => {
     },);
 
     expect(path,).toBeNull();
+  });
+
+  test("explicit binaryPath wins over PATH discovery", () => {
+    const explicit = "/opt/vendor/llama-server";
+    const path = findBinary("llama-cpp", {
+      which: (name,) => `/usr/bin/${name}`,
+      exists: (p,) => p === explicit,
+      binaryPath: explicit,
+    },);
+
+    expect(path,).toBe(explicit,);
+  });
+
+  test("absent binaryPath keeps PATH discovery", () => {
+    const path = findBinary("sd-cpp", {
+      which: (name,) => name === "sd-server" ? "/usr/bin/sd-server" : null,
+      exists: () => false,
+    },);
+
+    expect(path,).toBe("/usr/bin/sd-server",);
+  });
+
+  test("relative binaryPath resolves against the repo root", () => {
+    const relative = "vendor/llama-swap/bin/llama-swap";
+    const absolute = resolve(relative,);
+    const path = findBinary("llama-swap", {
+      which: () => null,
+      exists: (p,) => p === absolute,
+      binaryPath: relative,
+    },);
+
+    expect(path,).toBe(absolute,);
+  });
+
+  test("missing or empty explicit binaryPath throws instead of falling back to PATH", () => {
+    const options = { which: () => "/usr/bin/llama-server", exists: () => false, };
+    expect(() => findBinary("llama-cpp", { ...options, binaryPath: "/opt/vendor/missing-llama-server", },))
+      .toThrow(/binaryPath does not exist/,);
+    expect(() => findBinary("llama-cpp", { ...options, binaryPath: "", },)).toThrow(/Invalid binaryPath/,);
+  });
+});
+
+describe("binaryResolutionHint", () => {
+  test("gives every binary type a static, non-empty build hint", () => {
+    const types = ["llama-cpp", "llama-swap", "sd-cpp", "honkbox", "blender", "python",] as const;
+    for (const type of types) {
+      const hint = binaryResolutionHint(type,);
+      expect(hint.length,).toBeGreaterThan(0,);
+      expect(hint,).toContain("docs/guide/installation.md#build-scenarios",);
+      expect(hint,).toBe(binaryResolutionHint(type,),);
+    }
+  });
+
+  test("llama.cpp names vendor sync, optional source build, and binaryPath", () => {
+    const hint = binaryResolutionHint("llama-cpp",);
+    expect(hint,).toContain("bun run vendor:sync",);
+    expect(hint,).toContain("prebuilt",);
+    expect(hint,).toContain("bun run vendor:build",);
+    expect(hint,).toContain("llama-server",);
+    expect(hint,).toContain("binaryPath",);
+    expect(hint,).toContain("vendor/",);
+  });
+
+  test("llama-swap names the vendored prebuilt and no CMake source build", () => {
+    const hint = binaryResolutionHint("llama-swap",);
+    expect(hint,).toContain("bun run vendor:sync",);
+    expect(hint,).toContain("prebuilt",);
+    expect(hint,).toContain("vendor/",);
+    expect(hint,).toContain("binaryPath",);
+    expect(hint,).toContain("does not need the CMake vendor:build path",);
   });
 });
 
