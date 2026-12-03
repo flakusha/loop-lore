@@ -1097,6 +1097,7 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     quotaRefusal = null;
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
     engineCancel = null;
+    deps.queueDecision = undefined;
     __resetVideoJobsForTests();
   },);
 
@@ -1156,5 +1157,35 @@ describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () =>
     expect(job.started,).toBe(true,);
     expect(job.resume,).toBe(resume,);
     expect(engineCalls,).toBe(1,);
+  });
+
+  test("a honkbox retry-after verdict fails the job 429 without dispatching", async () => {
+    deps.queueDecision = {
+      action: "deny",
+      reason: "retry-after",
+      waitMs: 0,
+      retryAfterMs: 5_000,
+    };
+
+    const job = renderJob({
+      providers: [{
+        name: "video-test-provider",
+        baseUrl: "http://127.0.0.1:8188",
+        apiFamily: "comfyui",
+        workflow: "txt2video",
+        localBox: "box-a",
+      },] as unknown as VideoJob["providers"],
+    },);
+
+    storeVideoJob(job,);
+    startVideoRender(job, deps,);
+
+    // Yield one macrotask so the async continuation settles; not a duration.
+    await Bun.sleep(0,);
+    const failed = getVideoJob(job.id,);
+    expect(failed?.status,).toBe("failed",);
+    expect(failed?.errorStatus,).toBe(429,);
+    expect(failed?.error,).toContain("retry-after",);
+    expect(engineCalls,).toBe(0,);
   });
 },);

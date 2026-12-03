@@ -31,6 +31,12 @@ import {
   probeHonkboxCapabilities,
   refreshHonkboxCapabilities,
 } from "./index";
+// index.ts is owned by another lane; the new pure helper is imported directly.
+import {
+  HONKBOX_QUEUE_WAIT_CAP_MS,
+  type HonkboxCapabilities,
+  honkboxQueueDecision,
+} from "./capabilities";
 
 const originalFetch = globalThis.fetch;
 
@@ -641,6 +647,93 @@ describe("single-side GPU admission", () => {
     },);
 
     expect(config.baseUrl,).toBe("http://127.0.0.1:9010/v1",);
+  });
+});
+
+describe("honkbox queue backpressure", () => {
+  /** @param queue - raw queue section
+   * @returns a parsed descriptor carrying it
+   */
+  function capsWithQueue(queue: Record<string, unknown>,): HonkboxCapabilities {
+    const parsed = parseHonkboxCapabilities({ api_version: "v1", queue, },);
+    if (!parsed.ok) { throw new Error("queue fixture rejected",); }
+    return parsed.capabilities;
+  }
+
+  test("missing telemetry and an empty GPU ledger admit", () => {
+    expect(honkboxQueueDecision(undefined,),).toEqual({
+      action: "admit",
+      reason: "no-telemetry",
+      waitMs: 0,
+      retryAfterMs: 0,
+    },);
+
+    expect(honkboxQueueDecision(capsWithQueue({},),),).toMatchObject({
+      action: "admit",
+      reason: "no-gpu-ledger",
+    },);
+
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 0,
+      queue_wait_secs: 12,
+      retry_after_secs: 7,
+    },),),).toMatchObject({ action: "admit", reason: "no-gpu-ledger", },);
+  });
+
+  test("a live ledger translates wait and retry into named actions", () => {
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 1,
+      queue_wait_secs: 12,
+    },),),).toEqual({ action: "wait", reason: "queue-wait", waitMs: 12_000, retryAfterMs: 0, },);
+
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 1,
+      retry_after_secs: 7,
+    },),),).toEqual({ action: "deny", reason: "retry-after", waitMs: 0, retryAfterMs: 7_000, },);
+
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 2,
+      queue_wait_secs: 5,
+      retry_after_secs: 3,
+    },),),).toMatchObject({ action: "deny", reason: "retry-after", },);
+
+    expect(honkboxQueueDecision(capsWithQueue({ gpu_slots: 1, },),),).toMatchObject({
+      action: "admit",
+      reason: "slots-available",
+    },);
+  });
+
+  test("malformed and oversized telemetry degrade instead of hanging", () => {
+    expect(honkboxQueueDecision(capsWithQueue({ gpu_slots: -1, },),),).toMatchObject({
+      action: "admit",
+      reason: "invalid-telemetry",
+    },);
+
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 1,
+      queue_wait_secs: -2,
+    },),),).toMatchObject({ action: "admit", reason: "invalid-telemetry", },);
+
+    // asNumber normalizes non-numeric wire values to zero; no telemetry means admit.
+    expect(honkboxQueueDecision(capsWithQueue({
+      gpu_slots: "busy",
+      retry_after_secs: "later",
+    },),),).toMatchObject({ action: "admit", reason: "no-gpu-ledger", },);
+
+    const capped = honkboxQueueDecision(capsWithQueue({
+      gpu_slots: 1,
+      queue_wait_secs: 100_000,
+      retry_after_secs: 100_000,
+    },),);
+
+    expect(capped.action,).toBe("deny",);
+    expect(capped.retryAfterMs,).toBe(HONKBOX_QUEUE_WAIT_CAP_MS,);
+    expect(
+      honkboxQueueDecision(capsWithQueue({
+        gpu_slots: 1,
+        queue_wait_secs: 100_000,
+      },),).waitMs,
+    ).toBe(HONKBOX_QUEUE_WAIT_CAP_MS,);
   });
 });
 

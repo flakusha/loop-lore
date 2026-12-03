@@ -22,7 +22,12 @@ import { loadConfig, } from "../config/load";
 import type { VideoProviderConfig, } from "../config/schema";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { getHonkboxCapabilities, isHonkboxFeatureEnabled, } from "../integrations/honkbox/capabilities";
+import {
+  getHonkboxCapabilities,
+  type HonkboxQueueDecision,
+  honkboxQueueDecision,
+  isHonkboxFeatureEnabled,
+} from "../integrations/honkbox/capabilities";
 import { readEffectiveLlamaSwapConfig, } from "../llm/llama-swap-effective-config";
 import { releaseModelsForRender, } from "../llm/llama-swap-release";
 import { getChildLogger, } from "../logger";
@@ -37,7 +42,12 @@ import { userApiKeyResolver, } from "./providers/user-api-key";
 import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
-import { dispatchThroughVideoGate, setVideoPreDispatchHook, VIDEO_QUEUE_WAIT_MS, } from "./video-dispatch-gate";
+import {
+  dispatchThroughVideoGate,
+  setVideoPreDispatchHook,
+  VIDEO_QUEUE_WAIT_MS,
+  VideoQueueWaitError,
+} from "./video-dispatch-gate";
 import { generateVideoWithFailover, type VideoApiKeyResolver, type VideoGenRequest, } from "./video-engine";
 import {
   cancelVideoJob,
@@ -101,6 +111,25 @@ setVideoPreDispatchHook(async () => {
     honkbox: { baseUrl: honkboxBaseUrl, apiKey, probe: honkboxProbe, },
   },);
 },);
+
+/**
+ * Read the probed honkbox queue verdict for a local render. The probe is the
+ * shared cached capabilities read — no second transport, no per-render probe
+ * storm. Unreachable or unconfigured honkbox leaves local admission unchanged.
+ * @returns the queue verdict, or undefined when no live queue telemetry exists
+ */
+async function honkboxVideoQueueDecision(): Promise<HonkboxQueueDecision | undefined> {
+  const baseUrl = process.env.HONKBOX_BASE_URL;
+  if (!baseUrl) { return undefined; }
+
+  const apiKey = process.env.HONKBOX_API_KEY;
+  const probe = await getHonkboxCapabilities({
+    baseUrl,
+    ...(apiKey ? { apiKey, } : {}),
+  },);
+
+  return probe.ok && probe.supported ? honkboxQueueDecision(probe.capabilities,) : undefined;
+}
 
 /** Request body — prompt is required unless a template renders it. */
 interface VideoGenBody {
@@ -453,6 +482,8 @@ export function startVideoRender(job: VideoJob, deps: {
   database: Kysely<DB>;
   uploadDir: string;
   discard: DiscardOnCancelHandle;
+  /** Injected queue verdict; production probes the shared honkbox cache. */
+  queueDecision?: HonkboxQueueDecision;
 },): void {
   if (job.started) { return; }
   const current = getVideoJob(job.id,);
@@ -472,6 +503,7 @@ export function startVideoRender(job: VideoJob, deps: {
       chatId: job.chatId,
       messageId: job.messageId,
       discard: deps.discard,
+      queueDecision: deps.queueDecision,
     },).catch((error: unknown,) => {
       // Unreachable in practice (the continuation settles every path), but
       // an unhandled rejection would crash the process — mark failed instead.
@@ -530,12 +562,16 @@ async function runVideoRender(job: {
   chatId?: string;
   messageId?: string;
   discard: DiscardOnCancelHandle;
+  /** Queue verdict from the submit seam; probed here when absent. */
+  queueDecision?: HonkboxQueueDecision;
 },): Promise<void> {
   const log = getChildLogger("video-gen",);
   let outcome: Awaited<ReturnType<typeof generateVideoWithFailover>> | undefined;
   try {
     await dispatchThroughVideoGate({
       providers: job.providers,
+      queueDecision: job.queueDecision ??
+        (process.env.HONKBOX_BASE_URL ? await honkboxVideoQueueDecision() : undefined),
       queueWaitMs: VIDEO_QUEUE_WAIT_MS,
       run: () =>
         generateVideoWithFailover(job.providers, job.request, job.resolveApiKey,).then(
@@ -545,12 +581,21 @@ async function runVideoRender(job: {
         ),
     },);
   } catch (error) {
-    // Queue-wait ceiling only: dispatch throws a 429-coded error when the
-    // wait for a box slot passes VIDEO_QUEUE_WAIT_MS. Engine failures stay
-    // inside `outcome` and settle below — this catch never reinterprets them.
+    if (error instanceof VideoQueueWaitError) {
+      log?.warn("video render refused at queue admission", {
+        jobId: job.jobId,
+        reason: error.reason,
+      },);
+
+      failVideoJob(job.jobId, error.message, error.status,);
+      return;
+    }
+
+    // Engine failures stay inside `outcome` and settle below — this catch
+    // never reinterprets them as admission refusals.
     const status = (error as { status?: number }).status ?? 500;
     const message = error instanceof Error ? error.message : String(error,);
-    log?.warn("video render dropped at queue-wait ceiling", { jobId: job.jobId, },);
+    log?.warn("video render dispatch failed", { jobId: job.jobId, },);
     failVideoJob(job.jobId, message, status,);
     return;
   }

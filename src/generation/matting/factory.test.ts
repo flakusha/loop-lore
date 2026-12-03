@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Config, } from "../../config/schema";
 import {
+  HonkboxAdmissionError,
   type HonkboxProbeResult,
   type HonkboxProbeSuccess,
   parseHonkboxCapabilities,
@@ -408,5 +409,58 @@ describe("resolveMattingProvider", () => {
     expect(calls.some((url,) => url.endsWith("/capabilities",)),).toBe(false,);
     expect(calls.some((url,) => url === "http://127.0.0.1:7000/mat"),).toBe(true,);
     expect(provider?.name,).toBe("http",);
+  });
+});
+
+describe("honkbox matting admission", () => {
+  test("a local GPU slot is denied when honkbox owns admission", async () => {
+    const provider = createHonkboxMattingProvider({
+      baseUrl: "http://127.0.0.1:9031/v1",
+      localAdmission: true,
+    },);
+
+    const run = withStubbedFetch(
+      (url,) =>
+        url.endsWith("/capabilities",)
+          ? Response.json({ ...capabilitiesBody(true,), queue: { gpu_slots: 1, }, },)
+          : new Response("unexpected image-op", { status: 500, },),
+      async (seen,) => {
+        await provider.removeBackground(PNG,);
+        return seen;
+      },
+    );
+
+    expect(run,).rejects.toBeInstanceOf(HonkboxAdmissionError,);
+    const seen = await run.catch(() => [] as string[]);
+    expect(seen.some((url,) => url.endsWith("/image-ops",)),).toBe(false,);
+  });
+
+  test("the CPU image-op route keeps serving without a local slot", async () => {
+    const provider = createHonkboxMattingProvider({ baseUrl: "http://127.0.0.1:9032/v1", },);
+    const out = await withStubbedFetch(
+      (url,) =>
+        url.endsWith("/capabilities",)
+          ? Response.json({ ...capabilitiesBody(true,), queue: { gpu_slots: 1, }, },)
+          : Response.json({ outputs: [{ b64_json: PNG.toString("base64",), },], },),
+      async () => await provider.removeBackground(PNG,),
+    );
+
+    expect(out.length,).toBe(PNG.length,);
+  });
+
+  test("an unreachable probe is not reported as double admission", async () => {
+    const provider = createHonkboxMattingProvider({
+      baseUrl: "http://127.0.0.1:9033/v1",
+      localAdmission: true,
+    },);
+
+    const run = withStubbedFetch(
+      () => new Response("down", { status: 503, },),
+      async () => await provider.removeBackground(PNG,),
+    );
+
+    expect(run,).rejects.toThrow("honkbox capabilities unavailable",);
+    expect(run,).rejects.not.toBeInstanceOf(HonkboxAdmissionError,);
+    await run.catch(() => undefined);
   });
 });

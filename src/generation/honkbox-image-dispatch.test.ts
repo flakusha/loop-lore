@@ -12,6 +12,7 @@ import {
   HonkboxArtifactValidationError,
 } from "../integrations/honkbox/artifacts";
 import {
+  HonkboxAdmissionError,
   type HonkboxProbeResult,
   parseHonkboxCapabilities,
 } from "../integrations/honkbox/capabilities";
@@ -28,6 +29,7 @@ import type * as dispatchModule from "./honkbox-image-dispatch";
 
 // Capture before mock.module rewires the live import binding.
 const realIngestFn = realIngest.ingestHonkboxJobResult;
+const realRunFn = realProvider.runHonkboxImageJob;
 
 const BASE = "http://127.0.0.1:9010/v1";
 const BYTES = Buffer.from("honkbox-dispatch-fixture-bytes",);
@@ -58,6 +60,15 @@ let uploadDir: string;
 let dispatch: typeof dispatchModule;
 
 let runOutcome: realProvider.HonkboxArtifactDeliveryOutcome;
+/** Per-test delegate to the real provider, used for the admission guard. */
+let runImpl:
+  | ((
+    opts: realProvider.HonkboxDispatchOptions,
+    imageOpts: Parameters<typeof realProvider.runHonkboxImageJob>[1],
+    delivery: { artifactDelivery: true },
+  ) => Promise<unknown>)
+  | null;
+
 let events: Response;
 let ingestImpl: typeof realIngest.ingestHonkboxJobResult;
 let runCalls: unknown[];
@@ -68,6 +79,14 @@ if (ISOLATED) {
     ...realProvider,
     runHonkboxImageJob: async (...args: unknown[]) => {
       runCalls.push(args,);
+      if (runImpl) {
+        return await runImpl(
+          args[0] as realProvider.HonkboxDispatchOptions,
+          args[1] as Parameters<typeof realProvider.runHonkboxImageJob>[1],
+          { artifactDelivery: true, },
+        );
+      }
+
       return runOutcome;
     },
     openHonkboxEventStream: async () => events,
@@ -97,6 +116,7 @@ beforeEach(() => {
   uploadDir = mkdtempSync(join(SANDBOX_ROOT, "hb-dispatch-",),);
   runCalls = [];
   ingestCalls = [];
+  runImpl = null;
   runOutcome = {
     ok: true,
     job_id: "job-1",
@@ -270,5 +290,47 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
     expect(run,).rejects.toBeInstanceOf(HonkboxArtifactDeliveryUnavailableError,);
     await run.catch(() => undefined);
     expect(ingestCalls.length,).toBe(0,);
+  });
+
+  test("a live GPU ledger denies a dispatch that already holds a local slot", async () => {
+    const ownerId = await owner("hb-dispatch-double-admit",);
+    const gpuParsed = parseHonkboxCapabilities({
+      api_version: "v1",
+      features: { jobs: true, events: true, artifact_delivery: true, },
+      storage: { data_dir_present: true, },
+      queue: { gpu_slots: 1, },
+    },);
+
+    if (!gpuParsed.ok) { throw new Error("gpu ledger fixture rejected",); }
+    const gpuProbe: HonkboxProbeResult = {
+      ok: true,
+      capabilities: gpuParsed.capabilities,
+      supported: true,
+      latencyMs: 1,
+    };
+
+    runImpl = async (opts: realProvider.HonkboxDispatchOptions,) =>
+      await realRunFn(
+        opts,
+        { prompt: "a portrait", n: 1, outputFormat: "png", },
+        { artifactDelivery: true, },
+      );
+
+    const run = dispatch.dispatchHonkboxImageJob({
+      endpoint: { baseUrl: BASE, },
+      probe: gpuProbe,
+      prompt: "a portrait",
+      outputFormat: "png",
+      database: fixture.db,
+      uploadDir,
+      ownerId,
+      links: [],
+    },);
+
+    expect(run,).rejects.toBeInstanceOf(HonkboxAdmissionError,);
+    await run.catch(() => undefined);
+    expect(ingestCalls.length,).toBe(0,);
+    const after = await fixture.db.selectFrom("assets",).select("id",).where("owner_id", "=", ownerId,).execute();
+    expect(after.length,).toBe(0,);
   });
 },);

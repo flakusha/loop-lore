@@ -351,6 +351,70 @@ export function assertNoDoubleGpuAdmission(
   }
 }
 
+/** Upper bound on probed queue waits (5 minutes, the local video ceiling).
+ * Out-of-range telemetry degrades instead of becoming an unbounded wait. */
+export const HONKBOX_QUEUE_WAIT_CAP_MS = 300_000;
+
+/** Queue-driven action for one dispatch. */
+export type HonkboxQueueAction = "admit" | "wait" | "deny";
+
+/** Named cause of a queue action. */
+export type HonkboxQueueReason =
+  | "no-telemetry"
+  | "invalid-telemetry"
+  | "no-gpu-ledger"
+  | "slots-available"
+  | "queue-wait"
+  | "retry-after";
+
+/** Pure backpressure verdict over already-parsed queue fields. */
+export interface HonkboxQueueDecision {
+  readonly action: HonkboxQueueAction;
+  readonly reason: HonkboxQueueReason;
+  readonly waitMs: number;
+  readonly retryAfterMs: number;
+}
+
+/**
+ * Translate a probed queue ledger into an admit/wait/deny verdict. Pure: no
+ * probe, no clock and no state. Missing telemetry admits — only a live GPU
+ * ledger with an explicit wait/retry signal applies backpressure.
+ * @param capabilities - probed descriptor, or undefined when unavailable
+ * @returns the action, named reason and bounded wait/retry durations in ms
+ */
+export function honkboxQueueDecision(
+  capabilities: HonkboxCapabilities | undefined,
+): HonkboxQueueDecision {
+  const admit = (reason: HonkboxQueueReason,): HonkboxQueueDecision => ({
+    action: "admit",
+    reason,
+    waitMs: 0,
+    retryAfterMs: 0,
+  });
+
+  const queue = capabilities?.queue;
+  if (!queue) { return admit("no-telemetry",); }
+
+  const { gpuSlots, queueWaitSecs, retryAfterSecs, } = queue;
+  if ([gpuSlots, queueWaitSecs, retryAfterSecs,].some((value,) => !Number.isFinite(value,) || value < 0)) {
+    return admit("invalid-telemetry",);
+  }
+
+  if (gpuSlots <= 0) { return admit("no-gpu-ledger",); }
+
+  const retryAfterMs = Math.min(retryAfterSecs * 1_000, HONKBOX_QUEUE_WAIT_CAP_MS,);
+  if (retryAfterMs > 0) {
+    return { action: "deny", reason: "retry-after", waitMs: 0, retryAfterMs, };
+  }
+
+  const waitMs = Math.min(queueWaitSecs * 1_000, HONKBOX_QUEUE_WAIT_CAP_MS,);
+  if (waitMs > 0) {
+    return { action: "wait", reason: "queue-wait", waitMs, retryAfterMs: 0, };
+  }
+
+  return admit("slots-available",);
+}
+
 /** @param baseUrl - raw provider base URL
  * @returns the normalized `/v1`-inclusive base URL, or "" when blank
  */
