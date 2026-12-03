@@ -189,7 +189,8 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
       `HEAD ${head.out || "?"} != pin ${source.rev}; rm -rf vendor/${source.name} then sync`,
     );
   }
-  const dirty = git(dir, ["diff", "--quiet",],).code !== 0;
+  const dirty = git(dir, ["diff", "--quiet",],).code !== 0 ||
+    git(dir, ["diff", "--cached", "--quiet",],).code !== 0;
   const applied = allApplied(root, source, dir,);
   if (dirty && !applied) {
     return refused(source.name, `dirty tracked worktree in vendor/${source.name}; user edits kept, rm -rf to reset`,);

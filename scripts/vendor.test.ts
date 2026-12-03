@@ -124,6 +124,17 @@ describe("vendor sync", () => {
     expect(read(f, "README.md",),).toBe("user edit\n",);
   });
 
+  test("staged tracked edit refuses with no unstaged change", () => {
+    const f = fixture("staged",);
+    expect(sync(f,).status,).toBe("converged",);
+    writeFileSync(join(vendorDir(f,), "README.md",), "staged edit\n",);
+    git(vendorDir(f,), "add", "README.md",);
+    expect(git(vendorDir(f,), "diff", "--name-only",),).toBe("",);
+    const result = sync(f,);
+    expect(result.status,).toBe("refused",);
+    expect(read(f, "README.md",),).toBe("staged edit\n",);
+  });
+
   test("non-git directory refuses", () => {
     const f = fixture("nongit",);
     mkdirSync(vendorDir(f,), { recursive: true, },);
