@@ -149,7 +149,7 @@ export function createHonkboxSttProvider(opts: HonkboxSttOptions,): HonkboxSttPr
     : [];
 
   const model = opts.model ?? families[0];
-  const auth = opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}`, } : {};
+  const auth: Record<string, string> = opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}`, } : {};
 
   return {
     id: "stt:honkbox",
@@ -204,7 +204,7 @@ export function createHonkboxSttProvider(opts: HonkboxSttOptions,): HonkboxSttPr
 
       // ponytail: subtitles are a separate honkbox route, not a second pipeline.
       const form = new FormData();
-      form.set("file", new Blob([request.audio,], { type: "audio/wav", },), "audio.wav",);
+      form.set("file", new Blob([new Uint8Array(request.audio,),], { type: "audio/wav", },), "audio.wav",);
       form.set("response_format", format,);
       if (model) { form.set("model", model,); }
       if (opts.language) { form.set("language", opts.language,); }
