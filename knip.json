@@ -405,6 +405,10 @@
     "tests/e2e/flows/browser/chat-memory-panel.browser.ts",
     "tests/e2e/flows/browser/chat-message-actions.browser.ts",
     "tests/e2e/flows/browser/chat-settings-save.browser.ts",
+    // Chat-send send-gate reason matrix coverage. Same class as the entries
+    // above: run-browser-tests.ts discovers by directory glob, knip cannot
+    // trace a shell glob as an import edge.
+    "tests/e2e/flows/browser/send-gate-reasons.browser.ts",
     // Interaction-surface coverage (blog/config, character panel, chat batch,
     // settings data actions). Same class as the entries above:
     // run-browser-tests.ts discovers by directory glob, knip cannot trace a
