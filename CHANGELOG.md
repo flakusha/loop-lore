@@ -9,6 +9,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Added
 
+- **XML tool-call fallback parser** — when a provider returns zero native tool calls for a turn, the generation tool loop (streaming and non-streaming) recovers tool calls embedded in the plain content as XML: DeepSeek/qwen-style `<tool_call>{JSON}</tool_call>` blocks, qwen `<tool_call><function=…><parameter=…>` XML, and legacy `<function_calls><invoke name="…">` XML. The provider-native path stays preferred and byte-identical; malformed XML or unparsable arguments fail closed to the unchanged plain-text path and never throw into the stream loop.
+
 - **Assistant tool calls run under a per-session budget** — every guarded assistant tool call runs through a session-budget guard: up to 200 calls and 4 MB of handler output per rolling 15-minute window (the window rolls automatically, so a session is never permanently stuck), and identical-call loop protection (`confirm at 3, hard stop past 5`) applies to agent-origin calls only — a human repeating the same slash command is normal usage and is never repeat-stopped. A stopped call answers with a structured "Budget exceeded" message instead of hanging.
 
 - **Harness injection trust boundaries** — the harness dispatch funnel runs the deterministic prompt-injection scan before admission (refusal code `prompt_injection_blocked`, threshold exported from the shared classifier), model-authored `actor.system_prompt` provenance covers the full `import_spec` vocabulary (`assistant-wizard` and `llm-generated` render wrapped as untrusted, operator and import-format stamps stay verbatim), and assistant-role memory promotion asserts the assistant/shared marking so scope drift fails loudly instead of leaking.

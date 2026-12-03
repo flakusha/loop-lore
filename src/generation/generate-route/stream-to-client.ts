@@ -27,6 +27,7 @@ import {
   processStreamingChunk,
 } from "../cancellation-manager";
 import type { ChunkEvent, } from "../providers/types";
+import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
 import { streamCancelCleanup, } from "./cancel-stream";
@@ -154,13 +155,18 @@ export function streamToClient({
               },),
           },);
 
-          if (!response.toolCalls || response.toolCalls.length === 0) {
-            finalResponse = response;
+          // XML tool-call fallback
+          // (TASK-HARNESS-XML-TOOL-CALL-FALLBACK-PARSER-FOR-NON-OPENAI-FORMATS):
+          // recover calls only when the provider-native parse produced none;
+          // fails closed to the byte-identical response.
+          const effective = recoverXmlToolCalls(response,);
+          if (!effective.toolCalls || effective.toolCalls.length === 0) {
+            finalResponse = effective;
             break;
           }
 
-          collectedToolCalls.push(...toGenerationToolCalls(response.toolCalls,),);
-          for (const tc of response.toolCalls) {
+          collectedToolCalls.push(...toGenerationToolCalls(effective.toolCalls,),);
+          for (const tc of effective.toolCalls) {
             const tcFrame = sseData({ type: "tool_call", toolCall: tc, },);
             const seq = flushChunk(controller, buffer, tcFrame,);
             recordLastRendered(attemptId, seq,);
@@ -172,10 +178,10 @@ export function streamToClient({
 
           currentMessages = [
             ...currentMessages,
-            buildToolCallAssistantMessage(roundContent, response.toolCalls,),
+            buildToolCallAssistantMessage(roundContent, effective.toolCalls,),
           ];
 
-          const toolResults = await executeToolCalls(response.toolCalls, {
+          const toolResults = await executeToolCalls(effective.toolCalls, {
             db: database,
             actorId: input.actorId,
             chatId: input.chatId,
