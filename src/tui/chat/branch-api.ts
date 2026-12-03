@@ -2,13 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * TUI callers for the shipped chat-branch / party-split routes.
+ * TUI callers for the shipped chat-branch / party-split / side-channel routes.
  *
  * Every payload here is transcribed from the route validators, not guessed:
  * `src/routes/chats/branches.ts` (fork body `{ messageId, name? }`, list query
- * `limit`/`cursor`), `branch-crud.ts` (merge body `{ intoBranchId? }`) and
- * `split.ts` (split `{ branches: [{ name?, locationId, actorIds }] }`,
- * reunite `{ secondaryChatId }`). No new backend endpoint is involved.
+ * `limit`/`cursor`, PATCH `active-branch` body `{ branchId }`),
+ * `branch-crud.ts` (merge body `{ intoBranchId? }`), `split.ts` (split
+ * `{ branches: [{ name?, locationId, actorIds }] }`, reunite
+ * `{ secondaryChatId }`) and `side-channels.ts` (GET/POST `side`, which answer
+ * a bare payload rather than the branch routes' `{ data }` envelope).
+ * No new backend endpoint is involved.
  */
 import { safeFetch as _realFetch, } from "../../utils";
 import { API_BASE, } from "./api";
@@ -60,6 +63,35 @@ export interface ReuniteData {
   reunionNarration: string;
 }
 
+/** Payload of PATCH /api/v1/chats/:id/active-branch. */
+export interface SwitchBranchData {
+  ok: true;
+  chatId: string;
+  activeBranchId: string;
+}
+
+/** One row of GET /api/v1/chats/:id/side (fields rendered by the TUI). */
+export interface SideChannelRow {
+  id: string;
+  name: string;
+  type: string;
+  mode: string;
+  created_by: string;
+  world_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** GET /api/v1/chats/:id/side answers a bare payload, not `{ data }`. */
+export interface SideChannelListData {
+  sideChannels: SideChannelRow[];
+}
+
+/** POST /api/v1/chats/:id/side answers the new child chat id. */
+export interface SideChannelCreateData {
+  id: string;
+}
+
 /** Result of any branch command. */
 export type BranchResult<T,> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -70,14 +102,14 @@ export function setFetch(fn: typeof _realFetch,): void {
   _fetch = fn;
 }
 
-/** One authenticated JSON call; all five verbs answer `{ data }` on success. */
+/** One authenticated JSON call; branch verbs answer `{ data }`, side verbs a bare payload. */
 async function call<T,>(
   path: string,
   sessionToken: string | undefined,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; bare?: boolean } = {},
 ): Promise<BranchResult<T>> {
   try {
-    const result = await _fetch<{ data: T }>(`${API_BASE}${path}`, {
+    const result = await _fetch<unknown>(`${API_BASE}${path}`, {
       method: init.method ?? "GET",
       auth: sessionToken ? { sessionToken, } : undefined,
       body: init.body,
@@ -88,7 +120,19 @@ async function call<T,>(
       return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
     }
 
-    return { ok: true, data: result.data.data, };
+    const payload: unknown = result.data;
+    if (init.bare) {
+      // Side routes answer a bare object; only the branch routes wrap in `{ data }`.
+      const body = payload as T;
+      return { ok: true, data: body, };
+    }
+
+    if (payload === null || typeof payload !== "object" || !("data" in payload)) {
+      return { ok: false, error: "Malformed response envelope", };
+    }
+
+    const body = payload.data as T;
+    return { ok: true, data: body, };
   } catch (error: unknown) {
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
   }
@@ -168,5 +212,45 @@ export function reuniteChats(options: {
     `/api/v1/chats/${encodeURIComponent(options.chatId,)}/reunite`,
     options.sessionToken,
     { method: "POST", body: { secondaryChatId: options.secondaryChatId, }, },
+  );
+}
+
+/** Switch the chat's active branch. */
+export function switchActiveBranch(options: {
+  chatId: string;
+  branchId: string;
+  sessionToken?: string;
+},): Promise<BranchResult<SwitchBranchData>> {
+  return call<SwitchBranchData>(
+    `/api/v1/chats/${encodeURIComponent(options.chatId,)}/active-branch`,
+    options.sessionToken,
+    { method: "PATCH", body: { branchId: options.branchId, }, },
+  );
+}
+
+/** List a chat's side channels. */
+export function listSideChannels(options: {
+  chatId: string;
+  sessionToken?: string;
+},): Promise<BranchResult<SideChannelListData>> {
+  return call<SideChannelListData>(
+    `/api/v1/chats/${encodeURIComponent(options.chatId,)}/side`,
+    options.sessionToken,
+    { bare: true, },
+  );
+}
+
+/** Create a side channel. `name` is omitted when not supplied. */
+export function createSideChannel(options: {
+  chatId: string;
+  name?: string;
+  sessionToken?: string;
+},): Promise<BranchResult<SideChannelCreateData>> {
+  const body: { name?: string } = {};
+  if (options.name !== undefined) { body.name = options.name; }
+  return call<SideChannelCreateData>(
+    `/api/v1/chats/${encodeURIComponent(options.chatId,)}/side`,
+    options.sessionToken,
+    { method: "POST", body, bare: true, },
   );
 }
