@@ -27993,7 +27993,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-add-security-regression-tests-for-critical-high-bugs.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Add security regression tests for CRITICAL/HIGH bugs",
     "type": "TASK"
@@ -66867,7 +66867,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-turn-send-gate.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "Turn send gate (block send/accept, allow edit)",
     "type": "TASK"
