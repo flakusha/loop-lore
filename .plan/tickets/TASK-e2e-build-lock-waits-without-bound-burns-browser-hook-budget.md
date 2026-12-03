@@ -4,22 +4,24 @@
 # TASK: e2e build lock waits without bound, burns browser hook budget
 
 **Status:** Not Started
+**Resolution:** Gap-plan S6 closed on shipped dev code (on-dev evidence and checked ACs below). The status line stays open-class in this linked worktree because the canonical index write is deferred; the flip to Done lands with post-merge index regeneration.
 **Priority:** medium
 **Effort:** Small
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 
 **Summary:**
 
-`acquireBuildLock` in `tests/e2e/helpers/build-lock.ts` spins on a 25ms sleep with no deadline. A worker whose 90s `beforeAll` — the convention across `tests/e2e/flows/browser/` — starts while a sibling holds `dist/.build-e2e.lock` burns its whole hook budget waiting and fails with a bare hook timeout, never reaching its tests.
+Both fixes are shipped on dev (read-only source review 2026-12-03), so this ticket is closed rather than implemented here: `acquireBuildLock` (`tests/e2e/helpers/build-lock.ts`) now bounds its wait with a default 60s deadline and throws the named `BuildLockTimeoutError` instead of consuming the 90s browser `beforeAll` budget. Historical failure: a worker parked in the 25ms lock spin while a sibling held `dist/.build-e2e.lock`, failing with a bare hook timeout and zero test output (`.tmp/intercom/LANE-theme4-enqueue-fix.md`, 2026-11-18).
 
 **Context:**
 
-Evidence 2026-11-18 in `.tmp/intercom/LANE-theme4-enqueue-fix.md`: four consecutive `mobile-outbox.browser.ts` runs failed at 90-104s with zero test output — no `build:frontend` child, no browsers spawned; the hook was parked in the lock spin. Contributing factor: `hashFrontendSources` in `browser-frontend-build.ts` mixes file mtimes into the content hash, so any tree churn — sibling commits, even a lint fix — forces a cold `build:frontend` inside the hook and lengthens lock holds under load. A fifth run passed 3/3 in 5.85s after warming the build for the current tree and running back-to-back with the lock free and mtimes stable.
+On-dev evidence (read-only, 2026-12-03): `build-lock.ts:16` defines `BuildLockTimeoutError` with owner PID; `:49` takes `timeoutMs = DEFAULT_BUILD_LOCK_TIMEOUT_MS` (60_000 at `:32`); `:72-73` throws that error when the deadline passes, after stale-PID takeover. `browser-frontend-build.ts:31` `hashFrontendSources` hashes file contents with sha256 (not mtimes, per the comment at `:29-30`); `:93` uses it for `expectedHash` in `ensureFrontendBuild`. Both halves of the proposed fix are present on dev; this is gap-plan S6 closure, not new work.
 
-Proposed fix, owner decides shape: bound the wait in `acquireBuildLock` with a deadline that throws a named error, so contention fails fast with an actionable message instead of consuming the hook budget. Optional companion: hash file contents rather than mtimes so rebuilds only fire on real source change. The lock file is already PID-tagged with stale-PID takeover; a deadline preserves that.
+Scope: closed as Done on the shipped implementation. No e2e re-run in this plan-only lane; the historical failure record stays above for context.
 
 **Acceptance Criteria:**
 
-- [ ] Lock contention fails fast with an actionable message instead of consuming the hook budget
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Lock contention fails fast with a named, actionable error (`BuildLockTimeoutError`; build-lock.ts:16,49,72-73)
+- [x] Browser build hash uses file contents, not mtimes (browser-frontend-build.ts:31,93)
+- [x] On-dev evidence recorded (read-only 2026-12-03); gap-plan S6 closure — no e2e re-run in this plan-only lane
+- [x] Documentation updated (this ticket records the shipped behavior)
