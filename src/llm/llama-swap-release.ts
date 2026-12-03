@@ -23,6 +23,7 @@ import {
   stripBase,
   unloadLlamaSwapModel,
 } from "./llama-swap-unload";
+import type { MultiBackendCoordinator, } from "./multi-backend-instances";
 
 const log = getChildLogger("llama-swap-release",);
 
@@ -40,6 +41,8 @@ export interface ReleaseModelsOptions {
   requestTimeoutMs?: number;
   /** Optional honkbox backend; used only when its probe advertises `residency_control`. */
   honkbox?: { baseUrl: string; apiKey?: string; probe?: HonkboxProbeResult };
+  /** Per-instance coordinator; when present, release only admitted loop-lore instances. */
+  instances?: MultiBackendCoordinator;
 }
 
 /**
@@ -95,6 +98,10 @@ export interface ReleaseSummary {
 export async function releaseModelsForRender(
   opts: ReleaseModelsOptions & { throwOnProbeFailure?: boolean } = {},
 ): Promise<ReleaseSummary> {
+  if (opts.instances) {
+    return releaseRegisteredInstances(opts, opts.instances,);
+  }
+
   const { base, apiKey, } = resolveReleaseTarget(opts,);
 
   if (!apiKey && !isLoopbackHost(baseHost(base,),)) {
@@ -109,22 +116,34 @@ export async function releaseModelsForRender(
     timeoutMs: opts.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
   };
 
+  return releaseOne(shared, opts,);
+}
+
+/**
+ * Probe → unload → drain for one base. `allowed` restricts unload to the
+ * models an instance owns; omitted for the legacy single-target path.
+ */
+async function releaseOne(
+  shared: { llamaSwapBase: string; apiKey?: string; fetchImpl?: typeof fetch; timeoutMs: number },
+  opts: ReleaseModelsOptions & { throwOnProbeFailure?: boolean; allowed?: readonly string[] },
+): Promise<ReleaseSummary> {
   const probe = await readRunningModels({ ...shared, exclude: opts.exclude, },);
   if (!probe.ok) {
     const message = `release probe failed before render (${probe.error ?? "unknown"}) — VRAM NOT released`;
-    log?.warn(message, { base, },);
+    log?.warn(message, { base: shared.llamaSwapBase, },);
     if (opts.throwOnProbeFailure) { throw new Error(message,); }
     return { released: [], probeOk: false, };
   }
 
-  const evict = probe.ids;
+  const allowed = opts.allowed;
+  const evict = allowed === undefined || allowed.length === 0
+    ? probe.ids
+    : probe.ids.filter((id,) => allowed.includes(id,));
+
   if (evict.length === 0) {
     return { released: [], probeOk: true, };
   }
 
-  // Parallel: unloads are independent and each call is one cheap admin POST;
-  // per-id failures are warned inside unloadLlamaSwapModel (a throw can only
-  // land in the settled record, never abort the hook).
   const settled = await Promise.allSettled(
     evict.map((id,) => unloadLlamaSwapModel({ ...shared, modelId: id, },)),
   );
@@ -139,6 +158,54 @@ export async function releaseModelsForRender(
 
   await drainReleasedModels(shared, new Set(released,), opts,);
   return { released, probeOk: true, };
+}
+
+/**
+ * Release only instances the coordinator reports as loop-lore-owned and
+ * admitted. honkbox instances and sibling slots are never touched.
+ * @param opts - hook options (fetch seam, timeouts, exclude)
+ * @param coordinator - per-instance registry consulted for this render
+ * @returns aggregated released ids and whether every probe answered
+ */
+async function releaseRegisteredInstances(
+  opts: ReleaseModelsOptions & { throwOnProbeFailure?: boolean },
+  coordinator: MultiBackendCoordinator,
+): Promise<ReleaseSummary> {
+  const targets = coordinator.releasable();
+  const summaries: ReleaseSummary[] = [];
+
+  // Renders are serial: release one owned instance at a time, never a bulk
+  // sweep. Sequential await also keeps probe failures loud to the caller.
+  for (const target of targets) {
+    const apiKey = target.apiKey ?? opts.apiKey;
+
+    if (!apiKey && !isLoopbackHost(baseHost(target.baseUrl,),)) {
+      log?.warn("release refused: non-loopback instance without a credential", {
+        id: target.id,
+        base: target.baseUrl,
+      },);
+
+      coordinator.release(target.id,);
+      summaries.push({ released: [], probeOk: false, },);
+      continue;
+    }
+
+    const shared = {
+      llamaSwapBase: stripBase(target.baseUrl,),
+      apiKey,
+      fetchImpl: opts.fetchImpl,
+      timeoutMs: opts.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
+    };
+
+    const summary = await releaseOne(shared, { ...opts, allowed: target.modelIds, },);
+    coordinator.release(target.id,);
+    summaries.push(summary,);
+  }
+
+  return {
+    released: summaries.flatMap((summary,) => summary.released),
+    probeOk: summaries.every((summary,) => summary.probeOk),
+  };
 }
 
 /**

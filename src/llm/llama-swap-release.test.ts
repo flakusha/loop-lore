@@ -10,6 +10,7 @@ import type { HonkboxProbeResult, } from "../integrations/honkbox/capabilities";
 import { createLogger, } from "../logger";
 import { releaseModelsForRender, } from "./llama-swap-release";
 import { COMFYUI_PROXY_MODEL_ID, } from "./llama-swap-unload";
+import { type BackendInstanceSpec, createMultiBackendCoordinator, } from "./multi-backend-instances";
 
 createLogger({ level: "error", },);
 
@@ -320,5 +321,105 @@ describe("releaseModelsForRender", () => {
     },);
 
     expect(summary,).toEqual({ released: [], probeOk: true, },);
+  });
+
+  test("coordinator path releases only admitted loop-lore instances", async () => {
+    const coordinator = createMultiBackendCoordinator();
+    const specs: BackendInstanceSpec[] = [
+      {
+        id: "honkbox:9010",
+        kind: "honkbox",
+        baseUrl: "http://127.0.0.1:9010",
+        modelIds: ["remote-a",],
+        owner: "honkbox",
+      },
+      { id: "swap:8080", kind: "llama-swap", baseUrl: BASE, modelIds: ["llm-a",], },
+      {
+        id: "cpp:9011",
+        kind: "llama.cpp",
+        baseUrl: "http://127.0.0.1:9011",
+        modelIds: ["cpp-a",],
+      },
+      {
+        id: "cpp:9012",
+        kind: "llama.cpp",
+        baseUrl: "http://127.0.0.1:9012",
+        modelIds: ["cpp-b",],
+      },
+    ];
+
+    for (const spec of specs) {
+      expect(coordinator.register(spec,).ok,).toBe(true,);
+    }
+
+    for (const id of ["swap:8080", "cpp:9011", "cpp:9012",]) {
+      expect(coordinator.admit(id,).kind,).toBe("admitted",);
+    }
+
+    const seen: SeenCall[] = [];
+    const unloaded = new Set<string>();
+    const warmByPort: Record<string, string[]> = {
+      "9010": ["remote-a",],
+      "8080": ["llm-a", "foreign",],
+      "9011": ["cpp-a",],
+      "9012": ["cpp-b",],
+    };
+
+    const summary = await releaseModelsForRender({
+      instances: coordinator,
+      drainPollMs: 1,
+      drainTimeoutMs: 100,
+      fetchImpl: makeMock(seen, (url,) => {
+        const parsed = new URL(url,);
+        if (parsed.pathname === "/running") {
+          const warm = warmByPort[parsed.port] ?? [];
+          return json({
+            running: warm
+              .filter((model,) => !unloaded.has(model,))
+              .map((model,) => ({ model, })),
+          },);
+        }
+
+        const id = decodeURIComponent(parsed.pathname.split("/",).pop() ?? "",);
+        unloaded.add(id,);
+        return json({ msg: "ok", },);
+      },),
+    },);
+
+    expect(summary,).toEqual({
+      released: ["llm-a", "cpp-a", "cpp-b",],
+      probeOk: true,
+    },);
+
+    // honkbox was never probed; a model outside an instance's declared set was never unloaded
+    expect(seen.some((call,) => new URL(call.url,).port === "9010"),).toBe(false,);
+    expect(seen.some((call,) => call.url.includes("foreign",)),).toBe(false,);
+    expect(coordinator.releasable(),).toEqual([],);
+    expect(coordinator.snapshot().map((record,) => [record.id, record.status,]),).toEqual([
+      ["honkbox:9010", "registered",],
+      ["swap:8080", "released",],
+      ["cpp:9011", "released",],
+      ["cpp:9012", "released",],
+    ],);
+  });
+
+  test("coordinator with nothing admitted is a no fetch no-op", async () => {
+    const coordinator = createMultiBackendCoordinator();
+    coordinator.register({
+      id: "honkbox:9010",
+      kind: "honkbox",
+      baseUrl: "http://127.0.0.1:9010",
+      modelIds: ["remote-a",],
+      owner: "honkbox",
+    },);
+
+    const seen: SeenCall[] = [];
+    const summary = await releaseModelsForRender({
+      instances: coordinator,
+      fetchImpl: makeMock(seen, () => json({ running: [], },),),
+    },);
+
+    expect(summary,).toEqual({ released: [], probeOk: true, },);
+    expect(seen,).toEqual([],);
   });
 });
