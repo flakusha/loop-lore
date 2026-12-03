@@ -11,7 +11,7 @@
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { AUTH_NOISE_ALLOWLIST, trackPageErrors, } from "../../helpers/htmx-alpine";
+import { AUTH_NOISE_ALLOWLIST, closeGuardedPage, trackPageErrors, waitForDomState, } from "../../helpers/htmx-alpine";
 
 describe("Registration flow E2E", () => {
   let ctx: BrowserTestContext;
@@ -27,8 +27,9 @@ describe("Registration flow E2E", () => {
   async function gotoRegister(page: Awaited<ReturnType<BrowserTestContext["browser"]["newPage"]>>,) {
     await page.goto(`${ctx.url}/views/register`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
     await page.locator("[data-testid='register-submit']",).waitFor({ state: "visible", timeout: 30_000, },);
-    // sleep: form readiness — Alpine binding may lag domcontentloaded
-    await page.waitForTimeout(400,);
+    // The deferred Alpine bundle sets globalThis.htmx; visibility alone does
+    // not mean the form can be submitted yet.
+    await waitForDomState(page, () => (globalThis as { htmx?: unknown }).htmx !== undefined,);
   }
 
   describe("Register form", () => {
@@ -41,9 +42,7 @@ describe("Registration flow E2E", () => {
         expect(await page.isVisible("[data-testid='password-input']",),).toBe(true,);
         expect(await page.isVisible("[data-testid='register-submit']",),).toBe(true,);
       } finally {
-        errors.assert();
-        errors.detach();
-        await page.close();
+        await closeGuardedPage(page, errors,);
       }
     }, 60_000,);
 
@@ -75,9 +74,7 @@ describe("Registration flow E2E", () => {
         expect(row,).not.toBeNull();
         expect(row!.username,).toBe(username,);
       } finally {
-        errors.assert();
-        errors.detach();
-        await page.close();
+        await closeGuardedPage(page, errors,);
       }
     }, 60_000,);
 
@@ -93,9 +90,7 @@ describe("Registration flow E2E", () => {
         // First submission must succeed and land on the authed view.
         await page.waitForURL((url,) => url.pathname === "/views/chat", { timeout: 30_000, },);
       } finally {
-        errors.assert();
-        errors.detach();
-        await page.close();
+        await closeGuardedPage(page, errors,);
       }
 
       // Second submission from a fresh page.
@@ -128,9 +123,7 @@ describe("Registration flow E2E", () => {
 
         expect(rows.length,).toBe(1,);
       } finally {
-        errors2.assert();
-        errors2.detach();
-        await page2.close();
+        await closeGuardedPage(page2, errors2,);
       }
     }, 60_000,);
   });
@@ -176,9 +169,7 @@ describe("Registration closed E2E", () => {
 
       expect(row, "closed registration must not persist a user",).toBeUndefined();
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 });

@@ -23,7 +23,7 @@
 import type { Page, } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { trackPageErrors, } from "../../helpers/htmx-alpine";
+import { closeGuardedPage, trackPageErrors, waitForAlpineState, } from "../../helpers/htmx-alpine";
 import { SEED, } from "../../helpers/seed";
 
 describe("Settings data actions E2E", () => {
@@ -41,8 +41,11 @@ describe("Settings data actions E2E", () => {
     await page.goto(`${ctx.url}/views/settings`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
     await page.locator("[data-testid='settings-header']",).waitFor({ state: "attached", timeout: 30_000, },);
     await page.locator("[data-testid='save-general']",).waitFor({ state: "visible", timeout: 30_000, },);
-    // sleep: Alpine event binding after form load
-    await page.waitForTimeout(500,);
+    await waitForAlpineState<{ loaded: boolean }>(
+      page,
+      "[x-data='settingsPage()']",
+      (state,) => state.loaded === true,
+    );
   }
 
   async function openTab(page: Page, tabName: string, panelTestid: string,) {
@@ -69,9 +72,7 @@ describe("Settings data actions E2E", () => {
       const downloadName = download.suggestedFilename();
       expect(downloadName.length > 0,).toBe(true,);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 
@@ -120,9 +121,7 @@ describe("Settings data actions E2E", () => {
       expect(row,).not.toBeNull();
       expect(row!.status,).toBe("active",);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 
@@ -173,9 +172,7 @@ describe("Settings data actions E2E", () => {
       expect(row,).not.toBeNull();
       expect(row!.status,).toBe("revoked",);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 
@@ -273,9 +270,7 @@ describe("Settings data actions E2E", () => {
 
       expect(repeatStatus,).toBe(200,);
     } finally {
-      errors.assert();
-      errors.detach();
-      await page.close();
+      await closeGuardedPage(page, errors,);
     }
   }, 60_000,);
 });

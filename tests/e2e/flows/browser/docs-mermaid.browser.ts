@@ -4,9 +4,9 @@
 /**
  * Browser E2E: Docs site mermaid render
  *
- * Builds `docs/.vitepress/dist` (if missing) and serves it under a
+ * Serves the published docs tree (built on demand, then cached) under a
  * `/docs/...` URL prefix that matches VitePress's `base: '/docs/'`
- * setting. Then walks the dist for every HTML page containing a
+ * setting. Then walks the tree for every HTML page containing a
  * `<div class="mermaid">` block, opens each one in headless
  * Chromium, and asserts that vitepress-mermaid-renderer has inserted
  * an `<svg>` child inside every `.mermaid` block.
@@ -26,15 +26,11 @@ import { join, relative, } from "node:path";
 import { ensureDocsBuild, } from "../../helpers/browser-docs-build";
 import { trackPageErrors, } from "../../helpers/htmx-alpine";
 
-// ── Fixtures (paths from repo root) ────────────────────────────
-
-const REPO_ROOT = join(import.meta.dir, "..", "..", "..", "..",);
-const DIST_DIR = join(REPO_ROOT, "docs", ".vitepress", "dist",);
-
 // ── Build the docs site if needed ─────────────────────────────
-// ensureDocsBuild now lives in tests/e2e/helpers/browser-docs-build.ts:
-// same skip-if-dist-complete semantics, plus the hash-keyed dist cache
-// (.tmp/docs-dist-cache) and the codified docs-build heap flag.
+// ensureDocsBuild lives in tests/e2e/helpers/browser-docs-build.ts: it
+// publishes an immutable, content-addressed docs tree under
+// .tmp/docs-dist-cache and returns its path, so the suite serves a warm
+// tree instead of running `bun run docs:build` inside the hook.
 
 // ── Discover pages with mermaid blocks ────────────────────────
 
@@ -97,16 +93,16 @@ function startDocsServer(): DocsServer {
     port: 0,
     fetch(req,) {
       const url = new URL(req.url,);
-      // Serve dist at /docs/* (matches vitepress `base: '/docs/'`).
+      // Serve the published docs tree at /docs/* (matches vitepress `base: '/docs/'`).
       if (url.pathname === "/docs" || url.pathname === "/docs/") {
-        return new Response(Bun.file(join(DIST_DIR, "index.html",),), {
+        return new Response(Bun.file(join(DOCS_TREE, "index.html",),), {
           headers: { "Content-Type": MIME.html as string, },
         },);
       }
 
       if (url.pathname.startsWith("/docs/",)) {
         const rel = url.pathname.slice("/docs/".length,);
-        const filePath = join(DIST_DIR, rel,);
+        const filePath = join(DOCS_TREE, rel,);
         const file = Bun.file(filePath,);
         if (file.size > 0) {
           const ext = rel.split(".",).pop()?.toLowerCase() ?? "";
@@ -131,8 +127,8 @@ function startDocsServer(): DocsServer {
 // Enumerate at module-load time so the per-page test list is populated
 // before bun:test starts running anything (the for-loop at the bottom
 // builds the test cases at module level, not inside beforeAll).
-ensureDocsBuild();
-const PAGES = findMermaidPages(DIST_DIR,);
+const DOCS_TREE = ensureDocsBuild();
+const PAGES = findMermaidPages(DOCS_TREE,);
 if (PAGES.length === 0) {
   // Throw at load so the whole file fails loudly rather than silently
   // producing zero tests. A future vitepress-plugin-mermaid regression
