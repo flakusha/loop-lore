@@ -31,6 +31,7 @@ import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { chatPolicy, } from "../../../api-governance/rate-limiting/policies";
+import { checkChatAccess, } from "../../../chat/service";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { recordExecRun, } from "../../../harness/exec-recorder";
@@ -208,6 +209,14 @@ async function handleSpawn(opts: {
 
   if (!(await callerOwnsActor({ database: deps.database, actorId: body.actorId, userId, },))) {
     return notFoundResult("actor not found",);
+  }
+
+  // Same chat-access helper message writes use: owner/participant (or public
+  // chat member). Collapse every denial to 404 so a caller cannot probe
+  // which chats exist.
+  const chatAccess = await checkChatAccess(deps.database, body.chatId, userId, userRole,);
+  if (!chatAccess.ok) {
+    return notFoundResult("chat not found",);
   }
 
   const outstanding = (await listQueuedTurns(deps.database, { limit: caps.maxListLimit, },))
