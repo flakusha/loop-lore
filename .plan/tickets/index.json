@@ -29175,7 +29175,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-aggregate-browser-loop-no-fail-fast.md",
-    "status": "⬜ Not Started",
+    "status": "done",
     "tags": [],
     "title": "Browser test loop must aggregate, not fail-fast",
     "type": "TASK"
@@ -41016,7 +41016,7 @@
     "label": "task",
     "priority": "high",
     "source": ".plan/tickets/TASK-e2e-browser-reliability-hardening.md",
-    "status": "open",
+    "status": "done",
     "tags": [],
     "title": "E2E browser reliability hardening",
     "type": "TASK"
@@ -61134,7 +61134,7 @@
     "label": "task",
     "priority": "Medium",
     "source": ".plan/tickets/TASK-resolve-playwright-cfg.md",
-    "status": "open",
+    "status": "done",
     "tags": [
       "testing",
       "e2e",
