@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { hashDocsSources, } from "./browser-docs-build";
 import { hashFrontendSources, } from "./browser-frontend-build";
 import { acquireBuildLock, BuildLockTimeoutError, } from "./build-lock";
 
@@ -82,5 +83,42 @@ describe("frontend source hash", () => {
 
     writeFileSync(file, "export const a = 2;\n",);
     expect(hashFrontendSources(root,),).not.toBe(before,);
+  });
+});
+
+describe("docs source hash", () => {
+  test("changes with src/routes content and stays content-addressed", () => {
+    const routes = join(freshRoot(), "src", "routes", "v1",);
+    mkdirSync(routes, { recursive: true, },);
+    const file = join(routes, "index.ts",);
+    writeFileSync(file, "export const a = 1;\n",);
+
+    const before = hashDocsSources(root,);
+    const touched = new Date(Date.now() + 60_000,);
+    utimesSync(file, touched, touched,);
+    expect(hashDocsSources(root,),).toBe(before,);
+
+    writeFileSync(file, "export const a = 2;\n",);
+    const after = hashDocsSources(root,);
+    expect(after,).not.toBe(before,);
+    expect(hashDocsSources(root,),).toBe(after,);
+
+    writeFileSync(file, "export const a = 1;\n",);
+    expect(hashDocsSources(root,),).toBe(before,);
+  });
+
+  test("ignores generated and skipped doc outputs", () => {
+    const docs = join(freshRoot(), "docs",);
+    mkdirSync(join(docs, "reference",), { recursive: true, },);
+    const openapi = join(docs, "reference", "openapi.json",);
+    const dist = join(docs, ".vitepress", "dist",);
+    mkdirSync(dist, { recursive: true, },);
+    writeFileSync(openapi, "{}\n",);
+    writeFileSync(join(dist, "index.html",), "stale",);
+
+    const before = hashDocsSources(root,);
+    writeFileSync(openapi, '{"changed":true}\n',);
+    writeFileSync(join(dist, "index.html",), "fresh",);
+    expect(hashDocsSources(root,),).toBe(before,);
   });
 });

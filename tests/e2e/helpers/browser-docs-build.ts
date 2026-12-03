@@ -97,14 +97,17 @@ function treeIsComplete(dir: string,): boolean {
 }
 
 /**
- * Hash the documented input set: `docs/**` minus build outputs, plus the
- * `.plan/` files that reach the site. Hashed by content, not mtime.
+ * Hash the documented input set: `docs/**` minus build outputs, the `.plan/`
+ * files that reach the site, and the OpenAPI source surface (`src/routes/**`
+ * plus the plugin registration and generator behind `docs/reference/api.md`).
+ * Hashed by content, not mtime.
  */
 export function hashDocsSources(root: string,): string {
   const hash = new Bun.CryptoHasher("sha256",);
   const roots: Array<{ label: string; dir: string; skip: string[] }> = [
     { label: "docs", dir: join(root, "docs",), skip: DOCS_SKIP, },
     { label: "plan", dir: join(root, ".plan",), skip: PLAN_SKIP, },
+    { label: "routes", dir: join(root, "src", "routes",), skip: [], },
   ];
 
   for (const { label, dir, skip, } of roots) {
@@ -119,6 +122,14 @@ export function hashDocsSources(root: string,): string {
       hash.update(entry,);
       hash.update(readFileSync(file,),);
     }
+  }
+
+  for (const entry of ["src/app/register-plugins.ts", "scripts/generate-openapi.ts",]) {
+    const file = join(root, ...entry.split("/",),);
+    if (!existsSync(file,)) { continue; }
+    hash.update("openapi-source",);
+    hash.update(entry,);
+    hash.update(readFileSync(file,),);
   }
 
   return hash.digest("hex",);
