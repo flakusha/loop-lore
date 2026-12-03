@@ -4,10 +4,14 @@
 # (`test:e2e:browser`) covers everything else.
 # NOTE: no billing browser spec exists in the suite, so the billing leg is
 # uncovered here; age-gate-guard + access-correctness cover the gate half.
+# The chat-send wait was hardened on this branch (c109e25e3), but this slot
+# is a stability hedge: chat-message-actions covers chat interaction
+# (edit/delete/regenerate) with no known flakes, and chat-send itself stays
+# covered by the browser baseline (`test:e2e:browser`).
 smoke.browser.ts
 auth-flow.browser.ts
 auth-session.browser.ts
-chat-send.browser.ts
+chat-message-actions.browser.ts
 chat-flow.browser.ts
 age-gate-guard.browser.ts
 access-correctness.browser.ts
