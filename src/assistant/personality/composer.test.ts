@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { ActorVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import {
   composePersonalityBlock,
   parsePersonalityBinding,
@@ -108,6 +111,88 @@ describe("composePersonalityBlock", () => {
     s.advisoryEnabled = false;
     const block = await composePersonalityBlock(db, s,);
     expect(block,).not.toContain("Drift advisory",);
+  });
+});
+
+describe("composePersonalityBlock character ownership", () => {
+  const VIEWER = "personality-viewer";
+  const OTHER = "personality-other";
+  let db: Kysely<DB>;
+
+  beforeAll(async () => {
+    ({ db, } = await createTestDb());
+    await insertUsers(db, VIEWER, "Viewer", { id: VIEWER, },);
+    await insertUsers(db, OTHER, "Other", { id: OTHER, },);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  function characterState(actorId: string,): AssistantPersonalityState {
+    return state({ kind: "character", actorId, },);
+  }
+
+  function expectedBlock(name: string, description: string, personality: string, scenario: string,): string {
+    return [
+      "<assistant_personality>",
+      "Speak as this character, in their own voice.",
+      `Name: ${name}`,
+      `Description: ${description}`,
+      `Personality: ${personality}`,
+      `Scenario: ${scenario}`,
+      "</assistant_personality>",
+    ].join("\n",);
+  }
+
+  test("renders a private card the viewer owns", async () => {
+    const actorId = "voice-owned";
+    await insertActors(db, "Owned Voice", {
+      id: actorId,
+      owner_id: VIEWER,
+      visibility: ActorVisibility.Private,
+      description: "Owned description.",
+      personality: "Owned personality.",
+      scenario: "Owned scenario.",
+    },);
+
+    expect(await composePersonalityBlock(db, characterState(actorId,), VIEWER,),).toBe(
+      expectedBlock("Owned Voice", "Owned description.", "Owned personality.", "Owned scenario.",),
+    );
+  });
+
+  test("renders a public card owned by someone else", async () => {
+    const actorId = "voice-public";
+    await insertActors(db, "Public Voice", {
+      id: actorId,
+      owner_id: OTHER,
+      visibility: ActorVisibility.Public,
+      description: "Public description.",
+      personality: "Public personality.",
+      scenario: "Public scenario.",
+    },);
+
+    expect(await composePersonalityBlock(db, characterState(actorId,), VIEWER,),).toBe(
+      expectedBlock("Public Voice", "Public description.", "Public personality.", "Public scenario.",),
+    );
+  });
+
+  test("omits a foreign private card entirely", async () => {
+    const actorId = "voice-foreign";
+    await insertActors(db, "Foreign Voice", {
+      id: actorId,
+      owner_id: OTHER,
+      visibility: ActorVisibility.Private,
+      description: "Secret description.",
+      personality: "Secret personality.",
+      scenario: "Secret scenario.",
+    },);
+
+    expect(await composePersonalityBlock(db, characterState(actorId,), VIEWER,),).toBeNull();
+  });
+
+  test("omits a missing actor", async () => {
+    expect(await composePersonalityBlock(db, characterState("voice-missing",), VIEWER,),).toBeNull();
   });
 });
 
