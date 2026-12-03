@@ -13,14 +13,15 @@
  * reasons a skip can actually resolve (never for `no_active_chat`).
  *
  * The gate's module-level inputs (notably the VN pending-decision flag) are not
- * reachable from the page, so the reactive `sendBlockedReason` getter is backed
- * by a test-owned reactive slot here. `sendGateHint` / `turnSkipSuggested` stay
- * the real getters, so the text and skip matrix under test are production code.
+ * reachable from the page, so the test replaces `sendBlockedReason` with a
+ * writable reactive property on the live chat state. `sendGateHint` /
+ * `turnSkipSuggested` stay the real getters, so the text and skip matrix under
+ * test are production code.
  */
 import { ChatMode, ChatType, } from "@/db/enums";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { trackPageErrors, waitForAlpineReady, waitForAlpineState, } from "../../helpers/htmx-alpine";
+import { trackPageErrors, waitForAlpineReady, waitForAlpineState, waitForDomState, } from "../../helpers/htmx-alpine";
 import { SEED, seedAll, } from "../../helpers/seed";
 
 const CHAT_ID = "13000001-0000-4000-a000-000000000001";
@@ -124,13 +125,15 @@ describe("Composer send-gate reason matrix", () => {
         const state = el?._x_dataStack?.[0];
         if (!state) { throw new Error(`Missing chatState data on ${selector}`,); }
 
-        state._e2eGateReason = null;
+        // A getter over a private slot is invisible to Alpine's effect tracking:
+        // the DOM bindings keep the dependency set they had before the override
+        // and only refresh incidentally. Replace the accessor with a writable
+        // reactive property so each write invalidates the bindings that read it.
         Object.defineProperty(state, "sendBlockedReason", {
           configurable: true,
           enumerable: true,
-          get(this: Record<string, unknown>,) {
-            return (this._e2eGateReason as string | null | undefined) ?? null;
-          },
+          writable: true,
+          value: null,
         },);
       }, CHAT_STATE,);
     };
@@ -145,7 +148,7 @@ describe("Composer send-gate reason matrix", () => {
           const state = el?._x_dataStack?.[0];
           if (!state) { throw new Error(`Missing chatState data on ${selector}`,); }
 
-          state._e2eGateReason = value;
+          state.sendBlockedReason = value;
         },
         [CHAT_STATE, reason,] as [string, string | null,],
       );
@@ -181,14 +184,12 @@ describe("Composer send-gate reason matrix", () => {
           10_000,
         );
 
-        await page.waitForFunction(
-          (expected,) => {
-            const button = document.querySelector<HTMLButtonElement>("[data-testid='send-button']",);
-            return button?.disabled === true && button.title === expected;
-          },
-          text,
-          { timeout: 10_000, },
-        );
+        await waitForDomState(page, () => {
+          const button = document.querySelector<HTMLButtonElement>("[data-testid='send-button']",);
+          const stateEl = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+          const hint = (stateEl?._x_dataStack?.[0] as { sendGateHint?: string } | undefined)?.sendGateHint;
+          return button?.disabled === true && button.title === hint;
+        }, 10_000,);
 
         const hint = page.locator("[data-testid='turn-skip-hint']",);
         if (skip) {
