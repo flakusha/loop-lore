@@ -692,16 +692,24 @@ describe("IVSS ComfyUI run pipeline", () => {
     const { client, calls, } = makeClient();
     const loaded: Array<{ name: string; vars: Record<string, string | number | boolean> }> = [];
 
-    await expect(startIvssFragmentRun({
-      database: seeded.db,
-      uploadDir,
-      ownerId: seeded.ownerId,
-      fragmentId: seeded.fragmentId,
-      client,
-      videoBackend: "honkbox",
-      loadWorkflow: makeLoader(loaded,),
-      dispatch: immediateDispatch,
-    },),).rejects.toBeInstanceOf(HonkboxVideoOffloadError,);
+    let caught: unknown;
+    try {
+      await startIvssFragmentRun({
+        database: seeded.db,
+        uploadDir,
+        ownerId: seeded.ownerId,
+        fragmentId: seeded.fragmentId,
+        client,
+        videoBackend: "honkbox",
+        loadWorkflow: makeLoader(loaded,),
+        dispatch: immediateDispatch,
+      },);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught,).toBeInstanceOf(HonkboxVideoOffloadError,);
+    expect((caught as HonkboxVideoOffloadError).status,).toBe(503,);
 
     expect(calls.submitted,).toHaveLength(0,);
     expect(loaded,).toHaveLength(0,);

@@ -12,10 +12,14 @@ import type { Config, VideoProviderConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type {
   IvssComfyClient,
+  IvssHonkboxOffload,
   IvssRunDispatch,
   IvssWorkflowLoader,
 } from "../../generation/ivss/run-pipeline";
-import { startIvssFragmentRun, } from "../../generation/ivss/run-pipeline";
+import {
+  HonkboxVideoOffloadError,
+  startIvssFragmentRun,
+} from "../../generation/ivss/run-pipeline";
 import { createComfyUIClient, } from "../../generation/providers/comfyui-client-factory";
 import {
   HttpStatus,
@@ -69,6 +73,8 @@ export function ivssRunRoutes(opts: {
   uploadDir: string;
   prefix?: string;
   createClient?: (video: VideoProviderConfig,) => IvssComfyClient;
+  /** Explicit honkbox adapter; the pipeline falls back to its fail-closed stub. */
+  honkboxOffloadAdapter?: IvssHonkboxOffload;
   loadWorkflow?: IvssWorkflowLoader;
   dispatch?: IvssRunDispatch;
 },) {
@@ -90,7 +96,9 @@ export function ivssRunRoutes(opts: {
       if (denied) { return denied; }
 
       const video = providers.find((provider,) => provider.apiFamily === "comfyui");
-      if (!video) {
+      // Only an explicit request opt-in may select honkbox; the default never switches.
+      const honkboxSelected = ctx.body.videoBackend === "honkbox" || ctx.body.honkboxOffload === true;
+      if (!video && !honkboxSelected) {
         return jsonError("No ComfyUI video provider configured", HttpStatus.ServiceUnavailable,);
       }
 
@@ -119,9 +127,9 @@ export function ivssRunRoutes(opts: {
         };
       }
 
-      const client = opts.createClient
-        ? opts.createClient(video,)
-        : createComfyUIClient(video,);
+      const client = video
+        ? (opts.createClient ? opts.createClient(video,) : createComfyUIClient(video,))
+        : undefined;
 
       try {
         const handle = await startIvssFragmentRun({
@@ -129,9 +137,13 @@ export function ivssRunRoutes(opts: {
           uploadDir: opts.uploadDir,
           ownerId: userId,
           fragmentId: ctx.params.id,
-          client,
+          ...(client ? { client, } : {}),
+          videoBackend: honkboxSelected ? "honkbox" : "comfyui",
+          ...(opts.honkboxOffloadAdapter
+            ? { honkboxOffload: opts.honkboxOffloadAdapter, }
+            : {}),
           providers: [...providers,],
-          timeoutMs: video.generationTimeout ?? 300_000,
+          timeoutMs: video?.generationTimeout ?? 300_000,
           ...(resumeFromFragmentId ? { resumeFromFragmentId, } : {}),
           ...(assetUrl ? { assetUrl, } : {}),
           ...(opts.loadWorkflow ? { loadWorkflow: opts.loadWorkflow, } : {}),
@@ -146,6 +158,14 @@ export function ivssRunRoutes(opts: {
           status: "pending",
         }, HttpStatus.Accepted,);
       } catch (error) {
+        if (error instanceof HonkboxVideoOffloadError) {
+          return jsonError({
+            message: error.message,
+            status: HttpStatus.ServiceUnavailable,
+            data: { error: error.name, },
+          },);
+        }
+
         const status = (error as { status?: number }).status ?? HttpStatus.InternalServerError;
         return jsonError(
           error instanceof Error ? error.message : String(error,),
@@ -155,6 +175,10 @@ export function ivssRunRoutes(opts: {
     }, {
       body: t.Object({
         resumeFromFragmentId: t.Optional(t.String({ minLength: 1, },),),
+        videoBackend: t.Optional(
+          t.Union([t.Literal("comfyui",), t.Literal("honkbox",),],),
+        ),
+        honkboxOffload: t.Optional(t.Boolean(),),
       },),
     },);
 }
