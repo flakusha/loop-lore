@@ -47358,7 +47358,7 @@
     "epic": "epic-harness-integration",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-mcp-client-wrapper.md",
-    "status": "Not Started",
+    "status": "done",
     "git_issue": "ba2e03f"
   },
   "TASK-HARNESS-MCP-CONFIG-SECTION": {

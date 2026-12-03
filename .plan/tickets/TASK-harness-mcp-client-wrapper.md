@@ -3,7 +3,7 @@
 
 # TASK: MCP client wrapper (ToolDefinition bridge)
 
-**Status:** In Progress
+**Status:** Done
 **Scope:** rank-5 generic MCP client to ToolDefinition bridge
 **Priority:** high
 **Effort:** Medium
@@ -37,3 +37,5 @@ No MCP at runtime: no `@modelcontextprotocol` dependency, no client, no `ctx_*` 
 
 
 git issue: ba2e03f
+
+**Resolved:** 2026-12-03 registry-driven close: git issue ba2e03f (registry tip: b6b1bfc2e Konstantin Fedotov Close issue)
