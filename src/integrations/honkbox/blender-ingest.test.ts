@@ -63,7 +63,7 @@ function frame(id: string, kind: string, index: number,): HonkboxJobEvent {
   return { event: "job_result", cancelled: false, artifactId: id, artifactKind: kind, artifactIndex: index, };
 }
 
-function resultFrame(id: string, bytes: Uint8Array,): HonkboxJobEvent {
+function resultFrame(id: string, bytes: Buffer<ArrayBuffer>,): HonkboxJobEvent {
   return {
     ...frame(id, HONKBOX_BLENDER_ARTIFACT_KIND, 0,),
     sha256: createHash("sha256",).update(bytes,).digest("hex",),
@@ -92,7 +92,7 @@ function sandbox(): string {
  * @param bytes - GLB bytes
  * @param contentType - served MIME type
  */
-function stubArtifact(port: number, id: string, bytes: Uint8Array, contentType = "model/gltf-binary",): void {
+function stubArtifact(port: number, id: string, bytes: Buffer<ArrayBuffer>, contentType = "model/gltf-binary",): void {
   const expected = `http://127.0.0.1:${String(port,)}/v1/artifacts/${encodeURIComponent(id,)}/bytes`;
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit,) => {
     expect(String(url,),).toBe(expected,);
@@ -140,7 +140,7 @@ describe("Blender artifact ingest", () => {
     const dir = sandbox();
     try {
       const port = nextPort();
-      const bytes = new TextEncoder().encode("glb-binary-fixture",);
+      const bytes = Buffer.from("glb-binary-fixture",);
       const id = "b".repeat(64,);
       const frameRow = resultFrame(id, bytes,);
       stubArtifact(port, id, bytes,);
@@ -149,7 +149,7 @@ describe("Blender artifact ingest", () => {
       expect(outcome.ok,).toBe(true,);
       if (!outcome.ok) { return; }
       expect(outcome.ingest.artifactId,).toBe(id,);
-      expect(outcome.ingest.downloaded.sha256,).toBe(frameRow.sha256,);
+      expect(outcome.ingest.downloaded.sha256,).toBe(frameRow.sha256!,);
       expect(outcome.ingest.downloaded.sizeBytes,).toBe(bytes.byteLength,);
       expect(outcome.ingest.downloaded.path.startsWith(join(appTmpRoot("honkbox",),),),).toBe(true,);
       expect(readFileSync(outcome.ingest.downloaded.path,),).toEqual(bytes,);
@@ -179,9 +179,9 @@ describe("Blender artifact ingest", () => {
       globalThis.fetch = (() => {
         calls += 1;
         throw new Error("unexpected fetch",);
-      }) as typeof fetch;
+      }) as unknown as typeof fetch;
 
-      const bytes = new TextEncoder().encode("glb",);
+      const bytes = Buffer.from("glb",);
       const failure = await ingestBlenderJobArtifact(
         options(port, liveProbe(mutate,), [resultFrame("c".repeat(64,), bytes,),],),
       ).then(() => undefined, (error: unknown,) => error,);
@@ -202,7 +202,7 @@ describe("Blender artifact ingest", () => {
     globalThis.fetch = (() => {
       calls += 1;
       throw new Error("unexpected fetch",);
-    }) as typeof fetch;
+    }) as unknown as typeof fetch;
 
     const outcome = await ingestBlenderJobArtifact(
       options(port, liveProbe(), [frame("preview", "image", 0,),],),
@@ -220,7 +220,7 @@ describe("Blender artifact ingest", () => {
   test("refuses a digest mismatch and leaves no staged file", async () => {
     const before = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
     const port = nextPort();
-    const bytes = new TextEncoder().encode("wrong-bytes",);
+    const bytes = Buffer.from("wrong-bytes",);
     const id = "d".repeat(64,);
     stubArtifact(port, id, bytes,);
     const frameRow = { ...resultFrame(id, bytes,), sha256: "e".repeat(64,), };

@@ -212,7 +212,7 @@ describe("honkbox Blender job gate and submit", () => {
 
   test("refuses path-bearing digests, wrong format and malformed acceptance", async () => {
     const request = blenderRequest();
-    const invalid: BlenderJobRequest[] = [
+    const invalid: unknown[] = [
       { ...request, manifest: 2, },
       { ...request, input: { ...request.input, asset_id: "/tmp/mesh.glb", }, },
       { ...request, input: { ...request.input, sha256: "not-a-digest", }, },
@@ -229,7 +229,7 @@ describe("honkbox Blender job gate and submit", () => {
 
     for (const value of invalid) {
       const failure = await rejection(
-        submitHonkboxBlenderJob(options(port,), value,),
+        submitHonkboxBlenderJob(options(port,), value as BlenderJobRequest,),
       );
 
       expect(failure,).toBeInstanceOf(HonkboxBlenderUnavailableError,);

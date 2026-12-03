@@ -6,9 +6,8 @@
  * These target honkbox only; the local Blender bridge is a separate boundary.
  */
 
-import { jsonStringifyOr, safeFetch, } from "../../utils";
+import { type FetchResult, jsonStringifyOr, safeFetch, } from "../../utils";
 import {
-  type HonkboxProbeResult,
   isHonkboxExternalToolAvailable,
   isHonkboxFeatureEnabled,
   normalizeHonkboxBaseUrl,
@@ -131,7 +130,7 @@ function refusalReason(error: unknown,): string | undefined {
 /** Map a failure to the existing honkbox errors; a missing route is named.
  * @throws {HonkboxAuthError|HonkboxScopeError|HonkboxBlenderUnavailableError|HonkboxCapabilityUnavailableError}
  */
-function throwSubmitError(result: { readonly error: unknown; readonly status?: number },): never {
+function throwSubmitError(result: Extract<FetchResult<unknown>, { ok: false }>,): never {
   const reason = refusalReason(result.error,) ??
     (result.error instanceof Error ? result.error.message : String(result.error,));
 
@@ -157,10 +156,7 @@ function throwSubmitError(result: { readonly error: unknown; readonly status?: n
  * @returns the parsed response body
  * @throws {HonkboxAuthError|HonkboxScopeError|HonkboxBlenderUnavailableError|HonkboxCapabilityUnavailableError}
  */
-function unwrap(
-  result: { readonly ok: boolean; readonly status?: number; readonly data: unknown; readonly error: unknown },
-  expected: number,
-): unknown {
+function unwrap(result: FetchResult<unknown>, expected: number,): unknown {
   if (!result.ok) { throwSubmitError(result,); }
   if (result.status !== expected) {
     throw new HonkboxCapabilityUnavailableError(
