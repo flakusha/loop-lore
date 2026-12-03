@@ -67,21 +67,27 @@ describe("ensurePlanArtifacts", () => {
     expect(line.endsWith(" ms)",),).toBe(true,);
   });
 
-  test("all sentinels present + dependent gate selected: generator not run", async () => {
-    let ran = false;
+  test("all sentinels present but stale + dependent gate selected: generator refreshes once", async () => {
+    const paths = sentinelPaths();
+    for (const p of paths) { fs.writeFileSync(p, "stale",); }
+    const calls: string[] = [];
     const lines: string[] = [];
     await ensurePlanArtifacts({
       projectRoot: scratchRoot,
-      selectedGateNames: ["plan - artifacts",],
-      exists: makeExists(new Set(sentinelPaths(),),),
-      run: async () => {
-        ran = true;
+      selectedGateNames: ["plan - artifacts", "plan - matrix",],
+      exists: makeExists(new Set(paths,),),
+      run: async (command: string,) => {
+        calls.push(command,);
+        for (const p of paths) { fs.writeFileSync(p, "fresh",); }
         return { exitCode: 0, output: "", };
       },
       log: (line: string,) => lines.push(line,),
     },);
-    expect(ran,).toBe(false,);
-    expect(lines,).toEqual(["plan-artifacts: present",],);
+    expect(calls,).toEqual(["bun run plan:artifacts",],);
+    expect(lines,).toEqual([
+      expect.stringContaining("plan-artifacts: refreshed artifacts via bun run plan:artifacts (",),
+    ],);
+    for (const p of paths) { expect(fs.readFileSync(p, "utf8",),).toBe("fresh",); }
   });
 
   test("sentinel missing but no dependent gate selected: generator not run, nothing logged", async () => {
