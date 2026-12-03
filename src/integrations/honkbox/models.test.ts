@@ -94,11 +94,16 @@ describe("discoverHonkboxModels", () => {
   });
 
   test("aborts a stalled catalog at the exported default timeout", async () => {
-    const baseUrl = serving(async () => {
-      await Bun.sleep(DEFAULT_HONKBOX_MODELS_TIMEOUT_MS + 250,);
-
-      return Response.json({ data: [], },);
-    },);
+    const baseUrl = serving(() =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start() {
+            // Never enqueue or close: response.text() blocks until the client's
+            // default timeout aborts the request, so the stall is real.
+          },
+        },),
+      )
+    );
 
     const started = Date.now();
     const result = await discoverHonkboxModels(baseUrl,);
