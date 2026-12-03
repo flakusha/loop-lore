@@ -16,7 +16,7 @@
  * state instead of hanging.
  */
 import { Database, } from "bun:sqlite";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
@@ -33,6 +33,9 @@ import { createGenerationJobRecord, EMOTION_AVATAR_JOB_KIND, getGenerationJobRec
 import { getJob, listJobs, } from "./job-store";
 import { reconcileInterruptedJobs, RESTART_INTERRUPTED_REASON, } from "./restart-reconcile";
 import type { BatchJobId, } from "./types";
+
+// File-backed DB setup per case plus a polling SSE wait; a loaded run exceeds bun's 5s default.
+setDefaultTimeout(30_000,);
 
 createLogger({ level: "error", },);
 

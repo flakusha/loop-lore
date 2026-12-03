@@ -11,7 +11,7 @@
  * cross-process cases; no ports, no env, no sleeps.
  */
 import { Database, } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, } from "bun:test";
 import { Kysely, } from "kysely";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
@@ -36,6 +36,9 @@ import {
   type QueuedTurnRow,
   recoverInterruptedTurns,
 } from "./queue-store";
+
+// Two-instance cases open a second connection to the same file DB; IO contention dominates.
+setDefaultTimeout(30_000,);
 
 const T0 = "2026-01-01T00:00:00.000Z";
 const T1 = "2026-01-02T00:00:00.000Z";

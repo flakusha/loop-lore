@@ -9,7 +9,7 @@
  * both the backup dir and the live path point at tmp dirs via env.
  */
 import { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import fs, { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
@@ -27,6 +27,9 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { dbBackupRoutes, } from "./db-backup";
+
+// Route cases boot a real DB and route; a loaded run exceeds bun's 5s default.
+setDefaultTimeout(30_000,);
 
 const PREFIX = "/api";
 

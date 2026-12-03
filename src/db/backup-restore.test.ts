@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { Database, } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -26,6 +26,9 @@ import {
   restoreDbBackup,
   validateSqliteSnapshot,
 } from "./backup-restore";
+
+// Fresh file-backed DB per case (migrations + fsync); a loaded run exceeds bun's 5s default.
+setDefaultTimeout(30_000,);
 
 try {
   createLogger({ level: "error", },);
