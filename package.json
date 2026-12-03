@@ -191,7 +191,8 @@
     "audit:branches:json": "bun run scripts/audit-branches.ts --json",
     "audit:branches:strict": "bun run scripts/audit-branches.ts --strict",
     "deno:pkg:from-deno": "bun run scripts/gen-pkg-from-deno.ts",
-    "deno:pkg:from-deno:check": "bun run scripts/gen-pkg-from-deno.ts --check"
+    "deno:pkg:from-deno:check": "bun run scripts/gen-pkg-from-deno.ts --check",
+    "vendor:sync": "bun run scripts/vendor.ts sync"
   },
   "dependencies": {
     "@alpinejs/morph": "3.17.5",

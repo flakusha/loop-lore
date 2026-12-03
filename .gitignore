@@ -139,3 +139,5 @@ docs/plan-gen/
 # excludes dot-directories (`.*/`), so workflow files stage with plain `git add`.
 !.github/
 !.github/**
+
+/vendor/
