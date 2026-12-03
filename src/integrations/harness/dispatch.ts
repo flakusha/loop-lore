@@ -38,12 +38,15 @@ import {
   recallHarnessMemories,
   storeHarnessRunSummary,
 } from "../../memory/harness-recall";
-import { resolveUserRole, } from "../../users/roles";
+import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { type HarnessRuntime, } from "./runtime";
+import { resolveThreadBinding, } from "./thread-binding";
+import { HARNESS_THREAD_ID_ENV, } from "./thread-principal";
+import { threadSecretMountEnv, } from "./thread-secret-mount";
 import { createHarnessTurnSink, } from "./turn-sink";
 
 /** Logger; null-safe — a dispatch can run beside boot. */
@@ -136,6 +139,24 @@ export async function dispatchHarnessTurn(
   // between enqueue (or any earlier check) and this line fails closed below
   // instead of executing at the old role.
   const liveRole = await resolveUserRole(options.database, options.userId,);
+  // A NON-admin caller runs under a THREAD binding: a server-resolved
+  // principal (one user, one chat, one actor) plus the secret mount inside
+  // the thread dir. The admin path is untouched — it never resolves a thread
+  // and never sees a mount.
+  const thread = isAdminRole(liveRole,)
+    ? undefined
+    : await resolveThreadBinding({
+      database: options.database,
+      userId: options.userId,
+      chatId: options.chatId,
+      actorId: options.actorId,
+    },);
+
+  if (thread !== undefined && !thread.ok) {
+    log()?.warn("harness dispatch refused", { code: "role_denied", reason: thread.code, },);
+    throw new HarnessDispatchError("role_denied", thread.message,);
+  }
+
   const gate = assertHarnessExecution({
     // The gate reads the whole `harness` section; the admin store keeps the
     // `acp` sub-config.
@@ -143,6 +164,7 @@ export async function dispatchHarnessTurn(
     role: liveRole,
     userId: options.userId,
     profileName: options.profile,
+    ...(thread?.ok ? { thread: thread.binding, } : {}),
   },);
 
   if (!gate.allowed) {
@@ -197,6 +219,20 @@ export async function dispatchHarnessTurn(
 
   const prompt = prefix ? `${prefix}\n${options.prompt}` : options.prompt;
 
+  // The thread's spawn scope: the thread dir (the child's cwd and the FS
+  // bridge root), the mount PATH and the thread's subject. A secret VALUE
+  // never rides it.
+  const scope = thread?.ok
+    ? {
+      threadId: thread.binding.principal.id,
+      root: thread.binding.principal.root,
+      env: {
+        ...threadSecretMountEnv(thread.binding.mount,),
+        [HARNESS_THREAD_ID_ENV]: thread.binding.principal.id,
+      },
+    }
+    : undefined;
+
   const startedAt = Date.now();
   let attributed: AttributedTurn;
   try {
@@ -204,6 +240,9 @@ export async function dispatchHarnessTurn(
       requirement,
       prompt,
       options.runtime.factory,
+      scope
+        ? { connection: "thread", scope, }
+        : { connection: "shared", },
     );
   } catch (error) {
     recordExecRun({

@@ -13,10 +13,13 @@ import {
   resetHarnessAdminSettings,
 } from "./admin-settings";
 import {
+  admitThreadBinding,
   assertHarnessExecution,
   type HarnessIsolationVerdict,
+  type HarnessThreadBinding,
   normalizeHarnessProfileName,
 } from "./isolation-gate";
+import { type HarnessThreadId, } from "./thread-principal";
 
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file runs against an UNSEEDED store so
@@ -231,6 +234,93 @@ describe("assertHarnessExecution", () => {
       userId: "u",
       profileName: "default",
     },),).toMatchObject({ allowed: false, code: "role_denied", },);
+  });
+});
+
+describe("assertHarnessExecution — the per-thread path", () => {
+  const THREAD_ROOT = "/srv/state/harness/threads/user-a/abc123";
+  const MOUNT_DIR = `${THREAD_ROOT}/secrets`;
+
+  /** A consistent thread binding for the plain user below. */
+  function binding(): HarnessThreadBinding {
+    return {
+      principal: { id: "user-a:chat-1:actor-1" as HarnessThreadId, userId: "user-a", root: THREAD_ROOT, },
+      mount: { dir: MOUNT_DIR, files: { zai: `${MOUNT_DIR}/zai.key`, }, },
+    };
+  }
+
+  it("admits a plain user with a consistent thread binding", () => {
+    const verdict = assertHarnessExecution({
+      config: configWith(),
+      role: "user",
+      userId: "user-a",
+      profileName: "omp-main",
+      thread: binding(),
+    },);
+
+    expect(verdict.allowed,).toBe(true,);
+    if (!verdict.allowed) { return; }
+    expect(verdict.userId,).toBe("user-a",);
+    expect(String(verdict.thread?.principal.id,),).toBe("user-a:chat-1:actor-1",);
+    expect(verdict.profile?.name,).toBe("omp-main",);
+  });
+
+  it("denies a plain user WITHOUT a thread binding", () => {
+    const verdict = assertHarnessExecution({
+      config: configWith(),
+      role: "user",
+      userId: "user-a",
+      profileName: "omp-main",
+    },);
+
+    expect(verdict,).toMatchObject({ allowed: false, code: "role_denied", },);
+  });
+
+  it("denies a binding whose principal belongs to another user", () => {
+    const verdict = assertHarnessExecution({
+      config: configWith(),
+      role: "user",
+      userId: "user-b",
+      profileName: "omp-main",
+      thread: binding(),
+    },);
+
+    expect(verdict,).toMatchObject({ allowed: false, code: "role_denied", },);
+  });
+
+  it("denies a binding whose mount lives outside the thread dir", () => {
+    const verdict = assertHarnessExecution({
+      config: configWith(),
+      role: "user",
+      userId: "user-a",
+      profileName: "omp-main",
+      thread: { ...binding(), mount: { dir: "/etc/secrets", files: {}, }, },
+    },);
+
+    expect(verdict,).toMatchObject({ allowed: false, code: "role_denied", },);
+  });
+
+  it("keeps the admin path thread-free", () => {
+    const verdict = assertHarnessExecution({
+      config: configWith(),
+      role: "admin",
+      userId: "root",
+      profileName: "omp-main",
+    },);
+
+    expect(verdict.allowed,).toBe(true,);
+    if (!verdict.allowed) { return; }
+    expect(verdict.thread,).toBeUndefined();
+  });
+
+  it("reports the refusal of a binding that does not hold", () => {
+    const admission = admitThreadBinding({
+      config: configWith(),
+      role: "user",
+      userId: "user-a",
+    },);
+
+    expect(admission.admitted,).toBe(false,);
   });
 });
 

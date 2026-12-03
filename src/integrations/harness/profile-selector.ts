@@ -35,10 +35,12 @@ import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
 import {
+  type HarnessAcpAdapter,
   HarnessAcpError,
   type HarnessAdapterFactory,
   type HarnessTurnResult,
   type HarnessUsageReport,
+  type ThreadSpawnScope,
 } from "./adapter-types";
 import {
   getHarnessAdminFileConfig,
@@ -74,6 +76,14 @@ export interface DispatchSkip {
 /** Task types that default to the `good` tier; everything else goes `fast`. */
 const GOOD_TIER_TASK_TYPES = new Set(["planning", "design", "review",],);
 
+/**
+ * How a turn's adapter connection is obtained. A THREAD runs its own child
+ * process under its own scope; the shared mode reuses the per-profile
+ * connection of the registry.
+ */
+export type RunTurnOptions =
+  | { connection: "shared" }
+  | { connection: "thread"; scope: ThreadSpawnScope };
 /** What the caller asks for. */
 export interface TurnRequirement {
   /** Task type; defaults the tier when no explicit tier is given. */
@@ -376,6 +386,7 @@ export class ProfileSelector {
     requirement: TurnRequirement,
     prompt: string,
     factory: HarnessAdapterFactory,
+    options: RunTurnOptions = { connection: "shared", },
   ): Promise<AttributedTurn> {
     const { candidates, skips, } = await this.walk(requirement,);
     if (candidates.length === 0) {
@@ -391,9 +402,20 @@ export class ProfileSelector {
 
     let lastError: HarnessAcpError | null = null;
     for (const candidate of candidates) {
-      let adapter = this.registry.connection(candidate.profile,);
+      // A THREAD runs its OWN child process: the shared per-profile
+      // connection is never reused across threads (it would share a process,
+      // a cwd and a mount between principals).
+      const scope = options.connection === "thread" ? options.scope : null;
+      let adapter: HarnessAcpAdapter | undefined;
       try {
-        adapter ??= await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [],);
+        adapter = scope
+          ? await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [], {
+            cwd: scope.root,
+            thread: scope,
+          },)
+          : this.registry.connection(candidate.profile,) ??
+            await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [],);
+
         await adapter.setModel(candidate.model,);
         const result = await adapter.prompt(prompt,);
         this.breaker.onSuccess(candidate.profile,);
@@ -405,6 +427,10 @@ export class ProfileSelector {
           : new HarnessAcpError("prompt", (error as Error).message, { cause: error, },);
 
         this.breaker.onFailure(candidate.profile,);
+      } finally {
+        // A thread's child process belongs to the thread alone: it is closed
+        // with the turn, never pooled in the shared per-profile registry.
+        if (scope) { adapter?.close(); }
       }
     }
 
