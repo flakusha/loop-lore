@@ -23,6 +23,14 @@ import {
 } from "./external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 
+import { mkdtemp, rm, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+import type { ExternalToolScope, } from "./tool-scope";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 function stream(text: string,): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     start(controller,) {
@@ -194,6 +202,90 @@ describe("shared external tool seams", () => {
     expect(fake.calls()?.cmd,).toEqual(
       ctxCallArgv("ctx_read", JSON.stringify({ path: "src/a.ts", },), "/repo",),
     );
+  });
+});
+
+describe("scoped external tool children", () => {
+  it("uses the caller cwd/env and hides server-only variables", async () => {
+    const root = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-scope-",),);
+    process.env.SERVER_ONLY_SECRET = "server-only";
+    process.env.AUTH_JWT_SECRET = "server-jwt";
+    try {
+      const fake = fakeSpawn({ stdout: "ok", },);
+      const tool = createRtkRunTool({ spawn: fake.spawn, },);
+      const scope: ExternalToolScope = {
+        cwd: root,
+        root,
+        env: { SCOPED_VAR: "visible", },
+      };
+
+      const result = await tool.handler({ argv: ["status",], }, { scope, } as never,);
+
+      expect(result.isError,).toBeUndefined();
+      expect(fake.calls()?.cwd,).toBe(root,);
+      expect(fake.calls()?.env.SCOPED_VAR,).toBe("visible",);
+      expect(fake.calls()?.env.SERVER_ONLY_SECRET,).toBeUndefined();
+      expect(fake.calls()?.env.AUTH_JWT_SECRET,).toBeUndefined();
+    } finally {
+      delete process.env.SERVER_ONLY_SECRET;
+      delete process.env.AUTH_JWT_SECRET;
+      await rm(root, { recursive: true, force: true, },);
+    }
+  });
+
+  it("refuses a cwd outside the caller root before spawning", async () => {
+    const root = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-root-",),);
+    const other = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-other-",),);
+    try {
+      const fake = fakeSpawn();
+      const tool = createRtkRunTool({ spawn: fake.spawn, cwd: other, },);
+      const scope: ExternalToolScope = { cwd: other, root, env: {}, };
+      const result = await tool.handler({ argv: ["status",], }, { scope, } as never,);
+
+      expect(result.isError,).toBe(true,);
+      expect(result.content,).toContain("outside the caller",);
+      expect(result.content,).toContain("allowed root",);
+      expect(fake.calls(),).toBeUndefined();
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+      await rm(other, { recursive: true, force: true, },);
+    }
+  });
+
+  it("allows a cwd in an explicitly shared worktree root", async () => {
+    const root = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-private-",),);
+    const shared = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-shared-",),);
+    try {
+      const fake = fakeSpawn();
+      const tool = createRtkRunTool({ spawn: fake.spawn, },);
+      const scope: ExternalToolScope = { cwd: shared, root, env: {}, sharedRoot: shared, };
+      const result = await tool.handler({ argv: ["status",], }, { scope, } as never,);
+
+      expect(result.isError,).toBeUndefined();
+      expect(fake.calls()?.cwd,).toBe(shared,);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+      await rm(shared, { recursive: true, force: true, },);
+    }
+  });
+
+  it("scopes the lean-ctx call path too", async () => {
+    const root = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-ctx-",),);
+    try {
+      const fake = fakeSpawn({ stdout: "ok", },);
+      const tool = createCtxCallTool({ spawn: fake.spawn, },);
+      const scope: ExternalToolScope = { cwd: root, root, env: { SCOPED_VAR: "visible", }, };
+      const result = await tool.handler(
+        { tool: "ctx_read", args: { path: "src/a.ts", }, },
+        { scope, } as never,
+      );
+
+      expect(result.isError,).toBeUndefined();
+      expect(fake.calls()?.cmd,).toContain(root,);
+      expect(fake.calls()?.env.SCOPED_VAR,).toBe("visible",);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
+    }
   });
 });
 

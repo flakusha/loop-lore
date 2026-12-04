@@ -77,6 +77,12 @@ function handle(message) {
   }
   if (method === "tools/call") {
     const query = message.params?.arguments?.query ?? "";
+    if (query === "__env__") {
+      const text = "serverSecret=" + (process.env.SERVER_ONLY_SECRET ?? "unset") +
+        ",configured=" + (process.env.CONFIGURED_SEARCH_VAR ?? "unset");
+      send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text }] } });
+      return;
+    }
     send({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: "search:" + query }] } });
     return;
   }
@@ -245,6 +251,34 @@ describe("web_search delegation", () => {
     expect(result.content,).toContain("non-empty query",);
     expect(called,).toBe(false,);
   });
+
+  test("web_search keeps configured env without inheriting the server env", async () => {
+    const dir = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-mcp-env-",),);
+    const script = join(dir, "fake-mcp-server.ts",);
+    await writeFile(script, FAKE_MCP_SERVER, "utf8",);
+    process.env.SERVER_ONLY_SECRET = "must-not-leak";
+
+    try {
+      const tool = createWebSearchTool({
+        server: {
+          transport: "stdio",
+          command: process.execPath,
+          args: [script,],
+          allowlist: ["web_search",],
+          env: { CONFIGURED_SEARCH_VAR: "kept", },
+        },
+      },);
+
+      const result = await tool.handler({ query: "__env__", },);
+
+      expect(result.isError,).toBeUndefined();
+      expect(result.content,).toContain("serverSecret=unset",);
+      expect(result.content,).toContain("configured=kept",);
+    } finally {
+      delete process.env.SERVER_ONLY_SECRET;
+      await rm(dir, { recursive: true, force: true, },);
+    }
+  });
 });
 
 describe("sandbox_run delegation", () => {
@@ -274,5 +308,21 @@ describe("sandbox_run delegation", () => {
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("non-empty code",);
     expect(fake.calls(),).toBeUndefined();
+  });
+
+  test("sandbox_run uses the scoped cwd and env from the tool context", async () => {
+    const dir = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-sandbox-scope-",),);
+    try {
+      const fake = fakeSpawn("ok",);
+      const tool = createSandboxRunTool({ spawn: fake.spawn, },);
+      const scope = { cwd: dir, root: dir, env: { SCOPED_VAR: "visible", }, };
+      const result = await tool.handler({ code: "print(1)", }, { scope, } as never,);
+
+      expect(result.isError,).toBeUndefined();
+      expect(fake.calls()?.cmd,).toContain(dir,);
+      expect(fake.calls()?.env.SCOPED_VAR,).toBe("visible",);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
   });
 });
