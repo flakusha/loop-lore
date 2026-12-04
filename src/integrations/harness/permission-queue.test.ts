@@ -685,6 +685,7 @@ describe("PermissionQueue — two threads on ONE profile", () => {
       pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
       sandboxRoot: root,
     },);
+
     if (shared.decision !== "pending") { throw new Error("expected the ask to park",); }
 
     const refused = queue.resolve({
@@ -692,6 +693,7 @@ describe("PermissionQueue — two threads on ONE profile", () => {
       decision: "approve",
       decider: { userId: "user-a", isAdmin: false, },
     },);
+
     expect(refused.ok,).toBe(false,);
     expect(refused.ok === false ? refused.code : "",).toBe("not_owner",);
 
