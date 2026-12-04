@@ -235,6 +235,44 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
     },);
   });
 
+  it("refuses a non-participant impersonating a character and writes no secret file", async () => {
+    await withStateDir(async () => {
+      const outsider = `${userId}-outsider`;
+      await fixture.db.insertInto("users",).values({
+        id: outsider,
+        username: `outsider-${tag}`,
+        display_name: "Outsider",
+        role: "user",
+        status: "active",
+        settings: "{}",
+      },).execute();
+      // The character belongs to the chat owner; the outsider only names it
+      // as the actor. The CALLER must own a thread, not the character.
+      const id = harnessThreadId({ userId: outsider, chatId, actorId, },);
+      if (id === null) { throw new Error("the fixture binding must resolve",); }
+      const outsiderMount = threadSecretMountDir(
+        threadDirFor(resolveInstanceDir(process.env,), outsider, id,),
+      );
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+      const refusal = await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId: outsider,
+        profile: "omp",
+        prompt: "nope",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },).catch((error: unknown,) => error);
+
+      expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+      expect((refusal as HarnessDispatchError).code,).toBe("role_denied",);
+      expect(existsSync(outsiderMount,),).toBe(false,);
+    },);
+  });
+
   it("materializes the mount only once the gate allows the turn", async () => {
     await withStateDir(async () => {
       await nonAdminParticipant();
