@@ -20,6 +20,7 @@ Verified 2026-12-04: `src/integrations/lsp/handler.ts:74-96` keeps an inbound ed
 **Acceptance Criteria:**
 
 - [ ] Definition, references, and diagnostics tools call the registry's acquire/release seam keyed by the agent's scoped root; no second LSP server implementation or independent process per agent.
+- [ ] Backend timeouts and acquire/release lifetimes span slow local honkbox/llama-swap turns (>60 s); no re-acquire churn or eviction mid-turn.
 - [ ] Per-agent document overlays stay private: unsaved buffers and binding credentials are never shared across principals; only registry-managed saved/HEAD state is shared.
 - [ ] Tools remain read-only and subagent-inheritable via `registerTool` + `filterRegistry`/`subagentSubset` role gating; location lists and per-file diagnostics are token-bounded and caps appear in tool descriptions.
 - [ ] Backend selection waits on the Serena license verdict from `TASK-harness-ast-layer-consumption-research` and the vendor research; no Serena vendoring before that verdict.
