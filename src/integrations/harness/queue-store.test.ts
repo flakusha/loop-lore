@@ -127,6 +127,7 @@ function queuedRow(id: string, createdAt = T0,): QueuedTurnRow {
     requested_model: null,
     priority: 0,
     deadline_at: null,
+    worktree_ref: null,
     owner_slug: null,
     attempts: 0,
     result_message_id: null,
@@ -172,6 +173,13 @@ describe("insertQueuedTurns + getQueuedTurn", () => {
 
   it("getQueuedTurn returns null for an unknown id", async () => {
     expect(await getQueuedTurn(db, "missing",),).toBeNull();
+  });
+
+  it("persists a canonical worktree ref on the row", async () => {
+    await insertQueuedTurns(db, [turn("t-wt", { worktreeRef: "feature-x", },),],);
+    const row = await getQueuedTurn(db, "t-wt",);
+    expect(row?.worktree_ref,).toBe("feature-x",);
+    expect(await getQueuedTurn(db, "t1",),).toBeNull();
   });
 });
 

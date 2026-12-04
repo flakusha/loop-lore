@@ -18,6 +18,7 @@
  * Subagents inherit a SUBSET: read-only entries (`sideEffects: "none"`)
  * by default; write tools need an explicit grant (`allowWrite`).
  */
+import type { McpServerEntry, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
 import { AST_GREP_BINARY, } from "./ast-grep-executor";
@@ -27,8 +28,25 @@ import {
   astGrepRewriteTool,
   astGrepSearchTool,
 } from "./ast-grep-tools";
-import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, VENDOR_COMMANDS, } from "./external-tools";
-import { SANDBOX_RUN, sandboxRunTool, WEB_SEARCH, webSearchTool, } from "./web-tools";
+import {
+  createCtxCallTool,
+  createRtkRunTool,
+  CTX_CALL,
+  ctxCallTool,
+  type ExternalSpawn,
+  RTK_RUN,
+  rtkRunTool,
+  VENDOR_COMMANDS,
+} from "./external-tools";
+import {
+  createSandboxRunTool,
+  createWebSearchTool,
+  type McpToolCaller,
+  SANDBOX_RUN,
+  sandboxRunTool,
+  WEB_SEARCH,
+  webSearchTool,
+} from "./web-tools";
 
 /** Declared invocation cost class. */
 export type ToolCost = "free" | "cheap" | "expensive";
@@ -214,6 +232,24 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [AST_GREP_SEARCH]: astGrepSearchTool,
   [AST_GREP_REWRITE]: astGrepRewriteTool,
 };
+
+/**
+ * Build the four opt-in tool definitions rooted at one resolved worktree.
+ * @param root - server-resolved worktree root, passed as every tool's cwd
+ * @param deps - optional spawn/caller seams (production uses the defaults)
+ * @returns tool definitions in spawn order
+ */
+export function toolsForWorktree(
+  root: string,
+  deps: { spawn?: ExternalSpawn; caller?: McpToolCaller; server?: McpServerEntry } = {},
+): readonly ToolDefinition[] {
+  return [
+    createRtkRunTool({ cwd: root, spawn: deps.spawn, },),
+    createCtxCallTool({ cwd: root, spawn: deps.spawn, },),
+    createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),
+    createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),
+  ];
+}
 
 /**
  * Full schema for ONE selected tool — the on-demand half of the

@@ -119,6 +119,11 @@ export interface TurnRequirement {
    * prognosis, and the admission order below stands unchanged.
    */
   prognosis?: PrognosisTask;
+  /**
+   * Server-resolved absolute worktree root for this turn. Connections are
+   * keyed by (profile, root); never accepted from an HTTP body.
+   */
+  worktreeRoot?: string;
 }
 
 /** One selectable (profile, tier) candidate. */
@@ -275,7 +280,7 @@ export class ProfileSelector {
     const candidates: TurnCandidate[] = [];
     const skips: DispatchSkip[] = [];
     for (const name of pinnedTo(this.registry, requirement,)) {
-      const probe = await this.registry.ensureProbed(name,);
+      const probe = await this.registry.ensureProbed(name, requirement.worktreeRoot,);
       if (probe.state !== "healthy") { continue; }
       const cfg = this.registry.config(name,);
       if (!cfg) { continue; }
@@ -486,8 +491,12 @@ export class ProfileSelector {
             cwd: scope.root,
             thread: scope,
           },)
-          : this.registry.connection(candidate.profile,) ??
-            await factory(candidate.profile, this.registry.config(candidate.profile,)?.command ?? [],);
+          : this.registry.connection(candidate.profile, requirement.worktreeRoot,) ??
+            await factory(
+              candidate.profile,
+              this.registry.config(candidate.profile,)?.command ?? [],
+              requirement.worktreeRoot ? { cwd: requirement.worktreeRoot, } : undefined,
+            );
 
         await adapter.setModel(candidate.model,);
         const result = await adapter.prompt(prompt,);

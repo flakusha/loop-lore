@@ -60,6 +60,8 @@ export interface McpCall {
   timeoutMs: number;
   /** Abort signal from the execution context. */
   signal?: AbortSignal;
+  /** Resolved worktree root handed to the stdio child as its cwd. */
+  cwd?: string;
 }
 
 /** The MCP call seam — production spawns the server, tests inject a stub. */
@@ -75,6 +77,8 @@ export interface WebSearchToolOptions {
   caller?: McpToolCaller;
   /** Connect + call timeout in ms. */
   timeoutMs?: number;
+  /** Resolved worktree root for the spawned MCP server. */
+  cwd?: string;
 }
 
 /** The MCP tool result fields this module reads. */
@@ -115,6 +119,7 @@ async function callMcpTool(call: McpCall,): Promise<string> {
     // the configured env is passed verbatim by operator trust — scrubbing would drop search credentials.
     env: call.server.env ?? {},
     stderr: "pipe",
+    cwd: call.cwd,
   },);
 
   // An aborted request closes the server, which rejects the pending call.
@@ -221,6 +226,7 @@ export function createWebSearchTool(options: WebSearchToolOptions = {},): ToolDe
           tool: toolName,
           args: { query, },
           timeoutMs,
+          cwd: options.cwd,
           signal: ctx?.signal,
         },);
 

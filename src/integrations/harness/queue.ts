@@ -40,6 +40,7 @@ import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, } from "../../db/schema";
 import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
+import { principalKind, } from "../../middleware/principal-kind";
 import { latestRankings, } from "../../models/rankings";
 import { parseExpiryMs, toDate, } from "../../utils/date";
 import {
@@ -61,6 +62,7 @@ import {
   recoverInterruptedTurns,
 } from "./queue-store";
 import { type HarnessQueueTurnView, rowToView, } from "./queue-views";
+import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
 import { type AdmissionLease, type SharedAdmissionBudget, sharedAdmissionBudget, } from "./shared-admission-budget";
 
@@ -80,6 +82,8 @@ export interface HarnessQueueTurnSpec {
   chatId: string;
   /** The actor the turn's rows are attributed to. */
   actorId: string;
+  /** Bare worktree ref, server-resolved to a canonical branch before insert. */
+  worktreeRef?: string;
   /** Correlation id for the exec-log line and the rows' idempotency key. */
   turnKey?: string;
   /** Explicit provider/id model override, checked at the route boundary. */
@@ -110,17 +114,12 @@ export type HarnessQueueDispatch = (
 /** Options for createHarnessTurnQueue. */
 export interface CreateHarnessTurnQueueOptions {
   /** The database the queue's rows land in. */
-  database: Kysely<DB>;
   /** The composed runtime getter; null while the integration is disabled. */
-  runtime: () => HarnessRuntime | null;
   /** Dispatch seam override; tests inject a stub, production the real path. */
-  dispatch?: HarnessQueueDispatch;
   /** Whole-queue in-flight cap; default {@link DEFAULT_MAX_CONCURRENT}. */
-  maxConcurrent?: number;
   /** Instance slug tagged on claims; resolved from the environment by default. */
-  instanceSlug?: string;
   /** Shared admission ceiling; defaults to the process-wide budget. */
-  budget?: SharedAdmissionBudget;
+  /** Canonical repo root for worktree resolution; the server cwd by default. */
 }
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
@@ -237,6 +236,28 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     }
   }
 
+  /**
+   * Re-resolve a claimed row's canonical ref with a SERVER principal. The
+   * row never carries a path; dispatch re-resolves it again as a check.
+   */
+  async function worktreeForRow(row: QueuedTurnRow,): Promise<{ worktreeRef?: string; worktreeRoot?: string }> {
+    if (!row.worktree_ref) { return {}; }
+    const resolution = await resolveTurnWorktreeRoot({
+      principal: { kind: principalKind("internal-service",), userId: row.requested_by, },
+      worktreeRef: row.worktree_ref,
+      repoRoot: options.repoRoot ?? process.cwd(),
+    },);
+
+    if (!resolution.ok) {
+      throw new HarnessDispatchError(
+        "turn_failed",
+        `turn worktree refused (${resolution.code}): ${resolution.message}`,
+      );
+    }
+
+    return { worktreeRef: resolution.branch, worktreeRoot: resolution.root, };
+  }
+
   /** Run one claimed turn; never rethrows — the row records the outcome. */
   async function runClaimed(row: QueuedTurnRow, lease: AdmissionLease,): Promise<void> {
     try {
@@ -273,8 +294,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       // cleared role. Upgrade path: one short DB transaction/shared gate held
       // across re-check, claim and dispatch admission.
 
+      const worktree = await worktreeForRow(row,);
       const outcome = await dispatch({
         runtime,
+        ...worktree,
         role: row.requested_role,
         userId: row.requested_by,
         profile: row.profile,
@@ -358,6 +381,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         actorId: spec.actorId,
         requestedBy: enqueueOptions.requestedBy,
         requestedRole: enqueueOptions.requestedRole,
+        worktreeRef: spec.worktreeRef,
         turnKey: spec.turnKey,
         requestedModel: spec.model ?? null,
         priority: spec.priority ?? 0,

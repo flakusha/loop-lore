@@ -12,7 +12,6 @@
  * ports, no cross-test state.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";
@@ -32,6 +31,21 @@ import { createHarnessRuntime, } from "./runtime";
 import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-principal";
 import { HARNESS_SECRET_MOUNT_ENV, threadSecretMountDir, } from "./thread-secret-mount";
 
+import { setTurnWorktreeListerForTests, } from "./repo-access/principal-scope";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Dispatch tests (TASK-harness-production-dispatch-path-runturn-caller-tasktype-mem):
+ * the production caller of the outbound ACP stack.
+ *
+ * Resource contract: ONE in-memory migrated DB per test (its own
+ * user/actor/chat ids), the process-shared admin-settings store (seeded and
+ * reset around every test), in-memory fake adapters, and one exec-log file in
+ * a temp dir (reset to the repo default afterwards). No child process, no
+ * ports, no cross-test state.
+ */
+
 let userId: string;
 let actorId: string;
 let chatId: string;
@@ -40,6 +54,9 @@ let idCounter = 0;
 
 let fixture: TestDb;
 let execLog: string;
+
+/** Repo roots whose lister override this file installed. */
+const listerRoots: string[] = [];
 
 /** The BYOK master key the caller provider key is sealed with. */
 const BYOK_KEY = "byok-master-key-dispatch-persona";
@@ -72,6 +89,7 @@ type ExecLine = {
   result: string;
   turn_id?: string | null;
   error?: string | null;
+  worktree_ref?: string | null;
 };
 
 /** The exec-log lines the dispatch wrote; none when the file was never created. */
@@ -127,6 +145,9 @@ beforeEach(async () => {
 afterEach(async () => {
   resetHarnessAdminSettings();
   resetExecLogPath();
+  for (const root of listerRoots.splice(0, listerRoots.length,)) {
+    setTurnWorktreeListerForTests(null, root,);
+  }
 
   const fixtureDir = dirname(execLog,);
   rmSync(fixtureDir, { recursive: true, force: true, },);
@@ -397,6 +418,119 @@ describe("dispatchHarnessTurn", () => {
     expect(lines[0]?.result,).toBe("ok",);
   });
 
+  it("resolves the turn's worktree ref and runs on that root's connection", async () => {
+    const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "dispatch-wt-",),);
+    const root = join(repoRoot, "tree", "wt-dispatch",);
+    mkdirSync(root, { recursive: true, },);
+    setTurnWorktreeListerForTests(() =>
+      [
+        `worktree ${repoRoot}`,
+        "HEAD abc",
+        "branch refs/heads/main-checkout",
+        "",
+        `worktree ${root}`,
+        "HEAD abc",
+        "branch refs/heads/wt-dispatch",
+        "",
+      ].join("\n",), repoRoot,);
+
+    listerRoots.push(repoRoot,);
+
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const roots: Array<string | undefined> = [];
+    const tracking: HarnessAdapterFactory = (profile, command, options,) => {
+      roots.push(options?.cwd,);
+      return factory(profile, command, options,);
+    };
+
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory: tracking, },);
+    const outcome = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "worktree turn",
+      database: fixture.db,
+      chatId,
+      actorId,
+      worktreeRef: "wt-dispatch",
+      repoRoot,
+    },);
+
+    expect(outcome.turn.profile,).toBe("omp",);
+    expect(roots,).toContain(root,);
+    expect(runtime.registry.connection("omp", root,),).toBeDefined();
+    expect(execLines()[0]?.worktree_ref,).toBe("wt-dispatch",);
+  });
+
+  it("refuses an unresolved worktree ref before any adapter runs", async () => {
+    const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "dispatch-deny-",),);
+    listerRoots.push(repoRoot,);
+    setTurnWorktreeListerForTests(
+      () => "worktree /nowhere\nHEAD abc\nbranch refs/heads/dev\n",
+      repoRoot,
+    );
+
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+    const refusal = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "denied worktree",
+      database: fixture.db,
+      chatId,
+      actorId,
+      worktreeRef: "gone",
+      repoRoot,
+    },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).message,).toContain("worktree_not_found",);
+    expect(logs.get("omp",),).toBeUndefined();
+  });
+
+  it("refuses a bare worktree root that does not match the resolved ref", async () => {
+    const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "dispatch-mismatch-",),);
+    const root = join(repoRoot, "tree", "wt-dispatch",);
+    mkdirSync(root, { recursive: true, },);
+    setTurnWorktreeListerForTests(() =>
+      [
+        `worktree ${repoRoot}`,
+        "HEAD abc",
+        "branch refs/heads/main-checkout",
+        "",
+        `worktree ${root}`,
+        "HEAD abc",
+        "branch refs/heads/wt-dispatch",
+        "",
+      ].join("\n",), repoRoot,);
+
+    listerRoots.push(repoRoot,);
+
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    const refusal = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "mismatched root",
+      database: fixture.db,
+      chatId,
+      actorId,
+      worktreeRef: "wt-dispatch",
+      worktreeRoot: join(repoRoot, "tree", "other",),
+      repoRoot,
+    },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).message,).toContain("does not match",);
+    expect(logs.get("omp",),).toBeUndefined();
+  });
+
   it("runs only the profile the gate cleared", async () => {
     const { factory, logs, } = fakeFactory({
       omp: { models: ["zai/flash",], reply: "ok", },
@@ -580,6 +714,23 @@ describe("dispatchHarnessTurn", () => {
   });
 
   it("surfaces a failed turn and records it in the exec log", async () => {
+    const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "dispatch-wt-error-",),);
+    const root = join(repoRoot, "tree", "wt-fail",);
+    mkdirSync(root, { recursive: true, },);
+    setTurnWorktreeListerForTests(() =>
+      [
+        `worktree ${repoRoot}`,
+        "HEAD abc",
+        "branch refs/heads/main-checkout",
+        "",
+        `worktree ${root}`,
+        "HEAD abc",
+        "branch refs/heads/wt-fail",
+        "",
+      ].join("\n",), repoRoot,);
+
+    listerRoots.push(repoRoot,);
+
     const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], failPrompt: "prompt", }, },);
     const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
 
@@ -592,6 +743,8 @@ describe("dispatchHarnessTurn", () => {
       database: fixture.db,
       chatId,
       actorId,
+      worktreeRef: "wt-fail",
+      repoRoot,
     },).catch((error: unknown,) => error);
 
     expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
@@ -607,6 +760,7 @@ describe("dispatchHarnessTurn", () => {
     expect(lines[0]?.profile,).toBe("unresolved",);
     expect(typeof lines[0]?.turn_id,).toBe("string",);
     expect(typeof lines[0]?.error,).toBe("string",);
+    expect(lines[0]?.worktree_ref,).toBe("wt-fail",);
   });
 
   it("uses failover for the default alias and logs the resolved profile", async () => {

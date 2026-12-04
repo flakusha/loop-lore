@@ -1084,26 +1084,9 @@ export const IntegrationTokensSchema = t.Object({
 
 // ── harness_queue_turns ────────────────────────────────────────────
 export const HarnessQueueTurnsSchema = t.Object({
-  batch_id: t.String(),
-  profile: t.String(),
-  prompt: t.String(),
-  chat_id: t.String(),
-  actor_id: t.String(),
   requested_by: t.String(),
-  status: t.Optional(HarnessQueueTurnStatusSchema,),
-  requested_role: t.Optional(t.String(),),
-  turn_key: t.Optional(t.String(),),
-  attempts: t.Optional(t.Number(),),
-  result_message_id: t.Optional(t.String(),),
-  error_code: t.Optional(HarnessQueueErrorCodeSchema,),
-  error_message: t.Optional(t.String(),),
-  created_at: t.Optional(t.String(),),
-  started_at: t.Optional(t.String(),),
-  finished_at: t.Optional(t.String(),),
-  owner_slug: t.Optional(t.String(),),
-  requested_model: t.Optional(t.String(),),
-  priority: t.Optional(t.Number(),),
   deadline_at: t.Optional(t.String(),),
+  worktree_ref: t.Optional(t.String(),),
 },);
 
 // ── auth_factors ────────────────────────────────────────────

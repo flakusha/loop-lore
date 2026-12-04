@@ -23,6 +23,20 @@ import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
+import { resolveTurnWorktreeRoot, } from "../../integrations/harness/repo-access/principal-scope";
+import { principalKind, } from "../../middleware/principal-kind";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Harness turn queue API (TASK-harness-multi-agent-turn-queue): enqueue a
+ * batch of per-profile harness turns, list the queue's state, cancel a turn
+ * that has not started. Admin-gated like the rest of the harness surface.
+ * The queue is a process singleton composed at boot (start.ts), so an
+ * unbooted or disabled integration reads 503 — the surface is inert, never
+ * auto-anything.
+ */
+
 /** Error when the queue is not composed (integration disabled / not booted). */
 const NOT_COMPOSED = {
   message: "harness queue not composed — the ACP integration is disabled or not booted",
@@ -32,17 +46,9 @@ const NOT_COMPOSED = {
 
 /** One enqueued turn: profile + prompt + the chat/actor the rows land in. */
 const turnSpec = t.Object({
-  profile: t.String({ minLength: 1, },),
-  prompt: t.String({ minLength: 1, },),
-  chatId: t.String({ minLength: 1, },),
   actorId: t.String({ minLength: 1, },),
-  turnKey: t.Optional(t.String({ minLength: 1, },),),
-  /** Explicit provider/id model; must be configured for this profile. */
-  model: t.Optional(t.String({ minLength: 1, },),),
-  /** Higher priority prefers the good tier; non-positive keeps the fast default. */
-  priority: t.Optional(t.Number(),),
-  /** Absolute admission deadline (ISO 8601); an expired turn fails `deadline_expired`. */
   deadline: t.Optional(t.String({ format: "date-time", },),),
+  worktreeRef: t.Optional(t.String({},),),
 },);
 
 /** The enqueue body: one or more turns; all turns of the POST share a batch.
@@ -91,6 +97,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
               model?: string;
               priority?: number;
               deadline?: string;
+              worktreeRef?: string;
             }[];
             batchId?: string;
           };
@@ -105,11 +112,37 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           }
 
           try {
+            // Resolve every named worktree here, from the authenticated
+            // identity and the server cwd — never from a body-supplied path.
+            const turns: typeof body.turns = [];
+            for (const turn of body.turns) {
+              if (!turn.worktreeRef) {
+                turns.push(turn,);
+                continue;
+              }
+
+              const resolved = await resolveTurnWorktreeRoot({
+                principal: { kind: principalKind("internal-service",), userId: principal.userId, },
+                worktreeRef: turn.worktreeRef,
+                repoRoot: process.cwd(),
+              },);
+
+              if (!resolved.ok) {
+                return jsonError({
+                  message: `worktree refused (${resolved.code}): ${resolved.message}`,
+                  status: HttpStatus.BadRequest,
+                  code: ErrorCode.BadRequest,
+                },);
+              }
+
+              turns.push({ ...turn, worktreeRef: resolved.branch, },);
+            }
+
             return jsonResponse(
               await queue.enqueue({
                 requestedBy: principal.userId,
                 requestedRole: principal.userRole ?? null,
-                turns: body.turns,
+                turns,
                 batchId: body.batchId,
               },),
             );

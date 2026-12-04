@@ -239,6 +239,7 @@ describe("migration numbering is sequential from 001", () => {
 
     expect(prefixes[0],).toBe(1,);
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     // Prefixes must be exactly 1..N. Appending a migration extends N; a gap
     // or parked slot breaks the equality — no count to re-pin on each append.
     const expected = Array.from({ length: prefixes.length, }, (_, i,) => i + 1,);

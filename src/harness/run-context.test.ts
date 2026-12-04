@@ -14,7 +14,8 @@ import { execFileSync, } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { runGit, } from "./run-context";
+import { buildRunRecord, } from "./exec-recorder";
+import { getGitContext, runGit, } from "./run-context";
 
 /**
  * @param fn - test body receiving a fresh git repo root
@@ -33,6 +34,25 @@ function withRepo(fn: (dir: string,) => void,): void {
     rmSync(dir, { recursive: true, force: true, },);
   }
 }
+
+describe("worktree stamping on run records", () => {
+  test("a resolved ref becomes the record branch; boot context is the fallback", () => {
+    const worktree = buildRunRecord({
+      taskType: "chat",
+      model: "m",
+      runMs: 1,
+      result: "ok",
+      worktreeRef: "feature-x",
+    },);
+
+    expect(worktree.branch,).toBe("feature-x",);
+    expect(worktree.worktreeRef,).toBe("feature-x",);
+
+    const boot = buildRunRecord({ taskType: "chat", model: "m", runMs: 1, result: "ok", },);
+    expect(boot.worktreeRef,).toBeNull();
+    expect(boot.branch,).toBe(getGitContext().branch,);
+  });
+});
 
 describe("runGit", () => {
   test("runs git in the explicit cwd, not the process cwd", () => {

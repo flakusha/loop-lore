@@ -7,7 +7,11 @@
  * in-memory fakes — parallel-safe.
  */
 import { describe, expect, it, } from "bun:test";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
 import type { AcpProfileConfig, } from "../../config/schema/harness";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
+import { type HarnessAdapterFactory, } from "./adapter-types";
 import { fakeFactory, } from "./fakes";
 import { ProfileRegistry, } from "./profile-registry";
 
@@ -168,5 +172,40 @@ describe("ProfileRegistry.closeAll", () => {
     expect(logs.get("ok",)?.closes,).toBe(1,);
     expect(reg.connection("bad",),).toBeUndefined();
     expect(reg.connection("ok",),).toBeUndefined();
+  });
+});
+
+describe("ProfileRegistry (profile, root) keying", () => {
+  it("opens one connection per root and keeps connection(profile) on the default root", async () => {
+    const first = mkdtempSync(join(appTmpRoot("harness",), "registry-root-a-",),);
+    const second = mkdtempSync(join(appTmpRoot("harness",), "registry-root-b-",),);
+    try {
+      const { factory, } = fakeFactory({ p: { models: ["m",], }, },);
+      const roots: Array<string | undefined> = [];
+      const tracking: HarnessAdapterFactory = (profile, command, options,) => {
+        roots.push(options?.cwd,);
+        return factory(profile, command, options,);
+      };
+
+      const reg = new ProfileRegistry({
+        acp: { enabled: true, profiles: [cfg("p", "m", "m",),], },
+        factory: tracking,
+      },);
+
+      const probeA = await reg.ensureProbed("p", first,);
+      const probeB = await reg.ensureProbed("p", second,);
+      expect(probeB,).not.toBe(probeA,);
+      const connectionA = reg.connection("p", first,);
+      const connectionB = reg.connection("p", second,);
+      expect(connectionA,).toBeDefined();
+      expect(connectionB,).toBeDefined();
+      expect(connectionA,).not.toBe(connectionB,);
+      expect(reg.connection("p",),).toBeUndefined();
+      expect(roots,).toEqual([first, second,],);
+      reg.closeAll();
+    } finally {
+      rmSync(first, { recursive: true, force: true, },);
+      rmSync(second, { recursive: true, force: true, },);
+    }
   });
 });
