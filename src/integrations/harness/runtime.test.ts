@@ -431,6 +431,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
       cwd: root,
       thread: { threadId: "t-a", userId: "user-a", root, env: {}, },
     },);
+
     await runtime.factory("p", ["fake", "p",],);
 
     expect(captured[0]?.additionalDirectories,).toBeUndefined();

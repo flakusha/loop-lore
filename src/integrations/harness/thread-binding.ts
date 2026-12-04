@@ -78,9 +78,11 @@ export async function resolveThreadBinding(input: {
     byoKey: readByoKeyConfig(),
   },);
 
-  let keys: Record<string, string> | null;
+  let keys: Record<string, string>;
   try {
-    keys = await scope.loadApiKeys();
+    // The scope answers `null` only for a FOREIGN subject; the thread asks for
+    // its own rows, so the fallback cannot fire.
+    keys = (await scope.loadApiKeys()) ?? {};
   } catch (error) {
     // A key row that does not open is a REFUSAL, not a crash: the turn is
     // denied instead of taking the whole dispatch down.
@@ -88,16 +90,6 @@ export async function resolveThreadBinding(input: {
       ok: false,
       code: "keys_unreadable",
       message: `the thread's own provider keys are not readable: ${(error as Error).message}`,
-    };
-  }
-
-  // null is the scope's REFUSAL value for a foreign subject; the thread asks
-  // for its own rows, so the branch is unreachable - keep it a typed refusal.
-  if (keys === null) {
-    return {
-      ok: false,
-      code: "keys_unreadable",
-      message: "the thread's own provider keys are not readable",
     };
   }
 

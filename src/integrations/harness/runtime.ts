@@ -37,6 +37,7 @@ import { resolve, } from "node:path";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
 import { resolveAdapterFactory, } from "./flavor-factories";
@@ -295,7 +296,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     connection: (profile, threadId,) =>
       threadId === undefined
         ? registry?.connection(profile,)
-        : threadAdapters.get(JSON.stringify([profile, threadId,],),),
+        : threadAdapters.get(jsonStringifyOr([profile, threadId,],),),
   },);
 
   const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
@@ -343,7 +344,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     },);
 
     if (thread) {
-      const key = JSON.stringify([profile, thread.threadId,],);
+      const key = jsonStringifyOr([profile, thread.threadId,],);
       threadAdapters.set(key, adapter,);
       // The thread's child dies with its turn: unregister with it, so a
       // closed adapter can never answer a later ask.
