@@ -125,6 +125,7 @@ export async function startSdCpp(
     host.log.warn("sd-server not found in PATH — skipping auto-start", {
       hint: binaryResolutionHint("sd-cpp",),
     },);
+
     return null;
   }
 

@@ -30,6 +30,7 @@ import { parseFileContent, } from "../config/load/parse";
 import { appendMissingYamlKeys, readConfigPath, } from "../config/load/upgrade-merge";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
+import { safeJsonParse, } from "../utils";
 import { findMainRepoRoot, } from "../utils/git-worktree";
 
 /** Options for one init run. */
@@ -98,8 +99,10 @@ export function resolveVendorSyncRoot(directory: string,): string {
       if (mainRoot && fs.existsSync(path.join(mainRoot, "scripts", "vendor.ts",),)) { return mainRoot; }
       return start;
     }
+
     dir = path.dirname(dir,);
   }
+
   return start;
 }
 
@@ -111,17 +114,19 @@ function defaultVendorSync(directory: string,): VendorSyncResult {
     cwd: resolveVendorSyncRoot(directory,),
     stdio: ["ignore", "pipe", "inherit",],
   },);
+
   const stdout = result.stdout.toString("utf8",);
   // Keep the sync report visible to the operator, success or failure.
   if (stdout !== "") { process.stdout.write(stdout,); }
   if (result.exitCode !== 0) { return { ok: false, error: `exit code ${result.exitCode}`, }; }
 
-  let report: unknown;
-  try {
-    report = JSON.parse(stdout,);
-  } catch {
+  const parsed = safeJsonParse<unknown>(stdout,);
+  if (!parsed.ok) {
     return { ok: false, error: "malformed vendor sync JSON output", };
   }
+
+  const report = parsed.value;
+
   const sources = (report as { data?: { sources?: unknown } } | null)?.data?.sources;
   if (!Array.isArray(sources,)) {
     return { ok: false, error: "malformed vendor sync JSON output: missing data.sources", };
@@ -132,6 +137,7 @@ function defaultVendorSync(directory: string,): VendorSyncResult {
     if (typeof source !== "object" || source === null) {
       return { ok: false, error: "malformed vendor sync JSON output: invalid source", };
     }
+
     const { name, binaryPath, } = source as Record<string, unknown>;
     if (typeof name === "string" && typeof binaryPath === "string" && binaryPath !== "") {
       binaryPaths[name] = binaryPath;
@@ -145,6 +151,7 @@ function defaultVendorSync(directory: string,): VendorSyncResult {
  * Record a sync-reported llama-swap binary in the promoted config. Only
  * missing keys are appended, so an operator-set binaryPath and every other
  * line (secrets, comments) stay byte-identical.
+ * @throws When an operator-set llama-swap binary path is invalid.
  * @returns The path actually configured, for the init message.
  */
 function configureLlamaSwapBinaryPath(filePath: string, binaryPath: string,): string {
@@ -154,6 +161,7 @@ function configureLlamaSwapBinaryPath(filePath: string, binaryPath: string,): st
     if (typeof configured.value !== "string" || configured.value === "") {
       throw new Error(`Refusing to overwrite invalid ${LLAMA_SWAP_BINARY_PATH} in ${filePath}`,);
     }
+
     return configured.value;
   }
 

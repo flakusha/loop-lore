@@ -324,6 +324,7 @@ describe("runInit", () => {
           return { ok: true, };
         },
       },);
+
       expect(result.code,).toBe(0,);
       expect(result.message,).toContain("Promoted config written",);
       expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(true,);
@@ -348,6 +349,7 @@ describe("runInit", () => {
           return { ok: false, error: "manifest pin unreachable", };
         },
       },);
+
       expect(result.code,).toBe(2,);
       expect(result.message,).toContain("Promoted config written",);
       expect(result.message,).toContain("manifest pin unreachable",);
@@ -377,6 +379,7 @@ describe("runInit", () => {
           return { ok: true, };
         },
       },);
+
       expect(result.code,).toBe(1,);
       expect(calls,).toBe(0,);
     } finally {
@@ -396,6 +399,7 @@ describe("runInit", () => {
         withVendor: true,
         syncVendor: () => ({ ok: true, binaryPaths: { "llama-swap": binaryPath, }, }),
       },);
+
       expect(result.code,).toBe(0,);
       expect(result.message,).toContain(binaryPath,);
       const content = readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",);
@@ -425,14 +429,17 @@ describe("runInit", () => {
             `${original}generation:\n  autoStart:\n    llamaSwap:\n      binaryPath: ${operatorPath}\n`,
             { mode: 0o600, },
           );
+
           return { ok: true, binaryPaths: { "llama-swap": "vendor/llama-swap/bin/llama-swap", }, };
         },
       },);
+
       expect(result.code,).toBe(0,);
       expect(result.message,).toContain(operatorPath,);
       const parsed = Bun.YAML.parse(readFileSync(promoted, "utf8",),) as {
         generation: { autoStart: { llamaSwap: { binaryPath: string } } };
       };
+
       expect(parsed.generation.autoStart.llamaSwap.binaryPath,).toBe(operatorPath,);
     } finally {
       restore();
@@ -450,6 +457,7 @@ describe("runInit", () => {
         withVendor: true,
         syncVendor: () => ({ ok: true, }),
       },);
+
       expect(result.code,).toBe(0,);
       expect(result.message,).not.toContain("binaryPath",);
       expect(readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",),).not.toContain("binaryPath",);
