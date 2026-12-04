@@ -32,6 +32,7 @@ import {
   rtkRunTool,
   runCtxTool,
 } from "./external-tools";
+import { scopedSpawnOptions, } from "./tool-scope";
 
 /** Canonical tool names — referenced by the prompt catalog and tests. */
 export const WEB_SEARCH = "web_search";
@@ -109,7 +110,9 @@ async function callMcpTool(call: McpCall,): Promise<string> {
   const transport = new StdioClientTransport({
     command,
     args: call.server.args ?? [],
-    env: call.server.env,
+    // ponytail: an unset config env would let an SDK upgrade inherit process.env;
+    // the configured env is passed verbatim by operator trust — scrubbing would drop search credentials.
+    env: call.server.env ?? {},
     stderr: "pipe",
   },);
 
@@ -267,7 +270,7 @@ export function createSandboxRunTool(options: ExternalToolOptions = {},): ToolDe
         return await runCtxTool(
           SANDBOX_CTX_TOOL,
           { action: "code", code, ...(language === undefined ? {} : { language, }), },
-          options,
+          scopedSpawnOptions(options, ctx,),
           ctx?.signal,
         );
       } catch (error) {

@@ -15,6 +15,8 @@
 import { scrubEnv, } from "../integrations/harness/env-scrub";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
+import { scopedSpawnOptions, } from "./tool-scope";
+import { resolveWithinScope, } from "./worktree-scope";
 
 /** Env flag that registers these tools and their prompt catalog section. */
 export const EXTERNAL_TOOLS_ENV = "LOOP_LORE_EXTERNAL_TOOLS";
@@ -85,6 +87,12 @@ export type ExternalSpawn = (options: ExternalSpawnOptions,) => ExternalProcess;
 export interface ExternalToolOptions {
   spawn?: ExternalSpawn;
   cwd?: string;
+  /** Scoped child env — replaces, never merges with, the server env. */
+  env?: NodeJS.ProcessEnv;
+  /** Caller's allowed root for the child cwd. */
+  allowedRoot?: string;
+  /** Explicitly shared worktree root; permits a cwd outside `allowedRoot`. */
+  sharedRoot?: string;
   timeoutMs?: number;
 }
 
@@ -118,17 +126,34 @@ interface ExternalRun {
   truncated: boolean;
 }
 
-/** Spawn with scrubbed env, drained stderr and a hard kill on timeout. */
+/**
+ * Spawn with the caller's cwd/env when scoped, a scrubbed env otherwise.
+ * @throws when the cwd escapes the caller's allowed root — no child is spawned
+ */
 async function runExternal(
   argv: string[],
   options: ExternalToolOptions,
   signal?: AbortSignal,
 ): Promise<ExternalRun> {
   const spawn = options.spawn ?? ((opts,) => Bun.spawn(opts,) as unknown as ExternalProcess);
+  const cwd = options.cwd ?? process.cwd();
+  const allowedRoot = options.sharedRoot ?? options.allowedRoot;
+  if (allowedRoot !== undefined) {
+    try {
+      await resolveWithinScope(allowedRoot, cwd,);
+    } catch (error) {
+      throw new Error(
+        `external tool cwd "${cwd}" is outside the caller's allowed root "${allowedRoot}" — an explicitly shared root is required`,
+        { cause: error, },
+      );
+    }
+  }
+
   const child = spawn({
     cmd: argv,
-    cwd: options.cwd ?? process.cwd(),
-    env: scrubEnv(),
+    cwd,
+    // ponytail: scoped env replaces the server env; no merge — add one only if a caller needs inherited provider keys.
+    env: scrubEnv(options.env ?? process.env,),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -247,7 +272,7 @@ export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefini
       }
 
       try {
-        return toResult("rtk", await runExternal([VENDOR_COMMANDS.rtk, ...argv,], options, ctx?.signal,),);
+        return toResult("rtk", await runExternal([VENDOR_COMMANDS.rtk, ...argv,], scopedSpawnOptions(options, ctx,), ctx?.signal,),);
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }
@@ -286,7 +311,7 @@ export function createCtxCallTool(options: ExternalToolOptions = {},): ToolDefin
       }
 
       try {
-        return await runCtxTool(tool, args, options, ctx?.signal,);
+        return await runCtxTool(tool, args, scopedSpawnOptions(options, ctx,), ctx?.signal,);
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }
