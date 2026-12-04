@@ -16,8 +16,12 @@ import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
-import { authProtectedRoutes, } from "./index";
-import { createEnrollLimiter, } from "./shared";
+import { authProtectedRoutes, authPublicRoutes, } from "./index";
+import {
+  createDemoLoginLimiter,
+  createEnrollLimiter,
+  createLoginLimiter,
+} from "./shared";
 
 let fixture: TestDb | undefined;
 let db: Kysely<DB>;
@@ -140,5 +144,100 @@ describe("POST /api/v1/auth/factors", () => {
 
     expect(statuses,).toEqual([200, 200, 200, 200, 200, 429,],);
     expect(await db.selectFrom("auth_factors",).selectAll().execute(),).toHaveLength(5,);
+  });
+});
+
+describe("authPublicRoutes login + demo-login", () => {
+  /** Config with login enabled and a fixed JWT secret. */
+  function loginConfig(): import("../../config/schema").Config {
+    return {
+      auth: {
+        required: false,
+        registrationOpen: true,
+        sessionTimeoutHours: 24,
+        maxSessionsPerUser: 10,
+        demoUsername: "demo",
+        demoAutoSetup: false,
+        jwtSecret: "test-jwt-secret",
+        jwtExpiresIn: 86_400,
+      },
+      encryption: { enabled: false, },
+    } as unknown as import("../../config/schema").Config;
+  }
+
+  /** Mount the public barrel with isolated login limiters. */
+  function publicApp(): Elysia {
+    return new Elysia().use(
+      authPublicRoutes({
+        database: db,
+        config: loginConfig(),
+        limiters: {
+          loginLimiter: createLoginLimiter(),
+          demoLoginLimiter: createDemoLoginLimiter(),
+        },
+      }, "/api",),
+    );
+  }
+
+  test("login authenticates seeded credentials through the route", async () => {
+    await db.insertInto("users",).values({
+      id: "route-login-alice",
+      username: "alice",
+      display_name: "Alice",
+      secret_hash: await Bun.password.hash("correct-horse-battery",),
+      email: "alice@example.com",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    const res = await publicApp().handle(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", },
+        body: "username=alice&password=correct-horse-battery",
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("login rejects bad credentials through the route", async () => {
+    const res = await publicApp().handle(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json", },
+        body: "username=nobody&password=wrong",
+      },),
+    );
+
+    expect(res.status,).toBe(401,);
+  });
+
+  test("register creates an account through the route", async () => {
+    const res = await publicApp().handle(
+      new Request("http://localhost/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", },
+        body: "username=bob&password=secret123&email=bob@example.com",
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db
+      .selectFrom("users",)
+      .select("email",)
+      .where("username", "=", "bob",)
+      .executeTakeFirst();
+
+    expect(row?.email,).toBe("bob@example.com",);
+  });
+
+  test("demo-login mints a solo session through the route", async () => {
+    const res = await publicApp().handle(
+      new Request("http://localhost/api/demo-login", { method: "POST", },),
+    );
+
+    expect([200, 302,].includes(res.status,),).toBe(true,);
   });
 });
