@@ -21,6 +21,12 @@ import {
 import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
+import {
+  capabilitiesView,
+  emptyCapabilitiesView,
+  HonkboxCapabilitiesResponse,
+  type HonkboxCapabilitiesView,
+} from "./honkbox-status-capabilities";
 import type { AdminRouteOpts, } from "./types";
 
 export type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
@@ -56,6 +62,8 @@ interface HonkboxStatusView {
   readonly scopeConsumers: readonly string[];
   readonly externalTools: readonly { readonly id: string; readonly available: boolean }[];
   readonly cached: boolean;
+  /** Parsed capability surface; empty when honkbox is unavailable. */
+  readonly capabilities: HonkboxCapabilitiesView;
 }
 
 const HonkboxStatusResponse = t.Object({
@@ -80,6 +88,7 @@ const HonkboxStatusResponse = t.Object({
     available: t.Boolean(),
   },),),
   cached: t.Boolean(),
+  capabilities: HonkboxCapabilitiesResponse,
 },);
 
 /**
@@ -105,6 +114,7 @@ function unavailableStatus(configured: boolean, reason: string,): HonkboxStatusV
     scopeConsumers: [],
     externalTools: [],
     cached: false,
+    capabilities: emptyCapabilitiesView(),
   };
 }
 
@@ -136,7 +146,11 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
 
   if (!probe.ok) { return unavailableStatus(true, probe.reason,); }
   if (!probe.supported) {
-    return { ...unavailableStatus(true, probe.warning ?? "unsupported-contract",), state: "degraded", };
+    return {
+      ...unavailableStatus(true, probe.warning ?? "unsupported-contract",),
+      state: "degraded",
+      capabilities: capabilitiesView(probe,),
+    };
   }
 
   const { queue, externalTools, scopes, } = probe.capabilities;
@@ -158,6 +172,7 @@ async function readStatus(opts: HonkboxStatusRouteOpts,): Promise<HonkboxStatusV
       available: isHonkboxExternalToolAvailable(probe, tool.id,),
     })),
     cached: probe.cached === true,
+    capabilities: capabilitiesView(probe,),
   };
 }
 

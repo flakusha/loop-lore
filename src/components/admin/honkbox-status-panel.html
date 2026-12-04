@@ -59,4 +59,38 @@
       </div>
     </template>
   </div>
+  <div style="font-size: 12px; margin-top: var(--space-2)" data-testid="honkbox-capabilities">
+    <strong>Advertised capabilities</strong>
+    <div x-show="Object.keys(status.capabilities.features).length === 0">No capability reported</div>
+    <template x-for="(enabled, name) in status.capabilities.features" :key="name">
+      <div>
+        <span x-text="name"></span>:
+        <span x-text="enabled ? 'yes' : 'no'"></span>
+      </div>
+    </template>
+    <div x-show="status.capabilities.writeFormats.length > 0" data-testid="honkbox-write-formats">
+      Write formats:
+      <span
+        x-text="status.capabilities.writeFormats.map((f) => f.format + (f.compression ? ' (compressed)' : '')).join(', ')"
+      ></span>
+    </div>
+    <div data-testid="honkbox-output-compression">
+      Output compression:
+      <span
+        x-text="status.capabilities.outputCompression.min + '–' + status.capabilities.outputCompression.max + (status.capabilities.outputCompression.appliesTo ? ' (' + status.capabilities.outputCompression.appliesTo + ')' : '')"
+      ></span>
+    </div>
+    <div x-show="status.capabilities.queueKinds.length > 0" data-testid="honkbox-queue-kinds">
+      Queue kinds:
+      <span
+        x-text="status.capabilities.queueKinds.map((q) => q.kind + ' (cap ' + q.queueCap + ', ttl ' + q.ttlSecs + 's)').join(', ')"
+      ></span>
+    </div>
+    <div x-show="status.capabilities.recognition !== null" data-testid="honkbox-recognition">
+      Recognition:
+      <span
+        x-text="status.capabilities.recognition === null ? '' : (status.capabilities.recognition.barcode ? 'barcode' : '') + (status.capabilities.recognition.ocr ? ' ocr' : '')"
+      ></span>
+    </div>
+  </div>
 </section>

@@ -20,6 +20,29 @@ export const HONKBOX_MODELS_PATH = "/models";
 /** Discovery deadline when the caller does not narrow it. */
 export const DEFAULT_HONKBOX_MODELS_TIMEOUT_MS = 3_000;
 
+/**
+ * Content kind a model entry names.
+ *
+ * The known members mirror the legacy flat `modalities` vocabulary
+ * (`"text"`, `"image"`, `"audio"`); the `(string & {})` arm carries an
+ * unknown future kind through instead of rejecting it.
+ */
+export type HonkboxModalityName = "text" | "image" | "audio" | (string & {});
+
+/**
+ * Nested modality the server advertises on a model entry.
+ *
+ * Input and output stay separate — a model may accept images and emit only
+ * text. A side the document does not name stays absent (never an empty list),
+ * so an unnamed side is never read as "text".
+ */
+export interface HonkboxModelModality {
+  /** Content kinds the model accepts. */
+  readonly input?: readonly HonkboxModalityName[];
+  /** Content kinds the model emits. */
+  readonly output?: readonly HonkboxModalityName[];
+}
+
 /** One honkbox catalog entry — the selector-relevant slice of the wire DTO. */
 export interface HonkboxModelRecord {
   /** Request id — operator alias when bound, else the registry slug. */
@@ -32,6 +55,8 @@ export interface HonkboxModelRecord {
   readonly contextLength?: number;
   /** Generation cap — honkbox reports none today. */
   readonly maxOutput?: number;
+  /** Nested I/O modality — absent unless the server names one. */
+  readonly modality?: HonkboxModelModality;
 }
 
 /** Discovery outcome — transport, HTTP and parse failures are Results. */
@@ -43,6 +68,34 @@ export type HonkboxModelsResult =
     detail: string;
     httpStatus?: number;
   };
+
+/** Read one modality side; only names the document states are kept. */
+function parseModalitySide(raw: unknown,): HonkboxModalityName[] | undefined {
+  if (!Array.isArray(raw,)) { return undefined; }
+  const names: HonkboxModalityName[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string" && entry.length > 0) { names.push(entry,); }
+  }
+
+  return names.length > 0 ? names : undefined;
+}
+
+/**
+ * Read the nested `modality` the server advertises. Absent unless the
+ * document names one — an unnamed side is never read as "text".
+ */
+function parseModelModality(raw: unknown,): HonkboxModelModality | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw,)) { return undefined; }
+  const entry = raw as Record<string, unknown>;
+  const input = parseModalitySide(entry.input,);
+  const output = parseModalitySide(entry.output,);
+  if (input === undefined && output === undefined) { return undefined; }
+
+  return {
+    ...(input !== undefined ? { input, } : {}),
+    ...(output !== undefined ? { output, } : {}),
+  };
+}
 
 /** Read one `data[]` element; entries without an id are not selectable. */
 function parseModelRecord(raw: unknown,): HonkboxModelRecord | undefined {
@@ -60,12 +113,15 @@ function parseModelRecord(raw: unknown,): HonkboxModelRecord | undefined {
     ? entry.max_output
     : undefined;
 
+  const modality = parseModelModality(entry.modality,);
+
   return {
     id: entry.id,
     slug,
     kind,
     ...(contextLength !== undefined ? { contextLength, } : {}),
     ...(maxOutput !== undefined ? { maxOutput, } : {}),
+    ...(modality !== undefined ? { modality, } : {}),
   };
 }
 

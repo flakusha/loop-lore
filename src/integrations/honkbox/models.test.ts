@@ -93,6 +93,42 @@ describe("discoverHonkboxModels", () => {
     expect(limits["plain"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
   });
 
+  test("keeps the limits map byte-identical for a catalog that carries modality", async () => {
+    const withModality = {
+      data: [
+        {
+          id: "local-chat",
+          slug: "llm:qwen2.5",
+          kind: "llm",
+          context_length: 32_768,
+          max_output: 4_096,
+          modality: { input: ["text", "image",], output: ["text",], },
+        },
+        { id: "plain", },
+      ],
+    };
+
+    const withoutModality = {
+      data: [
+        { id: "local-chat", slug: "llm:qwen2.5", kind: "llm", context_length: 32_768, max_output: 4_096, },
+        { id: "plain", },
+      ],
+    };
+
+    const withBase = serving(() => Response.json(withModality,));
+    const withoutBase = serving(() => Response.json(withoutModality,));
+    const withResult = await discoverHonkboxModels(withBase,);
+    const withoutResult = await discoverHonkboxModels(withoutBase,);
+
+    expect(withResult.ok,).toBe(true,);
+    expect(withoutResult.ok,).toBe(true,);
+    if (!withResult.ok || !withoutResult.ok) { return; }
+    expect(honkboxModelLimits(withResult.models,),).toEqual(honkboxModelLimits(withoutResult.models,),);
+    expect(JSON.stringify(honkboxModelLimits(withResult.models,),),).toBe(
+      '{"local-chat":{"contextLimit":32768,"maxOutput":4096},"plain":{"contextLimit":0,"maxOutput":0}}',
+    );
+  });
+
   test("aborts a stalled catalog at the exported default timeout", async () => {
     const baseUrl = serving(() =>
       new Response(
@@ -168,5 +204,67 @@ describe("discoverHonkboxModels", () => {
     expect(result.ok,).toBe(false,);
     if (result.ok) { return; }
     expect(result.reason,).toBe("invalid-base-url",);
+  });
+});
+
+describe("nested model modality", () => {
+  /** Discover one entry built from the given raw catalog entry. */
+  async function discoverOne(entry: Record<string, unknown>,): Promise<Record<string, unknown> | undefined> {
+    const baseUrl = serving(() => Response.json({ data: [entry,], },));
+    const result = await discoverHonkboxModels(baseUrl,);
+
+    if (!result.ok) { return undefined; }
+    return result.models[0] as Record<string, unknown> | undefined;
+  }
+
+  test("keeps input and output apart", async () => {
+    const model = await discoverOne({
+      id: "local-chat",
+      kind: "llm",
+      modality: { input: ["text", "image",], output: ["text",], },
+    },);
+
+    expect(model,).toBeDefined();
+    expect(model?.["modality"],).toEqual({ input: ["text", "image",], output: ["text",], },);
+  });
+
+  test("leaves the unnamed side absent rather than empty", async () => {
+    const model = await discoverOne({
+      id: "local-chat",
+      kind: "llm",
+      modality: { input: ["image",], },
+    },);
+
+    const modality = model?.["modality"] as { input?: string[]; output?: string[] } | undefined;
+    expect(modality?.input,).toEqual(["image",],);
+    expect(modality?.output,).toBeUndefined();
+    expect(Object.hasOwn(modality ?? {}, "output",),).toBe(false,);
+  });
+
+  test("keeps the modality absent when the document names none", async () => {
+    const model = await discoverOne({ id: "local-chat", kind: "llm", },);
+
+    expect(model,).toBeDefined();
+    expect(Object.hasOwn(model ?? {}, "modality",),).toBe(false,);
+  });
+
+  test("degrades a malformed modality to absent", async () => {
+    for (const modality of ["text", ["text",], 7, null, { input: "text", output: 3, }, { input: [], output: [], },]) {
+      const model = await discoverOne({ id: "local-chat", kind: "llm", modality, },);
+
+      expect(model,).toBeDefined();
+      expect(Object.hasOwn(model ?? {}, "modality",),).toBe(false,);
+    }
+  });
+
+  test("carries an unknown future modality kind through", async () => {
+    const model = await discoverOne({
+      id: "local-chat",
+      kind: "llm",
+      modality: { input: ["text", "hologram",], output: ["text",], },
+    },);
+
+    const modality = model?.["modality"] as { input?: string[] } | undefined;
+    expect(modality?.input,).toEqual(["text", "hologram",],);
   });
 });

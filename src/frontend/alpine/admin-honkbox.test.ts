@@ -29,6 +29,13 @@ const AVAILABLE: HonkboxStatus & { meta?: unknown } = {
   scopeConsumers: ["HONKBOX_READ_KEY",],
   externalTools: [{ id: "blender", available: true, }, { id: "ffmpeg", available: false, },],
   cached: true,
+  capabilities: {
+    features: { vision: true, lora: false, },
+    writeFormats: [],
+    outputCompression: { min: 0, max: 0, appliesTo: "", bodyBytes: 0, },
+    queueKinds: [],
+    recognition: null,
+  },
   meta: { version: 1, },
 };
 
@@ -126,4 +133,66 @@ test("loadStatus fails closed on a malformed response", async () => {
   expect(state.status.scopesEnabled,).toBe(false,);
   expect(state.status.scopeConsumers,).toEqual([],);
   expect(state.status.externalTools,).toEqual([],);
+});
+
+test("loadStatus projects the advertised capability surface", async () => {
+  handler = async () =>
+    Response.json({
+      ...AVAILABLE,
+      capabilities: {
+        features: { vision: true, lora: false, mesh: true, },
+        writeFormats: [{ format: "png", compression: false, }, { format: "webp", compression: true, },],
+        outputCompression: { min: 50, max: 95, appliesTo: "webp", bodyBytes: 1048576, },
+        queueKinds: [{ kind: "image", queueCap: 4, ttlSecs: 900, },],
+        recognition: { barcode: true, ocr: false, },
+      },
+    },);
+
+  await state.loadStatus();
+
+  expect(state.status.capabilities.features,).toEqual({ vision: true, lora: false, mesh: true, },);
+  expect(state.status.capabilities.writeFormats,).toEqual([
+    { format: "png", compression: false, },
+    { format: "webp", compression: true, },
+  ],);
+
+  expect(state.status.capabilities.outputCompression,).toEqual({
+    min: 50,
+    max: 95,
+    appliesTo: "webp",
+    bodyBytes: 1048576,
+  },);
+
+  expect(state.status.capabilities.queueKinds,).toEqual([{ kind: "image", queueCap: 4, ttlSecs: 900, },],);
+  expect(state.status.capabilities.recognition,).toEqual({ barcode: true, ocr: false, },);
+});
+
+test("loadStatus reads a missing or malformed capability surface as empty", async () => {
+  handler = async () =>
+    Response.json({
+      configured: true,
+      state: "available",
+      availability: true,
+      capabilities: {
+        features: "vision",
+        writeFormats: "png",
+        outputCompression: 7,
+        queueKinds: null,
+        recognition: "barcode",
+      },
+    },);
+
+  await state.loadStatus();
+
+  expect(state.status.capabilities.features,).toEqual({},);
+  expect(state.status.capabilities.writeFormats,).toEqual([],);
+  expect(state.status.capabilities.outputCompression,).toEqual({
+    min: 0,
+    max: 0,
+    appliesTo: "",
+    bodyBytes: 0,
+  },);
+
+  expect(state.status.capabilities.queueKinds,).toEqual([],);
+  expect(state.status.capabilities.recognition,).toBeNull();
 });
