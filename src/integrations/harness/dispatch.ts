@@ -252,6 +252,7 @@ export async function dispatchHarnessTurn(
   const scope = gate.thread && mount
     ? {
       threadId: gate.thread.principal.id,
+      userId: gate.thread.principal.userId,
       root: gate.thread.principal.root,
       env: {
         ...threadSecretMountEnv(mount,),

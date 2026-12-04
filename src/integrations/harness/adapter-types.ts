@@ -261,6 +261,8 @@ export interface PendingPermission {
 export interface ThreadSpawnScope {
   /** The thread id — the subject the thread's work is attributed to. */
   readonly threadId: string;
+  /** The user the thread belongs to: the only principal that may decide its asks. */
+  readonly userId: string;
   /** The thread dir: the child's cwd and the FS bridge root. */
   readonly root: string;
   /** Extra child env: mount PATHS only, never a secret value. */

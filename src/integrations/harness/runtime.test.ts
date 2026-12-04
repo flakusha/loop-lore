@@ -73,6 +73,9 @@ function askingFactory(root: string,): HarnessAdapterFactory {
   };
 }
 
+/** The decider the admin-side cases use. */
+const ADMIN = { userId: "admin", isAdmin: true, };
+
 describe("createHarnessRuntime", () => {
   it("composes the four pieces sharing instances", () => {
     const acp: HarnessAcpConfig = {
@@ -310,7 +313,7 @@ describe("runtime permission queue (TASK-permission-approval-flow)", () => {
 
     // The parked ask advertises no options, so the production adapter refuses
     // an allow it cannot carry — and the default fake mirrors that refusal.
-    expect(runtime.permissions.resolve({ id: parked.id, decision: "approve", },),).toEqual({
+    expect(runtime.permissions.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },),).toEqual({
       ok: false,
       code: "refused",
       message: 'the harness refused the decision - the tool call was refused (profile "p")',
@@ -372,9 +375,12 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
   it("answers a thread's ask on that thread's own adapter, never another's", async () => {
     const { factory, logs, } = loggingFactory();
     const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
-    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+    const scope = { threadId: "t-a", userId: "user-a", root: process.cwd(), env: {}, };
     await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: scope, },);
-    await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: { ...scope, threadId: "t-b", }, },);
+    await runtime.factory("p", ["fake", "p",], {
+      cwd: scope.root,
+      thread: { ...scope, threadId: "t-b", userId: "user-b", },
+    },);
 
     const parked = await runtime.permissions.submit({
       profile: "p",
@@ -385,7 +391,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
 
     if (parked.decision !== "pending") { throw new Error("expected the edit ask to park",); }
 
-    runtime.permissions.resolve({ id: parked.id, decision: "deny", },);
+    runtime.permissions.resolve({ id: parked.id, decision: "deny", decider: ADMIN, },);
 
     // The decision reached thread A's child only; thread B's child saw nothing.
     expect(logs[0]?.permissions,).toEqual([{ outcome: "reject_once", },],);
@@ -395,7 +401,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
   it("unregisters a thread adapter when its turn closes it", async () => {
     const { factory, logs, } = loggingFactory();
     const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
-    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+    const scope = { threadId: "t-a", userId: "user-a", root: process.cwd(), env: {}, };
     const adapter = await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: scope, },);
     adapter.close();
 
@@ -421,7 +427,10 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
 
     const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
     const root = "/thread/dir";
-    await runtime.factory("p", ["fake", "p",], { cwd: root, thread: { threadId: "t-a", root, env: {}, }, },);
+    await runtime.factory("p", ["fake", "p",], {
+      cwd: root,
+      thread: { threadId: "t-a", userId: "user-a", root, env: {}, },
+    },);
     await runtime.factory("p", ["fake", "p",],);
 
     expect(captured[0]?.additionalDirectories,).toBeUndefined();
@@ -433,7 +442,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
   it("a thread's failures open the thread's breaker, never the profile's", async () => {
     const { factory, } = loggingFactory({ failPrompt: "prompt", },);
     const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
-    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+    const scope = { threadId: "t-a", userId: "user-a", root: process.cwd(), env: {}, };
 
     await runtime.selector.runTurn(
       { taskType: "chat", needsCapabilities: ["tools",], },

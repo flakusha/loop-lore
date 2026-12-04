@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 270
+// size-allow: 280
 
 /**
  * permission-queue.ts — the runtime-owned queue of ACP permission asks that
@@ -36,7 +36,13 @@ import { PERMISSION_FAILURE, type PermissionFailureCode, } from "./permission-fa
 import { classifyPermission, } from "./permission-policy";
 
 /** One ask's inputs: the profile, the raw pending ask, the session's sandbox cwd, and the thread it belongs to (absent on the shared per-profile connection). */
-type AskInput = { profile: string; pending: PendingPermission; sandboxRoot: string; threadId?: string };
+type AskInput = {
+  profile: string;
+  pending: PendingPermission;
+  sandboxRoot: string;
+  threadId?: string;
+  ownerUserId?: string;
+};
 
 /** The identity one ask is keyed by: its profile plus its thread, so two threads on ONE profile never share a withdrawal counter or a responder. */
 const askKey = (profile: string, threadId: string | undefined,): string =>
@@ -62,6 +68,8 @@ export interface PendingPermissionEntry {
   readonly profile: string;
   /** The thread the ask belongs to; null on the shared per-profile connection. */
   readonly threadId: string | null;
+  /** The user the ask belongs to; null on the shared per-profile connection. */
+  readonly ownerUserId: string | null;
   /** The ACP tool-call kind, when the harness gave one. */
   readonly tool: string | null;
   /** Raw `session/request_permission` params, verbatim. */
@@ -88,6 +96,9 @@ export type SubmitResult =
 export type PermissionResolveResult =
   | { ok: true; answer: WirePermissionOutcome }
   | { ok: false; code: PermissionFailureCode; message: string };
+
+/** Who is deciding one ask: an admin decides any ask, anyone else only their own thread's. */
+export type PermissionDecider = { userId: string; isAdmin: boolean };
 
 /** The human decision the web surface can express. */
 export type PermissionDecision = "approve" | "deny";
@@ -264,6 +275,7 @@ export class PermissionQueue {
       id,
       profile: item.input.profile,
       threadId: item.input.threadId ?? null,
+      ownerUserId: item.input.ownerUserId ?? null,
       tool: item.input.pending.kind,
       input: item.input.pending.params,
       cwd: item.input.sandboxRoot,
@@ -304,11 +316,18 @@ export class PermissionQueue {
    * @param input - the entry id and the decision
    * @returns ok, or a typed failure.
    */
-  resolve(input: { id: string; decision: PermissionDecision },): PermissionResolveResult {
+  resolve(input: { id: string; decision: PermissionDecision; decider: PermissionDecider },): PermissionResolveResult {
     const entry = this.entries.get(input.id,);
     if (!entry) {
       const message = `no pending permission request with id "${input.id}"`;
       return { ok: false, code: PERMISSION_FAILURE.unknownRequest, message, };
+    }
+
+    // The entry id is NOT the authority: an admin may decide any ask, anyone
+    // else only an ask their own thread produced.
+    if (!input.decider.isAdmin && entry.ownerUserId !== input.decider.userId) {
+      const message = `permission request "${input.id}" belongs to another principal`;
+      return { ok: false, code: PERMISSION_FAILURE.notOwner, message, };
     }
 
     const connection = this.opts.connection(entry.profile, entry.threadId ?? undefined,);

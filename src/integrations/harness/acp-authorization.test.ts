@@ -43,6 +43,9 @@ import { createHarnessRuntime, } from "./runtime";
 
 /** The profile the fake ACP server is bound to. */
 const PROFILE = "acp";
+
+/** The decider the admin-gated route answers with. */
+const ADMIN = { userId: "admin", isAdmin: true, };
 /** The model the fake server advertises (the profile's tier must match). */
 const MODEL = "zai/flash";
 
@@ -181,7 +184,7 @@ describe("ACP path — permission approval over the real wire", () => {
     expect(pending.tool,).toBe("edit",);
     expect(runtime.permissions.pendingCount(),).toBe(1,);
 
-    const decision = runtime.permissions.resolve({ id: pending.id, decision: "deny", },);
+    const decision = runtime.permissions.resolve({ id: pending.id, decision: "deny", decider: ADMIN, },);
     expect(decision.ok,).toBe(true,);
 
     const turn = await turnPromise;
