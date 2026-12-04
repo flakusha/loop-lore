@@ -15,6 +15,42 @@ import { jsonParseOr, } from "./json";
 /** `GET /api/v1/admin/honkbox/status`. */
 export const HONKBOX_STATUS_URL = "/api/v1/admin/honkbox/status";
 
+/** One writable output container the server advertises. */
+export interface HonkboxWriteFormat {
+  format: string;
+  compression: boolean;
+}
+
+/** Output-compression bounds plus the request-body ceiling. */
+export interface HonkboxOutputCompression {
+  min: number;
+  max: number;
+  appliesTo: string;
+  bodyBytes: number;
+}
+
+/** One per-kind admission queue row. */
+export interface HonkboxQueueKind {
+  kind: string;
+  queueCap: number;
+  ttlSecs: number;
+}
+
+/** Recognizer surface; null when the server advertised no recognizers. */
+export interface HonkboxRecognition {
+  barcode: boolean;
+  ocr: boolean;
+}
+
+/** Capability surface as served by the admin route. */
+export interface HonkboxCapabilities {
+  features: Record<string, boolean>;
+  writeFormats: HonkboxWriteFormat[];
+  outputCompression: HonkboxOutputCompression;
+  queueKinds: HonkboxQueueKind[];
+  recognition: HonkboxRecognition | null;
+}
+
 /** Honkbox status as served by the admin route. */
 export interface HonkboxStatus {
   configured: boolean;
@@ -31,6 +67,7 @@ export interface HonkboxStatus {
   scopeConsumers: string[];
   externalTools: { id: string; available: boolean }[];
   cached: boolean;
+  capabilities: HonkboxCapabilities;
 }
 
 /** Alpine component state for the honkbox panel. */
@@ -42,6 +79,73 @@ export interface AdminHonkboxState {
   init(): Promise<void>;
   /** Reload the status from the server. */
   loadStatus(): Promise<void>;
+}
+
+/** @param value - unknown JSON value
+ * @returns an object view, or an empty record
+ */
+function asRecord(value: unknown,): Record<string, unknown> {
+  return typeof value === "object" && value !== null ? value as Record<string, unknown> : {};
+}
+
+/** @param value - unknown JSON value
+ * @returns a finite number, or 0
+ */
+function asNumber(value: unknown,): number {
+  return typeof value === "number" && Number.isFinite(value,) ? value : 0;
+}
+
+/** @param value - unknown JSON value
+ * @returns a boolean (absent or non-boolean is false)
+ */
+function asBool(value: unknown,): boolean {
+  return value === true;
+}
+
+/**
+ * Project the capability surface; anything unknown or malformed reads as absent.
+ * @param value - the raw `capabilities` member of the response body
+ * @returns the projected capabilities
+ */
+function normalizeCapabilities(value: unknown,): HonkboxCapabilities {
+  const source = asRecord(value,);
+  const rawFeatures = asRecord(source.features,);
+  const features: Record<string, boolean> = {};
+  for (const [key, flag,] of Object.entries(rawFeatures,)) {
+    features[key] = asBool(flag,);
+  }
+
+  const compression = asRecord(source.outputCompression,);
+  const writeFormats = Array.isArray(source.writeFormats,) ? source.writeFormats : [];
+  const queueKinds = Array.isArray(source.queueKinds,) ? source.queueKinds : [];
+  const recognition = typeof source.recognition === "object" && source.recognition !== null
+    ? asRecord(source.recognition,)
+    : null;
+
+  return {
+    features,
+    writeFormats: writeFormats
+      .map((row,) => asRecord(row,))
+      .filter((row,) => typeof row.format === "string")
+      .map((row,) => ({ format: row.format as string, compression: asBool(row.compression,), })),
+    outputCompression: {
+      min: asNumber(compression.min,),
+      max: asNumber(compression.max,),
+      appliesTo: typeof compression.appliesTo === "string" ? compression.appliesTo : "",
+      bodyBytes: asNumber(compression.bodyBytes,),
+    },
+    queueKinds: queueKinds
+      .map((row,) => asRecord(row,))
+      .filter((row,) => typeof row.kind === "string")
+      .map((row,) => ({
+        kind: row.kind as string,
+        queueCap: asNumber(row.queueCap,),
+        ttlSecs: asNumber(row.ttlSecs,),
+      })),
+    recognition: recognition === null
+      ? null
+      : { barcode: asBool(recognition.barcode,), ocr: asBool(recognition.ocr,), },
+  };
 }
 
 /** Fail-closed default: an unprobed honkbox is unavailable, not healthy. */
@@ -61,6 +165,14 @@ function unavailableStatus(): HonkboxStatus {
     scopeConsumers: [],
     externalTools: [],
     cached: false,
+    // Fail-closed: an unprobed honkbox advertises nothing.
+    capabilities: {
+      features: {},
+      writeFormats: [],
+      outputCompression: { min: 0, max: 0, appliesTo: "", bodyBytes: 0, },
+      queueKinds: [],
+      recognition: null,
+    },
   };
 }
 
@@ -94,6 +206,7 @@ function normalizeStatus(body: Partial<HonkboxStatus>,): HonkboxStatus {
       available: tool.available === true,
     })),
     cached: body.cached === true,
+    capabilities: normalizeCapabilities(body.capabilities,),
   };
 }
 

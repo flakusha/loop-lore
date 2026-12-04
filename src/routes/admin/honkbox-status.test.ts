@@ -5,6 +5,7 @@
  * Admin honkbox status route tests. Both seams are injected: no network, no
  * DB and no module cache state, so tests are order-independent.
  */
+import { Value, } from "@sinclair/typebox/value";
 import { expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Config, } from "../../config/schema";
@@ -14,6 +15,11 @@ import {
   parseHonkboxCapabilities,
 } from "../../integrations/honkbox/capabilities";
 import { type HonkboxStatusRouteOpts, honkboxStatusRoutes, } from "./honkbox-status";
+import {
+  capabilitiesView,
+  emptyCapabilitiesView,
+  HonkboxCapabilitiesResponse,
+} from "./honkbox-status-capabilities";
 
 const SECRET = "super-secret-honkbox-key";
 const BASE = "http://127.0.0.1:9010/v1";
@@ -199,4 +205,164 @@ test("probe without the scopes section reports disabled with empty consumers", a
   expect(body.state,).toBe("available",);
   expect(body.scopesEnabled,).toBe(false,);
   expect(body.scopeConsumers,).toEqual([],);
+});
+
+/** Rich capability document: formats, queue kinds, recognizers, mesh/nsfw. */
+const RICH_CAPABILITIES = {
+  api_version: "v1",
+  server: { name: "honkbox", version: "0.9.0", },
+  features: {
+    jobs: true,
+    events: true,
+    lora: true,
+    vad: true,
+    rerank: true,
+    decisions: true,
+    texture_postprocess: true,
+    fizgig: true,
+    artifact_delivery: true,
+    vision: { built: true, models: 3, },
+    controlnet: { available: true, models: 2, },
+    audio_cpp: { built: true, stt_families: ["whisper",], tts_families: [], },
+  },
+  formats: {
+    read: ["png",],
+    write: [{ format: "png", compression: false, }, { format: "webp", compression: true, },],
+    limits: {
+      output_compression: { min: 50, max: 95, applies_to: "webp", },
+      body_bytes: 1048576,
+    },
+  },
+  queue: {
+    gpu_slots: 2,
+    queue_wait_secs: 45,
+    retry_after_secs: 5,
+    kinds: [{ kind: "image", queue_cap: 4, ttl_secs: 900, },],
+  },
+  recognition: { barcode: true, ocr: false, },
+  image_ops: { ops: ["matting",], matting_available: true, },
+  mesh: { enabled: true, },
+  nsfw: { available: true, },
+  signed_urls: { enabled: false, },
+  auth: { mode: "bearer", },
+  storage: { data_dir_present: true, },
+  openapi: "/v1/openapi.json",
+  models: "/v1/models",
+};
+
+/** A successful probe built from the rich capability document. */
+function richProbe(): HonkboxProbeResult {
+  const parsed = parseHonkboxCapabilities(RICH_CAPABILITIES,);
+  if (!parsed.ok) { throw new Error(`invalid fixture: ${parsed.error}`,); }
+  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 4, cached: false, };
+}
+
+test("available probe exposes the advertised capability surface", async () => {
+  const res = await makeApp("admin", { probe: async () => richProbe(), },).handle(new Request(URL_PATH,),);
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as {
+    capabilities: {
+      features: Record<string, boolean>;
+      writeFormats: { format: string; compression: boolean }[];
+      outputCompression: { min: number; max: number; appliesTo: string; bodyBytes: number };
+      queueKinds: { kind: string; queueCap: number; ttlSecs: number }[];
+      recognition: { barcode: boolean; ocr: boolean } | null;
+    };
+  };
+
+  expect(body.capabilities.features.vision,).toBe(true,);
+  expect(body.capabilities.features.controlnet,).toBe(true,);
+  expect(body.capabilities.features.lora,).toBe(true,);
+  expect(body.capabilities.features.vad,).toBe(true,);
+  expect(body.capabilities.features.recognition,).toBe(true,);
+  expect(body.capabilities.features.decisions,).toBe(true,);
+  expect(body.capabilities.features.rerank,).toBe(true,);
+  expect(body.capabilities.features.texturePostprocess,).toBe(true,);
+  expect(body.capabilities.features.fizgig,).toBe(true,);
+  expect(body.capabilities.features.nsfw,).toBe(true,);
+  expect(body.capabilities.features.mesh,).toBe(true,);
+  expect(body.capabilities.features.signedUrls,).toBe(false,);
+  expect(body.capabilities.features.artifactDelivery,).toBe(true,);
+  expect(body.capabilities.features.imageOps,).toBe(true,);
+  expect(body.capabilities.features.audioCpp,).toBe(true,);
+  expect(body.capabilities.writeFormats,).toEqual([
+    { format: "png", compression: false, },
+    { format: "webp", compression: true, },
+  ],);
+
+  expect(body.capabilities.outputCompression,).toEqual({
+    min: 50,
+    max: 95,
+    appliesTo: "webp",
+    bodyBytes: 1048576,
+  },);
+
+  expect(body.capabilities.queueKinds,).toEqual([{ kind: "image", queueCap: 4, ttlSecs: 900, },],);
+  expect(body.capabilities.recognition,).toEqual({ barcode: true, ocr: false, },);
+});
+
+test("capability surface never carries a URL, credential or storage detail", async () => {
+  const res = await makeApp("admin", { probe: async () => richProbe(), },).handle(new Request(URL_PATH,),);
+  const text = await res.text();
+
+  expect(text,).not.toContain(SECRET,);
+  expect(text,).not.toContain(BASE,);
+  expect(text,).not.toContain("/v1/openapi.json",);
+  expect(text,).not.toContain("/v1/models",);
+});
+
+test("unavailable honkbox reports empty capability values", async () => {
+  const res = await makeApp("admin", {
+    resolveEndpoint: async () => undefined,
+  },).handle(new Request(URL_PATH,),);
+
+  expect(res.status,).toBe(200,);
+  const body = await res.json() as {
+    capabilities: {
+      features: Record<string, boolean>;
+      writeFormats: unknown[];
+      outputCompression: { min: number; max: number; appliesTo: string; bodyBytes: number };
+      queueKinds: unknown[];
+      recognition: unknown;
+    };
+  };
+
+  expect(body.capabilities.features,).toEqual({},);
+  expect(body.capabilities.writeFormats,).toEqual([],);
+  expect(body.capabilities.outputCompression,).toEqual({
+    min: 0,
+    max: 0,
+    appliesTo: "",
+    bodyBytes: 0,
+  },);
+
+  expect(body.capabilities.queueKinds,).toEqual([],);
+  expect(body.capabilities.recognition,).toBeNull();
+});
+
+test("capability projection exports fail closed and validate against the response schema", () => {
+  const empty = emptyCapabilitiesView();
+  expect(empty,).toEqual({
+    features: {},
+    writeFormats: [],
+    outputCompression: { min: 0, max: 0, appliesTo: "", bodyBytes: 0, },
+    queueKinds: [],
+    recognition: null,
+  },);
+
+  expect(Value.Check(HonkboxCapabilitiesResponse, empty,),).toBe(true,);
+  expect(Value.Check(HonkboxCapabilitiesResponse, { ...empty, features: "vision", },),).toBe(false,);
+  expect(Value.Check(HonkboxCapabilitiesResponse, {
+    ...empty,
+    recognition: { barcode: "yes", ocr: false, },
+  },),).toBe(false,);
+
+  const failed: HonkboxProbeResult = { ok: false, reason: "unreachable", detail: "down", };
+  expect(capabilitiesView(failed,),).toEqual(empty,);
+
+  const projected = capabilitiesView(richProbe(),);
+  expect(Value.Check(HonkboxCapabilitiesResponse, projected,),).toBe(true,);
+  expect(projected.features.vision,).toBe(true,);
+  expect(projected.features.signedUrls,).toBe(false,);
+  expect(projected.recognition,).toEqual({ barcode: true, ocr: false, },);
 });
