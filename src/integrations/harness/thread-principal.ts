@@ -20,7 +20,7 @@
 
 import type { Kysely, } from "kysely";
 import { createHash, } from "node:crypto";
-import { mkdir, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { join, } from "node:path";
 import { OwnershipError, requireChatParticipant, } from "../../chat/ownership";
 import { resolveInstanceDir, } from "../../config/state-dir";
@@ -134,10 +134,13 @@ export async function resolveThreadPrincipal(input: {
   }
 
   try {
-    // The ACTOR must be a participant of the chat: the user id and the
-    // actor id are different identities (the user owns the rows, the actor
-    // speaks in the chat).
-    await requireChatParticipant(input.database, input.binding.chatId, input.binding.actorId,);
+    // The CALLER must be a participant of the chat: the thread belongs to the
+    // USER, so chat ownership is the user's own participant row. The ACTOR
+    // only attributes the rows the turn writes — a character the caller
+    // impersonates carries no participant row of its own
+    // (`chat_participants.impersonate_actor_id`), so requiring one would
+    // refuse every persona turn.
+    await requireChatParticipant(input.database, input.binding.chatId, userId,);
   } catch (error) {
     if (error instanceof OwnershipError) {
       return { ok: false, code: "chat_not_owned", message: error.message, };
@@ -148,7 +151,7 @@ export async function resolveThreadPrincipal(input: {
 
   const root = threadDirFor(resolveInstanceDir(process.env,), userId, id,);
   try {
-    await mkdir(root, { recursive: true, mode: 0o700, },);
+    await fs.mkdir(root, { recursive: true, mode: 0o700, },);
   } catch (error) {
     return {
       ok: false,

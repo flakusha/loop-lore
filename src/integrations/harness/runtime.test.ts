@@ -360,7 +360,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
   /** One fake adapter per factory call, each with its own call log. */
   function loggingFactory(spec: { failPrompt?: HarnessAcpError["kind"] } = {},) {
     const logs: FakeAdapterLog[] = [];
-    const factory: HarnessAdapterFactory = (name,) => {
+    const factory: HarnessAdapterFactory = () => {
       const made = fakeAdapter({ models: ["p/fast",], ...spec, },);
       logs.push(made.log,);
       return made.adapter;

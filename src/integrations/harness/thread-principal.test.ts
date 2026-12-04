@@ -13,23 +13,29 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { mkdtemp, readFile, rm, } from "node:fs/promises";
+import { existsSync, } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { dirname, join, } from "node:path";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import { encryptValue, } from "../../crypto/byok";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { JsonRpcProcess, } from "./jsonrpc-process";
+import { resolveThreadBinding, } from "./thread-binding";
 import {
   HARNESS_THREAD_ID_ENV,
+  type HarnessThreadId,
   harnessThreadId,
   resolveThreadPrincipal,
+  threadDirFor,
   type ThreadPrincipal,
 } from "./thread-principal";
 import {
   HARNESS_SECRET_MOUNT_ENV,
   mountThreadSecrets,
+  threadSecretMountDir,
   threadSecretMountEnv,
 } from "./thread-secret-mount";
 import { threadUserScope, } from "./thread-user-scope";
@@ -44,6 +50,9 @@ const USER_B = "user-thread-b";
 /** The chat the thread's rows belong to. */
 const CHAT_ID = "chat-thread-1";
 
+/** A character actor the caller impersonates: it has no participant row. */
+const CHARACTER_ID = "actor-thread-character";
+
 /** The secret the mount holds — it must never reach the child env. */
 const SECRET_VALUE = "super-secret-key-value";
 
@@ -52,7 +61,13 @@ interface EnvProbe {
   mount: string | null;
   thread: string | null;
   leaked: boolean;
+  anthropic: string | null;
+  provider: string | null;
 }
+
+/** The server-side provider keys a THREAD child must never inherit. */
+const SERVER_ANTHROPIC_KEY = "server-anthropic-key";
+const SERVER_PROVIDER_KEY = "server-provider-key";
 
 /** The child: it answers with what its environment holds. */
 const ENV_CHILD = `
@@ -65,6 +80,8 @@ process.stdin.once("data", (line) => {
       mount: process.env.${HARNESS_SECRET_MOUNT_ENV} ?? null,
       thread: process.env.${HARNESS_THREAD_ID_ENV} ?? null,
       leaked: Object.values(process.env).some((value) => value === "${SECRET_VALUE}"),
+      anthropic: process.env.ANTHROPIC_API_KEY ?? null,
+      provider: process.env.LLM_PROVIDER_API_KEY ?? null,
     },
   }) + "\\n");
 });
@@ -97,6 +114,8 @@ beforeEach(async () => {
   previousInstance = process.env.LOOP_LORE_INSTANCE;
   process.env.LOOP_LORE_STATE_DIR = root;
   process.env.LOOP_LORE_INSTANCE = "thread-test";
+  process.env.ANTHROPIC_API_KEY = SERVER_ANTHROPIC_KEY;
+  process.env.LLM_PROVIDER_API_KEY = SERVER_PROVIDER_KEY;
 
   const keyA = await encryptValue("key-value-a", BYOK_KEY,);
   const keyB = await encryptValue("key-value-b", BYOK_KEY,);
@@ -165,6 +184,9 @@ afterEach(async () => {
     process.env.LOOP_LORE_INSTANCE = previousInstance;
   }
 
+  delete process.env.ANTHROPIC_API_KEY;
+  delete process.env.LLM_PROVIDER_API_KEY;
+
   await destroyTestDb(fixture,);
   await rm(root, { recursive: true, force: true, },);
 },);
@@ -221,6 +243,32 @@ describe("the secret mount", () => {
       expect(probe.mount,).toBe(mount.dir,);
       expect(probe.thread,).toBe(threadId,);
       expect(probe.leaked,).toBe(false,);
+      // The shared/admin path still inherits the server env exactly as before.
+      expect(probe.anthropic,).toBe(SERVER_ANTHROPIC_KEY,);
+      expect(probe.provider,).toBe(SERVER_PROVIDER_KEY,);
+    } finally {
+      transport.close();
+    }
+  });
+
+  it("keeps the SERVER's provider keys out of a thread child's env", async () => {
+    const mount = await mountThreadSecrets({ root, secrets: { zai: SECRET_VALUE, }, },);
+    const threadId = `${USER_A}:${CHAT_ID}:${USER_A}`;
+    const transport = new JsonRpcProcess({
+      command: [process.execPath, "-e", ENV_CHILD,],
+      env: { ...threadSecretMountEnv(mount,), [HARNESS_THREAD_ID_ENV]: threadId, },
+      minimalEnv: true,
+      requestTimeoutMs: 5000,
+    },);
+
+    try {
+      const probe = await transport.request("probe", {},) as EnvProbe;
+      expect(probe.anthropic,).toBeNull();
+      expect(probe.provider,).toBeNull();
+      expect(probe.leaked,).toBe(false,);
+      // The thread's own mount path and subject still ride the child env.
+      expect(probe.mount,).toBe(mount.dir,);
+      expect(probe.thread,).toBe(threadId,);
     } finally {
       transport.close();
     }
@@ -257,5 +305,128 @@ describe("resolveThreadPrincipal", () => {
 
     expect(outsider.ok,).toBe(false,);
     expect(outsider.ok === false ? outsider.code : "",).toBe("chat_not_owned",);
+  });
+
+  it("resolves a thread whose ACTOR is a character the caller impersonates", async () => {
+    // The impersonated character carries NO chat_participants row of its own
+    // (`chat_participants.impersonate_actor_id` only references it), so the
+    // production /harness shape must bind the thread to the USER.
+    await insertActors(db, "Oracle", {
+      id: CHARACTER_ID,
+      actor_type: "character",
+      agent_type: "ai",
+      owner_id: USER_A,
+      settings: "{}",
+      import_spec: "raw",
+      data_source_format: "json",
+      data_raw: null,
+    } as never,);
+
+    const resolution = await resolveThreadPrincipal({
+      database: db,
+      binding: { userId: USER_A, chatId: CHAT_ID, actorId: CHARACTER_ID, },
+    },);
+
+    expect(resolution.ok,).toBe(true,);
+    if (!resolution.ok) { return; }
+    expect(resolution.principal.userId,).toBe(USER_A,);
+    expect(String(resolution.principal.id,),).toBe(`${USER_A}:${CHAT_ID}:${CHARACTER_ID}`,);
+  });
+
+  it("refuses a caller who is not a participant even when the actor is one", async () => {
+    await insertActors(db, "Shared", {
+      id: CHARACTER_ID,
+      actor_type: "character",
+      agent_type: "ai",
+      owner_id: USER_A,
+      settings: "{}",
+      import_spec: "raw",
+      data_source_format: "json",
+      data_raw: null,
+    } as never,);
+    await db.insertInto("chat_participants",).values({
+      chat_id: CHAT_ID,
+      actor_id: CHARACTER_ID,
+      role_in_chat: "member",
+    },).execute();
+
+    // USER_B is not a participant of the chat: an actor that IS one must not
+    // admit them into a thread.
+    const resolution = await resolveThreadPrincipal({
+      database: db,
+      binding: { userId: USER_B, chatId: CHAT_ID, actorId: CHARACTER_ID, },
+    },);
+
+    expect(resolution.ok,).toBe(false,);
+    expect(resolution.ok === false ? resolution.code : "",).toBe("chat_not_owned",);
+  });
+});
+
+describe("resolveThreadBinding", () => {
+  it("resolves the principal and the keys WITHOUT materializing the mount", async () => {
+    const resolution = await resolveThreadBinding({
+      database: db,
+      userId: USER_A,
+      chatId: CHAT_ID,
+      actorId: USER_A,
+    },);
+
+    expect(resolution.ok,).toBe(true,);
+    if (!resolution.ok) { return; }
+
+    const id = `${USER_A}:${CHAT_ID}:${USER_A}` as HarnessThreadId;
+    const root = threadDirFor(resolveInstanceDir(process.env,), USER_A, id,);
+    expect(resolution.principal.root,).toBe(root,);
+    // Nothing is written before the isolation gate allows the turn.
+    expect(existsSync(threadSecretMountDir(root,),),).toBe(false,);
+    expect(existsSync(threadSecretMountDir(resolution.principal.root,),),).toBe(false,);
+  });
+});
+
+describe("the refusals of a thread", () => {
+  it("denies an empty user id and an incomplete binding", async () => {
+    const noUser = await resolveThreadPrincipal({
+      database: db,
+      binding: { userId: null, chatId: CHAT_ID, actorId: USER_A, },
+    },);
+
+    expect(noUser.ok,).toBe(false,);
+    expect(noUser.ok === false ? noUser.code : "",).toBe("unknown_user",);
+
+    const noChat = await resolveThreadPrincipal({
+      database: db,
+      binding: { userId: USER_A, chatId: "", actorId: USER_A, },
+    },);
+
+    expect(noChat.ok,).toBe(false,);
+    expect(noChat.ok === false ? noChat.code : "",).toBe("unknown_user",);
+  });
+
+  it("denies a thread dir that cannot be created", async () => {
+    const id = `${USER_A}:${CHAT_ID}:${USER_A}` as HarnessThreadId;
+    const dir = threadDirFor(resolveInstanceDir(process.env,), USER_A, id,);
+    // A FILE where the thread dir must be: the dir cannot be created.
+    await mkdir(dirname(dir,), { recursive: true, },);
+    await writeFile(dir, "not a dir",);
+
+    const resolution = await resolveThreadPrincipal({
+      database: db,
+      binding: { userId: USER_A, chatId: CHAT_ID, actorId: USER_A, },
+    },);
+
+    expect(resolution.ok,).toBe(false,);
+    expect(resolution.ok === false ? resolution.code : "",).toBe("root_unresolved",);
+  });
+
+  it("denies an unknown user", async () => {
+    const resolution = await resolveThreadBinding({
+      database: db,
+      userId: "user-nobody",
+      chatId: CHAT_ID,
+      actorId: "user-nobody",
+    },);
+
+    expect(resolution.ok,).toBe(false,);
+    expect(resolution.ok === false ? resolution.code : "",).toBe("unknown_user",);
   });
 });

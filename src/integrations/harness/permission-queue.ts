@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
+// size-allow: 270
 
 /**
  * permission-queue.ts — the runtime-owned queue of ACP permission asks that
@@ -35,25 +35,12 @@ import {
 import { PERMISSION_FAILURE, type PermissionFailureCode, } from "./permission-failure";
 import { classifyPermission, } from "./permission-policy";
 
-/** One ask's inputs: the profile, the raw pending ask, and the session's sandbox cwd. */
-type AskInput = {
-  profile: string;
-  pending: PendingPermission;
-  sandboxRoot: string;
-  /** The thread the ask belongs to; absent on the shared per-profile connection. */
-  threadId?: string;
-};
+/** One ask's inputs: the profile, the raw pending ask, the session's sandbox cwd, and the thread it belongs to (absent on the shared per-profile connection). */
+type AskInput = { profile: string; pending: PendingPermission; sandboxRoot: string; threadId?: string };
 
-/**
- * The identity one ask is keyed by: its profile plus its thread, so two
- * threads on ONE profile never share a withdrawal counter or a responder.
- * @param profile - the harness profile that asked
- * @param threadId - the thread id, or undefined for the shared connection
- * @returns the composite key.
- */
-function askKey(profile: string, threadId: string | undefined,): string {
-  return threadId === undefined ? profile : `${profile}\u0000${threadId}`;
-}
+/** The identity one ask is keyed by: its profile plus its thread, so two threads on ONE profile never share a withdrawal counter or a responder. */
+const askKey = (profile: string, threadId: string | undefined,): string =>
+  JSON.stringify([profile, threadId ?? null,],);
 
 /** One ask's evaluation result, ready to park. */
 type ParkableAsk = { input: AskInput; reason: string; undeliverableReason: string | null; withdrawnAt: number };

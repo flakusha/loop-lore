@@ -13,7 +13,7 @@
  * a mount can never smuggle a value back into the environment.
  */
 
-import { chmod, mkdir, writeFile, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { join, } from "node:path";
 
 /** The env var carrying the mount dir to the child. */
@@ -21,6 +21,17 @@ export const HARNESS_SECRET_MOUNT_ENV = "HARNESS_SECRET_MOUNT";
 
 /** The mount dir name inside the thread dir. */
 const MOUNT_DIR = "secrets";
+
+/**
+ * Where a thread's secrets are mounted: inside its thread dir. Resolvable
+ * BEFORE anything is written, so the isolation gate can judge the mount's
+ * location without materializing a single secret file.
+ * @param root - the thread dir
+ * @returns the absolute mount dir
+ */
+export function threadSecretMountDir(root: string,): string {
+  return join(root, MOUNT_DIR,);
+}
 
 /** One mounted secret: its name and the file it lives in. NEVER its value. */
 export interface ThreadSecretMount {
@@ -41,17 +52,17 @@ export async function mountThreadSecrets(input: {
   root: string;
   secrets: Record<string, string>;
 },): Promise<ThreadSecretMount> {
-  const dir = join(input.root, MOUNT_DIR,);
-  await mkdir(dir, { recursive: true, mode: 0o700, },);
+  const dir = threadSecretMountDir(input.root,);
+  await fs.mkdir(dir, { recursive: true, mode: 0o700, },);
   const files: Record<string, string> = {};
   for (const [name, value,] of Object.entries(input.secrets,)) {
     // The name is a provider name, never a path: it is reduced to a safe
     // file name so a hostile name cannot escape the mount dir.
     const path = join(dir, `${name.replace(/[^A-Za-z0-9_.-]/g, "_",)}.key`,);
-    await writeFile(path, value, { encoding: "utf8", mode: 0o600, },);
+    await fs.writeFile(path, value, { encoding: "utf8", mode: 0o600, },);
     // writeFile applies the mode only when it CREATES the file, so the
     // permission of an existing mount file is set explicitly.
-    await chmod(path, 0o600,);
+    await fs.chmod(path, 0o600,);
     files[name] = path;
   }
 

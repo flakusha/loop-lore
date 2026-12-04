@@ -4,11 +4,11 @@
 /**
  * thread-binding.ts — the binding a NON-admin harness thread runs under.
  *
- * The binding is TWO things, resolved server-side: the thread's principal
- * (one user, one chat, one actor) and the secret mount inside the thread
- * dir. The mount holds the thread user's provider keys as 0600 files — the
- * child receives the mount PATH only; a secret value never leaves the
- * server.
+ * The binding is the thread's principal (one user, one chat, one actor) plus
+ * the thread user's provider keys, resolved server-side. The keys are
+ * returned, NOT mounted: the caller materializes the 0600 mount files only
+ * once the isolation gate has allowed the turn, so a refused turn writes no
+ * secret to disk.
  *
  * Every refusal is a VALUE, never a throw: an unknown user, a caller that
  * is not a participant of the chat, an unwritable thread dir or an
@@ -19,14 +19,12 @@ import type { Kysely, } from "kysely";
 import { loadConfig, } from "../../config/load";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { type HarnessThreadBinding, } from "./isolation-gate";
-import { resolveThreadPrincipal, } from "./thread-principal";
-import { mountThreadSecrets, type ThreadSecretMount, } from "./thread-secret-mount";
+import { resolveThreadPrincipal, type ThreadPrincipal, } from "./thread-principal";
 import { type ThreadByokConfig, threadUserScope, } from "./thread-user-scope";
 
 /** The resolution result — denials are values, never throws. */
 export type ThreadBindingResolution =
-  | { ok: true; binding: HarnessThreadBinding }
+  | { ok: true; principal: ThreadPrincipal; keys: Record<string, string> }
   | {
     ok: false;
     code: "unknown_user" | "chat_not_owned" | "root_unresolved" | "keys_unreadable";
@@ -53,7 +51,7 @@ function readByoKeyConfig(): ThreadByokConfig | undefined {
 
 /**
  * Resolve the thread binding of a non-admin caller: the principal and the
- * secret mount inside the thread dir.
+ * thread user's own provider keys (unmounted).
  * @param input - the database handle and the caller's chat binding
  * @returns the binding, or a typed refusal
  * @throws {Error} never — a refusal is a value
@@ -80,7 +78,21 @@ export async function resolveThreadBinding(input: {
     byoKey: readByoKeyConfig(),
   },);
 
-  const keys = await scope.loadApiKeys();
+  let keys: Record<string, string> | null;
+  try {
+    keys = await scope.loadApiKeys();
+  } catch (error) {
+    // A key row that does not open is a REFUSAL, not a crash: the turn is
+    // denied instead of taking the whole dispatch down.
+    return {
+      ok: false,
+      code: "keys_unreadable",
+      message: `the thread's own provider keys are not readable: ${(error as Error).message}`,
+    };
+  }
+
+  // null is the scope's REFUSAL value for a foreign subject; the thread asks
+  // for its own rows, so the branch is unreachable - keep it a typed refusal.
   if (keys === null) {
     return {
       ok: false,
@@ -89,16 +101,5 @@ export async function resolveThreadBinding(input: {
     };
   }
 
-  let mount: ThreadSecretMount;
-  try {
-    mount = await mountThreadSecrets({ root: principal.principal.root, secrets: keys, },);
-  } catch (error) {
-    return {
-      ok: false,
-      code: "root_unresolved",
-      message: `the thread's secret mount could not be created: ${(error as Error).message}`,
-    };
-  }
-
-  return { ok: true, binding: { principal: principal.principal, mount, }, };
+  return { ok: true, principal: principal.principal, keys, };
 }

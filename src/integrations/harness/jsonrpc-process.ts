@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 310
 
 /**
  * Minimal JSON-RPC 2.0 client over a child process's stdio, framed as
@@ -13,7 +13,7 @@
 import { type ChildProcessWithoutNullStreams, spawn, } from "node:child_process";
 import { getChildLogger, } from "../../logger";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
-import { scrubEnv, } from "./env-scrub";
+import { minimalChildEnv, scrubEnv, } from "./env-scrub";
 
 /**
  * Upper bound on one unterminated child stdout line. A child that never sends
@@ -41,6 +41,12 @@ export interface JsonRpcProcessOptions {
    * ON TOP of the scrubbed environment, so `scrubEnv()` stays the floor.
    */
   env?: Record<string, string>;
+  /**
+   * Start from the minimal allowlisted env instead of the server's, so a
+   * THREAD child never inherits the server's provider credentials. The
+   * shared/admin path leaves this unset and keeps `process.env`.
+   */
+  minimalEnv?: boolean;
   /** Per-request timeout in ms (default 120000). */
   requestTimeoutMs?: number;
   /** Called when the child exits (spawn failure or close). */
@@ -271,8 +277,9 @@ export class JsonRpcProcess {
     try {
       // `scrubEnv()` stays the floor: the mount env is merged in first and
       // the known secret names are stripped afterwards, so a mount can
-      // never smuggle a value back into the child environment.
-      const env = scrubEnv({ ...process.env, ...(this.opts.env ?? {}), },);
+      // never smuggle a value back into the child environment. A THREAD
+      // child starts from the minimal allowlist instead of the server env.
+      const env = scrubEnv({ ...(this.opts.minimalEnv ? minimalChildEnv() : process.env), ...(this.opts.env ?? {}), },);
       child = spawn(cmd, args, { cwd: this.opts.cwd, stdio: ["pipe", "pipe", "pipe",], env, },);
     } catch (error) {
       this.closed = true;
