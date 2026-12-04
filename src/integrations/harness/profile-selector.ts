@@ -29,7 +29,7 @@
  * ordered candidates and rotates to the next (profile, tier) on failure.
  */
 
-import { type AcpProfileConfig, type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
+import { type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
 import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
 import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
@@ -43,15 +43,12 @@ import {
 import {
   getHarnessAdminFileConfig,
   getHarnessAdminSettings,
-  type HarnessAdminSettingsView,
   isHarnessAdminSettingsSeeded,
 } from "./admin-settings";
+import { covers, pinnedTo, tosDenied, } from "./profile-admission";
 import { ProfileBreaker, } from "./profile-breaker";
-// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
-// its provider-registry subtree breaks module linking when pulled into
-// heavily-mocked graphs (server bootstrap tests) at import time.
+import { costOf, discoveredCosts, } from "./profile-pricing";
 import { type ProfileRegistry, } from "./profile-registry";
-import { providerTosGated, } from "./provider-tos";
 import { type UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — the selector must work before logger init. */
@@ -245,7 +242,7 @@ export class ProfileSelector {
 
     const candidates: TurnCandidate[] = [];
     const skips: DispatchSkip[] = [];
-    for (const name of this.pinnedTo(requirement,)) {
+    for (const name of pinnedTo(this.registry, requirement,)) {
       const probe = await this.registry.ensureProbed(name,);
       if (probe.state !== "healthy") { continue; }
       const cfg = this.registry.config(name,);
@@ -253,7 +250,7 @@ export class ProfileSelector {
       // Scope + ack: only subscription-backed flavors are gated; local/api
       // profiles stay ungated; an unknown flavor is fail-closed GATED
       // (BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin).
-      if (this.tosDenied(cfg, effective,)) {
+      if (tosDenied(cfg, effective,)) {
         skips.push({ profile: name, code: HARNESS_TOS_UNACKNOWLEDGED, },);
         log()?.warn(
           "harness profile denied — ToS greyzone not acknowledged",
@@ -267,7 +264,7 @@ export class ProfileSelector {
         const tier = cfg.tiers[tierId];
         const probedTier = probe.tiers.find((t,) => t.tier === tierId);
         if (!tier || !probedTier?.advertised) { continue; }
-        if (!this.covers(tier.capabilities, requirement.needsCapabilities,)) { continue; }
+        if (!covers(tier.capabilities, requirement.needsCapabilities,)) { continue; }
         if (requirement.model !== undefined && requirement.model !== tier.model) {
           skips.push({ profile: name, code: HARNESS_MODEL_NOT_ALLOWED, },);
           continue;
@@ -285,51 +282,14 @@ export class ProfileSelector {
 
     // The price rides the DISCOVERED candidate: the harness advertised the
     // model, and the provider publishing it names a price.
-    const discovered = await this.discoveredCosts(candidates,);
+    const discovered = await discoveredCosts(this.registry, candidates,);
     candidates.sort((a, b,) =>
       (tiers.indexOf(a.tier,) - tiers.indexOf(b.tier,)) ||
-      compareCandidateCost(this.costOf(discovered, a.model,), this.costOf(discovered, b.model,),) ||
+      compareCandidateCost(costOf(this.costs, discovered, a.model,), costOf(this.costs, discovered, b.model,),) ||
       compareCandidateQuality(qualityScoreFor(this.quality, a.model,), qualityScoreFor(this.quality, b.model,),)
     );
 
     return { candidates, skips, };
-  }
-
-  /**
-   * The prices the DISCOVERED models carry: the models the candidate profiles
-   * advertise, priced from the provider registry — one projection per
-   * profile, so a profile's advertised list is priced once per turn.
-   * @param candidates - the admitted candidates
-   * @returns model id to USD per 1k tokens (absent when unknown).
-   */
-  private async discoveredCosts(candidates: TurnCandidate[],): Promise<Map<string, number>> {
-    // Lazy: keeps the provider-registry subtree out of this module's
-    // import-time graph (see NOTE at the imports); cached after first load.
-    const { listedHarnessModels, toRoutableCandidates, } = await import("./model-discovery");
-    const prices = new Map<string, number>();
-    const profiles = [...new Set(candidates.map((candidate,) => candidate.profile),),];
-    for (const profile of profiles) {
-      const probe = await this.registry.ensureProbed(profile,);
-      const cfg = this.registry.config(profile,);
-      if (!cfg) { continue; }
-
-      const entries = listedHarnessModels({ profile: cfg, models: probe.models, },);
-      for (const candidate of toRoutableCandidates(entries,)) {
-        if (candidate.costPer1kTokens !== undefined) { prices.set(candidate.model, candidate.costPer1kTokens,); }
-      }
-    }
-
-    return prices;
-  }
-
-  /**
-   * A candidate's price: a caller-supplied price wins over the discovered one.
-   * @param discovered - the prices the discovered candidates carry
-   * @param model - the candidate's model id
-   * @returns USD per 1k tokens, or undefined when unknown.
-   */
-  private costOf(discovered: Map<string, number>, model: string,): number | undefined {
-    return this.costs.get(model,) ?? discovered.get(model,);
   }
 
   /**
@@ -401,35 +361,6 @@ export class ProfileSelector {
 
     this.ledger.applyUsageReports(profile, reports,);
   }
-  /**
-   * The profiles this requirement may run on: the pinned one (the isolation
-   * gate's allowlist) or every configured profile.
-   * @param requirement - what the turn needs
-   * @returns the profile names to consider.
-   */
-  private pinnedTo(requirement: TurnRequirement,): string[] {
-    const names = this.registry.names();
-    return requirement.profile === undefined
-      ? names
-      : names.filter((name,) => name === requirement.profile);
-  }
-
-  /**
-   * Whether admission for this profile requires a ToS greyzone
-   * acknowledgement and none is in force. Acknowledgement source: the
-   * effective admin-settings view (override acks win); a profile absent
-   * from the seeded view falls back to its file flag — last-known-good,
-   * never an implicit true (no-downgrade AC).
-   * @param cfg - the profile's file config
-   * @param effective - the effective admin-settings view, or null while the
-   *   store is unseeded (file-config fallback)
-   * @returns true when the profile must be denied with `tos_unacknowledged`.
-   */
-  private tosDenied(cfg: AcpProfileConfig, effective: HarnessAdminSettingsView | null,): boolean {
-    const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
-    const acknowledged = viewProfile?.tosGrayzoneAcknowledged ?? cfg.tosGrayzoneAcknowledged === true;
-    return providerTosGated(cfg.harness,) && !acknowledged;
-  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -478,16 +409,6 @@ export class ProfileSelector {
     }
 
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
-  }
-
-  /**
-   * Whether the tier's capabilities cover the requirement.
-   * @param have - tier capabilities
-   * @param need - required capabilities
-   * @returns true when every required capability is present.
-   */
-  private covers(have: HarnessCapability[] | undefined, need: HarnessCapability[],): boolean {
-    return need.every((c,) => have?.includes(c,) ?? false);
   }
 
   private readonly costs: Map<string, number>;
