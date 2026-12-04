@@ -31,7 +31,7 @@
  */
 
 import { walkStringLeaves, } from "../../harness/string-leaves";
-import { isWithinScope, } from "../../harness/worktree-scope";
+import { isWithinScope, resolveWithinScope, } from "../../harness/worktree-scope";
 import { isSecretBasename, } from "./env-scrub";
 
 /** ACP tool-call kinds classified as reading the filesystem, not writing it. */
@@ -136,10 +136,22 @@ export async function classifyPermission(input: ClassifyPermissionInput,): Promi
   }
 
   // ponytail: the secret-basename deny sits immediately before auto-allow so
-  // an in-sandbox env.yaml / *.pem still needs a human decision.
+  // an in-sandbox env.yaml / *.pem still needs a human decision. The resolved
+  // recheck catches an in-root symlink alias or a `..` path that lands back on
+  // a secret while carrying a benign raw basename.
   for (const candidate of candidates.leaves) {
-    if (isSecretBasename(candidate,)) {
-      return { decision: "require_approval", reason: `read-only ask "${kind}" targets a secret file: ${candidate}`, };
+    let resolved: string;
+    try {
+      resolved = await resolveWithinScope(sandboxRoot, candidate,);
+    } catch {
+      // Never throw: a vanished root or escaping resolution parks the ask.
+      return { decision: "require_approval", reason: `path outside sandbox cwd: ${candidate}`, };
+    }
+    if (isSecretBasename(candidate,) || isSecretBasename(resolved,)) {
+      return {
+        decision: "require_approval",
+        reason: `read-only ask "${kind}" targets a secret file: ${candidate} -> ${resolved}`,
+      };
     }
   }
 
