@@ -236,12 +236,13 @@ const flaggedCtx = {
   chatId: "chat-1",
   namedArgs: { worktree: "agent-1", },
   positionalArgs: ["status",],
+  principal: assignedPrincipal,
 };
-
+const depsOnlyCtx = { ...flaggedCtx, principal: undefined, };
 describe("worktree-scoped external tool commands", () => {
   test("--worktree without a server-issued principal refuses and runs no tool", async () => {
     const { calls, commands, } = worktreeStub(okResolution, { omitPrincipal: true, },);
-    const result = await commands.rtk(["status", "--worktree", "agent-1",], flaggedCtx,);
+    const result = await commands.rtk(["status", "--worktree", "agent-1",], depsOnlyCtx,);
     expect(result.handled,).toBe(true,);
     expect(result.systemMessage,).toContain(
       "**Worktree refused:** worktree_denied: no server-issued worktree assignment for this command",
@@ -255,10 +256,25 @@ describe("worktree-scoped external tool commands", () => {
     const unassigned: RepoAccessPrincipal = { kind: principalKind("user",), userId: "u-2", };
     for (const principal of [service, unassigned,]) {
       const { calls, commands, } = worktreeStub(okResolution, { principal, },);
-      const result = await commands.rtk(["status",], flaggedCtx,);
+      const result = await commands.rtk(["status",], depsOnlyCtx,);
       expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
       expect(calls,).toEqual([],);
     }
+  });
+
+  test("ctx-supplied internal-service principal runs rooted tools without agentWorktree", async () => {
+    const service: RepoAccessPrincipal = { kind: principalKind("internal-service",), userId: "sys-1", };
+    const { calls, commands, rootedRtk, seen, } = worktreeStub(okResolution, { omitPrincipal: true, },);
+    const result = await commands.rtk(["status", "--worktree", "agent-1",], {
+      ...flaggedCtx,
+      principal: service,
+    },);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.root,).toBe(resolvedRoot,);
+    expect(seen.principal,).toBe(service,);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.tool,).toBe(rootedRtk,);
   });
 
   test("non-string worktree flag is refused before resolution", async () => {

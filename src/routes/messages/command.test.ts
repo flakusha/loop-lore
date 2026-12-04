@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Routes/messages command dispatch tests.
  *
@@ -8,28 +7,30 @@
  * execution, system-message persistence, unhandled passthrough) plus the
  * shared chat-context helpers used by both the slash and GM tool paths.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, } from "bun:test";
-import type { Kysely, } from "kysely";
-import { mkdtempSync, rmSync, } from "node:fs";
-import { join, } from "node:path";
-import { parseCommand, } from "../../assistant/command-parser";
-import { __unregisterCommandForTests, registerCommand, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
-import type { HarnessAcpConfig, } from "../../config/schema/harness";
-import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
-import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "../../integrations/harness/adapter-types";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
-import { fakeFactory, } from "../../integrations/harness/fakes";
-import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
-import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
+import type { HarnessAcpConfig, } from "../../config/schema/harness";
+import type { Kysely, } from "kysely";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
+import { MessageRole, } from "../../db/enums";
+import { __unregisterCommandForTests, registerCommand, } from "../../assistant/commands/registry";
+import { afterAll, afterEach, beforeAll, describe, expect, it, } from "bun:test";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
+import { commandActiveChat, fetchChatAndRole, } from "./command-context";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
-import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { dispatchCommand, } from "./command";
-import { commandActiveChat, fetchChatAndRole, } from "./command-context";
+import { fakeFactory, } from "../../integrations/harness/fakes";
+import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
+import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
+import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import { join, } from "node:path";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { parseCommand, } from "../../assistant/command-parser";
+import { principalKind, } from "../../middleware/principal-kind";
+import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
+import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "../../integrations/harness/adapter-types";
 
 beforeAll(() => {
   createLogger({ level: "error", },);
@@ -161,6 +162,29 @@ describe("dispatchCommand", () => {
     expect(String(body.systemMessage,),).toContain("Permission denied",);
     expect(body.action,).toBeNull();
     expect(body.actionPayload,).toBeNull();
+  });
+
+  it("threads a server-issued principal into the command context", async () => {
+    const principal: RepoAccessPrincipal = {
+      kind: principalKind("internal-service",),
+      userId: "sys-1",
+      credentialId: "cred-1",
+    };
+
+    let seen: RepoAccessPrincipal | undefined;
+    registerCommand("principal-probe", async (_args, ctx,) => {
+      seen = ctx.principal;
+      return { handled: true, systemMessage: "probe-ran", };
+    }, { capabilities: ["read-chat",], },);
+
+    try {
+      const { db, chatId, userId, } = await setup();
+      const outcome = await dispatchCommand(db, config, userId, chatId, "/principal-probe", { principal, },);
+      expect(outcome.handled,).toBe(true,);
+      expect(seen,).toBe(principal,);
+    } finally {
+      __unregisterCommandForTests("principal-probe",);
+    }
   });
 
   it("routes a natural-language picture request to /avatar with the character bound", async () => {

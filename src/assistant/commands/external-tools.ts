@@ -132,8 +132,8 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
       return { ok: false, result: worktreeRefusal("worktree_ref_invalid", "worktree ref must be a string",), };
     }
 
-    const principal = deps.principal;
-    if (!principal || principal.kind === "internal-service" || !principal.agentWorktree) {
+    const principal = ctx.principal ?? deps.principal;
+    if (!principal || (principal.kind === "internal-service" ? !ctx.principal : !principal.agentWorktree)) {
       return {
         ok: false,
         result: worktreeRefusal("worktree_denied", "no server-issued worktree assignment for this command",),

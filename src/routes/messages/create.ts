@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, t, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
+import type { PrincipalKind, } from "../../middleware/principal-kind";
 import { ChatIdParams, ErrorResponse, MessageCreateBody, } from "../../validation/schemas";
 import { requireUserId, } from "../http-utils";
 import { createEntityConfirmRoutes, } from "./create-entity-confirm";
 import { sendUserMessage, } from "./send-message";
 import type { HandlerOpts, } from "./types";
+
+/** Server-minted identity from the auth derive; never read from the body. */
+interface MessageCreateCtx extends Context {
+  userId?: string | null;
+  userRole?: string | null;
+  principalKind?: PrincipalKind;
+  credentialId?: string | null;
+}
 
 /**
  * POST /chats/:id/messages — thin route over {@link sendUserMessage}.
@@ -24,20 +34,34 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "messages-create", },)
     .post(
       `${prefix}/chats/:id/messages`,
-      async (ctx: any,) => {
-        const actorId = requireUserId(ctx,);
+      async (ctx,) => {
+        const identity = ctx as unknown as MessageCreateCtx;
+        const actorId = requireUserId(identity,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, } = ctx.params as { id: string };
         const body = ctx.body as typeof MessageCreateBody.static;
+
+        // ponytail: no server-side JWT-user → worktree assignment exists here,
+        // so `user` principals stay fail-closed; only the server-minted
+        // `internal-service` kind takes the resolver's trusted branch. Upgrade
+        // by reading a server-side assignment in the auth derive, never a body.
+        const principal: RepoAccessPrincipal | undefined = identity.principalKind
+          ? {
+            kind: identity.principalKind,
+            userId: identity.userId ?? null,
+            credentialId: identity.credentialId ?? null,
+          }
+          : undefined;
 
         return sendUserMessage({
           database,
           config,
           asyncStore,
           userId: actorId,
-          userRole: ctx.userRole as string | null,
+          userRole: identity.userRole as string | null,
           chatId,
           body,
+          principal,
           request: ctx.request as Request,
         },);
       },

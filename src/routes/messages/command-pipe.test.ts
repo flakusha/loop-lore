@@ -7,7 +7,9 @@ import { __unregisterCommandForTests, registerCommand, } from "../../assistant/c
 import type { CommandResult, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { createLogger, } from "../../logger";
+import { principalKind, } from "../../middleware/principal-kind";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { dispatchCommand, } from "./command";
@@ -147,5 +149,34 @@ describe("dispatchCommand pipe chains", () => {
     const { db, chatId, userId, } = await setup();
     const outcome = await dispatchCommand(db, config, userId, chatId, "just talking | about stuff",);
     expect(outcome.handled,).toBe(false,);
+  });
+
+  it("threads a server-issued principal through every pipe stage", async () => {
+    const principal: RepoAccessPrincipal = { kind: principalKind("internal-service",), userId: "sys-1", };
+    const seen: (RepoAccessPrincipal | undefined)[] = [];
+    const names = ["pipe-principal-a", "pipe-principal-b",];
+    for (const name of names) {
+      registerCommand(name, async (_args, ctx,) => {
+        seen.push(ctx.principal,);
+        return { handled: true, systemMessage: "ok", };
+      }, { capabilities: ["read-chat",], },);
+    }
+
+    try {
+      const { db, chatId, userId, } = await setup();
+      const outcome = await dispatchCommand(
+        db,
+        config,
+        userId,
+        chatId,
+        "/pipe-principal-a | /pipe-principal-b",
+        { principal, },
+      );
+
+      expect(outcome.handled,).toBe(true,);
+      expect(seen,).toEqual([principal, principal,],);
+    } finally {
+      for (const name of names) { __unregisterCommandForTests(name,); }
+    }
   });
 });

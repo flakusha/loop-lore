@@ -27,7 +27,7 @@ import { parseAssetMentions, parseInitiativeFlag, stripAssetMentions, } from "..
 import { applyProfanityWritePolicy, } from "../../profanity/write-policy";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { badRequestResponse, jsonCreated, } from "../http-utils";
-import { dispatchCommand, } from "./command";
+import { dispatchCommand, type DispatchCommandOptions, } from "./command";
 import {
   enforceAgeGate,
   enforceInjectionGate,
@@ -50,6 +50,8 @@ export interface SendIntakeParams {
   chatId: string;
   /** Route-validated body (MessageCreateBody.static); trimmed in-phase. */
   body: typeof MessageCreateBody.static;
+  /** Server-issued principal for worktree-scoped commands; never from the body. */
+  principal?: DispatchCommandOptions["principal"];
 }
 
 /** The prepared message facts the storage phase consumes. */
@@ -81,7 +83,7 @@ export type SendIntakeOutcome =
  * @returns `{ ok: false, response }` to return verbatim, or the prepared facts
  */
 export async function prepareUserMessage(params: SendIntakeParams,): Promise<SendIntakeOutcome> {
-  const { database, config, userId: actorId, userRole, chatId, body, } = params;
+  const { database, config, userId: actorId, userRole, chatId, body, principal, } = params;
 
   // BUG-message-whitespace-only-accepted: trim content and reject
   // whitespace-only payloads before any side effect (access check,
@@ -199,7 +201,7 @@ export async function prepareUserMessage(params: SendIntakeParams,): Promise<Sen
   }
 
   // ── Slash command dispatch ────────────────────────────────
-  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent,);
+  const commandOutcome = await dispatchCommand(database, config, actorId, chatId, effectiveContent, { principal, },);
   if (commandOutcome.handled) { return { ok: false, response: commandOutcome.response, }; }
 
   // ── GM natural-language tool execution (slash commands win) ──

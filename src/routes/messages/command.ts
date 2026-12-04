@@ -28,6 +28,7 @@ import type { Config, } from "../../config/schema";
 import type { AssistantWorkflowConfig, } from "../../config/sections/templates";
 import type { DB, } from "../../db/schema";
 import { stripLeadingMention, } from "../../group-chat/mention-parser";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { CHARACTER_PICTURE_INTENT, } from "../../regex/intent";
 import { auditCommandInvocation, } from "./command-audit";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
@@ -35,6 +36,11 @@ import { dispatchPipeChain, } from "./command-pipe";
 import { runCommandStage, } from "./command-run";
 import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
 import { log, } from "./helpers";
+
+/** Server-issued scope threaded from the request boundary into command contexts. */
+export interface DispatchCommandOptions {
+  readonly principal?: RepoAccessPrincipal;
+}
 
 /**
  * The workflow branch for content that is not a registered command: an
@@ -91,6 +97,7 @@ async function runWorkflowFallback(
  * @param actorId - Calling actor id
  * @param chatId - Target chat
  * @param content - Raw message content
+ * @param options - Server-issued principal for worktree-scoped tools
  * @returns handled with the HTTP response, or handled:false when the content is not a command
  * @throws {Error} When the chat-context lookups fail
  */
@@ -100,6 +107,7 @@ export async function dispatchCommand(
   actorId: string,
   chatId: string,
   content: string,
+  options: DispatchCommandOptions = {},
 ): Promise<DispatchOutcome> {
   // Group-chat messages may address the bot first ("@Luna make a video").
   // Slash parsing, trigger matching, and step capture all run on the
@@ -116,7 +124,7 @@ export async function dispatchCommand(
     : effectiveContent;
 
   if (splitPipeChain(dispatchContent,).length > 1) {
-    return dispatchPipeChain(database, config, actorId, chatId, dispatchContent,);
+    return dispatchPipeChain(database, config, actorId, chatId, dispatchContent, options,);
   }
 
   const loadedWorkflows = Object.values(config.templates?.workflows?.workflows ?? {},);
@@ -142,7 +150,15 @@ export async function dispatchCommand(
   }
 
   const dispatch = await fetchDispatchContext(database, chatId, actorId,);
-  const ctx = buildCommandContext({ chatId, database, config, dispatch, userId: actorId, },);
+  const ctx = buildCommandContext({
+    chatId,
+    database,
+    config,
+    dispatch,
+    userId: actorId,
+    principal: options.principal,
+  },);
+
   const expanded = expandMacros(dispatchContent, commandMacroRegistry({ ctx, },),);
   const parsed = parseCommand(expanded,);
   const commandName = parsed?.command ?? "";
