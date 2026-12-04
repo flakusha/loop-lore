@@ -28,6 +28,8 @@ remain operator decisions. Status and acceptance boxes are unchanged.
 
 Verified 2026-12-03 (parent research §4): agents get `rg`/`grep` via `rtk_run` — no ast-grep/tree-sitter/comby in scripts or the agent surface. LSP is editor-only; harness never calls it. External pattern (websearch 2026-12-03): everyone stopped giving agents raw grep — Serena (~31k stars, drives real language servers: find-symbol/outline/references over MCP, 40+ langs), `ast-grep/ast-grep-mcp` (MIT, pattern search/replace as tools), xerjj/rywalker comparisons. LICENSE FLAG: a JP writeup notes Serena v2 GPL-ification — verify against REUSE/SPDX policy (loop-lore is LGPL-3.0-or-later) before any vendoring; stdio-spawn keeps it at arm-s length but the verdict must be explicit. `TASK-harness-lean-ctx-tools` (Not Started) already carries a "Serena analogue documented" AC — this research feeds it, it does not replace it.
 
+**Verdict (2026-12-04):** Operator directive — vendoring Serena raises no license issue; the earlier v2 GPL-ification flag is superseded for this decision, and no independent SPDX/REUSE verification is claimed. Recommended transport is MCP level: reuse the `[mcp.servers.<name>]` allowlist and the existing MCP bridge, with a root-keyed shared client via `TASK-root-keyed-shared-lsp-ast-instance-registry`. API-level embedding is rejected as a second runtime/bridge with per-agent state, revisited only if MCP cannot expose a needed capability. See `.tmp/research/serena-integration-decision-1204.md` and `TASK-vendor-serena-and-wire-mcp-level-backend`.
+
 **Acceptance Criteria:**
 
 - [ ] Decision doc (research note under `.tmp/research/`, filename-dated): Serena vs ast-grep-mcp vs own-LSP-backend, with per-option license verdict (REUSE/SPDX-compatible or not, and why), token-cost argument, and transport shape (stdio spawn, allowlist-per-server as in `[mcp.servers.*]`).
@@ -44,4 +46,4 @@ git issue: ee4cc8f
 - `packages/core/src/config/schema/mcp.ts` (allowlist-per-server shape to reuse)
 - `src/harness/external-tools.ts` (registration pattern to follow)
 
-**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.2–4.3), `TASK-harness-lean-ctx-tools`, `TASK-harness-mcp-client-wrapper`, `TASK-root-keyed-shared-lsp-ast-instance-registry`, `epic-harness-integration.md`
+**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.2–4.3), `TASK-harness-lean-ctx-tools`, `TASK-harness-mcp-client-wrapper`, `TASK-root-keyed-shared-lsp-ast-instance-registry`, `epic-harness-integration.md`, `TASK-vendor-serena-and-wire-mcp-level-backend`
