@@ -6,6 +6,7 @@
 // registers; execution goes through executePluginTool so path scoping and the
 // timeout stay identical. Facade authz admits only internal-service; the
 // handler re-checks the operator env flag before the tool runs.
+import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { repoAccessPolicy, } from "../../../api-governance/rate-limiting/policies";
 import type { Config, } from "../../../config/schema";
@@ -17,21 +18,35 @@ import {
   RTK_RUN,
   rtkRunTool,
 } from "../../../harness/external-tools";
+import { toolsForWorktree, } from "../../../harness/tool-registry";
+import {
+  resolveTurnWorktreeRoot,
+  type TurnWorktreeRootResolution,
+} from "../../../integrations/harness/repo-access/principal-scope";
 import { executePluginTool, } from "../../../plugins/tool-executor";
 import type { ToolDefinition, } from "../../../plugins/types";
 import type { FacadeRegistry, } from "../registry";
-import type { FacadeOp, FacadeResult, } from "../types";
+import type { FacadeOp, FacadePrincipal, FacadeResult, } from "../types";
 
 export interface ExternalToolFacadeDeps {
   database: Kysely<DB>;
   config: Config;
 }
 
-/** Injection seams — tests avoid process env and real subprocesses. */
+/** Injection seams — tests avoid process env, real subprocesses and git worktree listing. */
 export interface ExternalToolFacadeOptions {
   env?: NodeJS.ProcessEnv;
   tools?: readonly ToolDefinition[];
+  resolveWorktree?: (
+    ref: string,
+    principal: FacadePrincipal,
+  ) => Promise<TurnWorktreeRootResolution>;
+  toolsForRoot?: (root: string,) => readonly ToolDefinition[];
 }
+
+const ExternalToolBody = t.Object({
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
+},);
 
 function disabledResult(name: string,): FacadeResult {
   return {
@@ -55,17 +70,64 @@ function invalidBodyResult(name: string,): FacadeResult {
   };
 }
 
-/** Bind one shared ToolDefinition to a facade op handler. */
+function worktreeRefusedResult(code: string, message: string,): FacadeResult {
+  return {
+    ok: false,
+    status: 400,
+    json: { error: "worktree_refused", code, message, },
+  };
+}
+
+/** Resolve one op's tool per call so a bare worktree ref can re-root it. */
 function makeHandler(
-  tool: ToolDefinition,
+  name: string,
+  fallbackTool: ToolDefinition,
   options: ExternalToolFacadeOptions,
 ): FacadeOp["handler"] {
   return async (ctx, body,) => {
-    if (!externalToolsEnabled(options.env,)) { return disabledResult(tool.name,); }
+    if (!externalToolsEnabled(options.env,)) { return disabledResult(name,); }
     const valueIsObject = body !== null && typeof body === "object" && !Array.isArray(body,);
-    if (!valueIsObject) { return invalidBodyResult(tool.name,); }
+    if (!valueIsObject) { return invalidBodyResult(name,); }
 
-    const result = await executePluginTool(tool, body as Record<string, unknown>, {
+    const params = { ...(body as Record<string, unknown>), };
+    const ref = params.worktreeRef;
+    let tool = fallbackTool;
+    if (ref !== undefined) {
+      if (typeof ref !== "string" || ref.length === 0) {
+        return {
+          ok: false,
+          status: 400,
+          json: {
+            error: "invalid_body",
+            message: `facade op "${name}" requires a non-empty worktreeRef string`,
+          },
+        };
+      }
+
+      const resolveWorktree = options.resolveWorktree ?? (async (
+        worktreeRef: string,
+        principal: FacadePrincipal,
+      ): Promise<TurnWorktreeRootResolution> =>
+        resolveTurnWorktreeRoot({
+          principal: {
+            kind: principal.kind,
+            userId: principal.userId,
+            credentialId: principal.credentialId,
+          },
+          worktreeRef,
+          repoRoot: process.cwd(),
+        },));
+
+      const resolution = await resolveWorktree(ref, ctx.principal,);
+      if (!resolution.ok) { return worktreeRefusedResult(resolution.code, resolution.message,); }
+
+      const rooted = (options.toolsForRoot ?? toolsForWorktree)(resolution.root,);
+      tool = rooted.find((candidate,) => candidate.name === fallbackTool.name) ?? fallbackTool;
+    }
+
+    // The ref is a resolution input, never a tool argument.
+    delete params.worktreeRef;
+    const result = await executePluginTool(tool, params, {
       db: ctx.database,
       actorId: ctx.principal.userId ?? "internal-service",
       // These two tools ignore chatId; requestId satisfies the shared contract
@@ -114,7 +176,8 @@ export function registerExternalToolOps(
       scope: "read",
       ratePolicy: repoAccessPolicy,
       annotations: { readOnlyHint: true, openWorldHint: true, },
-      handler: makeHandler(rtk, options,),
+      bodySchema: ExternalToolBody,
+      handler: makeHandler("harness.rtk_run", rtk, options,),
     },
     {
       name: "harness.ctx_call",
@@ -125,7 +188,8 @@ export function registerExternalToolOps(
       scope: "chat-write",
       ratePolicy: repoAccessPolicy,
       annotations: { readOnlyHint: false, openWorldHint: true, },
-      handler: makeHandler(leanCtx, options,),
+      bodySchema: ExternalToolBody,
+      handler: makeHandler("harness.ctx_call", leanCtx, options,),
     },
   ];
 

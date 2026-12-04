@@ -9,6 +9,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { CTX_CALL, EXTERNAL_TOOLS_ENV, RTK_RUN, } from "../../harness/external-tools";
+import type { TurnWorktreeRootResolution, } from "../../integrations/harness/repo-access/principal-scope";
 import { createLogger, } from "../../logger";
 import { principalKind, type PrincipalKindLiteral, } from "../../middleware/principal-kind";
 import { createRequestContext, } from "../../middleware/types";
@@ -16,6 +17,7 @@ import type { ToolDefinition, ToolResult, } from "../../plugins/types";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { type ExternalToolFacadeOptions, registerExternalToolOps, } from "./ops/external-tools";
 import { createFacadeRegistry, runFacadeOp, } from "./registry";
+import type { FacadePrincipal, } from "./types";
 import { facadeContextFromRequestContext, } from "./types";
 
 let testDb: TestDb;
@@ -169,5 +171,129 @@ describe("facade external-tool ops", () => {
 
     expect(result.ok,).toBe(false,);
     expect(result.status,).toBe(400,);
+  });
+});
+
+describe("facade external-tool worktree seams", () => {
+  test("both ops publish the worktreeRef input schema", () => {
+    const { registry, } = buildRegistry({ env: enabledEnv, },);
+    for (const name of ["harness.rtk_run", "harness.ctx_call",]) {
+      const schema = registry.resolve(name,)?.bodySchema as
+        | { properties?: Record<string, { minLength?: number }> }
+        | undefined;
+
+      expect(schema?.properties?.worktreeRef,).toMatchObject({ minLength: 1, },);
+    }
+  });
+
+  test("valid ref selects the rooted tool and strips the ref from tool params", async () => {
+    const calls: CallRecord[] = [];
+    const rootedCalls: CallRecord[] = [];
+    const resolveArgs: Array<{ ref: string; principalKind: FacadePrincipal["kind"] }> = [];
+    const rootedRoots: string[] = [];
+    const registry = createFacadeRegistry();
+    registerExternalToolOps(registry, { database: db, config, }, {
+      env: enabledEnv,
+      tools: [
+        stubTool(RTK_RUN, { calls, },),
+        stubTool(CTX_CALL, { calls, },),
+      ],
+      resolveWorktree: async (ref, principal,) => {
+        resolveArgs.push({ ref, principalKind: principal.kind, },);
+        return { ok: true, root: "/srv/tree/agent-x", branch: "agent-x", };
+      },
+      toolsForRoot: (root,) => {
+        rootedRoots.push(root,);
+        return [
+          stubTool(RTK_RUN, { calls: rootedCalls, },),
+          stubTool(CTX_CALL, { calls: rootedCalls, },),
+        ];
+      },
+    },);
+
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-root",),
+      "harness.rtk_run",
+      { argv: ["read", "a.ts",], worktreeRef: "agent-x", },
+    );
+
+    expect(result.ok,).toBe(true,);
+    expect(resolveArgs,).toEqual([{ ref: "agent-x", principalKind: principalKind("internal-service",), },],);
+    expect(rootedRoots,).toEqual(["/srv/tree/agent-x",],);
+    expect(rootedCalls[0]?.params,).toEqual({ argv: ["read", "a.ts",], },);
+    expect(calls.length,).toBe(0,);
+  });
+
+  test("invalid ref refuses with the resolver code and runs no tool", async () => {
+    const calls: CallRecord[] = [];
+    let rootedCalls = 0;
+    const registry = createFacadeRegistry();
+    registerExternalToolOps(registry, { database: db, config, }, {
+      env: enabledEnv,
+      tools: [
+        stubTool(RTK_RUN, { calls, },),
+        stubTool(CTX_CALL, { calls, },),
+      ],
+      resolveWorktree: async (): Promise<TurnWorktreeRootResolution> => ({
+        ok: false,
+        code: "worktree_ref_invalid",
+        message: 'worktree ref "../other" is not a single segment',
+      }),
+      toolsForRoot: () => {
+        rootedCalls += 1;
+        return [];
+      },
+    },);
+
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-bad-ref",),
+      "harness.rtk_run",
+      { argv: ["read", "a.ts",], worktreeRef: "../other", },
+    );
+
+    expect(result.status,).toBe(400,);
+    expect(result.json,).toMatchObject({
+      error: "worktree_refused",
+      code: "worktree_ref_invalid",
+      message: 'worktree ref "../other" is not a single segment',
+    },);
+
+    expect(calls.length,).toBe(0,);
+    expect(rootedCalls,).toBe(0,);
+  });
+
+  test("no-ref path keeps injected tools and never calls the seams", async () => {
+    const calls: CallRecord[] = [];
+    let seamCalls = 0;
+    const registry = createFacadeRegistry();
+    registerExternalToolOps(registry, { database: db, config, }, {
+      env: enabledEnv,
+      tools: [
+        stubTool(RTK_RUN, { calls, },),
+        stubTool(CTX_CALL, { calls, },),
+      ],
+      resolveWorktree: async (): Promise<TurnWorktreeRootResolution> => {
+        seamCalls += 1;
+        return { ok: false, code: "worktree_denied", message: "no ref expected", };
+      },
+      toolsForRoot: () => {
+        seamCalls += 1;
+        return [];
+      },
+    },);
+
+    const body = { tool: "ctx_read", args: { path: "a.ts", }, };
+    const result = await runFacadeOp(
+      registry,
+      ctxFor("internal-service", "svc-no-ref",),
+      "harness.ctx_call",
+      body,
+    );
+
+    expect(result.ok,).toBe(true,);
+    expect(calls[0]?.params,).toEqual(body,);
+    expect(seamCalls,).toBe(0,);
   });
 });

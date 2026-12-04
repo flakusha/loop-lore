@@ -9,13 +9,13 @@
  * Output comes back as a system message: dispatchCommand inserts it into the
  * chat row set, which is what the web assistant and TUI both render.
  */
-import { ctxCallTool, externalToolsEnabled, rtkRunTool, } from "../../harness/external-tools";
 import {
   catalogLines,
   filterRegistry,
   schemaFor,
   TOOL_REGISTRY,
   type ToolRegistryEntry,
+  toolsForWorktree,
 } from "../../harness/tool-registry";
 import type { ExternalToolScope, } from "../../harness/tool-scope";
 import { executePluginTool, } from "../../plugins/tool-executor";
@@ -27,6 +27,22 @@ import {
   type CommandResult,
   registerCommand,
 } from "./registry";
+
+import {
+  type RepoAccessPrincipal,
+  resolveTurnWorktreeRoot,
+  type TurnWorktreeRootResolution,
+} from "../../integrations/harness/repo-access/principal-scope";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * /rtk and /ctx — chat commands for the opt-in rtk/lean-ctx tools.
+ *
+ * so argv, allowlists, path scope, env scrubbing and timeouts cannot drift.
+ * Output comes back as a system message: dispatchCommand inserts it into the
+ * chat row set, which is what the web assistant and TUI both render.
+ */
 
 /** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
 const CHAT_OUTPUT_LIMIT = 8000;
@@ -41,6 +57,14 @@ export interface ExternalCommandDeps {
     params: Record<string, unknown>,
     ctx?: ToolExecutionContext,
   ) => Promise<ToolResult>;
+  /** Server-issued scope for `--worktree`; never derived from chat input. */
+  readonly principal?: RepoAccessPrincipal;
+  /** Test seams; production uses the real resolver and rooted tool factory. */
+  readonly resolveWorktree?: (
+    ref: string,
+    principal: RepoAccessPrincipal,
+  ) => Promise<TurnWorktreeRootResolution>;
+  readonly toolsForRoot?: (root: string,) => readonly ToolDefinition[];
   /** Registry entries the /tools surface resolves against (test seam). */
   registry?: readonly ToolRegistryEntry[];
 }
@@ -77,6 +101,9 @@ function disabledResult(name: string,): CommandResult {
   };
 }
 
+function worktreeRefusal(code: string, message: string,): CommandResult {
+  return { systemMessage: `**Worktree refused:** ${code}: ${message}`, handled: true, };
+}
 /** Build both handlers; defaults use the real registered tools. */
 export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
   readonly rtk: CommandHandler;
@@ -88,9 +115,55 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
   const ctxTool = deps.ctxTool ?? ctxCallTool;
   const execute = deps.execute ?? executePluginTool;
 
+  /** Resolve an optional `--worktree` flag; no flag keeps the default tools. */
+  const resolveInvocation = async (
+    ctx: CommandContext,
+    args: readonly string[],
+  ): Promise<
+    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[] }
+    | { ok: false; result: CommandResult }
+  > => {
+    const ref = ctx.namedArgs?.worktree;
+    if (ref === undefined || ref === "") {
+      return { ok: true, rtkTool, ctxTool, args, };
+    }
+
+    if (typeof ref !== "string") {
+      return { ok: false, result: worktreeRefusal("worktree_ref_invalid", "worktree ref must be a string",), };
+    }
+
+    const principal = deps.principal;
+    if (!principal || principal.kind === "internal-service" || !principal.agentWorktree) {
+      return {
+        ok: false,
+        result: worktreeRefusal("worktree_denied", "no server-issued worktree assignment for this command",),
+      };
+    }
+
+    const resolution = deps.resolveWorktree
+      ? await deps.resolveWorktree(ref, principal,)
+      : await resolveTurnWorktreeRoot({ principal, worktreeRef: ref, repoRoot: process.cwd(), },);
+
+    if (!resolution.ok) {
+      return { ok: false, result: worktreeRefusal(resolution.code, resolution.message,), };
+    }
+
+    const rooted = deps.toolsForRoot ? deps.toolsForRoot(resolution.root,) : toolsForWorktree(resolution.root,);
+    const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
+    const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
+    if (!rootedRtk || !rootedCtx) {
+      return { ok: false, result: worktreeRefusal("worktree_denied", "worktree tools unavailable",), };
+    }
+
+    return { ok: true, rtkTool: rootedRtk, ctxTool: rootedCtx, args: ctx.positionalArgs ?? args, };
+  };
+
   const rtk: CommandHandler = async (args, ctx,) => {
     if (!enabled()) { return disabledResult("rtk",); }
-    if (args.length === 0) {
+    const invocation = await resolveInvocation(ctx, args,);
+    if (!invocation.ok) { return invocation.result; }
+    const effective = invocation.args;
+    if (effective.length === 0) {
       return {
         systemMessage: "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.",
         handled: true,
@@ -98,14 +171,16 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     }
 
     return formatResult(
-      `rtk ${args[0]}`,
-      await execute(rtkTool, { argv: [...args,], }, toolContext(ctx,),),
+      `rtk ${effective[0]}`,
+      await execute(invocation.rtkTool, { argv: [...effective,], }, toolContext(ctx,),),
     );
   };
 
   const ctx: CommandHandler = async (args, ctx,) => {
     if (!enabled()) { return disabledResult("ctx",); }
-    const [tool, ...rest] = args;
+    const invocation = await resolveInvocation(ctx, args,);
+    if (!invocation.ok) { return invocation.result; }
+    const [tool, ...rest] = invocation.args;
     if (!tool || rest.length === 0) {
       return {
         systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}',
@@ -125,7 +200,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
 
     return formatResult(
       tool,
-      await execute(ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx,),),
+      await execute(invocation.ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx,),),
     );
   };
 
