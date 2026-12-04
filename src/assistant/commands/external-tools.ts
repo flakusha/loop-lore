@@ -17,6 +17,7 @@ import {
   TOOL_REGISTRY,
   type ToolRegistryEntry,
 } from "../../harness/tool-registry";
+import type { ExternalToolScope, } from "../../harness/tool-scope";
 import { executePluginTool, } from "../../plugins/tool-executor";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { jsonStringifyOr, safeJsonParse, } from "../../utils";
@@ -44,9 +45,19 @@ export interface ExternalCommandDeps {
   registry?: readonly ToolRegistryEntry[];
 }
 
-function toolContext(ctx: CommandContext,): ToolExecutionContext | undefined {
+/** Local extension: harness tools read `scope` without a plugin-package change. */
+interface ScopedToolExecutionContext extends ToolExecutionContext {
+  readonly scope?: ExternalToolScope;
+}
+
+function toolContext(ctx: CommandContext,): ScopedToolExecutionContext | undefined {
   if (!ctx.db) { return undefined; }
-  return { db: ctx.db, actorId: ctx.userId ?? ctx.chatId, chatId: ctx.chatId, };
+  return {
+    db: ctx.db,
+    actorId: ctx.userId ?? ctx.chatId,
+    chatId: ctx.chatId,
+    ...(ctx.scope === undefined ? {} : { scope: ctx.scope, }),
+  };
 }
 
 function formatResult(label: string, result: ToolResult,): CommandResult {
