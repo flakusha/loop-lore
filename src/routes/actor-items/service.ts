@@ -186,8 +186,13 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         },
       },)
       .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx: any,) => {
-        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
+        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async (userId,) => {
           const { toActorId, quantity, } = ctx.body as { toActorId: string; quantity: number };
+          // The destination receives a new or stacked inventory row, so it needs
+          // the same owner gate as the source. The shared check also answers an
+          // unknown target with 404 instead of leaving an orphaned item row.
+          const targetDenied = await resolveActorOwner(database, toActorId, userId, ctx.userRole as string | null,);
+          if (targetDenied) { return targetDenied; }
           const res = await new ActorItemsService(database,).transfer(
             ctx.params.actorId,
             toActorId,

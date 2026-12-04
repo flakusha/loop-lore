@@ -315,9 +315,48 @@ describe("actorItemsGameplayRoutes", () => {
     expect(targetRows[0]?.quantity,).toBe(2,);
   });
 
+  test("transfer denies a destination actor owned by another user", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const foreignActor = randomUUID();
+    await db.insertInto("actors",).values({
+      id: foreignActor,
+      display_name: "Foreign",
+      user_id: STRANGER,
+      owner_id: STRANGER,
+      settings: "{}",
+    },).execute();
+
+    const itemId = await insertItem(db, { type: ItemCategory.Consumable, name: "Potion", quantity: 3, },);
+    const app = makeApp(db, OWNER,);
+
+    const res = await app.handle(
+      new Request(`${BASE}/${itemId}/transfer`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ toActorId: foreignActor, quantity: 2, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const source = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).execute();
+    expect(source[0]?.quantity,).toBe(3,);
+    const target = await db.selectFrom("actor_items",).select("id",).where("actor_id", "=", foreignActor,).execute();
+    expect(target,).toHaveLength(0,);
+  });
+
   test("transfer rejects non-positive quantity with 400", async () => {
     const db = await makeDb();
     await seed(db,);
+    const ownedTarget = randomUUID();
+    await db.insertInto("actors",).values({
+      id: ownedTarget,
+      display_name: "Owned target",
+      user_id: OWNER,
+      owner_id: OWNER,
+      settings: "{}",
+    },).execute();
+
     const itemId = await insertItem(db, { type: ItemCategory.Consumable, name: "Potion", quantity: 1, },);
     const app = makeApp(db, OWNER,);
 
@@ -325,7 +364,7 @@ describe("actorItemsGameplayRoutes", () => {
       new Request(`${BASE}/${itemId}/transfer`, {
         method: "POST",
         headers: { "content-type": "application/json", },
-        body: JSON.stringify({ toActorId: randomUUID(), quantity: 0, },),
+        body: JSON.stringify({ toActorId: ownedTarget, quantity: 0, },),
       },),
     );
 
