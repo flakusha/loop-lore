@@ -335,10 +335,12 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "0 * * * *",
       enabled: true,
       run: async ({ database, logger, },) => {
-        const { gradeModelsFromReactions, } = await import("../models/reaction-grade");
-        const graded = await gradeModelsFromReactions(database,);
-        logger.info("reaction grading complete", { module: "cron", graded, },);
-        return { graded, };
+        const { gradeModelsFromReactions, gradeModelsFromCompletions, } = await import("../models/reaction-grade");
+        const observedAt = new Date().toISOString();
+        const graded = await gradeModelsFromReactions(database, observedAt,);
+        const completions = await gradeModelsFromCompletions(database, observedAt,);
+        logger.info("reaction grading complete", { module: "cron", graded, completions, },);
+        return { graded, completions, };
       },
     },),
     defineJob({

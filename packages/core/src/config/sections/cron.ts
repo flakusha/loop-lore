@@ -7,12 +7,14 @@ import type { CronJobOverride, } from "../schema";
 
 export const CRON_DEFAULTS = {
   enabled: true,
+  grading: { enabled: true, },
   jobs: {},
 };
 
 /** */
 export class CronSection {
   enabled = CRON_DEFAULTS.enabled;
+  grading?: { enabled?: boolean } = { ...CRON_DEFAULTS.grading, };
   jobs: Record<string, CronJobOverride> = CRON_DEFAULTS.jobs;
 
   /**
@@ -33,6 +35,17 @@ export const cronMeta = {
       type: "boolean",
       default: CRON_DEFAULTS.enabled,
       description: "Master switch for all scheduled jobs",
+    },
+    grading: {
+      type: "object",
+      description: "Model grading cron jobs (ranking prune, news poll, reaction/completion grade, global import)",
+      properties: {
+        enabled: {
+          type: "boolean",
+          default: CRON_DEFAULTS.grading.enabled,
+          description: "Master switch for model grading jobs; false skips all four",
+        },
+      },
     },
     jobs: {
       type: "object",

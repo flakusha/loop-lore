@@ -146,6 +146,7 @@
   "DYNAMICRESPONSE_COMPRESSTHRESHOLD": "dynamicResponse.compressThreshold",
   "FRONTEND_MODE": "frontend.mode",
   "CRON_ENABLED": "cron.enabled",
+  "CRON_GRADING_ENABLED": "cron.grading.enabled",
   "FEDERATION_ENABLED": "federation.enabled",
   "FEDERATION_SEEDS": "federation.seeds",
   "FEDERATION_PEERS": "federation.peers",

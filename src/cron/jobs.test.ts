@@ -56,6 +56,65 @@ describe("cron default jobs", () => {
     }
   });
 
+  test("grading kill-switch skips only the four model grading jobs when disabled", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const gradingNames = [
+      "models.rankings-prune",
+      "models.news-poll",
+      "models.reaction-grade",
+      "models.global-import",
+    ];
+
+    const start = (gradingEnabled: boolean | undefined,) => {
+      const config = gradingEnabled === undefined
+        ? configSchema.defaults
+        : {
+          ...configSchema.defaults,
+          cron: { ...configSchema.defaults.cron, grading: { enabled: gradingEnabled, }, },
+        };
+
+      let scheduled = 0;
+      const scheduler = startScheduler({
+        database: db,
+        config,
+        logger: createLogger({ level: "fatal", },),
+        jobs: defaultJobs(),
+        cronImpl: () => {
+          scheduled++;
+          return stubFactory();
+        },
+      },);
+
+      return { scheduler, getScheduled: () => scheduled, };
+    };
+
+    try {
+      // Default and explicit-on both keep today's behavior.
+      const on = start(undefined,);
+      try {
+        expect(on.scheduler.getStatus().filter((s,) => gradingNames.includes(s.name,)).every((s,) => s.enabled),).toBe(
+          true,
+        );
+
+        expect(on.getScheduled(),).toBe(defaultJobs().length,);
+      } finally {
+        on.scheduler.stop();
+      }
+
+      const off = start(false,);
+      try {
+        const statuses = off.scheduler.getStatus();
+        expect(statuses.filter((s,) => gradingNames.includes(s.name,)).every((s,) => !s.enabled),).toBe(true,);
+        expect(statuses.filter((s,) => !gradingNames.includes(s.name,)).every((s,) => s.enabled),).toBe(true,);
+        expect(off.getScheduled(),).toBe(defaultJobs().length - 4,);
+      } finally {
+        off.scheduler.stop();
+      }
+    } finally {
+      sqlite.close();
+    }
+  });
+
   test("rsi failure-cluster mining runs weekly", () => {
     const job = defaultJobs().find((j,) => j.name === "rsi.failure-cluster-mining");
     expect(job,).toBeDefined();
