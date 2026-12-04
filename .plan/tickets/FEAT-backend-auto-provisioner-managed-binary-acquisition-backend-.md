@@ -53,5 +53,3 @@ Priority: G1 lands with first-boot. Required scope is the core pipeline (registr
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
-
-**Resolved:** 2026-12-04 registry-driven close: git issue 233850e (registry tip: 0cf65dfce Konstantin Fedotov Auto-closed: appended .md marker marks FEAT-BACKEND-AUTO-PROVISIONER-MA)
