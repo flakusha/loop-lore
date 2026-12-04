@@ -24,5 +24,6 @@ export function stagedArtifactContains(root: string, marker: string,): boolean {
       // A parallel test removed its own staged dir mid-scan.
     }
   }
+
   return false;
 }
