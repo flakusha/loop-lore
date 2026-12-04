@@ -15,6 +15,8 @@ Vendor Serena (operator: no license issue) and expose it via `[mcp.servers.seren
 **Context:**
 Operator directive 2026-12-04: vendoring Serena raises no license issue; recorded as authoritative, no independent SPDX/REUSE verification claimed. Decision note: `.tmp/research/serena-integration-decision-1204.md`. Repo evidence: `packages/core/src/config/schema/mcp.ts:22-49` (`allowlist` per `[mcp.servers.<name>]`), `packages/plugins/core/mcp-bridge/plugin.ts:37-82` (connect, `tools/list`, allowlist filter, collision skip, `registerTool`), `src/integrations/mcp/client.ts` (stdio/http transports, injected fake seams, `mcpToolToDefinition`, `toolErrorResult`), `src/harness/tool-registry.ts` (`filterRegistry`, `subagentSubset`). Context7 `/oraios/serena` verified the stdio MCP server (`serena start-mcp-server`) and `find_symbol`/`find_referencing_symbols` names; exact names still need confirmation.
 
+**Implementation seam (2026-12-04):** Generic MCP-level adapter landed worktree-only at `753e3d120` in `tree/shared-lsp-ast-registry-1204` (`src/harness/mcp-instance-adapter.ts` + test; registry-owned client promise per root+HEAD+toolchain+principal, fakes only). Serena itself is NOT vendored or wired; vendor identity/config/allowlist ACs stay open.
+
 **Acceptance Criteria:**
 
 - [ ] Add a vendor/manifest entry only with verified source URL, rev/SHA and version; do not invent asset identity. No API embedding or second runtime/bridge.
