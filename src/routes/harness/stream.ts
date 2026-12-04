@@ -5,12 +5,14 @@
  * Harness exec-log + job-status SSE (TASK-harness-surfacing-exec-log-sse-to-chat-usage-ledger-credit-g).
  *
  * `GET /api/v1/harness/stream` — any authenticated caller; non-admins get
- * only their own pending asks in `jobs` frames, admins get all; 503 when the
- * runtime is not composed, so the surface is inert rather than auto-anything.
+ * only their own pending asks in `jobs` frames, admins get all. `run` frames
+ * stay admin-only: exec-log records carry no owner id, so they cannot be
+ * scoped. 503 when the runtime is not composed, so the surface is inert
+ * rather than auto-anything.
  *
  * Built on the repo's SSE scaffold (`routes/sse-stream.ts`) in the
  * ActivityStreamer shape: poll on an interval, emit on change. Two events:
- * - `run` — one frame per NEW exec-log record since the last beat, in the
+ * - `run` — admin-only; one frame per NEW exec-log record since the last beat, in the
  *   `GET /harness/runs` summary shape (`toSummary`) plus the dispatching
  *   profile (the summary omits it; the operator tail needs who ran), oldest
  *   first.
@@ -90,7 +92,8 @@ function jobViews(ownerUserId: string | null = null,): HarnessJobView[] {
  * Open the SSE stream: anchor at the newest record, then emit new runs and
  * jobs deltas per beat. Test seam for the intervals, production defaults.
  * @param opts - interval overrides.
- * @param ownerUserId - non-null for a non-admin caller; null shows all jobs.
+ * @param ownerUserId - non-null for a non-admin caller (jobs only, no runs);
+ *   null for an admin or a direct open (all jobs and run frames).
  * @returns the text/event-stream response.
  */
 export function openHarnessStream(opts: HarnessStreamOptions = {}, ownerUserId: string | null = null,): Response {
@@ -116,10 +119,14 @@ export function openHarnessStream(opts: HarnessStreamOptions = {}, ownerUserId: 
       fresh = anchorIdx > 0 ? runs.slice(0, anchorIdx,) : [];
     }
 
-    for (const record of [...fresh,].reverse()) {
-      // The runs SUMMARY omits the profile; the operator tail needs who ran,
-      // so the frame carries the summary shape plus the dispatching profile.
-      send("run", { ...toSummary(record,), profile: record.profile ?? null, },);
+    // Exec-log records carry no owner id, so run frames cannot be scoped:
+    // admins only. The anchor below still advances for every connection.
+    if (ownerUserId === null) {
+      for (const record of [...fresh,].reverse()) {
+        // The runs SUMMARY omits the profile; the operator tail needs who ran,
+        // so the frame carries the summary shape plus the dispatching profile.
+        send("run", { ...toSummary(record,), profile: record.profile ?? null, },);
+      }
     }
 
     if (runs.length > 0) { lastRunId = runs[0]?.runId ?? lastRunId; }
@@ -173,7 +180,7 @@ export function harnessStreamRoutes(prefix = "/api/v1", opts: HarnessStreamOptio
         detail: {
           summary: "Stream harness exec-log and job status via SSE",
           description:
-            "Authenticated Server-Sent Events tail of the harness exec log (`run` events, runs-summary shape) and the pending permission queue (`jobs` events). Non-admins see only their own jobs; admins see all. Anchors at connect; the JSONL stays the durable record.",
+            "Authenticated Server-Sent Events tail of the harness exec log (`run` events, runs-summary shape) and the pending permission queue (`jobs` events). Non-admins see only their own jobs; exec-log `run` frames are admin-only because records carry no owner id. Anchors at connect; the JSONL stays the durable record.",
           tags: ["Harness", "Stream",],
         },
       },),);

@@ -18,7 +18,7 @@ Caveats:
 
 - TOCTOU: ownership is re-checked inside resolve at decision time, never from a caller-presented claim.
 - security: relaxing the route guard without the resolve-side owner check would be a cross-principal decide hole; the check must stay in the queue.
-- authorization: the SSE jobs stream admits any authenticated caller, but owner-filters non-admin `jobs` frames; the escalation routes stay admin-gated.
+- authorization: the SSE jobs stream admits any authenticated caller, but owner-filters non-admin `jobs` frames; `run` frames stay admin-only because exec-log records carry no owner id; the escalation routes stay admin-gated.
 - parallelism: the queue is per-process; a decision races the harness withdrawing the ask, which withdrawProfile already handles per profile+thread.
 - observability: a not_owner refusal must be logged with the ask id and the refused decider.
 
@@ -34,4 +34,5 @@ Caveats:
 - [x] Route tests cover non-admin own list/decide, foreign 403, and the unchanged admin path.
 - [x] A `not_owner` refusal is logged at the response-mapping site with the ask id, refusing decider, and code.
 - [x] An authenticated non-admin tails only their own jobs in the SSE stream; an admin tails all; unauthenticated callers are refused.
+- [x] Exec-log `run` frames stay admin-only (records carry no owner id); non-admins receive none after a post-connect dispatch.
 - [ ] Full `bun run check` (this lane runs targeted tests and gates only).

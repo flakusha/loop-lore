@@ -141,6 +141,28 @@ describe("harnessStreamRoutes", () => {
     await reader!.cancel();
   });
 
+  it("a non-admin gets no run frames for post-connect dispatches", async () => {
+    composeRuntime();
+
+    const res = await hit("member", "/api/v1/harness/stream",);
+    const reader = res.body?.getReader();
+    expect(reader,).toBeDefined();
+    await readChunk(reader!,); // initial jobs snapshot
+
+    const runId = dispatch("hidden-run",);
+    const jobId = await parkAsk("u1",);
+    let tail = "";
+    for (let i = 0; i < 3 && !tail.includes(`"id":"${jobId}"`,); i++) {
+      tail += await readChunk(reader!,);
+    }
+
+    expect(tail,).toContain("event: jobs",);
+    expect(tail,).not.toContain("event: run",);
+    expect(tail,).not.toContain(runId,);
+
+    await reader!.cancel();
+  });
+
   it("denies an unauthenticated caller", async () => {
     composeRuntime();
 
