@@ -21,6 +21,8 @@ interface Harness {
 interface FixtureOptions {
   maxInstances?: number;
   idleTtlMs?: number;
+  /** Omit the injected TTL so the registry default applies. */
+  useDefaultTtl?: boolean;
   canonicalize?: (root: string,) => string;
   failCanonicalize?: boolean;
 }
@@ -39,7 +41,7 @@ function fixture(options: FixtureOptions = {},) {
     },
     now: (): number => clock,
     maxInstances: options.maxInstances,
-    idleTtlMs: options.idleTtlMs ?? 50,
+    idleTtlMs: options.useDefaultTtl === true ? undefined : options.idleTtlMs ?? 50,
     canonicalize: options.failCanonicalize === true
       ? (): string => {
         throw new Error("realpath failed",);
@@ -178,6 +180,27 @@ describe("instance registry", () => {
     expect(await f.registry.sweep(),).toBe(0,);
     expect(f.disposed,).toHaveLength(1,);
     expect(f.registry.liveCount,).toBe(0,);
+    expect((await leaseOf(f.registry, params(),)).instance,).not.toBe(lease.instance,);
+    expect(f.created,).toHaveLength(2,);
+  });
+
+  it("outlasts slow local inference with the 10-minute default TTL", async () => {
+    const f = fixture({ useDefaultTtl: true, },);
+    const lease = await leaseOf(f.registry, params(),);
+
+    // A held lease never starts the idle clock, even across a slow turn.
+    f.advance(61_000,);
+    expect(await f.registry.sweep(),).toBe(0,);
+    expect(f.created,).toHaveLength(1,);
+
+    lease.dispose();
+    f.advance(61_000,);
+    expect(await f.registry.sweep(),).toBe(0,);
+    expect(f.created,).toHaveLength(1,);
+
+    // Idle since t=62_000; now past 600_000 ms idle (662_000 ms total).
+    f.advance(540_000,);
+    expect(await f.registry.sweep(),).toBe(1,);
     expect((await leaseOf(f.registry, params(),)).instance,).not.toBe(lease.instance,);
     expect(f.created,).toHaveLength(2,);
   });

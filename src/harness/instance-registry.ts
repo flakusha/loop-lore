@@ -8,8 +8,9 @@
  * and credentials stay per connection/agent (`src/integrations/lsp/handler.ts`
  * binds one principal per handler); a lease carries no document map.
  *
- * ponytail: TTL eviction is driven by acquire()/sweep(), no background timer;
- * add a scheduler only if a daemon needs proactive eviction.
+ * ponytail: lazy safe default is a 10-minute idle TTL with cap 2; eviction is
+ * driven by acquire()/sweep(), no background timer. Add a timer/scheduler/daemon
+ * only if measured memory pressure demands proactive eviction.
  */
 import { realpathSync, } from "node:fs";
 import { jsonStringifyOr, } from "../utils";
@@ -56,7 +57,7 @@ export interface RegistryOptions<T,> {
   dispose?: (instance: T, key: InstanceKey,) => void | Promise<void>;
   /** Live-instance ceiling; defaults to 2. */
   maxInstances?: number;
-  /** Idle lifetime before eviction; defaults to 60_000 ms. */
+  /** Idle lifetime before eviction; defaults to 600_000 ms (10 minutes). */
   idleTtlMs?: number;
   /** Injected clock for deterministic eviction; defaults to Date.now. */
   now?: () => number;
@@ -81,7 +82,10 @@ export interface InstanceRegistry<T,> {
 }
 
 const DEFAULT_MAX_INSTANCES = 2;
-const DEFAULT_IDLE_TTL_MS = 60_000;
+// Operator note (2026-12-04): local honkbox/llama-swap inference can exceed
+// 60 s, so idle TTL must outlast a slow turn; the cap (default 2) still bounds
+// idle cost. Change this constant only if measurements demand it.
+const DEFAULT_IDLE_TTL_MS = 600_000;
 
 function keyId(key: InstanceKey,): string {
   return jsonStringifyOr([
