@@ -5,9 +5,10 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { stagedArtifactContains, } from "../../test-utils/honkbox-artifact-leak";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
@@ -416,32 +417,46 @@ describe("artifact store client", () => {
       ), async () => {
       const client = { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 1024, };
       const downloaded = await downloadHonkboxArtifactToTempFile(client, "a1",);
-      expect(downloaded.sizeBytes,).toBe(GLB_BYTES.length,);
-      expect(downloaded.sha256,).toBe(GLB_SHA256,);
-      expect(downloaded.contentType,).toBe("model/gltf-binary",);
-      expect(existsSync(downloaded.path,),).toBe(true,);
+      try {
+        expect(downloaded.sizeBytes,).toBe(GLB_BYTES.length,);
+        expect(downloaded.sha256,).toBe(GLB_SHA256,);
+        expect(downloaded.contentType,).toBe("model/gltf-binary",);
+        expect(existsSync(downloaded.path,),).toBe(true,);
 
-      const bytes = await getHonkboxArtifactBytes(client, "a1",);
-      expect(await bytes.text(),).toBe(GLB_BYTES.toString(),);
+        const bytes = await getHonkboxArtifactBytes(client, "a1",);
+        expect(await bytes.text(),).toBe(GLB_BYTES.toString(),);
+      } finally {
+        await cleanupHonkboxArtifact(downloaded,);
+      }
 
-      await cleanupHonkboxArtifact(downloaded,);
       expect(existsSync(join(downloaded.path, "..",),),).toBe(false,);
     },);
   });
 
   test("download rejects a chunk crossing the cap with no staged bytes left behind", async () => {
-    const before = readdirSync(appTmpRoot("honkbox",),).sort();
+    const honkboxRoot = appTmpRoot("honkbox",);
+    // Only bytes staged by THIS download carry the marker; parallel tests
+    // share the bucket and their dirs are none of this test's business.
+    const marker = "hb-cap-marker-1204";
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller,) {
+        controller.enqueue(new TextEncoder().encode(marker,),);
+        controller.enqueue(new TextEncoder().encode("crosses-cap",),);
+        controller.close();
+      },
+    },);
+
     await withMockFetch(async () =>
-      new Response(Buffer.from("abcdefgh",), {
+      new Response(body, {
         headers: { "content-type": "model/gltf-binary", },
       },), async () => {
       await expect(downloadHonkboxArtifactToTempFile(
-        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: 6, },
+        { baseUrl: "http://127.0.0.1:9010/v1", maxBytes: marker.length, },
         "a1",
       ),).rejects.toBeInstanceOf(HonkboxArtifactValidationError,);
     },);
 
-    expect(readdirSync(appTmpRoot("honkbox",),).sort(),).toEqual(before,);
+    expect(stagedArtifactContains(honkboxRoot, marker,),).toBe(false,);
   });
 
   test("download accepts a body exactly at the byte cap", async () => {
@@ -459,9 +474,12 @@ describe("artifact store client", () => {
         "a1",
       );
 
-      expect(downloaded.sizeBytes,).toBe(bytes.length,);
-      expect(downloaded.sha256,).toBe(hash,);
-      await cleanupHonkboxArtifact(downloaded,);
+      try {
+        expect(downloaded.sizeBytes,).toBe(bytes.length,);
+        expect(downloaded.sha256,).toBe(hash,);
+      } finally {
+        await cleanupHonkboxArtifact(downloaded,);
+      }
     },);
   });
 

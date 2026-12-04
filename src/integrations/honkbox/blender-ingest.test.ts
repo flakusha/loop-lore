@@ -6,8 +6,9 @@
 
 import { afterEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { join, } from "node:path";
+import { stagedArtifactContains, } from "../../test-utils/honkbox-artifact-leak";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { honkboxArtifactKindRule, } from "./artifact-selection";
 import {
@@ -148,13 +149,15 @@ describe("Blender artifact ingest", () => {
       const outcome = await ingestBlenderJobArtifact(options(port, liveProbe(), [frameRow,],),);
       expect(outcome.ok,).toBe(true,);
       if (!outcome.ok) { return; }
-      expect(outcome.ingest.artifactId,).toBe(id,);
-      expect(outcome.ingest.downloaded.sha256,).toBe(frameRow.sha256!,);
-      expect(outcome.ingest.downloaded.sizeBytes,).toBe(bytes.byteLength,);
-      expect(outcome.ingest.downloaded.path.startsWith(join(appTmpRoot("honkbox",),),),).toBe(true,);
-      expect(readFileSync(outcome.ingest.downloaded.path,),).toEqual(bytes,);
-
-      await cleanupHonkboxArtifact(outcome.ingest.downloaded,);
+      try {
+        expect(outcome.ingest.artifactId,).toBe(id,);
+        expect(outcome.ingest.downloaded.sha256,).toBe(frameRow.sha256!,);
+        expect(outcome.ingest.downloaded.sizeBytes,).toBe(bytes.byteLength,);
+        expect(outcome.ingest.downloaded.path.startsWith(join(appTmpRoot("honkbox",),),),).toBe(true,);
+        expect(readFileSync(outcome.ingest.downloaded.path,),).toEqual(bytes,);
+      } finally {
+        await cleanupHonkboxArtifact(outcome.ingest.downloaded,);
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
     }
@@ -218,9 +221,8 @@ describe("Blender artifact ingest", () => {
   });
 
   test("refuses a digest mismatch and leaves no staged file", async () => {
-    const before = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
     const port = nextPort();
-    const bytes = Buffer.from("wrong-bytes",);
+    const bytes = Buffer.from("hb-blender-marker-1204",);
     const id = "d".repeat(64,);
     stubArtifact(port, id, bytes,);
     const frameRow = { ...resultFrame(id, bytes,), sha256: "e".repeat(64,), };
@@ -231,7 +233,6 @@ describe("Blender artifact ingest", () => {
 
     expect(failure,).toBeInstanceOf(HonkboxArtifactValidationError,);
 
-    const after = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
-    expect(after.sort(),).toEqual(before.sort(),);
+    expect(stagedArtifactContains(appTmpRoot("honkbox",), bytes.toString(),),).toBe(false,);
   });
 });

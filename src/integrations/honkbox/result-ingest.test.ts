@@ -13,9 +13,10 @@
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { stagedArtifactContains, } from "../../test-utils/honkbox-artifact-leak";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
@@ -486,7 +487,7 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
     await insertUsers(fixture.db, "hb-kind-corrupt", "Honkbox Kind Corrupt",);
     const ownerId = await ownerIdFor(fixture.db, "hb-kind-corrupt",);
     const jobId = "job-kind-corrupt";
-    const bytes = Buffer.from("corrupt-bytes",);
+    const bytes = Buffer.from("hb-corrupt-marker-1204",);
     const hash = createHash("sha256",).update(bytes,).digest("hex",);
     const frames = [
       {
@@ -509,10 +510,6 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
         sha256: "0".repeat(64,),
       },
     ];
-
-    // The temp root is private to this test, so the ingest must not add a
-    // dir of its own.
-    const before = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
 
     let downloads = 0;
     await withMockFetch(() => {
@@ -541,10 +538,8 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
       // Both artifacts were fetched and validated before the first write.
       expect(downloads,).toBe(2,);
 
-      // The failing artifact's temp dir is cleaned up too - the ingest leaves
-      // no dir of its own behind.
-      const leaked = readdirSync(appTmpRoot("honkbox",),).filter((entry,) => entry.startsWith("honkbox-artifact-",));
-      expect(leaked,).toEqual(before,);
+      // Marker bytes identify this test's staged dirs; foreign dirs are ignored.
+      expect(stagedArtifactContains(appTmpRoot("honkbox",), bytes.toString(),),).toBe(false,);
 
       const rows = await fixture.db.selectFrom("assets",).selectAll().where(
         "owner_id",
