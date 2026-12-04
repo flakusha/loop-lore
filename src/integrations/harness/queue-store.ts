@@ -48,6 +48,8 @@ export interface InsertQueuedTurn {
   requestedBy: string;
   /** The enqueueing principal's site role; null when unauthenticated. */
   requestedRole: string | null;
+  /** Canonical worktree branch ref, resolved by the server before insert. */
+  worktreeRef?: string;
   /** Optional correlation id, passed through to the dispatch. */
   turnKey?: string;
   /** Explicit provider/id model override, persisted for the dispatch. */
@@ -81,6 +83,7 @@ export async function insertQueuedTurns(
       requested_model: turn.requestedModel ?? null,
       priority: turn.priority ?? 0,
       deadline_at: turn.deadlineAt ?? null,
+      worktree_ref: turn.worktreeRef ?? null,
       created_at: turn.createdAt,
     })),)
     .execute();

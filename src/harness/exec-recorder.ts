@@ -59,6 +59,12 @@ export interface ExecRunInput {
    * stamped at build time (null when the slug is undeterminable).
    */
   instanceId?: string | null;
+  /**
+   * Canonical worktree ref from the resolved turn. When present the record's
+   * `branch` is this ref, so a worktree run is not misattributed to the
+   * boot checkout's branch. Omitted keeps boot git context.
+   */
+  worktreeRef?: string | null;
 }
 
 /**
@@ -120,7 +126,8 @@ function tokenCount(v: number | undefined,): number {
  * @returns The record, ready for `appendExecLog`.
  */
 export function buildRunRecord(input: ExecRunInput, server?: ServerBind,): HarnessRunRecord {
-  const { branch, gitSha, } = getGitContext();
+  const { branch: bootBranch, gitSha, } = getGitContext();
+  const branch = input.worktreeRef ?? bootBranch;
   const tools = input.tools ?? [];
   return {
     runId: newRunId(),
@@ -144,6 +151,7 @@ export function buildRunRecord(input: ExecRunInput, server?: ServerBind,): Harne
     tokensIn: tokenCount(input.usage?.promptTokens,),
     tokensOut: tokenCount(input.usage?.completionTokens,),
     branch,
+    worktreeRef: input.worktreeRef ?? null,
     gitSha,
     pid: LOG_PID,
     msg: input.msg ?? null,

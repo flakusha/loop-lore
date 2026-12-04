@@ -138,6 +138,31 @@ describe("delegate_task spawn", () => {
     expect(json.depth,).toBe(1,);
   });
 
+  test("carries a bare worktree ref into the queued row (never a path)", async () => {
+    const { status, json, } = await spawnAs(ALICE, {
+      prompt: "deleg-worktree-carry",
+      worktreeRef: "feature-x",
+    },);
+
+    expect(status,).toBe(201,);
+    expect(Value.Check(DelegateTaskBody, spawnBody({ worktreeRef: "feature-x", },),),).toBe(true,);
+    expect(Value.Check(DelegateTaskBody, spawnBody({ worktreeRef: "/etc/passwd", },),),).toBe(true,);
+
+    const row = await db.selectFrom("harness_queue_turns",)
+      .select(["id", "worktree_ref",],)
+      .where("id", "=", (json as { delegationId: string }).delegationId,)
+      .executeTakeFirst();
+
+    expect(row?.worktree_ref,).toBe("feature-x",);
+
+    // The cap of 5 is shared with the other tests in this file; release the
+    // child so the later list/cancel cases still see headroom.
+    await runFacadeOp(buildRegistry(), ctxFor(ALICE,), "delegate_task", {
+      action: "cancel",
+      delegationId: (json as { delegationId: string }).delegationId,
+    },);
+  });
+
   test("answers 403 while the master switch is off", async () => {
     const { status, json, } = await spawnAs(
       ALICE,

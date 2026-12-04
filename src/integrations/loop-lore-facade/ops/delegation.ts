@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 320
+// size-allow: 340
 
 // src/integrations/loop-lore-facade/ops/delegation.ts — the `delegate_task`
 // facade op (TASK-harness-subagent-delegation, slice 1).
@@ -115,6 +115,7 @@ const DelegateSpawnBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 const DelegateListBody = t.Object({
@@ -149,6 +150,7 @@ export const DelegateTaskBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
   limit: t.Optional(t.Number(),),
   delegationId: t.Optional(t.String({ minLength: 1, },),),
 },);
@@ -250,6 +252,7 @@ async function handleSpawn(opts: {
     requestedBy: userId,
     requestedRole: userRole,
     turnKey,
+    worktreeRef: body.worktreeRef,
     createdAt: new Date().toISOString(),
   },],);
 
@@ -260,6 +263,7 @@ async function handleSpawn(opts: {
     result: "ok",
     task: "delegate_task spawn",
     profile: body.profile,
+    worktreeRef: body.worktreeRef,
     msg: `child ${turnKey} by ${userId} (steps ${maxSteps}, timeout ${timeoutMs}ms)`,
   },);
 

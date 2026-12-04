@@ -13,7 +13,7 @@
  * fixture log is read before the server is stopped (stop removes its dir).
  */
 import { afterEach, describe, expect, it, } from "bun:test";
-import { mkdtempSync, rmSync, } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { type FakeAcpLogEntry, type FakeAcpServer, startFakeAcp, } from "./fake-acp-server";
@@ -80,5 +80,41 @@ describe("harness runtime session cwd (fake ACP fixture)", () => {
     await runtime.registry.ensureProbed("p",);
 
     expect(sessionParams(server.readLog(),)?.cwd,).toBe(process.cwd(),);
+  });
+
+  it("passes one per-turn worktree root to the session, permission and fs bridges", async () => {
+    const root = sandboxDir();
+    const note = join(root, "note.txt",);
+    const written = join(root, "written.txt",);
+    writeFileSync(note, "worktree note", "utf8",);
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_LOG_PARAMS: "1",
+      FAKE_READ_FILE: note,
+      FAKE_WRITE_FILE: written,
+      FAKE_WRITE_CONTENT: "from the agent",
+    },);
+
+    const runtime = createHarnessRuntime({
+      acp: {
+        enabled: true,
+        profiles: [{ name: "p", command: server.argv, tiers: { fast: { model: "m", capabilities: [], }, }, },],
+      },
+    },);
+
+    await runtime.selector.runTurn(
+      { taskType: "harness", needsCapabilities: [], worktreeRoot: root, },
+      "go",
+      runtime.factory,
+    );
+
+    const entries = server.readLog();
+    expect(sessionParams(entries,)?.cwd,).toBe(root,);
+    const read = entries.find((item,): item is Extract<FakeAcpLogEntry, { event: "read_text" }> =>
+      item.event === "read_text"
+    );
+
+    expect(read?.content,).toEqual({ content: "worktree note", },);
+    expect(readFileSync(written, "utf8",),).toBe("from the agent",);
   });
 });

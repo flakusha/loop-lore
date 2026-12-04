@@ -11,6 +11,7 @@
 import { describe, expect, test, } from "bun:test";
 import { createExternalToolCommands, } from "../assistant/commands/external-tools";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
+import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import {
   catalogLines,
   filterRegistry,
@@ -18,6 +19,7 @@ import {
   subagentSubset,
   TOOL_REGISTRY,
   type ToolRegistryEntry,
+  toolsForWorktree,
 } from "./tool-registry";
 
 describe("tool registry filtering", () => {
@@ -115,6 +117,61 @@ describe("subagent subset inheritance", () => {
   });
 });
 
+describe("worktree tool factory", () => {
+  function fakeSpawn() {
+    let last: ExternalSpawnOptions | undefined;
+    const spawn = (opts: ExternalSpawnOptions,): ExternalProcess => {
+      last = opts;
+      return {
+        stdout: new ReadableStream<Uint8Array>({
+          start(controller,) {
+            controller.enqueue(new TextEncoder().encode("ok",),);
+            controller.close();
+          },
+        },),
+        stderr: new ReadableStream<Uint8Array>({
+          start(controller,) {
+            controller.close();
+          },
+        },),
+        exited: Promise.resolve(0,),
+        kill: () => {},
+      };
+    };
+
+    return { spawn, calls: () => last, };
+  }
+
+  test("every worktree tool spawns at the resolved root", async () => {
+    const root = "/srv/worktree";
+    const fake = fakeSpawn();
+    const seen: string[] = [];
+    const tools = toolsForWorktree(root, {
+      spawn: fake.spawn,
+      caller: (call,) => {
+        seen.push(call.cwd ?? "",);
+        return Promise.resolve("ok",);
+      },
+      server: { transport: "stdio", command: "/nonexistent", allowlist: ["web_search",], },
+    },);
+
+    expect(tools.map((tool,) => tool.name),).toEqual([
+      "rtk_run",
+      "ctx_call",
+      "web_search",
+      "sandbox_run",
+    ],);
+
+    await tools[0]!.handler({ argv: ["status",], },);
+    expect(fake.calls()?.cwd,).toBe(root,);
+    await tools[1]!.handler({ tool: "ctx_tree", args: {}, },);
+    expect(fake.calls()?.cwd,).toBe(root,);
+    await tools[2]!.handler({ query: "x", },);
+    expect(seen,).toEqual([root,],);
+    await tools[3]!.handler({ code: "1+1", },);
+    expect(fake.calls()?.cwd,).toBe(root,);
+  });
+});
 describe("discover_tools chat surface (/tools)", () => {
   const deps = {
     enabled: () => true,

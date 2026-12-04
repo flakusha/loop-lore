@@ -29,6 +29,25 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/crea
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { harnessQueueRoutes, } from "./queue";
 
+import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { basename, join, } from "node:path";
+import { setTurnWorktreeListerForTests, } from "../../integrations/harness/repo-access/principal-scope";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Route tests for the harness turn queue surface
+ * an uncomposed queue reads 503 (the surface is inert when the integration
+ * is disabled), and enqueue/list/cancel round-trip the queue service.
+ *
+ * Resource contract (parallel-safe): ONE in-memory migrated DB per test
+ * (fixed fixture ids are per-DB, so cross-test uniqueness holds), a stub
+ * dispatch seam whose turns the test settles by hand (no sleeps), and the
+ * process-shared queue singleton reset around EVERY test in
+ * beforeEach/afterEach (resetHarnessTurnQueue). Each test settles every turn
+ * it enqueues, so no gates leak into sibling tests.
+ */
+
 /** The runtime is only an enqueue-time gate here; the stub never reads it. */
 const FAKE_RUNTIME = {} as HarnessRuntime;
 
@@ -44,11 +63,14 @@ function stubDispatch(): {
   dispatch: HarnessQueueDispatch;
   calls: DispatchHarnessTurnOptions[];
   settle: (prompt: string, messageId: string,) => void;
+  waitForCall: () => Promise<void>;
 } {
   const calls: DispatchHarnessTurnOptions[] = [];
   const gates = new Map<string, (verdict: Promise<DispatchHarnessTurnOutcome>,) => void>();
+  const waiters: Array<() => void> = [];
   const dispatch: HarnessQueueDispatch = (options,) => {
     calls.push(options,);
+    for (const notify of waiters.splice(0, waiters.length,)) { notify(); }
     return new Promise<DispatchHarnessTurnOutcome>((resolve, reject,) => {
       gates.set(options.prompt, (verdict,) => verdict.then(resolve, reject,),);
     },);
@@ -59,6 +81,12 @@ function stubDispatch(): {
     calls,
     settle(prompt, messageId,) {
       gates.get(prompt,)!(Promise.resolve({ turn: {} as DispatchHarnessTurnOutcome["turn"], messageId, },),);
+    },
+    async waitForCall() {
+      if (calls.length > 0) { return; }
+      await new Promise<void>((resolve,) => {
+        waiters.push(resolve,);
+      },);
     },
   };
 }
@@ -151,7 +179,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   resetHarnessTurnQueue();
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   resetHarnessAdminSettings();
+  setTurnWorktreeListerForTests(null, process.cwd(),);
   await destroyTestDb(fixture,);
 },);
 
@@ -303,6 +333,72 @@ describe("harnessQueueRoutes", () => {
       expect(await queued.json(),).toMatchObject({ ok: true, },);
 
       stub.settle("head", "m1",);
+    });
+  });
+
+  describe("worktree refs", () => {
+    it("rejects a path-shaped ref at the schema boundary", async () => {
+      composeQueue(stubDispatch().dispatch,);
+      const body = bodyWith("traversal",);
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        ...body,
+        turns: [{ ...body.turns[0], worktreeRef: "../private", },],
+      },);
+
+      expect(res.status,).toBe(400,);
+    });
+
+    it("resolves the ref server-side and stores only the canonical branch", async () => {
+      // The route resolves against the SERVER cwd, so the fixture worktree
+      // must live under that checkout's canonical tree/ directory.
+      const repoRoot = process.cwd();
+      const treeRoot = join(repoRoot, "tree",);
+      const createdTree = !existsSync(treeRoot,);
+      mkdirSync(treeRoot, { recursive: true, },);
+      const root = mkdtempSync(join(treeRoot, "route-wt-",),);
+      const branch = basename(root,);
+      setTurnWorktreeListerForTests(() =>
+        [
+          `worktree ${repoRoot}`,
+          "HEAD abc",
+          "branch refs/heads/main-checkout",
+          "",
+          `worktree ${root}`,
+          "HEAD abc",
+          `branch refs/heads/${branch}`,
+          "",
+        ].join("\n",), repoRoot,);
+
+      try {
+        const stub = stubDispatch();
+        composeQueue(stub.dispatch,);
+        const body = bodyWith("route-wt",);
+        const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+          ...body,
+          turns: [{ ...body.turns[0], worktreeRef: branch, },],
+        },);
+
+        expect(res.status,).toBe(200,);
+
+        // The route resolver, the claim and the queue's re-resolve each add
+        // an async hop; the stub signals the exact hop, no timed wait.
+        await stub.waitForCall();
+        expect(stub.calls,).toHaveLength(1,);
+        expect(stub.calls[0]?.worktreeRef,).toBe(branch,);
+        expect(stub.calls[0]?.worktreeRoot,).toBe(root,);
+        const row = await fixture.db
+          .selectFrom("harness_queue_turns",)
+          .select("worktree_ref",)
+          .executeTakeFirst();
+
+        expect(row?.worktree_ref,).toBe(branch,);
+
+        stub.settle("route-wt", "m1",);
+        await flush();
+      } finally {
+        rmSync(root, { recursive: true, force: true, },);
+        if (createdTree) { rmSync(treeRoot, { recursive: true, force: true, },); }
+      }
     });
   });
 });

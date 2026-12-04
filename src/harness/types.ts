@@ -65,6 +65,12 @@ export interface HarnessRunRecord {
    * written before per-instance attribution existed.
    */
   instanceId?: string | null;
+  /**
+   * Canonical worktree ref for a turn that ran in a worktree. Null/absent
+   * keeps the boot-level git context in `branch` and `gitSha` (the record
+   * still attributes the process that wrote it).
+   */
+  worktreeRef?: string | null;
 }
 
 // Read-model shapes (summaries, filters, stats rollups) live in ./read-models

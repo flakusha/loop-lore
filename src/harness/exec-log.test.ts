@@ -52,15 +52,17 @@ function sample(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecord {
     tier: null,
     acpSessionId: null,
     instanceId: null,
+    worktreeRef: null,
     ...overrides,
   };
 }
 
 describe("harness types", () => {
   it("round-trips a record through the wire shape without loss", () => {
-    const record = sample();
-    const wire = serializeRun(record,);
-    expect(deserializeRun(JSON.stringify(wire,),),).toEqual(record,);
+    for (const record of [sample(), sample({ worktreeRef: "turn-cwd", },),]) {
+      const wire = serializeRun(record,);
+      expect(deserializeRun(JSON.stringify(wire,),),).toEqual(record,);
+    }
   });
 
   it("serializes to snake_case so the JSONL greps like the ledger", () => {
@@ -91,6 +93,7 @@ describe("harness types", () => {
       "tools",
       "ts",
       "turn_id",
+      "worktree_ref",
     ],);
   });
 

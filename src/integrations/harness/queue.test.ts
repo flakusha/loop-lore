@@ -19,7 +19,6 @@
  * paths — order-independent under the parallel runner.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
@@ -54,6 +53,27 @@ import {
 } from "./runtime";
 import { createSharedAdmissionBudget, } from "./shared-admission-budget";
 
+import { setTurnWorktreeListerForTests, } from "./repo-access/principal-scope";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Queue service tests (TASK-harness-multi-agent-turn-queue).
+ *
+ * Resource contract (parallel-safe): ONE in-memory migrated DB per test (its
+ * own user/actor/chat ids), a stub dispatch seam whose turns the test settles
+ * by hand (caller-held promise gates — exact ordering, no sleeps), and the
+ * process-shared singletons reset around EVERY test in beforeEach/afterEach:
+ * resetHarnessTurnQueue (queue singleton), resetHarnessRuntime +
+ * resetHarnessAdminSettings + resetExecLogPath (the integration e2e's temp
+ * exec-log). The queue's drain machinery is per-INSTANCE, so one instance's
+ * parked gates cannot hang another's idle(); every test settles everything
+ * it enqueues, so no gates leak into sibling tests. The end-to-end and
+ * authorization tests run the REAL dispatchHarnessTurn over in-memory fake
+ * no ports, no fixed
+ * paths — order-independent under the parallel runner.
+ */
+
 let fixture: TestDb;
 let userId: string;
 let actorId: string;
@@ -65,6 +85,8 @@ let queue: HarnessTurnQueue;
 let stub: ReturnType<typeof stubDispatch>;
 let execLog: string;
 
+/** Repo roots whose lister override this file installed. */
+const listerRoots: string[] = [];
 /** The runtime is only an enqueue-time gate for the stub; never touched. */
 const FAKE_RUNTIME = {} as HarnessRuntime;
 
@@ -84,11 +106,14 @@ function stubDispatch(): {
   calls: DispatchHarnessTurnOptions[];
   settle: (prompt: string, messageId: string,) => void;
   fail: (prompt: string, error: Error,) => void;
+  waitForCall: () => Promise<void>;
 } {
   const calls: DispatchHarnessTurnOptions[] = [];
   const gates = new Map<string, (verdict: Promise<DispatchHarnessTurnOutcome>,) => void>();
+  const waiters: Array<() => void> = [];
   const dispatch: HarnessQueueDispatch = (options,) => {
     calls.push(options,);
+    for (const notify of waiters.splice(0, waiters.length,)) { notify(); }
     return new Promise<DispatchHarnessTurnOutcome>((resolve, reject,) => {
       gates.set(options.prompt, (verdict,) => verdict.then(resolve, reject,),);
     },);
@@ -104,6 +129,12 @@ function stubDispatch(): {
       gates.get(prompt,)!((async () => {
         throw error;
       })(),);
+    },
+    async waitForCall() {
+      if (calls.length > 0) { return; }
+      await new Promise<void>((resolve,) => {
+        waiters.push(resolve,);
+      },);
     },
   };
 }
@@ -186,6 +217,9 @@ afterEach(async () => {
   resetHarnessRuntime();
   resetHarnessAdminSettings();
   resetExecLogPath();
+  for (const root of listerRoots.splice(0, listerRoots.length,)) {
+    setTurnWorktreeListerForTests(null, root,);
+  }
 
   if (execLog) {
     const fixtureDir = dirname(execLog,);
@@ -788,5 +822,61 @@ describe("authorization at admission", () => {
     expect(rows.get("stale",),).toMatchObject({ status: "failed", error_code: "role_denied", },);
     expect(rows.get("live",),).toMatchObject({ status: "completed", },);
     expect(rows.get("live",)?.result_message_id,).not.toBeNull();
+  });
+});
+
+describe("worktree ref round-trip", () => {
+  it("persists the ref and re-resolves it with a server principal at dispatch", async () => {
+    const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "queue-wt-",),);
+    const root = join(repoRoot, "tree", "wt-queue",);
+    mkdirSync(root, { recursive: true, },);
+    setTurnWorktreeListerForTests(() =>
+      [
+        `worktree ${repoRoot}`,
+        "HEAD abc",
+        "branch refs/heads/main-checkout",
+        "",
+        `worktree ${root}`,
+        "HEAD abc",
+        "branch refs/heads/wt-queue",
+        "",
+      ].join("\n",), repoRoot,);
+
+    listerRoots.push(repoRoot,);
+
+    try {
+      const localQueue = createHarnessTurnQueue({
+        database: fixture.db,
+        runtime: () => FAKE_RUNTIME,
+        dispatch: stub.dispatch,
+        repoRoot,
+      },);
+
+      const { turnIds, } = await localQueue.enqueue({
+        requestedBy: userId,
+        requestedRole: "admin",
+        turns: [{ ...spec("omp", "wt-prompt",), worktreeRef: "wt-queue", },],
+      },);
+
+      expect(turnIds,).toHaveLength(1,);
+      // The re-resolve adds one realpath hop before the dispatch seam.
+      await stub.waitForCall();
+
+      expect(stub.calls,).toHaveLength(1,);
+      expect(stub.calls[0]?.worktreeRef,).toBe("wt-queue",);
+      expect(stub.calls[0]?.worktreeRoot,).toBe(root,);
+      const row = await fixture.db
+        .selectFrom("harness_queue_turns",)
+        .select("worktree_ref",)
+        .where("id", "=", turnIds[0]!,)
+        .executeTakeFirst();
+
+      expect(row?.worktree_ref,).toBe("wt-queue",);
+
+      stub.settle("wt-prompt", "m-wt",);
+      await localQueue.idle();
+    } finally {
+      rmSync(repoRoot, { recursive: true, force: true, },);
+    }
   });
 });

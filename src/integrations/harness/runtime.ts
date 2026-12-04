@@ -301,19 +301,21 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
 
   const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
     const configured = sandboxRootFor(options.acp, profile,);
-    // A THREAD's FS root is its thread dir: the thread scope wins over the
-    // profile's configured sandbox root, so a thread never works in (and is
-    // never judged against) a directory another principal owns.
+    // A THREAD's FS root is its thread dir: the thread scope wins over
+    // everything else, so a thread never works in (and is never judged
+    // against) a directory another principal owns. Otherwise a per-turn
+    // worktree root (passed as cwd by the selector) wins over the static
+    // profile knob; every knob below reads this ONE resolved root.
     const thread = opts?.thread;
     const threadRoot = thread?.root;
     // The read/write bridges are confined to the SAME root the asks are
     // judged against, so the advertised `fs` capabilities are backed. ACP
     // routes no permission ask through a file read or write.
-    const root = threadRoot ?? configured ?? opts?.cwd ?? process.cwd();
+    const root = threadRoot ?? opts?.cwd ?? configured ?? process.cwd();
     const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
     const adapter = await baseFactory(profile, command, {
       ...opts,
-      cwd: threadRoot ?? configured ?? opts?.cwd,
+      cwd: root,
       readTextFile: (path,) => readSandboxedText(root, path,),
       writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
       protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,
@@ -358,7 +360,11 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     return adapter;
   };
 
-  const composed = new ProfileRegistry({ acp: options.acp, factory: queueFactory, },);
+  const composed = new ProfileRegistry({
+    acp: options.acp,
+    factory: queueFactory,
+    defaultRootFor: (profile,) => sandboxRootFor(options.acp, profile,) ?? process.cwd(),
+  },);
   registry = composed;
   const ledger = new UsageLedger();
   const breaker = new ProfileBreaker((profile,) => composed.healthThresholds(profile,));

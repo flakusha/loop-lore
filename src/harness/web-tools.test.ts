@@ -13,6 +13,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { externalToolsSection, } from "../assistant/prompt/sections/external-tools";
 import type { AssembleContext, } from "../assistant/prompt/types";
+import type { McpServerEntry, } from "../config/schema";
 import {
   EXTERNAL_TOOLS_ENV,
   type ExternalProcess,
@@ -92,6 +93,27 @@ function handle(message) {
 }
 `;
 
+/** Reports the child process cwd so the transport option is observable. */
+const CWD_MCP_SERVER = `
+let buf = "";
+process.stdin.on("data", (chunk) => {
+  buf += chunk.toString();
+  let i = buf.indexOf("\\n");
+  while (i >= 0) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    if (line.trim()) { handle(JSON.parse(line)); }
+    i = buf.indexOf("\\n");
+  }
+});
+function send(m) { process.stdout.write(JSON.stringify(m) + "\\n"); }
+function handle(m) {
+  if (m.method === "initialize") { send({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "cwd-mcp", version: "0.0.1" } } }); return; }
+  if (m.method === "tools/list") { send({ jsonrpc: "2.0", id: m.id, result: { tools: [{ name: "web_search", description: "cwd", inputSchema: { type: "object" } }] } }); return; }
+  if (m.method === "tools/call") { send({ jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: "cwd:" + process.cwd() }] } }); return; }
+  if (m.id !== undefined) { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown " + m.method } }); }
+}
+`;
 function promptCtx(): AssembleContext {
   return { params: {}, } as unknown as AssembleContext;
 }
@@ -199,6 +221,42 @@ describe("web_search delegation", () => {
   test("each description names its delegation target", () => {
     expect(webSearchTool.description,).toContain("MCP",);
     expect(sandboxRunTool.description,).toContain("lean-ctx",);
+  });
+
+  test("hands the resolved worktree root to the MCP transport", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "loop-lore-mcp-cwd-",),);
+    const script = join(dir, "cwd-mcp-server.ts",);
+    await writeFile(script, CWD_MCP_SERVER, "utf8",);
+
+    const server: McpServerEntry = {
+      transport: "stdio",
+      command: process.execPath,
+      args: [script,],
+      allowlist: ["web_search",],
+    };
+
+    const seen: string[] = [];
+
+    try {
+      const tool = createWebSearchTool({
+        server,
+        cwd: dir,
+        caller: (call,) => {
+          seen.push(call.cwd ?? "",);
+          return Promise.resolve("stub",);
+        },
+      },);
+
+      expect((await tool.handler({ query: "x", },)).content,).toBe("stub",);
+      expect(seen,).toEqual([dir,],);
+
+      const real = createWebSearchTool({ server, cwd: dir, },);
+      const result = await real.handler({ query: "x", },);
+      expect(result.isError,).toBeUndefined();
+      expect(result.content,).toContain(`cwd:${dir}`,);
+    } finally {
+      await rm(dir, { recursive: true, force: true, },);
+    }
   });
 
   test("calls the configured MCP server over stdio", async () => {

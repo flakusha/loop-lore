@@ -55,15 +55,20 @@ export interface ProfileRegistryOptions {
   acp: { enabled: boolean; profiles: AcpProfileConfig[] };
   /** Adapter factory (omp in production, fake in tests). */
   factory: HarnessAdapterFactory;
+  /** Default root for legacy `connection(profile)` callers; process cwd by default. */
+  defaultRootFor?: (profile: string,) => string;
 }
 
 /** */
 export class ProfileRegistry {
   private readonly profiles: AcpProfileConfig[];
   private readonly factory: HarnessAdapterFactory;
+  /** (profile, root) → adapter, so one profile can serve several worktrees. */
   private readonly connections = new Map<string, HarnessAcpAdapter>();
   private readonly probed = new Map<string, ProbeResult>();
   private readonly pending = new Map<string, Promise<ProbeResult>>();
+  private readonly keyProfiles = new Map<string, string>();
+  private readonly defaultRootFor: (profile: string,) => string;
 
   /**
    * @param options - config + adapter factory
@@ -71,6 +76,18 @@ export class ProfileRegistry {
   constructor(options: ProfileRegistryOptions,) {
     this.profiles = options.acp.profiles;
     this.factory = options.factory;
+    this.defaultRootFor = options.defaultRootFor ?? (() => process.cwd());
+  }
+
+  /**
+   * Composite key for one (profile, root) connection. Legacy callers omit
+   * the root and get the default-root connection, unchanged.
+   * @param name - profile name
+   * @param root - explicit server-resolved root, or undefined for default
+   * @returns the composite map key
+   */
+  private keyFor(name: string, root?: string,): string {
+    return `${name}\u0000${root ?? this.defaultRootFor(name,)}`;
   }
 
   /**
@@ -103,28 +120,31 @@ export class ProfileRegistry {
    * Probe a profile once (lazy, memoized): connect, enumerate advertised
    * models, validate tier ids. Concurrent callers share one probe.
    * @param name - profile name
+   * @param root - server-resolved worktree root, or undefined for default
    * @returns the probe result; never throws.
    */
-  ensureProbed(name: string,): Promise<ProbeResult> {
-    const cached = this.probed.get(name,);
+  ensureProbed(name: string, root?: string,): Promise<ProbeResult> {
+    const key = this.keyFor(name, root,);
+    const cached = this.probed.get(key,);
     if (cached) { return Promise.resolve(cached,); }
-    const inFlight = this.pending.get(name,);
+    const inFlight = this.pending.get(key,);
     if (inFlight) { return inFlight; }
-    const promise = this.probe(name,).finally(() => {
-      this.pending.delete(name,);
+    const promise = this.probe(name, root ?? this.defaultRootFor(name,), key,).finally(() => {
+      this.pending.delete(key,);
     },);
 
-    this.pending.set(name, promise,);
+    this.pending.set(key, promise,);
     return promise;
   }
 
   /**
    * The live adapter for a probed profile.
    * @param name - profile name
+   * @param root - server-resolved worktree root, or undefined for default
    * @returns the adapter, or undefined when unprobed/unhealthy.
    */
-  connection(name: string,): HarnessAcpAdapter | undefined {
-    return this.connections.get(name,);
+  connection(name: string, root?: string,): HarnessAcpAdapter | undefined {
+    return this.connections.get(this.keyFor(name, root,),);
   }
 
   /**
@@ -133,12 +153,12 @@ export class ProfileRegistry {
    * Shutdown path — keeps a mid-turn agent from surviving server exit.
    */
   closeAll(): void {
-    for (const [name, adapter,] of this.connections) {
+    for (const [key, adapter,] of this.connections) {
       try {
         adapter.close();
       } catch (error) {
         log()?.warn("harness profile close failed during shutdown", {
-          profile: name,
+          profile: this.keyProfiles.get(key,) ?? key,
           error: (error as Error).message,
         },);
       }
@@ -150,16 +170,21 @@ export class ProfileRegistry {
   /**
    * Run the actual probe for one profile.
    * @param name - profile name
+   * @param root - server-resolved root passed to the adapter factory
+   * @param key - composite cache key
    * @returns memoized probe result.
    */
-  private async probe(name: string,): Promise<ProbeResult> {
+  private async probe(name: string, root: string, key: string,): Promise<ProbeResult> {
     const cfg = this.config(name,);
     if (!cfg) {
-      return this.memoize({ profile: name, state: "unhealthy", tiers: [], models: [], error: "unknown profile", },);
+      return this.memoize(
+        { profile: name, state: "unhealthy", tiers: [], models: [], error: "unknown profile", },
+        key,
+      );
     }
 
     try {
-      const adapter = await this.factory(name, cfg.command,);
+      const adapter = await this.factory(name, cfg.command, { cwd: root, },);
       const advertised = new Set(await adapter.enumerateModels(),);
       const tiers: ProbedTier[] = (Object.keys(cfg.tiers,) as Array<"good" | "fast">).map((tier,) => {
         const model = cfg.tiers[tier]?.model ?? "";
@@ -174,8 +199,9 @@ export class ProfileRegistry {
         return { tier, model, advertised: advertisedOk, };
       },);
 
-      this.connections.set(name, adapter,);
-      return this.memoize({ profile: name, state: "healthy", tiers, models: [...advertised,], },);
+      this.connections.set(key, adapter,);
+      this.keyProfiles.set(key, name,);
+      return this.memoize({ profile: name, state: "healthy", tiers, models: [...advertised,], }, key,);
     } catch (error) {
       log()?.warn("harness profile probe failed — marked unhealthy", {
         profile: name,
@@ -188,17 +214,18 @@ export class ProfileRegistry {
         tiers: [],
         models: [],
         error: (error as Error).message,
-      },);
+      }, key,);
     }
   }
 
   /**
    * Cache a probe result.
    * @param result - the finished probe
+   * @param key - composite cache key
    * @returns the same result, for tail-call ergonomics.
    */
-  private memoize(result: ProbeResult,): ProbeResult {
-    this.probed.set(result.profile, result,);
+  private memoize(result: ProbeResult, key: string,): ProbeResult {
+    this.probed.set(key, result,);
     return result;
   }
 }

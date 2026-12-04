@@ -38,11 +38,13 @@ import {
   recallHarnessMemories,
   storeHarnessRunSummary,
 } from "../../memory/harness-recall";
+import { principalKind, } from "../../middleware/principal-kind";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
+import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
 import { resolveThreadBinding, } from "./thread-binding";
 import { HARNESS_THREAD_ID_ENV, } from "./thread-principal";
@@ -113,6 +115,12 @@ export interface DispatchHarnessTurnOptions {
   actorId: string;
   /** Tier preference; absent → the selector's task-type default. */
   tier?: TurnRequirement["preferredTier"];
+  /** Canonical worktree branch ref read back from the queue row. */
+  worktreeRef?: string;
+  /** Canonical repo root for resolution; the server cwd by default. */
+  repoRoot?: string;
+  /** Server-resolved root; honoured only when it matches the resolved ref. */
+  worktreeRoot?: string;
   /** Correlation id for the exec-log line and the rows' idempotency key. */
   turnKey?: string;
 }
@@ -139,6 +147,7 @@ export async function dispatchHarnessTurn(
   // between enqueue (or any earlier check) and this line fails closed below
   // instead of executing at the old role.
   const liveRole = await resolveUserRole(options.database, options.userId,);
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // A NON-admin caller runs under a THREAD binding: a server-resolved
   // principal (one user, one chat, one actor) plus the thread user's own
   // provider keys. The admin path is untouched — it never resolves a thread
@@ -201,6 +210,29 @@ export async function dispatchHarnessTurn(
     );
   }
 
+  // The queue row supplies only a canonical ref. The server re-resolves it
+  // here with an internal-service principal attributed to the requester, so
+  // a stale row or a tampered root cannot widen the execution directory.
+  let worktreeRoot: string | undefined;
+  if (options.worktreeRef !== undefined && options.worktreeRef !== "") {
+    const resolved = await resolveTurnWorktreeRoot({
+      principal: { kind: principalKind("internal-service",), userId: options.userId, },
+      worktreeRef: options.worktreeRef,
+      repoRoot: options.repoRoot ?? process.cwd(),
+    },);
+
+    if (!resolved.ok) {
+      throw new HarnessDispatchError("turn_failed", `worktree refused (${resolved.code}): ${resolved.message}`,);
+    }
+
+    worktreeRoot = resolved.root;
+    if (options.worktreeRoot !== undefined && options.worktreeRoot !== worktreeRoot) {
+      throw new HarnessDispatchError("turn_failed", "the worktree root does not match the resolved ref",);
+    }
+  } else if (options.worktreeRoot !== undefined) {
+    throw new HarnessDispatchError("turn_failed", "a worktree root requires a canonical worktree ref",);
+  }
+
   const turnKey = options.turnKey ?? randomUUID();
   const requirement: TurnRequirement = {
     taskType: HARNESS_TASK_TYPE,
@@ -211,12 +243,14 @@ export async function dispatchHarnessTurn(
     ...(options.tier ? { preferredTier: options.tier, } : {}),
     ...(options.requestedModel ? { model: options.requestedModel, } : {}),
     ...(options.priority !== undefined ? { priority: options.priority, } : {}),
+    ...(worktreeRoot ? { worktreeRoot, } : {}),
   };
 
   const run = {
     taskType: toHarnessTaskType(HARNESS_TASK_TYPE,),
     task: options.prompt.replace(/\s+/g, " ",).trim().slice(0, 200,),
     turnId: turnKey,
+    worktreeRef: options.worktreeRef,
   };
 
   // Turn-start recall: prior run summaries for this chat prefix the prompt.
@@ -271,6 +305,7 @@ export async function dispatchHarnessTurn(
       scope
         ? { connection: "thread", scope, }
         : { connection: "shared", },
+
     );
   } catch (error) {
     recordExecRun({
