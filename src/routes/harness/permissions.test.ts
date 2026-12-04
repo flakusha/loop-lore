@@ -19,6 +19,7 @@ import { type HarnessAdapterFactory, PermissionAskGoneError, } from "../../integ
 import { resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
 import { fakeFactory, } from "../../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
+import { createLogger, getChildLogger, getLogger, type LogEntry, type Logger, setGlobalLogger, } from "../../logger";
 import { harnessPermissionRoutes, } from "./permissions";
 
 beforeEach(() => {
@@ -151,6 +152,38 @@ describe("harnessPermissionRoutes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { items: Array<{ id: string }> };
     expect(body.items.map((item,) => item.id),).toEqual([own, foreign,],);
+  });
+
+  it("logs a not_owner refusal with the ask id, decider and code", async () => {
+    await composeRuntime();
+    const foreign = await parkEditAsk("u2",);
+
+    const entries: LogEntry[] = [];
+    let previous: Logger | null = null;
+    try {
+      previous = getLogger();
+    } catch { /* no root logger yet */ }
+    setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "warn", },),);
+    try {
+      const child = getChildLogger("routes.harness",);
+      child?.addTransport({
+        name: "capture",
+        write: (entry,) => {
+          entries.push(entry,);
+          return Promise.resolve();
+        },
+        flush: () => Promise.resolve(),
+      },);
+
+      const res = await hit("member", "POST", `/api/v1/harness/permissions/${foreign}/deny`,);
+      expect(res.status,).toBe(403,);
+      await child?.flush();
+
+      const refusal = entries.find((entry,) => entry.message === "harness permission decision refused: not owner");
+      expect(refusal?.meta,).toMatchObject({ askId: foreign, decider: "u1", code: "not_owner", },);
+    } finally {
+      setGlobalLogger(previous as Logger,);
+    }
   });
 
   it("a non-admin decides their own ask", async () => {
