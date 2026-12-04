@@ -27,7 +27,7 @@ Verified 2026-12-03 (parent research §2): `TASK-per-user-isolation-gate` (Done)
 - [x] Secret mount: the thread's own keys are mounted as 0600 files inside the thread dir and handed to the child as a path only; no secret file is written unless the isolation gate allowed the turn; the thread child's env starts from a minimal allowlist, so the SERVER's provider credentials are not inherited, and `scrubEnv` remains the floor.
 - [x] FS root = thread dir (cwd AND FS-bridge root), with no admin `additionalDirectories`; `requestRootChange` escalation stays explicit + audited with the thread subject.
 - [x] A thread's permission asks are answered on that thread's own child, never on the shared per-profile connection, and a decision is authorized against the ask's owner.
-- [x] Tests: cross-user row access denied, secret absent from child env, escalation audited.
+- [x] Tests: cross-user row access denied, secret and SERVER provider keys absent from child env, refused turns write no secret file, escalation audited.
 - [ ] `bun run check` green.
 
 **Implementation notes (worktree `feat-harness-thread-principal-1203`):**
@@ -43,7 +43,7 @@ Verified 2026-12-03 (parent research §2): `TASK-per-user-isolation-gate` (Done)
 **Residuals:**
 
 - No OS-level confinement: the child binary still runs as the server user, so admitting non-admins widens who can drive that binary. The isolation is data-layer + env + workspace roots, not a sandbox.
-- The permission routes (`GET/POST /api/v1/harness/permissions*`, the SSE `jobs` stream) stay `requirePermission("admin.system")`, and `listPending()` is unfiltered: a non-admin thread's parked ask is only decidable by an admin, and an admin list shows every principal's ask payload with no owner label. `resolve` now authorizes against the ask's owner, so relaxing the guard is safe — tracked by `TASK-owner-scoped-harness-permission-decide-and-list-surface`.
+- The permission routes (`GET/POST /api/v1/harness/permissions*`, the SSE `jobs` stream) stay `requirePermission("admin.system")`, and `listPending()` is unfiltered: a non-admin thread's parked ask is only decidable by an admin, and an admin list shows every principal's ask payload with no owner label. `resolve` now authorizes against the ask's owner, so relaxing the guard is safe — tracked by `TASK-owner-scoped-harness-permission-decide-and-list-surface` (git issue `2276832`).
 - The usage ledger stays SHARED across principals (a budget must still bound every principal that spends it); only the breaker is keyed per profile+thread, so a thread's failures never close the profile for admins. Cross-principal ledger accounting is not yet separated.
 - `mcpServers` are kept for thread children: an operator-configured MCP server spawned by a thread child inherits `HARNESS_SECRET_MOUNT` + `HARNESS_THREAD_ID` and can read the thread's mounted key files.
 - The mount is per-thread, not per-tool-call — a thread still sees the whole mount dir it was given.
