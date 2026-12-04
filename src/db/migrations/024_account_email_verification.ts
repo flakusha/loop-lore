@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 023_account_email_verification — store account email/verification state and
+ * 024_account_email_verification — store account email/verification state and
  * single-use, expiring account tokens for email verification and password
  * reset. Existing users keep NULL email and stay unverified.
  */
