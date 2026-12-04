@@ -18,8 +18,8 @@
 import { Elysia, t, } from "elysia";
 import { WorldLocationTraitsService, } from "../../rpg/world-location-traits";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
-import { requireNsfwActorAccess, } from "../nsfw/shared";
+import { internalError, jsonResponse, notFoundResponse, } from "../http-utils";
+import { type NsfwRouteAccessContext, requireNsfwActorAccess, } from "../nsfw/shared";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 import {
@@ -40,6 +40,29 @@ import {
 export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
   const svc = (): WorldLocationTraitsService => new WorldLocationTraitsService(database,);
   const R = `${prefix}/rpg/world-location-traits`;
+
+  /**
+   * Resolve the actor owning a by-id trait so PUT/DELETE get the same
+   * ownership gate as the list/create routes, which carry an actor id.
+   * @param table
+   * @param id
+   * @param ctx
+   * @returns the userId, or a 404/401/403 response
+   */
+  async function requireTraitActorAccess(
+    table: "character_world_traits" | "character_location_traits",
+    id: string,
+    ctx: NsfwRouteAccessContext,
+  ): Promise<string | Response> {
+    const row = await database
+      .selectFrom(table,)
+      .select("actor_id",)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    if (!row) { return notFoundResponse("Trait",); }
+    return requireNsfwActorAccess(database, row.actor_id, ctx,);
+  }
 
   return new Elysia({ name: "rpg-world-location-traits", },)
     // ── World traits: list ───────────────────────────────
@@ -86,9 +109,9 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── World trait: update ──────────────────────────────
     .put(`${R}/world/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
       try {
+        const access = await requireTraitActorAccess("character_world_traits", ctx.params.id, ctx,);
+        if (typeof access !== "string") { return access; }
         const trait = await svc().updateWorldTrait(ctx.params.id, ctx.body as never,);
         if (!trait) { return notFoundResponse("World trait",); }
         return jsonResponse(trait,);
@@ -98,7 +121,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: idParams,
       body: updateWorldTraitBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Update world trait",
         description: "Update a world trait by id.",
@@ -107,9 +136,9 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── World trait: delete ──────────────────────────────
     .delete(`${R}/world/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
       try {
+        const access = await requireTraitActorAccess("character_world_traits", ctx.params.id, ctx,);
+        if (typeof access !== "string") { return access; }
         const ok = await svc().deleteWorldTrait(ctx.params.id,);
         if (!ok) { return notFoundResponse("World trait",); }
         return jsonResponse({ ok: true, },);
@@ -118,7 +147,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: idParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete world trait",
         description: "Delete a world trait by id.",
@@ -169,9 +198,9 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── Location trait: update ───────────────────────────
     .put(`${R}/location/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
       try {
+        const access = await requireTraitActorAccess("character_location_traits", ctx.params.id, ctx,);
+        if (typeof access !== "string") { return access; }
         const trait = await svc().updateLocationTrait(ctx.params.id, ctx.body as never,);
         if (!trait) { return notFoundResponse("Location trait",); }
         return jsonResponse(trait,);
@@ -181,7 +210,13 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     }, {
       params: idParams,
       body: updateLocationTraitBody,
-      response: { 200: SuccessResponse, 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+        404: ErrorResponse,
+      },
       detail: {
         summary: "Update location trait",
         description: "Update a location trait by id.",
@@ -190,9 +225,9 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
     },)
     // ── Location trait: delete ───────────────────────────
     .delete(`${R}/location/:id`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
       try {
+        const access = await requireTraitActorAccess("character_location_traits", ctx.params.id, ctx,);
+        if (typeof access !== "string") { return access; }
         const ok = await svc().deleteLocationTrait(ctx.params.id,);
         if (!ok) { return notFoundResponse("Location trait",); }
         return jsonResponse({ ok: true, },);
@@ -201,7 +236,7 @@ export function worldLocationTraitsRoutes({ database, }: HandlerOpts, prefix = "
       }
     }, {
       params: idParams,
-      response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+      response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
       detail: {
         summary: "Delete location trait",
         description: "Delete a location trait by id.",

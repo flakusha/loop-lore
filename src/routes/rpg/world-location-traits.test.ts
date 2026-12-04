@@ -10,6 +10,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { WorldLocationTraitsService, } from "../../rpg/world-location-traits";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -178,6 +179,73 @@ describe("world & location traits (auth-gated)", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  test("rejects cross-user updates and deletes of by-id traits", async () => {
+    const svc = new WorldLocationTraitsService(db,);
+    const worldTrait = await svc.createWorldTrait({
+      actor_id: actorId,
+      world_id: worldId,
+      trait_category: "magical",
+      trait_name: "Owner-Only World Trait",
+      trait_value: "original",
+    },);
+
+    const locationTrait = await svc.createLocationTrait({
+      actor_id: actorId,
+      location_id: locationId,
+      trait_name: "Owner-Only Location Trait",
+      trait_value: "original",
+    },);
+
+    const other = authedApp(uid(),);
+    const jsonHeaders = { "Content-Type": "application/json", };
+    const denials = await Promise.all([
+      other.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/world/${worldTrait.id}`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ trait_value: "tampered", },),
+        },),
+      ),
+      other.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/world/${worldTrait.id}`, {
+          method: "DELETE",
+        },),
+      ),
+      other.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/location/${locationTrait.id}`, {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({ bonus: 999, },),
+        },),
+      ),
+      other.handle(
+        new Request(`http://localhost/api/rpg/world-location-traits/location/${locationTrait.id}`, {
+          method: "DELETE",
+        },),
+      ),
+    ],);
+
+    for (const res of denials) {
+      expect(res.status,).toBe(403,);
+    }
+
+    const worldRow = await db
+      .selectFrom("character_world_traits",)
+      .select("trait_value",)
+      .where("id", "=", worldTrait.id,)
+      .executeTakeFirst();
+
+    expect(worldRow?.trait_value,).toBe("original",);
+    const locationRow = await db
+      .selectFrom("character_location_traits",)
+      .select(["trait_value", "bonus",],)
+      .where("id", "=", locationTrait.id,)
+      .executeTakeFirst();
+
+    expect(locationRow?.trait_value,).toBe("original",);
+    expect(locationRow?.bonus,).toBe(0,);
   });
 });
 
