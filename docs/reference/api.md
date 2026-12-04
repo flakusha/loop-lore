@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1077 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1081 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -344,12 +344,16 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/download-all | — |
 | GET | /api/v1/assets/preferences | — |
 | PUT | /api/v1/assets/preferences | — |
+| POST | /api/v1/auth/email/verify | Verify account email |
+| POST | /api/v1/auth/email/verify/request | Request email verification code |
 | POST | /api/v1/auth/factors | Enroll MFA factor |
 | POST | /api/v1/auth/factors/challenge | Issue MFA challenge |
 | POST | /api/v1/auth/factors/verify | Verify MFA factor |
 | POST | /api/v1/auth/login | Login |
 | POST | /api/v1/auth/logout | Logout |
 | GET | /api/v1/auth/me | Current user |
+| POST | /api/v1/auth/password/forgot | Request password reset |
+| POST | /api/v1/auth/password/reset | Reset password |
 | POST | /api/v1/auth/register | Register |
 | GET | /api/v1/backgrounds | List chat backgrounds |
 | POST | /api/v1/backgrounds | Create chat background |

@@ -333,6 +333,75 @@ export class ProfileSelector {
   }
 
   /**
+   * Replace the board quality table, called when the ingested rankings load.
+   * @param scores - model id to normalized board score (0..1)
+   */
+  setBoardScores(scores: Map<string, number>,): void {
+    this.quality = scores;
+  }
+
+  /**
+   * Drop candidates whose honkbox catalog entry cannot accept text. One
+   * cached catalog per selector. ponytail: 60s cache, no background refresh;
+   * extend when catalog churn needs faster revalidation.
+   * @param candidates - admitted candidates (filtered in place)
+   */
+  private async filterNonTextHonkbox(candidates: TurnCandidate[],): Promise<void> {
+    if (candidates.length === 0) { return; }
+    const baseUrl = process.env.HONKBOX_BASE_URL;
+    if (!baseUrl && !this.options.honkboxModels) { return; }
+
+    const now = this.clock();
+    if (!this.honkboxCatalog || now - this.honkboxCatalog.at >= 60_000) {
+      const injected = this.options.honkboxModels;
+      const result = injected
+        ? await injected()
+        : await (await import("../honkbox/models")).discoverHonkboxModels(baseUrl!, process.env.HONKBOX_API_KEY,);
+
+      this.honkboxCatalog = { at: now, result, };
+    }
+
+    const result = this.honkboxCatalog.result;
+    if (!result.ok) { return; }
+    const byModel = new Map<string, HonkboxModelRecord>();
+    for (const model of result.models) {
+      byModel.set(model.id, model,);
+      byModel.set(model.slug, model,);
+    }
+
+    for (let index = candidates.length - 1; index >= 0; index -= 1) {
+      const record = byModel.get(candidates[index]!.model,);
+      if (record?.modality?.input?.includes("text",) === false) {
+        candidates.splice(index, 1,);
+      }
+    }
+  }
+  /**
+   * Poll the live adapter's quota surface before candidate admission: once
+   * per TTL, or when the breaker tripped since the last poll. An absent or
+   * unsupported report leaves the ledger as sole authority.
+   * @param profile - profile name
+   */
+  private async pollQuota(profile: string,): Promise<void> {
+    const now = this.clock();
+    const trips = this.breaker.tripCount(profile,);
+    const last = this.quotaPolls.get(profile,);
+    if (last && now - last.at < this.quotaTtlMs && last.trips === trips) { return; }
+
+    const adapter = this.registry.connection(profile,);
+    if (!adapter) { return; }
+    this.quotaPolls.set(profile, { at: now, trips, },);
+    let reports: HarnessUsageReport[] | null;
+    try {
+      reports = await adapter.fetchUsageReports();
+    } catch (error) {
+      log()?.warn("harness quota poll failed — report ignored", { profile, error: String(error,), },);
+      return;
+    }
+
+    this.ledger.applyUsageReports(profile, reports,);
+  }
+  /**
    * The profiles this requirement may run on: the pinned one (the isolation
    * gate's allowlist) or every configured profile.
    * @param requirement - what the turn needs
@@ -432,75 +501,4 @@ export class ProfileSelector {
   private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
 
   private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
-
-  /**
-   * Replace the board quality table, called when the ingested rankings load.
-   * @param scores - model id to normalized board score (0..1)
-   */
-  setBoardScores(scores: Map<string, number>,): void {
-    this.quality = scores;
-  }
-
-  /**
-   * Drop candidates whose honkbox catalog entry cannot accept text. One
-   * cached catalog per selector. ponytail: 60s cache, no background refresh;
-   * extend when catalog churn needs faster revalidation.
-   * @param candidates - admitted candidates (filtered in place)
-   */
-  private async filterNonTextHonkbox(candidates: TurnCandidate[],): Promise<void> {
-    if (candidates.length === 0) { return; }
-    const baseUrl = process.env.HONKBOX_BASE_URL;
-    if (!baseUrl && !this.options.honkboxModels) { return; }
-
-    const now = this.clock();
-    if (!this.honkboxCatalog || now - this.honkboxCatalog.at >= 60_000) {
-      const injected = this.options.honkboxModels;
-      const result = injected
-        ? await injected()
-        : await (await import("../honkbox/models")).discoverHonkboxModels(baseUrl!, process.env.HONKBOX_API_KEY,);
-
-      this.honkboxCatalog = { at: now, result, };
-    }
-
-    const result = this.honkboxCatalog.result;
-    if (!result.ok) { return; }
-    const byModel = new Map<string, HonkboxModelRecord>();
-    for (const model of result.models) {
-      byModel.set(model.id, model,);
-      byModel.set(model.slug, model,);
-    }
-
-    for (let index = candidates.length - 1; index >= 0; index -= 1) {
-      const record = byModel.get(candidates[index]!.model,);
-      if (record?.modality?.input?.includes("text",) === false) {
-        candidates.splice(index, 1,);
-      }
-    }
-  }
-
-  /**
-   * Poll the live adapter's quota surface before candidate admission: once
-   * per TTL, or when the breaker tripped since the last poll. An absent or
-   * unsupported report leaves the ledger as sole authority.
-   * @param profile - profile name
-   */
-  private async pollQuota(profile: string,): Promise<void> {
-    const now = this.clock();
-    const trips = this.breaker.tripCount(profile,);
-    const last = this.quotaPolls.get(profile,);
-    if (last && now - last.at < this.quotaTtlMs && last.trips === trips) { return; }
-
-    const adapter = this.registry.connection(profile,);
-    if (!adapter) { return; }
-    this.quotaPolls.set(profile, { at: now, trips, },);
-    let reports: HarnessUsageReport[] | null;
-    try {
-      reports = await adapter.fetchUsageReports();
-    } catch (error) {
-      log()?.warn("harness quota poll failed — report ignored", { profile, error: String(error,), },);
-      return;
-    }
-
-    this.ledger.applyUsageReports(profile, reports,);
-  }
 }

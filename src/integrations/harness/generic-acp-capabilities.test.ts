@@ -76,6 +76,7 @@ describe("GenericAcpAdapter initialize capabilities (fake ACP fixture)", () => {
       fs: { readTextFile: false, writeTextFile: false, },
       elicitation: { form: {}, },
     },);
+
     expect(params?.clientCapabilities,).not.toHaveProperty("terminal",);
   });
 
