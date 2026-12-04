@@ -10,15 +10,24 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
 import { parseCommand, } from "../../assistant/command-parser";
 import { __unregisterCommandForTests, registerCommand, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
+import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
+import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "../../integrations/harness/adapter-types";
+import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import { fakeFactory, } from "../../integrations/harness/fakes";
+import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { dispatchCommand, } from "./command";
 import { commandActiveChat, fetchChatAndRole, } from "./command-context";
 
@@ -101,6 +110,8 @@ describe("commandActiveChat", () => {
 describe("dispatchCommand", () => {
   afterEach(() => {
     __unregisterCommandForTests("guard-denied-probe",);
+    resetHarnessRuntime();
+    resetHarnessAdminSettings();
   },);
 
   it("handles a slash command and persists its system message", async () => {
@@ -166,6 +177,76 @@ describe("dispatchCommand", () => {
     const payload = body.actionPayload as { prompt: string; bindActorAvatar: string };
     expect(payload.bindActorAvatar,).toBe(charId,);
     expect(payload.prompt,).toContain("Elara",);
+  });
+
+  it("reaches /harness for a Member impersonating a character with the caller identity", async () => {
+    const { db, chatId, userId, } = await setup();
+    const charId = await insertActors(db, "Harness Iria", { actor_type: "character", owner_id: userId, },);
+    await insertChatParticipants(db, chatId, userId, {
+      role_in_chat: "member",
+      impersonate_actor_id: charId,
+    },);
+
+    const acp: HarnessAcpConfig = {
+      enabled: true,
+      profiles: [{
+        name: "omp",
+        command: ["omp",],
+        tiers: { fast: { model: "zai/flash", capabilities: ["tools",], }, },
+        tosGrayzoneAcknowledged: true,
+      },],
+    };
+    initHarnessAdminSettings(acp,);
+    const { factory: base, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+    let scope: ThreadSpawnScope | undefined;
+    const factory: HarnessAdapterFactory = (profile, command, options,) => {
+      if (options?.thread) { scope = options.thread; }
+      return base(profile, command, options,);
+    };
+    initHarnessRuntime(acp, factory,);
+
+    // A non-admin's thread dir lives under the instance dir; keep it in the
+    // in-repo scratch root and restore the env even if the dispatch fails.
+    const dir = mkdtempSync(join(appTmpRoot("harness",), "command-thread-",),);
+    const previousState = process.env.LOOP_LORE_STATE_DIR;
+    const previousInstance = process.env.LOOP_LORE_INSTANCE;
+    process.env.LOOP_LORE_STATE_DIR = dir;
+    process.env.LOOP_LORE_INSTANCE = "command-thread";
+    // The guard's sandbox derives its FS scope from config; point both the
+    // log dir and the exec log at the scratch dir.
+    const harnessConfig = {
+      ...config,
+      assets: { uploadDir: dir, },
+      logging: { jsonlPath: join(dir, "guard.jsonl",), },
+    } as unknown as Config;
+    setExecLogPath(join(dir, "executions.jsonl",),);
+
+    try {
+      const outcome = await dispatchCommand(db, harnessConfig, userId, chatId, "/harness omp do the thing",);
+
+      expect(outcome.handled,).toBe(true,);
+      expect(logs.get("omp",)?.prompts,).toEqual(["do the thing",],);
+      expect(scope?.userId,).toBe(userId,);
+      expect(scope?.threadId,).toBe(`${userId}:${chatId}:${charId}`,);
+
+      const rows = await db
+        .selectFrom("messages",)
+        .select(["role", "actor_id",],)
+        .where("chat_id", "=", chatId,)
+        .execute();
+      expect(rows.some((row,) => row.role === MessageRole.Assistant && row.actor_id === charId),).toBe(true,);
+    } finally {
+      if (previousState === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+      else {
+        process.env.LOOP_LORE_STATE_DIR = previousState;
+      }
+      if (previousInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else {
+        process.env.LOOP_LORE_INSTANCE = previousInstance;
+      }
+      resetExecLogPath();
+      rmSync(dir, { recursive: true, force: true, },);
+    }
   });
 
   it("fills the next step of an active workflow run and persists it", async () => {

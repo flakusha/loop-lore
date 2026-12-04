@@ -16,10 +16,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";
+import { encryptValue, } from "../../crypto/byok";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
+import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "./adapter-types";
 import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
@@ -27,8 +29,8 @@ import {
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { fakeFactory, } from "./fakes";
 import { createHarnessRuntime, } from "./runtime";
-import { harnessThreadId, threadDirFor, } from "./thread-principal";
-import { threadSecretMountDir, } from "./thread-secret-mount";
+import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-principal";
+import { HARNESS_SECRET_MOUNT_ENV, threadSecretMountDir, } from "./thread-secret-mount";
 
 let userId: string;
 let actorId: string;
@@ -38,6 +40,9 @@ let idCounter = 0;
 
 let fixture: TestDb;
 let execLog: string;
+
+/** The BYOK master key the caller provider key is sealed with. */
+const BYOK_KEY = "byok-master-key-dispatch-persona";
 
 /** The ACP config the admin store and the runtime are seeded with. */
 function acpConfig(): HarnessAcpConfig {
@@ -292,6 +297,64 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
 
       expect(outcome.turn.profile,).toBe("omp",);
       expect(existsSync(mountDirFor(),),).toBe(true,);
+    },);
+  });
+
+  it("gives a persona actor the caller keys as mount paths, never env values", async () => {
+    await withStateDir(async () => {
+      const previousEnabled = process.env.BYO_KEY_ENABLED;
+      const previousKey = process.env.BYO_KEY_ENCRYPTION_KEY;
+      process.env.BYO_KEY_ENABLED = "true";
+      process.env.BYO_KEY_ENCRYPTION_KEY = BYOK_KEY;
+      try {
+        await nonAdminParticipant();
+        const secret = "caller-zai-personal-key";
+        await fixture.db.insertInto("user_api_keys",).values({
+          id: `key-persona-${tag}`,
+          user_id: userId,
+          provider_name: "zai",
+          api_key_encrypted: await encryptValue(secret, BYOK_KEY,),
+          key_version: 1,
+        },).execute();
+
+        const { factory: base, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+        let scope: ThreadSpawnScope | undefined;
+        const factory: HarnessAdapterFactory = (profile, command, options,) => {
+          if (options?.thread) { scope = options.thread; }
+          return base(profile, command, options,);
+        };
+        const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+        await dispatchHarnessTurn({
+          runtime,
+          role: "user",
+          userId,
+          profile: "omp",
+          prompt: "do the thing",
+          database: fixture.db,
+          chatId,
+          actorId,
+        },);
+
+        const expectedId = `${userId}:${chatId}:${actorId}`;
+        expect(scope?.threadId,).toBe(expectedId,);
+        expect(scope?.userId,).toBe(userId,);
+        expect(scope?.env,).toEqual({
+          [HARNESS_THREAD_ID_ENV]: expectedId,
+          [HARNESS_SECRET_MOUNT_ENV]: mountDirFor(),
+        },);
+        expect(JSON.stringify(scope?.env,),).not.toContain(secret,);
+        expect(readFileSync(join(mountDirFor(), "zai.key",), "utf8",),).toBe(secret,);
+      } finally {
+        if (previousEnabled === undefined) { delete process.env.BYO_KEY_ENABLED; }
+        else {
+          process.env.BYO_KEY_ENABLED = previousEnabled;
+        }
+        if (previousKey === undefined) { delete process.env.BYO_KEY_ENCRYPTION_KEY; }
+        else {
+          process.env.BYO_KEY_ENCRYPTION_KEY = previousKey;
+        }
+      }
     },);
   });
 });
