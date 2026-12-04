@@ -16,7 +16,13 @@ import {
 import { fakeFactory, } from "./fakes";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
-import { compareCandidateCost, HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, } from "./profile-selector";
+import {
+  compareCandidateCost,
+  HARNESS_MODEL_NOT_ALLOWED,
+  HARNESS_TOS_UNACKNOWLEDGED,
+  isConfiguredHarnessModel,
+  ProfileSelector,
+} from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
 // Parallel-safety: the admin-settings singleton is process-shared and other
@@ -469,5 +475,29 @@ describe("ProfileSelector effective admin settings (BUG 369e695)", () => {
 
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
     expect(picks,).toHaveLength(1,);
+  });
+});
+
+describe("isConfiguredHarnessModel", () => {
+  it("HARNESS_MODEL_NOT_ALLOWED is the explicit-model skip code", () => {
+    expect(HARNESS_MODEL_NOT_ALLOWED,).toBe("model_not_allowed",);
+  });
+
+  it("matches a tier model on the named profile", () => {
+    const p = cfg("p", "p/good", "p/fast",);
+    initHarnessAdminSettings({ enabled: true, profiles: [p,], },);
+    expect(isConfiguredHarnessModel("p/good", "p",),).toBe(true,);
+    expect(isConfiguredHarnessModel("other/model", "p",),).toBe(false,);
+  });
+
+  it("matches across profiles when no profile scope is given", () => {
+    const p = cfg("p", "p/good", "p/fast",);
+    initHarnessAdminSettings({ enabled: true, profiles: [p,], },);
+    expect(isConfiguredHarnessModel("p/fast",),).toBe(true,);
+    expect(isConfiguredHarnessModel("nope/nope",),).toBe(false,);
+  });
+
+  it("is false on the unseeded store", () => {
+    expect(isConfiguredHarnessModel("p/good", "p",),).toBe(false,);
   });
 });

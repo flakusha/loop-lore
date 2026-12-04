@@ -19,6 +19,7 @@ import {
   RTK_SUBCOMMANDS,
   rtkRunTool,
   runCtxTool,
+  VENDOR_COMMANDS,
 } from "./external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 
@@ -193,5 +194,16 @@ describe("shared external tool seams", () => {
     expect(fake.calls()?.cmd,).toEqual(
       ctxCallArgv("ctx_read", JSON.stringify({ path: "src/a.ts", },), "/repo",),
     );
+  });
+});
+
+describe("VENDOR_COMMANDS", () => {
+  it("pins the vendored binary names", () => {
+    expect(VENDOR_COMMANDS.rtk,).toBe("rtk",);
+    expect(VENDOR_COMMANDS.leanCtx,).toBe("lean-ctx",);
+  });
+
+  it("ctxCallArgv invokes the pinned lean-ctx binary", () => {
+    expect(ctxCallArgv("ctx_read", "{}", "/tmp",)[0],).toBe(VENDOR_COMMANDS.leanCtx,);
   });
 });
