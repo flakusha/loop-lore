@@ -14,7 +14,7 @@ import { createMcpBridgePlugin, } from "../../../packages/plugins/core/mcp-bridg
 import type { McpServerEntry, } from "../../config/schema";
 import type { PluginContext, } from "../../plugins/types";
 import type { McpClientConfig, McpClientLike, McpToolInfo, } from "./client";
-import { McpClient, mcpToolToDefinition, transportFor, } from "./client";
+import { McpClient, mcpToolToDefinition, toolErrorResult, transportFor, } from "./client";
 
 const SERVER: McpServerEntry = { transport: "stdio", command: "lean-ctx", allowlist: ["ctx_read",], timeoutMs: 1234, };
 const CONFIG: McpClientConfig = { namespace: "lean-ctx", server: SERVER, };
@@ -192,5 +192,18 @@ describe("createMcpBridgePlugin", () => {
 
     await other.onLoad?.({} as PluginContext,);
     expect(connect,).not.toHaveBeenCalled();
+  });
+});
+
+describe("toolErrorResult", () => {
+  test("turns Error and non-Error throws into canonical ToolResult errors", () => {
+    expect(toolErrorResult(new Error("boom",),),).toEqual({
+      content: '{"error":"boom"}',
+      isError: true,
+    },);
+    expect(toolErrorResult("plain failure",),).toEqual({
+      content: '{"error":"plain failure"}',
+      isError: true,
+    },);
   });
 });
