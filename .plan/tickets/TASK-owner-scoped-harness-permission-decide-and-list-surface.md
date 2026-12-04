@@ -3,7 +3,7 @@
 
 # TASK: Owner-scoped harness permission decide and list surface
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -28,6 +28,8 @@ Caveats:
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Any authenticated caller reaches the list/approve/deny surface; unauthenticated callers are refused.
+- [x] A non-admin lists only their own parked asks; an admin still lists every ask.
+- [x] A non-admin decides only their own ask; a foreign decision reads a typed 403 from `PermissionQueue.resolve()`, the sole owner check.
+- [x] Route tests cover non-admin own list/decide, foreign 403, and the unchanged admin path.
+- [ ] Full `bun run check` (this lane runs targeted tests and gates only).

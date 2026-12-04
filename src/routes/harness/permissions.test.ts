@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
- * Route tests for the harness permission approval surface: the admin guard
- * denies non-admins, an uncomposed runtime reads 503 (flow inert when the
- * integration is disabled), and list/approve/deny round-trip the runtime
- * queue's entries and decisions.
+ * Route tests for the harness permission approval surface: authentication is
+ * required, admins see/decide every ask, non-admins only their own (the queue
+ * re-checks ownership), and an uncomposed runtime reads 503 (flow inert when
+ * the integration is disabled). List/approve/deny round-trip the queue.
  *
  * Resource contract (parallel-safe): the queue lives on a per-test composed
  * runtime singleton, reset in beforeEach AND afterEach via
@@ -31,18 +31,18 @@ afterEach(() => {
   resetHarnessRuntime();
 },);
 
-/** Mount the routes on a fresh app with a fixed role. */
-function app(role: string | null,): Elysia {
+/** Mount the routes on a fresh app with a fixed caller. */
+function app(role: string | null, userId: string | null = "u1",): Elysia {
   const built = new Elysia({},)
-    .derive(() => ({ userId: "u1", userRole: role, }))
+    .derive(() => ({ userId, userRole: role, }))
     .use(harnessPermissionRoutes(),);
 
   return built as unknown as Elysia;
 }
 
 /** Hit a path on a fresh mounted app. */
-function hit(role: string | null, method: string, path: string,): Promise<Response> {
-  return app(role,).handle(new Request(`http://localhost${path}`, { method, },),);
+function hit(role: string | null, method: string, path: string, userId: string | null = "u1",): Promise<Response> {
+  return app(role, userId,).handle(new Request(`http://localhost${path}`, { method, },),);
 }
 
 const PROFILE: AcpProfileConfig = {
@@ -77,13 +77,14 @@ async function composeThrowingRuntime(throw_: () => Error,): Promise<void> {
 }
 
 /** Park one write-shaped ask on the composed runtime's queue. */
-async function parkEditAsk(): Promise<string> {
+async function parkEditAsk(ownerUserId = "u1",): Promise<string> {
   const runtime = getHarnessRuntime();
   if (!runtime) { throw new Error("runtime not composed",); }
   const parked = await runtime.permissions.submit({
     profile: "p",
     pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
     sandboxRoot: process.cwd(),
+    ownerUserId,
   },);
 
   if (parked.decision !== "pending") { throw new Error("expected the ask to park",); }
@@ -99,12 +100,12 @@ describe("harnessPermissionRoutes", () => {
     ["POST", "/api/v1/harness/permissions/any/deny",],
   ];
 
-  it("denies a non-admin on every endpoint", async () => {
+  it("denies an unauthenticated caller on every endpoint", async () => {
     await composeRuntime();
     const id = await parkEditAsk();
     for (const [method, path,] of ENDPOINTS) {
-      const res = await hit("member", method, path.replace("any", id,),);
-      expect(res.status,).toBe(403,);
+      const res = await hit("member", method, path.replace("any", id,), null,);
+      expect(res.status,).toBe(401,);
     }
   });
 
@@ -127,6 +128,61 @@ describe("harnessPermissionRoutes", () => {
     expect(body.items[0]?.profile,).toBe("p",);
     expect(body.items[0]?.tool,).toBe("edit",);
     expect(body.items[0]?.cwd,).toBe(process.cwd(),);
+  });
+
+  it("a non-admin lists only their own parked asks", async () => {
+    await composeRuntime();
+    const own = await parkEditAsk("u1",);
+    const foreign = await parkEditAsk("u2",);
+
+    const res = await hit("member", "GET", "/api/v1/harness/permissions",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { items: Array<{ id: string }> };
+    expect(body.items.map((item,) => item.id),).toEqual([own,],);
+    expect(body.items.some((item,) => item.id === foreign),).toBe(false,);
+  });
+
+  it("an admin still lists every principal with a parked ask", async () => {
+    await composeRuntime();
+    const own = await parkEditAsk("u1",);
+    const foreign = await parkEditAsk("u2",);
+
+    const res = await hit("admin", "GET", "/api/v1/harness/permissions",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { items: Array<{ id: string }> };
+    expect(body.items.map((item,) => item.id),).toEqual([own, foreign,],);
+  });
+
+  it("a non-admin decides their own ask", async () => {
+    await composeRuntime();
+    const own = await parkEditAsk("u1",);
+    await parkEditAsk("u2",);
+
+    const res = await hit("member", "POST", `/api/v1/harness/permissions/${own}/deny`,);
+    expect(res.status,).toBe(200,);
+    expect(getHarnessRuntime()?.permissions.pendingCount(),).toBe(1,);
+  });
+
+  it("a non-admin deciding a foreign ask reads a typed 403", async () => {
+    await composeRuntime();
+    await parkEditAsk("u1",);
+    const foreign = await parkEditAsk("u2",);
+
+    const res = await hit("member", "POST", `/api/v1/harness/permissions/${foreign}/deny`,);
+    expect(res.status,).toBe(403,);
+    const body = await res.json() as { code: string };
+    expect(body.code,).toBe("FORBIDDEN",);
+    expect(getHarnessRuntime()?.permissions.pendingCount(),).toBe(2,);
+  });
+
+  it("an admin still decides another principal with a parked ask", async () => {
+    await composeRuntime();
+    await parkEditAsk("u1",);
+    const foreign = await parkEditAsk("u2",);
+
+    const res = await hit("admin", "POST", `/api/v1/harness/permissions/${foreign}/deny`,);
+    expect(res.status,).toBe(200,);
+    expect(getHarnessRuntime()?.permissions.pendingCount(),).toBe(1,);
   });
 
   it("approving an ask no option can carry reads 404 with its own code", async () => {
