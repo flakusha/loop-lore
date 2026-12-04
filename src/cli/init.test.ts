@@ -3,7 +3,7 @@
 
 // src/cli/init.test.ts — `bun run init` CLI: single-writer contract.
 
-import { beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import { ensureFirstBootPiiSecretsWithOutcome, FIRST_BOOT_FILE, } from "../config/load/first-boot";
@@ -461,6 +461,156 @@ describe("runInit", () => {
       expect(result.code,).toBe(0,);
       expect(result.message,).not.toContain("binaryPath",);
       expect(readFileSync(join(dir, FIRST_BOOT_FILE,), "utf8",),).not.toContain("binaryPath",);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+});
+
+type SpawnSync = typeof Bun.spawnSync;
+
+let originalSpawnSync: SpawnSync;
+
+beforeEach(() => {
+  originalSpawnSync = Bun.spawnSync;
+},);
+
+afterEach(() => {
+  Bun.spawnSync = originalSpawnSync;
+},);
+
+/** Run the real default vendor-sync seam against stubbed spawn output. */
+function runWithVendorOutput(stdout: string, exitCode = 0,) {
+  const restore = emptyEnv();
+  const { dir, cleanup, } = scratchDir();
+  const cwds: string[] = [];
+  Bun.spawnSync = ((cmd: string[], options: { cwd?: string },) => {
+    expect(cmd,).toEqual([process.execPath, "run", "scripts/vendor.ts", "sync", "--json",],);
+    cwds.push(options.cwd ?? "",);
+    return {
+      success: exitCode === 0,
+      stdout: Buffer.from(stdout,),
+      stderr: Buffer.from("",),
+      exitCode,
+    };
+  }) as SpawnSync;
+
+  const result = runInit({ directory: dir, force: false, withVendor: true, },);
+  const promoted = join(dir, FIRST_BOOT_FILE,);
+  return {
+    result,
+    dir,
+    content: existsSync(promoted,) ? readFileSync(promoted, "utf8",) : "",
+    cwds,
+    cleanup: () => {
+      restore();
+      cleanup();
+    },
+  };
+}
+
+describe("defaultVendorSync", () => {
+  test("fails closed on a nonzero sync exit and keeps the promotion", () => {
+    const run = runWithVendorOutput("partial report\n", 3,);
+    try {
+      expect(run.result.code,).toBe(2,);
+      expect(run.result.message,).toContain("exit code 3",);
+      expect(run.result.message,).toContain("bun run vendor:sync",);
+      expect(run.content,).not.toContain("binaryPath",);
+      expect(run.cwds,).toHaveLength(1,);
+    } finally {
+      run.cleanup();
+    }
+  });
+
+  test("rejects malformed sync output with the canonical error result", () => {
+    const run = runWithVendorOutput("not json",);
+    try {
+      expect(run.result.code,).toBe(2,);
+      expect(run.result.message,).toContain("malformed vendor sync JSON output",);
+      expect(run.result.message,).not.toContain("missing data.sources",);
+      expect(run.content,).not.toContain("binaryPath",);
+    } finally {
+      run.cleanup();
+    }
+  });
+
+  test("rejects valid JSON without data.sources", () => {
+    const run = runWithVendorOutput('{"data":{}}',);
+    try {
+      expect(run.result.code,).toBe(2,);
+      expect(run.result.message,).toContain("malformed vendor sync JSON output: missing data.sources",);
+    } finally {
+      run.cleanup();
+    }
+  });
+
+  test("rejects a null source entry", () => {
+    const run = runWithVendorOutput('{"data":{"sources":[null]}}',);
+    try {
+      expect(run.result.code,).toBe(2,);
+      expect(run.result.message,).toContain("malformed vendor sync JSON output: invalid source",);
+    } finally {
+      run.cleanup();
+    }
+  });
+
+  test("skips invalid source entries and writes no binaryPath", () => {
+    const run = runWithVendorOutput(
+      '{"data":{"sources":[{"name":7,"binaryPath":"/x"},{"name":"llama-swap","binaryPath":""},{}]}}',
+    );
+
+    try {
+      expect(run.result.code,).toBe(0,);
+      expect(run.result.message,).not.toContain("binaryPath",);
+      expect(run.content,).not.toContain("binaryPath",);
+    } finally {
+      run.cleanup();
+    }
+  });
+
+  test("writes a valid sync-reported llama-swap binaryPath", () => {
+    const run = runWithVendorOutput(
+      '{"data":{"sources":[{"name":"llama-swap","binaryPath":"vendor/bin/llama-swap"}]}}',
+    );
+
+    try {
+      expect(run.result.code,).toBe(0,);
+      expect(Bun.YAML.parse(run.content,),).toMatchObject({
+        generation: { autoStart: { llamaSwap: { binaryPath: "vendor/bin/llama-swap", }, }, },
+      },);
+    } finally {
+      run.cleanup();
+    }
+  });
+});
+
+describe("configureLlamaSwapBinaryPath", () => {
+  test("refuses an operator-set non-string binaryPath without overwriting it", () => {
+    const restore = emptyEnv();
+    const { dir, cleanup, } = scratchDir();
+    try {
+      const promoted = join(dir, FIRST_BOOT_FILE,);
+      expect(() =>
+        runInit({
+          directory: dir,
+          force: false,
+          withVendor: true,
+          syncVendor: () => {
+            const original = readFileSync(promoted, "utf8",);
+            writeFileSync(
+              promoted,
+              `${original}generation:\n  autoStart:\n    llamaSwap:\n      binaryPath: 42\n`,
+              { mode: 0o600, },
+            );
+
+            return { ok: true, binaryPaths: { "llama-swap": "vendor/bin/llama-swap", }, };
+          },
+        },)
+      ).toThrow(/Refusing to overwrite invalid generation\.autoStart\.llamaSwap\.binaryPath/u,);
+
+      expect(readFileSync(promoted, "utf8",),).toContain("binaryPath: 42",);
     } finally {
       restore();
       cleanup();
