@@ -3008,6 +3008,17 @@
           "default": true,
           "description": "Master switch for all scheduled jobs"
         },
+        "grading": {
+          "type": "object",
+          "description": "Model grading cron jobs (ranking prune, news poll, reaction/completion grade, global import)",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Master switch for model grading jobs; false skips all four"
+            }
+          }
+        },
         "jobs": {
           "type": "object",
           "description": "Per-job overrides keyed by job name",

@@ -2,15 +2,19 @@
  * Tests for reaction scoring (Beta-Binomial) and grading aggregation.
  */
 import { describe, expect, it, } from "bun:test";
+import { CancelReason, GenerationStatus, } from "../db/enums";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
   insertActors,
   insertChats,
+  insertGenerationAttempts,
+  insertHarnessCalls,
+  insertHarnessRuns,
   insertMessageReactions,
   insertMessages,
   insertUsers,
 } from "../test-utils/insert-helpers";
-import { gradeModelsFromReactions, } from "./reaction-grade";
+import { gradeModelsFromCompletions, gradeModelsFromReactions, } from "./reaction-grade";
 import {
   DEFAULT_POSITIVE_EMOJI,
   isPositiveReaction,
@@ -122,6 +126,115 @@ describe("reaction grading", () => {
       expect(rows.length,).toBe(1,);
       const meta = JSON.parse(rows[0]!.meta ?? "{}",) as { messages: number; reacted_messages: number };
       expect(meta.reacted_messages,).toBe(1,);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
+describe("completion grading", () => {
+  it("grades attempts and calls with shrinkage, skips user cancels, and never stores raw errors", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const userId = await insertUsers(db, "completion-user", "Completion",);
+      const actorId = await insertActors(db, "npc",);
+      const chatId = await insertChats(db, "completion-chat", userId,);
+      const parentId = await insertMessages(db, chatId, actorId, "user", "go", {
+        status: "confirmed",
+        visibility: "visible",
+      },);
+
+      const rawError = "SECRET RAW ERROR TEXT";
+      for (let i = 0; i < 30; i++) {
+        await insertGenerationAttempts(
+          db,
+          chatId,
+          parentId,
+          actorId,
+          `attempt-${i}`,
+          "qwen3-8b",
+          "local-a",
+          {
+            status: i < 25 ? GenerationStatus.Completed : GenerationStatus.Failed,
+            error_message: i < 25 ? null : rawError,
+          },
+        );
+      }
+
+      // A user cancel is not a model fault: never enters the denominator.
+      await insertGenerationAttempts(db, chatId, parentId, actorId, "user-cancel", "qwen3-8b", "local-a", {
+        status: GenerationStatus.Cancelled,
+        cancel_reason: CancelReason.UserCancel,
+      },);
+
+      const startedAt = "2026-12-05T00:00:00.000Z";
+      const runId = await insertHarnessRuns(db, "task", "chat", startedAt, {
+        model: "harness-model",
+      },);
+
+      for (let i = 0; i < 30; i++) {
+        await insertHarnessCalls(db, runId, startedAt, {
+          // One call has no attribution: the run's model is the fallback.
+          model: i === 0 ? null : "harness-model",
+          status: i < 24 ? "ok" : "error",
+          error_category: i < 24 ? null : "tooling",
+          error: i < 24 ? null : rawError,
+        },);
+      }
+
+      const observedAt = "2026-12-05T12:00:00.000Z";
+      expect(await gradeModelsFromCompletions(db, observedAt,),).toBe(2,);
+      expect(await gradeModelsFromCompletions(db, observedAt,),).toBe(0,);
+
+      const rows = await db.selectFrom("model_rankings",).selectAll().execute();
+      expect(rows.length,).toBe(2,);
+      const completion = rows.find((row,) => row.metric === "completion_rate")!;
+      const tool = rows.find((row,) => row.metric === "tool_success_rate")!;
+      expect(completion.subject_key,).toBe("local-a|qwen3-8b",);
+      expect(completion.value,).toBeCloseTo(26 / 40, 5,);
+      expect(tool.subject_key,).toBe("harness-model",);
+      expect(tool.scope_key,).toBe("harness",);
+      expect(tool.value,).toBeCloseTo(25 / 40, 5,);
+      for (const row of rows) {
+        const meta = JSON.parse(row.meta ?? "{}",) as { samples: number; published: boolean; sample_floor: number };
+        expect(meta.samples,).toBe(30,);
+        expect(meta.published,).toBe(true,);
+        expect(meta.sample_floor,).toBe(MIN_SAMPLE_FLOOR,);
+      }
+
+      expect(JSON.stringify(rows,),).not.toContain(rawError,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("keeps sub-floor completions unpublished and shrunk toward the prior", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const userId = await insertUsers(db, "tiny-user", "Tiny",);
+      const actorId = await insertActors(db, "npc",);
+      const chatId = await insertChats(db, "tiny-chat", userId,);
+      const parentId = await insertMessages(db, chatId, actorId, "user", "go", {
+        status: "confirmed",
+        visibility: "visible",
+      },);
+
+      await insertGenerationAttempts(db, chatId, parentId, actorId, "tiny-1", "small-model", "local-b", {
+        status: GenerationStatus.Completed,
+      },);
+
+      await insertGenerationAttempts(db, chatId, parentId, actorId, "tiny-2", "small-model", "local-b", {
+        status: GenerationStatus.Failed,
+        error_message: "failed",
+      },);
+
+      expect(await gradeModelsFromCompletions(db, "2026-12-05T12:00:00.000Z",),).toBe(1,);
+      const row = await db.selectFrom("model_rankings",).selectAll().executeTakeFirstOrThrow();
+      const meta = JSON.parse(row.meta ?? "{}",) as { samples: number; published: boolean };
+      expect(row.metric,).toBe("completion_rate",);
+      expect(meta.samples,).toBe(2,);
+      expect(meta.published,).toBe(false,);
+      expect(row.value,).toBeCloseTo(2 / 12, 5,);
     } finally {
       sqlite.close();
     }

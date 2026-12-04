@@ -17,6 +17,14 @@ import type { CronFactory, CronJobDef, JobContext, JobStatusEntry, Scheduler, Sc
  */
 const defaultCron: CronFactory = (expression, callback, opts,) => Bun.cron(expression, callback, opts,);
 
+/** The four model grading jobs governed by `config.cron.grading.enabled`. */
+const GRADING_JOBS = new Set<string>([
+  "models.rankings-prune",
+  "models.news-poll",
+  "models.reaction-grade",
+  "models.global-import",
+],);
+
 interface LiveJob {
   def: CronJobDef;
   schedule: string;
@@ -79,6 +87,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
   const defs = deps.jobs ?? [];
   const masterEnabled = config.cron.enabled !== false;
   const overrides = config.cron.jobs ?? {};
+  const gradingEnabled = config.cron.grading?.enabled !== false;
 
   const unknown = Object.keys(overrides,).filter((name,) => !defs.some((d,) => d.name === name));
   if (unknown.length > 0) {
@@ -114,7 +123,9 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
 
   for (const def of defs) {
     const override = overrides[def.name] ?? {};
-    const enabled = masterEnabled && (override.enabled ?? def.enabled);
+    const enabled = masterEnabled && (!GRADING_JOBS.has(def.name,) || gradingEnabled) &&
+      (override.enabled ?? def.enabled);
+
     const schedule = override.schedule ?? def.schedule;
     const job: LiveJob = {
       def,
