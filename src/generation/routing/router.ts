@@ -16,6 +16,7 @@
  * keeps its input order, which is the pre-routing behaviour.
  */
 import { getChildLogger, } from "../../logger";
+import { QUALITY_PRIOR, } from "./quality";
 import type { GenerationRoutingConfig, ModelRoutingStrategy, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
 
@@ -35,6 +36,8 @@ export interface RoutableModel {
   contextWindow?: number;
   /** Max tokens the model can emit. Absent = unknown. */
   maxOutputTokens?: number;
+  /** Normalized board quality (0..1, higher is better). Absent = prior. */
+  quality?: number;
 }
 
 /** Ordered route: first attempt, then the fallback chain. */
@@ -48,6 +51,7 @@ export const ROUTING_STRATEGIES: ModelRoutingStrategy[] = [
   "capability-match",
   "cheapest",
   "fastest",
+  "highest-quality",
   "round-robin",
 ];
 
@@ -145,6 +149,8 @@ export class ModelRouter {
             ? model.costPer1kTokens ?? Number.POSITIVE_INFINITY
             : strategy === "fastest"
             ? model.avgLatencyMs ?? Number.POSITIVE_INFINITY
+            : strategy === "highest-quality"
+            ? -(model.quality ?? QUALITY_PRIOR)
             : 0,
         }))
         .sort((a, b,) => a.score - b.score || a.index - b.index)

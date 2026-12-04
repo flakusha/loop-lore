@@ -27,6 +27,8 @@ const REGISTER_MAX_ATTEMPTS = 3;
 const DEMO_LOGIN_MAX_ATTEMPTS = 5;
 const VERIFY_MAX_ATTEMPTS = 10;
 const ENROLL_MAX_ATTEMPTS = 5;
+const ACCOUNT_MAIL_MAX_ATTEMPTS = 5;
+const ACCOUNT_TOKEN_MAX_ATTEMPTS = 10;
 
 // Module singletons are the production default; tests inject their own
 // instance per file so parallel files never share mutable limiter state
@@ -50,6 +52,8 @@ const registerLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequest
 const demoLoginLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: DEMO_LOGIN_MAX_ATTEMPTS, },);
 const verifyLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: VERIFY_MAX_ATTEMPTS, },);
 const enrollLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ENROLL_MAX_ATTEMPTS, },);
+const accountMailLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_MAIL_MAX_ATTEMPTS, },);
+const accountTokenLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_TOKEN_MAX_ATTEMPTS, },);
 
 /**
  * Build an isolated login limiter (same policy as the production default).
@@ -90,6 +94,16 @@ export function createVerifyLimiter(): RateLimiter {
  */
 export function createEnrollLimiter(): RateLimiter {
   return createRateLimiter({ windowMs: 60_000, maxRequests: ENROLL_MAX_ATTEMPTS, },);
+}
+
+/** Build an isolated account-code request limiter (per IP). */
+export function createAccountMailLimiter(): RateLimiter {
+  return createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_MAIL_MAX_ATTEMPTS, },);
+}
+
+/** Build an isolated account-code consumption limiter (per IP). */
+export function createAccountTokenLimiter(): RateLimiter {
+  return createRateLimiter({ windowMs: 60_000, maxRequests: ACCOUNT_TOKEN_MAX_ATTEMPTS, },);
 }
 
 // ── Cookie helpers ────────────────────────────────────────────
@@ -201,6 +215,8 @@ export function resetEnrollRateLimiter(): void {
 }
 
 export {
+  accountMailLimiter,
+  accountTokenLimiter,
   COOKIE_PATH,
   demoLoginLimiter,
   enrollLimiter,

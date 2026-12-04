@@ -21,7 +21,7 @@ import {
 } from "../../test-utils/insert-helpers";
 import { galleryMediaContext, inheritedHiddenAssetIds, serveGalleryGrid, } from "./gallery";
 import { formatSize, renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
-import type { GalleryAssetItem, } from "./view-models/gallery-grid";
+import { type GalleryAssetItem, previewForAssetType, } from "./view-models/gallery-grid";
 
 /**
  * The card renderer shared by the grid and search fragments and the JSON
@@ -41,6 +41,8 @@ describe("views/gallery-cards renderer", () => {
       sizeBytes: 2048,
       createdAt: "2026-01-01 00:00:00",
       thumbUrl: null,
+      previewIcon: previewForAssetType(assetType,).icon,
+      previewLabel: previewForAssetType(assetType,).label,
       tags: [],
       nsfw: false,
     };
@@ -83,6 +85,8 @@ describe("views/gallery-cards renderer", () => {
       // A URL containing a double quote + event handler: a raw `"` would
       // close src="..." and turn onerror= into an attribute.
       thumbUrl: 'https://evil.example/a.png" onerror="alert(1)',
+      previewIcon: "🖼️",
+      previewLabel: "Image",
       tags: [],
       nsfw: false,
     };
@@ -123,6 +127,8 @@ describe("views/gallery-cards renderer", () => {
       sizeBytes: 1,
       createdAt: "2026-01-01 00:00:00",
       thumbUrl: null,
+      previewIcon: "🖼️",
+      previewLabel: "Image",
       tags: [],
       nsfw: false,
     };

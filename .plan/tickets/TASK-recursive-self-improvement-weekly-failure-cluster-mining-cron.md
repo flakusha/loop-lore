@@ -7,7 +7,8 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** Amended 2026-12-04 — the weekly job is already implemented and enabled at `src/cron/jobs.ts:357-382` (`rsi.failure-cluster-mining`, `0 4 * * 0`), clustering `tooling_reports` via `src/server/watchdog/cluster-miner.ts` and writing `.tmp/rsi/failure-clusters-*.json`. Auto-ticket filing and the dry-run flag are not evidenced there, so the ACs below stay unchecked; do not blanket-check this ticket.
 **Priority:** Medium
 **Effort:** Medium
 **Type:** Feature Task / Infrastructure
@@ -19,7 +20,7 @@ Weekly cron mining `watchdog_events` + `tooling_reports` + CI failure logs, clus
 ## Core Features
 
 - `src/server/watchdog/cluster-miner.ts` — groups events by normalized signature (route + error class + top stack frame); emits clusters with count, first/last seen, example event IDs. **Persistent-failure clustering consumes `tooling_reports`** (migration 113, TASK-tooling-report-store-and-ingest-api) instead of `log_entries`: rows already carry `source`/`category`, and the store's dedupe upsert means one open cluster per `dedupe_key` with `count`/`last_seen` maintained by the ingest API — the miner thresholds on `count` and reads `first_seen` from `ts` / `last_seen` directly rather than re-clustering raw logs.
-- Cron registration in `src/routes/admin/cron.ts` (weekly, same pattern as existing jobs); runbook entry in `docs/ops/watchdog.md`.
+- Cron registration: already in `src/cron/jobs.ts:357-382` as `rsi.failure-cluster-mining` (weekly `0 4 * * 0`, enabled), NOT `src/routes/admin/cron.ts`; the `docs/ops/watchdog.md` runbook entry remains unverified.
 - Auto-ticket: opens `.plan/` ticket per new cluster above threshold (>=3 occurrences/week); updates existing open ticket instead of duplicating.
 - Dry-run mode logs clusters without filing; threshold + enable flag behind config.
 

@@ -13,7 +13,6 @@ import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "./admin-settings";
-import { fakeFactory, } from "./fakes";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import {
@@ -22,12 +21,16 @@ import {
   HARNESS_TOS_UNACKNOWLEDGED,
   isConfiguredHarnessModel,
   ProfileSelector,
+  type TurnRequirement,
 } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
+import { type HonkboxModelsResult, } from "../honkbox/models";
+import { type HarnessUsageReport, } from "./adapter-types";
+import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 beforeEach(() => {
   resetHarnessAdminSettings();
 },);
@@ -59,7 +62,13 @@ function cfg(
 function makeSelector(
   profiles: AcpProfileConfig[],
   specs: Parameters<typeof fakeFactory>[0],
-  opts: { clock?: () => number; costs?: Map<string, number> } = {},
+  opts: {
+    clock?: () => number;
+    costs?: Map<string, number>;
+    quality?: Map<string, number>;
+    quotaPollTtlMs?: number;
+    honkboxModels?: () => Promise<HonkboxModelsResult>;
+  } = {},
 ): { selector: ProfileSelector; factory: ReturnType<typeof fakeFactory>["factory"] } {
   const { factory, } = fakeFactory(specs,);
   const registry = new ProfileRegistry({ acp: { enabled: true, profiles, }, factory, },);
@@ -69,7 +78,13 @@ function makeSelector(
       ledger: new UsageLedger(opts.clock ?? ((): number => 1),),
       breaker: new ProfileBreaker(registry.healthThresholds.bind(registry,), opts.clock ?? ((): number => 1),),
     },
-    { costPer1kTokens: opts.costs, },
+    {
+      costPer1kTokens: opts.costs,
+      qualityByModel: opts.quality,
+      quotaPollTtlMs: opts.quotaPollTtlMs,
+      clock: opts.clock,
+      honkboxModels: opts.honkboxModels,
+    },
   );
 
   return { selector, factory, };
@@ -221,6 +236,137 @@ describe("ProfileSelector cost tiebreak", () => {
 
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
     expect(picks.map((c,) => c.profile),).toEqual(["a", "b",],);
+  });
+});
+
+describe("ProfileSelector quota polling", () => {
+  const req: TurnRequirement = { taskType: "mechanical", needsCapabilities: ["tools",], };
+
+  it("blocks on an exhausted report and admits again after its reset", async () => {
+    let t = 1_000;
+    const reports: HarnessUsageReport[] = [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: new Date(5000,).toISOString(),
+    },];
+
+    const { selector, } = makeSelector(
+      [cfg("p", "zai/glm", "zai/flash",),],
+      { p: { models: ["zai/glm", "zai/flash",], usageReports: reports, }, },
+      { clock: (): number => t, },
+    );
+
+    expect(await selector.select(req,),).toEqual([],);
+    t = 2000;
+    expect(await selector.select(req,),).toEqual([],);
+    t = 5001;
+    expect(await selector.select(req,),).toHaveLength(1,);
+  });
+
+  it("preserves admission when no quota surface reports, without re-polling inside the TTL", async () => {
+    const spec: FakeAdapterSpec = { models: ["zai/glm", "zai/flash",], usageReports: null, };
+    const { selector, } = makeSelector([cfg("p", "zai/glm", "zai/flash",),], { p: spec, }, {
+      clock: (): number => 1000,
+    },);
+
+    expect(await selector.select(req,),).toHaveLength(1,);
+    spec.usageReports = [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: new Date(9000,).toISOString(),
+    },];
+
+    expect(await selector.select(req,),).toHaveLength(1,);
+  });
+
+  it("polls on a breaker trip before the normal TTL elapses", async () => {
+    let t = 1000;
+    const spec: FakeAdapterSpec = {
+      models: ["zai/glm", "zai/flash",],
+      failPrompt: "prompt",
+      usageReports: null,
+    };
+
+    const { selector, factory, } = makeSelector(
+      [cfg("p", "zai/glm", "zai/flash", { health: { maxConsecutiveFailures: 1, cooldownMs: 10000, }, },),],
+      { p: spec, },
+      { clock: (): number => t, },
+    );
+
+    await expect(selector.runTurn(req, "hi", factory,),).rejects.toThrow();
+    spec.failPrompt = undefined;
+    spec.usageReports = [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: new Date(9000,).toISOString(),
+    },];
+
+    expect(await selector.select(req,),).toEqual([],);
+  });
+});
+
+describe("ProfileSelector quality tiebreak", () => {
+  const requirement: TurnRequirement = { taskType: "mechanical", needsCapabilities: ["tools",], };
+  const specs = {
+    a: { models: ["a/good", "a/cheap",], },
+    b: { models: ["b/good", "b/pricey",], },
+  };
+
+  const profiles = [cfg("a", "a/good", "a/cheap",), cfg("b", "b/good", "b/pricey",),];
+  const costs = new Map([["a/cheap", 1,], ["b/pricey", 1,],],);
+
+  it("ranks a board-scored model above a prior-scored one when cost ties", async () => {
+    const { selector, } = makeSelector(profiles, specs, {
+      costs,
+      quality: new Map([["pricey", 0.9,],],),
+    },);
+
+    const picks = await selector.select(requirement,);
+    expect(picks.map((candidate,) => candidate.profile),).toEqual(["b", "a",],);
+  });
+
+  it("keeps input order when neither model has a board score", async () => {
+    const { selector, } = makeSelector(profiles, specs, { costs, },);
+    const picks = await selector.select(requirement,);
+    expect(picks.map((candidate,) => candidate.profile),).toEqual(["a", "b",],);
+  });
+});
+
+describe("ProfileSelector honkbox modality", () => {
+  it("drops catalog models that cannot accept text and leaves unlisted models alone", async () => {
+    const catalog: HonkboxModelsResult = {
+      ok: true,
+      models: [
+        {
+          id: "image-only",
+          slug: "image-only",
+          kind: "sd",
+          modality: { input: ["image",], output: ["image",], },
+        },
+        {
+          id: "text-ok",
+          slug: "text-ok",
+          kind: "llm",
+          modality: { input: ["text",], output: ["text",], },
+        },
+      ],
+    };
+
+    const { selector, } = makeSelector(
+      [cfg("a", "a/good", "image-only",), cfg("b", "b/good", "text-ok",), cfg("c", "c/good", "unlisted",),],
+      {
+        a: { models: ["image-only",], },
+        b: { models: ["text-ok",], },
+        c: { models: ["unlisted",], },
+      },
+      { honkboxModels: async () => catalog, },
+    );
+
+    const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
+    expect(picks.map((candidate,) => candidate.profile),).toEqual(["b", "c",],);
   });
 });
 

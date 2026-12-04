@@ -276,4 +276,5 @@ export interface DB {
   harness_runs: import("./schema-core").HarnessRuns;
   harness_calls: import("./schema-core").HarnessCalls;
   background_jobs: import("./schema-core").BackgroundJobs;
+  account_tokens: import("./schema-core").AccountTokens;
 }

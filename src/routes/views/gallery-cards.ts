@@ -104,7 +104,14 @@ export function renderGalleryEmptyState(variant: "grid" | "search",): string {
  * @param a - the view-model asset row
  * @returns the thumbnail markup: an `<img>` for images, an icon otherwise
  */
-function thumbForAsset(a: { id: string; filename: string; assetType: AssetType; thumbUrl: string | null },): string {
+function thumbForAsset(a: {
+  id: string;
+  filename: string;
+  assetType: AssetType;
+  thumbUrl: string | null;
+  previewIcon: string;
+  previewLabel: string;
+},): string {
   if (a.thumbUrl !== null) {
     // thumbUrl is provider/user-influenced and lands in a double-quoted
     // attribute: a raw `"` would close it and let `onerror=` inject. Escape
@@ -112,23 +119,13 @@ function thumbForAsset(a: { id: string; filename: string; assetType: AssetType; 
     return `<img src="${escapeHtml(a.thumbUrl,)}" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
   }
 
-  switch (a.assetType) {
-    case "image": {
-      return `<img src="/api/v1/assets/${escapeHtml(a.id,)}/thumb" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
-    }
-
-    case "audio": {
-      return `<div class="file-icon">🎵</div>`;
-    }
-
-    case "video": {
-      return `<div class="file-icon">🎬</div>`;
-    }
-
-    case "other":
-    case "memory":
-    case "model": {
-      return `<div class="file-icon">📄</div>`;
-    }
+  if (a.assetType === "image") {
+    return `<img src="/api/v1/assets/${escapeHtml(a.id,)}/thumb" alt="${escapeHtml(a.filename,)}" loading="lazy" />`;
   }
+
+  // Icon and label come from the fixed asset-type enum; the filename is
+  // attacker-controlled and must be escaped in the aria-label attribute.
+  return `<div class="file-icon" role="img" aria-label="${escapeHtml(a.previewLabel,)}: ${
+    escapeHtml(a.filename,)
+  }">${a.previewIcon}</div>`;
 }

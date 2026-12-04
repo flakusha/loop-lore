@@ -6,6 +6,7 @@
  * unknown-metadata rule, and the config-rule / fallback-cap knobs.
  */
 import { describe, expect, it, } from "bun:test";
+import { QUALITY_PRIOR, } from "./quality";
 import { ModelRouter, type RoutableModel, } from "./router";
 import type { GenerationRoutingConfig, } from "./routing-config";
 import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
@@ -78,6 +79,20 @@ describe("ModelRouter", () => {
       ],);
 
       expect(order(result,),).toEqual(["fast", "slow", "unknown",],);
+    });
+
+    describe("highest-quality", () => {
+      it("sorts board scores descending and treats unknown as the fallback prior", () => {
+        const router = new ModelRouter({ strategy: "highest-quality", },);
+        const result = router.route(INTERACTIVE_TURN, [
+          bare("unknown",),
+          { ...bare("high",), quality: 0.95, },
+          { ...bare("low",), quality: 0.3, },
+          { ...bare("prior",), quality: QUALITY_PRIOR, },
+        ],);
+
+        expect(order(result,),).toEqual(["high", "unknown", "prior", "low",],);
+      });
     });
   });
 

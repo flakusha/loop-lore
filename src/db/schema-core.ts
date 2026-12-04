@@ -214,6 +214,8 @@ export interface Users {
   created_at: Generated<string>;
   last_seen_at: string | null;
   encryption_secret: string | null;
+  email: string | null;
+  email_verified_at: number | null;
 }
 
 // ── activitypub_actor_keys ────────────────────────────────────────────
@@ -2458,4 +2460,15 @@ export interface BackgroundJobs {
   payload: Generated<string>;
   created_at: string;
   updated_at: string;
+}
+
+// ── account_tokens ────────────────────────────────────────────
+export interface AccountTokens {
+  id: string;
+  user_id: string;
+  purpose: string;
+  token_hash: string;
+  expires_at: number;
+  consumed_at: number | null;
+  created_at: number;
 }

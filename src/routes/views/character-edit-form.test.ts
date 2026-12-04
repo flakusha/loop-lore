@@ -28,6 +28,10 @@ const BASE: EditFormValues = {
   arcStage: "introduction",
   arcDescription: "",
   recentEntries: [],
+  voiceDescription: "",
+  voiceSampleAssetId: "",
+  voiceSampleMimeType: null,
+  voiceSampleFilename: null,
 };
 
 describe("views/character-edit-form", () => {

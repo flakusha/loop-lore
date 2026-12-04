@@ -38,7 +38,9 @@ import { randomUUID, } from "node:crypto";
 import { resolveInstanceSlug, } from "../../config/state-dir";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, } from "../../db/schema";
+import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
+import { latestRankings, } from "../../models/rankings";
 import { toDate, } from "../../utils/date";
 import {
   dispatchHarnessTurn,
@@ -60,6 +62,7 @@ import {
 } from "./queue-store";
 import { type HarnessQueueTurnView, rowToView, } from "./queue-views";
 import { type HarnessRuntime, } from "./runtime";
+import { type AdmissionLease, type SharedAdmissionBudget, sharedAdmissionBudget, } from "./shared-admission-budget";
 
 /** Logger; null-safe — the queue composes beside boot. */
 const log = (): Logger | null => getChildLogger("harness-queue",);
@@ -114,6 +117,8 @@ export interface CreateHarnessTurnQueueOptions {
   maxConcurrent?: number;
   /** Instance slug tagged on claims; resolved from the environment by default. */
   instanceSlug?: string;
+  /** Shared admission ceiling; defaults to the process-wide budget. */
+  budget?: SharedAdmissionBudget;
 }
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
@@ -182,6 +187,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   const dispatch = options.dispatch ?? dispatchHarnessTurn;
   const maxConcurrent = options.maxConcurrent ?? DEFAULT_MAX_CONCURRENT;
   const instanceSlug = options.instanceSlug ?? resolveInstanceSlug();
+  const budget = options.budget ?? sharedAdmissionBudget();
   /** profile → in-flight turn id: this instance's local concurrency count. */
   const inFlight = new Map<string, string>();
   let pumping = false;
@@ -209,14 +215,20 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     pumping = true;
     try {
       while (inFlight.size < maxConcurrent) {
+        const lease = budget.tryAcquire();
+        if (!lease) { break; }
         const claimed = await claimNextQueuedTurn(options.database, {
           now: new Date().toISOString(),
           instanceSlug,
         },);
 
-        if (!claimed) { break; }
+        if (!claimed) {
+          lease.release();
+          break;
+        }
+
         inFlight.set(claimed.profile, claimed.id,);
-        void track(runClaimed(claimed,),);
+        void track(runClaimed(claimed, lease,),);
       }
     } finally {
       pumping = false;
@@ -224,7 +236,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   }
 
   /** Run one claimed turn; never rethrows — the row records the outcome. */
-  async function runClaimed(row: QueuedTurnRow,): Promise<void> {
+  async function runClaimed(row: QueuedTurnRow, lease: AdmissionLease,): Promise<void> {
     try {
       const runtime = options.runtime();
       if (!runtime) {
@@ -292,6 +304,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         error: (error as Error).message,
       },);
     } finally {
+      lease.release();
       inFlight.delete(row.profile,);
       cancelled.delete(row.id,);
       void track(pump(),);
@@ -435,6 +448,19 @@ let queue: HarnessTurnQueue | null = null;
  */
 export function initHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,): void {
   queue = createHarnessTurnQueue(options,);
+  const runtime = options.runtime();
+  if (runtime) {
+    void latestRankings(options.database, {
+      scope: "global",
+      metric: "pass_at_1",
+      source: "livecodebench",
+    },)
+      .then((rows,) => runtime.selector.setBoardScores(boardQualityScores(rows,),))
+      .catch((error: unknown,) => {
+        log()?.warn("harness board quality scores unavailable", { error: String(error,), },);
+      },);
+  }
+
   void queue.recoverAndPump().catch((error,) => {
     // The harness is an optional integration: unlike the core restart-recovery
     // registry, a failed recovery must never block boot with a dead queue —

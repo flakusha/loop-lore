@@ -5,6 +5,7 @@ import { storageGet, } from "../../storage";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
 import { fetchProviderList, } from "../provider-list";
+import { applyThemePreference, } from "./api";
 import { nsfwConsentSettings, } from "./nsfw-consent";
 import type { LocaleInfoArray, SettingsState, } from "./types";
 
@@ -23,18 +24,24 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
      * @returns {Promise<void>}
      */
     async init() {
-      const savedTheme = storageGet("local", "theme-preference",);
-      if (savedTheme) { this.theme = savedTheme; }
-      const savedLocale = storageGet("local", "locale",);
-      if (savedLocale) { this.locale = savedLocale; }
-      const enter = storageGet("local", "chat-enter-to-send",);
-      if (enter !== null) { this.enterToSend = enter === "1"; }
-      const scroll = storageGet("local", "chat-auto-scroll",);
-      if (scroll !== null) { this.autoScroll = scroll === "1"; }
-      const preview = storageGet("local", "chat-inline-preview",);
-      if (preview !== null) { this.inlinePreview = preview === "1"; }
-      const detail = storageGet("local", "chat-detail-level",);
-      if (detail) { this.detailLevel = detail; }
+      // Only anonymous sessions restore from the device. For an account,
+      // loadSettings() below is authoritative — a stale local value must not
+      // win over the persisted users.settings blob.
+      if (typeof __USER_ID !== "string" || __USER_ID === "") {
+        const savedTheme = storageGet("local", "theme-preference",);
+        if (savedTheme) { this.theme = savedTheme; }
+        const savedLocale = storageGet("local", "locale",);
+        if (savedLocale) { this.locale = savedLocale; }
+        const enter = storageGet("local", "chat-enter-to-send",);
+        if (enter !== null) { this.enterToSend = enter === "1"; }
+        const scroll = storageGet("local", "chat-auto-scroll",);
+        if (scroll !== null) { this.autoScroll = scroll === "1"; }
+        const preview = storageGet("local", "chat-inline-preview",);
+        if (preview !== null) { this.inlinePreview = preview === "1"; }
+        const detail = storageGet("local", "chat-detail-level",);
+        if (detail) { this.detailLevel = detail; }
+      }
+
       this.localInferenceOptIn = isLocalInferenceOptedIn();
       await this.loadLocales();
       await this.loadProviders();
@@ -79,8 +86,8 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/settings", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const settings = await res.json();
-          const fields = [
+          const settings = await res.json() as Record<string, unknown>;
+          const stringKeys = [
             "displayName",
             "birthDate",
             "theme",
@@ -89,20 +96,27 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
             "provider",
             "apiEndpoint",
             "model",
-            "maxTokens",
             "detailLevel",
           ] as const;
 
-          for (const key of fields) {
-            if (settings[key]) { (this as unknown as Record<string, unknown>)[key] = settings[key]; }
+          for (const key of stringKeys) {
+            const value = settings[key];
+            if (typeof value === "string") {
+              (this as unknown as Record<string, unknown>)[key] = value;
+            }
           }
 
+          if (typeof settings.maxTokens === "number") { this.maxTokens = settings.maxTokens; }
           if (typeof settings.temperature === "number") { this.temperature = settings.temperature; }
-          // Boolean chat flags: only trust real booleans so a missing key
-          // keeps the localStorage/default value.
-          if (typeof settings.enterToSend === "boolean") { this.enterToSend = settings.enterToSend; }
-          if (typeof settings.autoScroll === "boolean") { this.autoScroll = settings.autoScroll; }
-          if (typeof settings.inlinePreview === "boolean") { this.inlinePreview = settings.inlinePreview; }
+
+          // `false` is a stored preference, not a missing key — only trust
+          // real booleans so a missing key keeps the device-local default.
+          for (const key of ["enterToSend", "autoScroll", "inlinePreview",] as const) {
+            const value = settings[key];
+            if (typeof value === "boolean") { this[key] = value; }
+          }
+
+          if (typeof settings.theme === "string") { applyThemePreference(this.theme,); }
         }
       } catch (error) {
         log.warn("loadSettings failed", { error: String(error,), },);

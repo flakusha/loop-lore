@@ -174,7 +174,7 @@ Per the user's global-target clause, the agent API MUST be sandboxed:
 
 ### Observability
 
-- [ ] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table
+- [x] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table (shipped — see line 144 above; the "no telemetry sink" premise was stale, corrected 2026-12-04)
 - [ ] Agent actions -> existing `src/notifications/` + new `agent_actions` table
 - [ ] Health probe -> existing `src/admin/provider-health.ts` (extend)
 
@@ -229,6 +229,8 @@ Filed 2026-09-29 from harmonization + cross-project survey (OpenClaw, Hermes Age
 | 25 | `TASK-recursive-self-improvement-agent-task-queue-concurrency-caps-worktree` | agent task queue concurrency caps + worktree GC 24h idle | Medium | #6, #9 |
 | 26 | `TASK-recursive-self-improvement-self-error-check-loop-targeted-repro-befo` | self-error-check loop targeted repro before full check recorded in MRP | Medium | #7, #8, #16 |
 | 27 | `TASK-recursive-self-improvement-dev-target-discovery-miner-over-backlog` | automated dev-target discovery miner over .plan/backlog scoring RSI-suitable tasks | Medium | #20, #24 |
+
+> **Correction (2026-12-04):** Ticket #20 (`TASK-recursive-self-improvement-weekly-failure-cluster-mining-cron`) is already running at `src/cron/jobs.ts:357-382` (`rsi.failure-cluster-mining`, weekly `0 4 * * 0`, enabled) — its premise is amended in the ticket. The other rows above are untouched and still need individual verification.
 
 ## Files
 

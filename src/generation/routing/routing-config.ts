@@ -9,7 +9,7 @@
  */
 
 /** Ordering strategies the router implements. */
-export type ModelRoutingStrategy = "capability-match" | "cheapest" | "fastest" | "round-robin";
+export type ModelRoutingStrategy = "capability-match" | "cheapest" | "fastest" | "highest-quality" | "round-robin";
 
 /** One per-task-type override. A rule with no match never applies. */
 export interface RoutingRule {

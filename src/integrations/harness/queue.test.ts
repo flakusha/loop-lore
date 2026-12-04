@@ -52,6 +52,7 @@ import {
   initHarnessRuntime,
   resetHarnessRuntime,
 } from "./runtime";
+import { createSharedAdmissionBudget, } from "./shared-admission-budget";
 
 let fixture: TestDb;
 let userId: string;
@@ -297,6 +298,33 @@ describe("batch run", () => {
       result_message_id: "msg-2",
       attempts: 1,
     },);
+  });
+
+  it("honors one shared admission ceiling across profiles", async () => {
+    const budget = createSharedAdmissionBudget(1,);
+    const limited = createHarnessTurnQueue({
+      database: fixture.db,
+      runtime: () => FAKE_RUNTIME,
+      dispatch: stub.dispatch,
+      budget,
+    },);
+
+    await limited.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("a", "first",), spec("b", "second",),],
+    },);
+
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["first",],);
+    expect(budget.inUse,).toBe(1,);
+
+    stub.settle("first", "msg-1",);
+    await flush();
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["first", "second",],);
+    stub.settle("second", "msg-2",);
+    await limited.idle();
   });
 
   it("serializes turns on one profile and fans out across profiles", async () => {

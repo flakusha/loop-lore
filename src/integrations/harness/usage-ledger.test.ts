@@ -118,6 +118,20 @@ describe("UsageLedger", () => {
     expect(ledger.check("p", undefined,).allowed,).toBe(true,);
   });
 
+  it("fails closed on an exhausted report with no reset time", () => {
+    const { now, } = fakeClock();
+    const ledger = new UsageLedger(now,);
+    ledger.applyUsageReports("p", [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: null,
+    },],);
+
+    expect(ledger.check("p", undefined,),).toEqual({ allowed: false, reason: "quota", retryAtMs: null, },);
+    expect(ledger.snapshot()[0]?.quotaResetAt,).toBeNull();
+  });
+
   it("profiles are isolated (instance-owned state)", () => {
     const { now, } = fakeClock();
     const ledger = new UsageLedger(now,);

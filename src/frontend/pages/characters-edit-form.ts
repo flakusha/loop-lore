@@ -68,6 +68,10 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     // Avatar crop focus percentages; omitted when the sliders are absent.
     avatarFocusX: editNumberField("edit-avatar-focus-x",),
     avatarFocusY: editNumberField("edit-avatar-focus-y",),
+    voiceDescription: editField("edit-voice-desc",),
+    // Empty hidden input means "keep the current sample"; a non-empty id is
+    // attached by the update route after the optimistic-locked write.
+    voiceSampleAssetId: editField("char-voice-id",) || null,
     // CHAR-1 optimistic concurrency: version captured when the form loaded.
     contentVersion: editNumberField("char-data-version",),
   },);
@@ -136,6 +140,33 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
     showToast("success", t("toasts.avatarUploadedApply",),);
   } catch {
     showToast("error", t("toasts.avatarUploadFailed",),);
+  }
+};
+
+globalThis.uploadVoiceSample = async function(input: HTMLInputElement,) {
+  const file = input.files?.[0];
+  if (!file) { return; }
+  if (file.type && !file.type.startsWith("audio/",)) {
+    showToast("error", "Voice sample must be an audio file",);
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", file,);
+  formData.append("alt_text", file.name,);
+  try {
+    const res = await feFetch("/api/v1/assets", { method: "POST", body: formData, },);
+    if (!res.ok) {
+      showToast("error", "Voice sample upload failed",);
+      return;
+    }
+
+    const asset = await res.json();
+    const hidden = document.querySelector<HTMLInputElement>("#char-voice-id",);
+    if (hidden) { hidden.value = asset.id; }
+    showToast("success", "Voice sample uploaded — save to apply",);
+  } catch {
+    showToast("error", "Voice sample upload failed",);
   }
 };
 

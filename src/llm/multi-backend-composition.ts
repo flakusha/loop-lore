@@ -10,6 +10,11 @@
  * distinct entry and a distinct local GPU slot. sd.cpp / comfyui are outside
  * this seam and are ignored. Pure and deterministic — safe to rebuild.
  */
+import {
+  type AdmissionLease,
+  type SharedAdmissionBudget,
+  sharedAdmissionBudget,
+} from "../integrations/harness/shared-admission-budget";
 import type { HonkboxAdmissionDecision, } from "../integrations/honkbox/capabilities";
 import type { ServerInstance, } from "../services/server-external-manager/types";
 import {
@@ -24,6 +29,12 @@ import {
 export interface ComposedMultiBackend extends MultiBackendCoordinator {
   /** Decisions in composition order — admitted, deferred or owner_conflict. */
   compositionDecisions(): readonly BackendDecision[];
+}
+
+/** Shared admission knobs for composition. */
+export interface ComposeMultiBackendOptions {
+  /** Named shared ceiling; defaults to the process-wide budget. */
+  budget?: SharedAdmissionBudget;
 }
 
 /**
@@ -80,13 +91,17 @@ function specFor(instance: ServerInstance, kind: BackendKind,): BackendInstanceS
  * @param instances - external manager's instance list (may be empty)
  * @param honkboxAdmission - optional honkbox ledger decision; a signal that
  * claims local ownership is reported as `owner_conflict`, never obeyed
+ * @param options - optional shared admission budget (defaults process-wide)
  * @returns a ready coordinator and the named decisions it was built with
  */
 export function buildMultiBackendCoordinator(
   instances: readonly ServerInstance[],
   honkboxAdmission?: HonkboxAdmissionDecision,
+  options: ComposeMultiBackendOptions = {},
 ): ComposedMultiBackend {
   const coordinator = createMultiBackendCoordinator();
+  const budget = options.budget ?? sharedAdmissionBudget();
+  const leases = new Map<string, AdmissionLease>();
   const decisions: BackendDecision[] = [];
   let sawHonkbox = false;
 
@@ -114,18 +129,48 @@ export function buildMultiBackendCoordinator(
       }
 
       // honkbox's ledger owns this instance; the local attempt is named, not silent.
-      decisions.push(coordinator.admit(spec.id, "honkbox",),);
+      const lease = budget.tryAcquire();
+      if (!lease) {
+        decisions.push({ kind: "deferred", instanceId: spec.id, reason: "slot_claimed", },);
+        continue;
+      }
+
+      const decision = coordinator.admit(spec.id, "honkbox",);
+      if (decision.kind === "admitted") { leases.set(spec.id, lease,); }
+      else { lease.release(); }
+
+      decisions.push(decision,);
       continue;
     }
 
-    decisions.push(coordinator.admit(spec.id,),);
+    const lease = budget.tryAcquire();
+    if (!lease) {
+      decisions.push({ kind: "deferred", instanceId: spec.id, reason: "slot_claimed", },);
+      continue;
+    }
+
+    const decision = coordinator.admit(spec.id,);
+    if (decision.kind === "admitted") { leases.set(spec.id, lease,); }
+    else { lease.release(); }
+
+    decisions.push(decision,);
   }
 
   if (honkboxAdmission && !sawHonkbox) {
     decisions.push({ kind: "deferred", instanceId: "honkbox", reason: "unregistered", },);
   }
 
+  const release = coordinator.release.bind(coordinator,);
   return Object.assign(coordinator, {
     compositionDecisions: () => [...decisions,],
+    release: (instanceId: string,) => {
+      const decision = release(instanceId,);
+      if (decision.kind === "released") {
+        leases.get(instanceId,)?.release();
+        leases.delete(instanceId,);
+      }
+
+      return decision;
+    },
   },);
 }

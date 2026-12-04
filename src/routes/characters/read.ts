@@ -13,6 +13,7 @@ import {
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { nsfwAccessErrorResponse, toNsfwRouteAccessFailure, } from "../nsfw/shared";
 import type { HandlerOpts, } from "./types";
+import { readVoiceBinding, } from "./voice";
 
 /**
  * @param opts
@@ -68,7 +69,10 @@ export function readRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         }
 
-        return jsonResponse(actor,);
+        // Voice description + the linked audio sample travel together so a
+        // voice-clone consumer needs one lookup instead of three.
+        const voice = await readVoiceBinding({ database, actorId: ctx.params.actorId, },);
+        return jsonResponse({ ...actor, voice, },);
       },
       {
         params: ActorIdParams,

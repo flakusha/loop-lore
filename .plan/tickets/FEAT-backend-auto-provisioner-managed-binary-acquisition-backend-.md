@@ -3,7 +3,8 @@
 
 # FEAT: Backend auto-provisioner (managed binary acquisition + backend lifecycle)
 
-**Status:** Done
+**Status:** Postponed
+**Status Note:** Reopened 2026-12-04 — the Done status was premature. `src/services/backends/index.ts:19-97` and `bin/lolo.ts:379-394` expose only the backend registry plus `detect`/`preflight`; the managed-binary fetch/verify/seed install path on a clean machine is absent. Per the promotion-packet §4 operator default, the 1.0 scope is detect + advise + a clear install hint; fetch/verify/seed is deferred to post-1.0 via `vendor:build`. This ticket owns the scope — do not file a twin.
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-first-run-auto-setup
@@ -11,7 +12,7 @@
 
 **Summary:**
 
-Universal backend registry + provisioner: detect -> fetch -> verify -> seed -> probe -> spawn for llama-server, sd-server, comfyui, vllm. lolo backends preflight|install|list CLI, [generation.backends] config, boot preflight report. Companion drafts: .tmp/research/EPIC-backend-auto-provisioner-DRAFT.md, .tmp/research/TASKS-backend-auto-provisioner-DRAFT.md. Links to epic-first-run-auto-setup (lands with first-boot). Core pipeline required; ComfyUI advise/vLLM recipe/CLI polish lower priority.
+Universal backend registry + provisioner: detect -> fetch -> verify -> seed -> probe -> spawn for llama-server, sd-server, comfyui, vllm. lolo backends preflight|install|list CLI, [generation.backends] config, boot preflight report. Companion drafts: .tmp/research/EPIC-backend-auto-provisioner-DRAFT.md, .tmp/research/TASKS-backend-auto-provisioner-DRAFT.md. Links to epic-first-run-auto-setup (lands with first-boot). Revised premise (2026-12-04): 1.0 scope is registry + `detect`/`preflight` + advise + a clear install hint (shipped). Post-1.0 scope is fetch/verify/seed via `vendor:build`, with ComfyUI advise/vLLM recipe/CLI polish lower priority.
 
 **Context:**
 
@@ -52,3 +53,5 @@ Priority: G1 lands with first-boot. Required scope is the core pipeline (registr
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+**Resolved:** 2026-12-04 registry-driven close: git issue 233850e (registry tip: 0cf65dfce Konstantin Fedotov Auto-closed: appended .md marker marks FEAT-BACKEND-AUTO-PROVISIONER-MA)

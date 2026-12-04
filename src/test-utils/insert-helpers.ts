@@ -414,6 +414,8 @@ export async function insertUsers(
     created_at?: string;
     last_seen_at?: string | null;
     encryption_secret?: string | null;
+    email?: string | null;
+    email_verified_at?: number | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -7058,6 +7060,30 @@ export async function insertBackgroundJobs(
     status,
     created_at,
     updated_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a account_tokens row. */
+export async function insertAccountTokens(
+  db: Db,
+  user_id: string,
+  purpose: string,
+  token_hash: string,
+  expires_at: number,
+  created_at: number,
+  opts?: { id?: string; consumed_at?: number | null },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("account_tokens",).values({
+    id,
+    user_id,
+    purpose,
+    token_hash,
+    expires_at,
+    created_at,
     ...restOpts,
   } as any,).execute();
   return id;

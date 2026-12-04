@@ -13,6 +13,12 @@ import {
 } from "../../validation/schemas";
 import { forbiddenResponse, jsonCreated, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
+import {
+  attachVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
 interface AuthContext {
@@ -21,6 +27,12 @@ interface AuthContext {
   t?: TranslatorFn;
 }
 type Ctx = Context & AuthContext;
+
+/** Voice fields accepted alongside the base actor body. */
+const VoiceCreateBody = t.Object({
+  voiceDescription: t.Optional(t.String({ maxLength: VOICE_DESCRIPTION_MAX_CHARS, },),),
+  voiceSampleAssetId: t.Optional(t.Nullable(t.String(),),),
+},);
 
 /**
  * @param opts
@@ -63,6 +75,10 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         } = ctx.body;
 
         const assetId = (ctx.body as { assetId?: string | null }).assetId ?? null;
+        const { voiceDescription, voiceSampleAssetId, } = ctx.body as {
+          voiceDescription?: string;
+          voiceSampleAssetId?: string | null;
+        };
 
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
@@ -77,7 +93,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         }
 
-        const settings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const baseSettings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const settings = settingsWithVoiceDescription(baseSettings, voiceDescription,) ?? "{}";
         const id = uid();
         await database
           .insertInto("actors",)
@@ -114,14 +131,27 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
+        if (voiceSampleAssetId) {
+          const attached = await attachVoiceSample({
+            database,
+            actorId: id,
+            assetId: voiceSampleAssetId,
+            userId,
+            userRole: c.userRole,
+          },);
+
+          if (!attached.ok) { return voiceAttachError(attached.reason,); }
+        }
+
         return jsonCreated({ id, },);
       },
       {
-        body: ActorCreateBody,
+        body: t.Intersect([ActorCreateBody, VoiceCreateBody,],),
         response: {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor",

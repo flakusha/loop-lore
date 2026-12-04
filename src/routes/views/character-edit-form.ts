@@ -116,6 +116,12 @@ export interface EditFormValues {
   recentEntries: Array<{ axis: string; reason: string; recordedAt: string }>;
   /** 5-tier NSFW content rating (sfw | nsfw_mild | nsfw_moderate | nsfw_intense | nsfw_extreme). */
   contentRating: string;
+  /** Natural-language voice direction stored in actors.settings. */
+  voiceDescription: string;
+  /** Linked voice-sample audio asset (empty when unset). */
+  voiceSampleAssetId: string;
+  voiceSampleMimeType: string | null;
+  voiceSampleFilename: string | null;
 }
 
 /**
@@ -149,6 +155,22 @@ export function buildEditFormHtml(v: EditFormValues, options: { cspNonce?: strin
           </div>
         </div>
 ${avatarFocusSection(v,)}
+        <div class="form-group"><label class="form-label" for="edit-voice-desc">Voice Description</label><textarea class="form-input form-textarea" id="edit-voice-desc" rows="2" maxlength="2000" placeholder="Natural-language voice direction, e.g. calm low-pitched narrator">${
+    escapeHtml(v.voiceDescription,)
+  }</textarea></div>
+        <div class="form-group"><label class="form-label" for="voice-input">Voice Sample</label>
+          <input type="hidden" id="char-voice-id" value="${escapeAttr(v.voiceSampleAssetId,)}" />
+          <label class="btn btn-secondary" style="cursor:pointer"><span>Upload Voice Sample</span>
+            <input type="file" accept="audio/*" style="display:none" id="voice-input" x-on:change="window.uploadVoiceSample($event.target)" />
+          </label>
+          ${
+    v.voiceSampleAssetId
+      ? `<p class="form-hint">Current sample: ${escapeHtml(v.voiceSampleFilename ?? v.voiceSampleAssetId,)} (${
+        escapeHtml(v.voiceSampleMimeType ?? "audio",)
+      }). Uploading another audio file replaces it.</p>`
+      : ""
+  }
+        </div>
         <a class="btn btn-ghost btn-sm open-in-editor" data-editor-path="src/routes/views/character-edit-form.ts" data-editor-line="152" href="#" hidden>Open in $EDITOR</a>
         <div class="form-group"><label class="form-label" for="edit-name">Display Name</label><input class="form-input" type="text" id="edit-name" value="${
     escapeHtml(v.name,)

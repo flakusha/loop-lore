@@ -10,6 +10,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { type SharedAdmissionBudget, sharedAdmissionBudget, } from "../../integrations/harness/shared-admission-budget";
 import { checkWorktreeCapacity, type SandboxDecision, } from "./sandbox";
 
 /** Default ceiling for one waiter (`waitMs`). */
@@ -33,6 +34,8 @@ export interface WaitWorktreeSlotOptions {
   now?: () => number;
   /** Abandoning the wait removes the waiter from the queue. */
   signal?: AbortSignal;
+  /** Shared admission ceiling; defaults to the process-wide budget. */
+  budget?: SharedAdmissionBudget;
 }
 
 /** Discriminated outcome of a slot wait. */
@@ -85,6 +88,7 @@ async function waitInQueue(
   const pollMs = options.pollMs ?? DEFAULT_SLOT_POLL_MS;
   const sleep = options.sleep ?? defaultSleep;
   const now = options.now ?? Date.now;
+  const budget = options.budget ?? sharedAdmissionBudget();
 
   const waiter: Waiter = { tokenId: options.tokenId, };
   waiters.push(waiter,);
@@ -110,8 +114,16 @@ async function waitInQueue(
       if (waiters[0] === waiter) {
         const decision = await check(options.tokenId,);
         if (decision.allowed) {
-          dequeue(waiters, waiter,);
-          return { acquired: true, };
+          // ponytail: the shared lease is held only through admission; holding
+          // it across the spawn needs a release hook in agent/api/worktree.ts.
+          const lease = budget.tryAcquire();
+          if (lease) {
+            lease.release();
+            dequeue(waiters, waiter,);
+            return { acquired: true, };
+          }
+
+          if (now() >= deadline) { return walkAway("shared admission ceiling reached",); }
         }
 
         if (now() >= deadline) {
