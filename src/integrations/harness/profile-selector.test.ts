@@ -132,6 +132,25 @@ describe("ProfileSelector.select", () => {
     expect(after,).toHaveLength(1,);
   });
 
+  it("folds a real exhausted quota report into the tier-0 ledger gate", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, } = makeSelector([p,], {
+      p: {
+        models: ["zai/glm", "zai/flash",],
+        quotaSurface: "omp-ext",
+        usageReports: [{
+          providerId: "zai",
+          status: "exhausted",
+          remainingFraction: 0,
+          resetsAt: "2099-01-01T00:00:00.000Z",
+        },],
+      },
+    },);
+
+    const requirement = { taskType: "mechanical", needsCapabilities: [], };
+    expect(await selector.select(requirement,),).toEqual([],);
+  });
+
   it("skips profiles with an open breaker", async () => {
     let t = 10_000;
     const clock = (): number => t;
