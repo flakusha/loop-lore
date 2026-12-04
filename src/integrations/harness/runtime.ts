@@ -41,7 +41,7 @@ import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
 import { resolveAdapterFactory, } from "./flavor-factories";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
-import { PermissionQueue, } from "./permission-queue";
+import { PermissionQueue, type PermissionRespondable, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import { ProfileSelector, } from "./profile-selector";
@@ -287,26 +287,41 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   // Late-bound: the queue resolves decisions through the registry while the
   // registry is constructed with a factory that reports into the queue.
   let registry: ProfileRegistry | undefined;
-  const permissions = new PermissionQueue({ connection: (profile,) => registry?.connection(profile,), },);
-  const queueFactory: HarnessAdapterFactory = (profile, command, opts,) => {
+  // The THREAD adapters a turn opened, keyed by profile+thread: a thread's ask
+  // is answered on the thread's OWN child, never on the shared per-profile
+  // connection (which belongs to another principal).
+  const threadAdapters = new Map<string, PermissionRespondable>();
+  const permissions = new PermissionQueue({
+    connection: (profile, threadId,) =>
+      threadId === undefined
+        ? registry?.connection(profile,)
+        : threadAdapters.get(`${profile}\u0000${threadId}`,),
+  },);
+
+  const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
     const configured = sandboxRootFor(options.acp, profile,);
     // A THREAD's FS root is its thread dir: the thread scope wins over the
     // profile's configured sandbox root, so a thread never works in (and is
     // never judged against) a directory another principal owns.
-    const threadRoot = opts?.thread?.root;
+    const thread = opts?.thread;
+    const threadRoot = thread?.root;
     // The read/write bridges are confined to the SAME root the asks are
     // judged against, so the advertised `fs` capabilities are backed. ACP
     // routes no permission ask through a file read or write.
     const root = threadRoot ?? configured ?? opts?.cwd ?? process.cwd();
     const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
-    return baseFactory(profile, command, {
+    const adapter = await baseFactory(profile, command, {
       ...opts,
       cwd: threadRoot ?? configured ?? opts?.cwd,
       readTextFile: (path,) => readSandboxedText(root, path,),
       writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
       protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,
       mcpServers: configuredProfile?.mcpServers ?? opts?.mcpServers,
-      additionalDirectories: configuredProfile?.additionalDirectories ?? opts?.additionalDirectories,
+      // A THREAD's advertised workspace is exactly its thread dir: the admin
+      // profile's extra roots would widen it past the thread's own FS root.
+      additionalDirectories: thread
+        ? undefined
+        : configuredProfile?.additionalDirectories ?? opts?.additionalDirectories,
       mode: configuredProfile?.mode ?? opts?.mode,
       onPermissionRequest: (pending,) => {
         void permissions
@@ -314,15 +329,32 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
             profile,
             pending,
             sandboxRoot: root,
+            ...(thread ? { threadId: thread.threadId, } : {}),
           },)
           .catch((error: unknown,) => {
             log()?.warn("harness permission evaluation failed", { profile, error: String(error,), },);
           },);
       },
       onPermissionWithdrawn: () => {
-        permissions.withdrawProfile(profile,);
+        // Only THIS connection's asks go: another thread's parked ask on the
+        // same profile must survive.
+        permissions.withdrawProfile(profile, thread?.threadId,);
       },
     },);
+
+    if (thread) {
+      const key = `${profile}\u0000${thread.threadId}`;
+      threadAdapters.set(key, adapter,);
+      // The thread's child dies with its turn: unregister with it, so a
+      // closed adapter can never answer a later ask.
+      const close = adapter.close.bind(adapter,);
+      adapter.close = () => {
+        threadAdapters.delete(key,);
+        close();
+      };
+    }
+
+    return adapter;
   };
 
   const composed = new ProfileRegistry({ acp: options.acp, factory: queueFactory, },);

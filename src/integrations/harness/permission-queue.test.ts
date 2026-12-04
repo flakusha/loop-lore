@@ -565,3 +565,91 @@ describe("PermissionQueue", () => {
     expect(result.decision,).toBe("pending",);
   });
 });
+
+describe("PermissionQueue — two threads on ONE profile", () => {
+  /**
+   * A queue whose resolver answers each ask on its OWN thread's connection;
+   * a shared (thread-less) ask resolves to nothing, so a decision that
+   * reaches a thread's child proves the thread-aware lookup.
+   */
+  function threaded(advertised: { optionId: string; kind: string }[],) {
+    const root = mkdtempSync(TMP_ROOT,);
+    sandboxes.push(root,);
+    const options = advertisedPermissionOptions({ options: advertised, },);
+    const sent = new Map<string, PermissionOutcome[]>();
+    const queue = new PermissionQueue({
+      connection: (_profile, threadId,) => {
+        if (threadId === undefined) { return undefined; }
+        return {
+          respondPermission: (outcome,) => {
+            const seen = sent.get(threadId,) ?? [];
+            seen.push(outcome,);
+            sent.set(threadId, seen,);
+            const answer = wirePermissionOutcome(outcome, options,);
+            if (!answerCarriesDecision(answer, outcome, options,)) {
+              throw new PermissionDecisionRefusedError(answer,);
+            }
+
+            return answer;
+          },
+        };
+      },
+    },);
+
+    return { queue, sent, root, };
+  }
+
+  /** A write-shaped ask bound to one thread. */
+  function threadAsk(root: string, threadId: string,) {
+    return {
+      profile: "p",
+      threadId,
+      pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
+      sandboxRoot: root,
+    };
+  }
+
+  it("answers a thread's parked decision on that thread's own connection", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const a = await queue.submit(threadAsk(root, "t-a",),);
+    const b = await queue.submit(threadAsk(root, "t-b",),);
+    if (a.decision !== "pending" || b.decision !== "pending") { throw new Error("expected both asks to park",); }
+
+    expect(queue.listPending().map((entry,) => entry.threadId),).toEqual(["t-a", "t-b",],);
+    expect(queue.resolve({ id: a.id, decision: "approve", },).ok,).toBe(true,);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    // The OTHER thread's child never saw a decision.
+    expect(sent.get("t-b",),).toBeUndefined();
+    expect(queue.pendingCount(),).toBe(1,);
+  });
+
+  it("auto-allows a thread's read ask on the thread's own connection", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const result = await queue.submit({
+      profile: "p",
+      threadId: "t-a",
+      pending: { params: { sessionId: "s", path: "notes.md", }, kind: "read", },
+      sandboxRoot: root,
+    },);
+
+    expect(result.decision,).toBe("auto_allow",);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    expect(sent.get("t-b",),).toBeUndefined();
+  });
+
+  it("a withdrawal from one thread leaves the other thread's ask pending", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const a = await queue.submit(threadAsk(root, "t-a",),);
+    const b = await queue.submit(threadAsk(root, "t-b",),);
+    if (a.decision !== "pending" || b.decision !== "pending") { throw new Error("expected both asks to park",); }
+
+    expect(queue.withdrawProfile("p", "t-b",),).toEqual([b.id,],);
+    expect(queue.pendingCount(),).toBe(1,);
+    expect(queue.listPending()[0]?.id,).toBe(a.id,);
+
+    // Thread A's ask survives and is still decidable — on thread A's child.
+    expect(queue.resolve({ id: a.id, decision: "approve", },).ok,).toBe(true,);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    expect(sent.get("t-b",),).toBeUndefined();
+  });
+});

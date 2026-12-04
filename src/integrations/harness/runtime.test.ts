@@ -14,14 +14,14 @@ import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
-import type { HarnessAdapterCommandOptions, HarnessAdapterFactory, } from "./adapter-types";
+import type { HarnessAcpError, HarnessAdapterCommandOptions, HarnessAdapterFactory, } from "./adapter-types";
 import {
   harnessAdminSettings,
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "./admin-settings";
 import { CodexAcpAdapter, } from "./codex";
-import { fakeFactory, } from "./fakes";
+import { fakeAdapter, type FakeAdapterLog, fakeFactory, } from "./fakes";
 import { OmpAcpAdapter, } from "./omp";
 import { PermissionQueue, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
@@ -344,5 +344,105 @@ describe("runtime permission queue (TASK-permission-approval-flow)", () => {
   it("a disabled config composes no queue — the flow is inert", () => {
     initHarnessRuntime({ enabled: false, profiles: [], },);
     expect(getHarnessRuntime(),).toBeNull();
+  });
+});
+
+describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mount)", () => {
+  const threadProfile: AcpProfileConfig = {
+    name: "p",
+    command: ["fake", "p",],
+    tiers: { fast: { model: "p/fast", capabilities: ["tools",], }, },
+    tosGrayzoneAcknowledged: true,
+    additionalDirectories: ["/admin/only",],
+    health: { maxConsecutiveFailures: 1, cooldownMs: 60_000, },
+  };
+
+  /** One fake adapter per factory call, each with its own call log. */
+  function loggingFactory(spec: { failPrompt?: HarnessAcpError["kind"] } = {},) {
+    const logs: FakeAdapterLog[] = [];
+    const factory: HarnessAdapterFactory = (name,) => {
+      const made = fakeAdapter({ models: ["p/fast",], ...spec, },);
+      logs.push(made.log,);
+      return made.adapter;
+    };
+
+    return { factory, logs, };
+  }
+
+  it("answers a thread's ask on that thread's own adapter, never another's", async () => {
+    const { factory, logs, } = loggingFactory();
+    const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
+    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+    await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: scope, },);
+    await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: { ...scope, threadId: "t-b", }, },);
+
+    const parked = await runtime.permissions.submit({
+      profile: "p",
+      threadId: "t-a",
+      pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
+      sandboxRoot: process.cwd(),
+    },);
+
+    if (parked.decision !== "pending") { throw new Error("expected the edit ask to park",); }
+
+    runtime.permissions.resolve({ id: parked.id, decision: "deny", },);
+
+    // The decision reached thread A's child only; thread B's child saw nothing.
+    expect(logs[0]?.permissions,).toEqual([{ outcome: "reject_once", },],);
+    expect(logs[1]?.permissions,).toEqual([],);
+  });
+
+  it("unregisters a thread adapter when its turn closes it", async () => {
+    const { factory, logs, } = loggingFactory();
+    const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
+    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+    const adapter = await runtime.factory("p", ["fake", "p",], { cwd: scope.root, thread: scope, },);
+    adapter.close();
+
+    // A closed child can never answer: the ask parks instead of auto-allowing.
+    const result = await runtime.permissions.submit({
+      profile: "p",
+      threadId: "t-a",
+      pending: { params: { sessionId: "s", path: "notes.md", }, kind: "read", },
+      sandboxRoot: process.cwd(),
+    },);
+
+    expect(result.decision,).toBe("pending",);
+    expect(logs[0]?.permissions,).toEqual([],);
+  });
+
+  it("hands a thread child no admin additionalDirectories and the thread dir as cwd", async () => {
+    const captured: HarnessAdapterCommandOptions[] = [];
+    const { factory: base, } = fakeFactory({ p: { models: ["p/fast",], }, },);
+    const factory: HarnessAdapterFactory = (name, command, options,) => {
+      if (options) { captured.push(options,); }
+      return base(name, command,);
+    };
+
+    const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
+    const root = "/thread/dir";
+    await runtime.factory("p", ["fake", "p",], { cwd: root, thread: { threadId: "t-a", root, env: {}, }, },);
+    await runtime.factory("p", ["fake", "p",],);
+
+    expect(captured[0]?.additionalDirectories,).toBeUndefined();
+    expect(captured[0]?.cwd,).toBe(root,);
+    // The shared/admin connection keeps the profile's configured roots.
+    expect(captured[1]?.additionalDirectories,).toEqual(["/admin/only",],);
+  });
+
+  it("a thread's failures open the thread's breaker, never the profile's", async () => {
+    const { factory, } = loggingFactory({ failPrompt: "prompt", },);
+    const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
+    const scope = { threadId: "t-a", root: process.cwd(), env: {}, };
+
+    await runtime.selector.runTurn(
+      { taskType: "chat", needsCapabilities: ["tools",], },
+      "hi",
+      runtime.factory,
+      { connection: "thread", scope, },
+    ).catch(() => undefined);
+
+    expect(runtime.breaker.allow("p",),).toBe(true,);
+    expect(runtime.breaker.allow("p", "t-a",),).toBe(false,);
   });
 });

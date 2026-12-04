@@ -36,7 +36,24 @@ import { PERMISSION_FAILURE, type PermissionFailureCode, } from "./permission-fa
 import { classifyPermission, } from "./permission-policy";
 
 /** One ask's inputs: the profile, the raw pending ask, and the session's sandbox cwd. */
-type AskInput = { profile: string; pending: PendingPermission; sandboxRoot: string };
+type AskInput = {
+  profile: string;
+  pending: PendingPermission;
+  sandboxRoot: string;
+  /** The thread the ask belongs to; absent on the shared per-profile connection. */
+  threadId?: string;
+};
+
+/**
+ * The identity one ask is keyed by: its profile plus its thread, so two
+ * threads on ONE profile never share a withdrawal counter or a responder.
+ * @param profile - the harness profile that asked
+ * @param threadId - the thread id, or undefined for the shared connection
+ * @returns the composite key.
+ */
+function askKey(profile: string, threadId: string | undefined,): string {
+  return threadId === undefined ? profile : `${profile}\u0000${threadId}`;
+}
 
 /** One ask's evaluation result, ready to park. */
 type ParkableAsk = { input: AskInput; reason: string; undeliverableReason: string | null; withdrawnAt: number };
@@ -56,6 +73,8 @@ export interface PendingPermissionEntry {
   readonly id: string;
   /** The harness profile whose connection asked. */
   readonly profile: string;
+  /** The thread the ask belongs to; null on the shared per-profile connection. */
+  readonly threadId: string | null;
   /** The ACP tool-call kind, when the harness gave one. */
   readonly tool: string | null;
   /** Raw `session/request_permission` params, verbatim. */
@@ -88,8 +107,12 @@ export type PermissionDecision = "approve" | "deny";
 
 /** Options for {@link PermissionQueue}. */
 export interface PermissionQueueOptions {
-  /** The live connection for a profile, when one exists. */
-  connection(profile: string,): PermissionRespondable | undefined;
+  /**
+   * The live connection for a profile, when one exists. A THREAD ask resolves
+   * through the thread's OWN adapter; only a shared ask falls back to the
+   * per-profile connection.
+   */
+  connection(profile: string, threadId?: string,): PermissionRespondable | undefined;
 }
 
 /** Logger; null-safe — the queue must work before logger init. */
@@ -150,7 +173,7 @@ export class PermissionQueue {
 
   /** The actual policy evaluation for one ask. */
   private async evaluate(input: AskInput,): Promise<SubmitResult> {
-    const withdrawnAt = this.withdrawals.get(input.profile,) ?? 0;
+    const withdrawnAt = this.withdrawals.get(askKey(input.profile, input.threadId,),) ?? 0;
     const verdict = await classifyPermission({
       params: input.pending.params,
       kind: input.pending.kind,
@@ -158,7 +181,7 @@ export class PermissionQueue {
     },);
 
     if (verdict.decision === "auto_allow") {
-      const connection = this.opts.connection(input.profile,);
+      const connection = this.opts.connection(input.profile, input.threadId,);
       if (connection) {
         try {
           connection.respondPermission(APPROVE_OUTCOME,);
@@ -237,7 +260,7 @@ export class PermissionQueue {
    * @returns what happened to the ask.
    */
   private park(item: ParkableAsk,): SubmitResult {
-    if ((this.withdrawals.get(item.input.profile,) ?? 0) !== item.withdrawnAt) {
+    if ((this.withdrawals.get(askKey(item.input.profile, item.input.threadId,),) ?? 0) !== item.withdrawnAt) {
       // The ask was withdrawn while it was classified — a cancelled turn
       // answers the parked ask — so parking it now would strand a row no
       // decision can ever clear.
@@ -253,6 +276,7 @@ export class PermissionQueue {
     const entry: PendingPermissionEntry = {
       id,
       profile: item.input.profile,
+      threadId: item.input.threadId ?? null,
       tool: item.input.pending.kind,
       input: item.input.pending.params,
       cwd: item.input.sandboxRoot,
@@ -300,7 +324,7 @@ export class PermissionQueue {
       return { ok: false, code: PERMISSION_FAILURE.unknownRequest, message, };
     }
 
-    const connection = this.opts.connection(entry.profile,);
+    const connection = this.opts.connection(entry.profile, entry.threadId ?? undefined,);
     const outcome = input.decision === "approve" ? APPROVE_OUTCOME : DENY_OUTCOME;
     // The log fields every decision entry carries: which ask, which profile,
     // which choice.
@@ -360,20 +384,24 @@ export class PermissionQueue {
   }
 
   /**
-   * Drop every pending ask of one profile (its connection died or closed).
+   * Drop every pending ask of ONE profile connection (it died or closed). A
+   * THREAD withdraws only its own asks: another thread's parked ask on the
+   * same profile is untouched.
    * @param profile - the profile whose asks are withdrawn
+   * @param threadId - the thread whose connection closed; absent = the shared one
    * @returns the withdrawn entry ids, in FIFO order.
    */
-  withdrawProfile(profile: string,): string[] {
+  withdrawProfile(profile: string, threadId?: string,): string[] {
     const withdrawn: string[] = [];
     for (const [id, entry,] of this.entries) {
-      if (entry.profile === profile) {
+      if (entry.profile === profile && (entry.threadId ?? undefined) === threadId) {
         this.entries.delete(id,);
         withdrawn.push(id,);
       }
     }
 
-    this.withdrawals.set(profile, (this.withdrawals.get(profile,) ?? 0) + 1,);
+    const key = askKey(profile, threadId,);
+    this.withdrawals.set(key, (this.withdrawals.get(key,) ?? 0) + 1,);
 
     if (withdrawn.length > 0) {
       log()?.info("harness permission asks withdrawn with their connection", { profile, count: withdrawn.length, },);
