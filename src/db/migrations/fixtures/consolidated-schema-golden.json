@@ -69,6 +69,12 @@
     },
     {
       "type": "index",
+      "name": "idx_account_tokens_lookup",
+      "tbl_name": "account_tokens",
+      "sql": "CREATE INDEX idx_account_tokens_lookup ON account_tokens (token_hash, purpose, consumed_at)"
+    },
+    {
+      "type": "index",
       "name": "idx_achievements_category",
       "tbl_name": "achievements",
       "sql": "CREATE INDEX idx_achievements_category on achievements (category)"
@@ -2313,6 +2319,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_account_tokens_1",
+      "tbl_name": "account_tokens",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_achievements_1",
       "tbl_name": "achievements",
       "sql": ""
@@ -4311,6 +4323,12 @@
     },
     {
       "type": "table",
+      "name": "account_tokens",
+      "tbl_name": "account_tokens",
+      "sql": "CREATE TABLE account_tokens (id text primary key, user_id text not null references users (id) on delete cascade, purpose text not null, token_hash text not null, expires_at integer not null, consumed_at integer, created_at integer not null)"
+    },
+    {
+      "type": "table",
       "name": "achievements",
       "tbl_name": "achievements",
       "sql": "CREATE TABLE achievements (id text default (lower(hex(randomblob(16)))) primary key, name text not null, description text not null, category text not null, tier text not null, icon text, is_secret integer default 0 not null, is_hidden integer default 0 not null, unlock_condition text default '{}' not null, rewards text default '[]' not null, metadata text default '{}' not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null)"
@@ -5747,7 +5765,7 @@
       "type": "table",
       "name": "users",
       "tbl_name": "users",
-      "sql": "CREATE TABLE users (id text primary key, username text not null unique, display_name text not null, secret_hash text, role text default 'user' not null, status text default 'active' not null, settings text default '{}' not null, birth_date text, age_gate_accepted_at text, row_version integer default 0 not null, created_at text default (datetime('now')) not null, last_seen_at text, encryption_secret text, constraint ck_users_role check (role IN ('admin','moderator','user','creator','player','viewer','guest','bot','tester','custom','solo')))"
+      "sql": "CREATE TABLE users (id text primary key, username text not null unique, display_name text not null, secret_hash text, role text default 'user' not null, status text default 'active' not null, settings text default '{}' not null, birth_date text, age_gate_accepted_at text, row_version integer default 0 not null, created_at text default (datetime('now')) not null, last_seen_at text, encryption_secret text, email text, email_verified_at integer, constraint ck_users_role check (role IN ('admin','moderator','user','creator','player','viewer','guest','bot','tester','custom','solo')))"
     },
     {
       "type": "table",
@@ -30699,6 +30717,22 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "email",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "email_verified_at",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": []
@@ -33622,6 +33656,78 @@
         }
       ],
       "foreignKeys": []
+    },
+    "account_tokens": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "purpose",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "token_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "expires_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "consumed_at",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "users",
+          "from": "user_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
     }
   }
 }

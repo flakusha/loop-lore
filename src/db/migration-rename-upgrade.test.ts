@@ -117,9 +117,13 @@ describe("057 column names (final schema)", () => {
 
   test("no DDL still references an old column name", () => {
     const ddl = raw.query("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL",).all() as { sql: string }[];
-    // integration_tokens and agent_tokens legitimately own a token_hash for a
-    // different credential; they are not leftovers of sessions.token_hash.
-    const inScope = ddl.filter((d,) => !d.sql.includes("integration_tokens",) && !d.sql.includes("agent_tokens",));
+    // integration_tokens, agent_tokens and account_tokens legitimately own a
+    // token_hash for a different credential; they are not leftovers of
+    // sessions.token_hash.
+    const inScope = ddl.filter((d,) =>
+      !d.sql.includes("integration_tokens",) && !d.sql.includes("agent_tokens",) && !d.sql.includes("account_tokens",)
+    );
+
     for (const old of ["format_version", "password_hash", "token_hash", "data_version", "fallback_chain",]) {
       expect(
         inScope.filter((d,) => d.sql.includes(old,)).map((d,) => d.sql.slice(0, 80,)),
