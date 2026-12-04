@@ -91,6 +91,14 @@ Landed since (2026-11-12, worktree theme4-pwa-caps):
   `packages/core/src/config/sections/prompt.test.ts`; DB-backed composition
   fixtures in `src/assistant/prompt/budgets.test.ts`.
 
+**Implementation note (2026-12-04, worktree mobile-viewport-verify-1204):**
+
+AC4's two residuals are closed against dev tip `6178273f502e74e48f20910d6b3e87329c17539c`:
+- Phone-viewport overflow: `tests/e2e/flows/browser/mobile-outbox.browser.ts` passes 3/3 at 375x667 and 360x740 with `documentElement.scrollWidth - clientWidth <= 0` on both widths. The ~5px residue no longer reproduces at this tip, so no CSS change was needed.
+- Style-picker bounds: the component and its unit test are on dev now; added one 360px-width clamp assertion in `src/frontend/alpine/chat-style-picker.test.ts` (11 pass / 0 fail).
+
+Verification: the browser spec passed 3/3 both before and after the test change (`BROWSER_JOBS=1 E2E_SAFEGUARD=1 HTTP_PROXY= NO_PROXY='*' bun test --max-concurrency=1 ./tests/e2e/flows/browser/mobile-outbox.browser.ts`); `bun run format`, `bun run typecheck:frontend` and `bun run size:check` pass. Full check was not run in this lane.
+
 **Acceptance Criteria:**
 
 - [ ] Implementation complete
