@@ -33,6 +33,6 @@ Gap G1 from the 2026-12-03 alias/resolve re-probe (`.tmp/intercom/FIXED-harness-
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated
