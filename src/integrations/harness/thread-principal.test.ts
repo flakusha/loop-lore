@@ -92,6 +92,8 @@ let db: Kysely<DB>;
 let root = "";
 let previousStateDir: string | undefined;
 let previousInstance: string | undefined;
+let previousByokEnabled: string | undefined;
+let previousByokKey: string | undefined;
 
 /**
  * A thread principal bound to one user.
@@ -114,6 +116,10 @@ beforeEach(async () => {
   previousInstance = process.env.LOOP_LORE_INSTANCE;
   process.env.LOOP_LORE_STATE_DIR = root;
   process.env.LOOP_LORE_INSTANCE = "thread-test";
+  previousByokEnabled = process.env.BYO_KEY_ENABLED;
+  previousByokKey = process.env.BYO_KEY_ENCRYPTION_KEY;
+  process.env.BYO_KEY_ENABLED = "true";
+  process.env.BYO_KEY_ENCRYPTION_KEY = BYOK_KEY;
   process.env.ANTHROPIC_API_KEY = SERVER_ANTHROPIC_KEY;
   process.env.LLM_PROVIDER_API_KEY = SERVER_PROVIDER_KEY;
 
@@ -186,6 +192,16 @@ afterEach(async () => {
 
   delete process.env.ANTHROPIC_API_KEY;
   delete process.env.LLM_PROVIDER_API_KEY;
+  if (previousByokEnabled === undefined) {
+    delete process.env.BYO_KEY_ENABLED;
+  } else {
+    process.env.BYO_KEY_ENABLED = previousByokEnabled;
+  }
+  if (previousByokKey === undefined) {
+    delete process.env.BYO_KEY_ENCRYPTION_KEY;
+  } else {
+    process.env.BYO_KEY_ENCRYPTION_KEY = previousByokKey;
+  }
 
   await destroyTestDb(fixture,);
   await rm(root, { recursive: true, force: true, },);
@@ -344,6 +360,7 @@ describe("resolveThreadPrincipal", () => {
       data_source_format: "json",
       data_raw: null,
     } as never,);
+
     await db.insertInto("chat_participants",).values({
       chat_id: CHAT_ID,
       actor_id: CHARACTER_ID,
@@ -416,6 +433,27 @@ describe("the refusals of a thread", () => {
 
     expect(resolution.ok,).toBe(false,);
     expect(resolution.ok === false ? resolution.code : "",).toBe("root_unresolved",);
+  });
+
+  it("denies a thread when the key store cannot be read", async () => {
+    // The principal rows read fine; the key store is the failure.
+    const database = {
+      selectFrom: (table: string,) => {
+        if (table === "user_api_keys") { throw new Error("key store offline",); }
+
+        return db.selectFrom(table as never,);
+      },
+    } as unknown as Kysely<DB>;
+
+    const resolution = await resolveThreadBinding({
+      database,
+      userId: USER_A,
+      chatId: CHAT_ID,
+      actorId: USER_A,
+    },);
+
+    expect(resolution.ok,).toBe(false,);
+    expect(resolution.ok === false ? resolution.code : "",).toBe("keys_unreadable",);
   });
 
   it("denies an unknown user", async () => {
