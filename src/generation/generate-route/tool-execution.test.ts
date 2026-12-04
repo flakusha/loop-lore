@@ -13,6 +13,7 @@ import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
+import { TOOL_CATALOG_HASH, toolCatalogStamp, } from "../../harness/tool-catalog";
 import { LoggerImpl, } from "../../logger/logger";
 import { registry, } from "../../plugins/registry";
 import { STRICT_CODEGEN_FLAG, } from "../../plugins/tool-policy";
@@ -98,6 +99,54 @@ describeReal("executeToolCalls context forwarding", () => {
     ], ctx,);
 
     expect(results[0]?.content,).toContain("Tool not found",);
+  });
+
+  test("unknown tool error is typed and carries the catalog stamp", async () => {
+    const results = await executeToolCalls([
+      { id: "call-unknown", function: { name: "stale_tool_name", arguments: "{}", }, },
+    ], ctx,);
+
+    const parsed = JSON.parse(results[0]?.content ?? "{}",) as {
+      code: string;
+      tool: string;
+      tool_catalog: { tool_catalog_hash: string };
+    };
+    expect(parsed.code,).toBe("unknown_tool",);
+    expect(parsed.tool,).toBe("stale_tool_name",);
+    expect(parsed.tool_catalog.tool_catalog_hash,).toBe(TOOL_CATALOG_HASH,);
+  });
+
+  test("catalog tools reach their executor with arguments unchanged", async () => {
+    const seen: Record<string, unknown>[] = [];
+    registry.addTools("test-plugin", [
+      {
+        name: "rtk_run",
+        description: "external tool",
+        parameters: {},
+        handler: async (params,) => {
+          seen.push(params,);
+          return { content: "ok", };
+        },
+      },
+      {
+        name: "ctx_call",
+        description: "external tool",
+        parameters: {},
+        handler: async (params,) => {
+          seen.push(params,);
+          return { content: "ok", };
+        },
+      },
+    ],);
+
+    const argv = ["status", "--short",];
+    const ctxArgs = { tool: "ctx_tree", args: { path: ".", }, };
+    await executeToolCalls([
+      { id: "c1", function: { name: "rtk_run", arguments: JSON.stringify({ argv, },), }, },
+      { id: "c2", function: { name: "ctx_call", arguments: JSON.stringify(ctxArgs,), }, },
+    ], ctx,);
+
+    expect(seen,).toEqual([{ argv, }, ctxArgs,],);
   });
 
   test("healed arguments invoke the handler; unhealable arguments emit an explicit error", async () => {
@@ -366,6 +415,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-1",
       tool_name: "stub_tool",
       tool_error: false,
+      ...toolCatalogStamp(),
     },);
 
     // In-memory return shape is preserved for the next prompt.
@@ -402,6 +452,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-2",
       tool_name: "explode_tool",
       tool_error: true,
+      ...toolCatalogStamp(),
     },);
 
     const parsed = JSON.parse(rows[0]!.content,);
@@ -430,6 +481,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-3",
       tool_name: "missing_tool",
       tool_error: true,
+      ...toolCatalogStamp(),
     },);
 
     expect(results[0]?.role,).toBe("tool",);

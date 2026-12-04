@@ -7,11 +7,12 @@
  * them. Emits nothing unless LOOP_LORE_EXTERNAL_TOOLS=1.
  */
 import { externalToolsEnabled, } from "../../../harness/external-tools";
-import { catalogLines, TOOL_REGISTRY, } from "../../../harness/tool-registry";
+import { TOOL_CATALOG, TOOL_CATALOG_HASH, TOOL_CATALOG_VERSION, } from "../../../harness/tool-catalog";
+import { catalogLines, } from "../../../harness/tool-registry";
 import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
 
-const catalog = catalogLines(TOOL_REGISTRY,).join("\n",);
+const catalog = catalogLines(TOOL_CATALOG,).join("\n",);
 
 export const externalToolsSection: SectionBuilder = {
   name: "externalTools",
@@ -23,6 +24,7 @@ export const externalToolsSection: SectionBuilder = {
       [
         "Registered tools (catalog only — the full schema for a tool is provided when you select it, or via /tools):",
         catalog,
+        `Tool catalog version ${TOOL_CATALOG_VERSION} hash ${TOOL_CATALOG_HASH} — quote this hash in transcripts and dataset rows.`,
         "rtk_run takes a read-only rtk argv array (read, grep, rg, find, ls, tree, diff, json, wc, status, gain).",
         "ctx_call takes {tool, args}; allowed tools are ctx_read, ctx_patch, ctx_glob, ctx_search, ctx_tree, ctx_delta, ctx_compose, ctx_callgraph and ctx_graph.",
         "Prefer structure discovery (rtk status/ls/tree, ctx_tree/ctx_glob/ctx_callgraph) before full reads (ctx_read/grep).",

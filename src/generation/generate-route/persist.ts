@@ -21,8 +21,9 @@ import {
 } from "../../db/enums";
 import type { CancelReason, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { toolCatalogStamp, } from "../../harness/tool-catalog";
 import { indexMessageSearchTokens, } from "../../search";
-import { safeJsonStringify, } from "../../utils";
+import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import { completeGeneration, } from "../cancellation-manager";
 import { buildQualityMetadata, qualityMetricsJson, repetitionRate, } from "../quality";
 import type { GenerationResult, GenerationToolCall, TokenUsage, } from "../types";
@@ -113,7 +114,7 @@ async function storeGeneratedMessage({
           string
         >`case when json_valid(coalesce(messages.metadata, '{}')) then json_set(coalesce(messages.metadata, '{}'), '$.quality', json(${
           qualityMetricsJson(qm,)
-        })) else ${buildQualityMetadata(qm,)} end`,
+        }), '$.tool_catalog', json(${jsonStringifyOr(toolCatalogStamp(),)})) else ${buildQualityMetadata(qm,)} end`,
         status,
         tool_calls: toolCallsJson,
       },)

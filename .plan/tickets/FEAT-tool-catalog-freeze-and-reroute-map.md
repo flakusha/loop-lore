@@ -3,7 +3,7 @@
 
 # FEAT: Tool catalog freeze and reroute map
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** Medium
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -47,18 +47,41 @@ artifact existing and being stable.
 
 **Acceptance Criteria:**
 
-- [ ] The same catalog content hashes identically across restarts and entry
+- [x] The same catalog content hashes identically across restarts and entry
       order; renaming or editing any entry changes the hash.
 
 - [ ] Prompt, transcript and SFT row carry the identical hash for one fixture.
-- [ ] `rtk_run` argv array and `ctx_call` name+args reach their executors 1:1;
+      Prompt and transcript are stamped end to end; SFT rows wait on the unbuilt export layer (`64d38ce`) — `toolCatalogStamp()` is the shared contract. Flagged for operator.
+- [x] `rtk_run` argv array and `ctx_call` name+args reach their executors 1:1;
       an unknown name yields a typed error turn with no execution.
 
-- [ ] Execution still flows through `executeToolCalls()` — no second execution
+- [x] Execution still flows through `executeToolCalls()` — no second execution
       path or per-route fork.
 
-- [ ] Unit tests cover canonicalization, hash change, reroute mapping and the
+- [x] Unit tests cover canonicalization, hash change, reroute mapping and the
       unknown-name path; no model or network required.
+
+## Policy decisions (boring defaults, operator review requested)
+
+- **Hash scheme:** sha256 over canonical JSON — object keys sorted, catalog
+  entries sorted by name — of the full row (name, description, parameters,
+  executor id plus registry metadata), version `1`. `TOOL_REGISTRY` plus the
+  registered `ToolDefinition` schemas is the authored TS source; no JSON/YAML
+  config file or generated artifact, so restarts cannot drift.
+
+- **Stamp location:** one `toolCatalogStamp()` helper feeds the prompt line,
+  `messages.metadata.tool_catalog` on generated assistant rows (insert and
+  smart-regen `json_set`) and on tool-result rows, and the typed unknown-tool
+  error. No SFT exporter exists on dev (`TASK-DATASET-EXPORT-LAYER-SFT-DPO-IMAGE-AUDIO`
+  is a Not Started placeholder), so there is no SFT row to stamp today; that
+  exporter should consume the same helper when it is built. Residual flagged.
+
+- **Reroute and translation:** identity — each registered `ToolDefinition`
+  already owns its argument contract (`rtk_run` argv array, `ctx_call`
+  name+args), so params pass through unchanged; the map resolves model-visible
+  names to executor ids. Dispatch targets keep their existing shapes. Unknown
+  or stale names return `{ code: "unknown_tool", tool, tool_catalog }` before
+  any handler call, through `executeToolCalls()` only.
 
 ## Out of scope
 

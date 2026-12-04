@@ -55,6 +55,29 @@ import type { GenerationMessage, } from "../types";
 import { healToolCallArguments, } from "./tool-args-heal";
 import { encryptStoredContent, } from "./tool-result-persist";
 
+import { rerouteCatalogTool, toolCatalogStamp, } from "../../harness/tool-catalog";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Tool execution — gate plugin tools by agent role and run provider tool calls
+ * through the plugin registry.
+ *
+ * Extracted from generate-route.ts (pure refactor, no behavior change).
+ *
+ * BUG-generation-error-handling-gaps-detector-abort-void-promises:
+ * Tool outputs are sanitized before being re-injected into the assistant
+ * prompt so an attacker-controlled tool result cannot smuggle
+ * `<script>`/on-event HTML into the next LLM turn.
+ *
+ * BUG-tool-call-result-no-frontend-rendering:
+ * When `ctx.db` is supplied, each tool result is also persisted as a
+ * chat-visible `messages` row with `content_type = tool_result`, linked
+ * back to its tool call via `metadata.tool_call_id`. `parent_id` stays
+ * null — the assistant message does not exist yet at this point, so rows
+ * correlate through `metadata.tool_call_id` rather than the parent_id FK.
+ */
+
 /** Maximum rounds of tool calls in the generation loop. */
 export const MAX_TOOL_ROUNDS = 5;
 
@@ -187,6 +210,7 @@ async function persistToolResults(
       tool_call_id: result.tool_call_id ?? null,
       tool_name: result.toolName ?? null,
       tool_error: result.toolError ?? false,
+      ...toolCatalogStamp(),
     },);
 
     await ctx.db
@@ -242,11 +266,16 @@ export async function executeToolCalls(
   const results: PersistedToolResult[] = [];
 
   for (const tc of toolCalls) {
-    const def = toolDefs.find((d,) => d.name === tc.function.name);
+    const def = toolDefs.find((d,) => d.name === rerouteCatalogTool(tc.function.name,));
     if (!def) {
       results.push({
         role: "tool",
-        content: sanitizeToolOutput(jsonStringifyOr({ error: `Tool not found: ${tc.function.name}`, },),),
+        content: sanitizeToolOutput(jsonStringifyOr({
+          code: "unknown_tool",
+          error: `Tool not found: ${tc.function.name}`,
+          tool: tc.function.name,
+          tool_catalog: toolCatalogStamp(),
+        },),),
         tool_call_id: tc.id,
         toolName: tc.function.name,
         toolError: true,
