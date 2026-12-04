@@ -201,6 +201,7 @@ describe("toolErrorResult", () => {
       content: '{"error":"boom"}',
       isError: true,
     },);
+
     expect(toolErrorResult("plain failure",),).toEqual({
       content: '{"error":"plain failure"}',
       isError: true,

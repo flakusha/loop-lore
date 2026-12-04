@@ -12,6 +12,7 @@ let noBinary = "";
 const findBinaryMock = mock((type: string, _options?: { binaryPath?: string },) =>
   type === noBinary ? null : join(tmpdir(), "swap-llama-stub.mjs",)
 );
+
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: { "llama-cpp": ["llama-server",], "llama-swap": ["llama-swap",], "sd-cpp": ["sd-server",], },
   binaryResolutionHint: (type: string,) => `hint:${type}`,
@@ -82,6 +83,7 @@ test("startLlamaCpp/Swap return null when the binary is missing", async () => {
   expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:llama-swap"),).toBe(
     true,
   );
+
   noBinary = "llama-cpp";
   await expect(startLlamaCpp(makeHost(), { port: 1, modelPath: "m", } as LlamaCppOptions,),).resolves.toBeNull();
   expect(warn.mock.calls.some((c,) => (c[1] as { hint?: string } | undefined)?.hint === "hint:llama-cpp"),).toBe(true,);
@@ -95,6 +97,7 @@ test("startLlamaCpp forwards the configured binaryPath to findBinary", async () 
     modelPath: "/tmp/model.gguf",
     binaryPath,
   } as LlamaCppOptions,);
+
   expect(findBinaryMock,).toHaveBeenCalledWith("llama-cpp", { binaryPath, },);
   inst?.process.kill();
 });

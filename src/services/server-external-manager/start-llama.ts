@@ -197,6 +197,7 @@ export async function startLlamaSwap(
     host.log.warn("llama-swap not found in PATH — skipping auto-start", {
       hint: binaryResolutionHint("llama-swap",),
     },);
+
     return null;
   }
 

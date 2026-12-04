@@ -243,6 +243,7 @@ describe("findBinary", () => {
     const options = { which: () => "/usr/bin/llama-server", exists: () => false, };
     expect(() => findBinary("llama-cpp", { ...options, binaryPath: "/opt/vendor/missing-llama-server", },))
       .toThrow(/binaryPath does not exist/,);
+
     expect(() => findBinary("llama-cpp", { ...options, binaryPath: "", },)).toThrow(/Invalid binaryPath/,);
   });
 });
