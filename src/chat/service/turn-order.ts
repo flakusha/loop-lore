@@ -20,6 +20,7 @@ import type { TurnStrategy, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { STRATEGY_MAP, } from "../../turning/turn-strategies";
 import type { GroupTurnContext, } from "../../turning/types";
+import { isMuted, } from "../moderation";
 
 /** One ordered slot in the turn-order indicator. */
 export interface TurnOrderSlot {
@@ -65,21 +66,33 @@ export async function resolveGroupTurnOrder(
 
   const strategy = chat.turn_strategy;
 
-  // AI participants (non-user) — same eligibility as group turn selection.
-  const participants = await db
+  // Eligibility MUST match fetchTurnParticipants (turn-manager/participants.ts):
+  // a user-driven impersonated actor and a muted actor are never selected by
+  // the LLM, so the indicator must not advertise either as the next speaker.
+  const impersonated = db
+    .selectFrom("chat_participants",)
+    .select("impersonate_actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("impersonate_actor_id", "is not", null,);
+
+  const rows = await db
     .selectFrom("chat_participants",)
     .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
     .select([
       "chat_participants.actor_id",
       "chat_participants.talkativity",
       "chat_participants.initiative",
+      "chat_participants.muted_until",
       "actors.display_name",
       "actors.actor_type",
       "actors.agent_type",
     ],)
     .where("chat_participants.chat_id", "=", chatId,)
+    .where("chat_participants.actor_id", "not in", impersonated,)
     .where("actors.agent_type", "!=", "none",)
     .execute();
+
+  const participants = rows.filter((p,) => !isMuted({ muted_until: p.muted_until, }, Date.now(),));
 
   if (participants.length === 0) { return null; }
 
