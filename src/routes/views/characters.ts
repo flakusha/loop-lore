@@ -7,6 +7,7 @@ import type { DB, } from "../../db/schema";
 import { getNonce, } from "../../middleware/csp-nonce";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { checkActorOwnership, } from "../actor-auth";
+import { readVoiceBinding, } from "../characters/voice";
 import { type ViewsViewer, visibleCharactersTo, visibleChatsTo, } from "./access";
 import { buildEditFormHtml, } from "./character-edit-form";
 import { escapeHtml, htmlResponse, } from "./layout";
@@ -174,6 +175,7 @@ async function serveCharacterEditForm(
 
   const rawNonce = request ? getNonce(request,) : null;
   const cspNonce = rawNonce ?? undefined;
+  const voice = await readVoiceBinding({ database, actorId: characterId, },);
   return htmlResponse(buildEditFormHtml({
     name,
     desc,
@@ -202,6 +204,10 @@ async function serveCharacterEditForm(
       reason: r.reason,
       recordedAt: r.recorded_at,
     })),
+    voiceDescription: voice.description ?? "",
+    voiceSampleAssetId: voice.sampleAssetId ?? "",
+    voiceSampleMimeType: voice.sampleMimeType,
+    voiceSampleFilename: voice.sampleFilename,
   }, { cspNonce, },),);
 }
 

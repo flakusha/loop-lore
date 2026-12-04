@@ -28,6 +28,7 @@ interface Consent {
 interface Host {
   theme: string;
   locale: string;
+  contentLocale: string;
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
@@ -126,6 +127,7 @@ function installDocument(): void {
     },
     body: {
       append: (el: unknown,) => void appendedElements.push(el,),
+      classList: { toggle: (_name: string, _on: boolean,) => {}, },
     },
   };
 }
@@ -134,6 +136,7 @@ function freshHost(): Host {
   const host: Host = {
     theme: "default",
     locale: "en",
+    contentLocale: "",
     enterToSend: true,
     autoScroll: true,
     inlinePreview: true,
@@ -310,6 +313,33 @@ describe("settings general init", () => {
     expect(host.pendingRestartLoads,).toBe(1,);
     expect(host.quotaStateLoads,).toBe(1,);
   });
+
+  test("an account ignores device-local prefs in favour of server settings", async () => {
+    globalThis.__USER_ID = "user-1";
+    storage.set("theme-preference", "no-icons",);
+    storage.set("locale", "fr",);
+    storage.set("chat-enter-to-send", "0",);
+    handler = async (url: string,) => {
+      if (url === "/api/v1/settings") {
+        return Response.json({ theme: "dark", locale: "de", enterToSend: true, },);
+      }
+
+      return Response.json({},);
+    };
+
+    const host = freshHost();
+    host.loadLocales = async () => {};
+    host.loadProviders = async () => {};
+    host.loadNsfwConsent = async () => {};
+    host.loadPendingRestart = async () => {};
+    host.loadQuotaState = async () => {};
+
+    await host.init();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.locale,).toBe("de",);
+    expect(host.enterToSend,).toBe(true,);
+  });
 });
 
 // ── loadLocales ──────────────────────────────────────────────────────
@@ -413,6 +443,26 @@ describe("settings general loadSettings", () => {
 
     expect(host.loaded,).toBe(true,);
     expect(host.displayName,).toBe("",);
+  });
+
+  test("hydrates false and empty-string preferences from the account", async () => {
+    handler = async () =>
+      Response.json({
+        theme: "dark",
+        contentLocale: "",
+        enterToSend: false,
+        autoScroll: false,
+        inlinePreview: false,
+      },);
+
+    const host = freshHost();
+    await host.loadSettings();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.contentLocale,).toBe("",);
+    expect(host.enterToSend,).toBe(false,);
+    expect(host.autoScroll,).toBe(false,);
+    expect(host.inlinePreview,).toBe(false,);
   });
 });
 
@@ -695,6 +745,7 @@ describe("settings general saveGeneral", () => {
       birthDate: "1990-01-02",
       theme: "no-icons",
       locale: "de",
+      contentLocale: "",
     },);
   });
 });

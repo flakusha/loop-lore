@@ -635,6 +635,7 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
             readTextFile: this.opts.readTextFile !== undefined,
             writeTextFile: this.opts.writeTextFile !== undefined,
           },
+          elicitation: { form: {}, },
         },
       },) as { protocolVersion?: unknown; capabilities?: unknown } | null;
 

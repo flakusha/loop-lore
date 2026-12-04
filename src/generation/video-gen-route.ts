@@ -42,6 +42,7 @@ import { userApiKeyResolver, } from "./providers/user-api-key";
 import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
+import { composeVideoBackends, } from "./video-backend-instances";
 import {
   dispatchThroughVideoGate,
   setVideoPreDispatchHook,
@@ -94,16 +95,17 @@ setVideoPreDispatchHook(async () => {
     listenPort = undefined;
   }
 
+  const instances = composeVideoBackends();
   const honkboxBaseUrl = process.env.HONKBOX_BASE_URL;
   if (!honkboxBaseUrl) {
-    await releaseModelsForRender({ listenPort, },);
+    await releaseModelsForRender({ listenPort, ...(instances ? { instances, } : {}), },);
     return;
   }
 
   const apiKey = process.env.HONKBOX_API_KEY;
   const honkboxProbe = await getHonkboxCapabilities({ baseUrl: honkboxBaseUrl, apiKey, },);
   if (!isHonkboxFeatureEnabled(honkboxProbe, "residency_control",)) {
-    await releaseModelsForRender({ listenPort, },);
+    await releaseModelsForRender({ listenPort, ...(instances ? { instances, } : {}), },);
     return;
   }
 

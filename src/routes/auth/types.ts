@@ -18,6 +18,8 @@ export interface LimiterOverrides {
   demoLoginLimiter?: RateLimiter;
   verifyLimiter?: RateLimiter;
   enrollLimiter?: RateLimiter;
+  accountMailLimiter?: RateLimiter;
+  accountTokenLimiter?: RateLimiter;
 }
 
 /** */

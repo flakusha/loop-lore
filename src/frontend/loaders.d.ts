@@ -73,6 +73,7 @@ declare global {
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
   var updateAvatarFocusPreview: () => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
+  var uploadVoiceSample: (input: HTMLInputElement,) => Promise<void>;
   var clearAvatar: () => void;
   var filterAssets: () => void;
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;

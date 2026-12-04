@@ -20,6 +20,7 @@ import { featuresForOpts, } from "../features/surface";
 import { initializeProviders, } from "../generation";
 import { initDefaultHooks, } from "../generation/hooks";
 import { bindSharedQuotaEngine, } from "../generation/quota-engine";
+import { setVideoBackendInstances, } from "../generation/video-backend-instances";
 import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
 import { applyStoredInboundSettings, initInboundSettings, } from "../integrations/inbound/settings";
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
@@ -442,6 +443,9 @@ export async function start() {
 
   // ── Background init (character templates + external AI servers) ──
   const backgroundServices = await initBackgroundServices(database, config, serverLogger, serverManager,);
+
+  // Release hooks compose from the manager's live instances, rebuilt per render.
+  setVideoBackendInstances(() => serverManager.active);
 
   // ── Load all plugins (core → community → local) ──────
   // `authRequired` lets the loader warn when a plugin's `requiresAuth` /

@@ -6,6 +6,7 @@
  * records are local to each test and carry only the fields the builder reads.
  */
 import { describe, expect, test, } from "bun:test";
+import { createSharedAdmissionBudget, } from "../integrations/harness/shared-admission-budget";
 import type { HonkboxAdmissionDecision, } from "../integrations/honkbox/capabilities";
 import { createLogger, } from "../logger";
 import type { ServerInstance, ServerLaunch, } from "../services/server-external-manager/types";
@@ -76,6 +77,26 @@ describe("buildMultiBackendCoordinator", () => {
       { kind: "admitted", instanceId: "llama.cpp:9011", gpuSlot: 1, },
       { kind: "admitted", instanceId: "llama.cpp:9012", gpuSlot: 2, },
     ],);
+  });
+
+  test("a shared ceiling defers later backends and is freed on release", () => {
+    const budget = createSharedAdmissionBudget(1,);
+    const composed = buildMultiBackendCoordinator(simultaneousInstances(), undefined, { budget, },);
+
+    expect(budget.inUse,).toBe(1,);
+    expect(composed.compositionDecisions(),).toEqual([
+      { kind: "deferred", instanceId: "honkbox:9010", reason: "honkbox_managed", },
+      { kind: "admitted", instanceId: "llama-swap:8080", gpuSlot: 0, },
+      { kind: "deferred", instanceId: "llama.cpp:9011", reason: "slot_claimed", },
+      { kind: "deferred", instanceId: "llama.cpp:9012", reason: "slot_claimed", },
+    ],);
+
+    expect(composed.release("llama-swap:8080",),).toEqual({
+      kind: "released",
+      instanceId: "llama-swap:8080",
+      modelIds: [],
+    },);
+    expect(budget.inUse,).toBe(0,);
   });
 
   test("honkbox is never admitted or released locally", () => {

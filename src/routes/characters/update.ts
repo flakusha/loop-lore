@@ -15,6 +15,12 @@ import {
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
+import {
+  attachVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -83,6 +89,25 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError({ message: boundary.error.message, status: HttpStatus.UnprocessableEntity, },);
         }
 
+        const { voiceDescription, voiceSampleAssetId, } = ctx.body as {
+          voiceDescription?: unknown;
+          voiceSampleAssetId?: unknown;
+        };
+
+        if (
+          (voiceDescription !== undefined && typeof voiceDescription !== "string") ||
+          (voiceSampleAssetId !== undefined && voiceSampleAssetId !== null && typeof voiceSampleAssetId !== "string")
+        ) {
+          return jsonError({ message: "Invalid voice field", status: HttpStatus.UnprocessableEntity, },);
+        }
+
+        if (typeof voiceDescription === "string" && voiceDescription.length > VOICE_DESCRIPTION_MAX_CHARS) {
+          return jsonError({
+            message: `Voice description exceeds ${VOICE_DESCRIPTION_MAX_CHARS} characters`,
+            status: HttpStatus.UnprocessableEntity,
+          },);
+        }
+
         const updates = buildActorUpdates(ctx.body,);
         // Spec-required fields (description/personality/appearance + wardrobe) are
         // enforced at the import/validator layer, not on partial PUTs: actors rows
@@ -110,6 +135,16 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           updates.settings = settingsResult.value;
         }
 
+        if (voiceDescription !== undefined) {
+          const currentSettings = typeof updates.settings === "string" ? updates.settings : actor.settings;
+          const merged = settingsWithVoiceDescription(currentSettings, voiceDescription,);
+          if (!merged) {
+            return jsonError({ message: "Invalid settings data", status: HttpStatus.BadRequest, },);
+          }
+
+          updates.settings = merged;
+        }
+
         // Use optimistic locking
         const result = await updateWithVersionCheck(
           database,
@@ -121,6 +156,18 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
         if (!result.ok) {
           return jsonError({ message: result.error ?? "Update failed", status: HttpStatus.Conflict, },);
+        }
+
+        if (typeof voiceSampleAssetId === "string" && voiceSampleAssetId !== "") {
+          const attached = await attachVoiceSample({
+            database,
+            actorId: ctx.params.actorId,
+            assetId: voiceSampleAssetId,
+            userId,
+            userRole: ctx.userRole,
+          },);
+
+          if (!attached.ok) { return voiceAttachError(attached.reason,); }
         }
 
         return jsonResponse({ ok: true, contentVersion: actor.row_version + 1, },);

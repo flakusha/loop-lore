@@ -919,6 +919,8 @@ export const UsersSchema = t.Object({
   created_at: t.Optional(t.String(),),
   last_seen_at: t.Optional(t.String(),),
   encryption_secret: t.Optional(t.String(),),
+  email: t.Optional(t.String(),),
+  email_verified_at: t.Optional(t.Number(),),
 },);
 
 // ── activitypub_actor_keys ────────────────────────────────────────────
@@ -4332,4 +4334,14 @@ export const BackgroundJobsSchema = t.Object({
   updated_at: t.String(),
   owner_slug: t.Optional(t.String(),),
   payload: t.Optional(t.String(),),
+},);
+
+// ── account_tokens ────────────────────────────────────────────
+export const AccountTokensSchema = t.Object({
+  user_id: t.String(),
+  purpose: t.String(),
+  token_hash: t.String(),
+  expires_at: t.Number(),
+  created_at: t.Number(),
+  consumed_at: t.Optional(t.Number(),),
 },);

@@ -30,12 +30,15 @@
  */
 
 import { type AcpProfileConfig, type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
+import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
 import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
+import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
 import {
   HarnessAcpError,
   type HarnessAdapterFactory,
   type HarnessTurnResult,
+  type HarnessUsageReport,
 } from "./adapter-types";
 import {
   getHarnessAdminFileConfig,
@@ -117,13 +120,21 @@ export interface ProfileSelectorDeps {
   breaker: ProfileBreaker;
 }
 
-/** Optional per-candidate cost metadata, resolved by the caller. */
+/** Optional per-candidate metadata and admission knobs. */
 export interface ProfileSelectorOptions {
   /**
    * Cost per 1k tokens per model id, for the cost tiebreak (USD). A price
    * given here wins over the one the discovered candidate carries.
    */
   costPer1kTokens?: Map<string, number>;
+  /** Board quality scores by model id (normalized 0..1); absent = prior. */
+  qualityByModel?: Map<string, number>;
+  /** Quota poll TTL in ms (default 60s). */
+  quotaPollTtlMs?: number;
+  /** Clock driving the poll TTL; defaults to wall clock. */
+  clock?: () => number;
+  /** Honkbox catalog provider; tests inject one instead of a live GET. */
+  honkboxModels?: () => Promise<HonkboxModelsResult>;
 }
 
 /**
@@ -160,20 +171,27 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
 
 /** */
 export class ProfileSelector {
+  private readonly options: ProfileSelectorOptions;
+
   private readonly registry: ProfileRegistry;
+
   private readonly ledger: UsageLedger;
+
   private readonly breaker: ProfileBreaker;
-  private readonly costs: Map<string, number>;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
-   * @param options - optional cost table for the tiebreak
+   * @param options - optional cost/quality tables and poll knobs
    */
   constructor(deps: ProfileSelectorDeps, options: ProfileSelectorOptions = {},) {
+    this.options = options;
     this.registry = deps.registry;
     this.ledger = deps.ledger;
     this.breaker = deps.breaker;
     this.costs = options.costPer1kTokens ?? new Map();
+    this.quality = options.qualityByModel ?? new Map();
+    this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
+    this.clock = options.clock ?? Date.now;
   }
 
   /**
@@ -255,6 +273,7 @@ export class ProfileSelector {
           continue;
         }
 
+        await this.pollQuota(name,);
         const verdict = this.ledger.check(name, cfg.limits,);
         if (!verdict.allowed) { continue; }
         if (!this.breaker.allow(name,)) { continue; }
@@ -262,12 +281,15 @@ export class ProfileSelector {
       }
     }
 
+    await this.filterNonTextHonkbox(candidates,);
+
     // The price rides the DISCOVERED candidate: the harness advertised the
     // model, and the provider publishing it names a price.
     const discovered = await this.discoveredCosts(candidates,);
     candidates.sort((a, b,) =>
       (tiers.indexOf(a.tier,) - tiers.indexOf(b.tier,)) ||
-      compareCandidateCost(this.costOf(discovered, a.model,), this.costOf(discovered, b.model,),)
+      compareCandidateCost(this.costOf(discovered, a.model,), this.costOf(discovered, b.model,),) ||
+      compareCandidateQuality(qualityScoreFor(this.quality, a.model,), qualityScoreFor(this.quality, b.model,),)
     );
 
     return { candidates, skips, };
@@ -397,5 +419,88 @@ export class ProfileSelector {
    */
   private covers(have: HarnessCapability[] | undefined, need: HarnessCapability[],): boolean {
     return need.every((c,) => have?.includes(c,) ?? false);
+  }
+
+  private readonly costs: Map<string, number>;
+
+  private quality: Map<string, number>;
+
+  private readonly quotaTtlMs: number;
+
+  private readonly clock: () => number;
+
+  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
+
+  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
+
+  /**
+   * Replace the board quality table, called when the ingested rankings load.
+   * @param scores - model id to normalized board score (0..1)
+   */
+  setBoardScores(scores: Map<string, number>,): void {
+    this.quality = scores;
+  }
+
+  /**
+   * Drop candidates whose honkbox catalog entry cannot accept text. One
+   * cached catalog per selector. ponytail: 60s cache, no background refresh;
+   * extend when catalog churn needs faster revalidation.
+   * @param candidates - admitted candidates (filtered in place)
+   */
+  private async filterNonTextHonkbox(candidates: TurnCandidate[],): Promise<void> {
+    if (candidates.length === 0) { return; }
+    const baseUrl = process.env.HONKBOX_BASE_URL;
+    if (!baseUrl && !this.options.honkboxModels) { return; }
+
+    const now = this.clock();
+    if (!this.honkboxCatalog || now - this.honkboxCatalog.at >= 60_000) {
+      const injected = this.options.honkboxModels;
+      const result = injected
+        ? await injected()
+        : await (await import("../honkbox/models")).discoverHonkboxModels(baseUrl!, process.env.HONKBOX_API_KEY,);
+
+      this.honkboxCatalog = { at: now, result, };
+    }
+
+    const result = this.honkboxCatalog.result;
+    if (!result.ok) { return; }
+    const byModel = new Map<string, HonkboxModelRecord>();
+    for (const model of result.models) {
+      byModel.set(model.id, model,);
+      byModel.set(model.slug, model,);
+    }
+
+    for (let index = candidates.length - 1; index >= 0; index -= 1) {
+      const record = byModel.get(candidates[index]!.model,);
+      if (record?.modality?.input?.includes("text",) === false) {
+        candidates.splice(index, 1,);
+      }
+    }
+  }
+
+  /**
+   * Poll the live adapter's quota surface before candidate admission: once
+   * per TTL, or when the breaker tripped since the last poll. An absent or
+   * unsupported report leaves the ledger as sole authority.
+   * @param profile - profile name
+   */
+  private async pollQuota(profile: string,): Promise<void> {
+    const now = this.clock();
+    const trips = this.breaker.tripCount(profile,);
+    const last = this.quotaPolls.get(profile,);
+    if (last && now - last.at < this.quotaTtlMs && last.trips === trips) { return; }
+
+    const adapter = this.registry.connection(profile,);
+    if (!adapter) { return; }
+    this.quotaPolls.set(profile, { at: now, trips, },);
+    let reports: HarnessUsageReport[] | null;
+    try {
+      reports = await adapter.fetchUsageReports();
+    } catch (error) {
+      log()?.warn("harness quota poll failed — report ignored", { profile, error: String(error,), },);
+      return;
+    }
+
+    this.ledger.applyUsageReports(profile, reports,);
   }
 }

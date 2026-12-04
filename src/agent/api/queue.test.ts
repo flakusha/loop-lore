@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { AgentTokenScope, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { createSharedAdmissionBudget, } from "../../integrations/harness/shared-admission-budget";
 import { createLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
@@ -64,6 +65,31 @@ describe("worktreeSlotQueue", () => {
       reason: "global worktree limit reached",
       retryAfterSec: 1,
     },);
+  });
+
+  test("refuses a slot while the shared ceiling is held elsewhere", async () => {
+    const queue = createWorktreeSlotQueue();
+    const budget = createSharedAdmissionBudget(1,);
+    const held = budget.tryAcquire();
+    const wait = (): Promise<WorktreeSlotOutcome> =>
+      queue.waitForWorktreeSlot({
+        database: {} as Kysely<DB>,
+        tokenId: "token-a",
+        check: async () => ({ allowed: true, }),
+        waitMs: 0,
+        sleep: NOOP_SLEEP,
+        budget,
+      },);
+
+    expect(await wait(),).toEqual({
+      acquired: false,
+      position: 1,
+      reason: "shared admission ceiling reached",
+      retryAfterSec: 1,
+    },);
+
+    held?.release();
+    expect(await wait(),).toEqual({ acquired: true, },);
   });
 
   test("over-cap waiters queue in FIFO order and acquire in join order", async () => {

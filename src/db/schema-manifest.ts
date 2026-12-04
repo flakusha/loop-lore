@@ -160,6 +160,15 @@ function col(type: ColMeta["type"], opts?: Omit<ColMeta, "type">,): ColMeta {
 
 export const SCHEMA = new SchemaManifest()
   // ── Misc ──────────────────────────────────────────────
+  .table("account_tokens", {
+    id: col("text", { primaryKey: true, },),
+    user_id: col("text", { notNull: true, },),
+    purpose: col("text", { notNull: true, },),
+    token_hash: col("text", { notNull: true, },),
+    expires_at: col("integer", { notNull: true, },),
+    consumed_at: col("integer",),
+    created_at: col("integer", { notNull: true, },),
+  },)
   .table("achievements", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     name: col("text", { notNull: true, },),
@@ -3399,6 +3408,8 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     last_seen_at: col("text",),
     encryption_secret: col("text",),
+    email: col("text",),
+    email_verified_at: col("integer",),
   },)
   // ── Plugin System ──────────────────────────────────────────────
   .table("plugin_state", {

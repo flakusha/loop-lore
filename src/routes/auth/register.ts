@@ -10,9 +10,14 @@ import { UserRole, UserStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { insertUnique, } from "../../db/upsert-helpers";
 import type { TranslatorFn, } from "../../i18n/types";
+import type { MessageBridge, } from "../../integrations/bridge";
+import { getLogger, } from "../../logger";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { uid, } from "../../utils";
 import { HttpStatus, } from "../http-utils";
+import { normalizeAccountEmail, } from "./account-email";
+import { sendAccountMail, } from "./account-mail";
+import { AccountTokenPurpose, issueAccountToken, } from "./account-tokens";
 import { createSessionAndCookie, } from "./session";
 import { errorResponse, getClientIp, parseCredentials, rateLimitResponse, registerLimiter, } from "./shared";
 
@@ -62,8 +67,50 @@ function checkRegisterGate(
  * @param peerIp
  * @param limiter Optional per-call limiter override (tests); defaults to the
  *   module singleton.
+ * @param bridge Outbound email bridge used for verification mail, when configured.
  * @returns the registration response, redirecting to the app on success
  */
+/**
+ * Send the initial verification code. Delivery is best-effort: the account is
+ * already committed and the user can request another code from the public
+ * endpoint, so failures are logged rather than returned as a fake success.
+ * @throws {Error} Never: all failures are logged and swallowed.
+ * @param options Database, bridge, new user id and address.
+ */
+async function sendRegistrationVerification(options: {
+  database: Kysely<DB>;
+  bridge: MessageBridge;
+  userId: string;
+  email: string;
+},): Promise<void> {
+  const { database, bridge, userId, email, } = options;
+  try {
+    const token = await issueAccountToken({
+      database,
+      userId,
+      purpose: AccountTokenPurpose.VerifyEmail,
+    },);
+
+    const sent = await sendAccountMail({
+      database,
+      bridge,
+      to: email,
+      subject: "Verify your loop-lore email",
+      body: `Verify your loop-lore email: ${token}\nThis code expires in 30 minutes.`,
+    },);
+
+    if (!sent.ok) {
+      getLogger().child({ module: "auth.register", },).warn("Verification email delivery failed", {
+        error: sent.message,
+      },);
+    }
+  } catch (error) {
+    getLogger().child({ module: "auth.register", },).warn("Verification email dispatch failed", {
+      error: String(error,),
+    },);
+  }
+}
+
 async function handleRegister(
   request: Request,
   database: Kysely<DB>,
@@ -71,6 +118,7 @@ async function handleRegister(
   t?: TranslatorFn,
   peerIp?: string | null,
   limiter: RateLimiter = registerLimiter,
+  bridge?: MessageBridge,
 ): Promise<Response> {
   const ip = getClientIp(request, config, peerIp ?? null,);
   const gateError = checkRegisterGate(request, config, ip, t, limiter,);
@@ -95,6 +143,19 @@ async function handleRegister(
 
   const username = formData.get("username",)?.trim();
   const password = formData.get("password",);
+  const rawEmail = formData.get("email",)?.toString().trim();
+  const email = rawEmail ? normalizeAccountEmail(rawEmail,) : null;
+  if (rawEmail && !email) {
+    limiter.refund(ip,);
+    return errorResponse(
+      request,
+      HttpStatus.UnprocessableEntity,
+      "Enter a valid email address.",
+      t,
+      "Enter a valid email address.",
+    );
+  }
+
   if (!username || !password) {
     limiter.refund(ip,);
     return errorResponse(
@@ -155,6 +216,7 @@ async function handleRegister(
           username,
           display_name: username,
           secret_hash: passwordHash,
+          email,
           role: UserRole.User,
           status: UserStatus.Active,
           settings: "{}",
@@ -198,6 +260,10 @@ async function handleRegister(
   if (userResult === "skipped") {
     limiter.refund(ip,);
     return errorResponse(request, HttpStatus.Conflict, "auth.usernameTaken", t, "Username already taken.",);
+  }
+
+  if (email && bridge) {
+    await sendRegistrationVerification({ database, bridge, userId, email, },);
   }
 
   // Slot was reserved at the gate and the rows committed — keep it.
