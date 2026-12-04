@@ -20,6 +20,7 @@ import {
 import { PERMISSION_FAILURE, } from "../../integrations/harness/permission-failure";
 import type { PermissionDecider, PermissionDecision, } from "../../integrations/harness/permission-queue";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
+import { getChildLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -71,8 +72,14 @@ function decide(
   // too - the harness answered, but not with the decision - and it keeps its
   // own code, so a client can tell "refused" from "the ask is gone" without
   // reading the message.
-  // The ask is not this caller's to decide: 403, never a silent drop.
+  // The ask is not this caller's to decide: 403, never a silent drop. The
+  // refusal is auditable at the route, where the caller id is in scope.
   if (result.code === PERMISSION_FAILURE.notOwner) {
+    getChildLogger("routes.harness",)?.warn("harness permission decision refused: not owner", {
+      askId: id,
+      decider: decider.userId,
+      code: result.code,
+    },);
     return jsonError({
       message: result.message,
       status: HttpStatus.Forbidden,

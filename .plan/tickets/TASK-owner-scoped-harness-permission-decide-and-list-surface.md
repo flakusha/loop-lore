@@ -32,4 +32,5 @@ Caveats:
 - [x] A non-admin lists only their own parked asks; an admin still lists every ask.
 - [x] A non-admin decides only their own ask; a foreign decision reads a typed 403 from `PermissionQueue.resolve()`, the sole owner check.
 - [x] Route tests cover non-admin own list/decide, foreign 403, and the unchanged admin path.
+- [x] A `not_owner` refusal is logged at the response-mapping site with the ask id, refusing decider, and code.
 - [ ] Full `bun run check` (this lane runs targeted tests and gates only).
