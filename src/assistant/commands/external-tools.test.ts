@@ -2,10 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { mkdir, mkdtemp, rm, } from "node:fs/promises";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
+import { createRtkRunTool, } from "../../harness/external-tools";
+import type { ExternalProcess, ExternalSpawnOptions, } from "../../harness/external-tools";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { createExternalToolCommands, } from "./external-tools";
 import "./index";
 import { getCommandCapabilities, getCommandRequirement, } from "./registry";
+import type { CommandContext, } from "./registry";
 
 interface CallRecord {
   readonly name: string;
@@ -28,6 +34,30 @@ function stubbed() {
 }
 
 const commandCtx = { chatId: "chat-1", };
+
+function textStream(text: string,): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller,) {
+      controller.enqueue(new TextEncoder().encode(text,),);
+      controller.close();
+    },
+  },);
+}
+
+function fakeProducerSpawn(stdout: string,) {
+  const calls: ExternalSpawnOptions[] = [];
+  const spawn = (opts: ExternalSpawnOptions,): ExternalProcess => {
+    calls.push(opts,);
+    return {
+      stdout: textStream(stdout,),
+      stderr: textStream("",),
+      exited: Promise.resolve(0,),
+      kill: () => {},
+    };
+  };
+
+  return { calls: () => calls, spawn, };
+}
 
 describe("external tool chat commands", () => {
   test("rtk forwards argv to the shared tool definition", async () => {
@@ -83,5 +113,47 @@ describe("external tool chat commands", () => {
     expect(getCommandRequirement("ctx",),).toBe("owner",);
     expect(getCommandCapabilities("rtk",)?.tags,).toContain("admin-only",);
     expect(getCommandCapabilities("ctx",)?.tags,).toContain("admin-only",);
+  });
+
+  test("real command producer forwards scoped cwd/env and refuses an unshared cwd", async () => {
+    const base = await mkdtemp(join(tmpdir(), "ll-scope-prod-",),);
+    const root = join(base, "agent",);
+    const shared = join(base, "shared",);
+    const outside = join(base, "outside",);
+    await Promise.all([mkdir(root,), mkdir(shared,), mkdir(outside,),],);
+    process.env.SERVER_ONLY_SECRET = "must-not-leak";
+    process.env.AUTH_JWT_SECRET = "server-only";
+
+    try {
+      const fake = fakeProducerSpawn("shared-ok",);
+      const rtkTool = createRtkRunTool({ spawn: fake.spawn, cwd: join(base, "server",), },);
+      const commands = createExternalToolCommands({ enabled: () => true, rtkTool, },);
+      const scopedCtx: CommandContext = {
+        chatId: "chat-1",
+        db: {} as never,
+        scope: { cwd: shared, root, sharedRoot: shared, env: { SCOPED_VAR: "visible", }, },
+      };
+
+      const sharedResult = await commands.rtk(["status",], scopedCtx,);
+      expect(sharedResult.systemMessage,).toContain("shared-ok",);
+      expect(fake.calls().length,).toBe(1,);
+      expect(fake.calls()[0]?.cwd,).toBe(shared,);
+      expect(fake.calls()[0]?.env.SCOPED_VAR,).toBe("visible",);
+      expect(fake.calls()[0]?.env.SERVER_ONLY_SECRET,).toBeUndefined();
+      expect(fake.calls()[0]?.env.AUTH_JWT_SECRET,).toBeUndefined();
+
+      const escaped: CommandContext = {
+        ...scopedCtx,
+        scope: { cwd: outside, root, env: { SCOPED_VAR: "visible", }, },
+      };
+
+      const denied = await commands.rtk(["status",], escaped,);
+      expect(denied.systemMessage,).toContain("allowed root",);
+      expect(fake.calls().length,).toBe(1,);
+    } finally {
+      delete process.env.SERVER_ONLY_SECRET;
+      delete process.env.AUTH_JWT_SECRET;
+      await rm(base, { recursive: true, force: true, },);
+    }
   });
 });

@@ -13,6 +13,7 @@ import type { TObject, } from "@sinclair/typebox";
 import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { ExternalToolScope, } from "../../harness/tool-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
 import type { PipeEmit, } from "./pipe";
@@ -46,6 +47,11 @@ export interface CommandContext {
    * permissions — fail closed.
    */
   userRole?: string | null;
+  /**
+   * Caller-supplied cwd/env scope for external tools. Unset on legacy callers;
+   * see `src/harness/tool-scope.ts` for the guard contract.
+   */
+  scope?: ExternalToolScope;
 }
 
 /** Result returned by a command handler */
