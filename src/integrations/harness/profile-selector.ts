@@ -178,13 +178,7 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
 
 /** */
 export class ProfileSelector {
-  private readonly options: ProfileSelectorOptions;
 
-  private readonly registry: ProfileRegistry;
-
-  private readonly ledger: UsageLedger;
-
-  private readonly breaker: ProfileBreaker;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
@@ -199,7 +193,6 @@ export class ProfileSelector {
     this.quality = options.qualityByModel ?? new Map();
     this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
     this.clock = options.clock ?? Date.now;
-  }
 
   /**
    * Probe every configured profile and return the ordered candidate list:
@@ -209,17 +202,19 @@ export class ProfileSelector {
    */
   async select(requirement: TurnRequirement,): Promise<TurnCandidate[]> {
     return (await this.walk(requirement,)).candidates;
-  }
 
   /**
    * Walk every configured profile and split admission into survivors and
    * ToS denials, so `runTurn` can attribute an empty candidate list to its
    * cause.
    * @param requirement - what the turn needs
+   * @param requirement - what the turn needs
+   * @param threadId - the thread whose breaker is consulted; absent = shared
    * @returns ordered candidates plus the ToS acknowledgement denials.
    */
   private async walk(
     requirement: TurnRequirement,
+    threadId?: string,
   ): Promise<{ candidates: TurnCandidate[]; skips: DispatchSkip[] }> {
     const wantedTier = requirement.preferredTier ??
       (GOOD_TIER_TASK_TYPES.has(requirement.taskType,) ? "good" : "fast");
@@ -283,7 +278,7 @@ export class ProfileSelector {
         await this.pollQuota(name,);
         const verdict = this.ledger.check(name, cfg.limits,);
         if (!verdict.allowed) { continue; }
-        if (!this.breaker.allow(name,)) { continue; }
+        if (!this.breaker.allow(name, threadId,)) { continue; }
         candidates.push({ profile: name, tier: tierId, model: tier.model, },);
       }
     }
@@ -300,7 +295,6 @@ export class ProfileSelector {
     );
 
     return { candidates, skips, };
-  }
 
   /**
    * Replace the board quality table, called when the ingested rankings load.
@@ -308,7 +302,6 @@ export class ProfileSelector {
    */
   setBoardScores(scores: Map<string, number>,): void {
     this.quality = scores;
-  }
 
   /**
    * Drop candidates whose honkbox catalog entry cannot accept text. One
@@ -345,7 +338,7 @@ export class ProfileSelector {
         candidates.splice(index, 1,);
       }
     }
-  }
+
   /**
    * Poll the live adapter's quota surface before candidate admission: once
    * per TTL, or when the breaker tripped since the last poll. An absent or
@@ -370,7 +363,6 @@ export class ProfileSelector {
     }
 
     this.ledger.applyUsageReports(profile, reports,);
-  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -388,7 +380,8 @@ export class ProfileSelector {
     factory: HarnessAdapterFactory,
     options: RunTurnOptions = { connection: "shared", },
   ): Promise<AttributedTurn> {
-    const { candidates, skips, } = await this.walk(requirement,);
+    const threadId = options.connection === "thread" ? options.scope.threadId : undefined;
+    const { candidates, skips, } = await this.walk(requirement, threadId,);
     if (candidates.length === 0) {
       const shown = safeJsonStringify(requirement,);
       const reasons = [...new Set(skips.map((skip,) => `${skip.code}:${skip.profile}`),),];
@@ -418,7 +411,10 @@ export class ProfileSelector {
 
         await adapter.setModel(candidate.model,);
         const result = await adapter.prompt(prompt,);
-        this.breaker.onSuccess(candidate.profile,);
+        // The BREAKER is per profile+thread (a thread's failures never close
+        // the profile for admins); the LEDGER stays shared so a budget still
+        // bounds every principal that spends it.
+        this.breaker.onSuccess(candidate.profile, threadId,);
         this.ledger.record(candidate.profile, result.usage?.totalTokens ?? 0,);
         return { result, profile: candidate.profile, tier: candidate.tier, model: candidate.model, };
       } catch (error) {
@@ -426,7 +422,7 @@ export class ProfileSelector {
           ? error
           : new HarnessAcpError("prompt", (error as Error).message, { cause: error, },);
 
-        this.breaker.onFailure(candidate.profile,);
+        this.breaker.onFailure(candidate.profile, threadId,);
       } finally {
         // A thread's child process belongs to the thread alone: it is closed
         // with the turn, never pooled in the shared per-profile registry.
@@ -435,17 +431,6 @@ export class ProfileSelector {
     }
 
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
-  }
 
-  private readonly costs: Map<string, number>;
 
-  private quality: Map<string, number>;
-
-  private readonly quotaTtlMs: number;
-
-  private readonly clock: () => number;
-
-  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
-
-  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
 }
