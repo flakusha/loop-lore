@@ -14,6 +14,16 @@
 
 Research ticket: Serena vs ast-grep-mcp (vs own LSP backend) for agent-facing AST/symbol tools, with the license verdict FIRST. No code — a decision doc with a consumption recommendation.
 
+**Verdict (2026-12-04):**
+
+Scoped dependency research is recorded in `.tmp/research/vendor-remaining-deps-1204.md`:
+no new vendor pin for sqlite (Bun `bun:sqlite` is the sole DB driver) or for AST tooling —
+reuse the installed TypeScript compiler API, probe tsgo `unstable/ast` before adoption, and
+keep `@typescript-eslint/parser` / `@babel/parser` as package.json concerns.
+`sd-server`/`blender`/`python3` remain PATH/override-only. Serena's license flag and
+ast-grep provisioning (`[[vendor.<name>.built]]`, needing a verified asset URL + SHA-256)
+remain operator decisions. Status and acceptance boxes are unchanged.
+
 **Context:**
 
 Verified 2026-12-03 (parent research §4): agents get `rg`/`grep` via `rtk_run` — no ast-grep/tree-sitter/comby in scripts or the agent surface. LSP is editor-only; harness never calls it. External pattern (websearch 2026-12-03): everyone stopped giving agents raw grep — Serena (~31k stars, drives real language servers: find-symbol/outline/references over MCP, 40+ langs), `ast-grep/ast-grep-mcp` (MIT, pattern search/replace as tools), xerjj/rywalker comparisons. LICENSE FLAG: a JP writeup notes Serena v2 GPL-ification — verify against REUSE/SPDX policy (loop-lore is LGPL-3.0-or-later) before any vendoring; stdio-spawn keeps it at arm-s length but the verdict must be explicit. `TASK-harness-lean-ctx-tools` (Not Started) already carries a "Serena analogue documented" AC — this research feeds it, it does not replace it.
