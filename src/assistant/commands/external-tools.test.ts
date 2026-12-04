@@ -13,6 +13,15 @@ import "./index";
 import { getCommandCapabilities, getCommandRequirement, } from "./registry";
 import type { CommandContext, } from "./registry";
 
+import type {
+  RepoAccessPrincipal,
+  TurnWorktreeRootResolution,
+} from "../../integrations/harness/repo-access/principal-scope";
+import { principalKind, } from "../../middleware/principal-kind";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 interface CallRecord {
   readonly name: string;
   readonly params: Record<string, unknown>;
@@ -155,5 +164,172 @@ describe("external tool chat commands", () => {
       delete process.env.AUTH_JWT_SECRET;
       await rm(base, { recursive: true, force: true, },);
     }
+  });
+});
+
+interface WorktreeCall {
+  readonly tool: ToolDefinition;
+  readonly params: Record<string, unknown>;
+}
+
+const assignedPrincipal: RepoAccessPrincipal = {
+  kind: principalKind("user",),
+  userId: "u-1",
+  agentWorktree: "/repo/tree/agent-1",
+};
+const resolvedRoot = "/repo/tree/agent-1";
+
+function stubTool(name: string,): ToolDefinition {
+  return {
+    name,
+    description: name,
+    parameters: {},
+    handler: async () => ({ content: "ok", }),
+  };
+}
+
+function worktreeStub(
+  resolution: TurnWorktreeRootResolution,
+  overrides: {
+    readonly omitPrincipal?: boolean;
+    readonly principal?: RepoAccessPrincipal;
+    readonly tools?: readonly ToolDefinition[];
+  } = {},
+) {
+  const calls: WorktreeCall[] = [];
+  const seen: { ref?: string; principal?: RepoAccessPrincipal; root?: string } = {};
+  const defaultRtk = stubTool(RTK_RUN,);
+  const defaultCtx = stubTool(CTX_CALL,);
+  const rootedRtk = stubTool(RTK_RUN,);
+  const rootedCtx = stubTool(CTX_CALL,);
+  const rooted = overrides.tools ?? [rootedRtk, rootedCtx,];
+  const commands = createExternalToolCommands({
+    enabled: () => true,
+    rtkTool: defaultRtk,
+    ctxTool: defaultCtx,
+    execute: async (tool, params,) => {
+      calls.push({ tool, params, },);
+      return { content: "ok output", };
+    },
+    principal: overrides.omitPrincipal ? undefined : overrides.principal ?? assignedPrincipal,
+    resolveWorktree: async (ref, principal,) => {
+      seen.ref = ref;
+      seen.principal = principal;
+      return resolution;
+    },
+    toolsForRoot: (root,) => {
+      seen.root = root;
+      return rooted;
+    },
+  },);
+
+  return { calls, commands, defaultRtk, rootedRtk, rootedCtx, seen, };
+}
+
+const okResolution: TurnWorktreeRootResolution = {
+  ok: true,
+  root: resolvedRoot,
+  branch: "agent-1",
+};
+
+const flaggedCtx = {
+  chatId: "chat-1",
+  namedArgs: { worktree: "agent-1", },
+  positionalArgs: ["status",],
+};
+
+describe("worktree-scoped external tool commands", () => {
+  test("--worktree without a server-issued principal refuses and runs no tool", async () => {
+    const { calls, commands, } = worktreeStub(okResolution, { omitPrincipal: true, },);
+    const result = await commands.rtk(["status", "--worktree", "agent-1",], flaggedCtx,);
+    expect(result.handled,).toBe(true,);
+    expect(result.systemMessage,).toContain(
+      "**Worktree refused:** worktree_denied: no server-issued worktree assignment for this command",
+    );
+
+    expect(calls,).toEqual([],);
+  });
+
+  test("internal-service and unassigned principals cannot mint a worktree scope", async () => {
+    const service: RepoAccessPrincipal = { kind: principalKind("internal-service",), userId: null, };
+    const unassigned: RepoAccessPrincipal = { kind: principalKind("user",), userId: "u-2", };
+    for (const principal of [service, unassigned,]) {
+      const { calls, commands, } = worktreeStub(okResolution, { principal, },);
+      const result = await commands.rtk(["status",], flaggedCtx,);
+      expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
+      expect(calls,).toEqual([],);
+    }
+  });
+
+  test("non-string worktree flag is refused before resolution", async () => {
+    const { calls, commands, seen, } = worktreeStub(okResolution,);
+    const result = await commands.rtk(["status",], {
+      ...flaggedCtx,
+      namedArgs: { worktree: 42, },
+    },);
+
+    expect(result.systemMessage,).toContain("**Worktree refused:** worktree_ref_invalid",);
+    expect(seen.ref,).toBeUndefined();
+    expect(calls,).toEqual([],);
+  });
+
+  test("resolver refusal is surfaced and no tool executes", async () => {
+    const denial: TurnWorktreeRootResolution = {
+      ok: false,
+      code: "worktree_denied",
+      message: 'worktree "agent-1" is not the principal\'s assigned worktree',
+    };
+
+    const { calls, commands, seen, } = worktreeStub(denial,);
+    const result = await commands.rtk(["status",], flaggedCtx,);
+    expect(result.handled,).toBe(true,);
+    expect(result.systemMessage,).toContain(`**Worktree refused:** worktree_denied: ${denial.message}`,);
+    expect(seen.ref,).toBe("agent-1",);
+    expect(seen.principal,).toBe(assignedPrincipal,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("matching assignment runs the rooted rtk tool at the resolved cwd", async () => {
+    const { calls, commands, rootedRtk, seen, } = worktreeStub(okResolution,);
+    const result = await commands.rtk(["status", "--worktree", "agent-1",], {
+      chatId: "chat-1",
+      namedArgs: { worktree: "agent-1", },
+      positionalArgs: ["status", "--short",],
+    },);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.root,).toBe(resolvedRoot,);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.tool,).toBe(rootedRtk,);
+    expect(calls[0]?.params,).toEqual({ argv: ["status", "--short",], },);
+  });
+
+  test("matching assignment runs the rooted ctx tool with flag-free JSON args", async () => {
+    const { calls, commands, rootedCtx, seen, } = worktreeStub(okResolution,);
+    const result = await commands.ctx(["ctx_tree", '{"path":"."}', "--worktree", "agent-1",], {
+      chatId: "chat-1",
+      namedArgs: { worktree: "agent-1", },
+      positionalArgs: ["ctx_tree", '{"path":"."}',],
+    },);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.root,).toBe(resolvedRoot,);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.tool,).toBe(rootedCtx,);
+    expect(calls[0]?.params,).toEqual({ tool: "ctx_tree", args: { path: ".", }, },);
+  });
+
+  test("no flag keeps the default tools and forwards the original args", async () => {
+    const { calls, commands, defaultRtk, seen, } = worktreeStub(okResolution,);
+    const result = await commands.rtk(["status",], {
+      chatId: "chat-1",
+      positionalArgs: ["status", "--short",],
+    },);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.tool,).toBe(defaultRtk,);
+    expect(calls[0]?.params,).toEqual({ argv: ["status",], },);
+    expect(seen.root,).toBeUndefined();
   });
 });
