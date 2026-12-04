@@ -33,18 +33,18 @@ const NOT_COMPOSED = {
 } as const;
 
 /**
- * The caller as the queue authorizes it: the route is admin-gated, but the
- * queue re-checks the ask's owner so the entry id is never the sole authority.
+ * The caller as the queue authorizes it: the entry id is never the sole
+ * authority, so the queue re-checks the ask's owner against this identity.
  * @param ctx - the Elysia context carrying the authenticated caller
  * @returns the decider identity.
  */
-function deciderOf(ctx: unknown,): PermissionDecider {
+export function deciderOf(ctx: unknown,): PermissionDecider {
   const principal = ctx as { userId?: string; userRole?: string };
   return { userId: principal.userId ?? "", isAdmin: can(principal.userRole, "admin.system",), };
 }
 
 /** Require an authenticated caller; ownership is enforced per ask, not here. */
-function requireCaller(ctx: unknown,): Response | undefined {
+export function requireCaller(ctx: unknown,): Response | undefined {
   const userId = requireUserId(ctx,);
   return typeof userId === "string" ? undefined : userId;
 }
