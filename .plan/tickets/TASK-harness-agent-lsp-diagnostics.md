@@ -25,6 +25,7 @@ Verified 2026-12-03 (parent research §4.1): `src/integrations/lsp/` (initialize
 - [ ] Tokens bounded: location-lists capped, diagnostics per-file (no workspace dump); caps stated in the tool descriptions.
 - [ ] Unit tests: definition/reference round-trip on a fixture, diagnostics parse, role-gate filtering.
 - [ ] `bun run check` green.
+- [ ] Root-keyed sharing: all tools acquire instances by canonical root + HEAD + toolchain + principal; per-agent document overlays stay private and unsaved buffers are never shared.
 
 ## Related Files
 
@@ -34,4 +35,4 @@ git issue: e6d10fc
 - `src/integrations/lsp/` (protocol/handler — extend, do not fork for agent use)
 - `src/harness/tool-registry.ts` (`filterRegistry`, `subagentSubset`)
 
-**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.1, §4.3.3), `TASK-harness-ast-layer-consumption-research` (backend verdict first), `epic-harness-integration.md`
+**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.1, §4.3.3), `TASK-harness-ast-layer-consumption-research` (backend verdict first), `TASK-root-keyed-shared-lsp-ast-instance-registry`, `epic-harness-integration.md`

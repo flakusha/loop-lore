@@ -1,0 +1,37 @@
+<!-- SPDX-License-Identifier: Apache-2.0-->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors-->
+
+# TASK: Root-keyed shared LSP/AST instance registry
+
+**Status:** In Progress
+**Priority:** high
+**Effort:** Large
+**Epic:** epic-harness-integration
+**Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+
+**Summary:**
+
+Build a root-keyed, in-process shared LSP/AST instance registry so concurrent agents targeting the same worktree reuse one service instance instead of spawning a fresh process per call.
+
+**Context:**
+
+Verified 2026-12-04: `src/harness/worktree-scope.ts:179-224` memoizes one detected worktree root per process; `src/integrations/harness/repo-access/principal-scope.ts:118-201` derives roots from the principal (user explicit root, internal-service repo root, external-agent worktree confined under canonical `tree/`); `src/integrations/lsp/handler.ts:74-96` keeps `docs` and binding credentials per connection; `src/integrations/harness/isolation-gate.ts:22-26` states subscriptions are never shared across users. `.tmp/research/shared-lsp-ast-inventory-1204.md` (Keying / Practical danger) finds no instance registry or daemon: today each `ctx_call`/`rtk_run`/`sandbox_run` spawns a fresh lean-ctx child and each editor spawns its own LSP server; N concurrent agents on the same root get N independent caches. `.tmp/research/vendor-remaining-deps-1204.md:34-51,69-75` confirms installed TypeScript compiler API/tsgo need no new pin. The sibling worktree `tree/shared-lsp-ast-registry-1204` implements the pure in-process slice (not landed at filing time); no SHA is claimed here.
+
+**Acceptance Criteria:**
+
+- [ ] Instance key is the canonical `realpath(root)` + repository HEAD + toolchain identity + principal; equivalent keys reuse one instance and distinct keys (different root, HEAD, toolchain, or principal) never share one. Refusals are explicit and typed, never a silent spawn or a cross-principal fallback.
+- [ ] Reuse is refcounted: acquire/release pairs track live consumers, at capacity the acquire returns a typed capacity-refusal error instead of spawning another process, and idle instances are evicted with their resources released.
+- [ ] LSP document views and credentials remain per-agent: no shared `docs` Map, binding, or unsaved-buffer overlay crosses a principal boundary. The AST cache holds only saved/HEAD content; unsaved buffers stay agent-local.
+- [ ] Cross-process discovery and any shared daemon are explicitly deferred and decision-gated; document why the in-process slice is safe and where a future decision would change it.
+- [ ] Tests prove no extra process spawn at the cap (spawn seam spy), reuse for identical keys, isolation for differing keys, and eviction after idle/refcount release.
+- [ ] `bun run check` green.
+
+## Related Files
+
+- `src/harness/worktree-scope.ts` (memoized default scope root)
+- `src/integrations/harness/repo-access/principal-scope.ts` (principal-derived roots, tree/ confinement)
+- `src/integrations/lsp/handler.ts` (per-connection docs and credentials)
+- `src/integrations/harness/isolation-gate.ts` (one binding per principal)
+- `.tmp/research/shared-lsp-ast-inventory-1204.md`, `.tmp/research/vendor-remaining-deps-1204.md`
+
+**Related:** `TASK-harness-agent-lsp-diagnostics`, `TASK-agent-lsp-diagnostics-via-root-instance-adapter`, `TASK-shared-read-only-ast-index-keyed-by-root-head-and-toolchain`, `TASK-harness-ast-layer-consumption-research`, `epic-harness-integration.md`
