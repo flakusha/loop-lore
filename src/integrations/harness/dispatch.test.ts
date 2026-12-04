@@ -172,6 +172,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
       data_source_format: "json",
       data_raw: null,
     } as never,);
+
     await fixture.db.insertInto("chat_participants",).values({
       chat_id: chatId,
       actor_id: userId,
