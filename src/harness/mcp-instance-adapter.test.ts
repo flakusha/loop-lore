@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
- * Isolated adapter tests: injected registry, client factory and clock only.
- * No process, socket, timer, real MCP server, LSP or Serena binary is used.
+ * Isolated adapter tests: the registry is the only client owner — its `create`
+ * is the fake client factory and its `dispose` closes the client. Injected
+ * clock only; no process, socket, timer, real MCP server, LSP or Serena binary.
  */
 import { describe, expect, it, } from "bun:test";
 import {
@@ -15,10 +16,6 @@ import {
   type McpInstanceAdapter,
   type McpQueryParams,
 } from "./mcp-instance-adapter";
-
-interface Anchor {
-  id: number;
-}
 
 interface ToolCall {
   name: string;
@@ -37,19 +34,44 @@ interface FixtureOptions {
   maxChars?: number;
   idleTtlMs?: number;
   failCanonicalize?: boolean;
+  failConnect?: boolean;
   respond?: (call: ToolCall,) => unknown;
 }
 
 function fixture(options: FixtureOptions = {},) {
   let clock = 1_000;
   const created: InstanceKey[] = [];
-  const connected: InstanceKey[] = [];
   const clients: FakeClient[] = [];
-  const registry = createInstanceRegistry<Anchor>({
-    create: (key: InstanceKey,): Anchor => {
+  const registry = createInstanceRegistry<Promise<McpBackendClient>>({
+    create: (key: InstanceKey,): Promise<McpBackendClient> => {
       created.push(key,);
-      return { id: created.length, };
+
+      const calls: ToolCall[] = [];
+      const client: FakeClient = {
+        calls,
+        closed: 0,
+        async callTool(name: string, args: Record<string, unknown>,): Promise<unknown> {
+          const call = { name, args, };
+          calls.push(call,);
+          return options.respond?.(call,) ?? { content: [{ type: "text", text: "ok", },], };
+        },
+
+        async close(): Promise<void> {
+          client.closed += 1;
+        },
+      };
+
+      clients.push(client,);
+      return options.failConnect === true
+        ? Promise.reject(new Error("connect exploded",),)
+        : Promise.resolve(client,);
     },
+
+    dispose: async (pending: Promise<McpBackendClient>,): Promise<void> => {
+      const client = await pending;
+      await client.close?.();
+    },
+
     canonicalize: options.failCanonicalize === true
       ? (): string => {
         throw new Error("bad root",);
@@ -60,28 +82,9 @@ function fixture(options: FixtureOptions = {},) {
     idleTtlMs: options.idleTtlMs ?? 10,
   },);
 
-  const adapter: McpInstanceAdapter = createMcpInstanceAdapter<Anchor>({
+  const adapter: McpInstanceAdapter = createMcpInstanceAdapter({
     registry,
     allowedTools: options.allowedTools ?? ["alpha",],
-    connect: (key: InstanceKey,): McpBackendClient => {
-      connected.push(key,);
-      const calls: ToolCall[] = [];
-      const client: FakeClient = {
-        calls,
-        closed: 0,
-        async callTool(name: string, args: Record<string, unknown>,): Promise<unknown> {
-          const call = { name, args, };
-          calls.push(call,);
-          return options.respond?.(call,) ?? { content: [{ type: "text", text: "ok", },], };
-        },
-        async close(): Promise<void> {
-          client.closed += 1;
-        },
-      };
-
-      clients.push(client,);
-      return client;
-    },
     maxResults: options.maxResults,
     maxChars: options.maxChars,
   },);
@@ -90,7 +93,6 @@ function fixture(options: FixtureOptions = {},) {
     adapter,
     registry,
     created,
-    connected,
     clients,
     advance: (ms: number,): void => {
       clock += ms;
@@ -111,15 +113,15 @@ function params(overrides: Partial<McpQueryParams> = {},): McpQueryParams {
 }
 
 describe("MCP instance adapter", () => {
-  it("shares one client for the same root+HEAD+toolchain+principal", async () => {
+  it("shares one registry-owned client for the same key", async () => {
     const f = fixture();
     const first = await f.adapter.query(params(),);
     const second = await f.adapter.query(params(),);
 
     expect(first.ok,).toBe(true,);
     expect(second.ok,).toBe(true,);
-    expect(f.connected,).toHaveLength(1,);
     expect(f.created,).toHaveLength(1,);
+    expect(f.clients,).toHaveLength(1,);
     expect(f.clients[0]?.calls,).toHaveLength(2,);
     expect(f.clients[0]?.calls[0]?.name,).toBe("alpha",);
     expect(f.clients[0]?.closed,).toBe(0,);
@@ -129,12 +131,12 @@ describe("MCP instance adapter", () => {
     const f = fixture({ maxInstances: 2, },);
     expect((await f.adapter.query(params(),)).ok,).toBe(true,);
     expect((await f.adapter.query(params({ principal: "user:u2", },),)).ok,).toBe(true,);
-    expect(f.connected,).toHaveLength(2,);
+    expect(f.created,).toHaveLength(2,);
 
     const refused = await f.adapter.query(params({ root: "/other", },),);
+
     expect(refused.ok,).toBe(false,);
     if (!refused.ok) { expect(refused.error.code,).toBe("capacity",); }
-    expect(f.connected,).toHaveLength(2,);
     expect(f.created,).toHaveLength(2,);
   });
 
@@ -144,8 +146,25 @@ describe("MCP instance adapter", () => {
 
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.error.code,).toBe("tool_denied",); }
-    expect(f.connected,).toHaveLength(0,);
+    expect(f.created,).toHaveLength(0,);
     expect(f.clients,).toHaveLength(0,);
+  });
+
+  it("closes the client exactly once on idle eviction, then creates a fresh one", async () => {
+    const f = fixture();
+    expect((await f.adapter.query(params(),)).ok,).toBe(true,);
+    expect((await f.adapter.query(params(),)).ok,).toBe(true,);
+    expect(f.created,).toHaveLength(1,);
+    expect(f.clients[0]?.closed,).toBe(0,);
+
+    f.advance(20,);
+    expect(await f.registry.sweep(),).toBe(1,);
+    expect(f.clients[0]?.closed,).toBe(1,);
+
+    expect((await f.adapter.query(params(),)).ok,).toBe(true,);
+    expect(f.created,).toHaveLength(2,);
+    expect(f.registry.liveCount,).toBe(1,);
+    expect(f.clients[1]?.closed,).toBe(0,);
   });
 
   it("releases the lease when callTool throws", async () => {
@@ -166,6 +185,19 @@ describe("MCP instance adapter", () => {
     expect(f.registry.liveCount,).toBe(1,);
     f.advance(20,);
     expect(await f.registry.sweep(),).toBe(1,);
+  });
+
+  it("reports a rejected client promise as connect_failed", async () => {
+    const f = fixture({ failConnect: true, },);
+    const result = await f.adapter.query(params(),);
+
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error.code,).toBe("connect_failed",);
+      expect(result.error.message,).toContain("connect exploded",);
+    }
+
+    expect(f.created,).toHaveLength(1,);
   });
 
   it("caps result items and truncates text", async () => {
@@ -192,12 +224,12 @@ describe("MCP instance adapter", () => {
     }
   });
 
-  it("passes an invalid-root refusal through without connecting", async () => {
+  it("passes an invalid-root refusal through without creating a client", async () => {
     const f = fixture({ failCanonicalize: true, },);
     const result = await f.adapter.query(params(),);
 
     expect(result.ok,).toBe(false,);
     if (!result.ok) { expect(result.error.code,).toBe("invalid_root",); }
-    expect(f.connected,).toHaveLength(0,);
+    expect(f.created,).toHaveLength(0,);
   });
 });

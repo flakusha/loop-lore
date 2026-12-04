@@ -6,11 +6,13 @@
  *
  * Contract: the backend (e.g. Serena) is reached as an MCP server through the
  * repo's existing MCP client/bridge pattern — no API-level runtime embedding,
- * no vendoring, no per-agent process. One shared client per canonical
- * root + HEAD + toolchain + principal: the injected registry owns that key's
- * lifecycle, and a WeakMap keyed by the registry instance gives each key
- * exactly one client. Credentials and unsaved buffers stay with the caller;
- * only HEAD/saved content is shared and no open-document map is carried here.
+ * no vendoring and no per-agent process. One registry-owned client promise per
+ * canonical root + HEAD + toolchain + principal: composition supplies the
+ * registry's `create` client factory and a `dispose` that closes the client on
+ * idle eviction, so a stdio child is actually killed on eviction. There is no
+ * second adapter cache — GC alone never terminates a child process.
+ * Credentials and unsaved buffers stay with the caller; only HEAD/saved
+ * content is shared and no open-document map lives here.
  *
  * ponytail: API-level embedding is deferred — add it only if MCP cannot expose
  * a required capability. All side effects are injected: nothing spawns a
@@ -19,7 +21,6 @@
 import { jsonStringifyOr, } from "../utils";
 import {
   type AcquireParams,
-  type InstanceKey,
   type InstanceRegistry,
   type RegistryError,
 } from "./instance-registry";
@@ -29,10 +30,10 @@ import {
 const DEFAULT_MAX_RESULTS = 8;
 const DEFAULT_MAX_CHARS = 2_000;
 
-/** Small MCP client surface the adapter needs; `close` is caller-owned. */
+/** Small MCP client surface the adapter needs; `close` is registry-owned. */
 export interface McpBackendClient {
   callTool(name: string, args: Record<string, unknown>,): Promise<unknown>;
-  /** Mirrors the MCP client shape; never called per query (client is shared). */
+  /** Called by the registry's `dispose` on idle eviction, never per query. */
   close?(): Promise<void>;
 }
 
@@ -71,11 +72,12 @@ export interface McpQueryFailure {
 
 export type McpQueryResult = McpQuerySuccess | McpQueryFailure;
 
-export interface McpInstanceAdapterOptions<T extends object,> {
-  /** Shared, refcounted per-key registry; the adapter never builds one. */
-  registry: InstanceRegistry<T>;
-  /** Injected MCP client factory; called at most once per registry instance. */
-  connect: (key: InstanceKey,) => McpBackendClient | Promise<McpBackendClient>;
+export interface McpInstanceAdapterOptions {
+  /**
+   * Client-promise registry: `create` is the injected client factory and
+   * `dispose` must close the resolved client on idle eviction.
+   */
+  registry: InstanceRegistry<Promise<McpBackendClient>>;
   /** Explicit tool allowlist — no backend tool name is assumed here. */
   allowedTools: readonly string[];
   /** Maximum text items returned (default 8). */
@@ -107,6 +109,7 @@ function boundedItems(
 ): McpQuerySuccess {
   const record = asRecord(raw,);
   const content = Array.isArray(record?.content,) ? record.content : [];
+
   const items: string[] = [];
   let truncated = false;
   for (const block of content) {
@@ -143,15 +146,14 @@ function boundedItems(
 
 /**
  * Build the MCP-level adapter over an existing instance registry.
- * @returns a `query` that leases one shared client per key; refusals are values
+ * @returns a `query` that leases the registry-owned client; refusals are values
  */
-export function createMcpInstanceAdapter<T extends object,>(
-  options: McpInstanceAdapterOptions<T>,
+export function createMcpInstanceAdapter(
+  options: McpInstanceAdapterOptions,
 ): McpInstanceAdapter {
   const allowed = new Set(options.allowedTools,);
   const maxResults = Math.max(1, options.maxResults ?? DEFAULT_MAX_RESULTS,);
   const maxChars = Math.max(1, options.maxChars ?? DEFAULT_MAX_CHARS,);
-  const clients = new WeakMap<T, Promise<McpBackendClient>>();
 
   return {
     async query(params: McpQueryParams,): Promise<McpQueryResult> {
@@ -173,18 +175,10 @@ export function createMcpInstanceAdapter<T extends object,>(
 
       const lease = acquired.lease;
       try {
-        let pending = clients.get(lease.instance,);
-        if (pending === undefined) {
-          const key = lease.key;
-          pending = Promise.resolve().then(() => options.connect(key,));
-          clients.set(lease.instance, pending,);
-        }
-
         let client: McpBackendClient;
         try {
-          client = await pending;
+          client = await lease.instance;
         } catch (error) {
-          clients.delete(lease.instance,);
           return errorResult("connect_failed", error instanceof Error ? error.message : String(error,),);
         }
 
