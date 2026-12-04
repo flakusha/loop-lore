@@ -17,9 +17,10 @@ import {
   HarnessPermissionsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
 import { PERMISSION_FAILURE, } from "../../integrations/harness/permission-failure";
-import type { PermissionDecision, } from "../../integrations/harness/permission-queue";
+import type { PermissionDecider, PermissionDecision, } from "../../integrations/harness/permission-queue";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { requirePermission, } from "../../middleware/permissions";
+import { isAdminRole, } from "../../users/roles";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
@@ -31,19 +32,32 @@ const NOT_COMPOSED = {
 } as const;
 
 /**
+ * The caller as the queue authorizes it: the route is admin-gated, but the
+ * queue re-checks the ask's owner so the entry id is never the sole authority.
+ * @param ctx - the Elysia context carrying the authenticated caller
+ * @returns the decider identity.
+ */
+function deciderOf(ctx: unknown,): PermissionDecider {
+  const principal = ctx as { userId?: string; userRole?: string };
+  return { userId: principal.userId ?? "", isAdmin: isAdminRole(principal.userRole,), };
+}
+
+/**
  * Map one queue decision Result to an HTTP response.
  * @param id - the addressed request id (echoed in failures)
  * @param decision - the human decision to apply
+ * @param decider - the caller, re-checked by the queue against the ask's owner
  * @returns the JSON response.
  */
 function decide(
   id: string,
   decision: PermissionDecision,
+  decider: PermissionDecider,
 ): ReturnType<typeof jsonResponse> | ReturnType<typeof jsonError> {
   const queue = getHarnessRuntime()?.permissions;
   if (!queue) { return jsonError(NOT_COMPOSED,); }
 
-  const result = queue.resolve({ id, decision, },);
+  const result = queue.resolve({ id, decision, decider, },);
   if (result.ok) { return jsonResponse({ ok: true, },); }
 
   // A vanished ask is gone (404); a live ask the decision could not reach is
@@ -51,6 +65,15 @@ function decide(
   // too - the harness answered, but not with the decision - and it keeps its
   // own code, so a client can tell "refused" from "the ask is gone" without
   // reading the message.
+  // The ask is not this caller's to decide: 403, never a silent drop.
+  if (result.code === PERMISSION_FAILURE.notOwner) {
+    return jsonError({
+      message: result.message,
+      status: HttpStatus.Forbidden,
+      code: ErrorCode.Forbidden,
+    },);
+  }
+
   if (result.code === PERMISSION_FAILURE.refused) {
     return jsonError({
       message: result.message,
@@ -94,9 +117,9 @@ export function harnessPermissionRoutes(prefix = "/api/v1",) {
           response: { 200: HarnessPermissionsResponse, ...denied, },
         },)
         .post(`${prefix}/harness/permissions/:id/approve`, (ctx,) => {
-          return decide((ctx.params as { id: string }).id, "approve",);
+          return decide((ctx.params as { id: string }).id, "approve", deciderOf(ctx,),);
         }, { ...params, ...decisionResponse, },)
         .post(`${prefix}/harness/permissions/:id/deny`, (ctx,) => {
-          return decide((ctx.params as { id: string }).id, "deny",);
+          return decide((ctx.params as { id: string }).id, "deny", deciderOf(ctx,),);
         }, { ...params, ...decisionResponse, },),);
 }

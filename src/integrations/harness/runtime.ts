@@ -329,7 +329,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
             profile,
             pending,
             sandboxRoot: root,
-            ...(thread ? { threadId: thread.threadId, } : {}),
+            ...(thread ? { threadId: thread.threadId, ownerUserId: thread.userId, } : {}),
           },)
           .catch((error: unknown,) => {
             log()?.warn("harness permission evaluation failed", { profile, error: String(error,), },);
