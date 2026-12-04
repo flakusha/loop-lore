@@ -207,6 +207,33 @@ describe("enqueue", () => {
     }
   });
 
+  it("persists the model/priority and forwards them to dispatch", async () => {
+    await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [{ ...spec("omp", "urgent",), model: "zai/flash", priority: 3, },],
+    },);
+
+    await flush();
+
+    expect(stub.calls[0],).toMatchObject({
+      prompt: "urgent",
+      requestedModel: "zai/flash",
+      priority: 3,
+    },);
+
+    const row = await fixture.db
+      .selectFrom("harness_queue_turns",)
+      .select(["requested_model", "priority",],)
+      .where("prompt", "=", "urgent",)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({ requested_model: "zai/flash", priority: 3, },);
+
+    stub.settle("urgent", "msg-urgent",);
+    await queue.idle();
+  });
+
   it("refuses to enqueue while the integration is disabled", async () => {
     const disabled = createHarnessTurnQueue({ database: fixture.db, runtime: () => null, dispatch: stub.dispatch, },);
     try {

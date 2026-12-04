@@ -12,7 +12,6 @@
 import { JSON_HEADERS, } from "./admin-harness-detail";
 import {
   decodeHarnessAdminSignals,
-  HarnessLedgerResponse,
   type HarnessLedgerRow,
   HarnessUsageResponse,
   type HarnessUsageRow,
@@ -20,7 +19,6 @@ import {
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 
-const LEDGER_URL = "/api/v1/harness/ledger";
 const USAGE_URL = "/api/v1/harness/usage";
 const METRICS_URL = "/api/v1/harness/metrics";
 
@@ -38,26 +36,10 @@ export const harnessUsage = {
   harnessAdminSignals: [] as string[],
 
   async loadHarnessUsage(this: HarnessUsageState,): Promise<void> {
-    const [ledgerRes, usageRes, metricsRes,] = await Promise.allSettled([
-      apiFetch(LEDGER_URL, JSON_HEADERS,),
+    const [usageRes, metricsRes,] = await Promise.allSettled([
       apiFetch(USAGE_URL, JSON_HEADERS,),
       apiFetch(METRICS_URL,),
     ],);
-
-    if (ledgerRes.status === "fulfilled" && ledgerRes.value.ok) {
-      const data = parseOr(
-        HarnessLedgerResponse,
-        await ledgerRes.value.json(),
-        { items: [] as HarnessLedgerRow[], },
-        () => {
-          showToast("error", t("harness.errorShape",),);
-        },
-      );
-
-      this.harnessLedgerRows = data.items;
-    } else {
-      this.harnessLedgerRows = [];
-    }
 
     if (usageRes.status === "fulfilled" && usageRes.value.ok) {
       const data = parseOr(
@@ -70,8 +52,16 @@ export const harnessUsage = {
       );
 
       this.harnessUsageRows = data.items;
+      // One source: ledger columns are projected from the unified usage row.
+      this.harnessLedgerRows = data.items.map((row,) => ({
+        profile: row.profile,
+        dispatchesInWindow: row.dispatchesInWindow ?? 0,
+        tokensInDay: row.tokensInDay ?? 0,
+        quotaResetAt: row.quotaResetAt ?? null,
+      }));
     } else {
       this.harnessUsageRows = [];
+      this.harnessLedgerRows = [];
     }
 
     if (metricsRes.status === "fulfilled" && metricsRes.value.ok) {

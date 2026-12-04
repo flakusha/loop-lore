@@ -38,6 +38,7 @@ import {
   type HarnessTurnResult,
 } from "./adapter-types";
 import {
+  getHarnessAdminFileConfig,
   getHarnessAdminSettings,
   type HarnessAdminSettingsView,
   isHarnessAdminSettingsSeeded,
@@ -54,10 +55,13 @@ import { type UsageLedger, } from "./usage-ledger";
 const log = (): ReturnType<typeof getChildLogger> => getChildLogger("harness-acp",);
 
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
-export type HarnessDispatchSkipCode = "tos_unacknowledged";
+export type HarnessDispatchSkipCode = "tos_unacknowledged" | "model_not_allowed";
 
 /** The ToS acknowledgement skip code (stable, surfaced in zero-candidate errors). */
 export const HARNESS_TOS_UNACKNOWLEDGED: HarnessDispatchSkipCode = "tos_unacknowledged";
+
+/** The explicit-model skip code (stable, surfaced in zero-candidate errors). */
+export const HARNESS_MODEL_NOT_ALLOWED: HarnessDispatchSkipCode = "model_not_allowed";
 
 /** One profile excluded from candidate admission, with the machine-readable why. */
 export interface DispatchSkip {
@@ -85,6 +89,10 @@ export interface TurnRequirement {
    * `default` is an alias, never a profile name, and must not appear here.
    */
   profile?: string;
+  /** Higher priority prefers `good`; non-positive may keep `fast`. Gates still apply. */
+  priority?: number;
+  /** Explicit `provider/id`; admitted only when configured and advertised for the tier. */
+  model?: string;
 }
 
 /** One selectable (profile, tier) candidate. */
@@ -135,6 +143,21 @@ export function compareCandidateCost(costA: number | undefined, costB: number | 
   return costA - costB;
 }
 
+/**
+ * Whether a model id is configured on a profile's tiers (any profile when
+ * `profile` is omitted or `default`). Configuration only — capability, ToS,
+ * ledger, breaker and cost admission still happen in `ProfileSelector.walk`.
+ * @param model - the requested `provider/id`
+ * @param profile - optional profile name to restrict the check
+ * @returns true when the id is admin-configured in that scope
+ */
+export function isConfiguredHarnessModel(model: string, profile?: string,): boolean {
+  return getHarnessAdminFileConfig().profiles.some((p,) =>
+    (profile === undefined || profile === "default" || p.name === profile) &&
+    Object.values(p.tiers,).some((tier,) => tier.model === model)
+  );
+}
+
 /** */
 export class ProfileSelector {
   private readonly registry: ProfileRegistry;
@@ -176,6 +199,22 @@ export class ProfileSelector {
     const wantedTier = requirement.preferredTier ??
       (GOOD_TIER_TASK_TYPES.has(requirement.taskType,) ? "good" : "fast");
 
+    // Priority only biases tier order; it never touches capability, ToS,
+    // ledger, breaker or cost admission below.
+    const preferredByPriority = requirement.priority === undefined
+      ? null
+      : requirement.priority > 0
+      ? "good"
+      : "fast";
+
+    const tiers: HarnessTierId[] = requirement.preferredTier !== undefined
+      ? [wantedTier,]
+      : preferredByPriority !== null && preferredByPriority !== wantedTier
+      ? [preferredByPriority, wantedTier,]
+      : requirement.model !== undefined
+      ? [wantedTier, wantedTier === "good" ? "fast" : "good",]
+      : [wantedTier,];
+
     // Master switch: the effective admin-settings view (UI toggle) once the
     // store is seeded; the raw file layer while unseeded. Off = no probing,
     // no candidates, no spawns (BUG-admin-settings-overrides-never-reach-
@@ -206,20 +245,28 @@ export class ProfileSelector {
         continue;
       }
 
-      const tier = cfg.tiers[wantedTier];
-      const probedTier = probe.tiers.find((t,) => t.tier === wantedTier);
-      if (!tier || !probedTier?.advertised) { continue; }
-      if (!this.covers(tier.capabilities, requirement.needsCapabilities,)) { continue; }
-      const verdict = this.ledger.check(name, cfg.limits,);
-      if (!verdict.allowed) { continue; }
-      if (!this.breaker.allow(name,)) { continue; }
-      candidates.push({ profile: name, tier: wantedTier, model: tier.model, },);
+      for (const tierId of tiers) {
+        const tier = cfg.tiers[tierId];
+        const probedTier = probe.tiers.find((t,) => t.tier === tierId);
+        if (!tier || !probedTier?.advertised) { continue; }
+        if (!this.covers(tier.capabilities, requirement.needsCapabilities,)) { continue; }
+        if (requirement.model !== undefined && requirement.model !== tier.model) {
+          skips.push({ profile: name, code: HARNESS_MODEL_NOT_ALLOWED, },);
+          continue;
+        }
+
+        const verdict = this.ledger.check(name, cfg.limits,);
+        if (!verdict.allowed) { continue; }
+        if (!this.breaker.allow(name,)) { continue; }
+        candidates.push({ profile: name, tier: tierId, model: tier.model, },);
+      }
     }
 
     // The price rides the DISCOVERED candidate: the harness advertised the
     // model, and the provider publishing it names a price.
     const discovered = await this.discoveredCosts(candidates,);
     candidates.sort((a, b,) =>
+      (tiers.indexOf(a.tier,) - tiers.indexOf(b.tier,)) ||
       compareCandidateCost(this.costOf(discovered, a.model,), this.costOf(discovered, b.model,),)
     );
 
@@ -301,7 +348,7 @@ export class ProfileSelector {
    * @param factory - adapter factory for candidates not yet connected
    * @returns the attributed turn result.
    * @throws {HarnessAcpError} kind `prompt` when every candidate failed; the
-   * message names `tos_unacknowledged` when ToS denial emptied the list.
+   * message names `tos_unacknowledged` / `model_not_allowed` when a denial emptied the list.
    */
   async runTurn(
     requirement: TurnRequirement,
@@ -311,13 +358,12 @@ export class ProfileSelector {
     const { candidates, skips, } = await this.walk(requirement,);
     if (candidates.length === 0) {
       const shown = safeJsonStringify(requirement,);
-      const tosNote = skips.length > 0
-        ? ` [${skips.map((s,) => `${s.code}:${s.profile}`).join(", ",)}]`
-        : "";
+      const reasons = [...new Set(skips.map((skip,) => `${skip.code}:${skip.profile}`),),];
+      const skipNote = reasons.length > 0 ? ` [${reasons.join(", ",)}]` : "";
 
       throw new HarnessAcpError(
         "prompt",
-        `no harness profile satisfies ${shown.ok ? shown.value : "?"}${tosNote}`,
+        `no harness profile satisfies ${shown.ok ? shown.value : "?"}${skipNote}`,
       );
     }
 

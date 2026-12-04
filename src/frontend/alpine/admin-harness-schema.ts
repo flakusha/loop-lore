@@ -420,6 +420,16 @@ export const HarnessUsageRowSchema = Type.Object({
   breakerOpen: Type.Boolean(),
   breakerTrips: Type.Number(),
   breakerCooldownRemainingMs: Type.Number(),
+  // Additive fields: old payloads still decode; the admin panel reads one
+  // unified /harness/usage row for both the ledger and breaker columns.
+  dispatchesInWindow: Type.Optional(Type.Number(),),
+  tokensInDay: Type.Optional(Type.Number(),),
+  quotaResetAt: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  quotaSurface: Type.Optional(Type.String(),),
+  tokensPerDayCap: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  remainingTokensInDay: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  rpmCap: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  remainingDispatches: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
 },);
 
 /** `GET /api/v1/harness/usage` body. */

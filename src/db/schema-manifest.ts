@@ -745,6 +745,8 @@ export const SCHEMA = new SchemaManifest()
     started_at: col("text",),
     finished_at: col("text",),
     owner_slug: col("text",),
+    requested_model: col("text",),
+    priority: col("integer", { notNull: true, hasDefault: true, },),
   },)
   .table("harness_runs", {
     id: col("text", { primaryKey: true, },),

@@ -27,6 +27,7 @@
 
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
 import type { DB, } from "../../db/schema";
 import { type TaskType, toHarnessTaskType, } from "../../generation/routing/task-signal";
 import { appendExecLog, } from "../../harness/exec-log";
@@ -50,6 +51,9 @@ const log = (): Logger | null => getChildLogger("harness-acp",);
 
 /** The routing class every ACP dispatch is classified as. */
 const HARNESS_TASK_TYPE: TaskType = "harness";
+
+/** Token ceiling for the volatile prior-run band; the user prompt keeps the rest. */
+const HARNESS_RECALL_PREFIX_TOKENS = 200;
 
 /** Why a dispatch was refused. Machine-readable, never a thrown string. */
 export type HarnessDispatchCode =
@@ -94,6 +98,10 @@ export interface DispatchHarnessTurnOptions {
   profile?: string;
   /** The prompt the harness works on. */
   prompt: string;
+  /** Requested model from the queued row; admission still applies every gate. */
+  requestedModel?: string;
+  /** Urgency hint from the queued payload; the selector owns its meaning. */
+  priority?: number;
   /** The database the turn's rows land in. */
   database: Kysely<DB>;
   /** The chat the turn's rows belong to. */
@@ -169,6 +177,8 @@ export async function dispatchHarnessTurn(
     // selector runs its existing failover order.
     ...(gate.unpinned ? {} : { profile: gate.profile.name, }),
     ...(options.tier ? { preferredTier: options.tier, } : {}),
+    ...(options.requestedModel ? { model: options.requestedModel, } : {}),
+    ...(options.priority !== undefined ? { priority: options.priority, } : {}),
   };
 
   const run = {
@@ -180,7 +190,11 @@ export async function dispatchHarnessTurn(
   // Turn-start recall: prior run summaries for this chat prefix the prompt.
   // Chat binding is the isolation boundary (harness scope provision).
   const recalled = await recallHarnessMemories(options.database, options.actorId, options.chatId,);
-  const prefix = buildHarnessMemoryPrefix(recalled,);
+  const prefix = compactHarnessRecallPrefix(
+    buildHarnessMemoryPrefix(recalled,),
+    HARNESS_RECALL_PREFIX_TOKENS,
+  );
+
   const prompt = prefix ? `${prefix}\n${options.prompt}` : options.prompt;
 
   const startedAt = Date.now();

@@ -1098,6 +1098,8 @@ export const HarnessQueueTurnsSchema = t.Object({
   started_at: t.Optional(t.String(),),
   finished_at: t.Optional(t.String(),),
   owner_slug: t.Optional(t.String(),),
+  requested_model: t.Optional(t.String(),),
+  priority: t.Optional(t.Number(),),
 },);
 
 // ── auth_factors ────────────────────────────────────────────

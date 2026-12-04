@@ -31,6 +31,7 @@ describe("tool registry filtering", () => {
         "name",
         "requiresExternalTools",
         "sideEffects",
+        "vendor",
       ],);
     }
   });
@@ -155,6 +156,7 @@ describe("discover_tools chat surface (/tools)", () => {
         minRole: ChatParticipantRole.Owner,
         requiresExternalTools: false,
         discoveryOnly: true,
+        vendor: null,
       } satisfies ToolRegistryEntry,
     ];
 
@@ -183,5 +185,11 @@ describe("discover_tools chat surface (/tools)", () => {
     const { tools, } = createExternalToolCommands({ enabled: () => false, },);
     const result = await tools([], ctx as Parameters<typeof tools>[1],);
     expect(result.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
+  });
+
+  test("rtk and lean-ctx are VENDOR-tier with explicit commands", () => {
+    const vendored = TOOL_REGISTRY.filter((entry,) => entry.vendor !== null);
+    expect(vendored.map((entry,) => entry.vendor?.command),).toEqual(["rtk", "lean-ctx",],);
+    for (const entry of vendored) { expect(entry.vendor?.level,).toBe("VENDOR",); }
   });
 });

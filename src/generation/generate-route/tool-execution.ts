@@ -29,10 +29,18 @@ import {
   MessageStatus,
   MessageVisibility,
 } from "../../db/enums";
+import {
+  createCtxCallTool,
+  CTX_CALL,
+  CTX_TOOLS,
+  type ExternalSpawn,
+  externalToolsEnabled,
+} from "../../harness/external-tools";
+import { TOOL_REGISTRY, } from "../../harness/tool-registry";
 import { getLogger, type Logger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
-import type { ToolExecutionContext, } from "../../plugins/types";
+import type { ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import {
   DANGEROUS_TAGS,
   ON_EVENT_DOUBLE,
@@ -79,6 +87,58 @@ export function sanitizeToolOutput(content: string,): string {
       .replace(ON_EVENT_UNQUOTED, "",)
       .replace(DANGEROUS_TAGS, "",),
   );
+}
+
+/** Failure shapes eligible for the single vendored reroute seam. */
+const REROUTABLE_FAILURE_RE = /(not allowed|permission|denied|unsupported|invalid.*shape|unknown tool)/i;
+
+/** Options for the one native → lean-ctx retry (no per-call guards). */
+export interface NativeRerouteOptions {
+  /** Canonical native tool name the provider called. */
+  toolName: string;
+  /** Already-healed arguments of the failed native call. */
+  params: Record<string, unknown>;
+  /** The native failure, kept verbatim when the reroute is not eligible. */
+  nativeResult: ToolResult;
+  /** Advertised tool names; when absent the grant is unproven. */
+  allowedToolNames?: readonly string[];
+  /** Same per-request context/principal as the native call. */
+  ctx?: ToolExecutionContext;
+  /** Opt-in override for isolated tests; production reads the env flag. */
+  enabled?: boolean;
+  /** Explicit VENDOR command spawn seam (tests inject). */
+  spawn?: ExternalSpawn;
+  /** Child cwd (tests inject). */
+  cwd?: string;
+}
+
+/**
+ * Retry an eligible failed native call through the VENDOR-declared lean-ctx
+ * tool, with the SAME context and advertised-set gate. A failed retry never
+ * replaces the native failure: no silent fallback, no extra permission.
+ * @param options - native failure, args, principal context and reroute seams
+ * @returns the successful retry result, or the native result unchanged
+ */
+export async function rerouteNativeToolCall(options: NativeRerouteOptions,): Promise<ToolResult> {
+  const native = options.nativeResult;
+  if (!native.isError || !REROUTABLE_FAILURE_RE.test(native.content,)) { return native; }
+  const vendor = TOOL_REGISTRY.find((entry,) => entry.name === CTX_CALL)?.vendor;
+  if (vendor?.level !== "VENDOR" || !CTX_TOOLS.has(options.toolName,)) { return native; }
+  if (!(options.enabled ?? externalToolsEnabled())) { return native; }
+  if (!options.allowedToolNames?.includes(CTX_CALL,)) { return native; }
+
+  const retry = await executePluginTool(
+    createCtxCallTool({
+      ...(options.spawn ? { spawn: options.spawn, } : {}),
+      ...(options.cwd ? { cwd: options.cwd, } : {}),
+    },),
+    { tool: options.toolName, args: options.params, },
+    options.ctx,
+  );
+
+  if (retry.isError) { return native; }
+  log()?.warn("native tool call rerouted through lean-ctx", { tool: options.toolName, },);
+  return retry;
 }
 
 interface ToolCallItem {
@@ -228,7 +288,15 @@ export async function executeToolCalls(
     // FEAT-049: route every tool (plugin and builtin) through the ToolExecutor
     // so the timeout + single failure contract is uniform. `executePluginTool`
     // never rejects: handler throws and timeouts come back as `isError`.
-    const toolResult = await executePluginTool(def, params, ctx,);
+    const nativeResult = await executePluginTool(def, params, ctx,);
+    const toolResult = await rerouteNativeToolCall({
+      toolName: tc.function.name,
+      params,
+      nativeResult,
+      ...(ctx?.allowedToolNames === undefined ? {} : { allowedToolNames: ctx.allowedToolNames, }),
+      ...(ctx === undefined ? {} : { ctx, }),
+    },);
+
     results.push({
       role: "tool",
       content: sanitizeToolOutput(toolResult.content,),

@@ -31,6 +31,8 @@ const baseRow: QueuedTurnRow = {
   created_at: "2026-01-01T00:00:00.000Z",
   started_at: null,
   finished_at: null,
+  requested_model: null,
+  priority: 0,
 };
 
 /** The base view every state view projects onto. */

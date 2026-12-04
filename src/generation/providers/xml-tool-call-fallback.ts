@@ -32,6 +32,7 @@ const PARAM_ATTR_RE = /<parameter\s+name="([^"]+)"\s*>([\s\S]*?)<\/parameter>/g;
 const QWEN_FUNCTION_RE = /<function=([^>]+)>([\s\S]*?)<\/function>/g;
 const QWEN_PARAM_RE = /<parameter=([^>]+)>([\s\S]*?)<\/parameter>/g;
 const FUNCTION_CALLS_OPEN_RE = /<function_calls>/;
+const FUNCTION_CALLS_BLOCK_RE = /<function_calls>[\s\S]*?<\/function_calls>/g;
 
 /** Deterministic id prefix for recovered calls (stable across runs). */
 const XML_FALLBACK_ID_PREFIX = "xml-fallback-";
@@ -109,6 +110,21 @@ export function recoverXmlToolCalls(response: GenerateResponse,): GenerateRespon
   }
 
   return { ...response, toolCalls: parsed.calls, };
+}
+
+/**
+ * Strip recognized XML tool-call blocks from prose that was streamed to the
+ * client. Unrecognized text is untouched; the block shapes match
+ * {@link parseXmlToolCalls}.
+ * @param content - streamed or final text
+ * @returns the same text without recovered tool-call markup
+ */
+export function stripXmlToolCalls(content: string,): string {
+  return content
+    .replace(TOOL_CALL_JSON_RE, "",)
+    .replace(FUNCTION_CALLS_BLOCK_RE, "",)
+    .replace(INVOKE_RE, "",)
+    .replace(QWEN_FUNCTION_RE, "",);
 }
 
 /** Build a shared-shape ToolCall with a deterministic id. */

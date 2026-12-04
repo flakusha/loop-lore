@@ -124,6 +124,8 @@ function queuedRow(id: string, createdAt = T0,): QueuedTurnRow {
     requested_by: userId,
     requested_role: "admin",
     turn_key: null,
+    requested_model: null,
+    priority: 0,
     owner_slug: null,
     attempts: 0,
     result_message_id: null,
@@ -149,6 +151,16 @@ describe("insertQueuedTurns + getQueuedTurn", () => {
     expect(second?.requested_role,).toBeNull();
     expect(second?.turn_key,).toBe("key-1",);
     expect(second?.created_at,).toBe(T1,);
+  });
+
+  it("persists the requested model and priority with the turn", async () => {
+    await insertQueuedTurns(db, [
+      turn("t-override", { requestedModel: "zai/flash", priority: 3, },),
+    ],);
+
+    const row = await getQueuedTurn(db, "t-override",);
+    expect(row?.requested_model,).toBe("zai/flash",);
+    expect(row?.priority,).toBe(3,);
   });
 
   it("getQueuedTurn returns null for an unknown id", async () => {
@@ -181,6 +193,17 @@ describe("claimNextQueuedTurn", () => {
   it("breaks same-timestamp ties by id", async () => {
     await insertQueuedTurns(db, [turn("t-b",), turn("t-a",),],);
     expect((await claimNextQueuedTurn(db, { now: T2, instanceSlug: "instance-a", },))?.id,).toBe("t-a",);
+  });
+
+  it("claims higher priority before an older priority-zero turn", async () => {
+    await insertQueuedTurns(db, [
+      turn("t-low", { profile: "omp", createdAt: T0, },),
+      turn("t-high", { profile: "opencode", createdAt: T1, priority: 2, },),
+    ],);
+
+    const claim = () => claimNextQueuedTurn(db, { now: T2, instanceSlug: "instance-a", },);
+    expect((await claim())?.id,).toBe("t-high",);
+    expect((await claim())?.id,).toBe("t-low",);
   });
 
   it("returns null on an empty queue", async () => {
