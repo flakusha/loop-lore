@@ -16,6 +16,7 @@ import { DEFAULT_TIMEOUT_MS, MAX_EXTERNAL_OUTPUT_BYTES, } from "./external-tools
 const DEFAULT_MAX_ITEMS = 8;
 const DEFAULT_MAX_CHARS_PER_ITEM = 2_000;
 const MAX_CLI_ARGS_CHARS = 32 * 1024;
+const LANGUAGE_PATTERN = /^[a-zA-Z][a-zA-Z0-9+#_-]*$/;
 
 /** One argv-only invocation handed to the injected executor. */
 export interface AstGrepExecution {
@@ -41,6 +42,7 @@ export type AstGrepCliErrorCode =
   | "invalid_root"
   | "pattern_denied"
   | "path_denied"
+  | "language_denied"
   | "write_denied"
   | "args_too_large"
   | "exec_failed";
@@ -169,9 +171,15 @@ export function createAstGrepCli(options: AstGrepCliOptions,): AstGrepCli {
       }
 
       for (const path of params.paths ?? []) {
-        if (path.length === 0 || isAbsolute(path,) || !isWithinReal(root, resolve(root, path,),)) {
+        if (
+          path.length === 0 || path.startsWith("-",) || isAbsolute(path,) || !isWithinReal(root, resolve(root, path,),)
+        ) {
           return errorResult("path_denied", `Path escapes root: ${path.slice(0, 200,)}`,);
         }
+      }
+
+      if (params.language !== undefined && !LANGUAGE_PATTERN.test(params.language,)) {
+        return errorResult("language_denied", "Invalid language identifier",);
       }
 
       if (params.rewrite !== undefined && options.allowWrite !== true) {

@@ -66,6 +66,34 @@ describe("ast-grep CLI complement", () => {
     }
   });
 
+  it("denies leading-dash paths before execution", async () => {
+    const fake = fakeExecutor();
+    const result = await createAstGrepCli({ execute: fake.execute, },).query({
+      root,
+      pattern: "x",
+      paths: ["--rewrite",],
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.error.code,).toBe("path_denied",);
+    expect(fake.calls(),).toHaveLength(0,);
+  });
+
+  it("denies option-shaped language before execution", async () => {
+    const fake = fakeExecutor();
+    const result = await createAstGrepCli({ execute: fake.execute, },).query({
+      root,
+      pattern: "x",
+      language: "--json=stream",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.error.code,).toBe("language_denied",);
+    expect(fake.calls(),).toHaveLength(0,);
+  });
+
   it("denies rewrite unless allowWrite is explicit", async () => {
     const fake = fakeExecutor();
     const result = await createAstGrepCli({ execute: fake.execute, },).query({
