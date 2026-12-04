@@ -7,6 +7,7 @@ import type { Kysely, } from "kysely";
 import type { CommandContext, CommandResult, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { jsonResponse, } from "../http-utils";
 import { commandActiveChat, type DispatchContext, } from "./command-context";
 
@@ -33,6 +34,7 @@ export interface BuildContextInput {
   config: Config;
   dispatch: DispatchContext;
   userId: string;
+  readonly principal?: RepoAccessPrincipal;
 }
 
 /**
@@ -41,7 +43,7 @@ export interface BuildContextInput {
  * @returns the command context (no named args yet — stages attach those)
  */
 export function buildCommandContext(input: BuildContextInput,): CommandContext {
-  const { chatId, database, config, dispatch, userId, } = input;
+  const { chatId, database, config, dispatch, userId, principal, } = input;
   return {
     chatId,
     activeChat: commandActiveChat(dispatch.chat,),
@@ -50,6 +52,7 @@ export function buildCommandContext(input: BuildContextInput,): CommandContext {
     db: database,
     config,
     userId,
+    principal,
     userRole: dispatch.userRole,
     currentCharacter: dispatch.currentCharacter,
   };

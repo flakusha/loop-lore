@@ -14,6 +14,7 @@ import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { ExternalToolScope, } from "../../harness/tool-scope";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
 import type { PipeEmit, } from "./pipe";
@@ -52,6 +53,8 @@ export interface CommandContext {
    * see `src/harness/tool-scope.ts` for the guard contract.
    */
   scope?: ExternalToolScope;
+  /** Server-issued repo scope from the request boundary; never from body/args. */
+  readonly principal?: RepoAccessPrincipal;
 }
 
 /** Result returned by a command handler */
