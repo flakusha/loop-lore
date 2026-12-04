@@ -15,7 +15,7 @@ Make shared LSP/AST/harness instance lifetimes inference-aware. Local honkbox/ll
 
 **Context:**
 
-Operator note 2026-12-04: local honkbox/llama-swap inference may be slower than 60 s. The shared-instance registry currently ships a 60 s idle TTL; a sibling worker is raising it to 10 minutes in `tree/shared-lsp-ast-registry-1204`. This ticket carries the cross-cutting lifetime rule for every shared LSP/AST/harness instance: timeouts and eviction must outlast measured local inference latency, and no instance may be reclaimed mid-lease. Idle resource cost stays bounded by the instance cap (default 2) rather than by a sub-minute TTL.
+Operator note 2026-12-04: local honkbox/llama-swap inference may be slower than 60 s. The shared-instance registry currently ships a 60 s idle TTL; the registry slice raised the default to 10 minutes in worktree-only commit `b0e1d427a`. This ticket carries the cross-cutting lifetime rule for every shared LSP/AST/harness instance: timeouts and eviction must outlast measured local inference latency, and no instance may be reclaimed mid-lease. Idle resource cost stays bounded by the instance cap (default 2) rather than by a sub-minute TTL.
 
 **Acceptance Criteria:**
 
