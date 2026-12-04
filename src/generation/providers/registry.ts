@@ -13,7 +13,7 @@ import type { Kysely, } from "kysely";
 import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { routingReorders, sharedRouter, } from "../routing/router";
+import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
 import { circuitBreaker, } from "./circuit-breaker";
@@ -219,6 +219,10 @@ export function buildFailoverList(
     const candidates = result.map((entry,) => ({
       name: entry.name,
       model: config?.generation?.defaultModels?.[entry.name] ?? "",
+      cachedInputTokens: cachedInputTokensFor(
+        entry.name,
+        config?.generation?.defaultModels?.[entry.name] ?? "",
+      ),
       capabilities: entry.provider.capabilities,
       // The router's scoring fields (cost/latency/window) already live on
       // `capabilities`; restating them per field is a copy that can drift.

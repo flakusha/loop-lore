@@ -7,7 +7,13 @@
  */
 import { describe, expect, it, } from "bun:test";
 import { QUALITY_PRIOR, } from "./quality";
-import { ModelRouter, type RoutableModel, } from "./router";
+import {
+  cachedInputTokensFor,
+  clearCachedInputTokens,
+  ModelRouter,
+  noteCachedInputTokens,
+  type RoutableModel,
+} from "./router";
 import type { GenerationRoutingConfig, } from "./routing-config";
 import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
 
@@ -210,5 +216,30 @@ describe("ModelRouter", () => {
         expect(first,).toEqual(second,);
       }
     });
+  });
+});
+
+describe("cache residency tie-break", () => {
+  it("prefers the provider that served cached input tokens among equal candidates", () => {
+    clearCachedInputTokens();
+    noteCachedInputTokens("b", "b-model", 128,);
+    const router = new ModelRouter();
+    const candidates = [
+      bare("a",),
+      { ...bare("b",), cachedInputTokens: cachedInputTokensFor("b", "b-model",), },
+    ];
+
+    expect(order(router.route(INTERACTIVE_TURN, candidates,),),).toEqual(["b", "a",],);
+  });
+
+  it("missing and zero cache stay neutral, never a penalty", () => {
+    clearCachedInputTokens();
+    noteCachedInputTokens("b", "b-model", 0,);
+    noteCachedInputTokens("c", "c-model", undefined,);
+    const router = new ModelRouter();
+    expect(order(router.route(INTERACTIVE_TURN, [bare("a",), bare("b",), bare("c",),],),),)
+      .toEqual(["a", "b", "c",],);
+
+    expect(cachedInputTokensFor("a", "a-model",),).toBeUndefined();
   });
 });

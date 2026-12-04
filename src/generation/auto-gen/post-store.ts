@@ -21,6 +21,7 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { noteCachedInputTokens, } from "../routing/router";
 import type { TokenUsage, } from "../types";
 import type { GenDeps, } from "./deps";
 import { fireRandomEvent, } from "./fire-random-event";
@@ -149,6 +150,10 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
       }),),
     },);
   }
+
+  // Cache residency outlives one generation: the next route uses it as a
+  // soft tie-break, never as an admission gate.
+  noteCachedInputTokens(resolvedProviderName, resolvedModel, tokenUsage.cachedInputTokens,);
 
   if (isTelemetryEnabled()) {
     // BUG-generation-error-handling-gaps: .catch keeps the void promise

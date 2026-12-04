@@ -213,6 +213,22 @@ export class ProfileSelector {
   }
 
   /**
+   * Fold the connection's own quota reports into the ledger before the
+   * admission check. A missing surface or a failed fetch is neutral; a real
+   * exhausted report keeps the tier-0 gate closed until its reset.
+   * @param profile - the profile about to be admitted
+   */
+  private async applyUsageReports(profile: string,): Promise<void> {
+    const connection = this.registry.connection(profile,);
+    if (!connection) { return; }
+    try {
+      this.ledger.applyUsageReports(profile, await connection.fetchUsageReports(),);
+    } catch {
+      log()?.warn("harness usage reports unavailable", { profile, },);
+    }
+  }
+
+  /**
    * Walk every configured profile and split admission into survivors and
    * ToS denials, so `runTurn` can attribute an empty candidate list to its
    * cause.
@@ -272,6 +288,8 @@ export class ProfileSelector {
 
         continue;
       }
+
+      await this.applyUsageReports(name,);
 
       for (const tierId of tiers) {
         const tier = cfg.tiers[tierId];

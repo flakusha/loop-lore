@@ -38,6 +38,8 @@ export interface RoutableModel {
   maxOutputTokens?: number;
   /** Normalized board quality (0..1, higher is better). Absent = prior. */
   quality?: number;
+  /** Cached input tokens from a previous call. Soft preference only. */
+  cachedInputTokens?: number;
 }
 
 /** Ordered route: first attempt, then the fallback chain. */
@@ -54,6 +56,48 @@ export const ROUTING_STRATEGIES: ModelRoutingStrategy[] = [
   "highest-quality",
   "round-robin",
 ];
+
+/** Last known cache residency per (provider, model), bounded to a small map. */
+const CACHE_HINT_CAP = 256;
+const cacheHints = new Map<string, number>();
+
+/**
+ * Remember a provider-side prompt-cache hit for a later route. Absent, zero
+ * and malformed counts stay neutral: they are not a preference against the
+ * provider.
+ * @param provider - provider instance name
+ * @param model - model id
+ * @param cachedInputTokens - cached input tokens from the completed call
+ */
+export function noteCachedInputTokens(
+  provider: string,
+  model: string,
+  cachedInputTokens: number | undefined,
+): void {
+  if (
+    typeof cachedInputTokens !== "number" || !Number.isFinite(cachedInputTokens,) ||
+    cachedInputTokens <= 0
+  ) { return; }
+
+  const key = `${provider}\u0000${model}`;
+  if (!cacheHints.has(key,) && cacheHints.size >= CACHE_HINT_CAP) { return; }
+  cacheHints.set(key, cachedInputTokens,);
+}
+
+/**
+ * The last known cache hit count, or undefined when nothing was observed.
+ * @param provider - provider instance name
+ * @param model - model id
+ * @returns cached input tokens, or undefined (never a fabricated zero)
+ */
+export function cachedInputTokensFor(provider: string, model: string,): number | undefined {
+  return cacheHints.get(`${provider}\u0000${model}`,);
+}
+
+/** Drop remembered hints. Test seam for isolated suites. */
+export function clearCachedInputTokens(): void {
+  cacheHints.clear();
+}
 
 /**
  * Rank candidates for one signal. `rrOffset` is a per-instance counter used
@@ -153,7 +197,12 @@ export class ModelRouter {
             ? -(model.quality ?? QUALITY_PRIOR)
             : 0,
         }))
-        .sort((a, b,) => a.score - b.score || a.index - b.index)
+        .sort((a, b,) => {
+          if (a.score !== b.score) { return a.score - b.score; }
+          const aCache = a.model.cachedInputTokens ?? 0;
+          const bCache = b.model.cachedInputTokens ?? 0;
+          return bCache - aCache || a.index - b.index;
+        },)
         .map((entry,) => entry.model);
     }
 

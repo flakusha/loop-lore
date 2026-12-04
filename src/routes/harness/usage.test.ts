@@ -155,6 +155,29 @@ describe("harnessUsageRoutes", () => {
     expect(row.remainingDispatches,).toBe(2,);
   });
 
+  it("an exhausted provider report reaches the ledger and the usage view", async () => {
+    const { factory, } = fakeFactory({
+      p: {
+        models: ["zai/glm-4.6",],
+        quotaSurface: "omp-ext",
+        usageReports: [{
+          providerId: "zai",
+          status: "exhausted",
+          remainingFraction: 0,
+          resetsAt: "2099-01-01T00:00:00.000Z",
+        },],
+      },
+    },);
+
+    initHarnessRuntime({ enabled: true, profiles: [LIVE,], }, factory,);
+    const runtime = getHarnessRuntime()!;
+    await runtime.selector.select({ taskType: "mechanical", needsCapabilities: [], },);
+
+    const row = harnessProfileUsage(runtime,)[0]!;
+    expect(row.quotaResetAt,).not.toBeNull();
+    expect(row.quotaResetAt!,).toBeGreaterThan(Date.now(),);
+  });
+
   it("a live connection's quota surface wins; unprobed profiles fall back to their flavor's", async () => {
     // p: omp flavor (omitted harness → omp), probed with an ext-publishing fake.
     // q: opencode flavor, configured but never probed — static fallback.
