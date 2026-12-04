@@ -11,7 +11,7 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
-import { join, } from "node:path";
+import { basename, join, resolve, } from "node:path";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 import { classifyPermission, } from "./permission-policy";
 import { readSandboxedText, writeSandboxedText, } from "./runtime";
@@ -51,6 +51,39 @@ describe("secret basenames never auto-allow", () => {
     const denied = await classifyPermission({ params: readAsk("env.yaml",), kind: "read", sandboxRoot: root, },);
     expect(denied.decision,).toBe("require_approval",);
     expect(denied.reason,).toContain("env.yaml",);
+  });
+
+  it("does not auto-allow an in-root symlink alias to a secret file", async () => {
+    // Absolute root: a relative symlink target from a relative mkdtemp root
+    // would be broken and deny for the wrong reason.
+    const root = resolve(sandbox(),);
+    writeFileSync(join(root, "env.yaml",), "s3cret",);
+    symlinkSync(join(root, "env.yaml",), join(root, "notes-link.txt",),);
+
+    const verdict = await classifyPermission({ params: readAsk("notes-link.txt",), kind: "read", sandboxRoot: root, },);
+    expect(verdict.decision,).toBe("require_approval",);
+    expect(verdict.reason,).toContain("notes-link.txt",);
+    expect(verdict.reason,).toContain("env.yaml",);
+  });
+
+  it("does not auto-allow a `..` alias that returns to a secret inside the root", async () => {
+    const root = resolve(sandbox(),);
+    writeFileSync(join(root, "env.yaml",), "s3cret",);
+    symlinkSync(join(root, "env.yaml",), join(root, "notes-link.txt",),);
+    const alias = join("..", basename(root,), "notes-link.txt",);
+
+    const verdict = await classifyPermission({ params: readAsk(alias,), kind: "read", sandboxRoot: root, },);
+    expect(verdict.decision,).toBe("require_approval",);
+  });
+
+  it("parks a benign read without throwing when the sandbox root vanishes", async () => {
+    const root = sandbox();
+    writeFileSync(join(root, "notes.md",), "hello",);
+    rmSync(root, { recursive: true, force: true, },);
+
+    const verdict = await classifyPermission({ params: readAsk("notes.md",), kind: "read", sandboxRoot: root, },);
+    expect(verdict.decision,).toBe("require_approval",);
+    expect(verdict.reason,).toContain("path outside sandbox cwd",);
   });
 });
 
