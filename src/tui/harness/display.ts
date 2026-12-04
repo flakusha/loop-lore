@@ -187,8 +187,8 @@ export function formatStats(stats: HarnessStats,): string {
  * @param rows - per-profile usage and remaining budget
  * @returns blessed markup lines for the TUI panel
  */
-export function formatUsage(rows: HarnessProfileUsage[],): string {
-  if (rows.length === 0) { return "{gray-fg}Usage: no profiles{/gray-fg}"; }
+export function formatUsage(rows: HarnessProfileUsage[] | undefined,): string {
+  if (!Array.isArray(rows,) || rows.length === 0) { return "{gray-fg}Usage: no profiles{/gray-fg}"; }
 
   return [
     "{bold}Usage{/bold}",

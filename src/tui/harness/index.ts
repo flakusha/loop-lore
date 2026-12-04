@@ -195,7 +195,7 @@ export class HarnessView implements Component, Focusable {
   async refresh(): Promise<void> {
     await this.pending.load(this.sessionToken,);
     const usage = await loadUsage(this.sessionToken,);
-    this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items,),).split("\n",) : [];
+    this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
     const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
     if (!result.ok) {
       this.runs = [];
