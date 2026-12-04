@@ -396,4 +396,32 @@ describe("streamToClient — advertised tool names (shared gate)", () => {
 
     expect(calls,).toBeGreaterThan(0,);
   });
+
+  test("recovered XML blocks never leak into streamed or final content", async () => {
+    const tracker = new AbortController();
+    const xml = "before <tool_call>not-json</tool_call> after";
+    const provider = {
+      capabilities: { streaming: true, },
+      complete: async () => {
+        throw new Error("unused",);
+      },
+      stream: async (_req: ProviderRequest, handler: StreamHandler,) => {
+        handler({ type: "content", content: "before <tool_call>", },);
+        handler({ type: "content", content: "not-json</tool_call> after", },);
+        return {
+          content: xml,
+          thinking: undefined,
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+        } satisfies GenerateResponse;
+      },
+      healthCheck: async () => ({ status: "ok" as const, }),
+      listModels: async () => [],
+    } as unknown as LLMProvider;
+
+    const events = await collectEvents(run(tracker.signal, provider,),);
+    const streamed = events.filter((event,) => event.type === "content").map((event,) => event.content ?? "").join("",);
+    expect(streamed,).toBe("before  after",);
+    expect(streamed,).not.toContain("<tool_call>",);
+  });
 });

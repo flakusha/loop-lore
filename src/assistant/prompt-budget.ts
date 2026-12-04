@@ -10,9 +10,11 @@
  */
 
 import { ContextCompactor, } from "../generation/context-compactor";
+import { defaultTokenCount, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { PRIORITY, SECTION_LOSSLESSNESS, } from "./prompt/types";
 import type { Losslessness, PromptSectionReport, } from "./prompt/types";
+import { wrapSection, } from "./xml-utils";
 
 /**
  * Compact conversation history when prompt exceeds token budget.
@@ -161,4 +163,37 @@ export function reorderPromptMessages(
   }
 
   return finalMessages;
+}
+
+/**
+ * Cap a prior-run recall prefix into a stable leading band.
+ *
+ * Summaries are newest first; the wrapper and the kept lines are byte-stable
+ * across turns, and older summaries collapse to one count line. Nothing here
+ * touches the generic chat-compaction path.
+ * @param prefix - wrapped prefix from `buildHarnessMemoryPrefix`
+ * @param tokenBudget - maximum tokens for the band
+ * @returns the capped prefix, or "" when there was none
+ */
+export function compactHarnessRecallPrefix(prefix: string, tokenBudget: number,): string {
+  if (!prefix) { return ""; }
+  const match = /^<prior-harness-runs>\s*([\s\S]*?)\s*<\/prior-harness-runs>$/.exec(prefix.trim(),);
+  if (!match) { return prefix; }
+
+  const lines = (match[1] ?? "").split("\n",).map((line,) => line.trim()).filter((line,) => line.length > 0);
+  const kept: string[] = [];
+  let tokens = defaultTokenCount("<prior-harness-runs></prior-harness-runs>",);
+  for (const line of lines) {
+    const cost = defaultTokenCount(line,);
+    if (kept.length > 0 && tokens + cost > tokenBudget) { break; }
+    kept.push(line,);
+    tokens += cost;
+  }
+
+  if (kept.length === lines.length) { return prefix; }
+  const omitted = lines.length - kept.length;
+  return wrapSection(
+    "prior-harness-runs",
+    `${kept.join("\n",)}\n- ${omitted} older run${omitted === 1 ? "" : "s"} omitted`,
+  );
 }

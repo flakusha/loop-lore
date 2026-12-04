@@ -16,6 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
+import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
 import { type DispatchHarnessTurnOptions, type DispatchHarnessTurnOutcome, } from "../../integrations/harness/dispatch";
 import {
   getHarnessTurnQueue,
@@ -105,6 +106,18 @@ async function flush(): Promise<void> {
 
 beforeEach(async () => {
   fixture = await createTestDb();
+  initHarnessAdminSettings({
+    enabled: true,
+    profiles: [{
+      name: "omp",
+      command: ["fake",],
+      tiers: {
+        good: { model: "zai/glm", capabilities: ["tools", "thinking",], },
+        fast: { model: "zai/flash", capabilities: ["tools",], },
+      },
+      tosGrayzoneAcknowledged: true,
+    },],
+  },);
 
   await fixture.db.insertInto("users",).values({
     id: USER_ID,
@@ -138,6 +151,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   resetHarnessTurnQueue();
+  resetHarnessAdminSettings();
   await destroyTestDb(fixture,);
 },);
 
@@ -234,6 +248,29 @@ describe("harnessQueueRoutes", () => {
       // per-profile lock, not the global cap) — it never dispatches, so only
       // "one" has a gate to settle.
       stub.settle("one", "m1",);
+    });
+  });
+
+  describe("model and priority inputs", () => {
+    it("accepts a configured model/priority and rejects an unknown model", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch,);
+      const turn = { profile: "omp", prompt: "routed", chatId: CHAT_ID, actorId: ACTOR_ID, };
+
+      const ok = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [{ ...turn, model: "zai/flash", priority: 2, },],
+      },);
+
+      expect(ok.status,).toBe(200,);
+
+      const bad = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [{ ...turn, model: "zai/ghost", },],
+      },);
+
+      expect(bad.status,).toBe(400,);
+      expect(JSON.stringify(await bad.json(),),).toContain("model_not_allowed",);
+      await flush();
+      expect(stub.calls,).toHaveLength(1,);
     });
   });
 

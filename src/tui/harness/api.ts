@@ -9,7 +9,7 @@ import type {
 } from "../../frontend/alpine/admin-harness-schema";
 import { jsonParseOr, safeFetch as _realFetch, } from "../../utils";
 import { API_BASE, } from "../chat";
-import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
+import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 export { API_BASE, } from "../chat";
 
@@ -116,6 +116,17 @@ export async function loadStats(
 ): Promise<HarnessFetchResult<HarnessStats>> {
   const url = `${API_BASE}/api/v1/harness/stats`;
   return doFetch(url, sessionToken,);
+}
+
+/**
+ * Load the unified usage rows (ledger windows + caps + breaker state).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the shared usage view
+ */
+export async function loadUsage(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<{ items: HarnessProfileUsage[] }>> {
+  return doFetch(`${API_BASE}/api/v1/harness/usage`, sessionToken,);
 }
 
 /**

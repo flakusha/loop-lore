@@ -8,7 +8,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { GenerateResponse, } from "./types";
-import { parseXmlToolCalls, recoverXmlToolCalls, } from "./xml-tool-call-fallback";
+import { parseXmlToolCalls, recoverXmlToolCalls, stripXmlToolCalls, } from "./xml-tool-call-fallback";
 
 function response(overrides: Partial<GenerateResponse> = {},): GenerateResponse {
   return {
@@ -186,5 +186,16 @@ describe("recoverXmlToolCalls", () => {
     );
 
     expect(recoverXmlToolCalls(first,),).toBe(first,);
+  });
+});
+
+describe("stripXmlToolCalls", () => {
+  test("removes each recovered shape and keeps the surrounding prose", () => {
+    const text = 'before <tool_call>{"name":"x","arguments":{}}</tool_call> mid ' +
+      '<function_calls><invoke name="y"><parameter name="a">1</parameter></invoke></function_calls> ' +
+      "<tool_call><function=z><parameter=q>2</parameter></function></tool_call> after";
+
+    expect(stripXmlToolCalls(text,),).toBe("before  mid   after",);
+    expect(stripXmlToolCalls("plain prose",),).toBe("plain prose",);
   });
 });

@@ -20,7 +20,7 @@
  */
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
-import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, } from "./external-tools";
+import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, VENDOR_COMMANDS, } from "./external-tools";
 import { SANDBOX_RUN, sandboxRunTool, WEB_SEARCH, webSearchTool, } from "./web-tools";
 
 /** Declared invocation cost class. */
@@ -28,6 +28,14 @@ export type ToolCost = "free" | "cheap" | "expensive";
 
 /** Whether a call can mutate anything (`write`) or is pure read (`none`). */
 export type ToolSideEffects = "none" | "write";
+
+/** VENDOR tier under the strict-dependency policy: installed binary, never an npm dep. */
+export interface VendorToolDeclaration {
+  /** Fixed policy tier; no dynamic resolution. */
+  readonly level: "VENDOR";
+  /** Explicit executable name, resolved at spawn; no PATH-discovery fallback. */
+  readonly command: string;
+}
 
 /** One registry row: the metadata contract from the ticket. */
 export interface ToolRegistryEntry {
@@ -45,6 +53,8 @@ export interface ToolRegistryEntry {
   requiresExternalTools: boolean;
   /** Catalog-only entry (advertised but never auto-expanded). */
   discoveryOnly: boolean;
+  /** VENDOR-tier declaration, or null for in-process tools. */
+  vendor: VendorToolDeclaration | null;
 }
 
 /** Chat participant role privilege ranking (low → high). */
@@ -56,6 +66,7 @@ const ROLE_RANK: Record<ChatParticipantRole, number> = {
   owner: 4,
 };
 
+// ponytail: static VENDOR declarations only — no discovery/install; add a real dependency-tier resolver when a third vendored tool arrives.
 /** The registry — one row per registered external tool. */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
   {
@@ -66,6 +77,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     minRole: ChatParticipantRole.Guest,
     requiresExternalTools: true,
     discoveryOnly: false,
+    vendor: { level: "VENDOR", command: VENDOR_COMMANDS.rtk, },
   },
   {
     name: CTX_CALL,
@@ -75,6 +87,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     minRole: ChatParticipantRole.Guest,
     requiresExternalTools: true,
     discoveryOnly: false,
+    vendor: { level: "VENDOR", command: VENDOR_COMMANDS.leanCtx, },
   },
   {
     name: WEB_SEARCH,
@@ -84,6 +97,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     minRole: ChatParticipantRole.Guest,
     requiresExternalTools: true,
     discoveryOnly: false,
+    vendor: null,
   },
   {
     name: SANDBOX_RUN,
@@ -95,6 +109,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     minRole: ChatParticipantRole.Guest,
     requiresExternalTools: true,
     discoveryOnly: false,
+    vendor: null,
   },
 ];
 

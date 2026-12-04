@@ -79,6 +79,10 @@ export interface HarnessQueueTurnSpec {
   actorId: string;
   /** Correlation id for the exec-log line and the rows' idempotency key. */
   turnKey?: string;
+  /** Explicit provider/id model override, checked at the route boundary. */
+  model?: string;
+  /** Higher values claim first; 0 keeps plain FIFO. */
+  priority?: number;
 }
 
 /** Options for enqueueing one batch. */
@@ -245,6 +249,8 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         chatId: row.chat_id,
         actorId: row.actor_id,
         turnKey: row.turn_key ?? undefined,
+        requestedModel: row.requested_model ?? undefined,
+        priority: row.priority,
       },);
 
       if (cancelled.has(row.id,)) { return; }
@@ -318,6 +324,8 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         requestedBy: enqueueOptions.requestedBy,
         requestedRole: enqueueOptions.requestedRole,
         turnKey: spec.turnKey,
+        requestedModel: spec.model ?? null,
+        priority: spec.priority ?? 0,
         createdAt: toDate(baseMs + index,).toISOString(),
       }));
 

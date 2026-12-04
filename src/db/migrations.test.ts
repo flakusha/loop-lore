@@ -239,14 +239,10 @@ describe("migration numbering is sequential from 001", () => {
 
     expect(prefixes[0],).toBe(1,);
 
-    // The baseline plus the appends through lore-access-profile: 001..022.
-    const expected = Array.from({ length: 22, }, (_, i,) => i + 1,);
-    expect(MIGRATION_NAMES,).toHaveLength(22,);
-    expect(prefixes, "prefixes must be 001..022 with no gaps",).toEqual(expected,);
-
-    // No parked numbers: every slot in the baseline is shipped.
-    const parked = expected.filter((n,) => !prefixes.includes(n,));
-    expect(parked, "parked migration numbers",).toEqual([],);
+    // Prefixes must be exactly 1..N. Appending a migration extends N; a gap
+    // or parked slot breaks the equality — no count to re-pin on each append.
+    const expected = Array.from({ length: prefixes.length, }, (_, i,) => i + 1,);
+    expect(prefixes, "prefixes must be gapless from 001",).toEqual(expected,);
   });
 });
 

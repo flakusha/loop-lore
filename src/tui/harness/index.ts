@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 260
+// size-allow: 275
 /**
  * TUI Harness View (pi-tui)
  *
@@ -20,8 +20,8 @@ import { renderFramed, } from "../frame";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
-import { loadRunDetail, loadRuns, loadStats, type PendingPermission, type PermissionDecision, } from "./api";
-import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
+import { loadRunDetail, loadRuns, loadStats, loadUsage, type PendingPermission, type PermissionDecision, } from "./api";
+import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending";
 import type { HarnessRunSummary, } from "./types";
 
@@ -30,9 +30,9 @@ export function createHarnessView(options: HarnessViewOptions = {},): HarnessVie
   return new HarnessView(options,);
 }
 
-export { decidePermission, loadPendingPermissions, loadRunDetail, loadRuns, loadStats, } from "./api";
+export { decidePermission, loadPendingPermissions, loadRunDetail, loadRuns, loadStats, loadUsage, } from "./api";
 export { formatPendingPermission, } from "./display";
-export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
+export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 export { APPROVE_KEY, DENY_KEY, } from "./pending";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -55,6 +55,8 @@ export class HarnessView implements Component, Focusable {
   private rows: string[] = [];
   /** Detail rows (already ANSI-converted, multi-line block). */
   private detailLines: string[] = [];
+  /** Unified usage rows, rendered below the run detail. */
+  private usageLines: string[] = [];
   /** Rendered in place of the list when loading failed. */
   private failure: string | null = null;
   private runs: HarnessRunSummary[] = [];
@@ -114,6 +116,10 @@ export class HarnessView implements Component, Focusable {
     }
 
     for (const line of this.detailLines) {
+      body.push(truncateToWidth(line, inner,),);
+    }
+
+    for (const line of this.usageLines) {
       body.push(truncateToWidth(line, inner,),);
     }
 
@@ -188,6 +194,8 @@ export class HarnessView implements Component, Focusable {
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
     await this.pending.load(this.sessionToken,);
+    const usage = await loadUsage(this.sessionToken,);
+    this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items,),).split("\n",) : [];
     const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
     if (!result.ok) {
       this.runs = [];

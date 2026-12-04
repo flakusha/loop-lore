@@ -483,7 +483,7 @@
     </tbody>
   </table>
 
-  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Profile breaker state</h3>
+  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Usage budget &amp; breaker state</h3>
   <table x-show="harnessUsageRows.length > 0" class="admin-table" data-testid="harness-usage-table">
     <thead>
       <tr>
@@ -491,6 +491,8 @@
         <th>Breaker</th>
         <th>Trips</th>
         <th>Cooldown (ms)</th>
+        <th>Tokens left / cap</th>
+        <th>RPM left / cap</th>
       </tr>
     </thead>
     <tbody>
@@ -500,6 +502,10 @@
           <td x-text="row.breakerOpen ? 'open' : 'closed'"></td>
           <td x-text="row.breakerTrips"></td>
           <td x-text="row.breakerCooldownRemainingMs"></td>
+          <td x-text="row.remainingTokensInDay == null ? 'unlimited' : row.remainingTokensInDay + ' / ' + (row.tokensPerDayCap ?? '—')">
+          </td>
+          <td x-text="row.remainingDispatches == null ? 'unlimited' : row.remainingDispatches + ' / ' + (row.rpmCap ?? '—')">
+          </td>
         </tr>
       </template>
     </tbody>

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 372
+// size-allow: 405
 
 /**
  * StreamToClient — streaming (SSE) generation path for
@@ -27,7 +27,7 @@ import {
   processStreamingChunk,
 } from "../cancellation-manager";
 import type { ChunkEvent, } from "../providers/types";
-import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
+import { recoverXmlToolCalls, stripXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
 import { streamCancelCleanup, } from "./cancel-stream";
@@ -40,6 +40,26 @@ import { renderToolCallBlock, sseData, } from "./sse-utils";
 import { flushChunk, recordLastRendered, } from "./stream-flush";
 import { buildToolCallAssistantMessage, toGenerationToolCalls, } from "./stream-messages";
 import { executeToolCalls, MAX_TOOL_ROUNDS, } from "./tool-execution";
+
+/**
+ * Emit only text that cannot be part of a split XML tag; hold the trailing
+ * `<...` fragment until the next chunk (or the end of the round) completes it.
+ * @param pending - held-back suffix from the previous chunk
+ * @param chunk - new streamed text
+ * @returns text safe to emit and the suffix to hold
+ */
+function splitStreamedXml(pending: string, chunk: string,): { emit: string; pending: string } {
+  const combined = pending + chunk;
+  // Hold from the last recognized OPENER, not the last "<": a closing tag
+  // starts with "<" too and would otherwise leak a half-block to the client.
+  const openers = [...combined.matchAll(/<(?:tool_call\b|function_calls\b|invoke\b|function=)/g,),];
+  const lastOpen = openers.at(-1,)?.index ?? -1;
+  if (lastOpen < 0) { return { emit: stripXmlToolCalls(combined,), pending: "", }; }
+  return {
+    emit: stripXmlToolCalls(combined.slice(0, lastOpen,),),
+    pending: combined.slice(lastOpen,),
+  };
+}
 
 /** Options for the streaming SSE delivery path. */
 export type StreamToClientOpts = GenerateRouteOpts;
@@ -64,6 +84,7 @@ export function streamToClient({
 }: StreamToClientOpts,): Response {
   let streamError: string | undefined;
   let accumulatedContent = "";
+  let xmlPending = "";
   let accumulatedThinking = "";
   let abortController: AbortController | null = null;
   const buffer = getOrCreateBuffer(input.chatId,);
@@ -107,13 +128,17 @@ export function streamToClient({
           const onChunk = (chunk: ChunkEvent,): void => {
             if (abortController?.signal.aborted) { return; }
             if (chunk.type === "content" && chunk.content) {
-              accumulatedContent += chunk.content;
-              roundContent += chunk.content;
-              void processStreamingChunk({ attemptId, chunk: chunk.content, db: database, },)
-                .catch(backgroundFailureLogger(log, "Streaming chunk detection failed",),);
+              const split = splitStreamedXml(xmlPending, chunk.content,);
+              xmlPending = split.pending;
+              if (split.emit) {
+                accumulatedContent += split.emit;
+                roundContent += split.emit;
+                void processStreamingChunk({ attemptId, chunk: split.emit, db: database, },)
+                  .catch(backgroundFailureLogger(log, "Streaming chunk detection failed",),);
 
-              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: chunk.content, },),);
-              recordLastRendered(attemptId, seq,);
+                const seq = flushChunk(controller, buffer, sseData({ type: "content", content: split.emit, },),);
+                recordLastRendered(attemptId, seq,);
+              }
             } else if (chunk.type === "thinking" && chunk.content) {
               accumulatedThinking += chunk.content;
               _roundThinking += chunk.content;
@@ -154,6 +179,20 @@ export function streamToClient({
                 scheduler,
               },),
           },);
+
+          // Flush a held-back XML fragment at the round boundary; no client
+          // frame may carry recovered tool-call markup.
+          if (xmlPending) {
+            const tail = stripXmlToolCalls(xmlPending,);
+            if (tail) {
+              accumulatedContent += tail;
+              roundContent += tail;
+              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: tail, },),);
+              recordLastRendered(attemptId, seq,);
+            }
+
+            xmlPending = "";
+          }
 
           // XML tool-call fallback
           // (TASK-HARNESS-XML-TOOL-CALL-FALLBACK-PARSER-FOR-NON-OPENAI-FORMATS):
@@ -200,7 +239,7 @@ export function streamToClient({
         const result = buildGenerationResult(
           {
             ...finalResponse,
-            content: finalResponse.content || accumulatedContent,
+            content: stripXmlToolCalls(finalResponse.content || accumulatedContent,),
             thinking: finalResponse.thinking || accumulatedThinking || undefined,
             toolCalls: collectedToolCalls.length > 0 ? collectedToolCalls : undefined,
           },
@@ -210,7 +249,7 @@ export function streamToClient({
         );
 
         // BUG-generation-error-handling-gaps: reject empty streamed content.
-        if (!result.content.trim() && !finalCancelled) {
+        if (!result.content.trim() && !finalCancelled && collectedToolCalls.length === 0) {
           throw new Error(`LLM returned empty content (finishReason=${finalResponse.finishReason})`,);
         }
 

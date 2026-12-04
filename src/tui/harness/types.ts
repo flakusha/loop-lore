@@ -20,3 +20,4 @@ export type {
   HarnessResult,
   HarnessTaskType,
 } from "../../harness/types";
+export type { HarnessProfileUsage, } from "../../integrations/harness/usage-view";

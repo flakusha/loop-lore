@@ -137,7 +137,6 @@ describe("adminHarness.loadHarness", () => {
     expect(state.harnessUsageRows[0]?.breakerOpen,).toBe(true,);
     expect(calls.sort(),).toEqual([
       "/api/v1/harness/escalations",
-      "/api/v1/harness/ledger",
       "/api/v1/harness/metrics",
       "/api/v1/harness/models",
       "/api/v1/harness/permissions",
@@ -302,15 +301,6 @@ describe("adminHarness.openHarnessRun", () => {
 describe("adminHarness.loadHarnessUsage", () => {
   test("decodes ledger rows and the admin-only metric families", async () => {
     handler = async (url,) => {
-      if (url === "/api/v1/harness/ledger") {
-        return Response.json({
-          items: [
-            { profile: "omp", dispatchesInWindow: 3, tokensInDay: 1200, quotaResetAt: 1_800_000_000_000, },
-            { profile: "codex", dispatchesInWindow: 0, tokensInDay: 0, quotaResetAt: null, },
-          ],
-        },);
-      }
-
       if (url === "/api/v1/harness/metrics") {
         return new Response([
           "# HELP loop_lore_harness_dispatch_total dispatches",
@@ -323,12 +313,36 @@ describe("adminHarness.loadHarnessUsage", () => {
 
       if (url === "/api/v1/harness/usage") {
         return Response.json({
-          items: [{
-            profile: "omp",
-            breakerOpen: true,
-            breakerTrips: 2,
-            breakerCooldownRemainingMs: 1_500,
-          },],
+          items: [
+            {
+              profile: "omp",
+              dispatchesInWindow: 3,
+              tokensInDay: 1200,
+              quotaResetAt: 1_800_000_000_000,
+              quotaSurface: "omp-ext",
+              breakerOpen: true,
+              breakerTrips: 2,
+              breakerCooldownRemainingMs: 1_500,
+              tokensPerDayCap: 2000,
+              remainingTokensInDay: 800,
+              rpmCap: 5,
+              remainingDispatches: 2,
+            },
+            {
+              profile: "codex",
+              dispatchesInWindow: 0,
+              tokensInDay: 0,
+              quotaResetAt: null,
+              quotaSurface: "none",
+              breakerOpen: false,
+              breakerTrips: 0,
+              breakerCooldownRemainingMs: 0,
+              tokensPerDayCap: null,
+              remainingTokensInDay: null,
+              rpmCap: null,
+              remainingDispatches: null,
+            },
+          ],
         },);
       }
 
@@ -339,14 +353,39 @@ describe("adminHarness.loadHarnessUsage", () => {
     await state.loadHarnessUsage();
 
     expect(adminHarness.loadHarnessUsage,).toBe(harnessUsage.loadHarnessUsage,);
-    expect(state.harnessUsageRows,).toEqual([{
-      profile: "omp",
-      breakerOpen: true,
-      breakerTrips: 2,
-      breakerCooldownRemainingMs: 1_500,
-    },],);
+    expect(state.harnessUsageRows,).toEqual([
+      {
+        profile: "omp",
+        dispatchesInWindow: 3,
+        tokensInDay: 1200,
+        quotaResetAt: 1_800_000_000_000,
+        quotaSurface: "omp-ext",
+        breakerOpen: true,
+        breakerTrips: 2,
+        breakerCooldownRemainingMs: 1_500,
+        tokensPerDayCap: 2000,
+        remainingTokensInDay: 800,
+        rpmCap: 5,
+        remainingDispatches: 2,
+      },
+      {
+        profile: "codex",
+        dispatchesInWindow: 0,
+        tokensInDay: 0,
+        quotaResetAt: null,
+        quotaSurface: "none",
+        breakerOpen: false,
+        breakerTrips: 0,
+        breakerCooldownRemainingMs: 0,
+        tokensPerDayCap: null,
+        remainingTokensInDay: null,
+        rpmCap: null,
+        remainingDispatches: null,
+      },
+    ],);
 
     expect(calls,).toContain("/api/v1/harness/usage",);
+    expect(calls,).not.toContain("/api/v1/harness/ledger",);
 
     expect(state.harnessLedgerRows,).toEqual([
       { profile: "omp", dispatchesInWindow: 3, tokensInDay: 1200, quotaResetAt: 1_800_000_000_000, },

@@ -15,6 +15,7 @@ import {
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
 } from "../../frontend/alpine/admin-harness-schema";
+import { isConfiguredHarnessModel, } from "../../integrations/harness/profile-selector";
 import { getHarnessTurnQueue, HarnessQueueError, } from "../../integrations/harness/queue";
 import { MAX_QUEUE_LIMIT, } from "../../integrations/harness/queue-store";
 import { getChildLogger, } from "../../logger";
@@ -36,6 +37,10 @@ const turnSpec = t.Object({
   chatId: t.String({ minLength: 1, },),
   actorId: t.String({ minLength: 1, },),
   turnKey: t.Optional(t.String({ minLength: 1, },),),
+  /** Explicit provider/id model; must be configured for this profile. */
+  model: t.Optional(t.String({ minLength: 1, },),),
+  /** Higher priority prefers the good tier; non-positive keeps the fast default. */
+  priority: t.Optional(t.Number(),),
 },);
 
 /** The enqueue body: one or more turns; all turns of the POST share a batch.
@@ -75,9 +80,26 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           }
 
           const body = ctx.body as {
-            turns: { profile: string; prompt: string; chatId: string; actorId: string; turnKey?: string }[];
+            turns: {
+              profile: string;
+              prompt: string;
+              chatId: string;
+              actorId: string;
+              turnKey?: string;
+              model?: string;
+              priority?: number;
+            }[];
             batchId?: string;
           };
+
+          for (const turn of body.turns) {
+            if (turn.model === undefined || isConfiguredHarnessModel(turn.model, turn.profile,)) { continue; }
+            return jsonError({
+              message: `model_not_allowed: model "${turn.model}" is not configured for profile "${turn.profile}"`,
+              status: HttpStatus.BadRequest,
+              code: ErrorCode.BadRequest,
+            },);
+          }
 
           try {
             return jsonResponse(

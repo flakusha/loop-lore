@@ -111,6 +111,10 @@ describe("harnessUsageRoutes", () => {
         breakerOpen: boolean;
         breakerCooldownRemainingMs: number;
         breakerTrips: number;
+        tokensPerDayCap: number | null;
+        remainingTokensInDay: number | null;
+        rpmCap: number | null;
+        remainingDispatches: number | null;
       }>;
     };
 
@@ -124,8 +128,31 @@ describe("harnessUsageRoutes", () => {
         breakerOpen: false,
         breakerCooldownRemainingMs: 0,
         breakerTrips: 0,
+        tokensPerDayCap: null,
+        remainingTokensInDay: null,
+        rpmCap: null,
+        remainingDispatches: null,
       },
     ],);
+  });
+
+  it("derives remaining budget from configured caps minus recorded usage", () => {
+    const limited: AcpProfileConfig = {
+      ...LIVE,
+      limits: { rpm: 5, tokensPerDay: 250, },
+    };
+
+    const { factory, } = fakeFactory({ p: { models: ["zai/glm-4.6",], }, },);
+    initHarnessRuntime({ enabled: true, profiles: [limited,], }, factory,);
+    getHarnessRuntime()?.ledger.record("p", 100,);
+    getHarnessRuntime()?.ledger.record("p", 0,);
+    getHarnessRuntime()?.ledger.record("p", 0,);
+
+    const row = harnessProfileUsage(getHarnessRuntime()!,)[0]!;
+    expect(row.tokensPerDayCap,).toBe(250,);
+    expect(row.remainingTokensInDay,).toBe(150,);
+    expect(row.rpmCap,).toBe(5,);
+    expect(row.remainingDispatches,).toBe(2,);
   });
 
   it("a live connection's quota surface wins; unprobed profiles fall back to their flavor's", async () => {

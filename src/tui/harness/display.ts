@@ -4,7 +4,7 @@
 import { safeJsonStringify, } from "../../utils";
 import { escapeMarkup, } from "../markup";
 import type { PendingPermission, } from "./api";
-import type { HarnessResult, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
+import type { HarnessProfileUsage, HarnessResult, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const MAX_TASK_LEN = 48;
 /** Longest raw-input preview kept on one pending-ask line. */
@@ -180,4 +180,28 @@ export function formatStats(stats: HarnessStats,): string {
   }
 
   return lines.join("\n",);
+}
+
+/**
+ * Format the unified usage view (the same rows the admin panel reads).
+ * @param rows - per-profile usage and remaining budget
+ * @returns blessed markup lines for the TUI panel
+ */
+export function formatUsage(rows: HarnessProfileUsage[],): string {
+  if (rows.length === 0) { return "{gray-fg}Usage: no profiles{/gray-fg}"; }
+
+  return [
+    "{bold}Usage{/bold}",
+    ...rows.map((row,) => {
+      const tokens = row.remainingTokensInDay === null
+        ? "unlimited"
+        : `${row.remainingTokensInDay}/${row.tokensPerDayCap ?? "—"} tokens left`;
+
+      const rpm = row.remainingDispatches === null
+        ? "unlimited"
+        : `${row.remainingDispatches}/${row.rpmCap ?? "—"} rpm left`;
+
+      return `${escapeMarkup(row.profile,)}  ${tokens}  ${rpm}  breaker ${row.breakerOpen ? "open" : "closed"}`;
+    },),
+  ].join("\n",);
 }

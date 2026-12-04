@@ -218,6 +218,136 @@ describe("ProfileSelector cost tiebreak", () => {
   });
 });
 
+describe("ProfileSelector priority and model override", () => {
+  it("positive priority prefers good, non-positive may keep fast", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const specs = { p: { models: ["zai/glm", "zai/flash",], }, };
+    const { selector, } = makeSelector([p,], specs,);
+
+    const urgent = await selector.select({
+      taskType: "mechanical",
+      needsCapabilities: [],
+      priority: 2,
+    },);
+
+    expect(urgent[0],).toEqual({ profile: "p", tier: "good", model: "zai/glm", },);
+
+    const routine = await selector.select({
+      taskType: "planning",
+      needsCapabilities: [],
+      priority: -1,
+    },);
+
+    expect(routine[0]?.tier,).toBe("fast",);
+  });
+
+  it("cost tiebreak still orders urgent candidates cheapest-first", async () => {
+    const a = cfg("a", "a/good", "a/cheap",);
+    const b = cfg("b", "b/good", "b/pricey",);
+    const costs = new Map([["a/good", 0.1,], ["b/good", 9,],],);
+    const { selector, } = makeSelector([a, b,], {
+      a: { models: ["a/good", "a/cheap",], },
+      b: { models: ["b/good", "b/pricey",], },
+    }, { costs, },);
+
+    const picks = await selector.select({
+      taskType: "mechanical",
+      needsCapabilities: [],
+      priority: 2,
+    },);
+
+    expect(picks.map((candidate,) => candidate.tier),).toEqual(["good", "good", "fast", "fast",],);
+    expect(picks.slice(0, 2,).map((candidate,) => candidate.profile),).toEqual(["a", "b",],);
+  });
+
+  it("priority cannot promote a tier lacking the capability or clear a ToS denial", async () => {
+    const weak = cfg("weak", "w/good", "w/fast", {
+      tiers: {
+        good: { model: "w/good", capabilities: ["tools",], },
+        fast: { model: "w/fast", capabilities: ["tools",], },
+      },
+    },);
+
+    const denied = cfg("denied", "d/good", "d/fast", {
+      harness: "codex",
+      tosGrayzoneAcknowledged: undefined,
+    },);
+
+    const { selector, } = makeSelector([weak, denied,], {
+      weak: { models: ["w/good", "w/fast",], },
+      denied: { models: ["d/good", "d/fast",], },
+    },);
+
+    expect(
+      await selector.select({
+        taskType: "mechanical",
+        needsCapabilities: ["thinking",],
+        priority: 9,
+      },),
+    ).toEqual([],);
+  });
+
+  it("honors an explicit configured model on either tier", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+
+    expect(
+      await selector.select({
+        taskType: "mechanical",
+        needsCapabilities: [],
+        priority: 3,
+        model: "zai/flash",
+      },),
+    ).toEqual([{ profile: "p", tier: "fast", model: "zai/flash", },],);
+
+    expect(
+      await selector.select({
+        taskType: "mechanical",
+        needsCapabilities: [],
+        model: "zai/glm",
+      },),
+    ).toEqual([{ profile: "p", tier: "good", model: "zai/glm", },],);
+  });
+
+  it("fails closed with model_not_allowed for an unknown model", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/ghost", };
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),)
+      .rejects.toThrow("model_not_allowed",);
+  });
+
+  it("model override cannot clear a ToS denial or a missing capability", async () => {
+    const denied = cfg("denied", "d/good", "d/fast", {
+      harness: "codex",
+      tosGrayzoneAcknowledged: undefined,
+    },);
+
+    const { selector, } = makeSelector([denied,], { denied: { models: ["d/good", "d/fast",], }, },);
+
+    expect(
+      await selector.select({
+        taskType: "mechanical",
+        needsCapabilities: [],
+        model: "d/fast",
+      },),
+    ).toEqual([],);
+
+    const ok = cfg("ok", "o/good", "o/fast",);
+    const second = makeSelector([ok,], { ok: { models: ["o/good", "o/fast",], }, },).selector;
+    expect(
+      await second.select({
+        taskType: "mechanical",
+        needsCapabilities: ["thinking",],
+        model: "o/fast",
+        priority: 9,
+      },),
+    ).toEqual([],);
+  });
+});
+
 describe("ProfileSelector.runTurn", () => {
   it("rotates to the next candidate on failure and records breaker failures", async () => {
     const a = cfg("a", "a/good", "a/bad",);

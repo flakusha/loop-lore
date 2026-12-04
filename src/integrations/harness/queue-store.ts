@@ -50,7 +50,11 @@ export interface InsertQueuedTurn {
   requestedRole: string | null;
   /** Optional correlation id, passed through to the dispatch. */
   turnKey?: string;
-  /** Enqueue timestamp (ISO, ms) — the pump's FIFO order within a status. */
+  /** Explicit provider/id model override, persisted for the dispatch. */
+  requestedModel?: string | null;
+  /** Higher values claim first; 0 keeps plain FIFO. */
+  priority?: number;
+  /** Enqueue timestamp (ISO, ms) — the FIFO tie-break within a priority. */
   createdAt: string;
 }
 
@@ -72,13 +76,16 @@ export async function insertQueuedTurns(
       requested_by: turn.requestedBy,
       requested_role: turn.requestedRole,
       turn_key: turn.turnKey ?? null,
+      requested_model: turn.requestedModel ?? null,
+      priority: turn.priority ?? 0,
       created_at: turn.createdAt,
     })),)
     .execute();
 }
 
 /**
- * Claim the oldest queued turn whose profile has nothing in flight. The DB
+ * Claim the highest-priority queued turn whose profile is free, oldest first
+ * at equal priority. The DB
  * check and the claim are one statement: SQLite serializes writes across
  * connections, so two instances cannot claim the same row or drive one
  * profile concurrently even though neither sees the other's memory.
@@ -122,6 +129,7 @@ export async function claimNextQueuedTurn(
               .where("active.status", "=", HarnessQueueTurnStatus.Running,),
           ),)
         )
+        .orderBy("candidate.priority", "desc",)
         .orderBy("candidate.created_at", "asc",)
         .orderBy("candidate.id", "asc",)
         .limit(1,),)

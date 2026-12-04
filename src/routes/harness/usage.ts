@@ -36,6 +36,10 @@ const HarnessUsageProfileSchema = t.Object({
   breakerOpen: t.Boolean(),
   breakerCooldownRemainingMs: t.Number(),
   breakerTrips: t.Number(),
+  tokensPerDayCap: t.Union([t.Number(), t.Null(),],),
+  remainingTokensInDay: t.Union([t.Number(), t.Null(),],),
+  rpmCap: t.Union([t.Number(), t.Null(),],),
+  remainingDispatches: t.Union([t.Number(), t.Null(),],),
 },);
 
 /** `GET /api/v1/harness/usage` body. */

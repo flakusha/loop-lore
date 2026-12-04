@@ -74,10 +74,6 @@ try {
 }
 
 describe("migration roundtrip", () => {
-  test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(22,);
-  });
-
   test("provider order matches the shared migration comparator", async () => {
     const providerKeys = Object.keys(await buildMigrationProvider().getMigrations(),);
     expect(providerKeys,).toEqual(migrationNames.map((name,) => name.replace(/\.ts$/, "",)),);

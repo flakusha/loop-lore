@@ -176,4 +176,30 @@ describe("/harness", () => {
     const rows = await fixture.db.selectFrom("messages",).selectAll().where("chat_id", "=", chatId,).execute();
     expect(rows,).toHaveLength(0,);
   });
+
+  it("passes a configured model override and priority into dispatch", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--model", "zai/flash", "--priority", "2", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("zai/flash",);
+    expect(logs.get("omp",)?.setModels,).toEqual(["zai/flash",],);
+  });
+
+  it("refuses an unconfigured model without dispatching", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--model", "zai/ghost", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("model_not_allowed",);
+    expect(logs.get("omp",)?.prompts ?? [],).toEqual([],);
+  });
 });

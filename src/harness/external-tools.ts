@@ -19,6 +19,9 @@ import { jsonStringifyOr, } from "../utils";
 /** Env flag that registers these tools and their prompt catalog section. */
 export const EXTERNAL_TOOLS_ENV = "LOOP_LORE_EXTERNAL_TOOLS";
 
+/** Explicit vendored binaries (VENDOR tier): no npm dependency, no silent fallback. */
+export const VENDOR_COMMANDS = { rtk: "rtk", leanCtx: "lean-ctx", } as const;
+
 /** Canonical tool names — referenced by the prompt catalog and tests. */
 export const RTK_RUN = "rtk_run";
 export const CTX_CALL = "ctx_call";
@@ -185,7 +188,7 @@ function toResult(label: string, run: ExternalRun,): ToolResult {
  * @returns the argv array (never a shell string)
  */
 export function ctxCallArgv(tool: string, json: string, cwd: string,): string[] {
-  return ["lean-ctx", "call", tool, "--project-root", cwd, "--json", json,];
+  return [VENDOR_COMMANDS.leanCtx, "call", tool, "--project-root", cwd, "--json", json,];
 }
 
 /**
@@ -244,7 +247,7 @@ export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefini
       }
 
       try {
-        return toResult("rtk", await runExternal(["rtk", ...argv,], options, ctx?.signal,),);
+        return toResult("rtk", await runExternal([VENDOR_COMMANDS.rtk, ...argv,], options, ctx?.signal,),);
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }
