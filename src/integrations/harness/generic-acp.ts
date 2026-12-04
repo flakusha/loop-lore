@@ -581,8 +581,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     this.rpc = new JsonRpcProcess({
       command: this.opts.command,
       cwd: this.opts.cwd,
-      // The mount PATH travels to the child; a secret VALUE never does.
+      // The mount PATH travels to the child; a secret VALUE never does. A
+      // thread child also starts from the minimal env, so it never inherits
+      // the SERVER's provider credentials.
       env: this.opts.thread?.env,
+      minimalEnv: this.opts.thread !== undefined,
       requestTimeoutMs: this.opts.requestTimeoutMs,
       onExit: () => {
         // Zombie-session gap: a child dying mid-session must not leave the

@@ -46,7 +46,7 @@ import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { type HarnessRuntime, } from "./runtime";
 import { resolveThreadBinding, } from "./thread-binding";
 import { HARNESS_THREAD_ID_ENV, } from "./thread-principal";
-import { threadSecretMountEnv, } from "./thread-secret-mount";
+import { mountThreadSecrets, threadSecretMountDir, threadSecretMountEnv, } from "./thread-secret-mount";
 import { createHarnessTurnSink, } from "./turn-sink";
 
 /** Logger; null-safe — a dispatch can run beside boot. */
@@ -140,9 +140,10 @@ export async function dispatchHarnessTurn(
   // instead of executing at the old role.
   const liveRole = await resolveUserRole(options.database, options.userId,);
   // A NON-admin caller runs under a THREAD binding: a server-resolved
-  // principal (one user, one chat, one actor) plus the secret mount inside
-  // the thread dir. The admin path is untouched — it never resolves a thread
-  // and never sees a mount.
+  // principal (one user, one chat, one actor) plus the thread user's own
+  // provider keys. The admin path is untouched — it never resolves a thread
+  // and never sees a mount. Nothing is written to disk here: the mount is
+  // materialized only once the gate below has allowed the turn.
   const thread = isAdminRole(liveRole,)
     ? undefined
     : await resolveThreadBinding({
@@ -164,7 +165,16 @@ export async function dispatchHarnessTurn(
     role: liveRole,
     userId: options.userId,
     profileName: options.profile,
-    ...(thread?.ok ? { thread: thread.binding, } : {}),
+    // The mount is DECLARED (its dir inside the thread dir), never written:
+    // a refused turn must leave no secret file behind.
+    ...(thread?.ok
+      ? {
+        thread: {
+          principal: thread.principal,
+          mount: { dir: threadSecretMountDir(thread.principal.root,), files: {}, },
+        },
+      }
+      : {}),
   },);
 
   if (!gate.allowed) {
@@ -219,16 +229,33 @@ export async function dispatchHarnessTurn(
 
   const prompt = prefix ? `${prefix}\n${options.prompt}` : options.prompt;
 
+  // The gate allowed the turn, so — and only now — the thread's own keys are
+  // materialized as 0600 files inside the thread dir.
+  let mount;
+  if (gate.thread) {
+    try {
+      mount = await mountThreadSecrets({
+        root: gate.thread.principal.root,
+        secrets: thread?.ok ? thread.keys : {},
+      },);
+    } catch (error) {
+      throw new HarnessDispatchError(
+        "turn_failed",
+        `the thread's secret mount could not be created: ${(error as Error).message}`,
+      );
+    }
+  }
+
   // The thread's spawn scope: the thread dir (the child's cwd and the FS
   // bridge root), the mount PATH and the thread's subject. A secret VALUE
   // never rides it.
-  const scope = thread?.ok
+  const scope = gate.thread && mount
     ? {
-      threadId: thread.binding.principal.id,
-      root: thread.binding.principal.root,
+      threadId: gate.thread.principal.id,
+      root: gate.thread.principal.root,
       env: {
-        ...threadSecretMountEnv(thread.binding.mount,),
-        [HARNESS_THREAD_ID_ENV]: thread.binding.principal.id,
+        ...threadSecretMountEnv(mount,),
+        [HARNESS_THREAD_ID_ENV]: gate.thread.principal.id,
       },
     }
     : undefined;

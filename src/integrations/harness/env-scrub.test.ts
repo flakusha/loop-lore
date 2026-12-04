@@ -9,7 +9,7 @@
  * filesystem, no module state.
  */
 import { describe, expect, it, } from "bun:test";
-import { isSecretBasename, scrubEnv, } from "./env-scrub";
+import { isSecretBasename, minimalChildEnv, scrubEnv, } from "./env-scrub";
 
 describe("scrubEnv", () => {
   it("removes loop-lore secrets but keeps a third-party API key", () => {
@@ -35,6 +35,30 @@ describe("scrubEnv", () => {
 
   it("keeps keys it does not know", () => {
     expect(scrubEnv({ CUSTOM_FLAG: "1", },),).toEqual({ CUSTOM_FLAG: "1", },);
+  });
+});
+
+describe("minimalChildEnv", () => {
+  it("keeps the thread's own entries and never the server's provider keys", () => {
+    // The spawn composes it exactly this way: the allowlist over the server
+    // env, then the thread's own mount entries on top.
+    const env = scrubEnv({
+      ...minimalChildEnv({
+        PATH: "/usr/bin",
+        HOME: "/home/thread",
+        ANTHROPIC_API_KEY: "server-anthropic-key",
+        LLM_PROVIDER_API_KEY: "server-provider-key",
+        DATABASE_URL: "postgres://server",
+      } as NodeJS.ProcessEnv,),
+      HARNESS_SECRET_MOUNT: "/tmp/thread/secrets",
+    },);
+
+    expect(env.PATH,).toBe("/usr/bin",);
+    expect(env.HOME,).toBe("/home/thread",);
+    expect(env.HARNESS_SECRET_MOUNT,).toBe("/tmp/thread/secrets",);
+    expect(env.ANTHROPIC_API_KEY,).toBeUndefined();
+    expect(env.LLM_PROVIDER_API_KEY,).toBeUndefined();
+    expect(env.DATABASE_URL,).toBeUndefined();
   });
 });
 

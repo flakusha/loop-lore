@@ -60,6 +60,28 @@ export function scrubEnv(env: NodeJS.ProcessEnv = process.env,): NodeJS.ProcessE
   return safe;
 }
 
+/** The env names a THREAD child may inherit: what a binary needs to run. */
+const THREAD_ENV_ALLOWLIST = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "TERM",];
+
+/**
+ * The environment a THREAD child starts from: an ALLOWLIST of the names a
+ * harness binary needs to run, so the SERVER's provider credentials
+ * (`ANTHROPIC_API_KEY`, `LLM_PROVIDER_API_KEY`, …) never ride into a
+ * non-admin thread. `scrubEnv()` still runs over the result, so the floor is
+ * unchanged; the shared/admin path keeps inheriting `process.env`.
+ * @param env - the source env (defaults to the process environment)
+ * @returns the minimal env.
+ */
+export function minimalChildEnv(env: NodeJS.ProcessEnv = process.env,): NodeJS.ProcessEnv {
+  const safe: NodeJS.ProcessEnv = {};
+  for (const name of THREAD_ENV_ALLOWLIST) {
+    const value = env[name];
+    if (value !== undefined) { safe[name] = value; }
+  }
+
+  return safe;
+}
+
 /** Exact basenames that always hold secrets. */
 const DENIED_BASENAMES: Record<string, true> = {
   "env.yaml": true,

@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
@@ -26,6 +27,8 @@ import {
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { fakeFactory, } from "./fakes";
 import { createHarnessRuntime, } from "./runtime";
+import { harnessThreadId, threadDirFor, } from "./thread-principal";
+import { threadSecretMountDir, } from "./thread-secret-mount";
 
 let userId: string;
 let actorId: string;
@@ -126,6 +129,133 @@ afterEach(async () => {
 
   await destroyTestDb(fixture,);
 },);
+
+describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount)", () => {
+  /** Point the instance dir at a scratch dir for the duration of one test. */
+  async function withStateDir(run: () => Promise<void>,): Promise<void> {
+    const dir = mkdtempSync(join(appTmpRoot("harness",), "harness-thread-state-",),);
+    const previousState = process.env.LOOP_LORE_STATE_DIR;
+    const previousInstance = process.env.LOOP_LORE_INSTANCE;
+    process.env.LOOP_LORE_STATE_DIR = dir;
+    process.env.LOOP_LORE_INSTANCE = "dispatch-thread";
+
+    try {
+      await run();
+    } finally {
+      if (previousState === undefined) {
+        delete process.env.LOOP_LORE_STATE_DIR;
+      } else {
+        process.env.LOOP_LORE_STATE_DIR = previousState;
+      }
+
+      if (previousInstance === undefined) {
+        delete process.env.LOOP_LORE_INSTANCE;
+      } else {
+        process.env.LOOP_LORE_INSTANCE = previousInstance;
+      }
+
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  }
+
+  /** A non-admin caller that IS a chat participant, impersonating a character. */
+  async function nonAdminParticipant(): Promise<void> {
+    await fixture.db.updateTable("users",).set({ role: "user", },).where("id", "=", userId,).execute();
+    await insertActors(fixture.db, "Caller", {
+      id: userId,
+      actor_type: "user",
+      agent_type: "none",
+      user_id: userId,
+      owner_id: userId,
+      settings: "{}",
+      import_spec: "raw",
+      data_source_format: "json",
+      data_raw: null,
+    } as never,);
+    await fixture.db.insertInto("chat_participants",).values({
+      chat_id: chatId,
+      actor_id: userId,
+      role_in_chat: "owner",
+    },).execute();
+  }
+
+  /** Where this turn's secret mount would be materialized. */
+  function mountDirFor(): string {
+    const id = harnessThreadId({ userId, chatId, actorId, },);
+    if (id === null) { throw new Error("the fixture's binding must resolve to a thread id",); }
+
+    return threadSecretMountDir(threadDirFor(resolveInstanceDir(process.env,), userId, id,),);
+  }
+
+  it("writes no secret file when the harness is disabled", async () => {
+    await withStateDir(async () => {
+      initHarnessAdminSettings({ ...acpConfig(), enabled: false, },);
+      await nonAdminParticipant();
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+      const refusal = await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId,
+        profile: "omp",
+        prompt: "nope",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },).catch((error: unknown,) => error);
+
+      expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+      expect((refusal as HarnessDispatchError).code,).toBe("harness_disabled",);
+      expect(existsSync(mountDirFor(),),).toBe(false,);
+    },);
+  });
+
+  it("writes no secret file when the pinned profile is unknown", async () => {
+    await withStateDir(async () => {
+      await nonAdminParticipant();
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+      const refusal = await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId,
+        profile: "ghost",
+        prompt: "nope",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },).catch((error: unknown,) => error);
+
+      expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+      expect((refusal as HarnessDispatchError).code,).toBe("profile_unknown",);
+      expect(existsSync(mountDirFor(),),).toBe(false,);
+    },);
+  });
+
+  it("materializes the mount only once the gate allows the turn", async () => {
+    await withStateDir(async () => {
+      await nonAdminParticipant();
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+      const outcome = await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId,
+        profile: "omp",
+        prompt: "do the thing",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },);
+
+      expect(outcome.turn.profile,).toBe("omp",);
+      expect(existsSync(mountDirFor(),),).toBe(true,);
+    },);
+  });
+});
 
 describe("dispatchHarnessTurn", () => {
   it("runs the turn through the composed runtime and lands the rows", async () => {

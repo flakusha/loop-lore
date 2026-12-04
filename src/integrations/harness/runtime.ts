@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 270
+// size-allow: 300
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -295,7 +295,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     connection: (profile, threadId,) =>
       threadId === undefined
         ? registry?.connection(profile,)
-        : threadAdapters.get(`${profile}\u0000${threadId}`,),
+        : threadAdapters.get(JSON.stringify([profile, threadId,],),),
   },);
 
   const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
@@ -343,7 +343,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     },);
 
     if (thread) {
-      const key = `${profile}\u0000${thread.threadId}`;
+      const key = JSON.stringify([profile, thread.threadId,],);
       threadAdapters.set(key, adapter,);
       // The thread's child dies with its turn: unregister with it, so a
       // closed adapter can never answer a later ask.
