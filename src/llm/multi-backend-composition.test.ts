@@ -96,6 +96,7 @@ describe("buildMultiBackendCoordinator", () => {
       instanceId: "llama-swap:8080",
       modelIds: [],
     },);
+
     expect(budget.inUse,).toBe(0,);
   });
 
