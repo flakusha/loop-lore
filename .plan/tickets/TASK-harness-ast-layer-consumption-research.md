@@ -34,6 +34,7 @@ Verified 2026-12-03 (parent research §4): agents get `rg`/`grep` via `rtk_run` 
 - [ ] Explicit REUSE clearance line for the recommended option (compatible / arm-s-length-only / rejected).
 - [ ] Consumption sketch: which tools the agent gets (find-symbol, outline, references minimum) and what stays out (write/edit ops until the wrapper ticket lands).
 - [ ] No code, no dependency, no config changes — verdicts only; implementation is a follow-up ticket.
+- [ ] Verdict must state the no-new-pin path (installed TypeScript compiler API, tsgo probe) and the registry key: canonical root + HEAD + toolchain; unsaved-buffer overlays stay out of any shared cache.
 
 ## Related Files
 
@@ -43,4 +44,4 @@ git issue: ee4cc8f
 - `packages/core/src/config/schema/mcp.ts` (allowlist-per-server shape to reuse)
 - `src/harness/external-tools.ts` (registration pattern to follow)
 
-**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.2–4.3), `TASK-harness-lean-ctx-tools`, `TASK-harness-mcp-client-wrapper`, `epic-harness-integration.md`
+**Related:** `.tmp/research/harness-capabilities-pre-promotion-2026-12-03.md` (§4.2–4.3), `TASK-harness-lean-ctx-tools`, `TASK-harness-mcp-client-wrapper`, `TASK-root-keyed-shared-lsp-ast-instance-registry`, `epic-harness-integration.md`
