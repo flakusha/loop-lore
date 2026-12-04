@@ -25,6 +25,7 @@
  */
 
 import { getChildLogger, } from "../../logger";
+import { jsonStringifyOr, } from "../../utils";
 import {
   type PendingPermission,
   PermissionAskGoneError,
@@ -46,7 +47,7 @@ type AskInput = {
 
 /** The identity one ask is keyed by: its profile plus its thread, so two threads on ONE profile never share a withdrawal counter or a responder. */
 const askKey = (profile: string, threadId: string | undefined,): string =>
-  JSON.stringify([profile, threadId ?? null,],);
+  jsonStringifyOr([profile, threadId ?? null,],);
 
 /** One ask's evaluation result, ready to park. */
 type ParkableAsk = { input: AskInput; reason: string; undeliverableReason: string | null; withdrawnAt: number };
