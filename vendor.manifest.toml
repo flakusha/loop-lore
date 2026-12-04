@@ -6,6 +6,14 @@
 # vendor/ is gitignored scratch, never committed. loop-lore detects and advises
 # these companions; it never spawns them. Sync is opt-in setup tooling only.
 #
+# Scope (verified 2026-12-04; evidence .tmp/research/vendor-remaining-deps-1204.md):
+#   sqlite needs no pin — Bun provides bun:sqlite, already the sole DB driver.
+#   AST/TS tooling (typescript, tsgo, @typescript-eslint/parser, @babel/parser)
+#   comes from package.json, not vendor.
+#   sd-server/blender/python3 stay PATH/override-only; no pins here.
+#   ast-grep (MIT per secondary source) and Serena (license flag) are
+#   decision-gated: no asset URL, SHA-256 or version is pinned until verified.
+#
 # Format: one [vendor.<name>] table per source.
 #   url     HTTPS clone URL, installed as remote "origin" in vendor/<name>.
 #   rev     full 40-hex commit SHA; checkout is detached at this pin.
