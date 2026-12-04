@@ -6,6 +6,7 @@
  * catalog that only renders when LOOP_LORE_EXTERNAL_TOOLS=1.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { TOOL_CATALOG_HASH, } from "../../../harness/tool-catalog";
 import { PROMPT_SECTIONS, } from "../registry";
 import type { AssembleContext, } from "../types";
 import { externalToolsSection, } from "./external-tools";
@@ -52,6 +53,7 @@ describe("externalToolsSection", () => {
     expect(content,).toContain("rtk_run",);
     expect(content,).toContain("ctx_call",);
     expect(content,).toContain("two-track",);
+    expect(content,).toContain(TOOL_CATALOG_HASH,);
   });
 
   test("registered in the prompt section pipeline", () => {

@@ -13,6 +13,7 @@
  * already has dedicated `generation_time_ms` / `tokens_per_second` columns
  * for them, and duplicating them in JSON would let the two disagree.
  */
+import { toolCatalogStamp, } from "../../harness/tool-catalog";
 import { safeJsonStringify, } from "../../utils";
 
 /** Recorded quality signals for a single generation. */
@@ -39,9 +40,12 @@ export function qualityMetricsJson(metrics: QualityMetrics,): string {
 /**
  * Serialize a full metadata document for a freshly inserted message row.
  * @param metrics - the recorded quality signals
- * @returns JSON text of `{ quality: {...} }`
+ * @returns JSON text of `{ quality: {...}, tool_catalog: {...} }`
  */
 export function buildQualityMetadata(metrics: QualityMetrics,): string {
-  const r = safeJsonStringify({ [QUALITY_METADATA_KEY]: metrics, },);
+  const r = safeJsonStringify({
+    [QUALITY_METADATA_KEY]: metrics,
+    tool_catalog: toolCatalogStamp(),
+  },);
   return r.ok ? r.value : "{}";
 }
