@@ -42,6 +42,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 const originalApiFetch = globals.apiFetch;
 const originalLocalStorage = globals.localStorage;
 const originalDocument = globals.document;
+const originalAlpine = globals.Alpine;
 const originalUserId = globals.__USER_ID;
 const originalThemes = globals.__THEMES;
 
@@ -58,12 +59,15 @@ function installStorage(): void {
   };
 }
 
+/** Extra exact-match selector stubs per test (reset in beforeEach). */
+let extraSelectors = new Map<string, unknown>();
+
 /** Install a minimal document with theme links the helper can toggle. */
 function installDocument(): void {
   globals.document = {
     querySelector: (selector: string,) => {
       const match = /^#theme-(.+)$/.exec(selector,);
-      if (!match) { return null; }
+      if (!match) { return extraSelectors.get(selector,) ?? null; }
       const id = match[1] ?? "";
       let link = links.get(id,);
       if (!link) {
@@ -108,6 +112,7 @@ function freshHost(): Host {
 
 beforeEach(() => {
   calls = [];
+  extraSelectors = new Map<string, unknown>();
   storage = new Map<string, string>();
   links = new Map<string, { disabled: boolean }>();
   settingsResponse = () => Response.json({},);
@@ -125,6 +130,7 @@ afterEach(() => {
   globals.apiFetch = originalApiFetch;
   globals.localStorage = originalLocalStorage;
   globals.document = originalDocument;
+  globals.Alpine = originalAlpine;
   globals.__USER_ID = originalUserId;
   globals.__THEMES = originalThemes;
 },);
@@ -177,5 +183,142 @@ describe("settings account-scoped persistence", () => {
     expect(storage.get("locale",),).toBe("fr",);
     expect(calls.some((c,) => c.url === "/api/v1/users/me/settings"),).toBe(false,);
     expect(calls.some((c,) => c.url === "/api/v1/i18n/locale"),).toBe(false,);
+  });
+});
+
+describe("settings api write path", () => {
+  test("saveApi posts provider payload, clears the key and resets saving", async () => {
+    const host = freshHost() as unknown as Record<string, unknown> & {
+      saveApi(): Promise<void>;
+      persistSettings(payload: Record<string, unknown>,): Promise<void>;
+    };
+
+    host.provider = "Custom";
+    host.model = "m1";
+    host.maxTokens = 4096;
+    host.temperature = 0.5;
+    host.apiEndpoint = "https://example.com";
+    host.apiKey = "secret";
+
+    await host.saveApi();
+
+    const patch = calls.find((c,) => c.url === "/api/v1/users/me/settings");
+    expect(patch,).toBeDefined();
+    const saved = JSON.parse(patch?.body ?? "{}",) as Record<string, unknown>;
+    expect(saved.provider,).toBe("Custom",);
+    expect(saved.apiEndpoint,).toBe("https://example.com",);
+    expect(saved.apiKey,).toBe("secret",);
+    expect(host.apiKey,).toBe("",);
+    expect(host.saving,).toBe(false,);
+  });
+
+  test("saveApi omits empty endpoint and key", async () => {
+    const host = freshHost() as unknown as Record<string, unknown> & {
+      saveApi(): Promise<void>;
+    };
+
+    await host.saveApi();
+
+    const patch = calls.find((c,) => c.url === "/api/v1/users/me/settings");
+    const saved = JSON.parse(patch?.body ?? "{}",) as Record<string, unknown>;
+    expect("apiEndpoint" in saved,).toBe(false,);
+    expect("apiKey" in saved,).toBe(false,);
+    expect(host.saving,).toBe(false,);
+  });
+
+  test("testConnection succeeds, fails and throws without rejecting", async () => {
+    const host = freshHost() as unknown as { testConnection(): Promise<void> };
+
+    globals.apiFetch = () => Response.json({ ok: true, },);
+    await host.testConnection();
+
+    globals.apiFetch = () => new Response("{}", { status: 500, },);
+    await host.testConnection();
+
+    globals.apiFetch = () => {
+      throw new Error("boom",);
+    };
+
+    await host.testConnection();
+    expect(calls.length,).toBe(0,);
+  });
+
+  test("persistSettings with a displayName also updates the profile", async () => {
+    const host = freshHost() as unknown as {
+      persistSettings(payload: Record<string, unknown>,): Promise<void>;
+    };
+
+    await host.persistSettings({ theme: "dark", displayName: "Aria", },);
+
+    const profile = calls.find((c,) => c.url === "/api/v1/users/me");
+    expect(profile,).toBeDefined();
+    expect(JSON.parse(profile?.body ?? "{}",),).toEqual({ displayName: "Aria", },);
+  });
+
+  test("persistSettings with a locale patches i18n and notifies the app", async () => {
+    const locales: string[] = [];
+    globals.Alpine = {
+      $data: () => ({ setLocale: (locale: string,) => void locales.push(locale,), }),
+    };
+
+    extraSelectors.set("[x-data]", {},);
+    const host = freshHost() as unknown as {
+      persistSettings(payload: Record<string, unknown>,): Promise<void>;
+    };
+
+    await host.persistSettings({ locale: "de", },);
+
+    expect(calls.some((c,) => c.url === "/api/v1/i18n/locale"),).toBe(true,);
+    expect(locales,).toEqual(["de",],);
+  });
+
+  test("persistSettings resolves when the account API throws", async () => {
+    globals.apiFetch = () => {
+      throw new Error("offline",);
+    };
+
+    const host = freshHost() as unknown as {
+      persistSettings(payload: Record<string, unknown>,): Promise<void>;
+    };
+
+    await host.persistSettings({ theme: "dark", },);
+    expect(storage.get("theme-preference",),).toBe("dark",);
+  });
+
+  test("clearApiKey empties the key", () => {
+    const host = freshHost() as unknown as { apiKey: string; clearApiKey(): void };
+    host.apiKey = "secret";
+    host.clearApiKey();
+    expect(host.apiKey,).toBe("",);
+  });
+
+  test("onProviderChange toggles the endpoint group for Custom", () => {
+    const group = { style: { display: "none", }, };
+    extraSelectors.set("#api-endpoint-group", group,);
+    const host = freshHost() as unknown as { provider: string; onProviderChange(): void };
+
+    host.provider = "Custom";
+    host.onProviderChange();
+    expect(group.style.display,).toBe("",);
+
+    host.provider = "OpenAI";
+    host.onProviderChange();
+    expect(group.style.display,).toBe("none",);
+
+    extraSelectors.delete("#api-endpoint-group",);
+    host.onProviderChange();
+  });
+
+  test("onTempInput mirrors the temperature into the label", () => {
+    const label = { textContent: "", };
+    extraSelectors.set("#temp-value", label,);
+    const host = freshHost() as unknown as { temperature: number; onTempInput(): void };
+
+    host.temperature = 0.7;
+    host.onTempInput();
+    expect(label.textContent,).toBe("0.7",);
+
+    extraSelectors.delete("#temp-value",);
+    host.onTempInput();
   });
 });
