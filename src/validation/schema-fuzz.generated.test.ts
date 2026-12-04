@@ -23,6 +23,7 @@ import fc from "fast-check";
 
 import { schemaToArbitrary, } from "@/test-utils/schema-arbitrary";
 
+import * as routes_admin_honkboxStatusCapabilities from "@/routes/admin/honkbox-status-capabilities";
 import * as routes_assetTags_helpers from "@/routes/asset-tags/helpers";
 import * as routes_blog_comments from "@/routes/blog/comments";
 import * as routes_blog_follows from "@/routes/blog/follows";
@@ -1679,6 +1680,14 @@ describe("HealBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_combatSchemas.HealBody,));
 });
 
+describe("HonkboxCapabilitiesResponse", () => {
+  test("accepts generated values", () =>
+    checkAllValid(routes_admin_honkboxStatusCapabilities.HonkboxCapabilitiesResponse,));
+
+  test("survives a JSON round-trip", () =>
+    checkJsonRoundTrip(routes_admin_honkboxStatusCapabilities.HonkboxCapabilitiesResponse,));
+});
+
 describe("Id", () => {
   test("accepts generated values", () => checkAllValid(validation_primitives.Id,));
 
@@ -3135,4 +3144,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 499 schemas discovered across 593 module(s).
+// 500 schemas discovered across 594 module(s).
