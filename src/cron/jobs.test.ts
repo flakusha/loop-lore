@@ -111,6 +111,7 @@ describe("cron default jobs", () => {
             s.enabled
           ),
         ).toBe(true,);
+
         expect(off.getScheduled(),).toBe(defaultJobs().length - 5,);
       } finally {
         off.scheduler.stop();
