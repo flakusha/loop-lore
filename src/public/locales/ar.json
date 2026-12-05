@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 المحادثات | F2 الأصول | F3 الهارنس | F6 النماذج | F7 الإعدادات | F8 الإدارة | ? المساعدة",
+    "notSignedIn": "غير مسجّل الدخول — F7 ثم i (أو lolo login)",
+    "serverUnreachable": "الخادم غير متاح — bun run doctor",
+    "noProviders": "لا يوجد مزوّدون — F7 ثم النماذج",
+    "helpMap": "F1 المحادثات | F2 الأصول | F3 الهارنس | F5 تحديث | F6 النماذج | F7 الإعدادات | F8 الإدارة | Ctrl+L مسح | ? المساعدة | Esc/q إغلاق أو خروج",
+    "assetsVisible": "الأصول: مرئية",
+    "assetsHidden": "الأصول: مخفية",
+    "harnessVisible": "الهارنس: مرئي",
+    "harnessHidden": "الهارنس: مخفي",
+    "modelsHints": {
+      "roles": "أعلى/أسفل: تحريك | Enter: اختيار مزوّد | c: إلغاء التجاوز | Esc: إغلاق",
+      "providers": "أعلى/أسفل: تحريك | Enter: اختيار نموذج | p: اختبار | r: إعادة مسح | Esc: إغلاق",
+      "models": "أعلى/أسفل: تحريك | Enter: تعيين | Esc: إغلاق"
+    },
+    "userKeysHint": "a: إضافة | d: حذف | r: تحديث | Enter: اختيار | Esc: إغلاق",
+    "adminFooter": "الإدارة: {url}"
+  },

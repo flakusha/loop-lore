@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 chats | F2 recursos | F3 arnés | F6 modelos | F7 ajustes | F8 administración | ? ayuda",
+    "notSignedIn": "Sin sesión — F7 y después i (o: lolo login)",
+    "serverUnreachable": "servidor inaccesible — bun run doctor",
+    "noProviders": "sin proveedores — F7 y después modelos",
+    "helpMap": "F1 chats | F2 recursos | F3 arnés | F5 actualizar | F6 modelos | F7 ajustes | F8 administración | Ctrl+L limpiar | ? ayuda | Esc/q cerrar o salir",
+    "assetsVisible": "Recursos: visibles",
+    "assetsHidden": "Recursos: ocultos",
+    "harnessVisible": "Arnés: visible",
+    "harnessHidden": "Arnés: oculto",
+    "modelsHints": {
+      "roles": "Arriba/Abajo: mover | Enter: elegir proveedor | c: borrar anulación | Esc: cerrar",
+      "providers": "Arriba/Abajo: mover | Enter: elegir modelo | p: probar | r: volver a escanear | Esc: cerrar",
+      "models": "Arriba/Abajo: mover | Enter: asignar | Esc: cerrar"
+    },
+    "userKeysHint": "a: añadir | d: borrar | r: actualizar | Enter: elegir | Esc: cerrar",
+    "adminFooter": "Administración: {url}"
+  },

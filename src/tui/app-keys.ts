@@ -17,6 +17,7 @@ import type { AssetView, } from "./asset-view";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
 import type { HarnessView, } from "./harness";
+import { tuiT, } from "./i18n";
 import type { LoginOverlay, } from "./login-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
 import { matchesKey, type TUI, } from "./pi";
@@ -103,6 +104,12 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
+    // ? - print the full key map once; it is a help key, never a quit key.
+    if (data === "?" && !host.isTyping()) {
+      host.updateStatus(tuiT("tui.helpMap",),);
+      return { consume: true, };
+    }
+
     // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F4 is
     // reserved by TASK-harness-topic-tui-surface, F5 is refresh.
     if (matchesKey(data, "f1",)) {
@@ -121,7 +128,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
     if (matchesKey(data, "f2",)) {
       if (overlayOpen()) { return undefined; }
       assets.toggle();
-      host.updateStatus(assets.isVisible() ? "Assets: visible" : "Assets: hidden",);
+      host.updateStatus(tuiT(assets.isVisible() ? "tui.assetsVisible" : "tui.assetsHidden",),);
       return { consume: true, };
     }
 
@@ -136,7 +143,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
         void harness.refresh();
       }
 
-      host.updateStatus(harness.isVisible() ? "Harness: visible" : "Harness: hidden",);
+      host.updateStatus(tuiT(harness.isVisible() ? "tui.harnessVisible" : "tui.harnessHidden",),);
       return { consume: true, };
     }
 

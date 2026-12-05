@@ -26,6 +26,7 @@
 import { getChildLogger, } from "../logger";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { tuiT, } from "./i18n";
 import { MenuList, } from "./menu";
 import {
   assignRole,
@@ -62,9 +63,9 @@ export interface ModelsOverlayOptions {
  * levels. No such binding existed and none does; the claim was removed rather
  * than shipped, per the no-unverified-hints rule.) */
 const HINTS: Record<OverlayLevel, string> = {
-  roles: "Up/Down: move | Enter: pick provider | c: clear override | Esc: close",
-  providers: "Up/Down: move | Enter: pick model | p: ping | r: rescan | Esc: close",
-  models: "Up/Down: move | Enter: assign | Esc: close",
+  roles: tuiT("tui.modelsHints.roles",),
+  providers: tuiT("tui.modelsHints.providers",),
+  models: tuiT("tui.modelsHints.models",),
 };
 
 /**

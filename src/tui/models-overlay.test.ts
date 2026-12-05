@@ -186,6 +186,20 @@ describe("ModelsOverlay", () => {
     expect(rows,).toContain("c: clear override",);
   });
 
+  it("keeps the level hints after a successful write", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("c",);
+    await tick(2,);
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("main override cleared",);
+    expect(rows,).toContain("c: clear override",);
+    expect(rows,).toContain("Esc: close",);
+  });
+
   it("a failed load renders the error in place of the rows", async () => {
     setFetch(
       <T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>

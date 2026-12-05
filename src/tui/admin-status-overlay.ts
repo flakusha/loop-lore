@@ -8,6 +8,7 @@
  * values, tokens or secrets. Stale loads are dropped before any repaint.
  */
 
+import { resolveApiBase, } from "../utils/api-base";
 import {
   ADMIN_ONLY,
   type AdminResult,
@@ -23,6 +24,7 @@ import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
 import { loadUsage, } from "./harness/api";
 import { formatUsage, } from "./harness/display";
+import { tuiT, } from "./i18n";
 import { escapeMarkup, } from "./markup";
 import { type Component, matchesKey, } from "./pi";
 
@@ -89,7 +91,7 @@ export class AdminStatusOverlay implements Component {
     return [
       ...renderFramed({ title: "Admin dashboard", rows: body, width, },),
       ` ${tagsToAnsi(this.status,)}`,
-      ` Admin: ${safe(`${API_BASE}/admin`,)}`,
+      ` ${safe(tuiT("tui.adminFooter", { url: `${resolveApiBase(API_BASE,)}/admin`, },),)}`,
     ];
   }
 

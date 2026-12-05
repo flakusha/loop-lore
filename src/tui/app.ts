@@ -49,6 +49,26 @@ import "../config/feature-flag";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 450
+import path from "node:path";
+import { tuiT, } from "./i18n";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 450
+/**
+ * TUI App Shell (pi-tui)
+ *
+ * One pi-tui engine whose root child is an `AppShell` component: chat column
+ * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
+ * The full-screen overlays (chat picker, harness, models) are the same
+ * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
+ *
+ * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 450
 /**
  * TUI App Shell (pi-tui)
  *
@@ -82,13 +102,13 @@ export { tuiLogPath, } from "./log-path";
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
 
 /** First-paint status lines; each fits an 80-column terminal. */
-export const NOT_SIGNED_IN_STATUS = "Not signed in — F7 then i (or: lolo login)";
-export const SERVER_UNREACHABLE_STATUS = "server unreachable — bun run doctor";
-export const NO_PROVIDERS_STATUS = "no providers — F7 then models";
+export const NOT_SIGNED_IN_STATUS = tuiT("tui.notSignedIn",);
+export const SERVER_UNREACHABLE_STATUS = tuiT("tui.serverUnreachable",);
+export const NO_PROVIDERS_STATUS = tuiT("tui.noProviders",);
 
 /** Provider health known at first paint, before any fetch resolves. */
 export type FirstRunHealth = "pending" | "unreachable" | "no-providers" | "ready";
-const READY_STATUS = "ready — F1 chats | F2 assets | F3 harness | F6 models | F7 settings | F8 admin";
+const READY_STATUS = tuiT("tui.ready",);
 
 /**
  * Choose one status line: a missing token wins; otherwise the first health

@@ -122,6 +122,21 @@ describe("AdminStatusOverlay", () => {
     expect(rows,).not.toContain("Bearer",);
   });
 
+  it("keeps one credential-free admin URL with the effective API base", () => {
+    const saved = process.env.LOOP_LORE_API_BASE_URL;
+    process.env.LOOP_LORE_API_BASE_URL = "http://example.invalid:4321";
+    try {
+      const overlay = new AdminStatusOverlay({},);
+      const footers = overlay.render(90,).filter((row,) => row.includes("/admin",));
+      expect(footers,).toHaveLength(1,);
+      expect(footers[0],).toContain("http://example.invalid:4321/admin",);
+      expect(footers[0],).not.toContain("Bearer",);
+    } finally {
+      if (saved === undefined) { delete process.env.LOOP_LORE_API_BASE_URL; }
+      else { process.env.LOOP_LORE_API_BASE_URL = saved; }
+    }
+  });
+
   it("degrades a non-admin to one clean line", async () => {
     stubAdmin(() => fail(403,));
     stubUsage();

@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 チャット | F2 アセット | F3 ハーネス | F6 モデル | F7 設定 | F8 管理 | ? ヘルプ",
+    "notSignedIn": "未ログイン — F7 → i（または lolo login）",
+    "serverUnreachable": "サーバーに接続できません — bun run doctor",
+    "noProviders": "プロバイダーなし — F7 → モデル",
+    "helpMap": "F1 チャット | F2 アセット | F3 ハーネス | F5 更新 | F6 モデル | F7 設定 | F8 管理 | Ctrl+L クリア | ? ヘルプ | Esc/q 閉じるまたは終了",
+    "assetsVisible": "アセット: 表示",
+    "assetsHidden": "アセット: 非表示",
+    "harnessVisible": "ハーネス: 表示",
+    "harnessHidden": "ハーネス: 非表示",
+    "modelsHints": {
+      "roles": "上/下: 移動 | Enter: プロバイダーを選択 | c: 上書きを解除 | Esc: 閉じる",
+      "providers": "上/下: 移動 | Enter: モデルを選択 | p: 接続テスト | r: 再スキャン | Esc: 閉じる",
+      "models": "上/下: 移動 | Enter: 割り当て | Esc: 閉じる"
+    },
+    "userKeysHint": "a: 追加 | d: 削除 | r: 更新 | Enter: 選択 | Esc: 閉じる",
+    "adminFooter": "管理: {url}"
+  },

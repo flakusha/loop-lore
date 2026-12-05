@@ -55,6 +55,7 @@ const COMMANDS: Record<string, true> = {
   byok: true,
   uninstall: true,
   backends: true,
+  help: true,
 };
 
 const packageJson = safeJsonParse<{ version: string }>(
@@ -94,6 +95,7 @@ const USAGE: Record<string, string> = {
   ].join("\n",),
   uninstall: "  uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]   Print the uninstall plan (no changes)",
   backends: "  backends [--json] [--strict]                 Check backend availability",
+  help: "  help [command]                              Show this help text (or one command's usage)",
 };
 
 const HELP_TEXT = `lolo — Loop Lore CLI (headless subcommands + TUI)
@@ -118,8 +120,12 @@ TUI (no subcommand):
   F6            Models overlay
   F7            Settings overlay
   F8            Read-only admin dashboard
+  ?             Show the full key map
   Ctrl+L        Clear screen
   Esc / q       Dismiss the active overlay first; quit when none is open
+
+Operator:
+  bun run init / bun run doctor   First-run setup and diagnostics (no lolo subcommand)
 
 Secrets:
   Omit --password / --key to enter the secret at the prompt; argv secrets are
@@ -653,6 +659,18 @@ async function main(): Promise<void> {
   }
 
   const [command, ...rest] = flags.rest;
+  if (command === "help") {
+    const requested = rest[0];
+    if (requested && USAGE[requested]) {
+      process.stdout.write(`${USAGE[requested]}\nRun \`lolo --help\` for all commands.\n`,);
+    } else {
+      process.stdout.write(HELP_TEXT,);
+    }
+
+    process.exitCode = 0;
+    return;
+  }
+
   if (!command || !COMMANDS[command]) {
     if (command) {
       process.stderr.write(`unknown command: ${command}\nRun \`lolo --help\` for usage.\n`,);
@@ -680,5 +698,10 @@ async function main(): Promise<void> {
 // Entry-point guard — inert on import; subcommand dispatch and TUI boot
 // only run when executed directly (bun run bin/lolo.ts or installed bin/lolo).
 if (import.meta.main) {
-  await main();
+  try {
+    await main();
+  } catch (error: unknown) {
+    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
+    process.exitCode = 1;
+  }
 }

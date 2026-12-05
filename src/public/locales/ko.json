@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 채팅 | F2 에셋 | F3 하네스 | F6 모델 | F7 설정 | F8 관리 | ? 도움말",
+    "notSignedIn": "로그인되지 않음 — F7 후 i (또는 lolo login)",
+    "serverUnreachable": "서버에 연결할 수 없음 — bun run doctor",
+    "noProviders": "공급자 없음 — F7 후 모델",
+    "helpMap": "F1 채팅 | F2 에셋 | F3 하네스 | F5 새로고침 | F6 모델 | F7 설정 | F8 관리 | Ctrl+L 지우기 | ? 도움말 | Esc/q 닫기 또는 종료",
+    "assetsVisible": "에셋: 표시",
+    "assetsHidden": "에셋: 숨김",
+    "harnessVisible": "하네스: 표시",
+    "harnessHidden": "하네스: 숨김",
+    "modelsHints": {
+      "roles": "위/아래: 이동 | Enter: 공급자 선택 | c: 재정의 해제 | Esc: 닫기",
+      "providers": "위/아래: 이동 | Enter: 모델 선택 | p: 연결 테스트 | r: 다시 검색 | Esc: 닫기",
+      "models": "위/아래: 이동 | Enter: 할당 | Esc: 닫기"
+    },
+    "userKeysHint": "a: 추가 | d: 삭제 | r: 새로고침 | Enter: 선택 | Esc: 닫기",
+    "adminFooter": "관리: {url}"
+  },
