@@ -4,16 +4,21 @@
  * Once a provider has streamed a chunk to the caller, failover must stop:
  * a fallback would append a second, complete reply after the partial one.
  */
-import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
-import type { LimitHitEvent, } from "../../integrations/harness/limit-hit-event";
-import { ProviderError, } from "./types";
-import { ProviderRateLimitError, } from "./types";
-import { REROUTE_BUDGET_EXHAUSTED_CODE, RerouteBudget, RerouteBudgetExhaustedError, } from "./reroute-budget";
 import { afterEach, describe, expect, test, } from "bun:test";
-import { callWithFailover, } from "./call-with-failover";
+import type { LimitHitEvent, } from "../../integrations/harness/limit-hit-event";
 import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
 import { setLimitHitEventsEnabled, } from "../routing/limit-hit";
+import { callWithFailover, } from "./call-with-failover";
+import { REROUTE_BUDGET_EXHAUSTED_CODE, RerouteBudget, RerouteBudgetExhaustedError, } from "./reroute-budget";
 import { withProviderRetry, } from "./retry";
+import {
+  type ChunkEvent,
+  type GenerateRequest,
+  type GenerateResponse,
+  type LLMProvider,
+  ProviderError,
+  ProviderRateLimitError,
+} from "./types";
 
 setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "info", },),);
 

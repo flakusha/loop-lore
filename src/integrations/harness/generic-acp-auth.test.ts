@@ -4,18 +4,18 @@
 /**
  * ACP auth regressions (fake RPC only — no vendor process, no network):
  * the default handshake stays byte-identical, terminal auth is opt-in,
- * `auth_required` maps to a credential-free typed error, and the login-only
- * `authenticate` request goes out only on the opted-in path.
+ * ACP's `auth_required` error becomes a credential-free typed error, and the
+ * login-only `authenticate` request is sent only on the opted-in path.
  *
  * Resource contract (parallel-safe): every test owns a fresh fake server in
- * a unique gitignored scratch dir (no ports) and a fresh adapter; both are
- * reaped in afterEach, including failure paths.
+ * a unique mkdtemp dir (no ports) and a fresh adapter; both are reaped in
+ * afterEach, including failure paths.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { type ChildProcess, spawn, } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
 import { HarnessAcpError, } from "./adapter-types";
 import { OpenCodeAcpAdapter, } from "./opencode";
@@ -167,14 +167,35 @@ describe("GenericAcpAdapter auth surface (fake RPC)", () => {
     },);
   });
 
-  it("maps auth_required to a credential-free typed error", async () => {
-    const fake = serve({ AUTH_FAIL_METHOD: "session/prompt", },);
-    const error = await makeAdapter(fake,).prompt("hello",).catch((e: unknown,) => e);
+  it("maps auth_required from initialize to a typed actionable error", async () => {
+    const fake = serve({ AUTH_FAIL_METHOD: "initialize", },);
+    const error = await makeAdapter(fake,).enumerateModels().catch((e: unknown,) => e);
 
     expect(error,).toBeInstanceOf(HarnessAcpError,);
     expect(error,).toMatchObject({ kind: "auth_required", },);
     expect((error as Error).message,).toBe(ACP_AUTH_REQUIRED_REASON,);
-    expect(JSON.stringify(error,),).not.toContain(WIRE_MARKER,);
+    expect((error as HarnessAcpError).name,).toBe("HarnessAcpError",);
+    expect((error as Error).message,).not.toContain(WIRE_SECRET,);
+    expect((error as HarnessAcpError).cause,).toBeUndefined();
+    expect(JSON.stringify(error,),).not.toContain(WIRE_SECRET,);
+  });
+
+  it("maps auth_required from session/new to a typed actionable error", async () => {
+    const fake = serve({ AUTH_FAIL_METHOD: "session/new", },);
+    const error = await makeAdapter(fake,).enumerateModels().catch((e: unknown,) => e);
+
+    expect(error,).toMatchObject({ kind: "auth_required", },);
+    expect((error as Error).message,).toBe(ACP_AUTH_REQUIRED_REASON,);
+    expect((error as Error).message,).not.toContain(WIRE_SECRET,);
+  });
+
+  it("maps auth_required from session/prompt to a typed actionable error", async () => {
+    const fake = serve({ AUTH_FAIL_METHOD: "session/prompt", },);
+    const error = await makeAdapter(fake,).prompt("hello",).catch((e: unknown,) => e);
+
+    expect(error,).toMatchObject({ kind: "auth_required", },);
+    expect((error as Error).message,).toBe(ACP_AUTH_REQUIRED_REASON,);
+    expect((error as Error).message,).not.toContain(WIRE_SECRET,);
   });
 
   it("never sends authenticate without the opt-in", async () => {
@@ -189,6 +210,6 @@ describe("GenericAcpAdapter auth surface (fake RPC)", () => {
 
     const call = fake.calls().find((item,) => item.method === "authenticate");
     expect(call?.params,).toEqual({ methodId: "opencode-login", },);
-    expect(JSON.stringify(call?.params,),).not.toContain(WIRE_MARKER,);
+    expect(JSON.stringify(call?.params,),).not.toContain(WIRE_SECRET,);
   });
 });

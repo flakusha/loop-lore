@@ -4,16 +4,20 @@
 //
 // Extracted from registry.ts (size gate). Tries providers in order, records
 // circuit-breaker outcomes, and preserves cancellation semantics.
-import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
 import { CancelReason, CancelSource, } from "../../db/enums";
-import { GenerationCancelledError, } from "../cancellation-actions/error";
-import { ProviderRateLimitError, } from "./types";
-import { RerouteBudgetExhaustedError, } from "./reroute-budget";
-import { circuitBreaker, } from "./circuit-breaker";
-import { classifyLimitHit, emitLimitHit as emitLimitHitEvent, limitHitResetAt, } from "../../integrations/harness/limit-hit-event";
-import { emitLimitHit, } from "../routing/limit-hit";
 import { recordExecRun, } from "../../harness/exec-recorder";
+import {
+  classifyLimitHit,
+  emitLimitHit as emitLimitHitEvent,
+  limitHitResetAt,
+} from "../../integrations/harness/limit-hit-event";
+import { GenerationCancelledError, } from "../cancellation-actions/error";
+import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
+import { circuitBreaker, } from "./circuit-breaker";
+import { RerouteBudgetExhaustedError, } from "./reroute-budget";
+import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
+import { ProviderRateLimitError, } from "./types";
 
 /**
  * Call a provider with circuit breaker failover.
