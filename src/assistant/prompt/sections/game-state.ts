@@ -8,10 +8,12 @@
  *
  * Absent state → renders the emission instruction only.
  */
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { type GameState, type GameStateAnalysis, getLatestGameState, } from "../../../game-state";
 import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
 
+// hint: All three dimensions conflict. Manual review required.
 /**
  * Render one snapshot's computed diff as prompt lines: entity movements,
  * additions, removals, and the stored caption. The analysis comes from
@@ -53,7 +55,7 @@ Whenever the scene's spatial layout changes (things move, appear, disappear, or 
 \`\`\`
 
 Schema: \`grid\` is \`{width, height}\`; \`entities\` is a list of \`{id, name, kind, x, y}\` where kind is one of \`pc|npc|enemy|object\`; \`items\` and \`caption\` are optional. Emit the block at most once per reply, as the last content.`;
-
+// hint: Structural and logic conflict. Both design and behavior differ.
 function summarize(state: GameState, analysis: GameStateAnalysis,): string[] {
   const parts: string[] = [];
   if (state.grid?.width != null && state.grid?.height != null) {
@@ -74,7 +76,6 @@ function summarize(state: GameState, analysis: GameStateAnalysis,): string[] {
 }
 
 export const gameStateSection: SectionBuilder = {
-  name: "gameState",
   enabled: () => true,
 
   build: async (ctx,) => {

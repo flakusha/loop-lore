@@ -11,7 +11,12 @@ import { chatLifecycle, } from "./lifecycle";
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
 let fetchHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
 
+const destroyCanvasRootsMock = mock(() => {},);
+
 if (ISOLATED) {
+  mock.module("../game-canvas", () => ({
+    destroyGameCanvasRoots: destroyCanvasRootsMock,
+  }),);
   mock.module("../htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);
@@ -66,6 +71,7 @@ beforeEach(() => {
   locationMock.assign = mock(() => {},);
   addedListeners.length = 0;
   removedListeners.length = 0;
+  destroyCanvasRootsMock.mockClear();
 
   // reset stores
   for (const k of Object.keys(uiStore,)) { delete uiStore[k]; }
@@ -282,6 +288,13 @@ describeOrSkip("chatLifecycle.destroy", () => {
     const ctx = makeCtx({ _storageHandler: handler, },);
     chatLifecycle.destroy!.call(ctx,);
     expect(removedListeners.some((l,) => l.handler === handler),).toBe(true,);
+  });
+
+  test("tears down canvas roots in the chat scope", () => {
+    const root = { querySelectorAll: () => [], } as unknown as HTMLElement;
+    const ctx = makeCtx({ $el: root, },);
+    chatLifecycle.destroy!.call(ctx,);
+    expect(destroyCanvasRootsMock,).toHaveBeenCalledWith(root,);
   });
 
   test("resets ui store flags", () => {

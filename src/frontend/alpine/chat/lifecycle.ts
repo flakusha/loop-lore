@@ -7,6 +7,7 @@ import { readLocal, } from "../../storage";
 import { destroyVnRenderer, } from "../../vn";
 import { DEFAULT_QUICK_EMOJIS, } from "../chat-utils/emoji";
 import { isNsfwBlurPrefOn, } from "../chat-utils/nsfw-blur";
+import { destroyGameCanvasRoots, } from "../game-canvas";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { log, } from "../logger";
@@ -163,6 +164,9 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     (this as { teardownTouchGestures?: () => void }).teardownTouchGestures?.();
     // Drop the chat-page keynav consumers — they must not survive the page.
     (this as { teardownKeynav?: () => void }).teardownKeynav?.();
+    // Alpine injects $el on the chat scope; fall back to the document root.
+    const chatThis = this as unknown as { $el?: HTMLElement };
+    destroyGameCanvasRoots(chatThis.$el ?? globalThis.document,);
     destroyVnRenderer();
 
     this._cleanupSSE?.();

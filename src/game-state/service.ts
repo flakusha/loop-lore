@@ -5,6 +5,7 @@
  * Game state persistence service.
  *
  * Extracts fenced game-state blocks from assistant narration, validates
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * them, and stores snapshots per chat and location. Read APIs return the
  * latest snapshot with its diff against the previous one.
  * @module game-state/service
@@ -65,6 +66,7 @@ export interface GameStateHistoryRow {
 }
 
 /**
+// hint: All three dimensions conflict. Manual review required.
  * Extract the first fenced game-state block from `content`, validate it,
  * and persist it for the chat.
  *
@@ -157,30 +159,13 @@ export async function getLatestGameState(
   const latest = rows[0];
   if (!latest) { return null; }
   const previous = rows[1] ?? null;
-  const latestParsed = safeJsonParse<GameState>(latest.state,);
-  if (!latestParsed.ok) {
-    getLogger().warn("game-state: malformed JSON in persisted state", {
-      chatId: args.chatId,
-      error: latestParsed.error.message,
-    },);
+  const state = safeParse(latest.state, args.chatId, "persisted state",);
+  if (!state) { return null; }
 
-    return null;
-  }
-
-  const state = latestParsed.value;
   let priorState: GameState | null = null;
   if (previous) {
-    const priorParsed = safeJsonParse<GameState>(previous.state,);
-    if (!priorParsed.ok) {
-      getLogger().warn("game-state: malformed JSON in persisted state", {
-        chatId: args.chatId,
-        error: priorParsed.error.message,
-      },);
-
-      return null;
-    }
-
-    priorState = priorParsed.value;
+    priorState = safeParse(previous.state, args.chatId, "previous persisted state",);
+    if (!priorState) { return null; }
   }
 
   return {
@@ -216,6 +201,7 @@ export async function getGameStateHistory(
 }
 
 /**
+// hint: Structural and logic conflict. Both design and behavior differ.
  * JSON.parse with structural validation: grid dimensions are positive
  * integers, every entity matches `GameStateEntitySchema`, and optional
  * items match `GameStateItemSchema`. Failures log a warn and return null.

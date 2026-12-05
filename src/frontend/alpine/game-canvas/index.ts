@@ -20,6 +20,8 @@ const MIN_CELL = 16;
 const MAX_CELL = 48;
 const MAX_RENDER_CELLS = 64;
 
+/** Canvas-root selector — teardown is scoped to these, never whole chat scopes. */
+export const GAME_CANVAS_ROOT_SELECTOR = "[x-data='gameCanvas()']";
 /** Alpine component state shape for the game canvas partial. */
 export interface GameCanvasComponent {
   chatId: string | null;
@@ -49,6 +51,10 @@ export interface GameCanvasComponent {
   // partial is replaced without an Alpine teardown hook, so the component
   // watches its own element and destroys itself once the swap drops it.
   let detachObserver: MutationObserver | null = null;
+  // `root` is the Alpine $el captured at init — a global querySelector
+  // would draw into a swapped-in canvas.
+  let root: HTMLElement | null = null;
+  let destroyed = false;
 
   const component: GameCanvasComponent = {
     chatId: null,
@@ -62,6 +68,11 @@ export interface GameCanvasComponent {
      * @returns {Promise<void>}
      */
     init(): Promise<void> {
+      destroyed = false;
+      // Alpine injects $el on the component proxy; raw callers have no magic.
+      const alpineThis = this as unknown as { $el?: HTMLElement };
+      root = alpineThis.$el ?? null;
+
       onVisibility = () => {
         if (document.visibilityState === "visible") {
           void component.refresh();
@@ -95,6 +106,8 @@ export interface GameCanvasComponent {
      * @returns {void}
      */
     destroy(): void {
+      destroyed = true;
+      root = null;
       if (pollTimer !== null) {
         globalThis.clearInterval(pollTimer,);
         pollTimer = null;
@@ -115,6 +128,7 @@ export interface GameCanvasComponent {
      * @returns {Promise<void>}
      */
     async refresh(): Promise<void> {
+      if (destroyed) { return; }
       const chatId = activeChatId();
       if (!chatId) { return; }
       component.chatId = chatId;
@@ -124,6 +138,8 @@ export interface GameCanvasComponent {
         const res = await apiFetch(`/api/v1/chats/${chatId}/game-state`, {
           headers: { Accept: "application/json", },
         },);
+
+        if (destroyed) { return; }
 
         if (res.status === 404) {
           // No state yet for this chat — placeholder, not an error banner.
@@ -148,8 +164,10 @@ export interface GameCanvasComponent {
       } catch (error) {
         component.error = error instanceof Error ? error.message : String(error,);
       } finally {
-        component.loading = false;
-        component._draw();
+        if (!destroyed) {
+          component.loading = false;
+          component._draw();
+        }
       }
     },
 
@@ -198,11 +216,11 @@ export interface GameCanvasComponent {
     },
 
     /**
-     * Locate the canvas element (raw closure scope has no Alpine $refs proxy).
+     * Locate the canvas inside the captured Alpine $el root (no $refs proxy).
      * @returns the game canvas element, or null when absent
      */
     _canvas(): HTMLCanvasElement | null {
-      return document.querySelector<HTMLCanvasElement>("canvas[data-testid='game-canvas-grid']",);
+      return root?.querySelector<HTMLCanvasElement>("canvas[data-testid='game-canvas-grid']",) ?? null;
     },
 
     /**
@@ -224,7 +242,29 @@ export interface GameCanvasComponent {
       const rows = Math.min(payload.state.grid.height, MAX_RENDER_CELLS,);
       drawScene(ctx, payload.state, cols, rows, component._cellSize(canvas,), component.selected?.id ?? null,);
     },
-  };
 
-  return component;
-};
+/**
+ * Destroy gameCanvas components inside a departing subtree. Only canvas roots
+ * are touched — sibling Alpine components in the same swap keep their state.
+ * @param root - swapped-out element (or chat scope), may be null
+ */
+export function destroyGameCanvasRoots(
+  root: (ParentNode & { matches?: (selector: string,) => boolean }) | null | undefined,
+): void {
+  if (!root) { return; }
+  const canvasRoots = Array.from(root.querySelectorAll?.(GAME_CANVAS_ROOT_SELECTOR,) ?? [],) as HTMLElement[];
+  if (root.matches?.(GAME_CANVAS_ROOT_SELECTOR,)) {
+    canvasRoots.unshift(root as HTMLElement,);
+  }
+
+  const alpine = globalThis.Alpine as unknown as {
+    $data?: (el: HTMLElement,) => Partial<GameCanvasComponent> | undefined;
+    destroy?: (el: HTMLElement,) => void;
+  } | undefined;
+  for (const el of canvasRoots) {
+    // $data merges parent scopes too; the nearest proxy (gameCanvas) supplies
+    // destroy, so no unrelated component is torn down here.
+    alpine?.$data?.(el,)?.destroy?.();
+    alpine?.destroy?.(el,);
+  }
+}

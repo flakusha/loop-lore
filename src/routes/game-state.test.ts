@@ -12,7 +12,7 @@ import type { GameState, } from "../game-state/analyze";
 import { extractAndStore, } from "../game-state/service";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, } from "../test-utils/insert-helpers";
+import { insertChats, insertGameStates, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { gameStateRoutes, } from "./game-state";
 
@@ -115,6 +115,16 @@ describe("gameStateRoutes", () => {
     expect(body.data.state.entities,).toEqual([entity("hero", 1, 1,),],);
     expect(body.data.analysis,).not.toBeNull();
     expect(body.data.createdAt,).toBeTypeOf("string",);
+  });
+
+  it("GET /chats/:id/game-state returns 404 for a legacy invalid row", async () => {
+    const legacyChatId = await insertChats(db, `chat-legacy-${crypto.randomUUID()}`, userId,);
+    await insertGameStates(db, legacyChatId, {
+      state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
+    },);
+    const app = createApp(db, userId,);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${legacyChatId}/game-state`,),);
+    expect(res.status,).toBe(404,);
   });
 
   it("GET /chats/:id/game-states returns 401 without userId", async () => {

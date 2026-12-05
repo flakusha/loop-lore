@@ -24,6 +24,13 @@ import { assertWorldOwner, } from "../rpg/crafting-station-instances";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
+import { emitWorldEvent, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+
 /**
  * Claim a loot-roll dedupe key before minting (duplicate_turn_key
  * precedent in the harness queue). The claim lives in world_event_log
@@ -229,6 +236,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonResponse(loot,);
           }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const deny = await assertWorldOwner(database, userId, worldId,);
@@ -299,3 +307,4 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     );
 }
+const VALID_ROLL_ID = /^[A-Za-z0-9_-]{1,128}$/;
