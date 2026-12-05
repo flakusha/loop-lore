@@ -22,10 +22,12 @@ HarnessReuse Group-2 TUI slice (T6): VN choice/question prompts inline in the tr
 - [ ] Pending VN choice/question renders as numbered options in the transcript.
 - [ ] Replying with the option number POSTs the decision.
 - [ ] Expired/decided prompts render as plain history (no dead input).
+- [ ] A choice carrying `locationId` updates the chat location via `PUT /api/v1/chats/:id/location`; prompt rows reflect the new location (`src/tui/chat/vn-prompts.ts:187-226`, `src/chat/service/vn-choices.ts:184-186,294`).
+- [ ] A `pending_choice`/`pending_question` 409 renders its typed reason and reloads prompts at the returned `sceneIndex`, mirroring `src/frontend/vn/scene-renderer/controller.ts:84-93`.
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+The TUI posts VN decisions but ignores `body.locationId`, so a choice that moves the scene leaves the chat on the previous location (`src/tui/chat/vn-prompts.ts:187-226`; server contract `src/chat/service/vn-choices.ts:184-186,294`). The web caller performs `PUT /api/v1/chats/:id/location` and recovers from `pending_choice` 409s by reopening the returned `sceneIndex` (`src/frontend/vn/choice-cards-select.ts:95-119`, `src/frontend/vn/scene-renderer/controller.ts:84-93`). Research: .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §8.
 
 **Acceptance Criteria:**
 
