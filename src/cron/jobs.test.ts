@@ -49,6 +49,7 @@ describe("cron default jobs", () => {
       "models.reaction-grade",
       "models.global-import",
       "rsi.failure-cluster-mining",
+      "models.shadow-grade",
     ],);
 
     for (const job of jobs) {
@@ -120,6 +121,30 @@ describe("cron default jobs", () => {
     expect(job,).toBeDefined();
     expect(job?.schedule,).toBe("0 4 * * 0",);
     expect(job?.enabled,).toBe(true,);
+  });
+
+  test("shadow grading is opt-in and skipped by default", async () => {
+    const job = defaultJobs().find((j,) => j.name === "models.shadow-grade");
+    expect(job,).toBeDefined();
+    expect(job?.enabled,).toBe(false,);
+
+    const { db, } = await createTestDb();
+    const scheduler = startScheduler({
+      database: db,
+      config: configSchema.defaults,
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      expect(await scheduler.runOnce("models.shadow-grade",),).toEqual({ skipped: "disabled", },);
+      const status = scheduler.getStatus().find((s,) => s.name === "models.shadow-grade");
+      expect(status?.enabled,).toBe(false,);
+      expect(status?.runCount,).toBe(1,);
+    } finally {
+      scheduler.stop();
+    }
   });
 
   // Two network-backed jobs (news-poll, global-import) hit live feeds;

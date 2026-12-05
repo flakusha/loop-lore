@@ -278,4 +278,6 @@ export interface DB {
   background_jobs: import("./schema-core").BackgroundJobs;
   account_tokens: import("./schema-core").AccountTokens;
   user_worktree_grants: import("./schema-core").UserWorktreeGrants;
+  grading_runs: import("./schema-core").GradingRuns;
+  model_characteristics: import("./schema-core").ModelCharacteristics;
 }

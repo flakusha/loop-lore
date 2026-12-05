@@ -7091,6 +7091,89 @@ export async function insertAccountTokens(
   return id;
 }
 
+/** Insert a grading_runs row. */
+export async function insertGradingRuns(
+  db: Db,
+  kind: string,
+  status: string,
+  rubric_version: string,
+  idempotency_key: string,
+  started_at: string,
+  opts?: {
+    id?: string;
+    filter_json?: string | null;
+    source_cursor_from?: string | null;
+    source_cursor_to?: string | null;
+    finished_at?: string | null;
+    stats_json?: string | null;
+    created_at?: string;
+    created_by?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("grading_runs",).values({
+    id,
+    kind,
+    status,
+    rubric_version,
+    idempotency_key,
+    started_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a model_characteristics row. */
+export async function insertModelCharacteristics(
+  db: Db,
+  provider: string,
+  model: string,
+  profile: string,
+  tier: string,
+  task_type: string,
+  surface: string,
+  context_band: string,
+  verdict: string,
+  window_start: string,
+  window_end: string,
+  rubric_version: string,
+  opts?: {
+    id?: string;
+    confidence?: number | null;
+    sample_count?: number | null;
+    use_scenario_tags_json?: string | null;
+    pitfall_tags_json?: string | null;
+    evidence_refs_json?: string | null;
+    quality_score?: number | null;
+    error_rate?: number | null;
+    latency_p50_ms?: number | null;
+    latency_p95_ms?: number | null;
+    cost_per_1k_observed?: number | null;
+    last_graded_at?: string | null;
+    source?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("model_characteristics",).values({
+    id,
+    provider,
+    model,
+    profile,
+    tier,
+    task_type,
+    surface,
+    context_band,
+    verdict,
+    window_start,
+    window_end,
+    rubric_version,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
 /** Insert a user_worktree_grants row. */
 export async function insertUserWorktreeGrants(
   db: Db,
