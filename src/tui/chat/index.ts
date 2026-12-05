@@ -193,7 +193,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param token
    */
-  setSessionToken(token: string,): void {
+  setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
   }
 

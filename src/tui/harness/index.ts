@@ -89,6 +89,11 @@ export class HarnessView implements Component, Focusable {
     },);
   }
 
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
   /** @param width */
   render(width: number,): readonly string[] {
     const viewport = Math.max(10, this.getViewportRows(),);
