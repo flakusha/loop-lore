@@ -44,6 +44,7 @@ declare global {
   };
 
   var apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+  var safeResponseJson: (response: Response,) => Promise<unknown>;
 
   /* ── UI helpers (src/frontend/ui.ts) ────────────────────────── */
 
