@@ -426,28 +426,6 @@ describe("transferOwnership", () => {
 
   // ── Coverage-gap tests (defense-in-depth branches the existing suite misses) ──
 
-  test.skip("bad_request: chat with null created_by (defense-in-depth)", async () => {
-    // Schema enforces NOT NULL on chats.created_by and SQLite's DROP COLUMN
-    // leaves the `idx_chats_created_by` index referencing the dropped column,
-    // so we cannot create a null-row in a shared test DB. The branch is
-    // unreachable in production; the test is parked until a per-test schema
-    // fixture lands. (ponytail: skip; safe — branch unreachable by design.)
-    const { sql, } = await import("kysely");
-    await sql`UPDATE chats SET created_by = NULL WHERE id = ${CHAT_ID}`.execute(db,);
-
-    const result = await transferOwnership(db, {
-      chatId: CHAT_ID,
-      requesterId: OUTSIDER_ID,
-      requesterRole: "user",
-      newOwnerId: PARTICIPANT_ID,
-    },);
-
-    expect(result.ok,).toBe(false,);
-    if (result.ok) { return; }
-    expect(result.error.code,).toBe("bad_request",);
-    expect(result.error.message,).toContain("no current owner",);
-  });
-
   test("post-transfer: reconcileModeratorGrants throw is logged but does not roll back", async () => {
     const realAccess = await import("./access");
     // Value-snapshot BEFORE the mock (see the sibling spy test above).
