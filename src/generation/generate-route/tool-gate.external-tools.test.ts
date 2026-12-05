@@ -143,6 +143,7 @@ const SYNTHETIC_ROWS: readonly ToolRegistryEntry[] = [
   row("syn_high_role", { minRole: ChatParticipantRole.Owner, },),
   row("syn_plain_write", { sideEffects: "write", },),
 ];
+
 const SYNTHETIC_NAMES = ["syn_read_ext", "syn_write_ext", "syn_high_role", "syn_plain_write", "ordinary",];
 
 describe("registry-metadata authorization", () => {
