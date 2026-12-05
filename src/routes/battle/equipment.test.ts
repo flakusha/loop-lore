@@ -26,8 +26,23 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
-import { uid, } from "../../utils";
 import { claimLootRoll, equipmentRoutes, } from "./equipment";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Battle Equipment loot route tests.
+ *
+ * Regression coverage for BUG-battle-equipment-loot-no-auth-guard:
+ * the loot POST handler previously had no authentication or ownership
+ * guards, so any unauthenticated caller could mint `world_items` rows
+ * into any world / actor / location by sending `worldId` + a
+ * destination. The handler now requires a session user, asserts
+ * caller ownership of `worldId` (and `actorId` if supplied), and
+ * verifies `locationId` belongs to the supplied `worldId` before
+ * persisting.
+ */
 
 describe("battle equipmentRoutes /loot auth", () => {
   let db: Kysely<DB>;
@@ -329,6 +344,7 @@ describe("battle equipmentRoutes /loot auth", () => {
     expect(Array.isArray(data,),).toBe(true,);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("repeat POST with same rollId returns 409 and mints once", async () => {
     const app = authedApp(userId,);
     const rollId = `roll-${uid()}`;

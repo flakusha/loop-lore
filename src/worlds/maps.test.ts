@@ -118,6 +118,66 @@ describe("upsertZone / listZones", () => {
       upsertZone(db, { mapId, input: { name: "Ghost", ...ZONE, }, zoneId: "nope", },),
     ).rejects.toBeInstanceOf(MapError,);
   });
+
+  test("rejects a zone overlapping an existing one on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Overlap", x: 12, y: 22, width: 5, height: 4, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects a duplicate rectangle on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Twin", ...ZONE, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("allows edge-touching zones that share no tile", async () => {
+    await seedZone();
+    const neighbour = await upsertZone(db, {
+      mapId,
+      input: { name: "East", x: EDGES.x1 + 1, y: EDGES.y0, width: 5, height: 4, },
+    },);
+
+    expect(neighbour.id,).not.toBeUndefined();
+    expect((await listZones(db, { mapId, },)).length,).toBe(2,);
+  });
+
+  test("allows the same rectangle on a different layer", async () => {
+    await seedZone();
+    const upper = await upsertZone(db, { mapId, input: { name: "Upper", ...ZONE, z: 1, }, },);
+    expect(upper.z,).toBe(1,);
+  });
+
+  test("updating a zone does not conflict with itself", async () => {
+    const zone = await seedZone();
+    const updated = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", ...ZONE, },
+      zoneId: zone.id,
+    },);
+    expect(updated.id,).toBe(zone.id,);
+  });
+
+  test("rejects an update that overlaps a sibling zone", async () => {
+    const zone = await seedZone();
+    await upsertZone(db, {
+      mapId,
+      input: { name: "East", x: EDGES.x1 + 1, y: EDGES.y0, width: 5, height: 4, },
+    },);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Vale", x: EDGES.x1, y: EDGES.y0, width: 5, height: 4, },
+        zoneId: zone.id,
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
 });
 
 describe("anchorZoneToLocation", () => {
@@ -228,6 +288,30 @@ describe("resolveZoneAtPoint — inclusive boundaries", () => {
     expect((await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 0, },))?.name,).toBe("Ground",);
     expect((await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 3, },))?.id,).toBe(upper.id,);
     expect(await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 1, },),).toBeNull();
+  });
+
+  test("pre-existing overlapping zones resolve by listing order, not insert order", async () => {
+    // Seed overlapping rects directly: the guard cannot create them, but
+    // legacy rows may exist. Insert the one that sorts LAST first.
+    await db.insertInto("map_zones",).values({
+      map_id: mapId,
+      location_id: null,
+      name: "sorts-last",
+      x: 12,
+      y: EDGES.y0 + 2,
+      width: 5,
+      height: 4,
+    },).execute();
+    const firstSorting = await db.insertInto("map_zones",).values({
+      map_id: mapId,
+      location_id: null,
+      name: "sorts-first",
+      ...ZONE,
+    },).returningAll().executeTakeFirstOrThrow();
+
+    // (13, 22) lies in both rects; listZones orders by z,y,x, so sorts-first wins.
+    const hit = await resolveZoneAtPoint(db, { mapId, x: 13, y: 22, z: 0, },);
+    expect(hit?.id,).toBe(firstSorting.id,);
   });
 });
 

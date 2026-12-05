@@ -41,6 +41,19 @@ export class MapError extends Error {
   override readonly name = "MapError";
 }
 
+/** The rectangle part of a zone, shared by the geometry checks. */
+type Rect = Pick<Zone, "x" | "y" | "width" | "height" | "z">;
+
+/**
+ * True when two inclusive rectangles on the same layer share at least one
+ * tile. Rectangles that only touch edge-to-edge (one ends at tile `t`, the
+ * other starts at `t+1`) do not intersect.
+ */
+function zonesIntersect(a: Rect, b: Rect,): boolean {
+  if (a.z !== b.z) { return false; }
+  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
+    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
+}
 /**
  * Create a map for a world.
  * @param db Kysely handle
@@ -80,17 +93,35 @@ export function listMaps(db: Kysely<DB>, worldId: string,): Promise<MapRow[]> {
 
 /**
  * Create a zone, or replace its geometry when `zoneId` is supplied.
+ *
+ * Boundaries are inclusive, so two zones on the same layer may not share a
+ * tile: the rect `[x, x+width-1] x [y, y+height-1]` must not intersect any
+ * other zone on that layer. Rectangles that merely touch edge-to-edge (one
+ * ends at tile `t`, the next starts at `t+1`) are allowed because no tile is
+ * shared. This keeps `resolveZoneAtPoint` unambiguous.
  * @param db Kysely handle
  * @param args.mapId the map the zone belongs to
  * @param args.input name, type, rectangle and layer
  * @param args.zoneId existing zone to update instead of inserting
  * @returns the created or updated zone
- * @throws {MapError} when the rectangle is degenerate or the zone is unknown
+ * @throws {MapError} when the rectangle is degenerate, intersects another
+ *   zone on the same layer, or the zone is unknown
  */
 export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise<Zone> {
   const { mapId, input, zoneId, } = args;
   if (input.width < 1 || input.height < 1) {
     throw new MapError("Zone extent must be at least 1x1",);
+  }
+
+  const z = input.z ?? 0;
+  const rect: Rect = { x: input.x, y: input.y, width: input.width, height: input.height, z, };
+  // ponytail: read-then-write is not atomic; concurrent writers can both pass.
+  // Upgrade to db.transaction() around the check and write when writes contend.
+  const zones = await listZones(db, { mapId, },);
+  for (const zone of zones) {
+    if (zone.id !== zoneId && zonesIntersect(zone, rect,)) {
+      throw new MapError(`Zone intersects "${zone.name}" on layer ${z}`,);
+    }
   }
 
   const values = {
@@ -100,7 +131,7 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
     y: input.y,
     width: input.width,
     height: input.height,
-    z: input.z ?? 0,
+    z,
     location_id: input.locationId ?? null,
     metadata: jsonStringifyOr(input.metadata ?? {},),
   };

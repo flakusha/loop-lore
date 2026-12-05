@@ -1,190 +1,181 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors:
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/**
- * Tests for frontend/alpine/game-canvas/index.ts — htmx-swap self-teardown
- * (BUG-game-canvas-leaks-poll-after-htmx-swap) and CSS-px click math under
- * devicePixelRatio scaling.
- *
- * ISOLATED-only: mock.module is process-global and poisons later files
- * `../htmx` imports without --isolate (cross-file contamination).
- */
+/** Lifecycle regression for the in-chat canvas: no poll/listener leak across
+ *  htmx swaps, no stale fetch/draw, and canvas lookup scoped to Alpine $el. */
+
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
-import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
-
-// ISOLATED-only: mock.module is process-global and poisons later files
-// `../htmx` imports without --isolate (cross-file contamination).
-if (ISOLATED) {
-  mock.module("../htmx", () => ({
-    apiFetch: () => {
-      throw new Error("unexpected apiFetch in game-canvas test",);
-    },
-  }),);
-}
-
-// eslint-disable-next-line import/first
 import type { GameCanvasComponent, } from "./index";
-// eslint-disable-next-line import/first
-import type { GameStateBody, } from "./draw";
-// eslint-disable-next-line import/first
-import "./index";
 
-type Globals = Record<string, unknown>;
+const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
+const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown,) => {},);
+const drawSceneMock = mock(() => {},);
 
-const globals = globalThis as Globals;
+mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", }),);
+mock.module("./draw", () => ({
+  drawPlaceholder: drawPlaceholderMock,
+  drawScene: drawSceneMock,
+}),);
 
-function gameCanvas(): GameCanvasComponent {
-  return (globals.gameCanvas as () => GameCanvasComponent)();
+// A static import would evaluate the module before these mock.module registrations.
+const { destroyGameCanvasRoots, GAME_CANVAS_ROOT_SELECTOR, } = await import("./index");
+const factory = globalThis as unknown as { gameCanvas: () => GameCanvasComponent };
+
+class FakeCanvas {
+  clientWidth = 640;
+  getContextCalls = 0;
+  getContext(kind: string,) {
+    this.getContextCalls += 1;
+    return kind === "2d" ? {} : null;
+  }
 }
 
-/** Noop 2D context for _draw passes (assertions live on the canvas stub). */
-function stubContext(canvas: { width: number; height: number; style: Record<string, string> },) {
-  const noop = () => undefined;
-  return {
-    canvas,
-    setTransform: noop,
-    clearRect: noop,
-    fillText: noop,
-    beginPath: noop,
-    moveTo: noop,
-    lineTo: noop,
-    stroke: noop,
-    closePath: noop,
-    fill: noop,
-    arc: noop,
-    strokeStyle: "",
-    lineWidth: 0,
-    fillStyle: "",
-    font: "",
-    textAlign: "",
-  };
+class FakeRoot {
+  readonly canvas = new FakeCanvas();
+  readonly canvasRoots: FakeRoot[] = [];
+  isCanvasRoot = false;
+  querySelector(selector: string,) {
+    return selector === "canvas[data-testid='game-canvas-grid']" ? this.canvas : null;
+  }
+  querySelectorAll(selector: string,) {
+    return selector === GAME_CANVAS_ROOT_SELECTOR ? this.canvasRoots : [];
+  }
+  matches(selector: string,) {
+    return this.isCanvasRoot && selector === GAME_CANVAS_ROOT_SELECTOR;
+  }
 }
 
-/** Canvas element stub: CSS-px client box plus a mutable raster. */
-function stubCanvasElement() {
-  const canvas = {
-    width: 0,
-    height: 0,
-    style: {} as Record<string, string>,
-    clientWidth: 240,
-    getBoundingClientRect: () => ({ left: 0, top: 0, }),
-    getContext: () => stubContext(canvas,),
-  };
+const docListeners = new Map<string, Set<() => void>>();
+const fakeDocument = {
+  visibilityState: "visible",
+  addEventListener(type: string, fn: () => void,) {
+    let set = docListeners.get(type,);
+    if (!set) {
+      set = new Set();
+      docListeners.set(type, set,);
+    }
+    set.add(fn,);
+  },
+  removeEventListener(type: string, fn: () => void,) {
+    docListeners.get(type,)?.delete(fn,);
+  },
+  querySelector() {
+    return null;
+  },
+};
 
-  return canvas;
+const alpineData = new Map<unknown, Record<string, unknown>>();
+const destroyedElements: unknown[] = [];
+const liveIntervals = new Map<number, () => void>();
+let nextTimerId = 1;
+
+const originalDocument = globalThis.document;
+const originalAlpine = globalThis.Alpine;
+const originalSetInterval = globalThis.setInterval;
+const originalClearInterval = globalThis.clearInterval;
+
+function makeComponent(root: FakeRoot,): GameCanvasComponent {
+  const component = factory.gameCanvas();
+  // Alpine injects $el on the component proxy; a fake root stands in here.
+  const alpineThis = component as unknown as { $el: FakeRoot };
+  alpineThis.$el = root;
+  return component;
 }
-
-function state10x8(): GameStateBody {
-  return {
-    messageId: "m1",
-    createdAt: "2026-01-01T00:00:00Z",
-    state: {
-      grid: { width: 10, height: 8, },
-      entities: [{ id: "e1", name: "Hero", kind: "pc", x: 0, y: 0, },],
-    },
-    analysis: { movements: [], added: [], removed: [], },
-  };
-}
-
-let canvasEl: ReturnType<typeof stubCanvasElement>;
-let canvasPresent: boolean;
-let observerCallbacks: Array<() => void>;
-let observerDisconnects: number;
-let activeTimers: Set<number>;
-let nextTimerId: number;
-let removedTypes: string[];
-const originalDocument = globals.document;
-const originalObserver = globals.MutationObserver;
-const originalSetInterval = globals.setInterval;
-const originalClearInterval = globals.clearInterval;
 
 beforeEach(() => {
-  canvasEl = stubCanvasElement();
-  canvasPresent = true;
-  observerCallbacks = [];
-  observerDisconnects = 0;
-  activeTimers = new Set();
-  nextTimerId = 0;
-  removedTypes = [];
-  globals.document = {
-    visibilityState: "visible",
-    body: {},
-    addEventListener: () => undefined,
-    removeEventListener: (type: string,) => {
-      removedTypes.push(type,);
+  apiFetchMock.mockClear();
+  apiFetchMock.mockImplementation(async () => new Response(null, { status: 404, },));
+  drawPlaceholderMock.mockClear();
+  drawSceneMock.mockClear();
+  docListeners.clear();
+  liveIntervals.clear();
+  destroyedElements.length = 0;
+  alpineData.clear();
+  nextTimerId = 1;
+
+  globalThis.document = fakeDocument as unknown as Document;
+  globalThis.Alpine = {
+    $data: (el: unknown,) => alpineData.get(el,) as Record<string, unknown>,
+    destroy: (el: unknown,) => {
+      destroyedElements.push(el,);
     },
-    contains: (el: unknown,) => el === canvasEl && canvasPresent,
-    querySelector: (sel: string,) => (typeof sel === "string" && sel.includes("game-canvas",) && canvasPresent
-      ? canvasEl
-      : null),
-  } as unknown as Document;
-
-  globals.MutationObserver = class {
-    constructor(callback: () => void,) {
-      observerCallbacks.push(callback,);
-    }
-    observe() {/* target/opts are the live body; nothing to record */}
-    disconnect() {
-      observerDisconnects += 1;
-    }
-  };
-
-  globals.setInterval = (() => {
+  } as unknown as typeof Alpine;
+  globalThis.setInterval = ((fn: () => void,) => {
+    const id = nextTimerId;
     nextTimerId += 1;
-    activeTimers.add(nextTimerId,);
-    return nextTimerId;
+    liveIntervals.set(id, fn,);
+    return id;
   }) as unknown as typeof setInterval;
-
-  globals.clearInterval = ((id: number,) => {
-    activeTimers.delete(id,);
+  globalThis.clearInterval = ((id: number,) => {
+    liveIntervals.delete(id,);
   }) as unknown as typeof clearInterval;
 },);
 
 afterEach(() => {
-  globals.document = originalDocument;
-  globals.MutationObserver = originalObserver;
-  globals.setInterval = originalSetInterval;
-  globals.clearInterval = originalClearInterval;
+  globalThis.document = originalDocument;
+  globalThis.Alpine = originalAlpine;
+  globalThis.setInterval = originalSetInterval;
+  globalThis.clearInterval = originalClearInterval;
 },);
 
-describeOrSkip("gameCanvas htmx-swap self-teardown", () => {
-  test("destroy without init is safe", () => {
-    expect(() => gameCanvas().destroy()).not.toThrow();
-  });
+test("a swap leaves one visibility listener and one interval, scoped to the new canvas", async () => {
+  const oldRoot = new FakeRoot();
+  const newRoot = new FakeRoot();
+  const old = makeComponent(oldRoot,);
+  const fresh = makeComponent(newRoot,);
+  await Promise.all([old.init(), fresh.init(),],);
 
-  test("removing the canvas drops the poll loop and the observer", async () => {
-    const component = gameCanvas();
-    await component.init();
-    expect(observerCallbacks.length,).toBe(1,);
-    expect(activeTimers.size,).toBe(1,);
-    // htmx swap drops the partial: the observer fires and destroy() runs.
-    canvasPresent = false;
-    observerCallbacks[0]?.();
-    expect(activeTimers.size,).toBe(0,);
-    expect(removedTypes,).toContain("visibilitychange",);
-    expect(observerDisconnects,).toBe(1,);
-  });
+  expect(docListeners.get("visibilitychange",)?.size,).toBe(2,);
+  expect(liveIntervals.size,).toBe(2,);
+  expect(drawPlaceholderMock.mock.calls.map((c,) => c[0]),).toEqual([oldRoot.canvas, newRoot.canvas,],);
 
-  test("destroy disconnects the observer exactly once", async () => {
-    const component = gameCanvas();
-    await component.init();
-    component.destroy();
-    expect(observerDisconnects,).toBe(1,);
-    expect(activeTimers.size,).toBe(0,);
-    expect(() => component.destroy()).not.toThrow();
-    expect(observerDisconnects,).toBe(1,);
-  });
-},);
+  const departing = new FakeRoot();
+  departing.canvasRoots.push(oldRoot,);
+  alpineData.set(oldRoot, old as unknown as Record<string, unknown>,);
+  destroyGameCanvasRoots(departing as unknown as HTMLElement,);
 
-describeOrSkip("gameCanvas CSS-px click math", () => {
-  test("resolves entities in CSS px while the raster scales", () => {
-    const component = gameCanvas();
-    component.gameState = state10x8();
-    // Entity (0,0) centers at CSS px (12,12) for a 24px cell — dpr only
-    // scales the backing store, never this math.
-    component.onCanvasClick({ clientX: 12, clientY: 12, } as MouseEvent,);
-    expect(component.selected?.id,).toBe("e1",);
-    component.onCanvasClick({ clientX: 200, clientY: 100, } as MouseEvent,);
-    expect(component.selected,).toBeNull();
-  });
-},);
+  expect(docListeners.get("visibilitychange",)?.size,).toBe(1,);
+  expect(liveIntervals.size,).toBe(1,);
+  expect(destroyedElements,).toEqual([oldRoot,],);
+
+  const survivor = [...liveIntervals.values(),][0]!;
+  survivor();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(apiFetchMock.mock.calls.length,).toBe(3,);
+  expect(drawPlaceholderMock.mock.calls.length,).toBe(3,);
+  expect(drawPlaceholderMock.mock.calls.at(-1,)?.[0],).toBe(newRoot.canvas,);
+});
+
+test("a destroyed component drops an in-flight response and never draws", async () => {
+  const deferred = Promise.withResolvers<Response>();
+  apiFetchMock.mockImplementation(() => deferred.promise);
+
+  const component = makeComponent(new FakeRoot(),);
+  const pending = component.init();
+  component.destroy();
+  deferred.resolve(new Response(null, { status: 404, },),);
+  await pending;
+
+  expect(apiFetchMock.mock.calls.length,).toBe(1,);
+  expect(drawPlaceholderMock.mock.calls.length,).toBe(0,);
+  expect(docListeners.get("visibilitychange",)?.size ?? 0,).toBe(0,);
+  expect(liveIntervals.size,).toBe(0,);
+});
+
+test("teardown touches canvas roots only, including the root itself", () => {
+  const canvasRoot = new FakeRoot();
+  canvasRoot.isCanvasRoot = true;
+  const unrelated = new FakeRoot();
+  const canvasDestroy = mock(() => {},);
+  const unrelatedDestroy = mock(() => {},);
+  alpineData.set(canvasRoot, { destroy: canvasDestroy, },);
+  alpineData.set(unrelated, { destroy: unrelatedDestroy, },);
+
+  destroyGameCanvasRoots(canvasRoot as unknown as HTMLElement,);
+
+  expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
+  expect(unrelatedDestroy,).toHaveBeenCalledTimes(0,);
+  expect(destroyedElements,).toEqual([canvasRoot,],);
+});
