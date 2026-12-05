@@ -31,6 +31,17 @@ import { requireWorldAccess, requireWorldOwner, } from "./access";
 import { mapGate, MapSchemas, mapServiceErrorResponse, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 300
+/**
+ * Map ZONE routes (063).
+ *
+ * Split from ./map-routes so each file stays under the line cap; both plugins
+ * gates and wire schemas. Zones live under
+ * `/worlds/:worldId/maps/:mapId/zones`, matching the table's map ownership.
+ */
+
 /** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain array. */
 const ZONE_TYPES = Object.values(ZoneType,) as [ZoneType, ...ZoneType[],];
 
@@ -79,16 +90,9 @@ async function requireZoneInWorld(
 
 /** Body accepted when creating or replacing a zone. */
 const ZoneBody = t.Object({
-  zoneId: t.Optional(t.String(),),
-  name: t.String({ minLength: 1, },),
-  zoneType: t.Optional(t.UnionEnum(ZONE_TYPES,),),
-  x: t.Integer(),
-  y: t.Integer(),
-  width: t.Integer({ minimum: 1, },),
-  height: t.Integer({ minimum: 1, },),
-  z: t.Optional(t.Integer(),),
-  locationId: t.Optional(t.Union([t.String(), t.Null(),],),),
   metadata: t.Optional(t.Record(t.String(), t.Any(),),),
+  name: t.String({ minLength: 1, },),
+  height: t.Integer({ minimum: 1, },),
 },);
 
 /**
@@ -103,6 +107,7 @@ const PointQuery = t.Object({
 },);
 
 /**
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * Map zone routes: create/update/delete, list, anchor to a location, and point resolve.
  * @param opts handler options carrying the DB handle
  * @param prefix route prefix
