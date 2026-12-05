@@ -167,6 +167,42 @@ describe("external harness tools", () => {
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("aborted",);
   });
+
+  it("preserves partial stdout when a child times out", async () => {
+    let killed = false;
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => {
+      const proc = Bun.spawn([
+        "bun",
+        "-e",
+        "process.stdout.write('MARKER-before-timeout'); await Bun.sleep(5000);",
+      ], {
+        stdout: "pipe",
+        stderr: "pipe",
+        stdin: "ignore",
+      },);
+
+      return {
+        stdout: proc.stdout as ReadableStream<Uint8Array>,
+        stderr: proc.stderr as ReadableStream<Uint8Array>,
+        exited: proc.exited,
+        kill: () => {
+          killed = true;
+          proc.kill();
+        },
+      };
+    };
+
+    const tool = createRtkRunTool({ spawn, timeoutMs: 100, },);
+    const result = await tool.handler({ argv: ["read", "file.txt",], },);
+
+    expect(killed,).toBe(true,);
+    expect(result.isError,).toBe(true,);
+    const parsed = JSON.parse(result.content,) as { error: string; stdout: string; stderr: string };
+    expect(parsed.error,).toContain("timed out",);
+    expect(parsed.stdout,).toBe("MARKER-before-timeout",);
+    expect(parsed.stderr,).toBe("",);
+    expect(result.metadata?.truncated,).toBe(false,);
+  });
 });
 
 describe("shared external tool seams", () => {

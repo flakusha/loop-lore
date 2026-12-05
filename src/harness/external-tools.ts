@@ -124,6 +124,7 @@ interface ExternalRun {
   stdout: string;
   stderr: string;
   truncated: boolean;
+  errorMessage?: string;
 }
 
 /**
@@ -159,16 +160,19 @@ async function runExternal(
     stderr: "pipe",
   },);
 
+  let killReason: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = Promise.withResolvers<never>();
   timer = setTimeout(() => {
+    killReason = `external tool timed out after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`;
     child.kill();
-    deadline.reject(new Error(`external tool timed out after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`,),);
+    deadline.reject(new Error(killReason,),);
   }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
 
   // Reject before killing: the caller must see the abort, not a killed exit code.
   const onAbort = () => {
-    deadline.reject(new Error("external tool aborted",),);
+    killReason = "external tool aborted";
+    deadline.reject(new Error(killReason,),);
     child.kill();
   };
 
@@ -177,8 +181,15 @@ async function runExternal(
 
   try {
     await Promise.race([child.exited, deadline.promise,],);
+  } catch (error) {
+    if (!killReason) { throw error; }
+    // Drain partial output before surfacing the timeout/abort.
+    const stdout = await readCapped(child.stdout,);
+    const stderr = await readCapped(child.stderr,);
+    const code = await child.exited.catch(() => -1);
+    return { code, stdout, stderr, truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES, errorMessage: killReason, };
   } finally {
-    if (timer !== undefined) { clearTimeout(timer,); }
+    clearTimeout(timer,);
     signal?.removeEventListener("abort", onAbort,);
   }
 
@@ -194,6 +205,14 @@ async function runExternal(
 }
 
 function toResult(label: string, run: ExternalRun,): ToolResult {
+  if (run.errorMessage) {
+    return {
+      content: jsonStringifyOr({ error: run.errorMessage, stdout: run.stdout, stderr: run.stderr, },),
+      isError: true,
+      metadata: { tool: label, bytes: run.stdout.length, truncated: run.truncated, },
+    };
+  }
+
   if (run.code !== 0) {
     return errorResult(`${label} exited ${run.code}: ${run.stderr.slice(0, 2000,)}`,);
   }
