@@ -88,6 +88,7 @@ export function listMaps(db: Kysely<DB> | Transaction<DB>, worldId: string,): Pr
  * @throws {MapError} when the rectangle is degenerate, the zone is unknown, or the
  * rectangle overlaps another zone on the same map and layer
  */
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
 export async function upsertZone(db: Kysely<DB> | Transaction<DB>, args: UpsertZoneArgs,): Promise<Zone> {
   const { mapId, input, zoneId, } = args;
   if (input.width < 1 || input.height < 1) {
@@ -160,6 +161,7 @@ function rectanglesOverlap(
  * @throws {MapError} when another zone on the same map and layer overlaps
  */
 async function assertNoZoneOverlap(
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
   db: Kysely<DB> | Transaction<DB>,
   mapId: string,
   rect: { x: number; y: number; width: number; height: number; z: number },
