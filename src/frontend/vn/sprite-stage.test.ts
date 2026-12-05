@@ -6,6 +6,7 @@
  * deterministic slot assignment, and active-speaker highlight states.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { toVnMessage, } from "../alpine/chat-settings/vn";
 import { type FakeDom, installVnFakeDom, } from "../tests/vn-fake-dom";
 import {
   addToRoster,
@@ -167,5 +168,45 @@ describe("stage elements", () => {
     expect(el.classList.contains("vn-speaker-active",),).toBe(true,);
     expect(el.classList.contains("vn-speaker-dimmed",),).toBe(false,);
     expect(second?.dimmed,).toBe(false,);
+  });
+
+  test("a two-member server cast with variants renders two sprites", () => {
+    const msg = toVnMessage({
+      id: "m-two",
+      role: "assistant",
+      actor_id: "rin",
+      actor_name: "Rin",
+      content: "together",
+      created_at: "2026-12-05T00:00:00.000Z",
+      emotion: "Happy",
+      avatar_asset_id: "asset-rin-base",
+      cast: [
+        {
+          characterId: "rin",
+          name: "Rin",
+          avatarAssetId: "asset-rin-base",
+          emotionVariants: { happy: "asset-rin-happy", },
+        },
+        {
+          characterId: "mio",
+          name: "Mio",
+          avatarAssetId: "asset-mio-base",
+          emotionVariants: { happy: "asset-mio-happy", },
+        },
+      ],
+    },);
+
+    expect(msg.cast?.length,).toBe(2,);
+
+    const staged = assignStageSlots({ entries: msg.cast ?? [], }, msg.speakerId ?? null,);
+
+    const elements = staged.map((entry,) =>
+      buildStageElement(entry, msg.emotion,) as unknown as {
+        dataset: Record<string, string>;
+      }
+    );
+
+    expect(elements.map((el,) => el.dataset["characterId"]),).toEqual(["rin", "mio",],);
+    expect(elements.map((el,) => el.dataset["assetId"]),).toEqual(["asset-rin-happy", "asset-mio-happy",],);
   });
 });

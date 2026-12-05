@@ -31,9 +31,9 @@ export function toVnMessage(m: Message,): VnMessage {
     ? null
     : (m.actor_id ?? (displayName.toLowerCase().replace(/[^a-z0-9]+/g, "-",).replace(/^-+|-+$/g, "",) || resolvedRole));
 
-  const cast = speakerId === null
+  const cast = m.cast ?? (speakerId === null
     ? []
-    : [{ characterId: speakerId, name: displayName, avatarAssetId: m.avatar_asset_id, },];
+    : [{ characterId: speakerId, name: displayName, avatarAssetId: m.avatar_asset_id, },]);
 
   return {
     id: m.id,

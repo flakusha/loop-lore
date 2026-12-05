@@ -12,6 +12,7 @@
 import type { Kysely, } from "kysely";
 import { attachMessageAvatars, } from "../../characters/services/wardrobe/message-avatar";
 import { checkChatAccess, listMessages, } from "../../chat/service";
+import { attachVnCast, } from "../../chat/vn-cast-projection";
 import type { Config, RegexTransform, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
@@ -100,6 +101,11 @@ export async function listChatMessagesPage(
       { chatId, },
     );
   }
+
+  // VN cast: only chat participants named in gm_config.cast are projected.
+  // attachVnCast degrades to no field on any failure, so the client keeps its
+  // single-speaker fallback and a stale cast member never breaks the page.
+  await attachVnCast({ database, chatId, messages: enriched, },);
 
   // Reuse the admin providers' global-score lookup so a board verdict is
   // reachable on assistant messages too. A lookup failure leaves scores
