@@ -332,7 +332,7 @@ export function initializeProviders(config: Config,): void {
   }
 
   if (config.generation.providers.deepl && !getProvider(config.generation.providers.deepl.name,)) {
-    const provider = new DeepLProvider(config.generation.providers.deepl.name,);
+    const provider = new DeepLProvider(config.generation.providers.deepl,);
     registerProvider(config.generation.providers.deepl.name, provider,);
     circuitBreaker.register(config.generation.providers.deepl.name,);
   }
