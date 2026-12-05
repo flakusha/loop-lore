@@ -107,7 +107,6 @@ const PointQuery = t.Object({
 },);
 
 /**
-// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * Map zone routes: create/update/delete, list, anchor to a location, and point resolve.
  * @param opts handler options carrying the DB handle
  * @param prefix route prefix

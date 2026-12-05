@@ -122,6 +122,57 @@ import { createHarnessTurnSink, } from "./turn-sink";
  * turn until a human decides).
  */
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * dispatch.ts — the production caller of the outbound ACP stack.
+ *
+ * One dispatch is one gated, attributed, recorded, persisted harness turn:
+ *
+ * 1. the isolation gate decides — master switch, the caller's admin role, and
+ *    the admin-configured profile allowlist (the spawn argv is never the
+ *    caller's);
+ * 2. prior run summaries recalled from harness-scoped memory prefix the
+ *    prompt (same chat only — the harness scope isolation boundary);
+ * 3. the composed runtime's selector runs the turn: pinned to the gated
+ *    profile when one was named, otherwise walking its failover order;
+ * 4. the exec log records the run under the `harness` task type with the
+ *    profile, tier and ACP session id, and the run summary is embedded as a
+ *    harness-scoped memory for the next turn in this chat;
+ * 5. the turn's transcript lands as chat rows and its frames reach the chat's
+ *    live buffer.
+ *
+ * Nothing here bypasses the ToS dispatch guard (the selector skips profiles
+ * whose greyzone acknowledgement is absent) or the permission queue (the
+ * runtime's own factory reports asks into it, and a queued ask blocks the
+ * turn until a human decides).
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * dispatch.ts — the production caller of the outbound ACP stack.
+ *
+ * One dispatch is one gated, attributed, recorded, persisted harness turn:
+ *
+ * 1. the isolation gate decides — master switch, the caller's admin role, and
+ *    the admin-configured profile allowlist (the spawn argv is never the
+ *    caller's);
+ * 2. prior run summaries recalled from harness-scoped memory prefix the
+ *    prompt (same chat only — the harness scope isolation boundary);
+ * 3. the composed runtime's selector runs the turn: pinned to the gated
+ *    profile when one was named, otherwise walking its failover order;
+ * 4. the exec log records the run under the `harness` task type with the
+ *    profile, tier and ACP session id, and the run summary is embedded as a
+ *    harness-scoped memory for the next turn in this chat;
+ * 5. the turn's transcript lands as chat rows and its frames reach the chat's
+ *    live buffer.
+ *
+ * Nothing here bypasses the ToS dispatch guard (the selector skips profiles
+ * whose greyzone acknowledgement is absent) or the permission queue (the
+ * runtime's own factory reports asks into it, and a queued ask blocks the
+ * turn until a human decides).
+ */
+
 /** Logger; null-safe — a dispatch can run beside boot. */
 const log = (): Logger | null => getChildLogger("harness-acp",);
 
