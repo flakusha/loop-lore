@@ -25,6 +25,7 @@ import {
   ProfileSelector,
   type TurnCandidate,
   type TurnRequirement,
+  HARNESS_MODEL_NOT_ADVERTISED,
 } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
@@ -38,7 +39,6 @@ import {
 } from "../../generation/routing/decision-record";
 import { type HonkboxModelsResult, } from "../honkbox/models";
 import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
-import { HarnessAcpError, HarnessAuthRequiredError, type HarnessUsageReport, } from "./adapter-types";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import {
   getHarnessSkipReasonCounts,
@@ -83,6 +83,17 @@ import { createLogger, getLogger, type LogEntry, setGlobalLogger, } from "../../
 import type { PrognosisCandidate, } from "./budget-prognosis";
 import { FREE_TIER_TTL_MS, } from "./free-tier";
 import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -188,6 +199,26 @@ function makeSelector(
   return { selector, factory, logs, };
 }
 
+/** Register one provider price; unique names keep each case isolated. */
+function withCost(provider: string, cost: number,): void {
+  registerProvider(provider, {
+    capabilities: { label: provider, costPer1kTokens: cost, },
+  } as unknown as LLMProvider,);
+}
+
+/** Exact access to the private fact builder; behaviour is exercised via select() too. */
+interface FactsProbe {
+  prognosisFacts(options: {
+    candidate: TurnCandidate;
+    discovered: Map<string, number>;
+    advertised: readonly string[] | null;
+  },): PrognosisCandidate;
+}
+
+/** Narrow the selector to its fact builder for free-truth assertions. */
+function factsOf(selector: ProfileSelector,): FactsProbe {
+  return selector as unknown as FactsProbe;
+}
 describe("ProfileSelector.select", () => {
   it("filters by capability (thinking requires a good tier)", async () => {
     const p = cfg("p", "zai/glm", "zai/flash",);
@@ -612,14 +643,67 @@ describe("ProfileSelector priority and model override", () => {
     ).toEqual([{ profile: "p", tier: "good", model: "zai/glm", },],);
   });
 
-  it("fails closed with model_not_allowed for an unknown model", async () => {
+  it("fails closed with model_not_advertised for a model the live adapter did not advertise", async () => {
     const p = cfg("p", "zai/glm", "zai/flash",);
     const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "opencode/model", };
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
+  });
+
+  it("fails closed with model_not_advertised when enumeration fails on the open adapter", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const base = fakeFactory({ p: { models: ["zai/glm", "zai/flash",], }, },);
+    let enumerations = 0;
+    const factory: HarnessAdapterFactory = async (name, command, options,) => {
+      const adapter = await base.factory(name, command, options,);
+      const enumerate = adapter.enumerateModels.bind(adapter,);
+      adapter.enumerateModels = () => {
+        enumerations += 1;
+        return enumerations === 1 ? enumerate() : Promise.reject(new Error("enumeration boom",),);
+      };
+
+      return adapter;
+    };
+
+    const registry = new ProfileRegistry({ acp: { enabled: true, profiles: [p,], }, factory, },);
+    const selector = new ProfileSelector(
+      {
+        registry,
+        ledger: new UsageLedger(() => 1),
+        breaker: new ProfileBreaker(registry.healthThresholds.bind(registry,), () => 1,),
+      },
+      {},
+    );
+
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/flash", };
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
+    expect(enumerations,).toBeGreaterThanOrEqual(2,);
+  });
+
+  it("denies an explicit model on openclaw even when it is configured and advertised", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash", { harness: "openclaw", },);
+    const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/flash", };
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
+  });
+
+  it("keeps model_not_allowed for an advertised id no tier configures", async () => {
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, factory, } = makeSelector(
+      [p,],
+      { p: { models: ["zai/glm", "zai/flash", "zai/ghost",], }, },
+    );
+
     const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/ghost", };
 
     expect(await selector.select(requirement,),).toEqual([],);
-    await expect(selector.runTurn(requirement, "hi", factory,),)
-      .rejects.toThrow("model_not_allowed",);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ALLOWED,);
   });
 
   it("refuses an opencode free id pinned to a non-opencode flavor before setModel", async () => {
@@ -697,6 +781,137 @@ describe("ProfileSelector priority and model override", () => {
   });
 });
 
+describe("ProfileSelector prognosis free facts", () => {
+  it("wires a live zero-cost id through walk so an urgent turn drops it", async () => {
+    const provider = "flavor-pin-free-walk";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const p = cfg("p", `${provider}/good`, model, { harness: "opencode", },);
+      const { selector, } = makeSelector([p,], { p: { models: [model,], }, },);
+      const picks = await selector.select({
+        taskType: "mechanical",
+        needsCapabilities: [],
+        prognosis: { urgency: "urgent", complexity: "mechanical", },
+      },);
+
+      expect(picks,).toEqual([],);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("reports free:true for a live-advertised zero-cost id", () => {
+    const provider = "flavor-pin-free-true";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(true,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("reports free:false for a live-advertised nonzero-cost id", () => {
+    const provider = "flavor-pin-paid-false";
+    withCost(provider, 2,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(false,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("keeps free:null when the id is absent from the live listing", () => {
+    const provider = "flavor-pin-unadvertised";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [],).free,).toBe(null,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("keeps free:null when the harness observation is stale", () => {
+    const provider = "flavor-pin-stale";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      let now = 1_000_000;
+      const clock = (): number => {
+        const value = now;
+        now += FREE_TIER_TTL_MS + 1;
+        return value;
+      };
+
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+        { clock, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(null,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+});
+
+describe("ProfileSelector free-tier ToS gate", () => {
+  it("denies a live zero-cost id until its flavor/model/version ack exists", async () => {
+    const provider = "free-tos-deny";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const p = cfg("p", `${provider}/good`, model, { harness: "opencode", },);
+      const { selector, factory, } = makeSelector([p,], { p: { models: [model,], }, },);
+      const requirement: TurnRequirement = { taskType: "mechanical", needsCapabilities: [], };
+
+      expect(await selector.select(requirement,),).toEqual([],);
+      await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(
+        HARNESS_FREE_TIER_UNACKNOWLEDGED,
+      );
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("admits a live zero-cost id when its matching ack is stored", async () => {
+    const provider = "free-tos-admit";
+    withCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const key = freeTierAckKey({ flavor: "opencode", model, version: FREE_TIER_TOS_VERSION, },);
+      harnessAdminSettings.update({ freeTierAcks: { [key]: true, }, },);
+      const p = cfg("p", `${provider}/good`, model, { harness: "opencode", },);
+      const { selector, } = makeSelector([p,], { p: { models: [model,], }, },);
+
+      const picks = await selector.select({ taskType: "mechanical", needsCapabilities: [], },);
+      expect(picks.map((c,) => ({ profile: c.profile, tier: c.tier, model: c.model, })),).toEqual([
+        { profile: "p", tier: "fast", model, },
+      ],);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+});
 describe("ProfileSelector.runTurn", () => {
   it("rotates to the next candidate on failure and records breaker failures", async () => {
     const a = cfg("a", "a/good", "a/bad",);
@@ -1149,6 +1364,7 @@ function withFreeCost(provider: string, cost: number,): void {
   } as unknown as LLMProvider,);
 }
 
+// hint: Structural and logic conflict. Both design and behavior differ.
 /** Narrow the selector to its fact builder for free-truth assertions. */
 async function factFor(
   selector: ProfileSelector,

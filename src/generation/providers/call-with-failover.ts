@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/generation/providers/call-with-failover.ts — circuit-breaker failover
 //
 // Extracted from registry.ts (size gate). Tries providers in order, records
 // circuit-breaker outcomes, and preserves cancellation semantics.
-
-import { CancelReason, CancelSource, } from "../../db/enums";
-import { recordExecRun, } from "../../harness/exec-recorder";
-import { GenerationCancelledError, } from "../cancellation-actions/error";
-import { emitLimitHit, } from "../routing/limit-hit";
-import { toHarnessTaskType, } from "../routing/task-signal";
-import { circuitBreaker, } from "./circuit-breaker";
-import { ProviderRateLimitError, } from "./types";
 import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
+import { CancelReason, CancelSource, } from "../../db/enums";
+import { GenerationCancelledError, } from "../cancellation-actions/error";
+import { ProviderRateLimitError, } from "./types";
+import { circuitBreaker, } from "./circuit-breaker";
+import { classifyLimitHit, emitLimitHit as emitLimitHitEvent, limitHitResetAt, } from "../../integrations/harness/limit-hit-event";
+import { emitLimitHit, } from "../routing/limit-hit";
+import { recordExecRun, } from "../../harness/exec-recorder";
+import { toHarnessTaskType, } from "../routing/task-signal";
 
 /**
  * Call a provider with circuit breaker failover.
@@ -149,13 +148,29 @@ export async function callWithFailover(
       }
 
       circuitBreaker.onFailure(name, err.retryAfter ? err.retryAfter * 1000 : undefined,);
+      const limitReason = classifyLimitHit(error,);
+      if (limitReason !== undefined && harness !== undefined) {
+        emitLimitHitEvent(harness.limitHitSink, {
+          reason: limitReason,
+          provider: name,
+          model: req.model,
+          task: harness.task ?? name,
+          turnId: harness.turnId,
+          resetAt: limitHitResetAt(error,),
+        },);
+      }
+
       if (emitted) {
         // The caller owns the partial output; a fallback would duplicate it.
         logRun({ name, result: "error", error: err.message, },);
         throw error;
       }
 
-      errors.push(`${name}: ${err.message}`,);
+      errors.push(
+        limitReason === undefined
+          ? `${name}: ${err.message}`
+          : `${name}: ${err.message} [limit_hit=${limitReason}]`,
+      );
     }
   }
 

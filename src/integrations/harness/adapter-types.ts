@@ -88,6 +88,7 @@ export type HarnessAcpErrorKind =
   | "auth_required"
   | "auth"
   | "model"
+  | "auth"
   | "prompt";
 
 /** Error raised (via promise rejection) by an adapter call. */
@@ -305,47 +306,33 @@ export interface ThreadSpawnScope {
 /** Optional per-connection knobs a flavor factory may pass through. */
 export interface HarnessAdapterCommandOptions {
   /** Working directory for session/new. */
-  cwd?: string;
   /** Explicit server-resolved fs root — never the process cwd fallback. */
-  sandboxRoot?: string;
   /** Optional bubblewrap binary path; confinement is opt-in and fails closed. */
-  bwrapPath?: string;
   /**
    * The per-thread spawn scope (thread id, FS root, mount paths). Absent on
    * the shared per-profile connection.
    */
-  thread?: ThreadSpawnScope;
   /** Per-request timeout in ms. */
-  requestTimeoutMs?: number;
   /** ACP protocol version to request at initialize (default 1; 2 for v2-capable flavors). */
-  protocolVersion?: number;
   /** Serves server-originated `fs/read_text_file` asks; without one the adapter answers them as unsupported. */
-  readTextFile?: (path: string,) => Promise<string>;
   /**
    * Serves server-originated `fs/write_text_file` asks; without one the
    * adapter answers them as unsupported (and advertises no write bridge).
    */
-  writeTextFile?: (path: string, content: string,) => Promise<void>;
   /**
    * Opt in to the terminal-auth capability: advertises
    * `clientCapabilities.auth.terminal`. Off by default; normal auth stays
    * out-of-band (vendor CLI login), so the handshake stays byte-identical
    * for every flavor.
    */
-  terminalAuth?: boolean;
   /** MCP servers `session/new` hands to the agent (verbatim); absent = none. */
-  mcpServers?: McpServerConfig[];
   /**
    * Extra workspace roots `session/new` hands to the agent. Every entry must
    * be absolute — a relative entry is rejected before the request goes out.
    */
-  additionalDirectories?: string[];
   /** Default mode id `setMode()` sends when called without one. */
-  mode?: string;
   /** Called once per open permission request, so hosts can prompt a human. */
-  onPermissionRequest?: (pending: PendingPermission,) => void;
   /** Called when the connection dies or closes with an ask still parked, so hosts drop the queue entry. */
-  onPermissionWithdrawn?: () => void;
 }
 
 /**

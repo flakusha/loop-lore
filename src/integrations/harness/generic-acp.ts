@@ -49,6 +49,12 @@ const log = (): ReturnType<typeof getChildLogger> => getChildLogger("harness-acp
  */
 const USAGE_DRAIN_MS = 250;
 
+/** ACP's `auth_required` JSON-RPC code (v1/v2; OpenCode sends it on a prompt needing login). */
+const AUTH_REQUIRED_CODE = -32000;
+
+/** Fixed remediation text: never interpolate wire data, argv, or credentials. */
+const AUTH_REQUIRED_MESSAGE =
+  "harness login required: sign in to the harness and reconnect (for opencode run `opencode auth login` in a terminal)";
 /**
  * Apply the ACP `fs/read_text_file` range to the text the reader returned.
  * The request shape (vendored v1 schema, `ReadTextFileRequest`): `line` is the
@@ -135,6 +141,10 @@ function toAcpError(kind: HarnessAcpError["kind"], error: unknown,): HarnessAcpE
   }
 
   if (error instanceof HarnessAcpError) { return error; }
+  if (error instanceof JsonRpcRequestError && error.code === AUTH_REQUIRED_CODE) {
+    return new HarnessAcpError("auth", AUTH_REQUIRED_MESSAGE,);
+  }
+
   if (error instanceof JsonRpcRequestError) {
     return new HarnessAcpError(kind, error.message, { cause: error, },);
   }
@@ -152,76 +162,58 @@ interface RawUsage {
 /**
  * One live ACP connection to a harness profile. All methods may reject with
  * {@link HarnessAcpError}; the caller records the failure with its breaker.
- */
-export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
+ * {@link HarnessAcpError}; the caller records the failure with its breaker.
+
   /** Config option id this harness uses for its model select. */
-  protected abstract readonly modelConfigId: string;
+
 
   /** Transport; null before the lazy handshake and after close(). */
-  protected rpc: JsonRpcProcess | null = null;
 
-  private session: { sessionId: string; options: unknown } | null = null;
+
   private readonly opts: GenericAcpOptions;
+
   /** Everything the in-flight prompt streamed (text, reasoning, tool calls). */
   private transcript = new TurnTranscriptCollector();
+
   /** The session's latest REPORTED cost (usage_update); null when none was reported. */
   private sessionCostUsd: number | null = null;
+
   /** The cost reported DURING the in-flight turn; null when it reported none. */
   private turnCostUsd: number | null = null;
+
   /** What the session's usage reports say about the harness's cost reporting. */
   private usageState: "unknown" | "costing" | "costless" = "unknown";
   /** Resolver parked on the next usage notification of this session. */
   private usageWaiter: (() => void) | null = null;
   /** Open server-originated permission request, when one awaits an outcome. */
-  private permission: {
+
     pending: PendingPermission;
-    respond: (result: unknown,) => void;
+
   } | null = null;
+
   /** Resolves once the in-flight prompt request has been written to the wire; `cancel` orders on it. */
   private promptDispatched: Promise<void> = Promise.resolve();
+
   /** The mode the session last confirmed via `session/set_mode`; null when never set. */
   private modeId: string | null = null;
-  /** Protocol version the agent selected at initialize; null before the handshake. */
-  private version: number | null = null;
-  /** Agent capabilities from the initialize result; {} when the agent sent none. */
-  private agentCapabilities: Record<string, unknown> = {};
+
 
   /**
    * @param options - spawn argv + cwd; the handshake is lazy (typed probe failure).
-   */
-  protected constructor(options: GenericAcpOptions,) {
-    this.opts = options;
-  }
 
   /**
    * Wire model value → core-facing `provider/id` id. Default: verbatim.
    * @param wireModelId - advertised session/new option value
-   */
-  protected toCoreModelId(wireModelId: string,): string {
-    return wireModelId;
-  }
 
   /**
    * Core-facing model id → wire value, inverse of {@link toCoreModelId}.
    * @param modelId - core-facing model id, as enumerateModels returned it
-   */
-  protected toWireModelId(modelId: string,): string {
-    return modelId;
-  }
 
   /**
    * Quota reports when this harness publishes them; failures are swallowed
    * by fetchUsageReports (an absent or broken surface is normal, not fatal).
-   */
-  protected async fetchQuotaReports(): Promise<HarnessUsageReport[] | null> {
-    return null;
-  }
 
   /**
-   * ACP flavors have no requestable quota method (see HARNESS_QUOTA_SURFACES),
-   * so the generic engine declares "none"; only omp's ext method overrides.
-   */
-  readonly quotaSurface: HarnessQuotaSurface = "none";
 
   /**
    * Enumerate the advertised model list.
@@ -229,10 +221,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
    * @throws {HarnessAcpError} kind `spawn`/`initialize`/`session` on failure
    */
   async enumerateModels(): Promise<string[]> {
-    return this.advertisedModelIds(await this.ensureSession(),)
-      .filter((v,) => v.length > 0)
-      .map((v,) => this.toCoreModelId(v,));
-  }
 
   /**
    * Advertised wire model values for the established session. Default: the
@@ -247,10 +235,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     const select = ((session.options as { configOptions?: unknown } | null)?.configOptions as
       | Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>
       | null)
-      ?.find((o,) => o.id === this.modelConfigId);
-
-    return (select?.options ?? []).map((o,) => String(o.value ?? "",));
-  }
 
   /**
    * Switch the session model via session/set_config_option.
@@ -260,10 +244,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     try {
       const sessionId = (await this.ensureSession()).sessionId;
       await this.applySessionModel(sessionId, this.toWireModelId(modelId,),);
-    } catch (error) {
-      throw toAcpError("model", error,);
-    }
-  }
 
   /**
    * Apply a wire model value to the session. Default: session/set_config_option
@@ -277,19 +257,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   protected async applySessionModel(sessionId: string, wireModelId: string,): Promise<void> {
     await this.rpc!.request("session/set_config_option", {
       sessionId,
-      configId: this.modelConfigId,
-      value: wireModelId,
-    },);
-  }
 
   /**
    * The mode the session last confirmed via `session/set_mode`; null before
    * the first successful call.
    * @returns the confirmed mode id, or null.
-   */
-  currentModeId(): string | null {
-    return this.modeId;
-  }
 
   /**
    * Switch the session's mode (plan/act) via `session/set_mode`.
@@ -315,10 +287,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
 
       this.modeId = confirmed;
       return result;
-    } catch (error) {
-      throw toAcpError("session", error,);
-    }
-  }
 
   /**
    * Sessions the harness remembers, via `session/list`.
@@ -338,10 +306,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
           ? [{ sessionId: entry.sessionId, cwd: typeof entry.cwd === "string" ? entry.cwd : null, },]
           : []
       );
-    } catch (error) {
-      throw toAcpError("session", error,);
-    }
-  }
 
   /**
    * Re-attach to a remembered session via `session/resume`, without replay:
@@ -355,10 +319,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       const result = await this.rpc!.request("session/resume", { sessionId, },);
       this.transcript = new TurnTranscriptCollector();
       this.session = { sessionId, options: result, };
-    } catch (error) {
-      throw toAcpError("session", error,);
-    }
-  }
 
   /**
    * Re-attach to a remembered session via `session/load`, replaying its
@@ -389,18 +349,10 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         this.session = previous;
         throw error;
       }
-    } catch (error) {
-      throw toAcpError("session", error,);
-    }
-  }
 
   /**
    * The protocol version the agent selected at initialize; null before the
    * handshake. Read from the initialize RESULT, never from the request.
-   */
-  negotiatedProtocolVersion(): number | null {
-    return this.version;
-  }
 
   /**
    * Delete a remembered session via the v2-only `session/delete` method.
@@ -423,10 +375,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
 
     try {
       await this.rpc!.request("session/delete", { sessionId, },);
-    } catch (error) {
-      throw toAcpError("session", error,);
-    }
-  }
 
   /**
    * Run the vendor's login-only `authenticate` flow. The request carries
@@ -443,10 +391,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     try {
       await this.ensureTransport();
       await this.rpc!.request("authenticate", { methodId: "opencode-login", },);
-    } catch (error) {
-      throw toAcpError("auth_required", error,);
-    }
-  }
 
   /**
    * Run one prompt turn and collect the response.
@@ -498,10 +442,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       if (toolCalls === 0 && toolResults === 0) { throw failure; }
       throw new HarnessAcpError(failure.kind, failure.message, {
         cause: failure,
-        sideEffects: { toolCalls, toolResults, },
-      },);
-    }
-  }
 
   /**
    * Cancel the in-flight prompt turn via the `session/cancel` notification.
@@ -525,13 +465,7 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         isElicitationParams(open.pending.params,) ? { action: "cancel", } : { outcome: { outcome: "cancelled", }, },
       );
 
-      this.opts.onPermissionWithdrawn?.();
     }
-  }
-
-  /** The open server-originated permission request, when one awaits an outcome. */
-  pendingPermission(): PendingPermission | null {
-    return this.permission?.pending ?? null;
   }
 
   /**
@@ -564,10 +498,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
 
     const options = advertisedPermissionOptions(open.pending.params,);
     const answer = wirePermissionOutcome(outcome, options,);
-    open.respond({ outcome: answer, },);
-    if (!answerCarriesDecision(answer, outcome, options,)) { throw new PermissionDecisionRefusedError(answer,); }
-    return answer;
-  }
 
   /**
    * Quota reports, when the harness publishes them.
@@ -577,16 +507,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     try {
       await this.ensureSession();
       return await this.fetchQuotaReports();
-    } catch {
-      return null; // No quota surface is a normal condition, not a failure.
+
     }
   }
 
   /** Terminate the underlying process. Idempotent. */
-  close(): void {
-    this.rpc?.close();
-    this.dropTransportState();
-  }
 
   /**
    * Forget the transport and memoized session, withdrawing any parked
@@ -598,19 +523,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     this.session = null;
     this.version = null;
     this.agentCapabilities = {};
-    const parked = this.permission !== null;
-    this.permission = null;
-    if (parked) { this.opts.onPermissionWithdrawn?.(); }
-  }
 
   /**
    * Ensure the transport is up without establishing a session: list/resume/
    * load run against a REMEMBERED id, so they must not mint a fresh one.
    * @throws {HarnessAcpError} on spawn/initialize failure
-   */
-  private async ensureTransport(): Promise<void> {
-    if (!this.rpc) { await this.ensureSession(); }
-  }
 
   /**
    * Ensure the process is spawned and the session established.
@@ -729,11 +646,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         ? error.kind
         : "initialize";
 
-      this.close();
-      throw toAcpError(kind, error,);
-    }
-  }
-
   /**
    * Serve one server-originated request: permission asks park on the engine
    * until `respondPermission`, form elicitations park on the same single
@@ -785,10 +697,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
 
     if (method === "fs/read_text_file" || method === "fs/write_text_file") {
       return this.handleFsRequest(method, params,);
-    }
-
-    return Promise.reject(new JsonRpcRequestError(`unsupported server request: ${method}`, -32601,),);
-  }
 
   /**
    * Serve an `elicitation/create` ask through the single human-decision
@@ -818,10 +726,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
 
     const { promise, resolve, } = Promise.withResolvers<unknown>();
     const pending: PendingPermission = { params, kind: null, };
-    this.permission = { pending, respond: resolve, };
-    this.opts.onPermissionRequest?.(pending,);
-    return promise;
-  }
 
   /**
    * Serve one server-originated fs bridge request: reads go through the
@@ -867,10 +771,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       return Promise.reject(new JsonRpcRequestError("fs/write_text_file missing content", -32602,),);
     }
 
-    // The spec's WriteTextFileResponse carries only `_meta`: success is `{}`.
-    return writer(path, content,).then(() => ({}));
-  }
-
   /**
    * The session a server-originated payload names, when it is NOT the one
    * this connection established. The spec requires `sessionId` on the
@@ -881,14 +781,7 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
    * @returns the foreign session id, or null when the payload names this session.
    */
   private foreignSessionId(params: unknown,): string | null {
-    const sessionId = (params as { sessionId?: unknown } | null)?.sessionId;
-    if (typeof sessionId !== "string" || sessionId === "") { return null; }
-    return this.session !== null && sessionId !== this.session.sessionId ? sessionId : null;
-  }
 
-  /**
-   * Normalize the wire usage object (token counts only).
-   *
    * The COST does not come from here: the stable ACP v1 `PromptResponse` has
    * no `usage` property at all (schema.md, `PromptResponse`), so a conformant
    * harness never carries one. The only spec carrier of cost is the
@@ -903,10 +796,6 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     const num = (v: unknown,): number => (typeof v === "number" && Number.isFinite(v,) ? v : 0);
     return {
       inputTokens: num(usage.inputTokens,),
-      outputTokens: num(usage.outputTokens,),
-      totalTokens: num(usage.totalTokens,),
-    };
-  }
 
   /**
    * Wait, bounded, for the next usage notification of this session.
@@ -922,9 +811,4 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         this.usageWaiter = null;
         resolve();
       };
-
-      timer = setTimeout(waiter, USAGE_DRAIN_MS,);
-      this.usageWaiter = waiter;
-    },);
-  }
 }

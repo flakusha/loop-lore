@@ -177,6 +177,147 @@ import { type UsageLedger, } from "./usage-ledger";
 // its provider-registry subtree breaks module linking when pulled into
 // heavily-mocked graphs (server bootstrap tests) at import time.
 
+import { validateModelForFlavor, } from "./flavor-model-ids";
+import { publishedCost, } from "./model-discovery";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 635
+// Cohesive selector: capability, budget, health and cost gates are one ordered decision.
+/**
+ * ProfileSelector — ordered candidate selection over probed profiles.
+ *
+ * Rules, in order (spec §2.3):
+ *   1. capability match — tier capabilities ⊇ task requirement
+ *   2. limit budget — instance-owned UsageLedger (rpm / tokensPerDay / quota)
+ *   3. health — instance-owned ProfileBreaker skips open profiles
+ *   4. cost — cheapest `costPer1kTokens` first, then a soft quality/headroom
+ *      tie-break; hard admission above is never reordered by it
+ *
+ * Rule 4's price rides the DISCOVERED candidate: the model the harness
+ * advertised, priced from the provider registry
+ * (`ProviderCapabilities.costPer1kTokens`). Unknown when no provider
+ * publishes a price for it — then the failover order stands.
+ *
+ * Candidate admission also carries the ToS acknowledgement guard
+ * (TASK-harness-tos-acknowledgement-dispatch-guard, scoped by
+ * BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin): only
+ * subscription-backed flavors (`providerTosGated`) require
+ * `tosGrayzoneAcknowledged: true`; local/api profiles stay ungated. The
+ * ack and the master switch are read from the EFFECTIVE admin-settings
+ * view (UI toggles), falling back to the file config while the store is
+ * unseeded; a gated profile without an acknowledgement is denied with the
+ * `tos_unacknowledged` skip code.
+ *
+ * Only the `failover` strategy exists in this slice: `runTurn` walks the
+ * ordered candidates and rotates to the next (profile, tier) on failure.
+ */
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 544
+/**
+ * ProfileSelector — ordered candidate selection over probed profiles.
+ *
+ * Rules, in order (spec §2.3):
+ *   1. capability match — tier capabilities ⊇ task requirement
+ *   2. limit budget — instance-owned UsageLedger (rpm / tokensPerDay / quota)
+ *   3. health — instance-owned ProfileBreaker skips open profiles
+ *   4. cost — cheapest `costPer1kTokens` first, then a soft quality/headroom
+ *      tie-break; hard admission above is never reordered by it
+ *
+ * Rule 4's price rides the DISCOVERED candidate: the model the harness
+ * advertised, priced from the provider registry
+ * (`ProviderCapabilities.costPer1kTokens`). Unknown when no provider
+ * publishes a price for it — then the failover order stands.
+ *
+ * Candidate admission also carries the ToS acknowledgement guard
+ * (TASK-harness-tos-acknowledgement-dispatch-guard, scoped by
+ * BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin): only
+ * subscription-backed flavors (`providerTosGated`) require
+ * `tosGrayzoneAcknowledged: true`; local/api profiles stay ungated. The
+ * ack and the master switch are read from the EFFECTIVE admin-settings
+ * view (UI toggles), falling back to the file config while the store is
+ * unseeded; a gated profile without an acknowledgement is denied with the
+ * `tos_unacknowledged` skip code.
+ *
+ * Only the `failover` strategy exists in this slice: `runTurn` walks the
+ * ordered candidates and rotates to the next (profile, tier) on failure.
+ */
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 544
+/**
+ * ProfileSelector — ordered candidate selection over probed profiles.
+ *
+ * Rules, in order (spec §2.3):
+ *   1. capability match — tier capabilities ⊇ task requirement
+ *   2. limit budget — instance-owned UsageLedger (rpm / tokensPerDay / quota)
+ *   3. health — instance-owned ProfileBreaker skips open profiles
+ *   4. cost — cheapest `costPer1kTokens` first, then a soft quality/headroom
+ *      tie-break; hard admission above is never reordered by it
+ *
+ * Rule 4's price rides the DISCOVERED candidate: the model the harness
+ * advertised, priced from the provider registry
+ * (`ProviderCapabilities.costPer1kTokens`). Unknown when no provider
+ * publishes a price for it — then the failover order stands.
+ *
+ * Candidate admission also carries the ToS acknowledgement guard
+ * (TASK-harness-tos-acknowledgement-dispatch-guard, scoped by
+ * BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin): only
+ * subscription-backed flavors (`providerTosGated`) require
+ * `tosGrayzoneAcknowledged: true`; local/api profiles stay ungated. The
+ * ack and the master switch are read from the EFFECTIVE admin-settings
+ * view (UI toggles), falling back to the file config while the store is
+ * unseeded; a gated profile without an acknowledgement is denied with the
+ * `tos_unacknowledged` skip code.
+ *
+ * Only the `failover` strategy exists in this slice: `runTurn` walks the
+ * ordered candidates and rotates to the next (profile, tier) on failure.
+ */
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 544
+/**
+ * ProfileSelector — ordered candidate selection over probed profiles.
+ *
+ * Rules, in order (spec §2.3):
+ *   1. capability match — tier capabilities ⊇ task requirement
+ *   2. limit budget — instance-owned UsageLedger (rpm / tokensPerDay / quota)
+ *   3. health — instance-owned ProfileBreaker skips open profiles
+ *   4. cost — cheapest `costPer1kTokens` first, then a soft quality/headroom
+ *      tie-break; hard admission above is never reordered by it
+ *
+ * Rule 4's price rides the DISCOVERED candidate: the model the harness
+ * advertised, priced from the provider registry
+ * (`ProviderCapabilities.costPer1kTokens`). Unknown when no provider
+ * publishes a price for it — then the failover order stands.
+ *
+ * Candidate admission also carries the ToS acknowledgement guard
+ * (TASK-harness-tos-acknowledgement-dispatch-guard, scoped by
+ * BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin): only
+ * subscription-backed flavors (`providerTosGated`) require
+ * `tosGrayzoneAcknowledged: true`; local/api profiles stay ungated. The
+ * ack and the master switch are read from the EFFECTIVE admin-settings
+ * view (UI toggles), falling back to the file config while the store is
+ * unseeded; a gated profile without an acknowledgement is denied with the
+ * `tos_unacknowledged` skip code.
+ *
+ * Only the `failover` strategy exists in this slice: `runTurn` walks the
+ * ordered candidates and rotates to the next (profile, tier) on failure.
+ */
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+
 /** Logger; null-safe — the selector must work before logger init. */
 const log = (): ReturnType<typeof getChildLogger> => getChildLogger("harness-acp",);
 
@@ -186,11 +327,11 @@ function hasProvenSideEffects(error: HarnessAcpError,): boolean {
   return effects !== undefined && (effects.toolCalls > 0 || effects.toolResults > 0);
 }
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
-
 export type HarnessDispatchSkipCode =
   | "tos_unacknowledged"
   | "free_tier_unacknowledged"
   | "model_not_allowed"
+  | "model_not_advertised"
   | "quota_exhausted"
   | "rpm_exceeded"
   | "token_cap_exceeded";
@@ -204,6 +345,8 @@ export const HARNESS_FREE_TIER_UNACKNOWLEDGED: HarnessDispatchSkipCode = FREE_TI
 /** The explicit-model skip code (stable, surfaced in zero-candidate errors). */
 export const HARNESS_MODEL_NOT_ALLOWED: HarnessDispatchSkipCode = "model_not_allowed";
 
+/** The live-advertisement skip code (explicit id not advertised by the flavor). */
+export const HARNESS_MODEL_NOT_ADVERTISED: HarnessDispatchSkipCode = "model_not_advertised";
 /** One profile excluded from candidate admission, with the machine-readable why. */
 export interface DispatchSkip {
   /** Denied profile name. */
@@ -754,7 +897,8 @@ export class ProfileSelector {
    * @returns the attributed turn result.
    * @throws {HarnessAuthRequiredError} when an agent reports `auth_required`
    * @throws {HarnessAcpError} kind `prompt` when every candidate failed; the
-   *   message names `tos_unacknowledged` / `model_not_allowed` when a denial emptied the list.
+   *   message names `tos_unacknowledged` / `free_tier_unacknowledged` /
+   *   `model_not_allowed` / `model_not_advertised` when a denial emptied the list.
    */
   async runTurn(
     requirement: TurnRequirement,
@@ -971,5 +1115,27 @@ export class ProfileSelector {
       observation,
       now,
     },).free;
+  }
+
+  /**
+   * Advertised ids from the profile's ALREADY-OPEN connection. The probe
+   * opened it; no discovery spawn is created here.
+   * @param profile - profile name
+   * @param root - the same worktree root the probe used
+   * @returns advertised ids, or null when enumeration failed
+   */
+  private async advertisedIds(profile: string, root?: string,): Promise<string[] | null> {
+    const adapter = this.registry.connection(profile, root,);
+    if (!adapter) { return null; }
+    try {
+      return await adapter.enumerateModels();
+    } catch (error) {
+      log()?.warn("harness model enumeration failed — explicit model denied", {
+        profile,
+        error: String(error,),
+      },);
+
+      return null;
+    }
   }
 }

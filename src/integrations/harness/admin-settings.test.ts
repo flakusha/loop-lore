@@ -40,6 +40,20 @@ import { ProfileRegistry, } from "./profile-registry";
 import { HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, type TurnRequirement, } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * admin-settings store tests: layering (file flag vs override), stored-row
+ * leniency, and the save round-trip — valid acknowledgements pass
+ * `validateAcpProfiles` and persist; non-boolean values throw before
+ * anything is written (TASK-harness-tos-acknowledgement-frontend-confirmation
+ * contract for the "existing config save path").
+ *
+ * Serial-by-file: the module-level settings singleton is shared, so every
+ * case resets it first.
+ */
+
 const FILE_CONFIG: HarnessConfig = {
   acp: {
     enabled: false,

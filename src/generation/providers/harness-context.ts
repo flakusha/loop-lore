@@ -11,6 +11,7 @@
  */
 // Type-only, so it is erased at compile time: `routing/task-signal` imports
 // the harness log types back, and neither module loads the other at runtime.
+import type { LimitHitSink, } from "../../integrations/harness/limit-hit-event";
 import type { TaskType, } from "../routing/task-signal";
 
 /**
@@ -43,6 +44,8 @@ export interface HarnessCallContext {
    * wrote are one node. Omitted when the dispatch site has no turn in scope.
    */
   turnId?: string;
+  /** Default-off typed limit-hit sink; absent means no event is emitted. */
+  limitHitSink?: LimitHitSink;
 }
 
 /** What {@link harnessContext} accepts — an options object, so adding a field
@@ -55,6 +58,8 @@ export interface HarnessContextOptions {
   task: string;
   /** Turn correlation id; omitted when the path has no turn in scope. */
   turnId?: string;
+  /** Default-off typed limit-hit sink for this call. */
+  limitHitSink?: LimitHitSink;
 }
 
 /**
@@ -66,5 +71,11 @@ export interface HarnessContextOptions {
  * @returns a context object ready to spread onto the request.
  */
 export function harnessContext(opts: HarnessContextOptions,): HarnessCallContext {
-  return { taskType: opts.taskType, task: opts.task, turnId: opts.turnId, };
+  return {
+    taskType: opts.taskType,
+    task: opts.task,
+    turnId: opts.turnId,
+    // Keep the exact old shape for callers that do not opt in.
+    ...(opts.limitHitSink === undefined ? {} : { limitHitSink: opts.limitHitSink, }),
+  };
 }
