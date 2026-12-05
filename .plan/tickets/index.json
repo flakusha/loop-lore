@@ -4976,6 +4976,20 @@
     "source": ".plan/tickets/BUG-formatmemorydate-throws-on-every-rendered-memory-row-never-s.md",
     "status": "done"
   },
+  "BUG-FREE-MODEL-ID-PINNED-INTO-WRONG-FLAVOR": {
+    "hash": "ff7c78a",
+    "git_issue": "ff7c78a",
+    "extid": "BUG-FREE-MODEL-ID-PINNED-INTO-WRONG-FLAVOR",
+    "type": "BUG",
+    "title": "Free model id pinned into wrong flavor",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-free-model-id-pinned-into-wrong-flavor.md",
+    "status": "open"
+  },
   "BUG-FRONTEND-CHAT-SEEN-STATE-BROKEN-NULL-ACTORID-DEAD-POPOVER-PO": {
     "epic": "",
     "extid": "BUG-FRONTEND-CHAT-SEEN-STATE-BROKEN-NULL-ACTORID-DEAD-POPOVER-PO",
@@ -9392,6 +9406,20 @@
     "source": ".plan/tickets/BUG-repair-telemetry-analytics-ui-contracts.md",
     "status": "Done"
   },
+  "BUG-REROUTE-TOOL-SIDE-EFFECT-IDEMPOTENCY": {
+    "hash": "67d4aef",
+    "git_issue": "67d4aef",
+    "extid": "BUG-REROUTE-TOOL-SIDE-EFFECT-IDEMPOTENCY",
+    "type": "BUG",
+    "title": "Reroute tool side-effect idempotency",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-reroute-tool-side-effect-idempotency.md",
+    "status": "open"
+  },
   "BUG-RESOLVEFLAGBODY-SCHEMA-ALLOWS-UPHELD-BUT-SERVICE-TYPE-EXPECT": {
     "epic": "epic-nsfw-moderation-priority",
     "extid": "BUG-RESOLVEFLAGBODY-SCHEMA-ALLOWS-UPHELD-BUT-SERVICE-TYPE-EXPECT",
@@ -10295,6 +10323,20 @@
     "tags": [],
     "title": "Stale audit rows in TASK-aux-emotion-avatar.md + TASK-aux-mood-classification.md contradict current wiring",
     "type": "BUG"
+  },
+  "BUG-STALE-FREE-MODEL-SURVIVES-LISTING-FAILURE": {
+    "hash": "ff8d78e",
+    "git_issue": "ff8d78e",
+    "extid": "BUG-STALE-FREE-MODEL-SURVIVES-LISTING-FAILURE",
+    "type": "BUG",
+    "title": "Stale free model survives listing failure",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-stale-free-model-survives-listing-failure.md",
+    "status": "open"
   },
   "BUG-STALE-HASHED-BUNDLES-IN-DIST-PUBLIC-MAKE-THE-SERVED-PAGE-RUN": {
     "hash": "f233522",
@@ -27268,6 +27310,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-acp-additionaldirectories-support.md",
     "status": "done"
+  },
+  "TASK-ACP-AUTHENTICATE-AUTH-REQUIRED-HANDLING": {
+    "hash": "192e727",
+    "git_issue": "192e727",
+    "extid": "TASK-ACP-AUTHENTICATE-AUTH-REQUIRED-HANDLING",
+    "type": "TASK",
+    "title": "ACP authenticate auth_required handling",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-acp-authenticate-auth-required-handling.md",
+    "status": "Blocked"
   },
   "TASK-ACP-CANCEL-REQUEST-TRANSPORT-SUPPORT": {
     "hash": "7a85e75",
@@ -45058,6 +45114,48 @@
     "title": "Fractal locations migration (013_locations_fractal.ts)",
     "type": "TASK"
   },
+  "TASK-FREE-MODEL-REVIEW-GRADING-POLICY": {
+    "hash": "352faf1",
+    "git_issue": "352faf1",
+    "extid": "TASK-FREE-MODEL-REVIEW-GRADING-POLICY",
+    "type": "TASK",
+    "title": "Free model review grading policy",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-free-model-review-grading-policy.md",
+    "status": "Blocked"
+  },
+  "TASK-FREE-TIER-TRUTH-SOURCE-WITH-RUNTIME-FRESHNESS": {
+    "hash": "517e5f5",
+    "git_issue": "517e5f5",
+    "extid": "TASK-FREE-TIER-TRUTH-SOURCE-WITH-RUNTIME-FRESHNESS",
+    "type": "TASK",
+    "title": "Free-tier truth source with runtime freshness",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-free-tier-truth-source-with-runtime-freshness.md",
+    "status": "Blocked"
+  },
+  "TASK-FREE-TO-PAID-ALIAS-MERITOCRACY-GATE": {
+    "hash": "81f757e",
+    "git_issue": "81f757e",
+    "extid": "TASK-FREE-TO-PAID-ALIAS-MERITOCRACY-GATE",
+    "type": "TASK",
+    "title": "Free-to-paid alias meritocracy gate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-free-to-paid-alias-meritocracy-gate.md",
+    "status": "Blocked"
+  },
   "TASK-FREEZE-STORYEVENT-AS-VERSIONED-SRC-TYPE-ENGINE-SDK-PREREQUIS": {
     "hash": "887c9dc",
     "git_issue": "887c9dc",
@@ -47419,6 +47517,20 @@
     "source": ".plan/tickets/TASK-harness-ast-layer-consumption-research.md",
     "status": "open",
     "git_issue": "ee4cc8f"
+  },
+  "TASK-HARNESS-AUTH-STORE-ISOLATION-FOR-FREE-PROFILES": {
+    "hash": "ef350d0",
+    "git_issue": "ef350d0",
+    "extid": "TASK-HARNESS-AUTH-STORE-ISOLATION-FOR-FREE-PROFILES",
+    "type": "TASK",
+    "title": "Harness auth-store isolation for free profiles",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-auth-store-isolation-for-free-profiles.md",
+    "status": "Blocked"
   },
   "TASK-HARNESS-AUTO-ALLOW-SECRET-RESOLVED-PATH-RECHECK": {
     "hash": "85f5d7e",
@@ -54838,6 +54950,20 @@
     "source": ".plan/tickets/TASK-model-discovery-capability-enrichment.md",
     "status": "done"
   },
+  "TASK-MODEL-LEVEL-FREE-TIER-RESTRICTION-GATE": {
+    "hash": "f2fbf60",
+    "git_issue": "f2fbf60",
+    "extid": "TASK-MODEL-LEVEL-FREE-TIER-RESTRICTION-GATE",
+    "type": "TASK",
+    "title": "Model-level free-tier restriction gate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-model-level-free-tier-restriction-gate.md",
+    "status": "Blocked"
+  },
   "TASK-MODEL-METADATA-SIDECAR-CACHE-AND-HASH-LOOKUP-CASCADE": {
     "hash": "257ba0e",
     "git_issue": "257ba0e",
@@ -58658,6 +58784,20 @@
     "tags": [],
     "title": "Precompiled templates tests",
     "type": "TASK"
+  },
+  "TASK-PRESERVE-TASK-CLASS-AND-REVIEW-TIER-IN-HARNESS-REROUTE": {
+    "hash": "be7359a",
+    "git_issue": "be7359a",
+    "extid": "TASK-PRESERVE-TASK-CLASS-AND-REVIEW-TIER-IN-HARNESS-REROUTE",
+    "type": "TASK",
+    "title": "Preserve task class and review tier in harness reroute",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-preserve-task-class-and-review-tier-in-harness-reroute.md",
+    "status": "Blocked"
   },
   "TASK-PREVIEW-DISPATCH-FOR-NON-IMAGE-ASSET-TYPES": {
     "hash": "8406dc3",
@@ -65982,6 +66122,20 @@
     "source": ".plan/tickets/TASK-structured-lane-ticket-linkage-and-single-canonical-ticket-i.md",
     "status": "done"
   },
+  "TASK-STRUCTURED-LIMIT-HIT-REROUTE-EVENT": {
+    "hash": "6640384",
+    "git_issue": "6640384",
+    "extid": "TASK-STRUCTURED-LIMIT-HIT-REROUTE-EVENT",
+    "type": "TASK",
+    "title": "Structured limit-hit reroute event",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-structured-limit-hit-reroute-event.md",
+    "status": "open"
+  },
   "TASK-STRUCTURED-LLM-OUTPUT-HEALING-UTILS": {
     "epic": "epic-hidden-carriage-context",
     "extid": "TASK-STRUCTURED-LLM-OUTPUT-HEALING-UTILS",
@@ -68585,6 +68739,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-unified-memorybackend-seam-with-native-authority.md",
     "status": "open"
+  },
+  "TASK-UNIFIED-REROUTE-RETRY-BUDGET": {
+    "hash": "a439e26",
+    "git_issue": "a439e26",
+    "extid": "TASK-UNIFIED-REROUTE-RETRY-BUDGET",
+    "type": "TASK",
+    "title": "Unified reroute retry budget",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-unified-reroute-retry-budget.md",
+    "status": "Blocked"
   },
   "TASK-UNIFY-401-GUARD-HELPERS": {
     "epic": "epic-code-quality",
