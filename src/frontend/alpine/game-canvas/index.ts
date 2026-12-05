@@ -42,6 +42,57 @@ export interface GameCanvasComponent {
   _cellSize(canvas: HTMLCanvasElement,): number;
 }
 
+  /** Current device pixel ratio (1 when the browser reports none). */
+  const currentDpr = (): number => {
+    const dpr = globalThis.devicePixelRatio;
+    return typeof dpr === "number" && dpr > 0 ? dpr : 1;
+  };
+
+  /** Border widths of the canvas (zero outside a browser). */
+  const canvasBorders = (canvas: HTMLCanvasElement,): { left: number; right: number; top: number } => {
+    const computed = globalThis.getComputedStyle?.(canvas,);
+    if (!computed) { return { left: 0, right: 0, top: 0, }; }
+    return {
+      left: Number.parseFloat(computed.borderLeftWidth,) || 0,
+      right: Number.parseFloat(computed.borderRightWidth,) || 0,
+      top: Number.parseFloat(computed.borderTopWidth,) || 0,
+    };
+  };
+
+  /**
+   * CSS width the grid may occupy: the chat column minus the canvas border
+   * (the canvas is content-box sized, so the border sits outside the grid).
+   */
+  const containerWidth = (canvas: HTMLCanvasElement,): number => {
+    const parentWidth = canvas.parentElement?.clientWidth;
+    const rootWidth = root?.clientWidth;
+    const available = typeof parentWidth === "number" && parentWidth > 0
+      ? parentWidth
+      : typeof rootWidth === "number" && rootWidth > 0
+      ? rootWidth
+      : canvas.clientWidth;
+
+    const borders = canvasBorders(canvas,);
+    return Math.max(1, available - borders.left - borders.right,);
+  };
+
+  /** Redraw when the container size changes (viewport resize). */
+  const observeResize = (target: Element,): void => {
+    if (observedTarget === target && resizeObserver) { return; }
+    resizeObserver?.disconnect();
+    observedTarget = target;
+    // Absent in non-browser runtimes - the component still draws, just
+    // without resize-triggered redraws.
+    const Observer = globalThis.ResizeObserver;
+    if (!Observer) { return; }
+    resizeObserver = new Observer(() => {
+      if (destroyed) { return; }
+      component._draw();
+    },);
+
+    resizeObserver.observe(target,);
+  };
+
 (globalThis as unknown as Record<string, unknown>).gameCanvas = function(): GameCanvasComponent {
   // Interval + visibilitychange listener handles, closed over so destroy()
   // can tear both down deterministically.
@@ -108,6 +159,9 @@ export interface GameCanvasComponent {
     destroy(): void {
       destroyed = true;
       root = null;
+      resizeObserver?.disconnect();
+      resizeObserver = null;
+      observedTarget = null;
       if (pollTimer !== null) {
         globalThis.clearInterval(pollTimer,);
         pollTimer = null;
@@ -182,11 +236,18 @@ export interface GameCanvasComponent {
       if (!canvas) { return; }
       const rect = canvas.getBoundingClientRect();
       const cell = component._cellSize(canvas,);
-      const px = event.clientX - rect.left;
-      const py = event.clientY - rect.top;
       // Clamp to the same rendered bounds as _draw (grid clamped at 64 cells).
       const cols = Math.min(state.state.grid.width, MAX_RENDER_CELLS,);
       const rows = Math.min(state.state.grid.height, MAX_RENDER_CELLS,);
+      const borders = canvasBorders(canvas,);
+      // The canvas may be CSS-scaled (max-width: 100%); map the click into
+      // the drawn CSS-pixel space before measuring the distance to a token.
+      const contentWidth = canvas.clientWidth || rect.width;
+      const contentHeight = canvas.clientHeight || rect.height;
+      const scaleX = contentWidth > 0 ? (cols * cell) / contentWidth : 1;
+      const scaleY = contentHeight > 0 ? (rows * cell) / contentHeight : 1;
+      const px = (event.clientX - rect.left - borders.left) * scaleX;
+      const py = (event.clientY - rect.top - borders.top) * scaleY;
       // Nearest token whose center lies within half a cell of the click.
       let best: GameCanvasEntity | null = null;
       let bestDist = Infinity;
@@ -206,13 +267,19 @@ export interface GameCanvasComponent {
 
     /**
      * Cell size: floor(container width / grid width) clamped to 16–48 px.
-     * @param canvas - canvas whose client width drives the cell size
-     * @returns cell size in px
+     * @param canvas - canvas whose container drives the cell size
+     * @returns cell size in CSS px
      */
     _cellSize(canvas: HTMLCanvasElement,): number {
       const grid = component.gameState?.state.grid;
       if (!grid || grid.width <= 0) { return MIN_CELL; }
-      return Math.min(Math.max(Math.floor(canvas.clientWidth / grid.width,), MIN_CELL,), MAX_CELL,);
+      const cols = Math.min(grid.width, MAX_RENDER_CELLS,);
+      const available = containerWidth(canvas,);
+      const cell = Math.min(Math.max(Math.floor(available / grid.width,), MIN_CELL,), MAX_CELL,);
+      // Keep the drawn grid inside the container: a wider grid would be
+      // scaled down by CSS (max-width), blurring it and skewing click hits.
+      if (cols * cell > available) { return Math.max(Math.floor(available / cols,), 1,); }
+      return cell;
     },
 
     /**
@@ -231,16 +298,25 @@ export interface GameCanvasComponent {
       if (!canvas) { return; }
       const ctx = canvas.getContext("2d",);
       if (!ctx) { return; }
+      observeResize((root ?? canvas.parentElement ?? canvas) as Element,);
       const payload = component.gameState;
       if (!payload) {
         // Empty/absent state: placeholder text, no grid draw.
-        drawPlaceholder(canvas, ctx,);
+        drawPlaceholder(canvas, ctx, currentDpr(), containerWidth(canvas,),);
         return;
       }
 
       const cols = Math.min(payload.state.grid.width, MAX_RENDER_CELLS,);
       const rows = Math.min(payload.state.grid.height, MAX_RENDER_CELLS,);
-      drawScene(ctx, payload.state, cols, rows, component._cellSize(canvas,), component.selected?.id ?? null,);
+      drawScene(
+        ctx,
+        payload.state,
+        cols,
+        rows,
+        component._cellSize(canvas,),
+        component.selected?.id ?? null,
+        currentDpr(),
+      );
     },
   };
 
@@ -265,6 +341,7 @@ export function destroyGameCanvasRoots(
     $data?: (el: HTMLElement,) => Partial<GameCanvasComponent> | undefined;
     destroy?: (el: HTMLElement,) => void;
   } | undefined;
+
   for (const el of canvasRoots) {
     // $data merges parent scopes too; the nearest proxy (gameCanvas) supplies
     // destroy, so no unrelated component is torn down here.
