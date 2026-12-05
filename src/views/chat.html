@@ -99,6 +99,20 @@
           x-text="t('worlds.inventoryTitle')"
         >
         </button>
+        <div class="form-row" x-show="open && !unavailable && participants.length > 1">
+          <label class="form-label" for="chat-inventory-actor">{{{ t("worlds.inventoryActor") }}}</label>
+          <select
+            id="chat-inventory-actor"
+            class="form-input"
+            x-model="actorId"
+            @change="selectActor(actorId)"
+            data-testid="chat-inventory-actor"
+          >
+            <template x-for="participant in participants" :key="participant.actorId">
+              <option :value="participant.actorId" x-text="participant.displayName"></option>
+            </template>
+          </select>
+        </div>
         <div x-show="open && !unavailable && !accessDenied">
           <div x-show="loading" class="muted" x-text="t('common.loading')"></div>
           <div x-show="loadError" class="muted" role="alert" x-text="loadError"></div>

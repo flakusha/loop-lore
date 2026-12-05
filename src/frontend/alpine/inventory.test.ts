@@ -250,7 +250,10 @@ describeOrSkip("chat inventory scope", () => {
   },);
 
   /** Fake chatState root; both actor sources are server-rendered chat membership. */
-  function mockChatScope(character: { id: string } | null, participants: { actor_id: string }[] = [],): void {
+  function mockChatScope(
+    character: { id: string } | null,
+    participants: { actor_id: string; display_name?: string }[] = [],
+  ): void {
     doc.querySelector = (sel: string,) => sel === "[x-data='chatState()']" ? { _chatStateRoot: true, } : null;
     (globalThis as unknown as { Alpine?: unknown }).Alpine = {
       $data: () => ({ activeChat: "c1", currentCharacter: character, _participants: participants, }),
@@ -290,6 +293,64 @@ describeOrSkip("chat inventory scope", () => {
     await flush();
     expect(state.actorId,).toBe("actor-2",);
     expect(state.items.map((item,) => item.id),).toEqual(["potion",],);
+  });
+
+  test("selecting a group participant routes reads and writes to that actor", async () => {
+    mockChatScope({ id: "actor-1", }, [
+      { actor_id: "actor-1", display_name: "Alice", },
+      { actor_id: "actor-2", display_name: "Bob", },
+      { actor_id: "actor-3", display_name: "Carol", },
+    ],);
+
+    const seen: string[] = [];
+    handler = async (url: string,) => {
+      seen.push(url,);
+      return Response.json({ data: [sword(),], },);
+    };
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    expect(state.actorId,).toBe("actor-1",);
+    expect(state.participants.map((participant,) => participant.displayName),).toEqual(["Alice", "Bob", "Carol",],);
+
+    seen.length = 0;
+    await state.selectActor("actor-2",);
+    await flush();
+    expect(state.actorId,).toBe("actor-2",);
+    expect(state._invActorId,).toBe("actor-2",);
+    expect(seen,).toContain("/api/v1/actors/actor-2/items",);
+    expect(seen,).toContain("/api/v1/actors/actor-2/items/equipped",);
+
+    seen.length = 0;
+    await state.equip("sword",);
+    await state.transfer({ itemId: "sword", toActorId: "actor-3", quantity: 1, },);
+    await flush();
+    expect(seen,).toContain("/api/v1/actors/actor-2/items/sword/equip",);
+    expect(seen,).toContain("/api/v1/actors/actor-2/items/sword/transfer",);
+    expect(seen.every((url,) => url.startsWith("/api/v1/actors/actor-2/",)),).toBe(true,);
+  });
+
+  test("a denied selected participant hides the panel", async () => {
+    mockChatScope({ id: "actor-1", }, [
+      { actor_id: "actor-1", display_name: "Alice", },
+      { actor_id: "actor-2", display_name: "Bob", },
+    ],);
+
+    const seen: string[] = [];
+    handler = async (url: string,) => {
+      seen.push(url,);
+      return url.startsWith("/api/v1/actors/actor-2/",)
+        ? Response.json({ message: "nope", }, { status: 403, },)
+        : Response.json({ data: [sword(),], },);
+    };
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    await state.selectActor("actor-2",);
+    expect(state.accessDenied,).toBe(true,);
+    expect(seen,).not.toContain("/api/v1/actors/actor-2/items/equipped",);
   });
 
   test("missing actor hides the panel without any request", async () => {
