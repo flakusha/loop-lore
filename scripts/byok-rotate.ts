@@ -8,6 +8,7 @@
  */
 
 import type { Kysely, } from "kysely";
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 import {
   BYOK_KEY_VERSION,
   decryptValue,
@@ -138,17 +139,24 @@ function report(result: RotationResult,): void {
 }
 
 async function main(): Promise<number> {
-  const args = process.argv.slice(2,);
+  const { generate, apply, } = runScript(
+    object({
+      generate: withDefault(flag("--generate",), false,),
+      apply: withDefault(flag("--apply",), false,),
+    },),
+    {
+      programName: "byok-rotate",
+      brief: "Offline rotation of stored BYOK master secrets.",
+      description: "Without flags, previews the rotation inside a rolled-back transaction " +
+        "using BYOK_ROTATE_OLD_KEY and BYOK_ROTATE_NEW_KEY.",
+      help: "option",
+      args: process.argv.slice(2,),
+    },
+  );
 
-  if (args.includes("--generate",)) {
+  if (generate) {
     console.log(generateSecret(),);
     return 0;
-  }
-
-  const unknown = args.filter((arg,) => arg !== "--apply");
-  if (unknown.length > 0) {
-    console.error(`Unknown arguments: ${unknown.join(" ",)}`,);
-    return 1;
   }
 
   const oldSecret = process.env.BYOK_ROTATE_OLD_KEY;
@@ -158,7 +166,6 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const apply = args.includes("--apply",);
   const database = getDatabase(process.env.LOOP_LORE_DB_PATH || undefined,);
 
   let result: RotationResult;

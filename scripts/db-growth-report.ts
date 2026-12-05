@@ -12,12 +12,13 @@
  * page_count * page_size arithmetic over the whole file. Row counts are
  * `SELECT COUNT(*)` per user table.
  *
- * Usage: `bun run db:growth [--json]` with `LOOP_LORE_DB_PATH` to override
+ * Run `bun run db:growth -- --help` for flags; `LOOP_LORE_DB_PATH` overrides
  * the database path (defaults to the XDG per-instance `loop-lore.db`).
  */
 
 import { Database, } from "bun:sqlite";
 import { resolveDbPath, } from "../packages/core/src/config/state-dir";
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 
 const DB_PATH = resolveDbPath();
 
@@ -143,13 +144,24 @@ function renderTable(report: GrowthReport,): void {
 }
 
 if (import.meta.main) {
+  const { json, } = runScript(
+    object({
+      json: withDefault(flag("--json",), false,),
+    },),
+    {
+      programName: "db-growth-report",
+      brief: "Report per-table SQLite growth for the loop-lore database.",
+      help: "option",
+      args: process.argv.slice(2,),
+    },
+  );
   const dbPath = resolveDbPath();
   if (!Bun.file(dbPath,).exists()) {
     console.error(`ERROR: database not found at ${dbPath}`,);
     process.exit(1,);
   }
   const report = buildReport(dbPath,);
-  if (process.argv.includes("--json",)) {
+  if (json) {
     console.log(JSON.stringify(report, null, 2,),);
   } else {
     renderTable(report,);
