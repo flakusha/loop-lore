@@ -35,9 +35,6 @@ import type { HandlerOpts, } from "./types";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 270
 
-import { emitWorldEvent, } from "../../rpg/world-discovery/events";
-import { discoveryDb, } from "../../rpg/world-discovery/types";
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 270
@@ -259,6 +256,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (rollId !== undefined && (typeof rollId !== "string" || !VALID_ROLL_ID.test(rollId,))) {
             return jsonError("rollId must be 1-128 alphanumerics, - or _", HttpStatus.BadRequest,);
           }
+
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const deny = await assertWorldOwner(database, userId, worldId,);

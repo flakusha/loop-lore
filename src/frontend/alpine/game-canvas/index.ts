@@ -71,7 +71,6 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
   if (!analysis) { return ""; }
   return `Moved: ${analysis.movements.length} · Added: ${analysis.added.length} · Removed: ${analysis.removed.length}`;
 }
-// hint: Structural and logic conflict. Both design and behavior differ.
 
 (globalThis as unknown as Record<string, unknown>).gameCanvas = function(): GameCanvasComponent {
   // Interval + visibilitychange listener handles, closed over so destroy()
