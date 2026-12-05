@@ -21,6 +21,7 @@ import { registry, } from "../plugins/registry";
 import type { ToolDefinition, } from "../plugins/types";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
 import { MockLLMProvider, } from "../test-utils/mock-provider";
+import { activeGenerations, hasInFlightGeneration, } from "./cancellation-manager";
 import { gatePluginToolsByRole, handleGenerate, } from "./generate-route";
 import { buildGenerationResult, } from "./generate-route/persist";
 import { MAX_PROMPT_MESSAGE_CHARS, MAX_PROMPT_MESSAGES, } from "./generate-route/prompt-limits";
@@ -645,6 +646,101 @@ describe("handleGenerate — provisioned resource", () => {
       expect(res.status,).toBe(200,);
       expect(dispatchedMaxTokens,).toBe(1024,);
     } finally {
+      provider.complete = originalComplete;
+    }
+  });
+
+  test("rejects resourceId combined with an explicit provider with 400", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prov-provider-pin", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    await testDb
+      .insertInto("chat_participants",)
+      .values({ chat_id: chatId, actor_id: "actor-1", },)
+      .execute();
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let calls = 0;
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      calls += 1;
+      return originalComplete.call(provider, req,);
+    };
+
+    try {
+      const body = makeRequest({
+        chatId,
+        resourceId: "res-prov-pinned",
+        provider: "mock-provider",
+      },);
+
+      const res = await handleGenerate({ body, database: testDb, config: makeConfig(), userId: "user-1", },);
+      expect(res.status,).toBe(400,);
+      const data = (await res.json()) as Record<string, unknown>;
+      expect(data.error,).toContain("provider",);
+      expect(calls,).toBe(0,);
+    } finally {
+      provider.complete = originalComplete;
+    }
+  });
+
+  test("two concurrent same-key resource requests dispatch once and reject the duplicate", async () => {
+    const chatId = await seedChat(testDb, { id: "chat-prov-concurrent", },);
+    await seedActor(testDb, { id: "actor-1", },);
+    await testDb
+      .insertInto("chat_participants",)
+      .values({ chat_id: chatId, actor_id: "actor-1", },)
+      .execute();
+
+    await testDb
+      .insertInto("resource_records",)
+      .values({
+        id: "res-prov-concurrent",
+        owner_id: "user-1",
+        type: "inference",
+        provider: "mock-provider",
+        endpoint: "http://localhost:8080/v1",
+        credential_ref: "sha256:abc",
+        quota: JSON.stringify({ requestsPerMinute: 5, },),
+        status: "active",
+      },)
+      .execute();
+
+    const provider = getProvider("mock-provider",) as MockLLMProvider;
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const originalComplete = provider.complete;
+    provider.complete = async (req,) => {
+      calls += 1;
+      await gate;
+      return originalComplete.call(provider, req,);
+    };
+
+    const key = "idemp-resource-concurrent";
+    try {
+      const body = makeRequest({
+        chatId,
+        resourceId: "res-prov-concurrent",
+        idempotencyKey: key,
+        prompt: [{ role: "user" as const, content: "Hi", },],
+      },);
+
+      const opts = { body, database: testDb, config: makeConfig(), userId: "user-1", };
+      const a = handleGenerate(opts,);
+      const b = handleGenerate(opts,);
+      // The gated dispatch stays in flight; the duplicate 409 settles first.
+      await Promise.race([Promise.any([a, b,],), Bun.sleep(1000,),],);
+      release();
+      const results = await Promise.all([a, b,],);
+      expect(results.map((res,) => res.status).sort(),).toEqual([200, 409,],);
+      expect(calls,).toBe(1,);
+      expect(await hasInFlightGeneration(testDb, key,),).toBe(false,);
+      expect([...activeGenerations.values(),].some((active,) => active.idempotencyKey === key),).toBe(false,);
+    } finally {
+      release();
       provider.complete = originalComplete;
     }
   });
