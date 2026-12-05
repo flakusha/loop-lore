@@ -32,7 +32,13 @@ function setFlag(enabled: boolean,): void {
 function seed(): void {
   registry.unregisterAll();
   registry.register(plugin,);
-  registry.addTools("tool-gate-test", [tool("rtk_run",), tool("ctx_call",), tool("ordinary",),],);
+  registry.addTools("tool-gate-test", [
+    tool("rtk_run",),
+    tool("ctx_call",),
+    tool("ordinary",),
+    tool("ast_grep_search",),
+    tool("ast_grep_rewrite",),
+  ],);
 }
 
 beforeEach(() => {
@@ -48,7 +54,13 @@ afterAll(() => {
 describe("external tools in gatePluginToolsByRole", () => {
   test("unassigned persona keeps every tool when the flag is off", () => {
     setFlag(false,);
-    expect(gatePluginToolsByRole(null,).map((t,) => t.name),).toEqual(["rtk_run", "ctx_call", "ordinary",],);
+    expect(gatePluginToolsByRole(null,).map((t,) => t.name),).toEqual([
+      "rtk_run",
+      "ctx_call",
+      "ordinary",
+      "ast_grep_search",
+      "ast_grep_rewrite",
+    ],);
   });
 
   test("unassigned persona loses external tools when the flag is on", () => {
@@ -67,6 +79,29 @@ describe("external tools in gatePluginToolsByRole", () => {
     },],);
 
     expect(gatePluginToolsByRole("dev-assistant",).map((t,) => t.name),).toEqual(["rtk_run", "ordinary",],);
+  });
+
+  test("rewrite is granted only by exact role.tools membership", () => {
+    setFlag(true,);
+    registry.addAgentRoles("tool-gate-test", [{
+      id: "search-only",
+      name: "Search only",
+      description: "search without rewrite",
+      systemPrompt: "",
+      tools: ["ast_grep_search",],
+    },],);
+
+    expect(gatePluginToolsByRole("search-only",).map((t,) => t.name),).toEqual(["ast_grep_search",],);
+
+    registry.addAgentRoles("tool-gate-test", [{
+      id: "rewrite-granted",
+      name: "Rewrite granted",
+      description: "explicit write grant",
+      systemPrompt: "",
+      tools: ["ast_grep_rewrite",],
+    },],);
+
+    expect(gatePluginToolsByRole("rewrite-granted",).map((t,) => t.name),).toEqual(["ast_grep_rewrite",],);
   });
 
   test("unresolvable role still fails closed", () => {

@@ -23,6 +23,7 @@ import { loadConfig, } from "../config/load";
 import type { Config, McpServerEntry, } from "../config/schema";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
+import { astGrepRewriteTool, astGrepSearchTool, } from "./ast-grep-tools";
 import {
   ctxCallTool,
   DEFAULT_TIMEOUT_MS,
@@ -291,5 +292,5 @@ export const sandboxRunTool = createSandboxRunTool();
  */
 export function optInExternalTools(env: NodeJS.ProcessEnv = process.env,): readonly ToolDefinition[] {
   if (!externalToolsEnabled(env,)) { return []; }
-  return [rtkRunTool, ctxCallTool, webSearchTool, sandboxRunTool,];
+  return [rtkRunTool, ctxCallTool, webSearchTool, sandboxRunTool, astGrepSearchTool, astGrepRewriteTool,];
 }

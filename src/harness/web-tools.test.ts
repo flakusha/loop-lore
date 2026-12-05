@@ -130,9 +130,16 @@ describe("opt-in gate", () => {
     expect(optInExternalTools({ [EXTERNAL_TOOLS_ENV]: "true", },),).toEqual([],);
   });
 
-  test("all four external tools register with the flag on", () => {
+  test("all six external tools register with the flag on", () => {
     const names = optInExternalTools({ [EXTERNAL_TOOLS_ENV]: "1", },).map((tool,) => tool.name);
-    expect(names,).toEqual(["rtk_run", "ctx_call", "web_search", "sandbox_run",],);
+    expect(names,).toEqual([
+      "rtk_run",
+      "ctx_call",
+      "web_search",
+      "sandbox_run",
+      "ast_grep_search",
+      "ast_grep_rewrite",
+    ],);
   });
 });
 
@@ -148,6 +155,8 @@ describe("prompt surface", () => {
     const content = out[0]?.content as string;
     expect(content,).toContain("web_search",);
     expect(content,).toContain("sandbox_run",);
+    expect(content,).toContain("ast_grep_search",);
+    expect(content,).toContain("ast_grep_rewrite",);
     expect(content,).toContain("LOOP_LORE_EXTERNAL_TOOLS=1",);
   });
 });
@@ -157,6 +166,8 @@ describe("role gate", () => {
     const inherited = subagentSubset(false,).map((entry,) => entry.name);
     expect(inherited,).toContain(WEB_SEARCH,);
     expect(inherited,).not.toContain(SANDBOX_RUN,);
+    expect(inherited,).toContain("ast_grep_search",);
+    expect(inherited,).not.toContain("ast_grep_rewrite",);
 
     const granted = subagentSubset(true,).map((entry,) => entry.name);
     expect(granted,).toContain(SANDBOX_RUN,);
@@ -171,7 +182,7 @@ describe("role gate", () => {
 
   test("the write-classified tools are ctx_call and sandbox_run", () => {
     const writers = TOOL_REGISTRY.filter((entry,) => entry.sideEffects === "write").map((entry,) => entry.name);
-    expect(writers,).toEqual(["ctx_call", "sandbox_run",],);
+    expect(writers,).toEqual(["ctx_call", "sandbox_run", "ast_grep_rewrite",],);
   });
 
   test("the catalog lines carry both names and no schema", () => {

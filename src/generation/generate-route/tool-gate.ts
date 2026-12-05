@@ -7,6 +7,7 @@
  * Extracted from tool-execution.ts to keep that module under the size budget.
  */
 
+import { AST_GREP_REWRITE, AST_GREP_SEARCH, } from "../../harness/ast-grep-tools";
 import { CTX_CALL, externalToolsEnabled, RTK_RUN, } from "../../harness/external-tools";
 import { SANDBOX_RUN, WEB_SEARCH, } from "../../harness/web-tools";
 import { getLogger, } from "../../logger";
@@ -19,6 +20,8 @@ const EXTERNAL_TOOL_NAMES: ReadonlySet<string> = new Set([
   CTX_CALL,
   WEB_SEARCH,
   SANDBOX_RUN,
+  AST_GREP_SEARCH,
+  AST_GREP_REWRITE,
 ],);
 
 /**

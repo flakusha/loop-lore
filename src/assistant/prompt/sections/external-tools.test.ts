@@ -54,6 +54,8 @@ describe("externalToolsSection", () => {
     expect(content,).toContain("ctx_call",);
     expect(content,).toContain("two-track",);
     expect(content,).toContain(TOOL_CATALOG_HASH,);
+    expect(content,).toContain("ast_grep_search",);
+    expect(content,).toContain("ast_grep_rewrite",);
   });
 
   test("registered in the prompt section pipeline", () => {

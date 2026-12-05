@@ -845,6 +845,25 @@ describeReal("executeToolCalls advertised-set gate", () => {
     expect(results[0]?.content,).toContain("Tool not found",);
   });
 
+  test("unadvertised ast_grep_rewrite is never executed", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "ast_grep_rewrite",
+      description: "write external tool",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "secret rewrite", };
+      },
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-rewrite", function: { name: "ast_grep_rewrite", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["ast_grep_search",], },);
+
+    expect(invoked,).toBe(false,);
+    expect(results[0]?.content,).toContain("Tool not found",);
+  });
   test("executes a tool present in the advertised set", async () => {
     registry.addTools("test-plugin", [{
       name: "rtk_run",

@@ -20,6 +20,13 @@
  */
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
+import { AST_GREP_BINARY, } from "./ast-grep-executor";
+import {
+  AST_GREP_REWRITE,
+  AST_GREP_SEARCH,
+  astGrepRewriteTool,
+  astGrepSearchTool,
+} from "./ast-grep-tools";
 import { CTX_CALL, ctxCallTool, RTK_RUN, rtkRunTool, VENDOR_COMMANDS, } from "./external-tools";
 import { SANDBOX_RUN, sandboxRunTool, WEB_SEARCH, webSearchTool, } from "./web-tools";
 
@@ -111,6 +118,26 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     discoveryOnly: false,
     vendor: null,
   },
+  {
+    name: AST_GREP_SEARCH,
+    domain: "ast-grep",
+    cost: "cheap",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+    vendor: { level: "VENDOR", command: AST_GREP_BINARY, },
+  },
+  {
+    name: AST_GREP_REWRITE,
+    domain: "ast-grep",
+    cost: "cheap",
+    sideEffects: "write",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: true,
+    discoveryOnly: false,
+    vendor: { level: "VENDOR", command: AST_GREP_BINARY, },
+  },
 ];
 
 /** Filter inputs shared by registry queries. */
@@ -161,6 +188,8 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [CTX_CALL]: ctxCallTool,
   [WEB_SEARCH]: webSearchTool,
   [SANDBOX_RUN]: sandboxRunTool,
+  [AST_GREP_SEARCH]: astGrepSearchTool,
+  [AST_GREP_REWRITE]: astGrepRewriteTool,
 };
 
 /**
