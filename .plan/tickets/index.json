@@ -29174,6 +29174,20 @@
     "source": ".plan/tickets/TASK-agent-api-boundary-capability-enforcement.md",
     "status": "Not Started"
   },
+  "TASK-AGENT-LSP-DIAGNOSTICS-VIA-ROOT-INSTANCE-ADAPTER": {
+    "hash": "b9028af",
+    "git_issue": "b9028af",
+    "extid": "TASK-AGENT-LSP-DIAGNOSTICS-VIA-ROOT-INSTANCE-ADAPTER",
+    "type": "TASK",
+    "title": "Agent LSP diagnostics via root instance adapter",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-agent-lsp-diagnostics-via-root-instance-adapter.md",
+    "status": "open"
+  },
   "TASK-AGENT-MEMORY-SCORING": {
     "epic": "epic-memory-knowledge-systems",
     "extid": "TASK-AGENT-MEMORY-SCORING",
@@ -49579,6 +49593,20 @@
     "source": ".plan/tickets/TASK-index-json-writer-sorts-keys-on-write-hand-appended-entry-ca.md",
     "status": "Not Started"
   },
+  "TASK-INFERENCE-AWARE-LIFETIME-FOR-SHARED-HARNESS-INSTANCES": {
+    "hash": "28a342f",
+    "git_issue": "28a342f",
+    "extid": "TASK-INFERENCE-AWARE-LIFETIME-FOR-SHARED-HARNESS-INSTANCES",
+    "type": "TASK",
+    "title": "Inference-aware lifetime for shared harness instances",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-inference-aware-lifetime-for-shared-harness-instances.md",
+    "status": "open"
+  },
   "TASK-INFERENCE-BROWSER-WLLAMA-GGUF": {
     "epic": "",
     "extid": "TASK-INFERENCE-BROWSER-WLLAMA-GGUF",
@@ -62154,6 +62182,20 @@
     "source": ".plan/tickets/TASK-rollback-ledger-append-only-mutation-log-blob-store-for-tmp-.md",
     "status": "open"
   },
+  "TASK-ROOT-KEYED-SHARED-LSP-AST-INSTANCE-REGISTRY": {
+    "hash": "75af8ea",
+    "git_issue": "75af8ea",
+    "extid": "TASK-ROOT-KEYED-SHARED-LSP-AST-INSTANCE-REGISTRY",
+    "type": "TASK",
+    "title": "Root-keyed shared LSP/AST instance registry",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-root-keyed-shared-lsp-ast-instance-registry.md",
+    "status": "in_progress"
+  },
   "TASK-ROTATION-BEHAVIOUR-TRAINING-TARGETS": {
     "hash": "90fa066",
     "git_issue": "90fa066",
@@ -63912,6 +63954,20 @@
       "git"
     ],
     "source": ".plan/tickets/TASK-shared-multi-worktree-git-projects.md",
+    "status": "open"
+  },
+  "TASK-SHARED-READ-ONLY-AST-INDEX-KEYED-BY-ROOT-HEAD-AND-TOOLCHAIN": {
+    "hash": "bfd0474",
+    "git_issue": "bfd0474",
+    "extid": "TASK-SHARED-READ-ONLY-AST-INDEX-KEYED-BY-ROOT-HEAD-AND-TOOLCHAIN",
+    "type": "TASK",
+    "title": "Shared read-only AST index keyed by root HEAD and toolchain",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-shared-read-only-ast-index-keyed-by-root-head-and-toolchain.md",
     "status": "open"
   },
   "TASK-SHARED-SCHEMAS": {
@@ -68062,6 +68118,20 @@
     "source": ".plan/tickets/TASK-vector-gen-svg-serve-safety.md",
     "status": "Not Started",
     "git_issue": "c910362"
+  },
+  "TASK-VENDOR-SERENA-AND-WIRE-MCP-LEVEL-BACKEND": {
+    "hash": "c5326e2",
+    "git_issue": "c5326e2",
+    "extid": "TASK-VENDOR-SERENA-AND-WIRE-MCP-LEVEL-BACKEND",
+    "type": "TASK",
+    "title": "Vendor Serena and wire MCP-level backend",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-vendor-serena-and-wire-mcp-level-backend.md",
+    "status": "open"
   },
   "TASK-VERIFY-ACTOR-KIND-PARTICIPANT-FILTER": {
     "hash": "6438f76",
