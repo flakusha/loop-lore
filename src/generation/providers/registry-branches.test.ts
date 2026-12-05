@@ -39,6 +39,25 @@ import {
 import type { ProviderCapabilities, } from "./types";
 import { ByoKeyDecryptError, } from "./user-api-key";
 
+import {
+  clearRoutingDecisions,
+  getRoutingDecisions,
+  ROUTING_DECISION_OBSERVABILITY_ENV,
+} from "../routing/decision-record";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Resolution-branch coverage for the provider registry
+ * (src/generation/providers/registry.ts).
+ *
+ * `callWithFailover` cancellation semantics are covered by
+ * registry.test.ts; here: listProviders, buildFailoverList, the
+ * resolveProvider server-default/BYO paths, and initializeProviders.
+ * All provider names are `sm-cov-*` unique so the shared global
+ * registry is never polluted for other test files.
+ */
+
 /** Base generation config with no providers and an unresolvable default. */
 function emptyConfig(): Config {
   return {
@@ -696,5 +715,66 @@ describe("initializeProviders", () => {
     // Second run takes the already-registered fast path.
     initializeProviders(config,);
     expect(getProvider("sm-cov-init-a",),).toBeDefined();
+  });
+});
+
+describe("buildFailoverList — routing decision observability", () => {
+  test("records consulted decision with winner and metadata when enabled", () => {
+    clearRoutingDecisions();
+    process.env[ROUTING_DECISION_OBSERVABILITY_ENV] = "1";
+    try {
+      registerPriced("sm-cov-dr-a", 0.03,);
+      registerPriced("sm-cov-dr-b", 0.01,);
+      const config = routingConfig("cheapest", ["sm-cov-dr-b",],);
+
+      const names = buildFailoverList("sm-cov-dr-a", config, TURN,).map((e,) => e.name);
+      expect(names,).toEqual(["sm-cov-dr-b", "sm-cov-dr-a",],);
+
+      const records = getRoutingDecisions();
+      expect(records.length,).toBe(1,);
+      expect(records[0]?.source,).toBe("generation-failover",);
+      expect(records[0]?.taskType,).toBe("interactive-turn",);
+      expect(records[0]?.winner,).toBe("sm-cov-dr-b",);
+      expect(records[0]?.outcome,).toBe("selected",);
+      expect(records[0]?.candidates.map((c,) => c.id),).toEqual(["sm-cov-dr-a", "sm-cov-dr-b",],);
+      expect(records[0]?.skips,).toEqual([],);
+      expect(JSON.stringify(records[0],),).not.toContain("prompt",);
+    } finally {
+      clearRoutingDecisions();
+      delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    }
+  });
+
+  test("records not-consulted case minimally when enabled", () => {
+    clearRoutingDecisions();
+    process.env[ROUTING_DECISION_OBSERVABILITY_ENV] = "1";
+    try {
+      registerPriced("sm-cov-dr2-a", 0.01,);
+      registerPriced("sm-cov-dr2-b", 0.02,);
+      const config = routingConfig("capability-match", ["sm-cov-dr2-b",],);
+
+      const names = buildFailoverList("sm-cov-dr2-a", config, TURN,).map((e,) => e.name);
+      expect(names,).toEqual(["sm-cov-dr2-a", "sm-cov-dr2-b",],);
+
+      const records = getRoutingDecisions();
+      expect(records.length,).toBe(1,);
+      expect(records[0]?.outcome,).toBe("not-consulted",);
+      expect(records[0]?.policySource,).toBe("not-consulted",);
+      expect(records[0]?.winner,).toBe("sm-cov-dr2-a",);
+    } finally {
+      clearRoutingDecisions();
+      delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    }
+  });
+
+  test("default off records nothing", () => {
+    clearRoutingDecisions();
+    delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    registerPriced("sm-cov-dr3-a", 0.03,);
+    registerPriced("sm-cov-dr3-b", 0.01,);
+    const config = routingConfig("cheapest", ["sm-cov-dr3-b",],);
+
+    buildFailoverList("sm-cov-dr3-a", config, TURN,);
+    expect(getRoutingDecisions(),).toEqual([],);
   });
 });

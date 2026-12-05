@@ -32,12 +32,38 @@ import { UsageLedger, } from "./usage-ledger";
 import { type HonkboxModelsResult, } from "../honkbox/models";
 import { type HarnessUsageReport, } from "./adapter-types";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
+import {
+  clearRoutingDecisions,
+  getRoutingDecisions,
+  ROUTING_DECISION_OBSERVABILITY_ENV,
+} from "../../generation/routing/decision-record";
+import {
+  getHarnessSkipReasonCounts,
+  resetHarnessSkipReasonCounters,
+} from "./skip-reason-counters";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
 beforeEach(() => {
   resetHarnessAdminSettings();
+  resetHarnessSkipReasonCounters();
+  clearRoutingDecisions();
+  delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
 },);
 
 afterEach(() => {
   resetHarnessAdminSettings();
+  resetHarnessSkipReasonCounters();
+  clearRoutingDecisions();
+  delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
 },);
 
 /** Build a profile config. */
@@ -705,6 +731,106 @@ describe("isConfiguredHarnessModel", () => {
 
   it("is false on the unseeded store", () => {
     expect(isConfiguredHarnessModel("p/good", "p",),).toBe(false,);
+  });
+});
+
+describe("ProfileSelector skip-reason counters", () => {
+  it("increments fixed skip reasons at admission points", async () => {
+    let t = 10_000;
+    const clock = (): number => t;
+    const gated = cfg("gated", "d/good", "d/fast", {
+      harness: "codex",
+      tosGrayzoneAcknowledged: undefined,
+    },);
+
+    const limited = cfg("limited", "l/good", "l/flash", { limits: { rpm: 1, }, },);
+    const broken = cfg("broken", "b/good", "b/fast", { health: { maxConsecutiveFailures: 1, cooldownMs: 5_000, }, },);
+
+    const { selector, factory, } = makeSelector(
+      [gated, limited, broken,],
+      {
+        gated: { models: ["d/good", "d/fast",], },
+        limited: { models: ["l/good", "l/flash",], },
+        broken: { models: ["b/good", "b/fast",], failPrompt: "prompt", },
+      },
+      { clock, },
+    );
+
+    // Exhaust limited profile.
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], profile: "limited", }, "hi", factory,);
+    // Trip breaker on broken profile.
+    await expect(
+      selector.runTurn(
+        { taskType: "mechanical", needsCapabilities: [], profile: "broken", },
+        "hi",
+        fakeFactory({},).factory,
+      ),
+    ).rejects.toThrow();
+
+    // Selection pass: gated=tos, limited=quota, broken=breaker.
+    const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
+    expect(picks,).toEqual([],);
+
+    // health: profile probe is not healthy.
+    const sick = cfg("sick", "s/good", "s/fast",);
+    const { selector: selectorHealth, } = makeSelector([sick,], { sick: { models: [], failProbe: true, }, },);
+    const healthPicks = await selectorHealth.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
+    expect(healthPicks,).toEqual([],);
+
+    // Explicit model mismatch and capability mismatch on a healthy profile.
+    const ok = cfg("ok", "o/good", "o/fast",);
+    const { selector: selector2, } = makeSelector([ok,], { ok: { models: ["o/good", "o/fast",], }, },);
+    const mismatch = await selector2.select({
+      taskType: "mechanical",
+      needsCapabilities: ["tools",],
+      model: "o/other",
+    },);
+
+    expect(mismatch,).toEqual([],);
+    const cap = await selector2.select({
+      taskType: "mechanical",
+      needsCapabilities: ["thinking",],
+    },);
+
+    expect(cap,).toEqual([],);
+
+    const counts = getHarnessSkipReasonCounts();
+    expect(counts.tos_unacknowledged,).toBeGreaterThanOrEqual(1,);
+    expect(counts.quota,).toBeGreaterThanOrEqual(1,);
+    expect(counts.breaker,).toBeGreaterThanOrEqual(1,);
+    expect(counts.health,).toBeGreaterThanOrEqual(1,);
+    expect(counts.model_not_allowed,).toBeGreaterThanOrEqual(1,);
+    expect(counts.capability,).toBeGreaterThanOrEqual(1,);
+  });
+});
+
+describe("ProfileSelector routing decision observability", () => {
+  it("records metadata-only decision when enabled", async () => {
+    process.env[ROUTING_DECISION_OBSERVABILITY_ENV] = "1";
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+
+    const turn = await selector.runTurn({ taskType: "mechanical", needsCapabilities: ["tools",], }, "hi", factory,);
+    expect(turn.profile,).toBe("p",);
+
+    const records = getRoutingDecisions();
+    expect(records.length,).toBeGreaterThanOrEqual(1,);
+    const selected = records.find((r,) => r.outcome === "selected" && r.policySource === "run-turn");
+    expect(selected?.source,).toBe("harness-profile-selector",);
+    expect(selected?.taskType,).toBe("mechanical",);
+    expect(selected?.winner,).toBe("p",);
+    expect(selected?.candidates[0]?.id,).toBe("p",);
+    expect(selected?.candidates[0]?.model,).toBe("zai/flash",);
+    // metadata only
+    expect(JSON.stringify(records,),).not.toContain('"hi"',);
+  });
+
+  it("does not record when disabled by default", async () => {
+    delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+    const p = cfg("p", "zai/glm", "zai/flash",);
+    const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
+    await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,);
+    expect(getRoutingDecisions(),).toEqual([],);
   });
 });
 
