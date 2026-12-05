@@ -16,7 +16,7 @@ import {
   jsonError,
   notFoundResponse,
 } from "../../routes/http-utils";
-import { safeJsonStringify, } from "../../utils";
+import { safeJsonParse, safeJsonStringify, } from "../../utils";
 import { requireAgentScope, } from "./auth";
 import type { AgentRouteOpts, CheckExecution, } from "./types";
 
@@ -135,17 +135,21 @@ function sseCheckResponse(execution: CheckExecution, cwd: string, timeoutMs: num
         const exitCode = await execution.exited;
         let summary: Summary | undefined;
         try {
-          const report = await Bun.file(join(cwd, ".tmp", "check-report.json",),).json() as {
-            summary?: { total?: number; passed?: number; failed?: number; durationMs?: number };
-          };
-
-          if (report.summary) {
-            summary = {
-              gates: report.summary.total ?? 0,
-              passed: report.summary.passed ?? 0,
-              failed: report.summary.failed ?? 0,
-              durationMs: report.summary.durationMs ?? Date.now() - startMs,
-            };
+          const text = await Bun.file(join(cwd, ".tmp", "check-report.json",),).text();
+          const parsed = safeJsonParse<unknown>(text,);
+          if (parsed.ok && parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value,)) {
+            const obj = parsed.value as Record<string, unknown>;
+            const s2 = obj.summary;
+            if (s2 && typeof s2 === "object" && !Array.isArray(s2,)) {
+              const ss = s2 as Record<string, unknown>;
+              const total = typeof ss.total === "number" && Number.isFinite(ss.total,) ? Math.trunc(ss.total,) : 0;
+              const passed = typeof ss.passed === "number" && Number.isFinite(ss.passed,) ? Math.trunc(ss.passed,) : 0;
+              const failed = typeof ss.failed === "number" && Number.isFinite(ss.failed,) ? Math.trunc(ss.failed,) : 0;
+              const durationMs = typeof ss.durationMs === "number" && Number.isFinite(ss.durationMs,)
+                ? ss.durationMs
+                : Date.now() - startMs;
+              summary = { gates: total, passed, failed, durationMs, };
+            }
           }
         } catch {
           // no report (stubbed runner / early kill) — derive from the stream

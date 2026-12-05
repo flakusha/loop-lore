@@ -140,7 +140,11 @@ export function createClient(baseUrl: string,) {
 
   /** One authenticated GET so the server re-issues a session-bound CSRF token. */
   async function bootstrapCsrf(): Promise<void> {
-    await request<unknown>("GET", "/api/v1/auth/me",);
+    const res = await request<unknown>("GET", "/api/v1/auth/me",);
+    if (!res.ok) {
+      const detail = res.error ?? res.code ?? "(no body)";
+      throw new Error(`CSRF bootstrap GET /api/v1/auth/me failed: ${res.status} ${detail}`,);
+    }
   }
 
   return {
