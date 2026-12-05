@@ -98,27 +98,42 @@ afterEach(async () => {
 /**
  * Read an SSE response until it carries the marker.
  * The turn's frames are buffered BEFORE the stream is opened, so the replay
- * arrives on the first reads — a hang here is a real failure, and bun's
- * per-test timeout is the bound (no timer of our own).
+ * arrives on the first reads — but a missing marker must not hang until bun's
+ * per-test timeout; `timeoutMs` bounds the wait with a diagnostic.
  * @param res - the open response
  * @param marker - the text that ends the read
+ * @param timeoutMs - max wait for the marker
  * @returns everything read so far
  */
-async function readUntil(res: Response, marker: string,): Promise<string> {
+async function readUntil(res: Response, marker: string, timeoutMs = 15_000,): Promise<string> {
   const body = res.body;
   if (!body) { throw new Error("SSE response carried no body",); }
 
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let text = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const { promise: deadline, reject: onTimeout, } = Promise.withResolvers<never>();
+  // Real timer: bounds real SSE I/O; fake timers cannot advance a socket read.
+  timer = setTimeout(() => {
+    const tail = text.slice(-500,);
+    onTimeout(
+      new Error(
+        `SSE read timed out after ${timeoutMs}ms waiting for marker ${JSON.stringify(marker,)}; tail=${
+          JSON.stringify(tail,)
+        }`,
+      ),
+    );
+  }, timeoutMs,);
   try {
     while (!text.includes(marker,)) {
-      const chunk = await reader.read();
+      const chunk = await Promise.race([reader.read(), deadline,],);
       if (chunk.done) { break; }
       text += decoder.decode(chunk.value, { stream: true, },);
     }
   } finally {
-    await reader.cancel();
+    clearTimeout(timer,);
+    await reader.cancel().catch(() => undefined);
   }
 
   return text;
