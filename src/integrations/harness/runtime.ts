@@ -37,6 +37,7 @@ import { resolve, } from "node:path";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
@@ -80,6 +81,10 @@ export interface CreateHarnessRuntimeOptions {
   acp: HarnessAcpConfig;
   /** Adapter factory override; tests inject fakes, production resolves per-profile flavor. */
   factory?: HarnessAdapterFactory;
+  /** Injected shadow-grading catalog; advisory only, applied when the flag is on. */
+  characteristics?: readonly GradingCharacteristicRow[];
+  /** Explicit opt-in for the advisory tie-break; off by default. */
+  characteristicTieBreak?: boolean;
 }
 
 /**
@@ -368,7 +373,11 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   registry = composed;
   const ledger = new UsageLedger();
   const breaker = new ProfileBreaker((profile,) => composed.healthThresholds(profile,));
-  const selector = new ProfileSelector({ registry: composed, ledger, breaker, },);
+  const selector = new ProfileSelector({ registry: composed, ledger, breaker, }, {
+    characteristics: options.characteristics,
+    characteristicTieBreak: options.characteristicTieBreak,
+  },);
+
   return { acp: options.acp, registry: composed, selector, ledger, breaker, permissions, factory: queueFactory, };
 }
 
@@ -383,9 +392,22 @@ let runtime: HarnessRuntime | null = null;
  * @param acp - the loaded `harness.acp` config (empty section when unconfigured)
  * @param factory - adapter factory override; a dev/test seam, exactly like
  *   {@link createHarnessRuntime}'s. Production omits it.
+ * @param catalog - boot-loaded advisory catalog rows and the opt-in flag;
+ *   omitted (or flag off) keeps the selector's prior behavior.
  */
-export function initHarnessRuntime(acp: HarnessAcpConfig, factory?: HarnessAdapterFactory,): void {
-  runtime = acp.enabled ? createHarnessRuntime({ acp, factory, },) : null;
+export function initHarnessRuntime(
+  acp: HarnessAcpConfig,
+  factory?: HarnessAdapterFactory,
+  catalog?: Pick<CreateHarnessRuntimeOptions, "characteristics" | "characteristicTieBreak">,
+): void {
+  runtime = acp.enabled
+    ? createHarnessRuntime({
+      acp,
+      factory,
+      characteristics: catalog?.characteristics,
+      characteristicTieBreak: catalog?.characteristicTieBreak,
+    },)
+    : null;
 }
 
 /**
