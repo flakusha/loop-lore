@@ -433,6 +433,7 @@ export async function refreshHarnessGradingScores(db: Kysely<DB>,): Promise<void
   const scores = await loadGradingBoardScores(db,);
   runtime?.selector.setBoardScores(scores,);
 }
+
 /**
  * Close every harness child process. Null-safe: a disabled/unconfigured
  * runtime composes nothing, so there is nothing to close. Sync — safe to
