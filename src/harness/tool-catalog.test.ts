@@ -42,6 +42,7 @@ describe("versioned tool catalog", () => {
         ? { ...entry, parameters: { ...entry.parameters, extra: true, }, }
         : entry
     );
+
     expect(catalogHash(edited,),).not.toBe(TOOL_CATALOG_HASH,);
   });
 
@@ -49,6 +50,7 @@ describe("versioned tool catalog", () => {
     for (const entry of TOOL_CATALOG) {
       expect(rerouteCatalogTool(entry.name,),).toBe(entry.executorId,);
     }
+
     expect(rerouteCatalogTool("write_memory_note",),).toBe("write_memory_note",);
   });
 
