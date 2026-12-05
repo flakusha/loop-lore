@@ -15,6 +15,8 @@ import { ModelRole, } from "../db/enums-core";
 import type { DB, } from "../db/schema";
 import type { GenerationRoutingConfig, } from "../generation/routing/routing-config";
 import { RERANKING, } from "../generation/routing/task-signal";
+import { setRoutingCatalog, } from "../models/grading-characteristics-catalog";
+import type { GradingCharacteristicRow, } from "../models/grading-shadow";
 import { recordRanking, } from "../models/rankings";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertModelRoleOverrides, } from "../test-utils/insert-helpers";
@@ -287,6 +289,36 @@ describe("dedicated rerank role", () => {
   });
 });
 
+/** One recent advisory row matching a routed endpoint identity. */
+function catalogRow(provider: string, model: string, verdict: string,): GradingCharacteristicRow {
+  const end = Date.now() - 60_000;
+  return {
+    provider,
+    model,
+    profile: "",
+    tier: "",
+    task_type: "",
+    surface: "",
+    context_band: "",
+    verdict,
+    confidence: 0.9,
+    sample_count: 10,
+    use_scenario_tags_json: "[]",
+    pitfall_tags_json: "[]",
+    evidence_refs_json: "[]",
+    quality_score: 0.8,
+    error_rate: 0,
+    latency_p50_ms: 100,
+    latency_p95_ms: 200,
+    cost_per_1k_observed: null,
+    window_start: new Date(end - 60_000,).toISOString(),
+    window_end: new Date(end,).toISOString(),
+    last_graded_at: new Date(end,).toISOString(),
+    rubric_version: "v1",
+    source: "shadow",
+  };
+}
+
 describe("rerank routing signal", () => {
   /** Routing policy that rotates one task type's candidate order. */
   function roundRobin(taskType: string,): GenerationRoutingConfig {
@@ -339,5 +371,27 @@ describe("rerank routing signal", () => {
       signal: RERANKING,
       defaultUrl: OPENROUTER_BASE_URL,
     },),).toBe(OPENROUTER_BASE_URL,);
+  });
+
+  test("injects the boot-time catalog into the background endpoint route", () => {
+    process.env.RERANK_BASE_URL = "http://127.0.0.1:3333";
+    process.env.EMBEDDINGS_BASE_URL = "http://127.0.0.1:4444";
+    const routing: GenerationRoutingConfig = {
+      strategy: "capability-match",
+      characteristicTieBreak: true,
+    };
+
+    setRoutingCatalog([catalogRow("EMBEDDINGS_BASE_URL", "rerank-model", "good",),],);
+    try {
+      const endpoint = resolveBackgroundEndpoint(["RERANK_BASE_URL", "EMBEDDINGS_BASE_URL",], {
+        routing,
+        signal: RERANKING,
+        model: "rerank-model",
+      },);
+
+      expect(endpoint,).toBe("http://127.0.0.1:4444",);
+    } finally {
+      setRoutingCatalog([],);
+    }
   });
 });

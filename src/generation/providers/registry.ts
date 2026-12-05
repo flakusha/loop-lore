@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/generation/providers/registry.ts — Provider registry + resolveProvider
 //
 // Central registry for LLM provider instances. Providers register at startup.
 // resolveProvider() handles resolution order: user BYO key → chat → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
-
 // size-allow: 275
-
-import type { Kysely, } from "kysely";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
+import type { Kysely, } from "kysely";
+import type { LLMProvider, UserApiKeyResolver, } from "./types";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
-import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
+import { circuitBreaker, } from "./circuit-breaker";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -229,7 +227,7 @@ export function buildFailoverList(
       ...entry.provider.capabilities,
     }));
 
-    const routed = sharedRouter(routing,).route(signal, candidates,);
+    const routed = sharedRouter(routing,).route(signal, candidates, { catalog: getRoutingCatalog(), },);
     // The router owns the whole order, primary included: emitting the caller's
     // primary first AND the router's chain would dispatch one provider twice and
     // never attempt the one the router actually chose. A null primary means

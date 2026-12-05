@@ -21,6 +21,8 @@ import type { Config, } from "../../config/schema";
 import { encryptValue, } from "../../crypto";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { setRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { MockLLMProvider, } from "../../test-utils/mock-provider";
 import type { GenerationRoutingConfig, } from "../routing/routing-config";
@@ -107,6 +109,38 @@ function routingConfig(
 
 /** A chat turn signal — the production shape a generate dispatch carries. */
 const TURN: TaskSignal = { taskType: "interactive-turn", };
+
+/** One recent advisory row matching a candidate identity. */
+function catalogRow(provider: string, model: string, verdict: string,): GradingCharacteristicRow {
+  const end = Date.now() - 60_000;
+
+  return {
+    provider,
+    model,
+    profile: "",
+    tier: "",
+    task_type: "",
+    surface: "",
+    context_band: "",
+    verdict,
+    confidence: 0.9,
+    sample_count: 10,
+    use_scenario_tags_json: "[]",
+    pitfall_tags_json: "[]",
+    evidence_refs_json: "[]",
+    quality_score: 0.8,
+    error_rate: 0,
+    latency_p50_ms: 100,
+    latency_p95_ms: 200,
+    cost_per_1k_observed: null,
+    window_start: new Date(end - 60_000,).toISOString(),
+    window_end: new Date(end,).toISOString(),
+    last_graded_at: new Date(end,).toISOString(),
+    rubric_version: "v1",
+    source: "shadow",
+  };
+}
+
 let testDb: Kysely<DB>;
 let testSqlite: Database;
 
@@ -151,6 +185,8 @@ afterAll(() => {
       "sm-cov-deepl",
       "sm-cov-lt",
       "sm-cov-gt",
+      "sm-cov-catalog-a",
+      "sm-cov-catalog-b",
     ]
   ) { unregisterProvider(name,); }
 
@@ -342,6 +378,25 @@ describe("buildFailoverList", () => {
     },).map((e,) => e.name);
 
     expect(names,).toEqual(["sm-cov-noop-a", "sm-cov-noop-b",],);
+  });
+
+  test("injects the boot-time catalog into the advisory tie-break", () => {
+    registerMock("sm-cov-catalog-a",);
+    registerMock("sm-cov-catalog-b",);
+    const config = routingConfig("capability-match", ["sm-cov-catalog-b",],);
+    config.generation.routing!.characteristicTieBreak = true;
+    config.generation.defaultModels = {
+      "sm-cov-catalog-a": "catalog-primary",
+      "sm-cov-catalog-b": "catalog-fallback",
+    };
+
+    setRoutingCatalog([catalogRow("sm-cov-catalog-a", "catalog-primary", "poor",),],);
+    try {
+      const names = buildFailoverList("sm-cov-catalog-a", config, TURN,).map((e,) => e.name);
+      expect(names,).toEqual(["sm-cov-catalog-b", "sm-cov-catalog-a",],);
+    } finally {
+      setRoutingCatalog([],);
+    }
   });
 });
 

@@ -16,6 +16,7 @@
 import { type RoutableModel, sharedRouter, } from "../generation/routing/router";
 import type { GenerationRoutingConfig, } from "../generation/routing/routing-config";
 import { BACKGROUND, type TaskSignal, } from "../generation/routing/task-signal";
+import { getRoutingCatalog, } from "../models/grading-characteristics-catalog";
 
 /** Fallback endpoint when no env var is set (local Ollama default). */
 const DEFAULT_ENDPOINT = "http://localhost:11434";
@@ -98,6 +99,7 @@ export function resolveBackgroundEndpoint(
 
   if (candidates.length === 0) { return DEFAULT_ENDPOINT; }
   if (candidates.length === 1) { return candidates[0]!.baseUrl; }
-  return sharedRouter(opts.routing,).route(opts.signal ?? BACKGROUND, candidates,).primary?.baseUrl ??
-    candidates[0]!.baseUrl;
+  return sharedRouter(opts.routing,).route(opts.signal ?? BACKGROUND, candidates, {
+    catalog: getRoutingCatalog(),
+  },).primary?.baseUrl ?? candidates[0]!.baseUrl;
 }
