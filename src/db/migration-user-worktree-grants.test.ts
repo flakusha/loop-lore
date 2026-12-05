@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { type Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
-import { down, up, } from "./migrations/025_user_worktree_grants";
+import { down, up, } from "./migrations/028_user_worktree_grants";
 
 let fixture: TestDb;
 let db: Kysely<DB>;
@@ -35,7 +35,7 @@ function addGrant(id: string, userId: string, worktreeRef: string, admin: string
   ).run(id, userId, worktreeRef, admin,);
 }
 
-describe("025_user_worktree_grants", () => {
+describe("028_user_worktree_grants", () => {
   test("down removes the table and raw index; up recreates both", async () => {
     await down(db as Kysely<unknown>,);
     expect(master("user_worktree_grants",),).toBeNull();

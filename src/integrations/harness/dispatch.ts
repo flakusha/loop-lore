@@ -147,7 +147,6 @@ export async function dispatchHarnessTurn(
   // between enqueue (or any earlier check) and this line fails closed below
   // instead of executing at the old role.
   const liveRole = await resolveUserRole(options.database, options.userId,);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   // A NON-admin caller runs under a THREAD binding: a server-resolved
   // principal (one user, one chat, one actor) plus the thread user's own
   // provider keys. The admin path is untouched — it never resolves a thread
@@ -305,7 +304,6 @@ export async function dispatchHarnessTurn(
       scope
         ? { connection: "thread", scope, }
         : { connection: "shared", },
-
     );
   } catch (error) {
     recordExecRun({

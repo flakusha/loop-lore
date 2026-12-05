@@ -74,7 +74,6 @@ interface ScopedToolExecutionContext extends ToolExecutionContext {
   readonly scope?: ExternalToolScope;
 }
 
-// hint: Structural and logic conflict. Both design and behavior differ.
 function toolContext(ctx: CommandContext,): ScopedToolExecutionContext | undefined {
   if (!ctx.db) { return undefined; }
   return {
@@ -124,6 +123,7 @@ async function grantedPrincipal(
   const path = resolve(process.cwd(), "tree", grant.grant.worktreeRef,);
   return { ok: true, principal: { ...fromCtx, agentWorktree: path, }, };
 }
+
 /** Build both handlers; defaults use the real registered tools. */
 export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
   const enabled = deps.enabled ?? externalToolsEnabled;
