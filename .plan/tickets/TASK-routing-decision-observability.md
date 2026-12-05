@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** high
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Record metadata-only routing decisions for generation failover and harness profile selection so autoroute behavior is explainable and testable.
+**Context:** Metadata-only routing decision records for buildFailoverList and ProfileSelector walk/runTurn.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -33,7 +36,7 @@ Evidence:
 - new `src/generation/routing/decision-record.ts` or `src/models/routing-decision.ts` (pure type/shape)
 - targeted tests for both paths
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Decision record includes signal, strategy, candidate list (ids/models/providers), scores, filters/skip reasons, winner.
 - [ ] Record is metadata-only; no prompt/content/secret/tool args/commands/errors.

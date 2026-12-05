@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** medium
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Feed bounded rolling operational metrics (latency/error/429/cached-input rate) into routing candidate metadata, only behind non-default strategy/rule.
+**Context:** Bounded rolling latency/error/429/cached-input metrics feed for routing, unknown-safe and opt-in.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -33,7 +36,7 @@ Evidence:
 - telemetry/health read adapters as needed (minimal)
 - tests
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Rolling metrics are bounded (window/cap) and keyed by provider/model.
 - [ ] Unknown/missing metrics remain unknown-safe (no reorder).

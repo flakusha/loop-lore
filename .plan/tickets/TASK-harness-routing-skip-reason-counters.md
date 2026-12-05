@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** medium
 **Epic:** epic-model-rankings-history
+**Effort:** Small
 **Summary:** Add admin diagnostics counters for harness routing skip reasons with no behavior change.
+**Context:** Admin diagnostics counters for harness routing skip reasons; no behavior change.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -29,7 +32,7 @@ Evidence:
 - admin harness diagnostics route (`src/routes/harness/*` or existing admin route)
 - tests
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Counters increment for the defined skip reasons.
 - [ ] Admin-only diagnostics surface exposes counters.

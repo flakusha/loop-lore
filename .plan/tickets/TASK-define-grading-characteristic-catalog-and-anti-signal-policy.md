@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** high
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Define a versioned, test-locked catalog for grading characteristics and anti-signals so future graders/autoroute do not promote noise.
+**Context:** Define versioned grading characteristic catalog and anti-signal policy (unknown!=zero, weak-join no-promote).
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -33,7 +36,7 @@ Evidence:
 - `src/models/reaction-score.ts` (only if shared floor constant is extracted; prefer no behavior change)
 - `.plan/release/` or doc note only if needed (avoid new doc sprawl)
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Versioned rubric contract exists with dimension, unit, window, min sample, anti-signal, unknown!=zero, join-confidence requirement.
 - [ ] Tests lock floor behavior, cancel/policy exclusions, and weak/unknown-join-no-promote.

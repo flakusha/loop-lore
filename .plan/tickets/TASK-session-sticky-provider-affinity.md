@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** medium
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Prefer last-successful eligible provider/model for the same chat/session for a TTL, without overriding hard gates or explicit pins.
+**Context:** Session-sticky last-successful provider/model preference with TTL and hard-gate fallback.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -31,7 +34,7 @@ Evidence:
 - harness selector equivalent (optional, scoped)
 - tests
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Same chat/session prefers last-successful eligible provider/model within TTL.
 - [ ] Explicit pin/hard gates (ToS/probe/capability/ledger/breaker/injection/role re-check) are never overridden.
