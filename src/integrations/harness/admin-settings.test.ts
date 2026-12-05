@@ -13,7 +13,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, } from "bun:test";
 import { deleteConfig, getConfigValue, } from "../../admin/config";
-import { type HarnessConfig, } from "../../config/schema/harness";
+import { type AcpProfileConfig, type HarnessConfig, } from "../../config/schema/harness";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   getHarnessAdminFileConfig,
@@ -26,6 +26,11 @@ import {
   resetHarnessAdminSettings,
   saveHarnessAdminSettings,
 } from "./admin-settings";
+import { fakeFactory, } from "./fakes";
+import { ProfileBreaker, } from "./profile-breaker";
+import { ProfileRegistry, } from "./profile-registry";
+import { HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, type TurnRequirement, } from "./profile-selector";
+import { UsageLedger, } from "./usage-ledger";
 
 const FILE_CONFIG: HarnessConfig = {
   acp: {
@@ -155,6 +160,52 @@ describe("harness admin settings store", () => {
     expect(second,).toEqual(first,);
     expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_ACKS_KEY,),).toBe(
       JSON.stringify({ "codex-sub": true, },),
+    );
+  });
+
+  it("an explicit false ack revokes a file-level ack and gates the selector", async () => {
+    resetHarnessAdminSettings();
+    const gated: AcpProfileConfig = {
+      name: "gated-revoke",
+      command: ["codex", "--acp",],
+      harness: "codex",
+      transport: "acp",
+      tiers: {
+        good: { model: "test-provider/test-model", capabilities: ["tools",], },
+        fast: { model: "test-provider/test-model", capabilities: ["tools",], },
+      },
+      tosGrayzoneAcknowledged: true,
+    };
+
+    initHarnessAdminSettings({ enabled: true, profiles: [gated,], },);
+
+    const { factory, } = fakeFactory({ "gated-revoke": { models: ["test-provider/test-model",], }, },);
+    const registry = new ProfileRegistry({ acp: { enabled: true, profiles: [gated,], }, factory, },);
+    const selector = new ProfileSelector(
+      {
+        registry,
+        ledger: new UsageLedger(() => 1),
+        breaker: new ProfileBreaker(registry.healthThresholds.bind(registry,), () => 1,),
+      },
+      {},
+    );
+
+    const requirement: TurnRequirement = { taskType: "mechanical", needsCapabilities: ["tools",], };
+
+    // File-level true admits before the admin revoke.
+    expect(await selector.select(requirement,),).toHaveLength(1,);
+
+    const saved = await saveHarnessAdminSettings(fixture.db, {
+      acknowledgements: { "gated-revoke": false, },
+    },);
+
+    expect(saved.profiles.find((p,) => p.name === "gated-revoke")?.tosGrayzoneAcknowledged,).toBe(false,);
+    expect(getHarnessAdminSettings().profiles.find((p,) => p.name === "gated-revoke")?.tosGrayzoneAcknowledged,)
+      .toBe(false,);
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(
+      new RegExp(HARNESS_TOS_UNACKNOWLEDGED,),
     );
   });
 });
