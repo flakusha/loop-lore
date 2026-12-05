@@ -20,13 +20,19 @@
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import type { Config, } from "../../config/schema";
+import { emitLimitHit, type LimitHitEvent, setLimitHitEventsEnabled, } from "../../generation/routing/limit-hit";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { main, } from "./stdio-server";
 
-const logCalls: { level: string; message: string }[] = [];
+const logCalls: { level: string; message: string; meta?: Record<string, unknown> }[] = [];
 const fakeLogger = new Proxy({}, {
   get: (_target: unknown, level: string | symbol,) => (...args: unknown[]) => {
-    logCalls.push({ level: String(level,), message: typeof args[0] === "string" ? args[0] : "", },);
+    logCalls.push({
+      level: String(level,),
+      message: typeof args[0] === "string" ? args[0] : "",
+      meta: typeof args[1] === "object" && args[1] !== null ? args[1] as Record<string, unknown> : undefined,
+    },);
+
     // Chainable (getLogger().child(...) in migrate.ts et al).
     return fakeLogger;
   },
@@ -40,7 +46,7 @@ if (ISOLATED) {
     createLogger: () => fakeLogger,
     getLogger: () => fakeLogger,
     setGlobalLogger: () => {},
-    getChildLogger: () => null,
+    getChildLogger: () => fakeLogger,
     LoggerImpl: class {},
   }),);
 
@@ -70,6 +76,7 @@ if (ISOLATED) {
 describeOrSkip("inbound LSP stdio server main()", () => {
   beforeEach(() => {
     logCalls.length = 0;
+    setLimitHitEventsEnabled(false,);
     bootRuntime = null;
     // Disabled harness: main refuses the boot before touching stdio.
     mainConfig = { harness: { acp: { enabled: false, profiles: [], }, }, } as unknown as Config;
@@ -78,6 +85,7 @@ describeOrSkip("inbound LSP stdio server main()", () => {
   afterEach(() => {
     mainConfig = null;
     bootRuntime = null;
+    setLimitHitEventsEnabled(false,);
   },);
 
   test("the disabled harness refuses the boot with exit code 1", async () => {
@@ -136,5 +144,60 @@ describeOrSkip("inbound LSP stdio server main()", () => {
     const frame = captured.join("",);
     expect(frame,).toContain("Content-Length:",);
     expect(frame,).toContain("initialize requires initializationOptions.token",);
+  });
+
+  test("limit-hit emission follows routing.limitHitEvents (only true enables)", async () => {
+    bootRuntime = {};
+    const prevExitCode = process.exitCode ?? 0;
+    const originalConfig = mainConfig;
+    const event = {
+      reason: "rate_limited",
+      provider: "p",
+      model: "p/model",
+      task: "harness",
+      turnId: "turn-lsp",
+      resetAtMs: 1_234,
+      prompt: "secret prompt text",
+    } as LimitHitEvent;
+
+    try {
+      for (const flag of [undefined, false, true,] as const) {
+        setLimitHitEventsEnabled(false,);
+        logCalls.length = 0;
+        mainConfig = {
+          harness: { acp: { enabled: true, profiles: [], }, },
+          ...(flag === undefined ? {} : { generation: { routing: { limitHitEvents: flag, }, }, }),
+        } as unknown as Config;
+
+        await main();
+        process.stdin.removeAllListeners("data",);
+        process.stdin.removeAllListeners("end",);
+
+        emitLimitHit(event,);
+        const hits = logCalls.filter((call,) => call.message === "harness limit hit");
+
+        if (flag === true) {
+          expect(hits,).toHaveLength(1,);
+          expect(hits[0]?.meta,).toEqual({
+            reason: "rate_limited",
+            provider: "p",
+            model: "p/model",
+            task: "harness",
+            turnId: "turn-lsp",
+            resetAtMs: 1_234,
+          },);
+
+          expect(JSON.stringify(hits,),).not.toContain("secret prompt text",);
+        } else {
+          expect(hits,).toHaveLength(0,);
+        }
+      }
+    } finally {
+      process.stdin.removeAllListeners("data",);
+      process.stdin.removeAllListeners("end",);
+      process.exitCode = prevExitCode;
+      mainConfig = originalConfig;
+      setLimitHitEventsEnabled(false,);
+    }
   });
 },);
