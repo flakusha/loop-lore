@@ -36,7 +36,7 @@ import {
 } from "../../generation/routing/decision-record";
 import { type HonkboxModelsResult, } from "../honkbox/models";
 import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
-import { HarnessAuthRequiredError, type HarnessUsageReport, } from "./adapter-types";
+import { HarnessAcpError, HarnessAuthRequiredError, type HarnessUsageReport, } from "./adapter-types";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import {
   getHarnessSkipReasonCounts,
@@ -76,7 +76,6 @@ import {
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
-
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
