@@ -89,11 +89,14 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     },);
 
     es.addEventListener("stream-done", () => {
-      if (!isStale()) {
-        trackTelemetry("generation.completed", {
-          chatId,
-        },);
+      // A stale stream must not write shared state — a newer chat may own it.
+      if (isStale()) {
+        return;
       }
+
+      trackTelemetry("generation.completed", {
+        chatId,
+      },);
 
       this.isGenerating = false;
 
@@ -107,10 +110,6 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
       this._cleanupSSE();
 
-      if (isStale()) {
-        return;
-      }
-
       void (async () => {
         try {
           await this.loadMessages();
@@ -122,6 +121,11 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
     },);
 
     es.addEventListener("stream-error", (event: MessageEvent,) => {
+      // A stale stream must not write shared state — a newer chat may own it.
+      if (isStale()) {
+        return;
+      }
+
       log.warn("generation error via SSE", {
         chatId,
         error: event.data,
@@ -138,10 +142,6 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       this._streamContent = "";
 
       this._cleanupSSE();
-
-      if (isStale()) {
-        return;
-      }
 
       try {
         const data = parseOr(ErrorEvent, jsonParseOr(event.data, null,), {},);

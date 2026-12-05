@@ -412,7 +412,48 @@ describeOrSkip("connectGenerationSSE", () => {
     FakeEventSource.instances[0]!.emit("stream-done",);
     await flush();
     expect(host.loads,).toEqual([],);
-    expect(host._generationEventSource,).toBeNull();
+    // Stale events must not clean up the stream state a newer chat may own.
+    expect(host._generationEventSource,).not.toBeNull();
+  });
+
+  test("stale stream-done leaves the current chat state untouched", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    host.isGenerating = true;
+    host.activeAttemptId = "attempt-1";
+    host.generationDetail = { id: "a", };
+    host._streamContent = "partial";
+    host._streamToolCalls.push("tc-1",);
+    host.activeChat = "chat-2";
+
+    FakeEventSource.instances[0]!.emit("stream-done",);
+
+    expect(host.isGenerating,).toBe(true,);
+    expect(host.activeAttemptId,).toBe("attempt-1",);
+    expect(host.generationDetail,).toEqual({ id: "a", },);
+    expect(host._streamContent,).toBe("partial",);
+    expect(host._streamToolCalls,).toEqual(["tc-1",],);
+    expect(host._generationEventSource,).not.toBeNull();
+    expect(host.loads,).toEqual([],);
+  });
+
+  test("stale stream-error leaves the current chat state untouched", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    host.isGenerating = true;
+    host._streamContent = "partial";
+    host._streamToolCalls.push("tc-1",);
+    host.activeChat = null;
+
+    FakeEventSource.instances[0]!.emit("stream-error", JSON.stringify({ error: "boom", },),);
+
+    expect(host.isGenerating,).toBe(true,);
+    expect(host._streamContent,).toBe("partial",);
+    expect(host._streamToolCalls,).toEqual(["tc-1",],);
+    expect(host._generationEventSource,).not.toBeNull();
+    expect(host.toasts,).toEqual([],);
   });
 
   test("stream-error toasts and resets", () => {

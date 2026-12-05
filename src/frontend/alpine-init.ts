@@ -149,13 +149,14 @@ document.addEventListener("DOMContentLoaded", () => {
 },);
 
 document.addEventListener("htmx:after:swap", (e: Event,) => {
-  // htmx dispatches afterSwap on each settled element (bubbles to document);
-  // detail.target is the swap target. Hydrate both subtrees — each call is
-  // a scoped querySelectorAll, so over-coverage costs one extra scan.
-  const detail = (e as CustomEvent<{ target?: Element }>).detail;
+  // htmx 2 dispatches { ctx } where ctx.target is the swapped element; e.target
+  // is the still-connected source element. Hydrate both subtrees — each call
+  // is a scoped querySelectorAll, so over-coverage costs one extra scan.
+  const detail = (e as CustomEvent<{ ctx?: { target?: Element } }>).detail;
+  const swappedTarget = detail?.ctx?.target;
   const swappedRoots = [
     e.target instanceof Element ? e.target : null,
-    detail?.target instanceof Element && detail.target !== e.target ? detail.target : null,
+    swappedTarget instanceof Element && swappedTarget !== e.target ? swappedTarget : null,
   ];
 
   for (const swapped of swappedRoots) {
