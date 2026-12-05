@@ -8,11 +8,13 @@
  * leaves the configured fallback and an empty map.
  */
 import { afterEach, describe, expect, mock, test, } from "bun:test";
+import { listModelCapabilities, } from "../admin/model-capabilities";
 import type { ProviderInstanceConfig, } from "../config/schema";
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
+import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import type { InitJob, } from "./init-auto-start";
 
 /** Captures the provider config the honkbox job hands to the registry. */
@@ -74,13 +76,7 @@ function serveHonkbox(modelsStatus: number,): Bun.Server<never> {
 }
 
 /** Build the boot seam: one honkbox job awaited before assertions. */
-async function runHonkbox(server: Bun.Server<never>,): Promise<void> {
-  const database = {
-    selectFrom: () => {
-      throw new Error("must not be reached",);
-    },
-  } as unknown as Db;
-
+async function runHonkbox(server: Bun.Server<never>, database: Db,): Promise<void> {
   const config = {
     generation: {
       autoStart: {
@@ -134,24 +130,38 @@ describe("initAutoStartServers", () => {
   });
 
   test("registers honkbox with discovered models from the catalog", async () => {
-    const server = serveHonkbox(200,);
+    const fixture = await createTestDb();
+    try {
+      const server = serveHonkbox(200,);
 
-    await runHonkbox(server,);
+      await runHonkbox(server, fixture.db,);
 
-    expect(captured.name,).toBe("honkbox",);
-    expect(captured.config?.model,).toBe("configured-chat",);
-    expect(Object.keys(captured.config?.models ?? {},),).toEqual(["local-chat", "sd-xl",],);
-    expect(captured.config?.models["local-chat"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
+      expect(captured.name,).toBe("honkbox",);
+      expect(captured.config?.model,).toBe("configured-chat",);
+      expect(Object.keys(captured.config?.models ?? {},),).toEqual(["local-chat", "sd-xl",],);
+      expect(captured.config?.models["local-chat"],).toEqual({ contextLimit: 0, maxOutput: 0, },);
+
+      const capabilities = await listModelCapabilities(fixture.db, "honkbox",);
+      expect(capabilities.map((row,) => row.modelId),).toEqual(["local-chat", "sd-xl",],);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
   });
 
   test("keeps the configured model and empty map when discovery fails", async () => {
-    const server = serveHonkbox(503,);
+    const fixture = await createTestDb();
+    try {
+      const server = serveHonkbox(503,);
 
-    await runHonkbox(server,);
+      await runHonkbox(server, fixture.db,);
 
-    expect(captured.name,).toBe("honkbox",);
-    expect(captured.config?.model,).toBe("configured-chat",);
-    expect(captured.config?.models,).toEqual({},);
-    expect(warnings.some((message,) => message.includes("model discovery failed",)),).toBe(true,);
+      expect(captured.name,).toBe("honkbox",);
+      expect(captured.config?.model,).toBe("configured-chat",);
+      expect(captured.config?.models,).toEqual({},);
+      expect(warnings.some((message,) => message.includes("model discovery failed",)),).toBe(true,);
+      expect(await listModelCapabilities(fixture.db, "honkbox",),).toEqual([],);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
   });
 });

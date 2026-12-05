@@ -6,10 +6,12 @@
 // from init-background-services.ts for the 250-line size budget. Every job
 // is pushed onto the shared initJobs list; errors are logged, never thrown.
 
+import { upsertModelCapabilities, } from "../admin/model-capabilities";
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
 import { OpenAiCompatibleProvider, registerProvider, } from "../generation";
 import { circuitBreaker, } from "../generation/providers/circuit-breaker";
+import type { ModelInfo, } from "../generation/providers/types";
 import {
   getHonkboxCapabilities,
   HONKBOX_FEATURE_KEYS,
@@ -171,6 +173,33 @@ export async function initAutoStartServers(
 
         if (discovery.ok) {
           logger.info("honkbox models discovered", { module: "server", count: discovery.models.length, },);
+          // The startup health scan ran before this provider was registered;
+          // seed the existing capability cache with the catalog just read.
+          // ponytail: boot-time snapshot only, no refresh; later scans refresh it.
+          try {
+            await upsertModelCapabilities(
+              database,
+              "honkbox",
+              discovery.models.map((model,): ModelInfo => {
+                const modalities = [
+                  ...(model.modality?.input ?? []),
+                  ...(model.modality?.output ?? []),
+                ];
+
+                return {
+                  id: model.id,
+                  ...(model.contextLength !== undefined ? { contextWindow: model.contextLength, } : {}),
+                  ...(model.maxOutput !== undefined ? { maxOutput: model.maxOutput, } : {}),
+                  ...(modalities.length > 0 ? { modalities, } : {}),
+                };
+              },),
+            );
+          } catch (error) {
+            logger.warn("honkbox model capabilities seed failed", {
+              module: "server",
+              detail: error instanceof Error ? error.message : String(error,),
+            },);
+          }
         } else {
           logger.warn("honkbox model discovery failed — using configured model", {
             module: "server",
