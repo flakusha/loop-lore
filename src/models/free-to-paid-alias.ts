@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 380
 
 /**
  * Free→paid alias admission. Pure: no I/O, no clock, no prompt text, no
@@ -11,7 +12,9 @@
  * trail. A malformed row is skipped, never an implicit alias.
  */
 
-import { safeJsonParse, safeJsonStringify, } from "../utils";
+import type { Kysely, Transaction, } from "kysely";
+import type { DB, } from "../db/schema";
+import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../utils";
 import { parseExpiryMs, } from "../utils/date";
 
 /** Caller-visible identity. A raw `provider|model` string is not a full key. */
@@ -262,4 +265,157 @@ export function admitAliasDispatch(
     identityKey: identityKey(entry.to,),
     inheritance: "fresh-grades",
   };
+}
+
+/** Default evidence freshness window for alias approvals. */
+// ponytail: fixed window; add an admin knob if operators need to tune it.
+export const ALIAS_EVIDENCE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+/** system_config key holding the approved alias entry list (JSON array). */
+export const ALIAS_APPROVALS_KEY = "model_alias_approvals";
+/** system_config key holding the append-bounded approval audit trail. */
+export const ALIAS_AUDIT_KEY = "model_alias_audit";
+
+const MAX_AUDIT_ROWS = 100;
+
+/**
+ * Validate one stored approval row. Malformed rows are dropped, never an
+ * implicit alias.
+ * @param raw - untrusted stored value
+ * @returns the alias entry or null when the row is malformed
+ */
+function parseAliasEntry(raw: unknown,): AliasEntry | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw,)) { return null; }
+  const value = raw as Record<string, unknown>;
+  if (!identityOk(value.from,) || !identityOk(value.to,)) { return null; }
+  if (typeof value.evidenceUrl !== "string" || !EVIDENCE_URL.test(value.evidenceUrl,)) {
+    return null;
+  }
+
+  if (typeof value.observedAt !== "string" || parseExpiryMs(value.observedAt,) === null) {
+    return null;
+  }
+
+  if (value.targetCost !== "paid" || value.optIn !== "opted-in" || value.tosAck !== "acknowledged") {
+    return null;
+  }
+
+  const cap = value.cap;
+  if (cap === null || typeof cap !== "object" || Array.isArray(cap,)) { return null; }
+  const budget = cap as Record<string, unknown>;
+  if (
+    budget.kind !== "bounded" ||
+    typeof budget.limitUsd !== "number" || !Number.isFinite(budget.limitUsd,) ||
+    typeof budget.spentUsd !== "number" || !Number.isFinite(budget.spentUsd,)
+  ) {
+    return null;
+  }
+
+  return {
+    from: value.from as ModelIdentity,
+    to: value.to as ModelIdentity,
+    targetCost: "paid",
+    evidenceUrl: value.evidenceUrl,
+    observedAt: value.observedAt,
+    optIn: "opted-in",
+    tosAck: "acknowledged",
+    cap: { kind: "bounded", limitUsd: budget.limitUsd, spentUsd: budget.spentUsd, },
+  };
+}
+
+async function readConfigRows(
+  db: Kysely<DB> | Transaction<DB>,
+  key: string,
+): Promise<unknown> {
+  const row = await db.selectFrom("system_config",).select("value",)
+    .where("key", "=", key,).executeTakeFirst();
+
+  if (!row) { return null; }
+  const parsed = safeJsonParse<unknown>(row.value,);
+  return parsed.ok ? parsed.value : null;
+}
+
+async function writeConfigRows(
+  db: Kysely<DB> | Transaction<DB>,
+  key: string,
+  value: unknown,
+  description: string,
+): Promise<void> {
+  const encoded = jsonStringifyOr(value,);
+  await db
+    .insertInto("system_config",)
+    .values({ key, value: encoded, description, },)
+    .onConflict((oc,) =>
+      oc.column("key",).doUpdateSet({
+        value: encoded,
+        description,
+        updated_at: new Date().toISOString(),
+      },)
+    )
+    .execute();
+}
+
+/** Load the approved alias registry. Malformed or duplicate rows fail closed. */
+export async function loadAliasRegistry(db: Kysely<DB>,): Promise<AliasRegistry> {
+  const stored = await readConfigRows(db, ALIAS_APPROVALS_KEY,);
+  if (!Array.isArray(stored,)) { return createAliasRegistry([],); }
+  const entries: AliasEntry[] = [];
+  for (const raw of stored) {
+    const entry = parseAliasEntry(raw,);
+    if (entry) { entries.push(entry,); }
+  }
+
+  try {
+    return createAliasRegistry(entries,);
+  } catch {
+    return createAliasRegistry([],);
+  }
+}
+
+/** Read the append-bounded approval audit trail. */
+export async function loadAliasAudit(db: Kysely<DB>,): Promise<unknown[]> {
+  const stored = await readConfigRows(db, ALIAS_AUDIT_KEY,);
+  return Array.isArray(stored,) ? stored : [];
+}
+
+/**
+ * Persist one admin-approved alias and append an audit record atomically.
+ * @param db - Kysely handle
+ * @param options - the approved entry, optional clock and approver label
+ * @throws {Error} when the entry or approval clock is invalid
+ */
+export async function approveAlias(
+  db: Kysely<DB>,
+  options: { entry: AliasEntry; now?: string; approvedBy?: string },
+): Promise<void> {
+  const entry = parseAliasEntry(options.entry,);
+  if (!entry) { throw new Error("Invalid alias approval",); }
+  const now = options.now ?? new Date().toISOString();
+  if (!Number.isFinite(parseExpiryMs(now,),)) { throw new Error("Invalid approval clock",); }
+  const fromKey = identityKey(entry.from,);
+
+  await db.transaction().execute(async (trx,) => {
+    const stored = await readConfigRows(trx, ALIAS_APPROVALS_KEY,);
+    const entries: AliasEntry[] = [];
+    if (Array.isArray(stored,)) {
+      for (const raw of stored) {
+        const prior = parseAliasEntry(raw,);
+        if (prior && identityKey(prior.from,) !== fromKey) { entries.push(prior,); }
+      }
+    }
+
+    entries.push(entry,);
+    await writeConfigRows(trx, ALIAS_APPROVALS_KEY, entries, "Approved free-to-paid model aliases",);
+
+    const previous = await readConfigRows(trx, ALIAS_AUDIT_KEY,);
+    const audit = Array.isArray(previous,) ? previous.slice(-(MAX_AUDIT_ROWS - 1),) : [];
+    audit.push({
+      identity_key: fromKey,
+      target_key: identityKey(entry.to,),
+      observed_at: entry.observedAt,
+      approved_at: now,
+      approved_by: options.approvedBy ?? "admin",
+    },);
+
+    await writeConfigRows(trx, ALIAS_AUDIT_KEY, audit, "Free-to-paid alias approval audit",);
+  },);
 }

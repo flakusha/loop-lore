@@ -181,8 +181,7 @@ describe("map zone writer routes", () => {
     expect(zones.data[0]?.locationId,).toBe(locationId,);
 
     const deleted = await request(OWNER, "DELETE", zoneUrl(zoneId,),);
-    expect(deleted.status,).toBe(200,);
-    expect(((await deleted.json()) as { data: { deleted: boolean } }).data.deleted,).toBe(true,);
+    expect(deleted.status,).toBe(204,);
 
     const after = await request(OWNER, "GET", zonesUrl(),);
     expect(((await after.json()) as { data: unknown[] }).data,).toEqual([],);

@@ -284,7 +284,7 @@ describe("completion grading", () => {
       },);
 
       const observedAt = "2026-12-05T12:00:00.000Z";
-      expect(await gradeModelsFromCompletions(db, observedAt,),).toBe(2,);
+      expect(await gradeModelsFromCompletions(db, observedAt,),).toBe(4,);
 
       const regrade = await regradeModelsFromCompletions(db, {
         previous: { rubricVersion: "v1", idempotencyKey: "grade:1", },
@@ -299,10 +299,21 @@ describe("completion grading", () => {
       },);
 
       const rows = await db.selectFrom("model_rankings",).selectAll().execute();
-      expect(rows.length,).toBe(4,);
+      expect(rows.length,).toBe(6,);
       for (const row of rows.filter((item,) => item.observed_at === observedAt)) {
-        const meta = JSON.parse(row.meta ?? "{}",) as { samples: number; published: boolean };
-        expect(meta.samples,).toBe(row.metric === "tool_success_rate" ? 1 : 10,);
+        const meta = JSON.parse(row.meta ?? "{}",) as {
+          samples: number;
+          published: boolean;
+          limit_excluded: boolean;
+        };
+        expect(meta.samples,).toBe(
+          row.metric === "completion_rate"
+            ? 10
+            : row.metric === "completion_rate_limit_excluded"
+            ? 3
+            : 1,
+        );
+        expect(meta.limit_excluded,).toBe(row.metric.endsWith("_limit_excluded",),);
         expect(row.source_version,).toBeNull();
       }
 

@@ -33,12 +33,16 @@ describe("toVnMessage reactive fields", () => {
     },],);
   });
 
-  test("leaves the renderer fallback intact when no actor id is present", () => {
+  test("derives the speaker from the role fallback without an actor id", () => {
     const out = toVnMessage(msg({ emotion: "sad", avatar_asset_id: "av-sad", },),);
 
     expect(out.emotion,).toBe("sad",);
     expect(out.avatar_asset_id,).toBe("av-sad",);
-    expect(out.speakerId,).toBeUndefined();
-    expect(out.cast,).toBeUndefined();
+    expect(out.speakerId,).toBe("character",);
+    expect(out.cast,).toEqual([{
+      characterId: "character",
+      name: "Character",
+      avatarAssetId: "av-sad",
+    },],);
   });
 });
