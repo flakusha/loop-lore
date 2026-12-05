@@ -27,6 +27,8 @@ export interface GenerationRoutingConfig {
   fallbacks?: number;
   /** Advisory characteristic tie-break after hard gates; off by default. */
   characteristicTieBreak?: boolean;
+  /** Emit metadata-only limit-hit warn lines; absent = off. */
+  limitHitEvents?: boolean;
   /** Per-task-type strategy overrides. */
   rules?: RoutingRule[];
 }

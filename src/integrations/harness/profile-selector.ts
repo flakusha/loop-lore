@@ -34,38 +34,7 @@
 import { type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
 import { rankByCharacteristics, } from "../../generation/routing/characteristics";
 import { recordRoutingDecision, } from "../../generation/routing/decision-record";
-import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
-import { getChildLogger, } from "../../logger";
-import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
-import { safeJsonStringify, } from "../../utils";
-import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
-import {
-  type HarnessAcpAdapter,
-  HarnessAcpError,
-  type HarnessAdapterFactory,
-  HarnessAuthRequiredError,
-  type HarnessTurnResult,
-  type HarnessUsageReport,
-  type ThreadSpawnScope,
-} from "./adapter-types";
-import {
-  getHarnessAdminFileConfig,
-  getHarnessAdminSettings,
-  isHarnessAdminSettingsSeeded,
-} from "./admin-settings";
-import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
-import { balanceCandidates, type LoadBalanceCandidate, type LoadBalanceUrgency, } from "./load-balance";
-import { covers, pinnedTo, tosDenied, } from "./profile-admission";
-import { ProfileBreaker, } from "./profile-breaker";
-import { costOf, discoveredCosts, } from "./profile-pricing";
-import { type ProfileRegistry, } from "./profile-registry";
-import { providerTosGated, } from "./provider-tos";
-import { recordHarnessSkipReason, } from "./skip-reason-counters";
-// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
-// its provider-registry subtree breaks module linking when pulled into
-// heavily-mocked graphs (server bootstrap tests) at import time.
-import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
-import { checkHarnessModelPin, } from "./model-id-gate";
+import { emitLimitHit, limitHitReasonFromLedger, } from "../../generation/routing/limit-hit";
 import { type UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — the selector must work before logger init. */
@@ -77,8 +46,12 @@ function hasProvenSideEffects(error: HarnessAcpError,): boolean {
   return effects !== undefined && (effects.toolCalls > 0 || effects.toolResults > 0);
 }
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
-
-export type HarnessDispatchSkipCode = "tos_unacknowledged" | "model_not_allowed";
+export type HarnessDispatchSkipCode =
+  | "tos_unacknowledged"
+  | "model_not_allowed"
+  | "quota_exhausted"
+  | "rpm_exceeded"
+  | "token_cap_exceeded";
 
 /** The ToS acknowledgement skip code (stable, surfaced in zero-candidate errors). */
 export const HARNESS_TOS_UNACKNOWLEDGED: HarnessDispatchSkipCode = "tos_unacknowledged";
@@ -111,6 +84,8 @@ export type RunTurnOptions =
 export interface TurnRequirement {
   /** Task type; defaults the tier when no explicit tier is given. */
   taskType: string;
+  /** Turn correlation id for the emitted limit-hit event; never the prompt. */
+  turnId?: string;
   /** Capabilities the tier must cover. */
   needsCapabilities: HarnessCapability[];
   /** Explicit tier preference (overrides the taskType default). */
@@ -391,6 +366,17 @@ export class ProfileSelector {
         const verdict = this.ledger.check(name, cfg.limits,);
         if (!verdict.allowed) {
           recordHarnessSkipReason("quota",);
+          const code = limitHitReasonFromLedger(verdict.reason,);
+          skips.push({ profile: name, code, },);
+          emitLimitHit({
+            reason: code,
+            provider: cfg.harness ?? name,
+            model: tier.model,
+            task: requirement.taskType,
+            ...(requirement.turnId === undefined ? {} : { turnId: requirement.turnId, }),
+            resetAtMs: verdict.retryAtMs,
+          },);
+
           continue;
         }
 

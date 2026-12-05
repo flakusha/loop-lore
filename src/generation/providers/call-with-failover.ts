@@ -9,8 +9,10 @@
 import { CancelReason, CancelSource, } from "../../db/enums";
 import { recordExecRun, } from "../../harness/exec-recorder";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
+import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
 import { circuitBreaker, } from "./circuit-breaker";
+import { ProviderRateLimitError, } from "./types";
 import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
 
 /**
@@ -46,6 +48,8 @@ export async function callWithFailover(
   // so a mid-stream failure aborts the chain instead of appending a second,
   // complete reply from a fallback (mirrors PeerWorkPartialOutputError).
   let emitted = false;
+  // One metadata-only limit-hit event per call, even across failover attempts.
+  let limitHitEmitted = false;
   const trackedHandler = handler === undefined
     ? undefined
     : (chunk: ChunkEvent,) => {
@@ -114,7 +118,7 @@ export async function callWithFailover(
       logRun({ name, result: "ok", error: null, usage: response.usage, },);
       return response;
     } catch (error) {
-      const err = error as Error & { retryable?: boolean; retryAfter?: number };
+      const err = error as Error & { retryable?: boolean; retryAfter?: number; statusCode?: number };
       // A cancelled generation is not a provider failure: never count it
       // against the circuit breaker and never restart the request on a
       // fallback provider — a throw during an aborted stream must
@@ -129,6 +133,19 @@ export async function callWithFailover(
         throw new GenerationCancelledError(CancelReason.UserCancel, CancelSource.User, err.message, {
           cause: err,
         },);
+      }
+
+      if (!limitHitEmitted && (err instanceof ProviderRateLimitError || err.statusCode === 429)) {
+        emitLimitHit({
+          reason: "rate_limited",
+          provider: name,
+          model: req.model,
+          task: req.harness?.taskType ?? "other",
+          ...(req.harness?.turnId === undefined ? {} : { turnId: req.harness.turnId, }),
+          resetAtMs: err.retryAfter === undefined ? null : Date.now() + err.retryAfter * 1000,
+        },);
+
+        limitHitEmitted = true;
       }
 
       circuitBreaker.onFailure(name, err.retryAfter ? err.retryAfter * 1000 : undefined,);
