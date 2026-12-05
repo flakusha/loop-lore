@@ -5,14 +5,58 @@
  * path (provider dispatch + asset persistence) is exercised end to end by
  * the template-apply test, which routes through this handler.
  */
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
+import * as realConfigLoad from "../config/load";
+import { StorageBudgetScope, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertInstanceStorageBudgets,
+  insertUsers,
+} from "../test-utils/insert-helpers";
+import { ISOLATED, } from "../test-utils/isolate-only";
 import { uid, } from "../utils";
-import { handleAmbientGeneration, } from "./audio-gen-route";
+import { handleAmbientGeneration as realHandleAmbientGeneration, } from "./audio-gen-route";
+import type * as audioGenRoute from "./audio-gen-route";
+import * as realAmbient from "./audio/ambient";
+
+/** Upload-dir override for the quota case; unset means the real config. */
+let testUploadDir: string | undefined;
+/** generateAmbient dispatches observed by the isolated spy. */
+let ambientCalls = 0;
+let handleAmbientGeneration: typeof audioGenRoute.handleAmbientGeneration = realHandleAmbientGeneration;
+
+const realLoadConfig = realConfigLoad.loadConfig;
+
+if (ISOLATED) {
+  mock.module("../config/load", () => ({
+    ...realConfigLoad,
+    loadConfig: () => {
+      const config = realLoadConfig();
+      return testUploadDir
+        ? { ...config, assets: { ...config.assets, uploadDir: testUploadDir, }, }
+        : config;
+    },
+  }),);
+
+  const realGenerateAmbient = realAmbient.generateAmbient;
+  mock.module("./audio/ambient", () => ({
+    ...realAmbient,
+    generateAmbient: async (...args: Parameters<typeof realAmbient.generateAmbient>) => {
+      ambientCalls += 1;
+      return realGenerateAmbient(...args,);
+    },
+  }),);
+
+  ({ handleAmbientGeneration, } = await import("./audio-gen-route"));
+}
 
 describe("handleAmbientGeneration", () => {
   let db: Kysely<DB>;
@@ -67,4 +111,31 @@ describe("handleAmbientGeneration", () => {
     const res = await handleAmbientGeneration({ tags: ["rain",], provider: "nope", }, db, ownerId,);
     expect(res.status,).toBe(400,);
   });
+
+  if (ISOLATED) {
+    test("refuses a full audio budget before dispatching the provider", async () => {
+      mkdirSync(".tmp", { recursive: true, },);
+      const uploadDir = mkdtempSync(join(".tmp", "audio-storage-guard-",),);
+      testUploadDir = uploadDir;
+      const ambientBefore = ambientCalls;
+      try {
+        await insertInstanceStorageBudgets(db, {
+          asset_class: StorageBudgetScope.Audio,
+          hard_limit_bytes: 1,
+        },);
+
+        const assetsBefore = await db.selectFrom("assets",).select("id",).execute();
+
+        const res = await handleAmbientGeneration({ tags: ["rain",], duration_sec: 1, }, db, ownerId,);
+
+        expect([429, 507,],).toContain(res.status,);
+        expect(ambientCalls,).toBe(ambientBefore,);
+        expect(await db.selectFrom("assets",).select("id",).execute(),).toEqual(assetsBefore,);
+        expect(assetsBefore,).toHaveLength(0,);
+      } finally {
+        testUploadDir = undefined;
+        rmSync(uploadDir, { recursive: true, force: true, },);
+      }
+    });
+  }
 });
