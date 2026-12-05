@@ -9,7 +9,7 @@ export interface MergeEnvelope<T,> {
 
 /** Error response from the merge routes. */
 export interface MergeErrorBody {
-  error?: { message?: string; code?: string };
+  error?: string | { message?: string };
 }
 
 /**
@@ -34,7 +34,8 @@ export async function mergeErrorMessage(res: Response,): Promise<string> {
   try {
     const body = await safeResponseJson(res,) as MergeErrorBody;
     if (body === null) { throw new Error("Malformed JSON response",); }
-    return body.error?.message ?? `HTTP ${res.status}`;
+    const message = typeof body.error === "string" ? body.error : body.error?.message;
+    return message ?? `HTTP ${res.status}`;
   } catch {
     return `HTTP ${res.status}`;
   }

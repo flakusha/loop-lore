@@ -20,6 +20,10 @@
     activate: true,
     mergeId: null,
 
+    errorMessage(body, status) {
+      return (typeof body?.error === 'string' ? body.error : body?.error?.message) || `HTTP ${status}`;
+    },
+
     init() {
       this.$watch('$store.ui.mergeModalOpen', (open) => {
         if (open) {
@@ -97,7 +101,7 @@
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         const body = await res.json();
@@ -127,7 +131,7 @@
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         const body = await res.json();
@@ -172,7 +176,7 @@
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;
@@ -196,7 +200,7 @@
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;
