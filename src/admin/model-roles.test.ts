@@ -244,6 +244,54 @@ describeReal("model-roles", () => {
       expect(dbWins.model,).toBe("db-model",);
     });
 
+    test("scenario ranking keeps the provider when two providers share a model id", async () => {
+      const providerB = "test-roles-provider-b";
+      await recordRanking(db, {
+        scope: "instance",
+        scopeKey: "local",
+        subjectKey: providerB + "|shared-model",
+        metric: "reaction_rate",
+        value: 0.8,
+        basis: "measured",
+        source: "loop-lore",
+        observedAt: "2026-11-01T00:00:00.000Z",
+        meta: { published: true, std_error: 0.02, messages: 40, reacted_messages: 8, },
+      },);
+
+      const config = makeConfig({
+        defaultModels: { [TEST_PROVIDER]: "shared-model", [providerB]: "shared-model", },
+        autorouteScenario: "observed",
+      },);
+
+      const ranked = await resolveModelRole(ModelRole.Main, config, db,);
+      expect(ranked.source,).toBe("ranking",);
+      expect(ranked.provider,).toBe(providerB,);
+      expect(ranked.model,).toBe("shared-model",);
+    });
+
+    test("an unidentifiable shared model id degrades to the server default", async () => {
+      const providerB = "test-roles-provider-b";
+      await recordRanking(db, {
+        scope: "global",
+        scopeKey: "",
+        subjectKey: "hf:org/shared-model",
+        metric: "quality_score",
+        value: 0.9,
+        basis: "imported",
+        source: "livebench",
+        observedAt: "2026-11-01T00:00:00.000Z",
+      },);
+
+      const config = makeConfig({
+        defaultModels: { [TEST_PROVIDER]: "shared-model", [providerB]: "shared-model", },
+        autorouteScenario: "general",
+      },);
+
+      const ranked = await resolveModelRole(ModelRole.Main, config, db,);
+      expect(ranked.source,).toBe("default",);
+      expect(ranked.provider,).toBe(TEST_PROVIDER,);
+    });
+
     test("logs the chosen source when ranking selects a model", async () => {
       await recordRanking(db, {
         scope: "global",
