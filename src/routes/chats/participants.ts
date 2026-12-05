@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { checkChatAccess, isChatOwner, joinParty, leaveParty, } from "../../chat/service";
+import { checkChatAccess, joinParty, leaveParty, } from "../../chat/service";
 import { ChatParticipantRole, } from "../../db/enums";
 import { getLogger, type Logger, } from "../../logger";
 import { notifyChatInvite, } from "../../notifications/service";
-import { can, } from "../../users/permissions";
 import {
   ChatIdParams,
   ChatParticipantParams,
@@ -23,6 +22,8 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { enforceNsfwConsentGate, } from "../messages/guards";
+import { requireChatManager, } from "./chat-manager-guard";
 import type { HandlerOpts, } from "./types";
 
 /** */
@@ -36,7 +37,7 @@ function log(): Logger {
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { participants: { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
 export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
-  const { database, } = opts;
+  const { database, config, } = opts;
 
   return (
     new Elysia({ name: "chats-participants", },)
@@ -73,6 +74,11 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
               // variants to THAT actor's portrait (additive — existing
               // consumers ignore unknown fields).
               "actors.avatar_asset_id",
+              // Actor kind for the member-grid facet: same `agent_type` the
+              // picker's kind filter reads, so the member list can facet with
+              // the shared filterActorsByKind helper (additive — existing
+              // consumers ignore unknown fields).
+              "actors.agent_type",
             ],)
             .where("chat_participants.chat_id", "=", id,)
             .execute();
@@ -90,15 +96,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as { actorId: string; role?: ChatParticipantRole };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // Trust boundary: the invited actor must exist and belong to the
           // inviter. Cross-user joins go through the invite-code flow
@@ -110,6 +109,20 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             .select("user_id",)
             .where("id", "=", body.actorId,)
             .executeTakeFirst();
+
+          // Same verdict as send, after ownership/actor resolution and before
+          // any membership, key-distribution or invite side effect. The guard
+          // skips the verdict entirely for non-NSFW chats/actors.
+          const consentRejection = await enforceNsfwConsentGate({
+            database,
+            config,
+            userId,
+            chatId: id,
+            actorId: body.actorId,
+            surface: "participant_add",
+          },);
+
+          if (consentRejection) { return consentRejection; }
 
           const result = await joinParty(database, {
             chatId: id,
@@ -174,15 +187,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
           const body = ctx.body as typeof ChatParticipantUpdateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           const updates: Record<string, unknown> = {};
           if (typeof body.talkativity === "number") {
@@ -215,15 +221,8 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
           const userRole = ctx.userRole as string | null;
           const { id, actorId, } = ctx.params as { id: string; actorId: string };
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           // The chat's encryption tier decides whether the leave rotates the
           // chat key (the `beforeRemove` hook below).

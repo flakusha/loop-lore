@@ -48,7 +48,7 @@ export type NsfwRouteAccessFailure =
  * `underage:17`) into the stable {@link NsfwRouteAccessFailure} union.
  * @param reason
  */
-function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
+export function toNsfwRouteAccessFailure(reason: string | undefined,): NsfwRouteAccessFailure {
   if (!reason) { return "predefined"; }
   if (reason.startsWith("underage:",)) { return "underage"; }
   return reason as NsfwRouteAccessFailure;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 320
 
 // ── Inventory panel state (Phase 1: display; Phase 2: equipment loadout; trading arrives in Phase 3).
 // Drives:
@@ -14,6 +15,7 @@
 // No SSE for item lists exists in the codebase (hx-sse ext is loaded but no
 // list subscribes to one), so the panel refreshes by re-fetching after
 // mutations instead of holding a stream.
+import { safeResponseJson, } from "../../utils";
 import {
   filterItems,
   type InventoryFilter,
@@ -35,6 +37,8 @@ export interface InventoryState {
   items: InventoryItem[];
   loading: boolean;
   loadError: string;
+  /** True when the actor is missing or the server denied access (401/403/404). */
+  accessDenied: boolean;
   view: InventoryView;
   sort: InventorySortKey;
   typeFilter: string;
@@ -112,12 +116,15 @@ function normalizeEquipped(body: unknown,): InventoryItem[] {
   },);
 }
 
+/** 401/403/404 mean the actor is missing or not the caller's; hide the panel. */
+const isActorDenied = (status: number,): boolean => status === 401 || status === 403 || status === 404;
+
 /** POST/DELETE helper: false on transport error or non-2xx. */
 async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; message?: string }> {
   try {
     const res = await apiFetch(url, init,);
     if (res.ok) { return { ok: true, }; }
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    const body = ((await safeResponseJson(res,)) ?? ({})) as { message?: string };
     return { ok: false, message: body.message, };
   } catch (error) {
     log.error("Inventory mutation failed", error instanceof Error ? error : undefined, { url, },);
@@ -131,6 +138,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
   items: [],
   loading: false,
   loadError: "",
+  accessDenied: false,
   view: "grid",
   sort: "name",
   typeFilter: "",
@@ -151,6 +159,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.items = [];
     this.selectedId = null;
     this.loadError = "";
+    this.accessDenied = false;
     this.message = "";
     this.error = "";
     this.equipped = [];
@@ -210,11 +219,16 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items`,);
       if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.loadError = t("status.inventoryLoadFailed",);
         return;
       }
 
-      this.items = rowsFromBody(await res.json(),);
+      this.accessDenied = false;
+
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      this.items = rowsFromBody(parsed2,);
       if (this.selectedId && !this.items.some((item,) => item.id === this.selectedId)) {
         this.selectedId = null;
       }
@@ -270,11 +284,16 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items/equipped`,);
       if (!res.ok) {
+        if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.equippedError = t("status.inventoryEquippedFailed",);
         return;
       }
 
-      this.equipped = normalizeEquipped(await res.json(),);
+      this.accessDenied = false;
+
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      this.equipped = normalizeEquipped(parsed,);
     } catch (error) {
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
       this.equippedError = t("status.inventoryEquippedFailed",);
@@ -322,7 +341,60 @@ export function inventoryFactory(actorId: string,): InventoryState {
   return stateFromActor(actorId,);
 }
 
+/**
+ * Opt-in chat panel scope: resolves the actor from the chat page, then reuses
+ * the inventory state + routes. No auto-load; `toggle()` is the first fetch.
+ */
+export interface ChatInventoryState extends InventoryState {
+  open: boolean;
+  unavailable: boolean;
+  actorId: string | null;
+  /** Opt in/out; the first open resolves the actor and loads both lists. */
+  toggle(): void;
+  /** Resolve the actor from server-rendered chat state and load both lists. */
+  resolve(): Promise<void>;
+}
+
+/** Build the chat-side inventory scope. */
+export function chatInventoryFactory(): ChatInventoryState {
+  return {
+    ...inventoryFactory("",),
+    open: false,
+    unavailable: false,
+    actorId: null,
+
+    toggle() {
+      this.open = !this.open;
+      if (this.open && !this.actorId && !this.unavailable) { void this.resolve(); }
+    },
+
+    async resolve() {
+      const chatRoot = document.querySelector<HTMLElement>("[x-data='chatState()']",);
+      const scope = chatRoot && typeof Alpine !== "undefined"
+        ? Alpine.$data(chatRoot,) as {
+          currentCharacter?: { id?: string } | null;
+          _participants?: { actor_id?: string }[];
+        }
+        : null;
+
+      // Both sources are server-rendered chat state, never a caller-supplied id.
+      const actorId = scope?.currentCharacter?.id ?? scope?._participants?.[0]?.actor_id ?? null;
+      this.actorId = actorId;
+      if (!actorId) {
+        this.unavailable = true;
+        return;
+      }
+
+      this.setActorId(actorId,);
+      await this.load();
+      if (this.accessDenied) { return; }
+      await this.loadEquipped();
+    },
+  };
+}
+
 export const inventory = stateFromActor();
 
 (globalThis as Record<string, unknown>).inventoryFactory = inventoryFactory;
 (globalThis as Record<string, unknown>).inventory = inventory;
+(globalThis as Record<string, unknown>).chatInventoryFactory = chatInventoryFactory;

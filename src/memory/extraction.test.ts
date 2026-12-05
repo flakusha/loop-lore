@@ -457,6 +457,42 @@ describe("storeMemories", () => {
     expect(await storeMemories(db, "actor-other", "chat-ex", [memory,],),).toBe(1,);
   });
 
+  it("deduplicates across the 500-item lookup chunk boundary", async () => {
+    // 501 distinct contents cross the batched-SELECT boundary; repeats at
+    // both ends of the input must collapse exactly as the old row-wise SELECT
+    // did (a partial chunk would lose rows or store a duplicate).
+    const memories = Array.from({ length: 501, }, (_, i,) => ({
+      content: `chunked fact ${i}`,
+      memoryType: mt("fact",),
+      confidence: 0.9,
+      importance: 4,
+      keywords: [],
+    }),);
+
+    expect(
+      await storeMemories(db, "actor-ex", "chat-ex", [
+        ...memories,
+        memories[0]!,
+        memories[500]!,
+      ],),
+    ).toBe(501,);
+
+    const rows = await db
+      .selectFrom("actor_memories",)
+      .select("content",)
+      .where("actor_id", "=", "actor-ex",)
+      .execute();
+
+    expect(rows,).toHaveLength(501,);
+
+    // The second pass must find every stored content in both chunks.
+    expect(await storeMemories(db, "actor-ex", "chat-ex", [memories[0]!, memories[500]!,],),).toBe(0,);
+
+    // Ownership filter still applies: same content for another actor is new.
+    await insertActors(db, "Chunk Actor", { id: "actor-chunk", } as never,);
+    expect(await storeMemories(db, "actor-chunk", "chat-ex", [memories[0]!,],),).toBe(1,);
+  });
+
   it("returns zero without touching the DB for an empty memory list", async () => {
     const stored = await storeMemories(db, "actor-ex", "chat-ex", [],);
     expect(stored,).toBe(0,);

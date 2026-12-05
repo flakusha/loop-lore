@@ -10,6 +10,7 @@
  *   GET    /api/actors/:actorId/items/equipped           — list equipped
  *   GET    /api/actors/:actorId/items/carry              — weight/capacity
  *   POST   /api/actors/:actorId/items/:itemId/transfer   — move to another actor
+ *   POST   /api/actors/:actorId/items/:itemId/use       — use a consumable outside battle
  *
  * All routes resolve ownership via the actor's `user_id`.
  */
@@ -17,6 +18,7 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Db, } from "../../db";
 import type { DB, } from "../../db/schema";
+import { useConsumableOutsideBattle, } from "../../rpg/service/battles/items";
 import { ActorItemsService, } from "../../services/actor-items";
 import { type ActorItemError, } from "../../services/actor-items/errors";
 import { can, } from "../../users/permissions";
@@ -37,6 +39,16 @@ const actionResponse = t.Object({
   itemId: t.Optional(t.String(),),
   transferred: t.Optional(t.Number(),),
   reason: t.Optional(t.String(),),
+},);
+
+const useResponse = t.Object({
+  ok: t.Literal(true,),
+  itemId: t.String(),
+  name: t.String(),
+  quantity: t.Number(),
+  healed: t.Number(),
+  hp: t.Number(),
+  maxHp: t.Number(),
 },);
 
 const transferBody = t.Object({ toActorId: Id, quantity: t.Number(), },);
@@ -186,8 +198,13 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         },
       },)
       .post(`${prefix}/actors/:actorId/items/:itemId/transfer`, async (ctx: any,) => {
-        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
+        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async (userId,) => {
           const { toActorId, quantity, } = ctx.body as { toActorId: string; quantity: number };
+          // The destination receives a new or stacked inventory row, so it needs
+          // the same owner gate as the source. The shared check also answers an
+          // unknown target with 404 instead of leaving an orphaned item row.
+          const targetDenied = await resolveActorOwner(database, toActorId, userId, ctx.userRole as string | null,);
+          if (targetDenied) { return targetDenied; }
           const res = await new ActorItemsService(database,).transfer(
             ctx.params.actorId,
             toActorId,
@@ -210,6 +227,52 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
         detail: {
           summary: "Transfer actor item",
           description: "Transfer an item between two actors.",
+          tags: ["Actor Items",],
+        },
+      },)
+      .post(`${prefix}/actors/:actorId/items/:itemId/use`, async (ctx: any,) => {
+        return withOwnerAuth(ctx, actorOwnerCheck(database, ctx.params.actorId,), async () => {
+          const res = await useConsumableOutsideBattle({ database, }, {
+            actorId: ctx.params.actorId,
+            itemId: ctx.params.itemId,
+          },);
+
+          if (!res.ok) {
+            const conflict = res.reason === "conflict";
+            return jsonError(
+              res.reason === "no-stats"
+                ? "Actor has no character stats"
+                : conflict
+                ? "Item was modified concurrently"
+                : "No usable item for this actor",
+              conflict ? HttpStatus.Conflict : HttpStatus.BadRequest,
+            );
+          }
+
+          return jsonResponse({
+            ok: true,
+            itemId: res.itemId,
+            name: res.name,
+            quantity: res.quantity,
+            healed: res.healed,
+            hp: res.hp,
+            maxHp: res.maxHp,
+          },);
+        },);
+      }, {
+        params: t.Object({ actorId: Id, itemId: Id, },),
+        response: {
+          200: useResponse,
+          400: ErrorResponse,
+          401: ErrorResponse,
+          403: ErrorResponse,
+          404: ErrorResponse,
+          409: ErrorResponse,
+        },
+        detail: {
+          summary: "Use actor item outside battle",
+          description:
+            "Apply a consumable's on-use heal to the actor and spend one unit atomically. Send X-Request-Id or Idempotency-Key so a retry replays instead of double-consuming.",
           tags: ["Actor Items",],
         },
       },)

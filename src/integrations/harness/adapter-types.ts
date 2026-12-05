@@ -18,6 +18,7 @@
  * reports.
  */
 
+import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
 import { type HarnessTurnTranscript, } from "./turn-transcript";
 
 /** Quota report status, as published by harness `_omp/usage`-style reports. */
@@ -84,6 +85,8 @@ export type HarnessAcpErrorKind =
   | "spawn"
   | "initialize"
   | "session"
+  | "auth_required"
+  | "auth"
   | "model"
   | "prompt";
 
@@ -91,16 +94,47 @@ export type HarnessAcpErrorKind =
 export class HarnessAcpError extends Error {
   /** Machine-readable failure class the selector's breaker keys off. */
   readonly kind: HarnessAcpErrorKind;
+  /** Counts only — never tool arguments, wire data or credentials. */
+  readonly sideEffects?: { toolCalls: number; toolResults: number };
 
   /**
    * @param kind - failure class
    * @param message - human-readable detail
-   * @param options - cause chain, when wrapping a lower error
+   * @param options - cause chain and optional side-effect counts
    */
-  constructor(kind: HarnessAcpErrorKind, message: string, options?: { cause?: unknown },) {
+  constructor(
+    kind: HarnessAcpErrorKind,
+    message: string,
+    options?: { cause?: unknown; sideEffects?: { toolCalls: number; toolResults: number } },
+  ) {
     super(message, { cause: options?.cause, },);
     this.name = "HarnessAcpError";
     this.kind = kind;
+    this.sideEffects = options?.sideEffects;
+  }
+}
+
+/**
+ * Typed auth failure: the harness asked for login the client does not perform.
+ * Message and fields carry only profile, flavor and a fixed reason.
+ */
+export class HarnessAuthRequiredError extends HarnessAcpError {
+  /** Profile whose harness refused the turn. */
+  readonly profile: string;
+  /** Configured flavor of that profile. */
+  readonly flavor: HarnessFlavor;
+  /** Fixed, credential-free action for the caller. */
+  readonly reason: string;
+
+  /**
+   * @param input - affected profile, its flavor, and the fixed reason
+   */
+  constructor(input: { profile: string; flavor: HarnessFlavor; reason: string },) {
+    super("auth_required", `auth_required: profile "${input.profile}" (${input.flavor}) — ${input.reason}`,);
+    this.name = "HarnessAuthRequiredError";
+    this.profile = input.profile;
+    this.flavor = input.flavor;
+    this.reason = input.reason;
   }
 }
 
@@ -198,6 +232,35 @@ export interface HarnessAcpAdapter {
    *   express the decision and refused the tool call instead
    */
   respondPermission(outcome: PermissionOutcome,): WirePermissionOutcome;
+  /**
+   * Switch the session's mode (plan/act) via `session/set_mode`.
+   * @param modeId - the mode id, or omitted for the profile-configured default
+   * @returns the harness's reply (its confirmed mode when it echoes one)
+   * @throws {HarnessAcpError} kind `session` when no mode id is known or the harness rejects it
+   */
+  setMode(modeId?: string,): Promise<unknown>;
+  /**
+   * Sessions the harness remembers, via `session/list`.
+   * @returns session ids with their cwd, when the harness reports one.
+   * @throws {HarnessAcpError} kind `session` on failure
+   */
+  listSessions(): Promise<Array<{ sessionId: string; cwd: string | null }>>;
+  /**
+   * Re-attach to a remembered session via `session/resume`, without replay:
+   * the transcript restarts empty and the next prompt continues the session.
+   * @param sessionId - the remembered session id
+   * @throws {HarnessAcpError} kind `session` on failure
+   */
+  resumeSession(sessionId: string,): Promise<void>;
+  /**
+   * Re-attach to a remembered session via `session/load`, replaying its
+   * history: the harness re-emits `session/update` notifications, which the
+   * engine folds into a fresh transcript.
+   * @param sessionId - the remembered session id
+   * @returns the replayed transcript
+   * @throws {HarnessAcpError} kind `session` on failure
+   */
+  loadSession(sessionId: string,): Promise<HarnessTurnTranscript>;
   /** Terminate the underlying process/connection. Idempotent. */
   close(): void;
 }
@@ -222,14 +285,63 @@ export interface PendingPermission {
   kind: string | null;
 }
 
+/**
+ * The per-thread spawn scope a thread-scoped connection runs under: the
+ * thread id (the subject its work is attributed to), the thread dir (the
+ * child's cwd and the FS bridge root) and the mount paths the child may
+ * read. It carries NO secret value — only the path of a 0600 artifact.
+ */
+export interface ThreadSpawnScope {
+  /** The thread id — the subject the thread's work is attributed to. */
+  readonly threadId: string;
+  /** The user the thread belongs to: the only principal that may decide its asks. */
+  readonly userId: string;
+  /** The thread dir: the child's cwd and the FS bridge root. */
+  readonly root: string;
+  /** Extra child env: mount PATHS only, never a secret value. */
+  readonly env: Record<string, string>;
+}
+
 /** Optional per-connection knobs a flavor factory may pass through. */
 export interface HarnessAdapterCommandOptions {
   /** Working directory for session/new. */
   cwd?: string;
+  /** Explicit server-resolved fs root — never the process cwd fallback. */
+  sandboxRoot?: string;
+  /** Optional bubblewrap binary path; confinement is opt-in and fails closed. */
+  bwrapPath?: string;
+  /**
+   * The per-thread spawn scope (thread id, FS root, mount paths). Absent on
+   * the shared per-profile connection.
+   */
+  thread?: ThreadSpawnScope;
   /** Per-request timeout in ms. */
   requestTimeoutMs?: number;
+  /** ACP protocol version to request at initialize (default 1; 2 for v2-capable flavors). */
+  protocolVersion?: number;
   /** Serves server-originated `fs/read_text_file` asks; without one the adapter answers them as unsupported. */
   readTextFile?: (path: string,) => Promise<string>;
+  /**
+   * Serves server-originated `fs/write_text_file` asks; without one the
+   * adapter answers them as unsupported (and advertises no write bridge).
+   */
+  writeTextFile?: (path: string, content: string,) => Promise<void>;
+  /**
+   * Opt in to the terminal-auth capability: advertises
+   * `clientCapabilities.auth.terminal`. Off by default; normal auth stays
+   * out-of-band (vendor CLI login), so the handshake stays byte-identical
+   * for every flavor.
+   */
+  terminalAuth?: boolean;
+  /** MCP servers `session/new` hands to the agent (verbatim); absent = none. */
+  mcpServers?: McpServerConfig[];
+  /**
+   * Extra workspace roots `session/new` hands to the agent. Every entry must
+   * be absolute — a relative entry is rejected before the request goes out.
+   */
+  additionalDirectories?: string[];
+  /** Default mode id `setMode()` sends when called without one. */
+  mode?: string;
   /** Called once per open permission request, so hosts can prompt a human. */
   onPermissionRequest?: (pending: PendingPermission,) => void;
   /** Called when the connection dies or closes with an ask still parked, so hosts drop the queue entry. */

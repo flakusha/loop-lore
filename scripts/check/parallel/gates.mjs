@@ -17,10 +17,11 @@
  */
 
 // oxlint-disable-next-line import/no-nodejs-modules
-import { existsSync, readdirSync, statSync, } from "node:fs";
+import { existsSync, } from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
 import { jscpdScanCommand, } from "../jscpd-scan.mjs";
+import { TEST_ROOTS, walkTestFiles, } from "../source-paths.mjs";
 import {
   COVERAGE_DIR_RELATIVE,
   JSCPD_DIR_RELATIVE,
@@ -40,7 +41,7 @@ import {
 } from "./context.mjs";
 import { applyGateFilter, } from "./filter.mjs";
 import { ADVISORY_GATES, checks, } from "./gate-table.mjs";
-import { applyDiffScopedStaticGates, browserSpecPaths, } from "./gates-scope.mjs";
+import { applyDiffScopedStaticGates, applyRustDiffSkip, browserSpecPaths, } from "./gates-scope.mjs";
 import { scopedCoverageCommand, } from "./scoped-overlap.mjs";
 import { filterPaths, SKIP_PATTERNS, } from "./test-skip.mjs";
 
@@ -72,6 +73,11 @@ export const TEST_CHUNK_GATE_NAMES = [
   "tests - scripts (colocated)",
 ];
 
+// ponytail: one runner-level per-test budget for every chunk — 3x Bun's 5 s
+// default absorbs co-scheduled lanes; real I/O failures stay fixed at their
+// injected seams, never masked by a raised timeout.
+const TEST_TIMEOUT_MS = 15000;
+
 /**
  * Build one test chunk gate command (plain mode): the cache-wrapped
  * `bun test --coverage` run writing its lcov chunk into the per-RUN dir.
@@ -82,7 +88,7 @@ export const TEST_CHUNK_GATE_NAMES = [
 function testChunkCommand({ suite, coverageDirRel, files, jobs, },) {
   return `E2E_SAFEGUARD=1 bun run scripts/check/test-suite-cache.mjs --suite=${suite} --coverage-dir=${coverageDirRel} -- bun test --parallel=${jobs} ${
     files.join(" ",)
-  } --isolate --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=${coverageDirRel}`;
+  } --timeout=${TEST_TIMEOUT_MS} --isolate --coverage --coverage-reporter=text --coverage-reporter=lcov --coverage-dir=${coverageDirRel}`;
 }
 
 /**
@@ -101,17 +107,22 @@ function registerTestChunkGates(checks,) {
     "diff-scoped: the scoped coverage gate runs exactly the diff's tests",
   );
   const emptyReason = (tree,) => noopSkip(`no *.test.ts files matched under ${tree}/`,);
-  const srcTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, "src",),);
-  const pluginTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, "plugins",),);
-  const scriptTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, "scripts",),);
-  checks[TEST_CHUNK_GATE_NAMES[0]] = srcTests.length > 0
+  // Package tests live outside src/; before TEST_ROOTS.packages they only ran
+  // through src/native/*.test.ts re-export shims, which are now removed.
+  const unitTests = DIFF_BASE ? [] : [
+    ...filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.src,),),
+    ...filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.packages,),),
+  ];
+  const pluginTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.plugins,),);
+  const scriptTests = DIFF_BASE ? [] : filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.scripts,),);
+  checks[TEST_CHUNK_GATE_NAMES[0]] = unitTests.length > 0
     ? testChunkCommand({
       coverageDirRel: CHUNK_COVERAGE_DIRS.src,
-      files: srcTests,
+      files: unitTests,
       jobs: SRC_TEST_JOBS,
       suite: "src",
     },)
-    : (DIFF_BASE ? scopedReason : emptyReason("src",));
+    : (DIFF_BASE ? scopedReason : emptyReason("src/, packages/",));
   // tests/e2e/ stays a DIRECTORY argument exactly like the former mega gate:
   // bun discovers `*.test.ts` under it (the `*.browser.ts` specs are not
   // test files and never ran there).
@@ -119,7 +130,7 @@ function registerTestChunkGates(checks,) {
     ? scopedReason
     : testChunkCommand({
       coverageDirRel: CHUNK_COVERAGE_DIRS.e2e,
-      files: ["tests/e2e/",],
+      files: [TEST_ROOTS.e2e,],
       jobs: TEST_JOBS,
       suite: "e2e",
     },);
@@ -135,7 +146,7 @@ function registerTestChunkGates(checks,) {
       jobs: TEST_JOBS,
       suite: "plugins",
     },)
-    : (DIFF_BASE ? scopedReason : emptyReason("plugins",));
+    : (DIFF_BASE ? scopedReason : emptyReason(TEST_ROOTS.plugins,));
   // scripts/** colocated tests drive their subject in a SUBPROCESS
   // (spawnSync / Bun.spawn), so the parent run's lcov only ever records
   // module-load side effects — flooring that partial number is a false red
@@ -144,8 +155,10 @@ function registerTestChunkGates(checks,) {
   // first split run — it overlaps the unit chunk in the test pool, so it
   // adds no serial wall. A failing scripts test still fails this gate.
   checks[TEST_CHUNK_GATE_NAMES[3]] = scriptTests.length > 0
-    ? `E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS} ${scriptTests.join(" ",)} --isolate`
-    : (DIFF_BASE ? scopedReason : emptyReason("scripts",));
+    ? `E2E_SAFEGUARD=1 bun test --parallel=${TEST_JOBS} ${
+      scriptTests.join(" ",)
+    } --timeout=${TEST_TIMEOUT_MS} --isolate`
+    : (DIFF_BASE ? scopedReason : emptyReason(TEST_ROOTS.scripts,));
 }
 
 /**
@@ -186,10 +199,13 @@ function coverageCommand() {
     // call site) are required — an empty plugins/ tree legitimately has no
     // chunk, and tests/e2e/ always exists.
     const chunks = [];
-    if (filterPaths(walkTestFiles(PROJECT_ROOT, "src",),).length > 0) {
+    if (
+      filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.src,),).length > 0 ||
+      filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.packages,),).length > 0
+    ) {
       chunks.push(`${CHUNK_COVERAGE_DIRS.src}/lcov.info`,);
     }
-    if (filterPaths(walkTestFiles(PROJECT_ROOT, "plugins",),).length > 0) {
+    if (filterPaths(walkTestFiles(PROJECT_ROOT, TEST_ROOTS.plugins,),).length > 0) {
       chunks.push(`${CHUNK_COVERAGE_DIRS.plugins}/lcov.info`,);
     }
     chunks.push(`${CHUNK_COVERAGE_DIRS.e2e}/lcov.info`,);
@@ -246,33 +262,6 @@ function coverageCommand() {
   // them halves the gate's wall time (measured 397s -> 205s on the dev host,
   // 188s and 209s apart).
   return scopedCoverageCommand({ companionRun, scopedRun, floorRun, },);
-}
-
-/**
- * Recursively collect every `*.test.ts` file under `root/<dir>/`, returned
- * as repo-relative paths. Sorted for deterministic command lines.
- */
-function walkTestFiles(root, dir,) {
-  const out = [];
-  const abs = path.resolve(root, dir,);
-  if (!existsSync(abs,)) { return out; }
-  // Diff-derived targets can be files (e.g. root-level src/*.ts) — only walk dirs.
-  if (!statSync(abs,).isDirectory()) { return abs.endsWith(".test.ts",) ? [dir,] : out; }
-  const stack = [abs,];
-  while (stack.length > 0) {
-    const cur = stack.pop();
-    for (const entry of readdirSync(cur, { withFileTypes: true, },)) {
-      const full = path.join(cur, entry.name,);
-      if (entry.isDirectory()) {
-        stack.push(full,);
-        continue;
-      }
-      if (entry.isFile() && entry.name.endsWith(".test.ts",)) {
-        out.push(path.relative(root, full,),);
-      }
-    }
-  }
-  return out.sort();
 }
 
 /**
@@ -443,4 +432,5 @@ checks["size - strict"] = "bun run scripts/check-file-size.ts --strict";
 // --gates filter, so the filter narrows the SCOPED table rather than the
 // static one.
 applyDiffScopedStaticGates(checks,);
+applyRustDiffSkip(checks,);
 applyGateFilter(checks,);

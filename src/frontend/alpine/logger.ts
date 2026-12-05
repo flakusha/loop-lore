@@ -21,6 +21,13 @@ export interface LightLoggerConfig {
   transports?: Transport[];
 }
 
+/** Internal constructor options — `shared` is set only for a child logger. */
+interface LightLoggerOptions extends LightLoggerConfig {
+  /** The parent's live transport list and queue — a child shares both, so its
+   *  records reach the parent's transports and its flush. */
+  shared?: { transports: Transport[]; queue: AsyncLogQueue | null };
+}
+
 /** */
 class LightLogger implements Logger {
   private bindings: LoggerBindings;
@@ -32,15 +39,20 @@ class LightLogger implements Logger {
    * @param config
    * @param bindings
    */
-  constructor(config?: LightLoggerConfig, bindings?: LoggerBindings,) {
+  constructor(config?: LightLoggerOptions, bindings?: LoggerBindings,) {
     this.bindings = bindings ?? {};
     this.levelBox = { name: config?.level ?? "debug", threshold: levelFromConfig(config?.level ?? "debug",), };
-    this.transports = config?.transports ?? [];
-    if (this.transports.length > 0) {
-      this.queue = new AsyncLogQueue(this.transports,);
-      this.queue.start();
+    if (config?.shared) {
+      this.transports = config.shared.transports;
+      this.queue = config.shared.queue;
     } else {
-      this.queue = null;
+      this.transports = config?.transports ?? [];
+      if (this.transports.length > 0) {
+        this.queue = new AsyncLogQueue(this.transports,);
+        this.queue.start();
+      } else {
+        this.queue = null;
+      }
     }
   }
 
@@ -153,7 +165,11 @@ class LightLogger implements Logger {
    */
   child(bindings: LoggerBindings,): Logger {
     const child = new LightLogger(
-      { level: this.levelBox.name, transports: this.transports, },
+      {
+        level: this.levelBox.name,
+        transports: this.transports,
+        shared: { transports: this.transports, queue: this.queue, },
+      },
       { ...this.bindings, ...bindings, },
     );
 

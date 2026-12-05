@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { ageGateConfig, initAgeGate, } from "@/age-gate/controller";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { ageGateConfig, initAgeGate, } from "../../../../src/age-gate/controller";
 import {
   configureAssistantQuota,
   enforceQuota,
   QuotaExceededError,
-} from "@/assistant/quota/engine";
-import { quotaStorageOptions, } from "@/assistant/quota/storage";
-import { createLogger, getLogger, type LogLevel, setGlobalLogger, } from "@/logger";
+} from "../../../../src/assistant/quota/engine";
+import { quotaStorageOptions, } from "../../../../src/assistant/quota/storage";
 import {
   getRuntimeNsfwConfig,
   initNsfwRuntimeConfig,
   resetNsfwRuntimeConfig,
-} from "@/nsfw/runtime-config";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+} from "../../../../src/nsfw/runtime-config";
+import { createLogger, getLogger, type LogLevel, setGlobalLogger, } from "../logger";
 import {
   applyConfigChange,
   applyConfigWrite,
@@ -182,13 +182,14 @@ describe("applyHotConfig", () => {
     expect(entries,).toContain(40,);
   });
 
-  test("applies ageGate.enabled live", () => {
+  test("applies only the changed ageGate file path", () => {
     const config = makeConfig();
     config.ageGate.enabled = true;
-    config.ageGate.minimumAge = 21;
     applyConfigChange("age-gate", config,);
-    expect(ageGateConfig.get().enabled,).toBe(true,);
-    expect(ageGateConfig.get().minimumAge,).toBe(21,);
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+    },);
   });
 
   test("applies nsfw.allowNsfw live", () => {
@@ -216,6 +217,32 @@ describe("applyConfigWrite", () => {
     const applied = applyConfigWrite("ageGate.enabled", "true",);
     expect(applied,).toBe(true,);
     expect(ageGateConfig.get().enabled,).toBe(true,);
+  });
+
+  test("system_config write of minimumAge keeps enabled=true", () => {
+    initAgeGate({ ...AGE_GATE_DEFAULTS, enabled: true, },);
+
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+      minimumAge: 21,
+    },);
+  });
+
+  test("an admin age-gate override survives a config-file reload", () => {
+    initAgeGate(makeConfig().ageGate,);
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+
+    const reloaded = makeConfig();
+    reloaded.ageGate.minimumAge = 21;
+    applyConfigChange("config", reloaded,);
+
+    expect(ageGateConfig.get(),).toEqual({
+      ...AGE_GATE_DEFAULTS,
+      enabled: true,
+      minimumAge: 21,
+    },);
   });
 
   test("coerces string value to the leaf type", () => {

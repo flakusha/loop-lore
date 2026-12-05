@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 340
 
 // src/integrations/loop-lore-facade/ops/delegation.ts — the `delegate_task`
 // facade op (TASK-harness-subagent-delegation, slice 1).
@@ -31,9 +31,11 @@ import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { chatPolicy, } from "../../../api-governance/rate-limiting/policies";
+import { checkChatAccess, } from "../../../chat/service";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { recordExecRun, } from "../../../harness/exec-recorder";
+import { checkPromptInjection, } from "../../../validation/prompt-injection";
 import {
   cancelQueuedTurn,
   getQueuedTurn,
@@ -113,6 +115,7 @@ const DelegateSpawnBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 const DelegateListBody = t.Object({
@@ -147,6 +150,7 @@ export const DelegateTaskBody = t.Object({
   maxSteps: t.Optional(t.Number(),),
   timeoutMs: t.Optional(t.Number(),),
   parentDelegationId: t.Optional(t.String({ minLength: 1, },),),
+  worktreeRef: t.Optional(t.String({ minLength: 1, },),),
   limit: t.Optional(t.Number(),),
   delegationId: t.Optional(t.String({ minLength: 1, },),),
 },);
@@ -188,8 +192,33 @@ async function handleSpawn(opts: {
     };
   }
 
+  if (deps.config.hooks?.enableModerationHooks !== false) {
+    const injection = await checkPromptInjection(body.prompt, {
+      config: deps.config,
+      db: deps.database,
+      userId,
+      chatId: body.chatId,
+    },);
+
+    if (injection.verdict === "blocked") {
+      return {
+        ok: false,
+        status: 403,
+        json: { error: "injection_detected", message: "Delegation prompt rejected: prompt injection detected.", },
+      };
+    }
+  }
+
   if (!(await callerOwnsActor({ database: deps.database, actorId: body.actorId, userId, },))) {
     return notFoundResult("actor not found",);
+  }
+
+  // Same chat-access helper message writes use: owner/participant (or public
+  // chat member). Collapse every denial to 404 so a caller cannot probe
+  // which chats exist.
+  const chatAccess = await checkChatAccess(deps.database, body.chatId, userId, userRole,);
+  if (!chatAccess.ok) {
+    return notFoundResult("chat not found",);
   }
 
   const outstanding = (await listQueuedTurns(deps.database, { limit: caps.maxListLimit, },))
@@ -223,6 +252,7 @@ async function handleSpawn(opts: {
     requestedBy: userId,
     requestedRole: userRole,
     turnKey,
+    worktreeRef: body.worktreeRef,
     createdAt: new Date().toISOString(),
   },],);
 
@@ -233,6 +263,7 @@ async function handleSpawn(opts: {
     result: "ok",
     task: "delegate_task spawn",
     profile: body.profile,
+    worktreeRef: body.worktreeRef,
     msg: `child ${turnKey} by ${userId} (steps ${maxSteps}, timeout ${timeoutMs}ms)`,
   },);
 

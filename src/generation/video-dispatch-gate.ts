@@ -28,6 +28,7 @@
  * registry, while this gate is N=1-per-key with first-come dispatch — the
  * chain is the whole implementation.
  */
+import type { HonkboxQueueDecision, } from "../integrations/honkbox/capabilities";
 import { getChildLogger, } from "../logger";
 
 /** Options for {@link dispatchThroughVideoGate}. */
@@ -36,6 +37,8 @@ export interface VideoGateDispatchOptions {
   providers: Array<{ localBox?: string }>;
   /** Named queue-wait ceiling in ms; a waiter past it fails with 429. */
   queueWaitMs?: number;
+  /** Probed honkbox queue verdict: bounds the wait or denies with retry-after. */
+  queueDecision?: HonkboxQueueDecision;
   /** Wall clock (tests inject a fake). */
   now?: () => number;
   /** Pre-dispatch runner (tests inject a stub; production passes the engine). */
@@ -44,6 +47,31 @@ export interface VideoGateDispatchOptions {
 
 /** Named queue-wait ceiling: 5 minutes. Past it the job fails 429. */
 export const VIDEO_QUEUE_WAIT_MS = 300_000;
+
+/** Named reason a local render was refused at admission. */
+export type VideoQueueWaitReason = "queue-wait" | "retry-after";
+
+/** Named 429 for a queue admission refusal (ceiling or honkbox retry). */
+export class VideoQueueWaitError extends Error {
+  /** HTTP status carried into the failed video job. */
+  readonly status = 429;
+  /** Which queue signal refused this dispatch. */
+  readonly reason: VideoQueueWaitReason;
+  /** Server retry hint in ms; 0 when only the local ceiling applied. */
+  readonly retryAfterMs: number;
+
+  /** @param opts - failure detail, named reason and honkbox retry hint */
+  constructor(opts: {
+    message: string;
+    reason: VideoQueueWaitReason;
+    retryAfterMs: number;
+  },) {
+    super(opts.message,);
+    this.name = "VideoQueueWaitError";
+    this.reason = opts.reason;
+    this.retryAfterMs = opts.retryAfterMs;
+  }
+}
 
 /**
  * Single named pre-dispatch model-rotation hook. The sibling precise-unload
@@ -69,12 +97,24 @@ export function setVideoPreDispatchHook(hook: VideoPreDispatchHook,): void {
 }
 
 /**
- * Reset the hook to its no-op default (tests only).
- * @returns {void}
+ * Reset the hook to its no-op default for the duration of one test (tests
+ * only).
+ *
+ * The reset is a scoped window, never a permanent clobber: it returns a
+ * disposer that restores the exact prior hook, so a test file cannot leave
+ * the process-global hook replaced and make a sibling file outcome depend
+ * on file execution order. The per-box queue is cleared with it and stays
+ * cleared: a tail is an in-flight promise, and restoring a stale one would
+ * make the next file chain onto a dispatch nobody is waiting for.
+ * @returns a disposer that restores the exact prior hook
  */
-export function __resetVideoPreDispatchHookForTests(): void {
+export function __resetVideoPreDispatchHookForTests(): () => void {
+  const previousHook = preDispatchHook;
   preDispatchHook = noopAsync;
   tails.clear();
+  return () => {
+    preDispatchHook = previousHook;
+  };
 }
 
 /** Per-box FIFO tail: the promise the next waiter appends to. */
@@ -125,9 +165,10 @@ export function videoGateKeys(providers: Array<{ localBox?: string }>,): string[
  * (no `localBox` anywhere) run `run` immediately with zero added latency.
  * Local jobs wait FIFO per box (one running render per box), run the
  * pre-dispatch hook once admitted, then run `run`. A waiter past
- * `queueWaitMs` throws a 429-coded error instead of running.
- * @param opts - providers, ceiling, clock, and the render to run
- * @throws {Error} with `status` 429 when the queue-wait ceiling passes
+ * `queueWaitMs` throws a named 429 error instead of running; a honkbox
+ * retry-after verdict denies before the box is enqueued.
+ * @param opts - providers, ceiling, clock, queue verdict and the render
+ * @throws {VideoQueueWaitError} on queue wait or honkbox retry-after
  * @returns {Promise<void>}
  */
 export async function dispatchThroughVideoGate(opts: VideoGateDispatchOptions,): Promise<void> {
@@ -145,6 +186,23 @@ export async function dispatchThroughVideoGate(opts: VideoGateDispatchOptions,):
   }
 
   const key = keys[0]!;
+  const decision = opts.queueDecision;
+  if (decision?.action === "deny") {
+    const refused = new VideoQueueWaitError({
+      message: `honkbox queue retry-after ${decision.retryAfterMs}ms for box "${key}"`,
+      reason: "retry-after",
+      retryAfterMs: decision.retryAfterMs,
+    },);
+
+    getChildLogger("video-dispatch-gate",)?.warn("video render denied by honkbox queue", {
+      boxKey: key,
+      reason: refused.reason,
+    },);
+
+    throw refused;
+  }
+
+  const ceilingMs = decision?.action === "wait" ? Math.min(queueWaitMs, decision.waitMs,) : queueWaitMs;
   const enqueuedAt = now();
   const previous = tails.get(key,) ?? Promise.resolve();
   const { promise: mine, resolve: release, } = Promise.withResolvers<void>();
@@ -152,18 +210,18 @@ export async function dispatchThroughVideoGate(opts: VideoGateDispatchOptions,):
 
   await previous;
 
-  if (now() - enqueuedAt > queueWaitMs) {
+  if (now() - enqueuedAt > ceilingMs) {
     if (tails.get(key,) === mine) {
       tails.delete(key,);
     }
 
     release();
 
-    const error = new Error(`Video queue wait exceeded ${queueWaitMs}ms for box "${key}"`,) as Error & {
-      status: number;
-    };
-
-    error.status = 429;
+    const error = new VideoQueueWaitError({
+      message: `Video queue wait exceeded ${ceilingMs}ms for box "${key}"`,
+      reason: "queue-wait",
+      retryAfterMs: 0,
+    },);
 
     getChildLogger("video-dispatch-gate",)?.warn("video render dropped at queue-wait ceiling", { boxKey: key, },);
 

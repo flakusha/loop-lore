@@ -11,6 +11,7 @@
  */
 
 import { handleImageCaption, } from "../../generation/caption-route";
+import { safeResponseJson, } from "../../utils";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
@@ -83,19 +84,40 @@ registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
       ctx.userId,
     );
 
-    const data = await response.json() as {
-      data?: { assetId: string; caption: string }[];
-      error?: string;
-    };
+    const body = await safeResponseJson(response,);
+    if (typeof body !== "object" || body === null || Array.isArray(body,)) {
+      throw new Error("Malformed JSON response",);
+    }
 
-    if (!response.ok || data.error) {
+    const payload = body as Record<string, unknown>;
+    const errorText = typeof payload.error === "string" ? payload.error : undefined;
+
+    if (!response.ok || errorText) {
       return {
-        systemMessage: `**Caption generation failed:** ${data.error ?? "Unknown error"}`,
+        systemMessage: `**Caption generation failed:** ${errorText ?? "Unknown error"}`,
         handled: true,
       };
     }
 
-    const captions = data.data ?? [];
+    const rawCaptions = payload.data;
+    if (!Array.isArray(rawCaptions,)) {
+      throw new Error("Malformed JSON response",);
+    }
+
+    const captions: { assetId: string; caption: string }[] = [];
+    for (const entry of rawCaptions) {
+      if (typeof entry !== "object" || entry === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      const item = entry as Record<string, unknown>;
+      if (typeof item.assetId !== "string" || typeof item.caption !== "string") {
+        throw new Error("Malformed JSON response",);
+      }
+
+      captions.push({ assetId: item.assetId, caption: item.caption, },);
+    }
+
     if (captions.length === 0) {
       return {
         systemMessage: "**Caption generation failed:** No captions returned.",

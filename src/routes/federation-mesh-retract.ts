@@ -5,6 +5,11 @@
 // Split out of `federation-mesh.ts` (size budget): only the originating
 // trusted peer may retract a previously delivered content envelope.
 import type { Elysia, } from "elysia";
+import {
+  retractMaterial,
+  verifyMeshBearer,
+  verifyMeshRetractProof,
+} from "../federation/mesh-proof";
 import { canonicalOrigin, } from "../federation/peer-fetch";
 import { authorizeMeshPeer, type MeshRouteOpts, } from "./federation-mesh";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
@@ -18,13 +23,33 @@ import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 export function mountMeshRetractApi(app: Elysia, opts: MeshRouteOpts,): void {
   app.post(
     "/api/mesh-retract",
-    async ({ body, },) => {
-      const request = body as { contentId?: unknown; origin?: unknown } | null;
+    async ({ body, request: incoming, },) => {
+      const secret = opts.config.federation.meshPsk;
+      if (!secret || !verifyMeshBearer(secret, incoming.headers.get("authorization",),)) {
+        return jsonError({
+          message: "missing or invalid mesh peer proof",
+          status: HttpStatus.Unauthorized,
+          code: ErrorCode.Unauthorized,
+        },);
+      }
+
+      const request = body as { contentId?: unknown; origin?: unknown; proof?: unknown } | null;
       if (!request || typeof request.contentId !== "string" || typeof request.origin !== "string") {
         return jsonError({
           message: "contentId and origin are required",
           status: HttpStatus.BadRequest,
           code: ErrorCode.BadRequest,
+        },);
+      }
+
+      // Proof of possession binds the retraction to these exact fields: a
+      // caller that only claims a trusted origin cannot delete its delivery.
+      const material = retractMaterial(request.contentId, request.origin,);
+      if (!await verifyMeshRetractProof(secret, material, request.proof,)) {
+        return jsonError({
+          message: "missing or invalid retract proof",
+          status: HttpStatus.Unauthorized,
+          code: ErrorCode.Unauthorized,
         },);
       }
 

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/** Injectable seams shared by the agent worktree + check route plugins. */
+import type { AnnexAdvisory, } from "./annex-advisory";
+import type { AgentAuthDeps, } from "./auth";
+import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
+
+export interface SpawnArgs {
+  cwd: string;
+  branch: string;
+  base: string | undefined;
+  path: string;
+}
+
+/** Outcome of a worktree spawn — advisory-only annex findings, never a failure. */
+export interface SpawnResult {
+  /** Annex findings for the spawned worktree; absent when the repo has no annex store. */
+  annex?: AnnexAdvisory;
+}
+
+export type SpawnWorktree = (args: SpawnArgs,) => Promise<SpawnResult>;
+
+export interface RemoveArgs {
+  cwd: string;
+  path: string;
+}
+
+export type RemoveWorktree = (args: RemoveArgs,) => Promise<void>;
+
+export type MeasureDirectoryBytes = (path: string,) => Promise<number>;
+
+/** Slot-queue seam so route tests never wait on real timers. */
+export type WaitWorktreeSlot = (
+  options: WaitWorktreeSlotOptions,
+) => Promise<WorktreeSlotOutcome>;
+
+/** A running `bun run check` process, consumed by the SSE handler. */
+export interface CheckExecution {
+  stream: ReadableStream<Uint8Array>;
+  exited: Promise<number>;
+  kill: () => void;
+}
+
+export type RunCheck = (args: {
+  cwd: string;
+  gates: string | undefined;
+},) => Promise<CheckExecution> | CheckExecution;
+
+export interface AgentRouteOpts extends AgentAuthDeps {
+  /** Git toplevel used as the spawn cwd and the worktree parent dir. */
+  repoRoot?: string;
+  spawnWorktree?: SpawnWorktree;
+  removeWorktree?: RemoveWorktree;
+  measureDirectoryBytes?: MeasureDirectoryBytes;
+  /** Slot-queue override (default: the shared `worktreeSlotQueue`). */
+  waitWorktreeSlot?: WaitWorktreeSlot;
+  runCheck?: RunCheck;
+  /** Directory holding `.plan/tickets/*.md` (ticket routes only). */
+  ticketsDir?: string;
+  now?: () => number;
+}

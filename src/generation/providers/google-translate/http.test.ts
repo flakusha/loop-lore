@@ -5,8 +5,9 @@
 // API-key guard, and the error mapping (401/403, 429 + retry-after, 5xx,
 // other 4xx).
 import { describe, expect, test, } from "bun:test";
+import { combineAbortSignals, } from "../http-shared";
 import { ProviderError, } from "../types";
-import { combineAbortSignals, fetchRaw, handleErrorResponse, } from "./http";
+import { fetchRaw, handleErrorResponse, } from "./http";
 import type { GoogleTranslateState, } from "./types";
 
 const state: GoogleTranslateState = {

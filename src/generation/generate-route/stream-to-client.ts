@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 390
+// size-allow: 405
 
 /**
  * StreamToClient — streaming (SSE) generation path for
@@ -16,15 +16,8 @@
  * streamCancelCleanup: status Cancelled + buffer done, never Failed).
  */
 
-import type { Kysely, } from "kysely";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
-import { authorCarriageIfEnabled, } from "../../chat/service/carriage-authoring";
-import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, } from "../../db/enums";
-import type { DB, } from "../../db/schema";
-import type { ResourceManager, } from "../../llm";
 import { getLogger, } from "../../logger";
-import { extractAndStoreMemories, } from "../../memory";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import {
@@ -33,64 +26,45 @@ import {
   failGeneration,
   processStreamingChunk,
 } from "../cancellation-manager";
-import type {
-  ChunkEvent,
-  GenerateRequest as ProviderRequest,
-  GenerateResponse,
-  LLMProvider,
-} from "../providers/types";
+import type { ChunkEvent, } from "../providers/types";
+import { recoverXmlToolCalls, stripXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
 import { getOrCreateBuffer, scheduleBufferCleanup, } from "../stream-buffer";
-import type { GenerationMessage, } from "../types";
 import { streamCancelCleanup, } from "./cancel-stream";
 import { dispatchChatGeneration, } from "./chat-peer-offload";
+
+import { createToolLoopState as startToolLoop, } from "./loop-state";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
+import { backgroundFailureLogger, type GenerateRouteOpts, NO_COMPRESSION, runPostDeliverySideEffects, } from "./shared";
 import { renderToolCallBlock, sseData, } from "./sse-utils";
 import { flushChunk, recordLastRendered, } from "./stream-flush";
 import { buildToolCallAssistantMessage, toGenerationToolCalls, } from "./stream-messages";
 import { executeToolCalls, MAX_TOOL_ROUNDS, } from "./tool-execution";
-import type { GenerateRequest, } from "./types";
-
-/** */
-export interface StreamToClientOpts {
-  input: GenerateRequest;
-  database: Kysely<DB>;
-  messages: GenerationMessage[];
-  cfg: Config;
-  userId?: string;
-  attemptId: string;
-  modelId: string;
-  providerName: string;
-  providerReq: ProviderRequest;
-  failoverList: { name: string; provider: LLMProvider }[];
-  /** Compression metadata from prompt assembly (TASK-ctx-metrics); zeroed when omitted (tests). */
-  compression?: CompressionMetadata;
-  /** Scheduler override (tests); production uses the process-wide manager. */
-  scheduler?: ResourceManager;
-}
-
-/** Zero compression baseline when the caller omits metadata (tests). */
-const NO_COMPRESSION: CompressionMetadata = {
-  droppedTokens: 0,
-  droppedSections: [],
-  compacted: false,
-  compactedTokens: 0,
-};
 
 /**
- * @param root0
- * @param root0.input
- * @param root0.database
- * @param root0.messages
- * @param root0.cfg
- * @param root0.userId
- * @param root0.attemptId
- * @param root0.modelId
- * @param root0.providerName
- * @param root0.providerReq
- * @param root0.failoverList
- * @param root0.scheduler
- * @throws {Error}
+ * Emit only text that cannot be part of a split XML tag; hold the trailing
+ * `<...` fragment until the next chunk (or the end of the round) completes it.
+ * @param pending - held-back suffix from the previous chunk
+ * @param chunk - new streamed text
+ * @returns text safe to emit and the suffix to hold
+ */
+function splitStreamedXml(pending: string, chunk: string,): { emit: string; pending: string } {
+  const combined = pending + chunk;
+  // Hold from the last recognized OPENER, not the last "<": a closing tag
+  // starts with "<" too and would otherwise leak a half-block to the client.
+  const openers = [...combined.matchAll(/<(?:tool_call\b|function_calls\b|invoke\b|function=)/g,),];
+  const lastOpen = openers.at(-1,)?.index ?? -1;
+  if (lastOpen < 0) { return { emit: stripXmlToolCalls(combined,), pending: "", }; }
+  return {
+    emit: stripXmlToolCalls(combined.slice(0, lastOpen,),),
+    pending: combined.slice(lastOpen,),
+  };
+}
+
+/** Options for the streaming SSE delivery path. */
+export type StreamToClientOpts = GenerateRouteOpts;
+
+/**
  * @throws {Error}
  * @returns {Response}
  */
@@ -110,6 +84,7 @@ export function streamToClient({
 }: StreamToClientOpts,): Response {
   let streamError: string | undefined;
   let accumulatedContent = "";
+  let xmlPending = "";
   let accumulatedThinking = "";
   let abortController: AbortController | null = null;
   const buffer = getOrCreateBuffer(input.chatId,);
@@ -142,9 +117,7 @@ export function streamToClient({
         // share one signal; `abortController` is reassigned nowhere below.
         const turnSignal = abortController?.signal;
 
-        let currentMessages = messages;
-        let finalResponse: GenerateResponse | null = null;
-        const allToolResults: GenerationMessage[] = [];
+        let { currentMessages, finalResponse, allToolResults, } = startToolLoop(messages,);
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           let roundContent = "";
           let _roundThinking = "";
@@ -155,15 +128,17 @@ export function streamToClient({
           const onChunk = (chunk: ChunkEvent,): void => {
             if (abortController?.signal.aborted) { return; }
             if (chunk.type === "content" && chunk.content) {
-              accumulatedContent += chunk.content;
-              roundContent += chunk.content;
-              void processStreamingChunk({ attemptId, chunk: chunk.content, db: database, },)
-                .catch((error: unknown,) => {
-                  log.error("Streaming chunk detection failed", error instanceof Error ? error : undefined,);
-                },);
+              const split = splitStreamedXml(xmlPending, chunk.content,);
+              xmlPending = split.pending;
+              if (split.emit) {
+                accumulatedContent += split.emit;
+                roundContent += split.emit;
+                void processStreamingChunk({ attemptId, chunk: split.emit, db: database, },)
+                  .catch(backgroundFailureLogger(log, "Streaming chunk detection failed",),);
 
-              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: chunk.content, },),);
-              recordLastRendered(attemptId, seq,);
+                const seq = flushChunk(controller, buffer, sseData({ type: "content", content: split.emit, },),);
+                recordLastRendered(attemptId, seq,);
+              }
             } else if (chunk.type === "thinking" && chunk.content) {
               accumulatedThinking += chunk.content;
               _roundThinking += chunk.content;
@@ -205,13 +180,32 @@ export function streamToClient({
               },),
           },);
 
-          if (!response.toolCalls || response.toolCalls.length === 0) {
-            finalResponse = response;
+          // Flush a held-back XML fragment at the round boundary; no client
+          // frame may carry recovered tool-call markup.
+          if (xmlPending) {
+            const tail = stripXmlToolCalls(xmlPending,);
+            if (tail) {
+              accumulatedContent += tail;
+              roundContent += tail;
+              const seq = flushChunk(controller, buffer, sseData({ type: "content", content: tail, },),);
+              recordLastRendered(attemptId, seq,);
+            }
+
+            xmlPending = "";
+          }
+
+          // XML tool-call fallback
+          // (TASK-HARNESS-XML-TOOL-CALL-FALLBACK-PARSER-FOR-NON-OPENAI-FORMATS):
+          // recover calls only when the provider-native parse produced none;
+          // fails closed to the byte-identical response.
+          const effective = recoverXmlToolCalls(response,);
+          if (!effective.toolCalls || effective.toolCalls.length === 0) {
+            finalResponse = effective;
             break;
           }
 
-          collectedToolCalls.push(...toGenerationToolCalls(response.toolCalls,),);
-          for (const tc of response.toolCalls) {
+          collectedToolCalls.push(...toGenerationToolCalls(effective.toolCalls,),);
+          for (const tc of effective.toolCalls) {
             const tcFrame = sseData({ type: "tool_call", toolCall: tc, },);
             const seq = flushChunk(controller, buffer, tcFrame,);
             recordLastRendered(attemptId, seq,);
@@ -223,13 +217,14 @@ export function streamToClient({
 
           currentMessages = [
             ...currentMessages,
-            buildToolCallAssistantMessage(roundContent, response.toolCalls,),
+            buildToolCallAssistantMessage(roundContent, effective.toolCalls,),
           ];
 
-          const toolResults = await executeToolCalls(response.toolCalls, {
+          const toolResults = await executeToolCalls(effective.toolCalls, {
             db: database,
             actorId: input.actorId,
             chatId: input.chatId,
+            allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
           },);
 
           currentMessages = [...currentMessages, ...toolResults,];
@@ -244,7 +239,7 @@ export function streamToClient({
         const result = buildGenerationResult(
           {
             ...finalResponse,
-            content: finalResponse.content || accumulatedContent,
+            content: stripXmlToolCalls(finalResponse.content || accumulatedContent,),
             thinking: finalResponse.thinking || accumulatedThinking || undefined,
             toolCalls: collectedToolCalls.length > 0 ? collectedToolCalls : undefined,
           },
@@ -254,7 +249,7 @@ export function streamToClient({
         );
 
         // BUG-generation-error-handling-gaps: reject empty streamed content.
-        if (!result.content.trim() && !finalCancelled) {
+        if (!result.content.trim() && !finalCancelled && collectedToolCalls.length === 0) {
           throw new Error(`LLM returned empty content (finishReason=${finalResponse.finishReason})`,);
         }
 
@@ -317,9 +312,7 @@ export function streamToClient({
               deliveryConfirmed: true,
               compression: { ...compression, },
             },
-          },).catch((error: unknown,) => {
-            log.error("Telemetry record failed", error instanceof Error ? error : undefined,);
-          },);
+          },).catch(backgroundFailureLogger(log, "Telemetry record failed",),);
         } else if (isTelemetryEnabled()) {
           // Stop-and-respond: explicit analytics for truncation (no billing).
           void record(database, {
@@ -336,40 +329,13 @@ export function streamToClient({
               lastRenderedChunkIndex: activeForDone?.lastRenderedChunkIndex ?? -1,
               deliveryConfirmed: false,
             },
-          },).catch((error: unknown,) => {
-            log.error("Telemetry truncation record failed", error instanceof Error ? error : undefined,);
-          },);
+          },).catch(backgroundFailureLogger(log, "Telemetry truncation record failed",),);
         }
 
-        // BUG-generation-error-handling-gaps: explicit .catch on memory.
         // Memory extraction runs only when the full response was delivered —
         // we don't want to memorize partial output the user never saw.
         if (activeForDone?.deliveryConfirmed) {
-          void extractAndStoreMemories(database, {
-            actorId: input.actorId,
-            chatId: input.chatId,
-            messageId,
-            sourceMessageIds: [messageId,],
-            extractionKind: "single_response",
-            aiContent: result.content,
-            config: cfg,
-            userId,
-          },).catch((error: unknown,) => {
-            log.error("Memory extraction failed", error instanceof Error ? error : undefined,);
-          },);
-
-          // Hidden carriage authoring (epic-hidden-carriage-context):
-          // best-effort background estimate of the chat's episode-context
-          // TOML. Explicit .catch so a hook failure cannot surface as an
-          // unhandled rejection.
-          void authorCarriageIfEnabled(database, {
-            chatId: input.chatId,
-            aiContent: result.content,
-            config: cfg,
-            userId,
-          },).catch((error: unknown,) => {
-            log.error("Carriage authoring failed", error instanceof Error ? error : undefined,);
-          },);
+          runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
         }
 
         buffer.append("stream-update", accumulatedContent,);

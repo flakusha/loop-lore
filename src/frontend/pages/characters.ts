@@ -3,13 +3,15 @@
 
 // size-allow: 264
 // ── Characters page: search, detail modal, actions ────────────
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { log as rootLog, } from "../alpine/logger";
 import { fetchMood, happinessColor, moodToEmoji, moodToLabel, } from "../alpine/mood-panel";
 import { refreshHtmx, } from "../dom";
 import { feFetch, } from "../fe-fetch";
-import { showToast, } from "../ui";
-import { escapeHtml, fetchPartial, filterCards, } from "./shared";
+import { escapeHtml, } from "../html-escape";
+import { showToast, t, } from "../ui";
+import { fetchPartial, filterCards, } from "./shared";
 
 // Initialize traits + proactive messaging modules
 import { initProactive, } from "./characters-proactive";
@@ -106,20 +108,20 @@ export async function unlinkCharacterAsset(btn: HTMLElement,) {
     },);
 
     if (res.ok) {
-      showToast("success", "Asset unlinked",);
+      showToast("success", t("toasts.assetUnlinked",),);
       await loadCharacterGallery(modal, actorId,);
     } else {
-      showToast("error", "Failed to unlink asset",);
+      showToast("error", t("toasts.failedUnlinkAsset",),);
     }
   } catch {
-    showToast("error", "Failed to unlink asset",);
+    showToast("error", t("toasts.failedUnlinkAsset",),);
   }
 }
 
 export async function selectCharacterCard(id: string,) {
   const modal = await ensureModal();
   if (!modal) {
-    showToast("error", "Character detail unavailable",);
+    showToast("error", t("toasts.characterDetailUnavailable",),);
     return;
   }
 
@@ -128,28 +130,30 @@ export async function selectCharacterCard(id: string,) {
   let char: Record<string, unknown>;
   try {
     const resp = await feFetch(`/api/v1/actors/${id}`,);
-    char = await resp.json();
+    const parsedJson: unknown = await safeResponseJson(resp,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    char = parsedJson as any;
   } catch (error) {
     log.error("Failed to fetch actor", undefined, {
       status: error instanceof Error && "status" in error ? error.status : undefined,
       id,
     },);
 
-    showToast("error", "Failed to load character",);
+    showToast("error", t("toasts.failedLoadCharacter",),);
     return;
   }
 
   try {
     await populateModal(modal, char, id,);
   } catch {
-    showToast("error", "Failed to load character",);
+    showToast("error", t("toasts.failedLoadCharacter",),);
   }
 }
 
 export async function startChatFromChar(btn: HTMLElement,) {
   const id = btn.dataset.id;
   if (!id) {
-    showToast("error", "Character not loaded yet",);
+    showToast("error", t("toasts.characterNotLoaded",),);
     return;
   }
 
@@ -161,13 +165,14 @@ export async function startChatFromChar(btn: HTMLElement,) {
     },);
 
     if (res.ok) {
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       location.assign(`/views/chat?chatid=${encodeURIComponent(data.id,)}`,);
     } else {
-      showToast("error", "Failed to start chat",);
+      showToast("error", t("toasts.failedStartChat",),);
     }
   } catch {
-    showToast("error", "Failed to start chat",);
+    showToast("error", t("toasts.failedStartChat",),);
   }
 }
 
@@ -186,7 +191,7 @@ export async function deleteCharacter(btn: HTMLElement,) {
 
     if (res.ok) {
       document.querySelector("#character-detail-modal",)?.classList.remove("open",);
-      showToast("success", "Character deleted",);
+      showToast("success", t("toasts.characterDeleted",),);
       refreshHtmx("#character-grid",);
     } else {
       showToast("error", "Failed to delete character",);
@@ -208,7 +213,7 @@ export async function submitSelectedForReview(btn: HTMLElement,) {
       showToast("success", "Character submitted for review",);
       refreshHtmx("#character-grid",);
     } else {
-      const err = await res.json().catch(() => ({}));
+      const err = (await safeResponseJson(res,) ?? ({})) as { message?: string };
       showToast("error", err.message || "Failed to submit for review",);
     }
   } catch {

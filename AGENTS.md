@@ -7,7 +7,7 @@ Instructions for coding agents on loop-lore.
 
 ## Quick Start
 
-```bash
+````bash
 # 1. Discover project structure
 ls -la && cat package.json
 
@@ -20,9 +20,10 @@ fd . src/ --type f -e ts | head -30
 
 # 4. Verify changes
 bun run check && bun run test:unit
-# (use `bun test src/` — serial, shared module registry/globals — only when
-# specifically reproducing cross-file contamination; see
-# .tmp/2026-10-24/shared-state-contamination/mechanism.md)
+# (serial `bun test src/` is known-red outside `--isolate`: shared globals and
+# the module registry leak across files. Use `bun run test:unit` / `bun test
+# --isolate` for a green run; see
+# .plan/tickets/TASK-non-isolated-bun-test-src-red-shared-state-contamination.md)
 
 # Coverage gate (new):
 # - `bun run test:coverage` writes `.tmp/coverage/lcov.info`
@@ -51,7 +52,7 @@ bun run check && bun run test:unit
 #      via scripts/check/coverage-merge.mjs, then floors every module at
 #      80% — the same artifact the old single `bun test` produced;
 #      scoped mode: the diff's own test run), `lint - eslint` (19.4 GB
-#      cold peak), `e2e - browser (baseline)` (Playwright surface; specs
+#      cold peak), browser baseline (CI/extended only; Playwright surface; specs
 #      run through its own BROWSER_JOBS pool, default 3 — each spec is
 #      parallel-safe: ephemeral port, per-file in-memory DB, locked
 #      hash-named frontend build; default BROWSER_JOBS=2 — at 3, a loaded
@@ -85,18 +86,37 @@ bun run check && bun run test:unit
 #   writes the lcov the floor reads — so they run side by side instead of one
 #   after the other. The gate reports the FIRST failing half's own exit code
 #   (scripts/check/parallel/scoped-overlap.mjs).
-# - `bun run check --gates <csv>` / `--skip-gates <csv>` runs a subset of
-#   the registered gates. Names are matched verbatim against the runner's check
-#   registry; unknown names exit 2 and list available gates. `--gates`
-#   and `--skip-gates` are mutually exclusive. `giwt finalize`
-#   accepts `--gates` / `--skip-gates` and forwards them to Step 2.
+# - A named subset of the registered gates is run with
+#   `bun run check --gates <csv>` (or `--skip-gates <csv>`); `check:parallel`
+#   takes the same flags and runs the full table with no default skip. Names
+#   are matched verbatim against the runner's check registry; unknown names
+#   exit 2 and list available gates. Plain `bun run check` skips only
+#   `e2e - browser (baseline)`: package.json sets
+#   `CHECK_DEFAULT_SKIP_GATES='e2e - browser (baseline)'`, which the runner
+#   applies only when neither CLI gate flag is present, so an explicit filter
+#   never collides with the baked-in default. Supplying BOTH flags explicitly
+#   is still a usage error (exit 2). `giwt finalize` accepts
+#   `--gates` / `--skip-gates` and forwards them to Step 2.
 # - Advisory gates (ADVISORY_GATES in scripts/check/parallel/gate-table.mjs) RUN
 #   and REPORT like any other gate, but a failure does NOT fail the run.
 #   They are generated-artifact freshness checks that drift from concurrent
 #   dev-side merges and are reconciled post-merge anyway. The failure is
 #   still visible in the report as ADVISORY, so the signal is not lost —
-#   it just does not block finalization.
-```
+#   it just does not block finalization. In a fresh worktree the generated
+#   artifacts do not exist, and the runner's plan-artifact prelude generates
+#   them (`bun run plan:artifacts`) before the sweep whenever a dependent
+#   gate is selected, so those gates report real staleness instead of a
+#   guaranteed miss.
+
+### Feature profiles
+
+`[features].profile` in `configs/config.example.toml`, `FEATURES_PROFILE`, and
+`--feature <name>` (CLI wins, last flag wins) select `full`, `business-only`,
+`rpg-chat-only`, `local-only`, or `relay-only`. `src/features/resolve.ts` maps
+the profile to a `FeatureSurface`; route barrels and boot services gate
+composition on it. Auth, rate limiting, and input validation stay ungated.
+`bun run check --profile <name>` labels the report but never skips a gate; CI
+requires `profile=full`.
 
 ### Weave-damage scan (post-rebase)
 
@@ -105,9 +125,9 @@ code blocks: the file stays syntactically valid, so typecheck and lint stay
 green and only the unit suite notices. After any weave-driven rebase:
 
 ```bash
-WEAVE_BASE=<pre-rebase-sha> bun run check --gates "weave - damage scan"
+WEAVE_BASE=<pre-rebase-sha> bun run check:parallel --gates "weave - damage scan"
 git diff <pre-rebase-sha> -- <auto-resolved-file>   # expect only intended changes
-```
+````
 
 The gate is a no-op unless `WEAVE_BASE` is set, so normal runs are unaffected.
 
@@ -241,6 +261,7 @@ src/
 ├── server/              # HTTP entry (handler, index, start, static-files)
 ├── db/                  # Kysely + schema (migrations are source of truth)
 ├── config/              # Config loading
+├── features/            # Feature-profile resolver + composition surface
 ├── routes/              # REST handlers
 ├── generation/          # LLM generation + hooks
 ├── story/               # Multi-LLM story
@@ -288,6 +309,10 @@ src/
 ├── validation/          # Elysia t (TypeBox) schemas + middleware
 └── utils/               # Shared utilities
 
+packages/
+├── core/                # @loop-lore/core: canonical config/schema; src/ roots are shims
+└── i18n/                # Shared locale resources
+
 docs/spec/               # Core specs
 docs/frontend/           # UX specs
 .plan/                   # Task tracking (source of truth)
@@ -319,7 +344,7 @@ bun run check        # parallel gate runner. The authoritative gate list is
 #                     # names are matched verbatim by --gates/--skip-gates.
 #                     # Blocking gates (failure fails the run):
 #                     #   typecheck - backend / - bun / - frontend / - coverage /
-#                     #     - coverage - frontend / - coverage - scripts / - scripts
+#                     #     - scripts  (coverage runs all three 95% floors)
 #                     #   lint - eslint, lint - native (clippy),
 #                     #     lint - egui (clippy)        (NOOP placeholder: SKIPPED
 #                     #                                  when cargo is absent)
@@ -329,8 +354,8 @@ bun run check        # parallel gate runner. The authoritative gate list is
 #                     #   md - lint, mermaid - lint (mmdlint)
 #                     #   dead - code (knip), dead - code (src files)
 #                     #   wiring - check, fe-be - harmony, api - doc drift,
-#                     #   changelog - gate, db - schema gate, migrations - ordering,
-#                     #   conflict - markers, size - check,
+#                     #   changelog - gate, db - schema gate, schemas - check,
+#                     #   migrations - ordering, conflict - markers, size - check,
 #                     #   size - strict, context - weight, no - shell - refs,
 #                     #   fuzz - generated tests, i18n - reconcile,
 #                     #   i18n - static keys, tests - coverage gaps (see below),
@@ -342,6 +367,9 @@ bun run check        # parallel gate runner. The authoritative gate list is
 #                     #   coverage - per-module line % (see Coverage gate below),
 #                     #   frontend - template preflight, frontend - innerHTML xss,
 #                     #   e2e - browser (baseline)
+#                     #     (default check skips only this ~9-minute gate;
+#                     #      check:ci and check:extended run it, giwt finalize
+#                     #      uses the extended full path)
 #                     # Advisory gates (ADVISORY_GATES in
 #                     # scripts/check/parallel/gate-table.mjs) run and report like
 #                     # any other gate but a failure does NOT fail the run:
@@ -354,6 +382,7 @@ bun run check        # parallel gate runner. The authoritative gate list is
 #                     # scripts/check/jscpd-baseline.json shows as ADVISORY without
 #                     # failing the run).
 bun run check:report-ls  # aggregate check reports across all worktrees (flags stale)
+bun run check:gates        # machine-readable gate manifest (JSON: every gate + its blocking/advisory posture)
 bun run test:unit        # unit tests
 E2E_SAFEGUARD=1 bun test tests/e2e/  # e2e (if affecting)
 ```
@@ -419,16 +448,14 @@ Top-level `NNN_name.ts` files under `src/db/migrations/`, each exporting `up(db)
 
 **Append-only policy** — applied migrations are never deleted, renamed, or renumbered (the filename is the identity stored in `kysely_migration`). To change schema behavior, add a **new forward migration** that alters the schema to the desired state. Full policy: `src/db/migrations/README.md`.
 
-**Two paths for new schema changes:** (1) append a new top-level `NNN_*.ts` migration (default — numbering is sequential from `001_init`, so the next file is `002_*`; old pre-collapse numbers are dead, do not skip ahead); (2) extend the current HEAD migration if it is not yet shipped. There is no `parts/` subdirectory, no folding into a frozen base migration.
+**Two paths for new schema changes:** (1) append a new top-level `NNN_*.ts` migration (default — numbering is sequential from the `001_core` baseline; `015_*` and `016_*` are shipped, so the next free number is `017_*`; old pre-collapse numbers are dead, do not skip ahead); (2) extend the current HEAD migration if it is not yet shipped. There is no `parts/` subdirectory, no folding into a frozen base migration.
 Generated (never hand-edit): `src/db/schema-*.ts`, `src/db/schema.ts`,
 `src/db/schema-manifest.ts`, `src/test-utils/insert-helpers.ts`,
 `src/validation/db-schemas.ts`. e2e provisioning and unit tests build the
 schema directly from migrations, so they pick changes up automatically.
 
-Migration helper utilities:
+Migration helper utility:
 
-- `src/db/migration-helpers.ts` — `boolToEnum`/`batchBoolToEnum` for
-  boolean → text-enum column conversions (transactional; logs non-0/1 values).
 - `src/db/column-types.ts` — maps `table.column` → TS enum type for generated
   schemas; update here when adding a text-enum column that needs a typed type.
 - One `ADD COLUMN` / `DROP COLUMN` per `alterTable` statement (SQLite

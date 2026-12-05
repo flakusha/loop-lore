@@ -113,10 +113,7 @@ export async function getHeatCycle(
 
 /**
  * Advance the heat cycle by a number of days.
- * @param db
- * @param actorId
- * @param days
- * @returns {Promise<{ newPhase: HeatPhase; daysUntilNext: number; }>}
+ * @throws {Error} when the cycle row changed concurrently (retry the advance)
  */
 export async function advanceHeatCycle(
   db: Kysely<DB>,

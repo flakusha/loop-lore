@@ -158,4 +158,27 @@ describe("handleDeleteWorld teardown", () => {
     expect(logs,).toHaveLength(1,);
     expect(logs[0]?.location_id,).toBeNull();
   });
+
+  test("owner with world.delete_own can delete own world", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Own ${uid()}`,);
+    const res = await handleDeleteWorld(db, worldId, ownerId, "user",);
+    expect(res.status,).toBe(204,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(0,);
+  });
+
+  test("non-owner without any-cap is denied", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Other ${uid()}`,);
+    const otherId = await insertUsers(db, `wd-other-${crypto.randomUUID()}`, "WDO",);
+    const res = await handleDeleteWorld(db, worldId, otherId, "user",);
+    expect(res.status,).toBe(403,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(1,);
+  });
+
+  test("creator non-owner cannot delete another user's world (no widening)", async () => {
+    const worldId = await insertWorlds(db, ownerId, `WD Creator ${uid()}`,);
+    const creatorId = await insertUsers(db, `wd-creator-${crypto.randomUUID()}`, "WDC",);
+    const res = await handleDeleteWorld(db, worldId, creatorId, "creator",);
+    expect(res.status,).toBe(403,);
+    expect(await countWorld(db, "worlds", worldId,),).toBe(1,);
+  });
 });

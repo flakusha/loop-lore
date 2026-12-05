@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "./json";
 import type { ChatState, Message, } from "./types";
 
@@ -18,7 +19,11 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/messages/${msgId}/seen`,);
       if (res.ok) {
-        const viewers = await res.json();
+        const viewers = await safeResponseJson(res,);
+        if (viewers === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const msg = this.messages.find((m,) => m.id === msgId);
         if (msg) { (msg as Message & { seenState?: unknown }).seenState = viewers; }
       }
@@ -108,6 +113,11 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {void}
    */
   initSeenPopover() {
+    // One listener per chat instance: re-init aborts the previous signal
+    // instead of stacking handlers on the shared document.
+    this._seenPopoverController?.abort();
+    const controller = new AbortController();
+    this._seenPopoverController = controller;
     document.addEventListener("show-seen-popover", (e: Event,) => {
       const detail = (e as CustomEvent).detail;
       // Defensive: dispatch without detail (or with malformed detail) must
@@ -118,7 +128,7 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
       this._seenPopoverX = detail.target?.getBoundingClientRect?.()?.left ?? 0;
       this._seenPopoverY = (detail.target?.getBoundingClientRect?.()?.bottom ?? 0) + 8;
       this._seenPopoverOpen = true;
-    },);
+    }, { signal: controller.signal, },);
   },
 
   /**

@@ -12,6 +12,7 @@ export const llamaCppMeta = {
       description: "GGUF path or HF ref (org/repo:quant)",
     },
     port: { type: "integer", description: "llama-server port", },
+    binaryPath: { type: "string", description: "Explicit path to llama-server; wins over PATH and must exist", },
     alias: { type: "string", description: "Model alias for API reference", },
     ctxSize: {
       type: "integer",
@@ -87,6 +88,10 @@ export const llamaCppMeta = {
     jinja: {
       type: "boolean",
       description: "Enable Jinja templates (default enabled)",
+    },
+    slotPersistence: {
+      type: "boolean",
+      description: "Persist KV slots via --slot-save-path under <instance state dir>/llama-slots (default off)",
     },
     extraArgs: {
       type: "array",

@@ -21,11 +21,12 @@ import {
 } from "../../db/enums";
 import type { CancelReason, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { toolCatalogStamp, } from "../../harness/tool-catalog";
 import { indexMessageSearchTokens, } from "../../search";
-import { safeJsonStringify, } from "../../utils";
+import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import { completeGeneration, } from "../cancellation-manager";
 import { buildQualityMetadata, qualityMetricsJson, repetitionRate, } from "../quality";
-import type { GenerationResult, GenerationToolCall, } from "../types";
+import type { GenerationResult, GenerationToolCall, TokenUsage, } from "../types";
 import { encryptStoredContent, } from "./tool-result-persist";
 
 interface StoreMessageOpts {
@@ -93,6 +94,9 @@ async function storeGeneratedMessage({
       .set({
         content: storedContent,
         key_id: storedKeyId,
+        // The FTS5 trigger indexes this shadow, not `content` (ciphertext
+        // when at-rest encryption is on). Refresh it on regen fills too.
+        content_plaintext: result.content,
         model_id: modelId,
         provider,
         token_count_prompt: result.tokenUsage.promptTokens,
@@ -110,7 +114,7 @@ async function storeGeneratedMessage({
           string
         >`case when json_valid(coalesce(messages.metadata, '{}')) then json_set(coalesce(messages.metadata, '{}'), '$.quality', json(${
           qualityMetricsJson(qm,)
-        })) else ${buildQualityMetadata(qm,)} end`,
+        }), '$.tool_catalog', json(${jsonStringifyOr(toolCatalogStamp(),)})) else ${buildQualityMetadata(qm,)} end`,
         status,
         tool_calls: toolCallsJson,
       },)
@@ -118,12 +122,13 @@ async function storeGeneratedMessage({
       .execute();
 
     // Regen replaces the placeholder's content in place: re-index its tokens
-    // (no-op unless ENABLE_TOKEN_INDEXING=1).
+    // (no-op unless ENABLE_TOKEN_INDEXING=1; the mirror makes it FTS-covered).
     await indexMessageSearchTokens(database, {
       messageId: targetMessageId,
       chatId,
       plaintext: result.content,
       keyId: storedKeyId,
+      plaintextMirror: result.content,
     },);
 
     return targetMessageId;
@@ -139,6 +144,7 @@ async function storeGeneratedMessage({
       role: MessageRole.Assistant,
       content: storedContent,
       key_id: storedKeyId,
+      content_plaintext: result.content,
       content_type: MessageContentType.Text,
       content_format: MessageContentFormat.Markdown,
       content_encoding: ContentEncoding.Identity,
@@ -159,13 +165,14 @@ async function storeGeneratedMessage({
     },)
     .execute();
 
-  // The generated row carries no plaintext mirror: index blind tokens for the
-  // token tier (no-op unless ENABLE_TOKEN_INDEXING=1).
+  // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+  // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
   await indexMessageSearchTokens(database, {
     messageId,
     chatId,
     plaintext: result.content,
     keyId: storedKeyId,
+    plaintextMirror: result.content,
   },);
 
   return messageId;
@@ -204,7 +211,7 @@ export function buildGenerationResult(
     thinking?: string;
     toolCalls?: GenerationToolCall[];
     finishReason: string;
-    usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+    usage: TokenUsage;
   },
   cancelled: boolean,
   cancelReason?: CancelReason,
@@ -214,11 +221,7 @@ export function buildGenerationResult(
     content: response.content,
     thinking: response.thinking,
     toolCalls: response.toolCalls && response.toolCalls.length > 0 ? response.toolCalls : undefined,
-    tokenUsage: {
-      promptTokens: response.usage.promptTokens,
-      completionTokens: response.usage.completionTokens,
-      totalTokens: response.usage.totalTokens,
-    },
+    tokenUsage: response.usage,
     generationTimeMs,
     finishReason: response.finishReason,
     cancelled,

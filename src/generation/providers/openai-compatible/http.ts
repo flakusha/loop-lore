@@ -6,9 +6,9 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Each dispatcher is
 // Threaded with an explicit `state` handle (the class's private fields).
 
-// size-allow: 288
+// size-allow: 300
 
-import { safeJsonStringify, } from "../../../utils";
+import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, } from "../types";
@@ -56,6 +56,9 @@ function applyLlamaParams(body: Record<string, unknown>, params: GenerateRequest
   if (params.dynatempRange !== undefined) { body.dynatemp_range = params.dynatempRange; }
   if (params.dynatempExponent !== undefined) { body.dynatemp_exponent = params.dynatempExponent; }
   if (params.reasoningBudget !== undefined) { body.reasoning_budget = params.reasoningBudget; }
+  if (params.reasoningEffort !== undefined) { body.reasoning_effort = params.reasoningEffort; }
+  if (params.chatTemplateKwargs !== undefined) { body.chat_template_kwargs = params.chatTemplateKwargs; }
+  if (params.reasoningFormat !== undefined) { body.reasoning_format = params.reasoningFormat; }
   if (params.cachePrompt !== undefined) { body.cache_prompt = params.cachePrompt; }
   if (params.grammar !== undefined) { body.grammar = params.grammar; }
   if (params.responseFormat !== undefined) { body.response_format = params.responseFormat; }
@@ -67,14 +70,22 @@ function applyLlamaParams(body: Record<string, unknown>, params: GenerateRequest
  * is not part of the wire format. Text-only messages pass through untouched.
  * @param msg
  */
-function toOpenAiMessage(msg: GenerationMessage,): GenerationMessage | Record<string, unknown> {
-  if (!msg.images || msg.images.length === 0) { return msg; }
+function withoutCacheBand(msg: GenerationMessage,): GenerationMessage {
+  if (msg.cacheBand === undefined) { return msg; }
+  const clean = { ...msg, };
+  delete clean.cacheBand;
+  return clean;
+}
 
-  const { images, ...rest } = msg;
+function toOpenAiMessage(msg: GenerationMessage,): GenerationMessage | Record<string, unknown> {
+  const clean = withoutCacheBand(msg,);
+  if (!clean.images || clean.images.length === 0) { return clean; }
+
+  const { images, ...rest } = clean;
   return {
     ...rest,
     content: [
-      { type: "text", text: msg.content, },
+      { type: "text", text: clean.content, },
       ...Array.from(images, (img,) => ({
         type: "image_url",
         image_url: { url: `data:${img.mediaType};base64,${img.base64}`, },
@@ -94,11 +105,9 @@ export function buildBody(
   req: GenerateRequest,
   stream: boolean,
 ): Record<string, unknown> {
-  const hasImages = req.messages.some((msg,) => msg.images && msg.images.length > 0);
-
   const body: Record<string, unknown> = {
     model: req.model || state.defaultModel,
-    messages: hasImages ? Array.from(req.messages, toOpenAiMessage,) : req.messages,
+    messages: Array.from(req.messages, toOpenAiMessage,),
     stream,
   };
 
@@ -181,7 +190,7 @@ export async function fetchRaw(
 
   try {
     const serializedBody = body ? safeJsonStringify(body,) : undefined;
-    return await fetch(url, {
+    const result = await safeFetch<Response>(url, {
       method: serializedBody ? "POST" : "GET",
       headers: {
         "Content-Type": "application/json",
@@ -190,7 +199,41 @@ export async function fetchRaw(
       },
       body: serializedBody?.ok ? serializedBody.value : undefined,
       signal: combinedSignal,
+      stream: true,
+      includeErrorBody: true,
+      handle401: false,
     },);
+
+    if (result.ok) { return result.data; }
+    if (result.status === undefined) {
+      // Network failure or abort: fetch used to reject here. Preserve the
+      // throw (and the AbortError shape the retry policy classifies on).
+      // Restore the AbortError shape the retry policy classifies on: an
+      // aborted signal, safeFetch's own timeout, or an impl-thrown
+      // AbortError (surfaced as "Request aborted"). Anything else is a raw
+      // network failure and stays retryable.
+      const aborted = combinedSignal?.aborted ||
+        result.error.message === "Request aborted" ||
+        result.error.message.startsWith("Request timed out",);
+
+      if (aborted) { throw new DOMException("Aborted", "AbortError",); }
+      throw result.error;
+    }
+
+    // HTTP error status: rebuild the Response the callers map, with the
+    // provider's own error body round-tripped through safeFetch.
+    const bodyValue: unknown = "body" in result.error ? result.error.body : undefined;
+    const encoded = typeof bodyValue === "string" || bodyValue === undefined
+      ? undefined
+      : safeJsonStringify(bodyValue,);
+
+    const bodyText = typeof bodyValue === "string"
+      ? bodyValue
+      : encoded?.ok
+      ? encoded.value
+      : result.error.message;
+
+    return new Response(bodyText, { status: result.status, headers: result.headers, },);
   } finally {
     clearTimeout(timeoutId,);
   }
@@ -216,7 +259,15 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, url, body, signal, apiKey,);
-      if (response.ok) { return await response.json(); }
+      if (response.ok) {
+        const json = await safeResponseJson(response,);
+        if (json === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return json;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,
@@ -237,7 +288,10 @@ export async function fetchWithRetry(
 export async function handleErrorResponse(response: Response,): Promise<never> {
   let errorBody: { error?: { message?: string; code?: string } } | undefined;
   try {
-    errorBody = (await response.json()) as { error?: { message?: string; code?: string } };
+    const parsed = await safeResponseJson(response,);
+    if (parsed !== null) {
+      errorBody = parsed as { error?: { message?: string; code?: string } };
+    }
   } catch {
     // Unable to parse error body
   }
@@ -260,6 +314,14 @@ export async function handleErrorResponse(response: Response,): Promise<never> {
 
     case 422: {
       throw new ProviderError(message, undefined, 422, false,);
+    }
+
+    case 501: {
+      // Unsupported capability (e.g. decision model without an image
+      // projector, non-decision GGUF) — permanent for this provider+model,
+      // never worth a retry. Failover across providers stays in
+      // callWithFailover, which sees a terminal error, not a backoff.
+      throw new ProviderError(message, undefined, 501, false,);
     }
 
     case 500:

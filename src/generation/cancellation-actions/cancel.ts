@@ -4,7 +4,7 @@
 import type { Kysely, } from "kysely";
 import { CancelReason, CancelSource, GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
-import { getLogger, } from "../../logger";
+import { getChildLogger, getLogger, } from "../../logger";
 import { activeGenerations, chatToAttempt, safeTransition, updateAttemptStatus, } from "../cancellation-tracker";
 import { storePartialContent, } from "../continuation";
 import { GenerationCancelledError, } from "./error";
@@ -47,7 +47,7 @@ export function cancelGeneration({ attemptId, reason, source, detail, }: CancelG
   safeTransition({
     active,
     to: GenerationStatus.Cancelled,
-    log: getLogger().child({ module: "generation", },),
+    log: getChildLogger("generation",) ?? getLogger(),
   },);
 
   active.abortController.abort(new GenerationCancelledError(reason, source, detail,),);
@@ -68,25 +68,21 @@ export function cancelGeneration({ attemptId, reason, source, detail, }: CancelG
           // synchronisation point that unblocks the provider; we still
           // surface the promise to logs so a hung job is visible.
           void result.catch((error: unknown,) => {
-            getLogger()
-              .child({ module: "generation", },)
-              .warn("Side-effect job cancel rejected", {
-                attemptId,
-                jobId,
-                kind: job.kind,
-                error: error instanceof Error ? error.message : String(error,),
-              },);
+            getChildLogger("generation",)?.warn("Side-effect job cancel rejected", {
+              attemptId,
+              jobId,
+              kind: job.kind,
+              error: error instanceof Error ? error.message : String(error,),
+            },);
           },);
         }
       } catch (error: unknown) {
-        getLogger()
-          .child({ module: "generation", },)
-          .warn("Side-effect job cancel threw synchronously", {
-            attemptId,
-            jobId,
-            kind: job.kind,
-            error: error instanceof Error ? error.message : String(error,),
-          },);
+        getChildLogger("generation",)?.warn("Side-effect job cancel threw synchronously", {
+          attemptId,
+          jobId,
+          kind: job.kind,
+          error: error instanceof Error ? error.message : String(error,),
+        },);
       }
     }
   }
@@ -164,9 +160,10 @@ export function cancelGenerationByChat({
         completed_at: new Date().toISOString(),
       },
     },).catch((error: unknown,) => {
-      getLogger()
-        .child({ module: "generation", },)
-        .error("Failed to update attempt status", error instanceof Error ? error : undefined,);
+      getChildLogger("generation",)?.error(
+        "Failed to update attempt status",
+        error instanceof Error ? error : undefined,
+      );
     },);
   }
 

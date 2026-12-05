@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, expect, mock, test, } from "bun:test";
+import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import type { TranslationMap, } from "../i18n";
 import { chatActions, } from "./chat-actions";
 import { chatGenerations, } from "./chat-generations";
 import { createLogger, } from "./logger";
@@ -125,6 +126,7 @@ function buildPreferredModeHost(stream: boolean,) {
   const calls: string[] = [];
   return {
     calls,
+    activeChat: "chat-1",
     isGenerating: false,
     _streamResponses: stream,
     getStreamPreference(_chatId: string,) {
@@ -161,10 +163,74 @@ describeOrSkip("sendWithPreferredMode", () => {
     expect(host.calls.join(" ",),).not.toContain("sse:",);
     expect(done,).toBe(true,);
   });
+
+  test("switching chats mid-poll drops stale state writes and reloads", async () => {
+    stubGlobals(null,);
+    vi.useFakeTimers();
+
+    try {
+      const host = genHost();
+      host._streamResponses = false;
+
+      const resolveStatus: ((res: Response,) => void)[] = [];
+      genHandler = () => {
+        const gate = Promise.withResolvers<Response>();
+        resolveStatus.push(gate.resolve,);
+        return gate.promise;
+      };
+
+      const settle = async () => {
+        for (let i = 0; i < 6; i++) { await Promise.resolve(); }
+      };
+
+      let done = false;
+      const pending = chatGenerations.sendWithPreferredMode!.call(
+        asState(host,),
+        "chat-1",
+        () => {
+          done = true;
+        },
+      );
+
+      await settle();
+      expect(resolveStatus.length,).toBe(1,);
+
+      resolveStatus[0]!(jsonRes({
+        isActive: true,
+        attemptId: "a1",
+        generation: { attemptId: "a1", status: "running", elapsedMs: 2000, chunksReceived: 2, charsReceived: 50, },
+      },),);
+
+      await settle();
+      expect(host.activeAttemptId,).toBe("a1",);
+      const detail = host.generationDetail;
+
+      await vi.advanceTimersByTime(1000,);
+      await settle();
+      expect(resolveStatus.length,).toBe(2,);
+
+      host.activeChat = "chat-2";
+      resolveStatus[1]!(jsonRes({ isActive: false, attemptId: "a2", },),);
+
+      await settle();
+      await pending;
+
+      expect(host.activeAttemptId,).toBe("a1",);
+      expect(host.generationDetail,).toBe(detail,);
+      expect(host.loads,).toEqual([],);
+      expect(done,).toBe(false,);
+
+      await vi.advanceTimersByTime(30_000,);
+      expect(resolveStatus.length,).toBe(2,);
+    } finally {
+      vi.useRealTimers();
+      genHandler = null;
+    }
+  });
 },);
 
 // ── Generation SSE lifecycle (stale-guard + status poll + cancel) ──
-let genHandler: ((url: string,) => Response) | null = null;
+let genHandler: ((url: string,) => Response | Promise<Response>) | null = null;
 const apiCalls: { url: string; init?: RequestInit }[] = [];
 // Hoisted: chat-generations binds the stubbed apiFetch for the tests below.
 if (ISOLATED) {
@@ -208,6 +274,8 @@ class FakeEventSource {
 
 interface GenHost {
   activeChat: string | null;
+  _streamResponses?: boolean;
+  checkGenerationStatus(chatId: string,): Promise<void>;
   isGenerating: boolean;
   activeAttemptId: string | null;
   generationDetail: unknown;
@@ -236,6 +304,7 @@ function genHost(): GenHost {
     _streamToolCalls: [],
     toasts: [],
     loads: [],
+    checkGenerationStatus: chatGenerations.checkGenerationStatus!,
     $dispatch(_event: string, detail: unknown,) {
       host.toasts.push(detail,);
     },
@@ -265,7 +334,7 @@ async function flush(): Promise<void> {
 const realEventSource = (globalThis as Record<string, unknown>)["EventSource"];
 const realDocument = (globalThis as Record<string, unknown>)["document"];
 const realPurify = (globalThis as Record<string, unknown>)["__DOMPurify"];
-
+const realCatalog = globalThis.__localeStrings;
 function stubGlobals(container: { innerHTML: string } | null, sanitize?: (html: string,) => string,) {
   (globalThis as Record<string, unknown>)["EventSource"] = FakeEventSource;
   FakeEventSource.instances = [];
@@ -287,6 +356,14 @@ function stubGlobals(container: { innerHTML: string } | null, sanitize?: (html: 
 
 beforeAll(() => {
   createLogger({ level: "error", },);
+  globalThis.__localeStrings = {
+    status: {
+      characterResponding: "Character is responding...",
+      generatingProgress: "Generating{elapsed}{chars}",
+      generationElapsed: " ({seconds}s)",
+      generationChars: " · {count} chars",
+    },
+  } as TranslationMap;
 },);
 
 afterAll(() => {
@@ -299,6 +376,7 @@ afterAll(() => {
   }
 
   genHandler = null;
+  globalThis.__localeStrings = realCatalog;
 },);
 
 describeOrSkip("connectGenerationSSE", () => {
@@ -344,7 +422,48 @@ describeOrSkip("connectGenerationSSE", () => {
     FakeEventSource.instances[0]!.emit("stream-done",);
     await flush();
     expect(host.loads,).toEqual([],);
-    expect(host._generationEventSource,).toBeNull();
+    // Stale events must not clean up the stream state a newer chat may own.
+    expect(host._generationEventSource,).not.toBeNull();
+  });
+
+  test("stale stream-done leaves the current chat state untouched", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    host.isGenerating = true;
+    host.activeAttemptId = "attempt-1";
+    host.generationDetail = { id: "a", };
+    host._streamContent = "partial";
+    host._streamToolCalls.push("tc-1",);
+    host.activeChat = "chat-2";
+
+    FakeEventSource.instances[0]!.emit("stream-done",);
+
+    expect(host.isGenerating,).toBe(true,);
+    expect(host.activeAttemptId,).toBe("attempt-1",);
+    expect(host.generationDetail,).toEqual({ id: "a", },);
+    expect(host._streamContent,).toBe("partial",);
+    expect(host._streamToolCalls,).toEqual(["tc-1",],);
+    expect(host._generationEventSource,).not.toBeNull();
+    expect(host.loads,).toEqual([],);
+  });
+
+  test("stale stream-error leaves the current chat state untouched", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    host.isGenerating = true;
+    host._streamContent = "partial";
+    host._streamToolCalls.push("tc-1",);
+    host.activeChat = null;
+
+    FakeEventSource.instances[0]!.emit("stream-error", JSON.stringify({ error: "boom", },),);
+
+    expect(host.isGenerating,).toBe(true,);
+    expect(host._streamContent,).toBe("partial",);
+    expect(host._streamToolCalls,).toEqual(["tc-1",],);
+    expect(host._generationEventSource,).not.toBeNull();
+    expect(host.toasts,).toEqual([],);
   });
 
   test("stream-error toasts and resets", () => {
@@ -562,5 +681,44 @@ describeOrSkip("cleanupSSE", () => {
     expect(host._generationEventSource,).toBeNull();
     expect(host._streamToolCalls,).toEqual([],);
     expect(host._streamContent,).toBe("",);
+  });
+},);
+
+describeOrSkip("generation poll chat-switch guard", () => {
+  test("checkGenerationStatus leaves the new chat untouched after a switch", async () => {
+    stubGlobals(null,);
+    genHandler = () =>
+      jsonRes({
+        isActive: true,
+        attemptId: "a1",
+        generation: { attemptId: "a1", status: "running", elapsedMs: 2000, chunksReceived: 2, charsReceived: 50, },
+      },);
+
+    const host = genHost();
+    const pending = chatGenerations.checkGenerationStatus!.call(asState(host,), "chat-1",);
+    host.activeChat = "chat-2";
+    await pending;
+    expect(host.isGenerating,).toBe(false,);
+    expect(host.activeAttemptId,).toBeNull();
+    expect(host.generationDetail,).toBeNull();
+    expect(host.loads,).toEqual([],);
+  });
+
+  test("sendWithPreferredMode aborts when the active chat changes mid-poll", async () => {
+    const host = buildPreferredModeHost(false,);
+    let done = false;
+    host.checkGenerationStatus = async () => {
+      host.calls.push("status",);
+      host.isGenerating = true;
+      host.activeChat = "chat-2";
+    };
+
+    await chatGenerations.sendWithPreferredMode!.call(host as unknown as ChatState, "chat-1", () => {
+      done = true;
+    },);
+
+    expect(host.calls.filter((c,) => c === "status"),).toHaveLength(1,);
+    expect(host.calls,).not.toContain("messages",);
+    expect(done,).toBe(false,);
   });
 },);

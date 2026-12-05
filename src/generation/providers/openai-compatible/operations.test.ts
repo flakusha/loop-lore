@@ -70,6 +70,20 @@ describe("listModelsDispatch", () => {
     expect(models[1]?.id,).toBe("embed-v1",);
   });
 
+  it("keeps kindless and llm entries but drops non-LLM catalog kinds", async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        data: [
+          { id: "sd-only", kind: "sd", },
+          { id: "chat-llm", kind: "llm", },
+          { id: "generic", },
+        ],
+      },)) as unknown as typeof fetch;
+
+    const models = await listModelsDispatch(makeState({},),);
+    expect(models.map((m,) => m.id),).toEqual(["chat-llm", "generic",],);
+  });
+
   it("returns an empty list when the payload has no data field", async () => {
     globalThis.fetch = (async () => jsonResponse({},)) as unknown as typeof fetch;
     expect(await listModelsDispatch(makeState({},),),).toEqual([],);
@@ -105,6 +119,17 @@ describe("healthCheckDispatch", () => {
 
   it("reports degraded when no models are returned", async () => {
     globalThis.fetch = (async () => jsonResponse({ data: [], },)) as unknown as typeof fetch;
+
+    const health = await healthCheckDispatch(makeState({},),);
+    expect(health.status,).toBe("degraded",);
+    expect(health.model,).toBeUndefined();
+  });
+
+  it("reports degraded when the catalog has no LLM entries", async () => {
+    globalThis.fetch = (async () =>
+      jsonResponse({
+        data: [{ id: "sd-only", kind: "sd", },],
+      },)) as unknown as typeof fetch;
 
     const health = await healthCheckDispatch(makeState({},),);
     expect(health.status,).toBe("degraded",);

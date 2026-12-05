@@ -26,26 +26,49 @@
 
 import type { Kysely, } from "kysely";
 import { getConfigValue, setConfig, } from "../../admin/config";
-import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
+import { recordToolCallAudit, } from "../../assistant/guard/audit";
+import type { AcpProfileConfig, HarnessAcpConfig, HarnessTransport, } from "../../config/schema/harness";
 import { validateAcpProfiles, } from "../../config/sections/harness";
 import type { DB, } from "../../db/schema";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { freeTierAckKey, type FreeTierTosAck, } from "./free-tier-tos";
 
 /** system_config key holding the ACP master switch ("true"/"false"). */
 export const HARNESS_SETTINGS_ENABLED_KEY = "harness.acp.enabled";
 
 /**
  * system_config key holding the per-profile ToS greyzone acknowledgements
- * as a JSON object: `{ "<profile name>": true }`. Only `true` is meaningful;
- * anything else reads as "not acknowledged".
+ * as a JSON object: `{ "<profile name>": boolean }`. An explicit value
+ * wins: `false` revokes a file-level ack; absent keys fall back to it.
  */
 export const HARNESS_SETTINGS_ACKS_KEY = "harness.acp.tos_acknowledgements";
 
-/** One configured profile as the admin settings surface sees it. */
+/**
+ * system_config key holding free-tier ToS acknowledgements as a JSON object
+ * keyed by `version:flavor:model` (see `freeTierAckKey`).
+ */
+export const HARNESS_SETTINGS_FREE_TIER_ACKS_KEY = "harness.acp.free_tier_tos_acknowledgements";
+
+/** Refusal when a DB-backed settings patch carries credential material. */
+export class CredentialInDbSettingsError extends Error {
+  /** No parameters — the message never echoes the rejected material. */
+  constructor() {
+    super("harness admin settings: ACP profile credentials are file-only; no DB credential override is accepted",);
+    this.name = "CredentialInDbSettingsError";
+  }
+}
+
+// TODO(operator, 2026-12-05): ACP profile credential CRUD is deliberately
+// ABSENT — credentials ride the file-only `command` argv. This store accepts
+// only enabled/acks in system_config and refuses credential-shaped patches;
+// do not add a DB credential channel without an operator secret-storage decision.
+/** One configured profile as the admin settings surface sees it. Redacted: no command, env or credential material. */
 export interface HarnessProfileSettingsView {
   name: string;
   /** The profile's `harness` flavor, defaulted to `"omp"` when omitted. */
   flavor: string;
+  /** Transport driving the profile; defaults to acp when omitted in file config. */
+  transport: HarnessTransport;
   tosGrayzoneAcknowledged: boolean;
 }
 
@@ -60,6 +83,7 @@ interface HarnessSettingsStoreState {
   file: HarnessAcpConfig;
   enabledOverride: boolean | null;
   acks: Record<string, boolean>;
+  freeTierAcks: Record<string, boolean>;
 }
 
 /** Singleton store — mirrors NsfwRuntimeConfigStore (no module-level drift). */
@@ -69,6 +93,7 @@ class HarnessAdminSettingsStore {
     file: { enabled: false, profiles: [], },
     enabledOverride: null,
     acks: {},
+    freeTierAcks: {},
   };
 
   /** Seed the file layer (idempotent; later calls refresh the file view). */
@@ -78,9 +103,14 @@ class HarnessAdminSettingsStore {
   }
 
   /** Apply an admin save to the override layer. */
-  update(patch: { enabled?: boolean; acks?: Record<string, boolean> },): void {
+  update(patch: {
+    enabled?: boolean;
+    acks?: Record<string, boolean>;
+    freeTierAcks?: Record<string, boolean>;
+  },): void {
     if (patch.enabled !== undefined) { this.state.enabledOverride = patch.enabled; }
     if (patch.acks !== undefined) { this.state.acks = { ...patch.acks, }; }
+    if (patch.freeTierAcks !== undefined) { this.state.freeTierAcks = { ...patch.freeTierAcks, }; }
   }
 
   /** Effective view: override when present, else the file layer. */
@@ -96,6 +126,11 @@ class HarnessAdminSettingsStore {
     return this.state.file;
   }
 
+  /** Free-tier acks keyed by `version:flavor:model`. */
+  getFreeTierAcks(): Readonly<Record<string, boolean>> {
+    return this.state.freeTierAcks;
+  }
+
   /** Whether the file layer has been seeded (boot availability check). */
   isSeeded(): boolean {
     return this.state.seeded;
@@ -108,15 +143,17 @@ class HarnessAdminSettingsStore {
       file: { enabled: false, profiles: [], },
       enabledOverride: null,
       acks: {},
+      freeTierAcks: {},
     };
   }
 
-  /** A profile is acknowledged when the file flag OR the override says so. */
+  /** An explicit override wins; otherwise the file flag decides. */
   private profileView(p: AcpProfileConfig,): HarnessProfileSettingsView {
     return {
       name: p.name,
       flavor: p.harness ?? "omp",
-      tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged === true || this.state.acks[p.name] === true,
+      transport: p.transport ?? "acp",
+      tosGrayzoneAcknowledged: this.state.acks[p.name] ?? (p.tosGrayzoneAcknowledged === true),
     };
   }
 }
@@ -172,7 +209,11 @@ export function getHarnessAdminFileConfig(): HarnessAcpConfig {
  * @returns {Promise<void>}
  */
 export async function applyStoredHarnessSettings(db: Kysely<DB>,): Promise<void> {
-  const patch: { enabled?: boolean; acks?: Record<string, boolean> } = {};
+  const patch: {
+    enabled?: boolean;
+    acks?: Record<string, boolean>;
+    freeTierAcks?: Record<string, boolean>;
+  } = {};
 
   const enabledRaw = await getConfigValue(db, HARNESS_SETTINGS_ENABLED_KEY,);
   if (enabledRaw === "true") { patch.enabled = true; }
@@ -184,7 +225,13 @@ export async function applyStoredHarnessSettings(db: Kysely<DB>,): Promise<void>
     if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.acks = parsed.value; }
   }
 
-  if (patch.enabled !== undefined || patch.acks !== undefined) {
+  const freeAcksRaw = await getConfigValue(db, HARNESS_SETTINGS_FREE_TIER_ACKS_KEY,);
+  if (freeAcksRaw !== undefined) {
+    const parsed = safeJsonParse<unknown>(freeAcksRaw,);
+    if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.freeTierAcks = parsed.value; }
+  }
+
+  if (patch.enabled !== undefined || patch.acks !== undefined || patch.freeTierAcks !== undefined) {
     harnessAdminSettings.update(patch,);
   }
 }
@@ -197,6 +244,10 @@ export function resetHarnessAdminSettings(): void {
 /** Description stamped onto the two harness system_config rows. */
 const ENABLED_DESCRIPTION = "Enable the ACP harness integration (admin harness panel)";
 const ACKS_DESCRIPTION = "Per-profile harness ToS greyzone acknowledgements (JSON object)";
+const FREE_TIER_ACKS_DESCRIPTION = "Free-tier ToS acknowledgements keyed by version:flavor:model (JSON object)";
+
+/** Audit tool name for free-tier acknowledgements (structured tags, no secrets). */
+export const FREE_TIER_TOS_AUDIT_TOOL = "harness.free-tier-tos-ack";
 
 /**
  * Persist an admin settings patch through the existing config save path
@@ -214,6 +265,7 @@ export async function saveHarnessAdminSettings(
   db: Kysely<DB>,
   patch: { enabled?: boolean; acknowledgements?: Record<string, unknown> },
 ): Promise<HarnessAdminSettingsView> {
+  assertNoCredentialMaterial(patch,);
   const file = getHarnessAdminFileConfig();
   const knownNames = new Set(file.profiles.map((p,) => p.name),);
 
@@ -258,6 +310,95 @@ export async function saveHarnessAdminSettings(
   },);
 
   return harnessAdminSettings.get();
+}
+
+/** Read the stored free-tier acks (composite key → boolean). */
+export function getFreeTierTosAcks(): Readonly<Record<string, boolean>> {
+  return harnessAdminSettings.getFreeTierAcks();
+}
+
+/**
+ * Resolve one structured ack by its flavor/model/version triple.
+ * @param input - the triple to look up
+ * @returns the ack, or null when no matching key is stored.
+ */
+export function readFreeTierTosAck(input: {
+  flavor: string;
+  model: string;
+  version: number;
+},): FreeTierTosAck | null {
+  const key = freeTierAckKey(input,);
+  return harnessAdminSettings.getFreeTierAcks()[key] === true
+    ? { version: input.version, flavor: input.flavor, model: input.model, }
+    : null;
+}
+
+/**
+ * Persist one free-tier ToS acknowledgement and audit it. Only the ack's
+ * composite key changes; an explicit `false` revokes that one ack. The audit
+ * row carries the triple and the decision — no credentials or prompt text.
+ * @param db - database handle
+ * @param input - flavor/model/version and whether the admin acknowledged
+ * @returns {Promise<void>}
+ */
+export async function saveFreeTierTosAck(
+  db: Kysely<DB>,
+  input: { flavor: string; model: string; version: number; acknowledged: boolean },
+): Promise<void> {
+  const key = freeTierAckKey(input,);
+  const merged = { ...harnessAdminSettings.getFreeTierAcks(), [key]: input.acknowledged, };
+  const json = safeJsonStringify(merged,);
+  if (!json.ok) {
+    throw new Error("harness.free_tier_tos_acknowledgements: values are not JSON-serializable",);
+  }
+
+  await setConfig(db, HARNESS_SETTINGS_FREE_TIER_ACKS_KEY, json.value, FREE_TIER_ACKS_DESCRIPTION,);
+  harnessAdminSettings.update({ freeTierAcks: merged, },);
+
+  await recordToolCallAudit(db, {
+    tool: FREE_TIER_TOS_AUDIT_TOOL,
+    chatId: "",
+    userId: "",
+    verdict: input.acknowledged ? "allowed" : "denied",
+    rationale: `free-tier ToS acknowledgement ${
+      input.acknowledged ? "recorded" : "revoked"
+    } for ${input.flavor}/${input.model} v${input.version}`,
+    escalationAttempt: false,
+    requiredRole: null,
+    tags: [
+      "free-tier-tos-ack",
+      `version=${input.version}`,
+      `flavor=${input.flavor}`,
+      `model=${input.model}`,
+      `ack=${input.acknowledged}`,
+    ],
+    durationMs: 0,
+  },);
+}
+
+const CREDENTIAL_KEY =
+  /(credential|secret|password|passwd|token|api[-_]?key|authorization|bearer|auth|command|argv|args|env)/i;
+
+const CREDENTIAL_VALUE =
+  /(?:^|\s)(?:Bearer\s+\S|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i;
+
+/**
+ * Reject credential material before any `system_config` write. No rejected
+ * key or value is logged or echoed — only the file-only policy is named.
+ * @param value - the incoming patch (recursively inspected)
+ * @throws {CredentialInDbSettingsError} on a credential-shaped key or value
+ */
+function assertNoCredentialMaterial(value: unknown,): void {
+  if (typeof value === "string") {
+    if (CREDENTIAL_VALUE.test(value,)) { throw new CredentialInDbSettingsError(); }
+    return;
+  }
+
+  if (typeof value !== "object" || value === null) { return; }
+  for (const [key, child,] of Object.entries(value,)) {
+    if (CREDENTIAL_KEY.test(key,)) { throw new CredentialInDbSettingsError(); }
+    assertNoCredentialMaterial(child,);
+  }
 }
 
 /**

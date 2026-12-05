@@ -8,8 +8,8 @@
  * in `actor_currencies.balance` (never negative, CHECK-constrained).
  */
 import type { Kysely, Transaction, } from "kysely";
-import { withTransaction, } from "../../characters/services/shared-service-utils";
 import type { DB, } from "../../db/schema";
+import { withTransaction, } from "../../db/transaction";
 import { ItemsService, } from "../../story/items";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { credit, debit, } from "./balance";

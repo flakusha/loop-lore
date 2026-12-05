@@ -7,6 +7,7 @@
 // provider's dispatcher structure. The "model catalog" is the instance's
 // language catalog (`GET /languages`).
 
+import { safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { LibreTranslateLanguage, LibreTranslateState, } from "./types";
@@ -23,7 +24,9 @@ export async function listModelsDispatch(state: LibreTranslateState,): Promise<M
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as LibreTranslateLanguage[];
+  const parsed = await safeResponseJson(response,) as any;
+  if (parsed === null) { throw new Error("Malformed JSON response",); }
+  const data = parsed as LibreTranslateLanguage[];
   return Array.isArray(data,)
     ? Array.from(data, (l,) => ({ id: l.code, raw: l, }),)
     : [];

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// One linear request pipeline; phase extraction would scatter the flow.
+// size-allow: 600
+
 import type { Kysely, } from "kysely";
 import { extractImageMetadata, } from "../assets/metadata";
-import { persistGeneratedImages, } from "../assets/service";
+import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";
+import type { AssetLinkInput, } from "../assets/service/types";
 import { bindGeneratedActorAvatar, } from "../characters/services/avatar-service";
 import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
@@ -13,19 +17,32 @@ import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { resolveActorAccess, } from "../routes/actor-access";
+import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
 import { forbiddenResponse, } from "../routes/http-utils";
-import { ErrorCode, } from "../routes/http-utils/status";
-import { generateImagesWithFailover, } from "./image-engine";
+
+import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import {
+  dispatchHonkboxImageJob,
+  honkboxImageTarget,
+} from "./honkbox-image-dispatch";
+import { generateImagesWithFailover, type InitImage, } from "./image-engine";
 import { comfyUiFirstOrder, } from "./image-engine/comfyui-first";
 import { listStoredComfyUIProviders, mergeComfyUISetups, } from "./image-engine/comfyui-setup";
 import { listStoredSdCppProviders, mergeSdCppSetups, } from "./image-engine/sdcpp-setup";
 import type { LoRAConfig, } from "./lora/types";
+import { normalizeLoraConfigs, } from "./lora/validation";
+import { assertComfyUIModelName, } from "./providers/comfyui-model-discovery";
 import { userApiKeyResolver, } from "./providers/user-api-key";
+import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 import {
   applyImageTemplate,
   getOwnedTemplate,
 } from "./template-service";
 import { type ImageTemplatePayload, parseTemplatePayload, } from "./template-types";
+
+import { setAssetAsChatBackground, } from "../routes/chat-backgrounds/service";
+
+import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
@@ -33,12 +50,19 @@ import { type ImageTemplatePayload, parseTemplatePayload, } from "./template-typ
  * here avoids paying for a generation this instance cannot store.
  */
 const ESTIMATED_IMAGE_BYTES = 1_500_000;
+/** Max prompt length accepted per request. */
+const MAX_PROMPT = 2_000;
 
 interface ImageGenBody {
   prompt?: string;
   chatId?: string;
   messageId?: string;
   size?: string;
+  /** Numeric dimensions; preferred over the openai-shaped `size`. */
+  width?: number;
+  height?: number;
+  /** ComfyUI scheduler axis, independent of `sampler_name`. */
+  scheduler?: string;
   n?: number;
   output_format?: string;
   steps?: number;
@@ -51,8 +75,17 @@ interface ImageGenBody {
   denoising_strength?: number;
   /** ComfyUI workflow name (filename without .json in configs/workflows/) */
   workflow?: string;
-  /** Optional LoRA model to inject into the generation pipeline. */
-  lora?: LoRAConfig;
+  /** Owning asset id of the img2img init image (ComfyUI path only). */
+  init_image?: string;
+  /** One or more LoRAs; a single object is accepted for compatibility. */
+  lora?: LoRAConfig | LoRAConfig[];
+  /** Picked ComfyUI model roles; each substitutes one graph placeholder. */
+  model?: string;
+  /** Diffusion/UNET pick (request-side role matching the persisted pin). */
+  diffusion?: string;
+  clip?: string;
+  vae?: string;
+  clip_vision?: string;
   /** User image-prompt template id — renders `context` into the prompt. */
   templateId?: string;
   /** {{variable}} values substituted into the template body. */
@@ -63,6 +96,31 @@ interface ImageGenBody {
    * the provider runs so a refused request never pays for generation.
    */
   bindActorAvatar?: string;
+  /**
+   * When set (and `chatId` is present), bind the first generated image as the
+   * chat's active background via a `static` catalog row. Chat access is
+   * checked by `chatId` above; without `chatId` this flag is a no-op.
+   */
+  setAsChatBackground?: boolean;
+}
+
+/**
+ * Resolve numeric dimensions from the request, falling back to the
+ * openai-shaped `size` only when neither numeric field was sent.
+ * @param req
+ * @returns dimensions, or a 400-ready error for a malformed `size`
+ */
+function resolveDimensions(req: ImageGenBody,): { width?: number; height?: number; error?: string } {
+  if (req.width !== undefined || req.height !== undefined || req.size === undefined) {
+    return { width: req.width, height: req.height, };
+  }
+
+  const match = /^(\d+)[xX](\d+)$/.exec(req.size.trim(),);
+  if (!match) {
+    return { error: `Invalid size "${req.size}": expected "WIDTHxHEIGHT"`, };
+  }
+
+  return { width: Number(match[1],), height: Number(match[2],), };
 }
 
 /**
@@ -97,6 +155,88 @@ async function bindGeneratedVariants(
 }
 
 /**
+ * @param req - image request carrying optional model role picks
+ * @returns validation error, or null when every pick fits its role
+ */
+function invalidModelPick(req: ImageGenBody,): string | null {
+  for (
+    const [role, name,] of [
+      ["checkpoint", req.model,],
+      ["diffusion", req.diffusion,],
+      ["clip", req.clip,],
+      ["vae", req.vae,],
+      ["clip_vision", req.clip_vision,],
+    ] as const
+  ) {
+    if (name === undefined) { continue; }
+    try {
+      assertComfyUIModelName(role, name,);
+    } catch (error) {
+      return (error as Error).message;
+    }
+  }
+
+  return null;
+}
+
+/** Run the honkbox-only image path and return the same response shape. */
+async function honkboxImageResponse(opts: {
+  readonly honkbox: NonNullable<Awaited<ReturnType<typeof honkboxImageTarget>>>;
+  readonly database: Kysely<DB>;
+  readonly uploadDir: string;
+  readonly userId: string;
+  readonly prompt: string;
+  readonly negativePrompt?: string;
+  readonly outputFormat: string;
+  readonly size?: string;
+  readonly width?: number;
+  readonly height?: number;
+  readonly links: readonly AssetLinkInput[];
+  readonly discard: ReturnType<typeof registerDiscardOnCancel>;
+},): Promise<Response> {
+  const { honkbox, database, uploadDir, userId, links, discard, } = opts;
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+
+  let ingested;
+  try {
+    ingested = await dispatchHonkboxImageJob({
+      ...honkbox,
+      prompt: opts.prompt,
+      ...(opts.negativePrompt ? { negativePrompt: opts.negativePrompt, } : {}),
+      outputFormat: opts.outputFormat,
+      size: opts.size,
+      width: opts.width,
+      height: opts.height,
+      database,
+      uploadDir,
+      ownerId: userId,
+      links,
+    },);
+  } catch (error) {
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error,);
+    return Response.json({ error: detail, status: 502, }, { status: 502, },);
+  }
+
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+  if (!ingested.ok) {
+    const status = ingested.reason === "cancelled" ? 409 : 502;
+    return Response.json({ error: ingested.detail, status, }, { status, },);
+  }
+
+  // ponytail: the honkbox path owns only the asset row; avatar binding and
+  // chat-background extras stay on the local inline path for now.
+  return Response.json({
+    data: [{
+      id: ingested.asset.id,
+      url: `/api/v1/assets/${ingested.asset.id}/raw`,
+      filename: ingested.asset.filename,
+      mimeType: ingested.asset.mime_type,
+      avatarId: null,
+    },],
+  },);
+}
+
+/**
  * @param body
  * @param database
  * @param userId
@@ -115,13 +255,33 @@ export async function handleImageGeneration(
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
   }
 
+  // Normalize + validate LoRAs at the boundary; bad strengths never reach generation.
+  const lora = normalizeLoraConfigs(req.lora,);
+  if (!lora.ok) { return Response.json({ error: lora.error, status: 400, }, { status: 400, },); }
+
+  const modelPickError = invalidModelPick(req,);
+  if (modelPickError) {
+    return Response.json({ error: modelPickError, status: 400, }, { status: 400, },);
+  }
+
   // Authorization: when linked to a chat, only admin, creator, or a
   // participant may generate images for it — otherwise a user could
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
-  if (req.chatId) {
-    const db = database ?? getDatabase();
-    const access = await checkChatAccess(db, req.chatId, userId, userRole,);
+  const db = database ?? getDatabase();
+  let resolvedChatId = req.chatId;
+  if (req.messageId) {
+    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
+    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
+    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
+      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
+    }
+
+    resolvedChatId = resolvedChatId ?? msg.chat_id;
+  }
+
+  if (resolvedChatId) {
+    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
   }
 
@@ -134,7 +294,7 @@ export async function handleImageGeneration(
     if (denied) { return denied; }
   }
 
-  const db = database ?? getDatabase();
+  const discard = registerDiscardOnCancel(req.chatId, "image-queue",);
 
   // FEAT-065-IMG: a user template renders the final prompt from {{variables}}
   // when provided; the raw `prompt` field is then optional.
@@ -159,11 +319,53 @@ export async function handleImageGeneration(
     negativePrompt = negativePrompt ?? rendered.negativePrompt;
   }
 
-  if (!prompt) {
-    return Response.json({ error: "Missing required field: prompt", status: 400, }, { status: 400, },);
+  // Concatenation (not a template literal): the size gate scans with
+  // ts.createScanner, which mis-lexes an interpolated template tail and
+  // recounts following comment lines as code.
+  if (!prompt || prompt.length > MAX_PROMPT) {
+    return Response.json(
+      { error: "prompt must be 1.." + MAX_PROMPT + " characters", status: 400, },
+      { status: 400, },
+    );
+  }
+
+  // A malformed `size` is a 400 at the boundary, before any DB or provider
+  // work — never a silent fallback to the operator's config default.
+  const { width, height, error: sizeError, } = resolveDimensions(req,);
+  if (sizeError) {
+    return Response.json({ error: sizeError, status: 400, }, { status: 400, },);
   }
 
   const config = loadConfig();
+  // A honkbox-only deployment has no local sd provider; the probed endpoint
+  // is the fallback dispatch target, never a second job alongside a local one.
+  const honkbox = await honkboxImageTarget({ config, database: db, },);
+
+  // Init image (img2img): reference an asset by id only. Ownership is proven
+  // before any bytes are read, so a caller cannot name an arbitrary path or
+  // borrow another user's asset. A missing/foreign/deleted asset fails here.
+  let initImage: InitImage | undefined;
+  if (req.init_image) {
+    const owned = await getOwnedAsset(db, req.init_image, userId,);
+    if (!owned) {
+      return Response.json({ error: "Init image not found", status: 404, }, { status: 404, },);
+    }
+
+    let buffer: Buffer | null;
+    try {
+      buffer = await getAssetData(db, req.init_image, config.assets.uploadDir,);
+    } catch {
+      // Encrypted assets need a chat key this route does not carry — fail
+      // cleanly instead of leaking a decryption error to the caller.
+      return Response.json({ error: "Init image could not be read", status: 400, }, { status: 400, },);
+    }
+
+    if (!buffer) {
+      return Response.json({ error: "Init image not found", status: 404, }, { status: 404, },);
+    }
+
+    initImage = { assetId: req.init_image, buffer, };
+  }
 
   // Stored local-engine setups (admin setup surface) join the failover
   // candidates immediately — a stored setup replaces a config-file provider
@@ -175,10 +377,11 @@ export async function handleImageGeneration(
   const mergedSdAndComfy = mergeComfyUISetups(mergedSd, storedComfy,);
   const configuredSd = listSdProviders(mergedSdAndComfy, "generate",);
 
-  if (configuredSd.length === 0) {
+  if (configuredSd.length === 0 && !honkbox) {
     return Response.json(
       {
-        error: "No image generation provider configured. Set config.generation.providers.sd in your config file.",
+        error:
+          "No image generation provider configured. Set config.generation.providers.sd or the honkbox provider in your config file.",
         status: 501,
       },
       { status: 501, },
@@ -196,13 +399,13 @@ export async function handleImageGeneration(
   // the families that refused it: an operator reading a 400 needs to know
   // which backend has to change.
   const sdCandidates = comfyUiFirstOrder(
-    req.lora
+    lora.configs
       ? configuredSd.filter((p,) => p.apiFamily === "comfyui" || p.apiFamily === "sdcpp")
       : configuredSd,
     config.generation.imageRouting?.comfyUiFirst,
   );
 
-  if (sdCandidates.length === 0) {
+  if (lora.configs && sdCandidates.length === 0) {
     const refusing = [...new Set(configuredSd.map((p,) => p.apiFamily),),].join(", ",);
     return Response.json(
       {
@@ -213,53 +416,109 @@ export async function handleImageGeneration(
     );
   }
 
+  // An init image is meaningful only on the ComfyUI workflow path. Limit
+  // candidates so a non-ComfyUI failover target cannot silently run txt2img.
+  const editCandidates = initImage
+    ? sdCandidates.filter((p,) => p.apiFamily === "comfyui")
+    : sdCandidates;
+
+  if (initImage && editCandidates.length === 0) {
+    return Response.json(
+      { error: "An init image requires a ComfyUI generation provider", status: 400, },
+      { status: 400, },
+    );
+  }
+
+  // Persisted picks are per provider instance: resolving by name keeps a
+  // failover candidate from inheriting another instance's model selection.
+  const modelPins = await resolveStoredComfyUIModelPins(
+    db,
+    userId,
+    [...new Set(editCandidates.filter((p,) => p.apiFamily === "comfyui").map((p,) => p.name),),],
+  );
+
   const n = Math.min(req.n ?? 1, 4,);
   const outputFormat = req.output_format ?? "png";
 
-  // Pre-provider quota gate: refuse BEFORE the provider call when the output
-  // cannot fit the remaining hard budget. Paying for an image this instance
-  // cannot store is the failure worth preventing, so this runs ahead of
-  // `generateImages`. Off by default (no budget row -> one query, no effect).
-  // ponytail: a flat per-image estimate; replace with a real size projection
-  // only if operators start setting budgets near typical image sizes.
-  const { assertGenerationFitsStorage, quotaExceededResponse, storageUnavailableResponse, StorageWriteRefusedError, } =
-    await import("../federation/storage-quota");
+  // Pre-provider quota gate: pay nothing for an image this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: ESTIMATED_IMAGE_BYTES * n,
+    assetType: AssetType.Image,
+  },);
 
-  try {
-    await assertGenerationFitsStorage({
+  if (quotaRefusal) { return quotaRefusal; }
+
+  const links = [
+    ...(req.messageId
+      ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
+      : []),
+    ...(req.chatId
+      ? [{ entityType: "chat" as const, entityId: req.chatId, label: "generated", },]
+      : []),
+  ];
+
+  // Honkbox owns GPU admission: dispatch once, then let the landed ingest
+  // contract verify and persist the artifact. Local providers keep their
+  // existing inline path unchanged.
+  if (honkbox && editCandidates.length === 0) {
+    return await honkboxImageResponse({
+      honkbox,
       database: db,
       uploadDir: config.assets.uploadDir,
-      estimatedBytes: ESTIMATED_IMAGE_BYTES * n,
-      assetType: AssetType.Image,
+      userId,
+      prompt,
+      ...(negativePrompt ? { negativePrompt, } : {}),
+      outputFormat,
+      size: req.size,
+      width,
+      height,
+      links,
+      discard,
     },);
-  } catch (error) {
-    if (error instanceof StorageWriteRefusedError) {
-      return error.errorCode === ErrorCode.QuotaExceeded
-        ? quotaExceededResponse(error,)
-        : storageUnavailableResponse(error,);
-    }
-
-    throw error;
   }
 
+  // Workflow precedence: explicit body field > stored user selection > config
+  // default. The resolver owns the DB read and config fallback; this route
+  // only decides whether an explicit request bypasses it.
+  const workflow = req.workflow ?? await resolveWorkflowForUseCase({
+    database: db,
+    userId,
+    useCase: "image.generate",
+    fallback: req.workflow,
+  },);
+
   const outcome = await generateImagesWithFailover(
-    sdCandidates,
+    editCandidates,
     "generate",
     {
       prompt,
       n,
       size: req.size,
+      width,
+      height,
+      scheduler: req.scheduler,
       outputFormat,
       steps: req.steps,
       cfgScale: req.cfgScale,
       samplerName: req.sampler_name,
+      schedulerName: req.scheduler,
       negativePrompt,
       seed: req.seed,
       enableHr: req.enable_hr,
       hrScale: req.hr_scale,
-      denoisingStrength: req.denoising_strength,
-      workflow: req.workflow,
-      lora: req.lora,
+      denoise: req.denoising_strength,
+      workflow,
+      initImage,
+      lora: lora.configs,
+      model: req.model,
+      diffusion: req.diffusion,
+      clip: req.clip,
+      vae: req.vae,
+      clipVision: req.clip_vision,
+      modelPins,
     },
     userApiKeyResolver({ userId, config, db, },),
   );
@@ -273,14 +532,7 @@ export async function handleImageGeneration(
 
   const { images, mimeType, } = outcome;
 
-  const links = [
-    ...(req.messageId
-      ? [{ entityType: "message" as const, entityId: req.messageId, label: "generated", },]
-      : []),
-    ...(req.chatId
-      ? [{ entityType: "chat" as const, entityId: req.chatId, label: "generated", },]
-      : []),
-  ];
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   const persisted = await persistGeneratedImages({
     database: db,
@@ -295,6 +547,8 @@ export async function handleImageGeneration(
     links,
   },);
 
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+
   // Avatar Dogfood (slice 1): bind each persisted image as a `generated`
   // avatar variant on the target actor (see bindGeneratedVariants).
   const bound = req.bindActorAvatar
@@ -303,6 +557,16 @@ export async function handleImageGeneration(
 
   if (bound instanceof Response) { return bound; }
   const avatarIds = bound ?? [];
+
+  // Persist the first generated image as the chat's active background when
+  // requested. Requires `chatId` (authorized above); otherwise a no-op.
+  if (req.setAsChatBackground && req.chatId && persisted.length > 0) {
+    await setAssetAsChatBackground({
+      database: db,
+      chatId: req.chatId,
+      assetId: persisted[0]!.asset.id,
+    },);
+  }
 
   const assets = persisted.map(({ asset, }, index,) => ({
     id: asset.id,

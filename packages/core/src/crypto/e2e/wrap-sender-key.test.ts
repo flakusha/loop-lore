@@ -12,6 +12,11 @@ import { beforeEach, describe, expect, test, } from "bun:test";
 
 import { exportPublicJwk, generateKeyPair, } from "./key-pairs";
 import { unwrapSenderKey, wrapSenderKey, } from "./wrap-sender-key";
+import {
+  hkdfExpandToBytes,
+  WRAP_INFO,
+  wrapAad,
+} from "./wrap-sender-key-helpers";
 
 interface ActorSetup {
   id: string;
@@ -308,5 +313,69 @@ describe("unwrapSenderKey tampering + wrong-key authentication", () => {
       recipientStaticPriv: carol.kp.privateKey,
       recipientActorId: bob.id,
     },),).rejects.toThrow();
+  });
+});
+
+describe("wrap-sender-key primitives — direct KAT + boundaries", () => {
+  /** 32-byte ascending seed 0x00..0x1f, shared by every vector below. */
+  const ascending32 = (): Uint8Array => {
+    const out = new Uint8Array(32,);
+    for (let i = 0; i < 32; i++) {
+      out[i] = i;
+    }
+
+    return out;
+  };
+
+  const hex = (b: Uint8Array,): string => Buffer.from(b,).toString("hex",);
+
+  test("WRAP_INFO is a stable domain separator", () => {
+    expect(WRAP_INFO,).toBe("loop-lore-e2e-sender-key-wrap-v1",);
+  });
+
+  test("hkdfExpandToBytes(0x00..0x1f, WRAP_INFO, 32) matches reference HKDF", async () => {
+    const key = await hkdfExpandToBytes(ascending32(), WRAP_INFO, 32,);
+    expect(key.byteLength,).toBe(32,);
+    expect(hex(key,),).toBe(
+      "ec78296063b2e64172f6809018ef6a9cdd072c957ac22d76aa2a72112dcd429b",
+    );
+  });
+
+  test("hkdfExpandToBytes honors outLen and keeps the HKDF prefix property", async () => {
+    const k16 = await hkdfExpandToBytes(ascending32(), WRAP_INFO, 16,);
+    const k32 = await hkdfExpandToBytes(ascending32(), WRAP_INFO, 32,);
+    const k64 = await hkdfExpandToBytes(ascending32(), WRAP_INFO, 64,);
+    expect(k16.byteLength,).toBe(16,);
+    expect(k64.byteLength,).toBe(64,);
+    expect(hex(k16,),).toBe("ec78296063b2e64172f6809018ef6a9c",);
+    expect(hex(k64,),).toBe(
+      "ec78296063b2e64172f6809018ef6a9cdd072c957ac22d76aa2a72112dcd429bc5b2f029bea53ee1d2bd38a5278c5162b9de0e71e30f48bf7f6ada353f737785",
+    );
+    expect(hex(k32,).startsWith(hex(k16,),),).toBeTrue();
+    expect(hex(k64,).startsWith(hex(k32,),),).toBeTrue();
+  });
+
+  test("hkdfExpandToBytes binds the info label (domain separation)", async () => {
+    const withInfo = await hkdfExpandToBytes(ascending32(), WRAP_INFO, 32,);
+    const withoutInfo = await hkdfExpandToBytes(ascending32(), "", 32,);
+    expect(hex(withInfo,),).not.toBe(hex(withoutInfo,),);
+  });
+
+  test("wrapAad is `AAD_PREFIX:actorId` as UTF-8 bytes", () => {
+    expect(hex(wrapAad("bob",),),).toBe(
+      "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a626f62",
+    );
+    expect(new TextDecoder().decode(wrapAad("bob",),),).toBe(
+      "loop-lore-e2e-sender-key-aad-v1:bob",
+    );
+  });
+
+  test("wrapAad handles unicode and empty ids without normalization", () => {
+    expect(hex(wrapAad("actrü-🙂",),),).toBe(
+      "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a61637472c3bc2df09f9982",
+    );
+    expect(hex(wrapAad("",),),).toBe(
+      "6c6f6f702d6c6f72652d6532652d73656e6465722d6b65792d6161642d76313a",
+    );
   });
 });

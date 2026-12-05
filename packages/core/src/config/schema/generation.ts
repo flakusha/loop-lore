@@ -3,8 +3,8 @@
 
 // src/config/schema/generation.ts — Generation config type
 
-import type { OutputStylePreset, } from "@/chat/output-style";
-import type { GenerationRoutingConfig, } from "@/generation/routing/routing-config";
+import type { OutputStylePreset, } from "../../../../../src/chat/output-style";
+import type { GenerationRoutingConfig, } from "../../../../../src/generation/routing/routing-config";
 import type { AutoStartConfig, } from "./auto-start";
 import type { GenerationProvidersConfig, } from "./providers";
 
@@ -58,10 +58,13 @@ export interface MattingConfig {
   /**
    * Which backend executes background removal. "none" (default when the
    * section is absent) disables matting entirely — raw assets stay usable.
-   * "auto" prefers ComfyUI (when an sd provider with apiFamily "comfyui" is
-   * configured), then the rembg HTTP sidecar, then the generic HTTP endpoint.
+   * "honkbox" mints the cut-out through the configured honkbox instance (the
+   * provider instance named "honkbox", else `HONKBOX_BASE_URL`).
+   * "auto" prefers honkbox, then ComfyUI (when an sd provider with
+   * apiFamily "comfyui" is configured), then the rembg HTTP sidecar, then the
+   * generic HTTP endpoint.
    */
-  backend: "none" | "http" | "rembg" | "comfy" | "auto";
+  backend: "none" | "http" | "rembg" | "comfy" | "honkbox" | "auto";
   /**
    * HTTP endpoint. For "http": a URL accepting POST image bytes and returning
    * PNG bytes. For "rembg": the rembg server base URL (e.g.
@@ -85,6 +88,51 @@ export interface MattingConfig {
   autoEnqueue?: boolean;
 }
 
+/** Sliding-window request-rate budget for generation endpoints. */
+export interface GenerationRequestRate {
+  /** Trailing window in milliseconds. */
+  windowMs?: number;
+  /**
+   * Max requests per window per key (caller user, else client IP).
+   * 0 = disabled — the v1 governance guard already caps authenticated HTTP
+   * callers, so this stays off unless an operator needs IP-keyed cover for
+   * surfaces the guard skips.
+   */
+  maxRequests?: number;
+}
+
+/** Queue-hold policy: wait for a slot instead of reject-fast, per contended scope. */
+export interface GenerationQueueHold {
+  /** Held requests wait for a global slot instead of refusing with 409. */
+  global?: boolean;
+  /** Held requests wait for a per-chat slot instead of refusing with 409. */
+  perChat?: boolean;
+  /** Held requests wait for a per-user slot instead of refusing with 409. */
+  perUser?: boolean;
+}
+
+/** Rate + concurrency regulation for generation endpoints. */
+export interface GenerationLimits {
+  /** Max simultaneous tracked generations server-wide. 0 = unbounded. */
+  maxConcurrentGlobal?: number;
+  /** Max simultaneous tracked generations per chat. 0 = unbounded. */
+  maxConcurrentPerChat?: number;
+  /**
+   * Max simultaneous tracked generations per user. Ownership key is the
+   * tracker actorId (a user actor row uses the user id — the same invariant
+   * GET /api/v1/generation/active/me counts on). Entries tracked without a
+   * user actor (system/auto-gen) never count toward any caller.
+   * 0 = unbounded.
+   */
+  maxConcurrentPerUser?: number;
+  /** Request-rate budget (disabled by default). */
+  requestRate?: GenerationRequestRate;
+  /** Queue-hold mode per scope (all reject-fast by default). */
+  queueHold?: GenerationQueueHold;
+  /** Max ms a held request waits for a slot before refusing. */
+  queueTimeoutMs?: number;
+}
+
 /** Rate + concurrency regulation for generation endpoints. */
 export interface GenerationFlowControl {
   /** Max simultaneous tracked generations server-wide. 0 = unbounded. */
@@ -103,6 +151,24 @@ export interface ImageRoutingConfig {
   comfyUiFirst?: boolean;
 }
 
+/** Use-case scenarios that can drive ranking-based model-role autoroute. */
+export const AUTOROUTE_SCENARIOS = [
+  "general",
+  "chat",
+  "coding",
+  "local",
+  "observed",
+] as const;
+
+/** One of {@link AUTOROUTE_SCENARIOS}. */
+export type AutorouteScenario = (typeof AUTOROUTE_SCENARIOS)[number];
+
+/** Zero-shot effort/budget classification via the decision-model transport. */
+export interface EffortClassifierConfig {
+  /** Pre-dispatch reasoning-effort classification before each generation dispatch. Default false. */
+  enabled?: boolean;
+}
+
 /** */
 export interface GenerationConfig {
   /** Provider configurations */
@@ -113,6 +179,9 @@ export interface GenerationConfig {
   defaultProvider: string;
   /** Default model per provider (providerName → modelId) */
   defaultModels: Record<string, string>;
+  /** Use-case scenario whose ranking rows select unassigned model roles.
+   * Unset (default) keeps the previous manual/default behavior. */
+  autorouteScenario?: AutorouteScenario;
   /** Auto-spawn external AI servers at startup (llama.cpp, sd.cpp) */
   autoStart?: AutoStartConfig;
   /** Default streaming mode when chat-level setting is null. null = use provider capability */
@@ -133,6 +202,8 @@ export interface GenerationConfig {
      * model — see resolveTranslatorProvider.
      */
     translator?: ModelRoleAssignment;
+    /** Dedicated cross-encoder rerank; unset falls back to RERANK_MODEL. */
+    rerank?: ModelRoleAssignment;
   };
   /** Model routing policy (see generation/routing/). Default is a no-op. */
   routing?: GenerationRoutingConfig;
@@ -147,10 +218,19 @@ export interface GenerationConfig {
   localModels?: LocalModelDownloadConfig;
   /** Background-removal (matting) backend for avatar/sprite cut-outs. */
   matting?: MattingConfig;
+  /** Zero-shot effort/budget classification (decision-model driven). Default off. */
+  effortClassifier?: EffortClassifierConfig;
   /** Server-wide defaults for chat-level generation features. */
   chatDefaults?: GenerationChatDefaults;
   /** Rate + concurrency regulation for generation endpoints. */
   flowControl?: GenerationFlowControl;
+  /**
+   * Unified rate + concurrency regulation (per-user / per-chat / global
+   * semaphore, request-rate budget, queue-hold mode). When set, its
+   * concurrency caps win over `flowControl`; unset caps fall back to the
+   * `flowControl` values so existing configs keep working.
+   */
+  limits?: GenerationLimits;
 }
 
 /** Server-wide defaults applied when a chat/user doesn't override. */

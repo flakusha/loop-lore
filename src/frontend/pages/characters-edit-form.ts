@@ -6,11 +6,12 @@
 // declared in loaders.d.ts but never implemented. Fields mirror the fields
 // serveCharacterEditForm renders; the PUT contract is ActorUpdateBody.
 
+import { safeResponseJson, } from "../../utils";
 import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
-import { showToast, } from "../ui";
-import { escapeHtml, } from "./shared";
+import { escapeHtml, } from "../html-escape";
+import { showToast, t, } from "../ui";
 
 /**
  * @param id - form field element id
@@ -68,6 +69,10 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     // Avatar crop focus percentages; omitted when the sliders are absent.
     avatarFocusX: editNumberField("edit-avatar-focus-x",),
     avatarFocusY: editNumberField("edit-avatar-focus-y",),
+    voiceDescription: editField("edit-voice-desc",),
+    // Empty hidden input means "keep the current sample"; a non-empty id is
+    // attached by the update route after the optimistic-locked write.
+    voiceSampleAssetId: editField("char-voice-id",) || null,
     // CHAR-1 optimistic concurrency: version captured when the form loaded.
     contentVersion: editNumberField("char-data-version",),
   },);
@@ -92,12 +97,13 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
         await saveProactive(characterId,);
       }
 
-      showToast("success", "Character saved",);
+      showToast("success", t("toasts.characterSaved",),);
       location.assign("/views/characters",);
     } else {
-      let message = "Failed to save character";
+      let message = t("toasts.failedSaveCharacter",);
       try {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         message = data?.message ?? message;
       } catch {
         /* keep default message */
@@ -106,7 +112,7 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
       showToast("error", message,);
     }
   } catch {
-    showToast("error", "Failed to save character",);
+    showToast("error", t("toasts.failedSaveCharacter",),);
   }
 };
 
@@ -119,11 +125,12 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
   try {
     const res = await feFetch("/api/v1/assets", { method: "POST", body: formData, },);
     if (!res.ok) {
-      showToast("error", "Avatar upload failed",);
+      showToast("error", t("toasts.avatarUploadFailed",),);
       return;
     }
 
-    const asset = await res.json();
+    const asset = await safeResponseJson(res,) as any;
+    if (asset === null) { throw new Error("Malformed JSON response",); }
     const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
     if (hidden) { hidden.value = asset.id; }
     const preview = document.querySelector("#avatar-preview",);
@@ -133,9 +140,37 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
       }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`;
     }
 
-    showToast("success", "Avatar uploaded — save to apply",);
+    showToast("success", t("toasts.avatarUploadedApply",),);
   } catch {
-    showToast("error", "Avatar upload failed",);
+    showToast("error", t("toasts.avatarUploadFailed",),);
+  }
+};
+
+globalThis.uploadVoiceSample = async function(input: HTMLInputElement,) {
+  const file = input.files?.[0];
+  if (!file) { return; }
+  if (file.type && !file.type.startsWith("audio/",)) {
+    showToast("error", "Voice sample must be an audio file",);
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", file,);
+  formData.append("alt_text", file.name,);
+  try {
+    const res = await feFetch("/api/v1/assets", { method: "POST", body: formData, },);
+    if (!res.ok) {
+      showToast("error", "Voice sample upload failed",);
+      return;
+    }
+
+    const asset = await safeResponseJson(res,) as any;
+    if (asset === null) { throw new Error("Malformed JSON response",); }
+    const hidden = document.querySelector<HTMLInputElement>("#char-voice-id",);
+    if (hidden) { hidden.value = asset.id; }
+    showToast("success", "Voice sample uploaded — save to apply",);
+  } catch {
+    showToast("error", "Voice sample upload failed",);
   }
 };
 
@@ -144,5 +179,5 @@ globalThis.clearAvatar = function() {
   if (hidden) { hidden.value = ""; }
   const preview = document.querySelector("#avatar-preview",);
   if (preview) { preview.innerHTML = "<span>👤</span>"; }
-  showToast("info", "Avatar cleared — save to apply",);
+  showToast("info", t("toasts.avatarClearedApply",),);
 };

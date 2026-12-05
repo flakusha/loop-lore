@@ -3,6 +3,7 @@
 
 // ── Knowledge-graph panel (admin analytics tab) — FEA-2026-058 ──
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 
 interface KnowledgeNodeRaw {
@@ -52,7 +53,10 @@ const KG_FILL: Record<KnowledgeNodeRaw["kind"], string> = {
   entity: "var(--warning)",
 };
 
-/** Escape a label for safe inclusion in SVG markup. */
+/** Escape a label for safe inclusion in SVG markup.
+ * KEPT SVG/XML-specific (canonical escapeHtml adoption): SVG text nodes
+ * need only `& < >`; quotes are legal there and the canonical five-char
+ * HTML table would needlessly re-encode them. */
 function escapeXml(value: string,): string {
   return value
     .replaceAll("&", "&amp;",)
@@ -155,7 +159,8 @@ export const adminKnowledgeGraph = {
         return;
       }
 
-      const data = await res.json() as KnowledgeGraphResponse;
+      const data = await safeResponseJson(res,) as KnowledgeGraphResponse;
+      if (data === null) { throw new Error("Malformed JSON response",); }
 
       const { nodes, edges, } = projectKnowledgeGraph(data.nodes ?? [], data.edges ?? [],);
 

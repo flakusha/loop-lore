@@ -26,7 +26,9 @@ import { acquireBuildLock, } from "./build-lock";
  * half-written build. A published dir is never mutated again.
  */
 const E2E_BUILD_PREFIX = "public-e2e-";
-function hashFrontendSources(root: string,): string {
+// Hash source contents, not mtimes: sibling commits and lint fixes must not
+// force a cold build (and a longer lock hold) when the sources are unchanged.
+export function hashFrontendSources(root: string,): string {
   const hash = new Bun.CryptoHasher("sha256",);
   const inputs = ["src/frontend", "src/views", "src/public",];
   for (const rel of inputs) {
@@ -35,12 +37,11 @@ function hashFrontendSources(root: string,): string {
     const files = [...new Bun.Glob("**/*",).scanSync({ cwd: dir, dot: false, },),].sort();
     for (const entry of files) {
       const file = join(dir, entry,);
-      if (!existsSync(file,)) { continue; }
-      const stat = Bun.file(file,);
+      const stat = statSync(file, { throwIfNoEntry: false, },);
+      if (!stat?.isFile()) { continue; }
       hash.update(rel,);
       hash.update(entry,);
-      hash.update(String(stat.size,),);
-      hash.update(String(stat.lastModified,),);
+      hash.update(readFileSync(file,),);
     }
   }
 

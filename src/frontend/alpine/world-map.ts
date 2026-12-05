@@ -13,6 +13,7 @@
  * Registered on globalThis as `worldMapZones` (the same pattern
  * world-timeline-bar/worldState use) so x-data resolves from the pages bundle.
  */
+import { safeResponseJson, } from "../../utils";
 import { feFetch, } from "../fe-fetch";
 import { log as rootLog, } from "./logger";
 
@@ -45,7 +46,10 @@ interface MapZoneGroup {
   zones: ZoneWire[];
 }
 
-/** Escape zone names before they go through x-html (SVG inner markup). */
+/** Escape zone names before they go through x-html (SVG inner markup).
+ * KEPT SVG-specific (canonical escapeHtml adoption): SVG `<text>` content
+ * is XML text — `& < >` only; quotes are legal there and entity-encoding
+ * them would change rendered labels for zero security gain. */
 function escapeSvgText(value: string,): string {
   return value
     .replaceAll("&", "&amp;",)
@@ -101,14 +105,16 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
           return;
         }
 
-        const mapsBody = (await res.json()) as { data: MapWire[] }; // server MapListResponse envelope
+        const mapsBody = (await safeResponseJson(res,)) as { data: MapWire[] }; // server MapListResponse envelope
+        if (mapsBody === null) { throw new Error("Malformed JSON response",); }
         const groups: MapZoneGroup[] = [];
         for (const map of mapsBody.data ?? []) {
           const zonesRes = await feFetch(
             `/api/v1/worlds/${encodeURIComponent(this.worldId,)}/maps/${encodeURIComponent(map.id,)}/zones`,
           );
 
-          const zonesBody = (await zonesRes.json()) as { data: ZoneWire[] }; // ZoneListResponse envelope
+          const zonesBody = (await safeResponseJson(zonesRes,)) as { data: ZoneWire[] }; // ZoneListResponse envelope
+          if (zonesBody === null) { throw new Error("Malformed JSON response",); }
           const zones = zonesRes.ok ? zonesBody.data ?? [] : [];
           groups.push({ map, zones, },);
         }
@@ -159,7 +165,8 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
           return;
         }
 
-        const zoneBody = (await res.json()) as { data: ZoneWire | null }; // ZoneAtPointResponse envelope
+        const zoneBody = (await safeResponseJson(res,)) as { data: ZoneWire | null }; // ZoneAtPointResponse envelope
+        if (zoneBody === null) { throw new Error("Malformed JSON response",); }
         this.resolvedZone = zoneBody.data?.name ?? null;
       } catch (error) {
         log.warn("zone-at resolve failed", { error: String(error,), },);

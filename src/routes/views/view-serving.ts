@@ -4,6 +4,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { ALLOWED_VIEWS, } from "./constants";
+import { escapeHtmlAndJsString, } from "./escape-html";
 import { loadView, notFoundView, respond, } from "./layout";
 
 /**
@@ -53,7 +54,11 @@ function serveCharacterChatList(
   let content = loadView("character-chat-list",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{characterSlug}}", () => slug,);
+  // The same placeholder fills two attribute positions and a URL path segment.
+  // Encode first so the path stays one segment, then escape for the HTML attrs.
+  const safeSlug = escapeHtmlAndJsString(encodeURIComponent(slug,),);
+  content = content.replaceAll("{{characterSlug}}", () => safeSlug,);
+  // Titles are escaped centrally in wrapWithLayout (HTML text context).
   return respond(content, isHtmx, `${slug} — Chats`, userId, sessionId, request, t,);
 }
 
@@ -125,7 +130,7 @@ async function serveWorldDetail(
   let content = loadView("world-detail",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{worldId}}", () => worldId,);
+  content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(worldId,),);
   return respond(content, isHtmx, "World — Details", userId, sessionId, request, t,);
 }
 
@@ -154,7 +159,7 @@ async function serveWorldEdit(
   let content = loadView("world-edit",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{worldId}}", () => worldId,);
+  content = content.replaceAll("{{worldId}}", () => escapeHtmlAndJsString(worldId,),);
   return respond(content, isHtmx, "Edit World", userId, sessionId, request, t,);
 }
 

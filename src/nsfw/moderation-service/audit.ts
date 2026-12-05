@@ -8,6 +8,7 @@
  * audit trail, and mapping action rows.
  */
 import { jsonParseOr, jsonStringifyOr, } from "../../utils";
+import { buildUserNotificationBody, } from "../pii-redaction";
 import type { ModAction, NsfwModerationServiceContext, } from "./types";
 
 /** */
@@ -124,19 +125,11 @@ export async function notifyUser(
   };
 
   const title = titles[actionType] ?? `Moderation action: ${actionType}`;
-  // BUG-nsfw-modservice-notify-user-leaks-admin-reason: canned body map
-  // mirrors `titles`. The admin's verbatim `reason` is intentionally NEVER
-  // surfaced to the user; admins see it in `moderation_actions.reason` only.
-  const bodies: Record<string, string> = {
-    block: "You can no longer interact with NSFW content.",
-    unblock: "Your NSFW access has been restored.",
-    ban: "You are no longer permitted to interact with NSFW content.",
-    unban: "Your NSFW access has been restored.",
-    shadow: "Some of your NSFW interactions have been limited.",
-    unshadow: "Your NSFW access restrictions have been lifted.",
-  };
-
-  const body = (bodies[actionType] ?? `A moderation action was applied to your account: ${actionType}.`).slice(0, 500,);
+  // BUG-nsfw-modservice-notify-user-leaks-admin-reason: the admin's verbatim
+  // `reason` is intentionally NEVER surfaced to the user; admins see it in
+  // `moderation_actions.reason` only. Canned bodies live in `pii-redaction`
+  // (`buildUserNotificationBody` ignores the admin reason by design).
+  const body = buildUserNotificationBody(actionType, "",);
   await deps.db.insertInto("notifications",).values({
     id: crypto.randomUUID(),
     user_id: userId,

@@ -26,6 +26,7 @@ import {
   listComfyUISetups,
 } from "../../generation/image-engine/comfyui-setup";
 import { sdServerAuthHeaders, } from "../../generation/image-engine/sd-server-jobs";
+import { getComfyUIAutoStartStatus, } from "../../services/server-external-manager/start-comfy";
 import {
   AdminComfyUIDiscoveryResponse,
   ErrorResponse,
@@ -39,7 +40,7 @@ interface ComfyUICandidate {
   readonly name: string;
   readonly baseUrl: string;
   /** Where the candidate came from. */
-  readonly source: "config" | "stored";
+  readonly source: "config" | "stored" | "auto-start";
   /** Whether the generation failover path dispatches to this instance. */
   readonly dispatching: boolean;
   /** Optional auth headers for the probe (never echoed back). */
@@ -99,6 +100,18 @@ async function comfyUIDiscoveryCandidates(opts: AdminRouteOpts,): Promise<ComfyU
     seenNames.add(provider.name,);
   }
 
+  // The auto-started standalone instance (when configured) joins the sweep
+  // under a fixed name, last: stored/config candidates win on name clashes.
+  const autoStartCfg = opts.config.generation?.autoStart?.comfyui;
+  if (autoStartCfg?.enabled && !seenNames.has("auto-start",)) {
+    candidates.push({
+      name: "auto-start",
+      baseUrl: autoStartCfg.baseUrl ?? "http://127.0.0.1:8188",
+      source: "auto-start",
+      dispatching: false,
+    },);
+  }
+
   return candidates;
 }
 
@@ -120,9 +133,23 @@ function comfyProbeToEntry(
     reachable: probe.reachable,
   };
 
+  // The auto-started instance carries its lifecycle state alongside the
+  // probe outcome: starting/failed/stopped read here even while unreachable.
+  const autoStart = candidate.source === "auto-start"
+    ? getComfyUIAutoStartStatus()
+    : undefined;
+
+  const autoStartFields = autoStart === undefined
+    ? {}
+    : {
+      autoStartState: autoStart.state,
+      ...(autoStart.reason !== undefined ? { autoStartReason: autoStart.reason, } : {}),
+    };
+
   if (!probe.reachable) {
     return {
       ...base,
+      ...autoStartFields,
       reason: probe.reason,
       detail: probe.detail,
       ...(probe.httpStatus !== undefined ? { httpStatus: probe.httpStatus, } : {}),
@@ -131,6 +158,7 @@ function comfyProbeToEntry(
 
   return {
     ...base,
+    ...autoStartFields,
     latencyMs: probe.latencyMs,
     devices: probe.devices.map((device,) => ({ ...device, })),
     ...(probe.version ? { version: probe.version, } : {}),

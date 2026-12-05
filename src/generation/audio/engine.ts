@@ -8,8 +8,16 @@
  * provider, then the builtin "local" procedural provider (always available).
  */
 import type { Config, } from "../../config/schema/config";
+import {
+  type HonkboxProbeResult,
+  isHonkboxFeatureEnabled,
+  peekHonkboxCapabilities,
+} from "../../integrations/honkbox/capabilities";
 import { createComfyAudioProvider, } from "./providers/comfyui";
+import { createHonkboxSttProvider, } from "./providers/honkbox-stt";
+import { createHonkboxTtsProvider, } from "./providers/honkbox-tts";
 import { createLocalAudioProvider, } from "./providers/local";
+import { createOpenRouterTtsProvider, } from "./providers/openrouter-tts";
 import { getAudioProvider, listAudioProviders, registerAudioProvider, } from "./types";
 import type { AudioGenOutcome, AudioGenRequest, AudioProvider, } from "./types";
 
@@ -18,14 +26,46 @@ export type ResolvedAudioProvider =
   | { ok: true; provider: AudioProvider }
   | { ok: false; error: string; status: number };
 
+/** Endpoint from file config or env; the probe itself is read from cache. */
+function honkboxEndpoint(config?: Config,): { baseUrl: string; apiKey?: string } | undefined {
+  const fromConfig = config?.generation?.providers?.openaiCompatible?.find(
+    (provider,) => provider.name === "honkbox",
+  );
+
+  const baseUrl = fromConfig?.baseUrl ?? process.env.HONKBOX_BASE_URL;
+  if (!baseUrl) { return undefined; }
+  const apiKey = fromConfig?.apiKey ?? process.env.HONKBOX_API_KEY;
+  return { baseUrl, ...(apiKey ? { apiKey, } : {}), };
+}
+
 /**
  * Register every provider described by config. Call once at startup; calling
  * again re-registers the same ids, so config reloads are safe.
  * @param config - Optional; without it only "local" is registered.
+ * @param honkboxProbe - Optional probe override when the caller already probed.
  * @returns The registered provider ids.
  */
-export function registerAudioProviders(config?: Config,): string[] {
+export function registerAudioProviders(
+  config?: Config,
+  honkboxProbe?: HonkboxProbeResult,
+): string[] {
   registerAudioProvider(createLocalAudioProvider(),);
+
+  // TTS is addressed explicitly by id ("tts:openrouter"); it never wins the
+  // ambient/music resolution order.
+  registerAudioProvider(createOpenRouterTtsProvider(),);
+
+  const endpoint = honkboxEndpoint(config,);
+  const probe = honkboxProbe ?? (endpoint
+    ? peekHonkboxCapabilities(endpoint.baseUrl, endpoint.apiKey,)
+    : undefined);
+
+  // ponytail: no cached probe or capability off registers nothing, so the
+  // local/ComfyUI resolution order stays byte-identical.
+  if (endpoint && probe?.ok && isHonkboxFeatureEnabled(probe, "audio_cpp",)) {
+    registerAudioProvider(createHonkboxTtsProvider({ ...endpoint, probe, },),);
+    registerAudioProvider(createHonkboxSttProvider({ ...endpoint, probe, },),);
+  }
 
   for (const entry of config?.generation.providers.audio ?? []) {
     if (entry.apiFamily !== "comfyui") { continue; }

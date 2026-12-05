@@ -9,6 +9,7 @@
  * Usage:
  *   bun run scripts/check-parallel.mjs [--fix] [--ci] [--report-ls] [--jobs N]
  *   bun run scripts/check-parallel.mjs [--diff-base <ref>] [--gates <csv>] [--skip-gates <csv>]
+ *   CHECK_DEFAULT_SKIP_GATES=<csv> default skip only with no CLI gate flag
  *
  * Concurrency cap (added to keep peak RSS sane across multiple worktrees):
  *   --jobs N    Override per-run concurrency cap (default: CHECK_JOBS env, or 4).
@@ -56,8 +57,10 @@
 // performs the flag parsing, gate-table build, filter application, and
 // concurrency-cap resolution exactly where the monolith did — before main().
 import { IS_REPORT_LS, } from "./check/parallel/config.mjs";
+import { checks, } from "./check/parallel/gate-table.mjs";
 import { ensureGpgWarm, gpgPrecheck, } from "./check/parallel/gpg.mjs";
 import { runNonBlockingChecks, } from "./check/parallel/nonblocking.mjs";
+import { ensurePlanArtifacts, } from "./check/parallel/plan-artifacts.mjs";
 import { cmdReportLs, } from "./check/parallel/report-ls.mjs";
 import { buildReport, reportResults, writeReport, } from "./check/parallel/report.mjs";
 import { runAllChecks, } from "./check/parallel/runner.mjs";
@@ -76,6 +79,14 @@ async function main() {
   // downstream `git commit` against a cold cache never hangs on a
   // pinentry prompt the harness can't answer.
   await ensureGpgWarm();
+
+  // Plan-artifact prelude: a fresh worktree has none of the gitignored
+  // generated .plan/ artifacts, so the advisory freshness gates would report
+  // a guaranteed miss. If any selected gate reads them, generate them once
+  // before the sweep. Never fails the run (see plan-artifacts.mjs).
+  await ensurePlanArtifacts({
+    selectedGateNames: Object.keys(checks,),
+  },);
 
   const results = await runAllChecks();
   const failed = reportResults(results,);

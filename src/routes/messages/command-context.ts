@@ -32,6 +32,7 @@ import { toErrorMessage, uid, } from "../../utils";
  * @param chatId - Target chat
  * @param actorId - Actor attributed with the system message
  * @param text - System message text
+ * @param untrusted - Store as `tool_result` so prompt history excludes it
  * @throws {Error} When the message insert fails
  */
 export async function insertCommandSystemMessage(
@@ -40,6 +41,7 @@ export async function insertCommandSystemMessage(
   chatId: string,
   actorId: string,
   text: string,
+  untrusted = false,
 ): Promise<void> {
   const sysMsgId = uid();
   let sysStoredContent = text;
@@ -77,7 +79,7 @@ export async function insertCommandSystemMessage(
 
       content_format: MessageContentFormat.Markdown,
 
-      content_type: MessageContentType.Text,
+      content_type: untrusted ? MessageContentType.ToolResult : MessageContentType.Text,
       content_encoding: sysContentEncoding as ContentEncoding,
       status: MessageStatus.Confirmed,
       visibility: "visible",

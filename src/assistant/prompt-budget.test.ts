@@ -12,6 +12,7 @@ import { describe, expect, test, } from "bun:test";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import {
   applyBudgetDrops,
+  compactHarnessRecallPrefix,
   compactPromptHistory,
   dropOverBudgetSections,
   reorderPromptMessages,
@@ -164,5 +165,27 @@ describe("compactPromptHistory", () => {
     expect(messages[0]?.role,).toBe("system",);
     expect(messages[10]?.content,).toBe(original[11]?.content,);
     expect(summary,).toContain("m0",);
+  });
+});
+
+describe("compactHarnessRecallPrefix", () => {
+  test("returns empty string for an empty prefix", () => {
+    expect(compactHarnessRecallPrefix("", 100,),).toBe("",);
+  });
+
+  test("passes through a prefix outside the recall wrapper", () => {
+    expect(compactHarnessRecallPrefix("plain text", 100,),).toBe("plain text",);
+  });
+
+  test("keeps a fitting wrapped prefix byte-identical", () => {
+    const prefix = "<prior-harness-runs>\n- run one\n</prior-harness-runs>";
+    expect(compactHarnessRecallPrefix(prefix, 10_000,),).toBe(prefix,);
+  });
+
+  test("collapses older runs to a count line under a zero budget", () => {
+    const prefix = "<prior-harness-runs>\n- run one\n- run two\n- run three\n</prior-harness-runs>";
+    const capped = compactHarnessRecallPrefix(prefix, 0,);
+    expect(capped.startsWith("<prior-harness-runs>",),).toBe(true,);
+    expect(capped,).toContain("2 older runs omitted",);
   });
 });

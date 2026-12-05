@@ -4,7 +4,7 @@
  * Tests privacy-aware filtering, scope checks, and token budget enforcement.
  */
 import { describe, expect, test, } from "bun:test";
-import { provisionMemories, } from "./provision";
+import { assertAssistantScopeMarking, provisionMemories, } from "./provision";
 import type { ProvisionContext, } from "./provision";
 import type { MemoryEntry, } from "./types";
 
@@ -46,6 +46,34 @@ function makeCtx(overrides: Partial<ProvisionContext> = {},): ProvisionContext {
 }
 
 // ─── Scope Filtering ──────────────────────────────────────────
+
+describe("assertAssistantScopeMarking", () => {
+  test("accepts the assistant/shared marking", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "shared", },)).not.toThrow();
+  });
+
+  test("rejects scope drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "character", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+
+    expect(() => assertAssistantScopeMarking({ scope: "harness", privacy: "shared", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("rejects privacy drift", () => {
+    expect(() => assertAssistantScopeMarking({ scope: "assistant", privacy: "private", },)).toThrow(
+      /assistant-scope promotion drift/,
+    );
+  });
+
+  test("assistant-scope memories are admitted for every viewer (the leak the assertion guards)", () => {
+    const mem = makeMemory({ id: "m-a", scope: "assistant", actorId: "other-actor", },);
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", },),);
+    expect(result.accepted,).toHaveLength(1,);
+  });
+});
 
 describe("provisionMemories — scope filtering", () => {
   test("character memory accepted for owner", () => {
@@ -131,7 +159,39 @@ describe("provisionMemories — scope filtering", () => {
     expect(result.rejected[0]!.reason,).toBe("scope:timeline_mismatch",);
   });
 
-  test("secret memories bypass party/timeline scope (trusted viewer)", () => {
+  test("harness memory accepted when bound to the consuming chat", () => {
+    const mem = makeMemory({ id: "m1", scope: "harness", sourceChatId: "chat-1", },);
+    const result = provisionMemories([mem,], makeCtx({ chatId: "chat-1", },),);
+    expect(result.accepted,).toHaveLength(1,);
+    expect(result.rejected,).toHaveLength(0,);
+  });
+
+  test("harness memory rejected in an unrelated chat (no cross-chat leakage)", () => {
+    const mem = makeMemory({
+      id: "m1",
+      scope: "harness",
+      worldId: "world-1",
+      sourceChatId: "chat-root",
+      timelineId: "prime",
+    },);
+
+    const result = provisionMemories(
+      [mem,],
+      makeCtx({ chatId: "chat-other", partyChatIds: ["chat-root",], timelineId: "prime", },),
+    );
+
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("harness memory rejected without a source chat binding", () => {
+    const mem = makeMemory({ id: "m1", scope: "harness", },);
+    const result = provisionMemories([mem,], makeCtx(),);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("secret memory stays inside its timeline even for a trusted viewer", () => {
     const mem = makeMemory({
       id: "m1",
       scope: "timeline",
@@ -146,7 +206,58 @@ describe("provisionMemories — scope filtering", () => {
     },);
 
     const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", timelineId: "prime", },),);
-    expect(result.accepted,).toHaveLength(1,);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:timeline_mismatch",);
+  });
+
+  test("secret harness memory from another chat is rejected for a trusted viewer", () => {
+    const mem = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "other",
+      shareability: JSON.stringify({
+        shareProbability: 0,
+        trustedActorIds: ["char-2",],
+        blockedActorIds: [],
+      },),
+    },);
+
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", chatId: "current", },),);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("trusted secret harness and party shares pass inside their own scope", () => {
+    const shareability = JSON.stringify({
+      shareProbability: 0,
+      trustedActorIds: ["char-2",],
+      blockedActorIds: [],
+    },);
+
+    const harness = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-1",
+      shareability,
+    },);
+
+    const party = makeMemory({
+      id: "m2",
+      scope: "party",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-root",
+      shareability,
+    },);
+
+    const harnessResult = provisionMemories([harness,], makeCtx({ viewerId: "char-2", chatId: "chat-1", },),);
+    const partyResult = provisionMemories([party,], makeCtx({ viewerId: "char-2", partyChatIds: ["chat-root",], },),);
+    expect(harnessResult.accepted,).toHaveLength(1,);
+    expect(partyResult.accepted,).toHaveLength(1,);
   });
 });
 

@@ -14,10 +14,16 @@ import type { Kysely, } from "kysely";
 import { MapType, ZoneType, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertLocations, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import {
+  insertLocations,
+  insertMapZones,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import {
   anchorZoneToLocation,
   createMap,
+  deleteZone,
   listMaps,
   listZones,
   MapError,
@@ -113,10 +119,215 @@ describe("upsertZone / listZones", () => {
     ).rejects.toBeInstanceOf(MapError,);
   });
 
+  test("rejects an anchor location from another world", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreign = await insertLocations(db, "w2", "Elsewhere",);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Foreign", ...ZONE, locationId: foreign, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
   test("rejects replacing an unknown zone", async () => {
     await expect(
       upsertZone(db, { mapId, input: { name: "Ghost", ...ZONE, }, zoneId: "nope", },),
     ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects a zone overlapping an existing one on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Overlap", x: 12, y: 22, width: 5, height: 4, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects a duplicate rectangle on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Twin", ...ZONE, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("allows edge-touching zones that share no tile", async () => {
+    await seedZone();
+    const neighbour = await upsertZone(db, {
+      mapId,
+      input: { name: "East", x: EDGES.x1 + 1, y: EDGES.y0, width: 5, height: 4, },
+    },);
+
+    expect(neighbour.id,).not.toBeUndefined();
+    expect((await listZones(db, { mapId, },)).length,).toBe(2,);
+  });
+
+  test("allows the same rectangle on a different layer", async () => {
+    await seedZone();
+    const upper = await upsertZone(db, { mapId, input: { name: "Upper", ...ZONE, z: 1, }, },);
+    expect(upper.z,).toBe(1,);
+  });
+
+  test("updating a zone does not conflict with itself", async () => {
+    const zone = await seedZone();
+    const updated = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", ...ZONE, },
+      zoneId: zone.id,
+    },);
+
+    expect(updated.id,).toBe(zone.id,);
+  });
+
+  test("rejects an update that overlaps a sibling zone", async () => {
+    const zone = await seedZone();
+    await upsertZone(db, {
+      mapId,
+      input: { name: "East", x: EDGES.x1 + 1, y: EDGES.y0, width: 5, height: 4, },
+    },);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Vale", x: EDGES.x1, y: EDGES.y0, width: 5, height: 4, },
+        zoneId: zone.id,
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+});
+
+describe("upsertZone — overlapping rectangles", () => {
+  test("rejects a second zone overlapping the first on the same layer", async () => {
+    await seedZone();
+
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Clash", x: 12, y: 21, width: 5, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("allows the same footprint on another layer", async () => {
+    await seedZone();
+
+    const upper = await upsertZone(db, {
+      mapId,
+      input: { name: "Upper", ...ZONE, z: 1, },
+    },);
+
+    expect(upper.z,).toBe(1,);
+  });
+
+  test("lets a zone keep its own rectangle", async () => {
+    const zone = await seedZone();
+
+    const same = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", ...ZONE, },
+      zoneId: zone.id,
+    },);
+
+    expect(same.id,).toBe(zone.id,);
+  });
+
+  test("lets a zone shrink out of a legacy overlap", async () => {
+    const zone = await seedZone();
+    await insertMapZones(db, mapId, "Legacy", 12, 22, 5, 4,);
+
+    const shrunk = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", x: 0, y: 0, width: 2, height: 2, },
+      zoneId: zone.id,
+    },);
+
+    expect(shrunk.width,).toBe(2,);
+  });
+
+  test("rejects an update that still overlaps another zone", async () => {
+    const zone = await seedZone();
+    await insertMapZones(db, mapId, "Legacy", 12, 22, 5, 4,);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Vale", x: 12, y: 22, width: 5, height: 4, },
+        zoneId: zone.id,
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+});
+
+describe("zone world scoping and deletion", () => {
+  async function seedOtherWorld() {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const otherMap = await createMap(db, "w2", { name: "Elsewhere", width: 20, height: 20, },);
+    const otherLoc = await insertLocations(db, "w2", "Outsider",);
+    const otherZone = await upsertZone(db, {
+      mapId: otherMap.id,
+      input: { name: "Foreign Zone", x: 0, y: 0, width: 2, height: 2, locationId: otherLoc, },
+    },);
+
+    return { otherMap, otherLoc, otherZone, };
+  }
+
+  test("rejects updating a zone that belongs to another world's map", async () => {
+    const { otherZone, } = await seedOtherWorld();
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        zoneId: otherZone.id,
+        input: { name: "Hijack", x: 0, y: 0, width: 2, height: 2, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId: otherZone.mapId, },))[0]?.name,).toBe("Foreign Zone",);
+  });
+
+  test("rejects an upsert anchor located outside the map's world", async () => {
+    const { otherLoc, } = await seedOtherWorld();
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Bad", x: 0, y: 0, width: 2, height: 2, locationId: otherLoc, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId, },)).length,).toBe(0,);
+  });
+
+  test("accepts an upsert anchor inside the map's world", async () => {
+    const locationId = await insertLocations(db, "w1", "Home",);
+    const zone = await upsertZone(db, {
+      mapId,
+      input: { name: "Home", x: 0, y: 0, width: 2, height: 2, locationId, },
+    },);
+
+    expect(zone.locationId,).toBe(locationId,);
+  });
+
+  test("rejects a cross-world anchor without changing the existing link", async () => {
+    const { otherLoc, } = await seedOtherWorld();
+    const zone = await seedZone();
+
+    await expect(
+      anchorZoneToLocation(db, { zoneId: zone.id, locationId: otherLoc, },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId, },))[0]?.locationId,).toBeNull();
+  });
+
+  test("deleteZone removes only the addressed zone", async () => {
+    const zone = await seedZone();
+    const { otherZone, } = await seedOtherWorld();
+
+    await deleteZone(db, zone.id,);
+    expect((await listZones(db, { mapId, },)).length,).toBe(0,);
+    expect((await listZones(db, { mapId: otherZone.mapId, },)).length,).toBe(1,);
+
+    await expect(deleteZone(db, zone.id,),).rejects.toBeInstanceOf(MapError,);
   });
 });
 
@@ -147,10 +358,34 @@ describe("anchorZoneToLocation", () => {
     expect(hit?.id,).toBe(zone.id,);
   });
 
+  test("rejects anchoring to a location in another world", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreign = await insertLocations(db, "w2", "Elsewhere",);
+    const zone = await seedZone();
+
+    await expect(
+      anchorZoneToLocation(db, { zoneId: zone.id, locationId: foreign, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
   test("rejects anchoring an unknown zone", async () => {
     await expect(
       anchorZoneToLocation(db, { zoneId: "nope", locationId: "loc-1", },),
     ).rejects.toBeInstanceOf(MapError,);
+  });
+});
+
+describe("deleteZone", () => {
+  test("removes a zone from the map's zone list", async () => {
+    const zone = await seedZone();
+
+    await deleteZone(db, zone.id,);
+
+    expect(await listZones(db, { mapId, },),).toEqual([],);
+  });
+
+  test("rejects deleting an unknown zone", async () => {
+    await expect(deleteZone(db, "nope",),).rejects.toBeInstanceOf(MapError,);
   });
 });
 
@@ -228,5 +463,73 @@ describe("resolveZoneAtPoint — inclusive boundaries", () => {
     expect((await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 0, },))?.name,).toBe("Ground",);
     expect((await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 3, },))?.id,).toBe(upper.id,);
     expect(await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 1, },),).toBeNull();
+  });
+
+  test("pre-existing overlapping zones resolve by listing order, not insert order", async () => {
+    // Seed overlapping rects directly: the guard cannot create them, but
+    // legacy rows may exist. Insert the one that sorts LAST first.
+    await db.insertInto("map_zones",).values({
+      map_id: mapId,
+      location_id: null,
+      name: "sorts-last",
+      x: 12,
+      y: EDGES.y0 + 2,
+      width: 5,
+      height: 4,
+    },).execute();
+
+    const firstSorting = await db.insertInto("map_zones",).values({
+      map_id: mapId,
+      location_id: null,
+      name: "sorts-first",
+      ...ZONE,
+    },).returningAll().executeTakeFirstOrThrow();
+
+    // (13, 22) lies in both rects; listZones orders by z,y,x, so sorts-first wins.
+    const hit = await resolveZoneAtPoint(db, { mapId, x: 13, y: 22, z: 0, },);
+    expect(hit?.id,).toBe(firstSorting.id,);
+  });
+});
+
+describe("upsertZone - same-layer overlap rejection", () => {
+  test("rejects an insert overlapping an existing zone on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Overlap", x: 12, y: 21, width: 4, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects a move that would overlap a sibling zone", async () => {
+    const first = await seedZone();
+    const second = await upsertZone(db, { mapId, input: { name: "East", x: 20, y: 20, width: 4, height: 4, }, },);
+    await expect(
+      upsertZone(db, { mapId, zoneId: second.id, input: { name: "East", x: 12, y: 21, width: 4, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await resolveZoneAtPoint(db, { mapId, x: 21, y: 21, z: 0, },))?.id,).toBe(second.id,);
+    expect(first.id,).not.toBe(second.id,);
+  });
+
+  test("allows edge-touching zones, other layers, and self-updates", async () => {
+    const zone = await seedZone();
+    const neighbor = await upsertZone(db, { mapId, input: { name: "East", x: 15, y: 20, width: 4, height: 4, }, },);
+    expect(neighbor.id,).toBeDefined();
+    const above = await upsertZone(db, { mapId, input: { name: "Above", ...ZONE, z: 2, }, },);
+    expect(above.id,).toBeDefined();
+    const same = await upsertZone(db, {
+      mapId,
+      zoneId: zone.id,
+      input: { name: "Vale", ...ZONE, zoneType: ZoneType.Region, },
+    },);
+
+    expect(same.id,).toBe(zone.id,);
+    expect((await listZones(db, { mapId, },)).length,).toBe(3,);
+  });
+
+  test("points in disjoint zones resolve to their own zone regardless of write order", async () => {
+    const east = await upsertZone(db, { mapId, input: { name: "East", x: 15, y: 20, width: 4, height: 4, }, },);
+    const vale = await seedZone();
+    expect((await resolveZoneAtPoint(db, { mapId, x: 12, y: 21, z: 0, },))?.id,).toBe(vale.id,);
+    expect((await resolveZoneAtPoint(db, { mapId, x: 16, y: 21, z: 0, },))?.id,).toBe(east.id,);
   });
 });

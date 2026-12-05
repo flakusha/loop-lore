@@ -21,7 +21,7 @@ import {
 } from "../../test-utils/insert-helpers";
 import { galleryMediaContext, inheritedHiddenAssetIds, serveGalleryGrid, } from "./gallery";
 import { formatSize, renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
-import type { GalleryAssetItem, } from "./view-models/gallery-grid";
+import { type GalleryAssetItem, previewForAssetType, } from "./view-models/gallery-grid";
 
 /**
  * The card renderer shared by the grid and search fragments and the JSON
@@ -41,6 +41,8 @@ describe("views/gallery-cards renderer", () => {
       sizeBytes: 2048,
       createdAt: "2026-01-01 00:00:00",
       thumbUrl: null,
+      previewIcon: previewForAssetType(assetType,).icon,
+      previewLabel: previewForAssetType(assetType,).label,
       tags: [],
       nsfw: false,
     };
@@ -71,6 +73,89 @@ describe("views/gallery-cards renderer", () => {
 
   test("the error card carries the message escaped", () => {
     expect(renderGalleryErrorCard("Invalid <type>",),).toContain("Invalid &lt;type&gt;",);
+  });
+
+  test("hostile thumbUrl and asset id cannot break out of the thumbnail attributes", () => {
+    const hostile: GalleryAssetItem = {
+      id: 'x" onerror="alert(1)',
+      filename: "evil.png",
+      assetType: "image",
+      sizeBytes: 1,
+      createdAt: "2026-01-01 00:00:00",
+      // A URL containing a double quote + event handler: a raw `"` would
+      // close src="..." and turn onerror= into an attribute.
+      thumbUrl: 'https://evil.example/a.png" onerror="alert(1)',
+      previewIcon: "🖼️",
+      previewLabel: "Image",
+      tags: [],
+      nsfw: false,
+    };
+
+    const html = renderGalleryCards({ assets: [hostile,], page: 1, pageSize: 200, },);
+
+    // The quote is entity-encoded in BOTH thumbnail attribute positions —
+    // no raw `"` inside the <img> tag, so no attribute breakout there and
+    // no injected onerror attribute (which would read onerror="alert(1)").
+    // Scoped to the thumbnail markup: the card WRAPPER still interpolates
+    // the raw id (gallery-cards.ts:51,55) — reported, out of this fix's
+    // named scope (:103/:108).
+    const img = html.match(/<img [^>]*>/,)?.[0] ?? "";
+    expect(img,).toContain(`src="https://evil.example/a.png&quot; onerror=&quot;alert(1)"`,);
+    expect(img,).toContain('alt="evil.png"',);
+    expect(img,).not.toContain('onerror="alert(1)"',);
+    expect(img.match(/" onerror=/g,) ?? [],).toEqual([],);
+
+    // Same hostile value as the ASSET ID on the no-thumbnail branch: the
+    // id lands in the src path and must not break the attribute either.
+    const idHostile: GalleryAssetItem = { ...hostile, thumbUrl: null, };
+    const idHtml = renderGalleryCards({ assets: [idHostile,], page: 1, pageSize: 200, },);
+    const idImg = idHtml.match(/<img [^>]*>/,)?.[0] ?? "";
+    expect(idImg,).toContain("/api/v1/assets/x&quot; onerror=&quot;alert(1)/thumb",);
+    expect(idImg.match(/" onerror=/g,) ?? [],).toEqual([],);
+  });
+
+  test("hostile asset id is entity/JS-string encoded in every card attribute, both branches", () => {
+    // Covers the five characters that matter for the two contexts the id
+    // lands in: `"` closes a double-quoted HTML attribute, `'` closes the
+    // single-quoted JS string inside the Alpine x-on:* handlers, `<`/`>`
+    // could start a tag, `)` could terminate the embedded call.
+    const hostileId = `x"o'a<t>)`;
+    const base: GalleryAssetItem = {
+      id: hostileId,
+      filename: "evil.png",
+      assetType: "image",
+      sizeBytes: 1,
+      createdAt: "2026-01-01 00:00:00",
+      thumbUrl: null,
+      previewIcon: "🖼️",
+      previewLabel: "Image",
+      tags: [],
+      nsfw: false,
+    };
+
+    const plain = renderGalleryCards({ assets: [base,], page: 1, pageSize: 200, },);
+
+    // Plain attribute: HTML entities, so the double quote cannot close
+    // data-testid (a raw `'` inside a double-quoted attribute is inert).
+    expect(plain,).toContain(`data-testid="asset-card-x&quot;o&#x27;a&lt;t&gt;)"`,);
+    // The card wrapper stays ONE tag: the encoded id is followed directly
+    // by the tag-close, no injected attribute boundary.
+    expect(plain,).toContain(`a&lt;t&gt;)">`,);
+    // JS-string positions: the single quote is backslash-u escaped, so the
+    // embedded call argument cannot be terminated early.
+    expect(plain,).toContain(`x-on:click="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    expect(plain,).toContain(`x-on:keydown.enter.prevent="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    // No raw attribute-boundary breakout: no injected onerror attribute and
+    // no raw close-arg-semicolon sequence anywhere in the markup.
+    expect(plain,).not.toContain('"onerror=',);
+    expect(plain,).not.toContain("');",);
+
+    // NSFW branch: the reveal button's testid is escaped the same way.
+    const nsfw = renderGalleryCards({ assets: [{ ...base, nsfw: true, },], page: 1, pageSize: 200, },);
+    expect(nsfw,).toContain(`data-testid="nsfw-reveal-x&quot;o&#x27;a&lt;t&gt;)"`,);
+    expect(nsfw,).toContain(`x-on:click="window.openAssetPreviewById('x&quot;o\\u0027a&lt;t&gt;)')"`,);
+    expect(nsfw,).not.toContain('"onerror=',);
+    expect(nsfw,).not.toContain("');",);
   });
 });
 

@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import fc from "fast-check";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { createMusicLinkService, } from "./music-links";
+import { extractTrackId, toEmbedSrc, } from "./music-links/url";
 
 // Mock DB — typed as `unknown`; the service is invoked via `as never` so only
 // the methods we actually call need to exist on the object.
@@ -61,7 +63,7 @@ describe("MusicLinkService", () => {
       expect(service.validateUrl("https://artist.bandcamp.com/track/name",),).toBe("bandcamp" as MusicService,);
     });
 
-    test("rejects plain http URLs", () => {
+    test("accepts plain http URLs (normalized later)", () => {
       expect(service.validateUrl("http://open.spotify.com/track/abc",),).toBe("spotify" as MusicService,);
     });
 
@@ -71,6 +73,58 @@ describe("MusicLinkService", () => {
 
     test("rejects empty string", () => {
       expect(service.validateUrl("",),).toBeNull();
+    });
+  });
+
+  describe("getEmbedHtml", () => {
+    test("keeps the iframe src for a legitimate YouTube Music URL", async () => {
+      expect(
+        await service.getEmbedHtml("https://music.youtube.com/watch?v=dQw4w9WgXcQ", "youtube_music",),
+      ).toBe(
+        '<iframe src="https://www.youtube.com/watch?v=dQw4w9WgXcQ" width="400" height="80" allow="autoplay" ' +
+          'frameborder="0" scrolling="no"></iframe>',
+      );
+    });
+
+    test("cannot break out of the src attribute with quotes or tags", async () => {
+      const html = await service.getEmbedHtml(
+        'https://music.youtube.com/watch?v=abc"><script>alert(1)</script>',
+        "youtube_music",
+      );
+
+      expect(html,).toBe(
+        '<iframe src="https://www.youtube.com/watch?v=abc%22%3E%3Cscript%3Ealert(1)%3C/script%3E" ' +
+          'width="400" height="80" allow="autoplay" frameborder="0" scrolling="no"></iframe>',
+      );
+
+      expect(html,).not.toContain('"><script>',);
+    });
+
+    test("emits an inert iframe for javascript: and backtick payloads", async () => {
+      const inert = '<iframe src="" width="400" height="80" allow="autoplay" ' +
+        'frameborder="0" scrolling="no"></iframe>';
+
+      expect(
+        await service.getEmbedHtml("javascript:alert(1)", "youtube_music",),
+      ).toBe(inert,);
+
+      expect(
+        await service.getEmbedHtml("https://music.youtube.com/watch?v=abc`onload=`alert(1)", "youtube_music",),
+      ).toBe(inert,);
+    });
+
+    test("falls back when oEmbed JSON is not an object", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch =
+        (async () => new Response(JSON.stringify(["bad",],), { status: 200, },)) as unknown as typeof fetch;
+
+      try {
+        const html = await service.getEmbedHtml("https://open.spotify.com/track/abc123", "spotify",);
+        expect(html,).toContain("<iframe",);
+        expect(html,).toContain('src="https://open.spotify.com/track/abc123"',);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
   });
 
@@ -132,6 +186,68 @@ describe("MusicLinkService", () => {
 
       expect(row.nsfw_hidden,).toBe(0,);
       expect(row.explicit,).toBe(1,);
+    });
+  });
+
+  describe("properties", () => {
+    const services = ["spotify", "youtube_music", "soundcloud", "apple_music", "bandcamp",] as const;
+    const allowed = new Set<string>(services,);
+
+    test("validateUrl (detectProvider) never throws and returns allowed service or null", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          const result = service.validateUrl(url,);
+          expect(result === null || allowed.has(result,),).toBe(true,);
+        },),
+      );
+    });
+
+    test("isMusicLink (validateUrl !== null) never throws and returns boolean", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          expect(typeof (service.validateUrl(url,) !== null),).toBe("boolean",);
+        },),
+      );
+    });
+
+    test("when validateUrl detects a service, isMusicLink is true and service is allowed", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          const detected = service.validateUrl(url,);
+          if (detected !== null) {
+            expect(service.validateUrl(url,) !== null,).toBe(true,);
+            expect(allowed.has(detected,),).toBe(true,);
+          }
+        },),
+      );
+    });
+
+    test("extractTrackId never throws on arbitrary strings and returns a string", () => {
+      fc.assert(
+        fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
+          const result = extractTrackId(url, svc,);
+          expect(typeof result,).toBe("string",);
+        },),
+      );
+    });
+
+    test("toEmbedSrc (buildEmbed source) never throws for arbitrary strings and returns a string", () => {
+      fc.assert(
+        fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
+          const result = toEmbedSrc(url, svc,);
+          expect(typeof result,).toBe("string",);
+        },),
+      );
+    });
+
+    test("getEmbedHtml never throws for arbitrary strings on no-oembed services and returns a string", async () => {
+      const noOembed = ["youtube_music", "apple_music", "bandcamp",] as const;
+      await fc.assert(
+        fc.asyncProperty(fc.string(), fc.constantFrom(...noOembed,), async (url, svc,) => {
+          const html = await service.getEmbedHtml(url, svc,);
+          expect(typeof html,).toBe("string",);
+        },),
+      );
     });
   });
 });

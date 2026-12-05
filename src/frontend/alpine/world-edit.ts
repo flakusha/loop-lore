@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -106,7 +107,8 @@ import { worldLocations, } from "./world-locations";
 
         if (res.ok) { showToast("success", t("toasts.worldSaved",),); }
         else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.error || t("toasts.failedSaveWorld",),);
         }
       } catch {

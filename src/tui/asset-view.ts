@@ -102,6 +102,11 @@ export class AssetView implements Component, Focusable {
     });
   }
 
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
   /** @param width */
   render(width: number,): readonly string[] {
     if (!this.visibleFlag) { return []; }

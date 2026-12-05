@@ -105,6 +105,14 @@ const SUSPECT_THRESHOLD = 2;
 const BLOCK_SCORE_THRESHOLD = 5;
 const BLOCK_LLM_CONFIDENCE = 0.8;
 
+/**
+ * Deterministic-scan score at which a caller without the aux-LLM confirm
+ * (no `Config` at the seam, e.g. the harness dispatch gate) refuses outright
+ * instead of falling through. Exported so gates stay in sync with the
+ * classifier rather than re-guessing the threshold.
+ */
+export const PROMPT_INJECTION_BLOCK_SCAN_SCORE = BLOCK_SCORE_THRESHOLD;
+
 const MAX_INJECTION_INPUT_CHARS = 4000;
 
 /**

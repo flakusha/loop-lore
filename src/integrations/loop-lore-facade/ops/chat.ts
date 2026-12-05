@@ -22,6 +22,7 @@ import type { DB, } from "../../../db/schema";
 import { listChatMessagesPage, type MessageListQuery, } from "../../../routes/messages/list-page";
 import { sendUserMessage, } from "../../../routes/messages/send-message";
 import { MessageCreateBody, MessagesQuery, } from "../../../validation/schemas";
+import type { RepoAccessPrincipal, } from "../../harness/repo-access/principal-scope";
 import { type FacadeRegistry, facadeResultFromResponse, } from "../registry";
 import type { FacadeContext, FacadeOp, FacadeOutputSchema, FacadeResult, } from "../types";
 
@@ -154,6 +155,14 @@ export function registerChatOps(registry: FacadeRegistry, deps: ChatFacadeDeps,)
         // Value.Check is a boolean guard; the narrowing cast is the typebox idiom.
         const parsed = body as Static<typeof FacadeSendMessageBody>;
         const { userId, userRole, } = identity(ctx,);
+        // Facade identity is server-minted and body-proof; no agentWorktree is
+        // fabricated here, so non-service kinds stay fail-closed downstream.
+        const principal: RepoAccessPrincipal = {
+          kind: ctx.principal.kind,
+          userId: ctx.principal.userId,
+          credentialId: ctx.principal.credentialId,
+        };
+
         const { chatId, ...messageBody } = parsed;
         return facadeResultFromResponse(
           await sendUserMessage({
@@ -161,6 +170,7 @@ export function registerChatOps(registry: FacadeRegistry, deps: ChatFacadeDeps,)
             config,
             userId,
             userRole,
+            principal,
             chatId,
             body: messageBody,
             request: syntheticRequest("chat.send",),

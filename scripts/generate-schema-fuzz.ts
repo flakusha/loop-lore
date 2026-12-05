@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 321
+// size-allow: 381
 
 /**
  * generate-schema-fuzz.ts — emits src/validation/schema-fuzz.generated.test.ts.
@@ -92,8 +92,16 @@ export interface Found {
  * generated artifact must be formatted like any other source file. Formatting
  * the RENDERED TEXT (not the written file) keeps --check honest: write and
  * compare paths see identical normalized bytes.
+ *
+ * SCHEMA_FUZZ_SKIP_FORMAT=1 returns the text unformatted: the smoke-test
+ * fixture asserts import-guard behaviour, not formatting, and skipping the
+ * spawn keeps the per-test budget free of a bunx dprint startup.
+ * @throws when the dprint fmt child exits non-zero
  */
 function format(source: string,): string {
+  if (process.env.SCHEMA_FUZZ_SKIP_FORMAT === "1") {
+    return source;
+  }
   const proc = Bun.spawnSync({
     cmd: [
       "bunx",

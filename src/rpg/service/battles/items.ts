@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
+// Single-purpose battle/out-of-battle item-use module: heal parsing + consumeInventoryUnit share one flow.
 
 /**
  * Battles item actions: usable battle items + consuming one in combat.
@@ -9,6 +11,8 @@
  * `src/story/items/effects.ts`) — the one item effect the combat engine can
  * apply today, via the same `healCombatant` mechanic as `/heal`. Parsing is
  * tolerant so a malformed `actor_items.metadata` never breaks the panel.
+ * Outside battle, `useConsumableOutsideBattle` applies that same effect to
+ * the actor's persistent `character_stats` HP.
  */
 
 import { triggerItemOutfitChange, } from "../../../characters/services/wardrobe/item-trigger";
@@ -133,6 +137,94 @@ export async function listUsableBattleItems(
   return usableBattleItems(await loadUsableItemRows(deps, actorId,),);
 }
 
+/** Outcome of using a consumable outside an active battle. */
+export type OutsideBattleUseResult =
+  | {
+    ok: true;
+    itemId: string;
+    name: string;
+    quantity: number;
+    healed: number;
+    hp: number;
+    maxHp: number;
+  }
+  | { ok: false; reason: "unusable" | "no-stats" | "conflict" };
+
+/**
+ * Use one consumable outside battle: heal the owning actor's persistent stats
+ * and spend a unit atomically. The effect parsing and heal mechanic are the
+ * same ones `/battle use` goes through — there is no second effect engine.
+ * @param deps - Service dependencies
+ * @param params - Item owner and exact item row id
+ * @returns The applied effect + remaining stock, or a denial reason
+ */
+export async function useConsumableOutsideBattle(
+  deps: RpgServiceDeps,
+  params: { actorId: string; itemId: string },
+): Promise<OutsideBattleUseResult> {
+  const rows = await loadUsableItemRows(deps, params.actorId,);
+  // Same usable-item filter as battle use; exact id only (no loose name
+  // matching) so a client cannot spend a sibling item by accident.
+  const item = usableBattleItems(rows,).find((candidate,) => candidate.id === params.itemId);
+  if (!item) { return { ok: false, reason: "unusable", }; }
+
+  const healAmount = onUseHealAmount(rows.find((r,) => r.id === item.id)?.metadata ?? null,);
+  if (healAmount === null) { return { ok: false, reason: "unusable", }; }
+
+  const stats = await deps.database
+    .selectFrom("character_stats",)
+    .select(["hp", "max_hp",],)
+    .where("actor_id", "=", params.actorId,)
+    .executeTakeFirst();
+
+  if (!stats) { return { ok: false, reason: "no-stats", }; }
+
+  // healCombatant only reads hp/maxHp; the persistent stats row supplies
+  // those two fields, so the battle heal mechanic is reused verbatim.
+  const healed = healCombatant(
+    { hp: stats.hp, maxHp: stats.max_hp, } as Parameters<typeof healCombatant>[0],
+    healAmount,
+  );
+
+  let remaining = 0;
+  try {
+    await deps.database.transaction().execute(async (trx,) => {
+      const trxDeps: RpgServiceDeps = { ...deps, database: trx, };
+      remaining = await consumeInventoryUnit(trxDeps, item.id,);
+
+      const update = await trx
+        .updateTable("character_stats",)
+        .set({ hp: healed.hp, },)
+        .where("actor_id", "=", params.actorId,)
+        .where("hp", "=", stats.hp,)
+        .executeTakeFirst();
+
+      if (Number(update.numUpdatedRows ?? 0,) === 0) {
+        throw new Error("Character stats modified concurrently",);
+      }
+    },);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /no longer in inventory|modified concurrently/.test(error.message,)
+    ) {
+      return { ok: false, reason: "conflict", };
+    }
+
+    throw error;
+  }
+
+  return {
+    ok: true,
+    itemId: item.id,
+    name: item.name,
+    quantity: remaining,
+    healed: healed.hp - stats.hp,
+    hp: healed.hp,
+    maxHp: stats.max_hp,
+  };
+}
+
 /**
  * Consume a battle-usable item on a target combatant and persist the result.
  *
@@ -242,7 +334,7 @@ export async function useBattleItem(
  * @returns The remaining quantity (0 when the row was deleted)
  * @throws {Error} When the item is no longer in inventory or its row was concurrently modified.
  */
-async function consumeInventoryUnit(
+export async function consumeInventoryUnit(
   deps: RpgServiceDeps,
   itemId: string,
 ): Promise<number> {

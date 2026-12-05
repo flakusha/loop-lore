@@ -18,16 +18,18 @@
  * No secrets, user identifiers, counts, or internal topology are exposed.
  */
 import { Elysia, } from "elysia";
+import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, } from "../config/schema";
 import { getGossipOrigins, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
-import { declaredWorkloadClasses, } from "../federation/peer-capabilities";
+import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
 import { createLocalPeerWorkExecutor, } from "../federation/peer-work-execute";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
+import { meshIntelEnabled, mountMeshIntelApi, } from "./honeypot-intel";
 import { HttpStatus, jsonResponse, } from "./http-utils";
 
 const NODEINFO_SCHEMA = "http://nodeinfo.diaspora.software/ns/schema/2.1";
@@ -44,7 +46,7 @@ function instanceId(config: Config,): string {
 /** Coarse health verdict from provider health — ok | degraded. */
 type CoarseState = "ok" | "degraded";
 function coarseState(): CoarseState {
-  return "ok";
+  return hasUnhealthyProviders() ? "degraded" : "ok";
 }
 
 /**
@@ -158,6 +160,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
       const identity = await computeBuildIdentity();
       return jsonResponse({
         instanceId: instanceId(config,),
+        nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,
           version: APP_VERSION,
@@ -181,11 +184,17 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
   );
 
   mountMeshApi(app, opts,);
-  mountPeerWorkApi(app, {
-    ...opts,
-    encryptionKey: config.byoKey?.encryptionKey ?? "",
-    runWorkload: createLocalPeerWorkExecutor({ config, },),
-  },);
+  if (meshIntelEnabled()) { mountMeshIntelApi(app, opts,); }
+
+  // A relay participates in discovery and the registry but never executes
+  // a peer workload: no provider init, no local executor, no work route.
+  if (!isRelayNode(config,)) {
+    mountPeerWorkApi(app, {
+      ...opts,
+      encryptionKey: config.byoKey?.encryptionKey ?? "",
+      runWorkload: createLocalPeerWorkExecutor({ config, },),
+    },);
+  }
 
   return app;
 }

@@ -15,6 +15,9 @@ import { Elysia, } from "elysia";
 import { sql, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
+import { getIntegrityState, } from "../integrity/state";
+import { collectStartupChecks, isStartupReady, STARTUP_CHECK_IDS, } from "../server/startup-checks";
+import { toDate, } from "../utils/date";
 import { HttpStatus, jsonError, jsonResponse, } from "./http-utils";
 
 const startTime = Date.now();
@@ -64,23 +67,57 @@ export function livenessRoutes(opts: LivenessOpts,): Elysia {
 
   if (health.readiness) {
     app.get("/health/ready", async () => {
-      const ready = await databaseReady(database,);
-      if (!ready) {
+      if (!await databaseReady(database,)) {
         return jsonError({
           message: "Service not ready: database unreachable",
           status: HttpStatus.ServiceUnavailable,
         },);
       }
 
+      if (!isStartupReady()) {
+        return jsonError({
+          message: "Service starting",
+          status: HttpStatus.ServiceUnavailable,
+          data: {
+            status: "pending",
+            checks: STARTUP_CHECK_IDS.map((id,) => ({ id, ok: false, required: true, pending: true, })),
+          },
+        },);
+      }
+
+      const report = await collectStartupChecks({ config, database, },);
+      if (!report.requiredOk || report.pending.length > 0) {
+        return jsonError({
+          message: `Service not ready: ${
+            [
+              ...report.checks.filter((c,) => c.required && (!c.ok || c.pending === true)).map((c,) => c.id),
+            ].join(", ",)
+          }`,
+          status: HttpStatus.ServiceUnavailable,
+          data: { status: "pending", checks: report.checks, pending: report.pending, paths: report.paths, },
+        },);
+      }
+
+      const integrity = getIntegrityState();
       return jsonResponse({
         status: "ok",
-        checks: { database: "ok", },
+        checks: { database: "ok", migrations: "ok", },
+        report: report.checks,
+        integrity: {
+          verdict: integrity.verdict,
+          detail: integrity.detail,
+          checkedAt: integrity.checkedAtMs === null
+            ? null
+            : toDate(integrity.checkedAtMs,).toISOString(),
+          uncleanShutdown: integrity.uncleanShutdown,
+          safeMode: integrity.safeMode,
+        },
         timestamp: new Date().toISOString(),
       },);
     }, {
       detail: {
         summary: "Readiness probe",
-        description: "Returns 200 when the DB responds; 503 otherwise. No auth.",
+        description: "200 when all required startup checks pass; 503 while booting or when one fails. No auth.",
         tags: ["Health",],
       },
     },);

@@ -74,12 +74,62 @@ describe("UsageLedger", () => {
     expect(ledger.check("p", undefined,).allowed,).toBe(true,);
   });
 
+  it("fails closed on an exhausted report with no reset time", () => {
+    const { now, advance, } = fakeClock();
+    const ledger = new UsageLedger(now,);
+    ledger.applyUsageReports("p", [
+      {
+        providerId: "zai",
+        status: "exhausted",
+        remainingFraction: 0,
+        resetsAt: null,
+      },
+    ],);
+
+    const blocked = ledger.check("p", undefined,);
+    expect(blocked.allowed,).toBe(false,);
+    if (!blocked.allowed) {
+      expect(blocked.reason,).toBe("quota",);
+      expect(blocked.retryAtMs,).toBeNull();
+    }
+
+    // No clock advance can clear an unknown reset; only a later known one can.
+    advance(86_400_001,);
+    expect(ledger.check("p", undefined,).allowed,).toBe(false,);
+    ledger.applyUsageReports("p", [
+      {
+        providerId: "zai",
+        status: "exhausted",
+        remainingFraction: 0,
+        resetsAt: new Date(now() + 1_000,).toISOString(),
+      },
+    ],);
+
+    expect(ledger.check("p", undefined,).allowed,).toBe(false,);
+    advance(1_001,);
+    expect(ledger.check("p", undefined,).allowed,).toBe(true,);
+  });
+
   it("ignores non-exhausted reports and null report sets", () => {
     const { now, } = fakeClock();
     const ledger = new UsageLedger(now,);
     ledger.applyUsageReports("p", null,);
     ledger.applyUsageReports("p", [{ providerId: "zai", status: "ok", remainingFraction: 0.9, resetsAt: null, },],);
     expect(ledger.check("p", undefined,).allowed,).toBe(true,);
+  });
+
+  it("fails closed on an exhausted report with no reset time", () => {
+    const { now, } = fakeClock();
+    const ledger = new UsageLedger(now,);
+    ledger.applyUsageReports("p", [{
+      providerId: "zai",
+      status: "exhausted",
+      remainingFraction: 0,
+      resetsAt: null,
+    },],);
+
+    expect(ledger.check("p", undefined,),).toEqual({ allowed: false, reason: "quota", retryAtMs: null, },);
+    expect(ledger.snapshot()[0]?.quotaResetAt,).toBeNull();
   });
 
   it("profiles are isolated (instance-owned state)", () => {

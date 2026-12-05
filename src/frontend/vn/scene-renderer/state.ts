@@ -25,6 +25,8 @@ export const state: {
   /** Listener for `vn:navigate-to-scene` (send-gate recovery). */
   navigateHandler: ((e: Event,) => void) | null;
   roster: SpriteRoster | null;
+  /** One-shot template from a location trigger, scoped to its chat. */
+  pendingTrigger: { templateId: string; chatId: string } | null;
 } = {
   scenes: [],
   currentIndex: 0,
@@ -36,4 +38,5 @@ export const state: {
   locationChangeHandler: null,
   navigateHandler: null,
   roster: null,
+  pendingTrigger: null,
 };

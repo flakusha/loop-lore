@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── NSFW Panel — read-only API helpers ──────────────────────
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 
 /**
@@ -48,7 +49,9 @@ export async function toResult<T,>(res: Response,): Promise<NsfwFetchResult<T>> 
   if (res.status === 403) { return { status: "denied", }; }
   if (!res.ok) { return { status: "failed", }; }
   try {
-    return { status: "ok", data: await res.json(), };
+    const parsedJson: unknown = await safeResponseJson(res,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    return { status: "ok", data: parsedJson as any, };
   } catch {
     return { status: "failed", };
   }

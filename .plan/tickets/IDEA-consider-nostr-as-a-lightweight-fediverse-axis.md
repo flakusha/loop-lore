@@ -21,3 +21,5 @@ Extension: Nostr (WebSocket plus NIP-19) is Bun-native and simpler than Activity
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+git issue: bf0e083

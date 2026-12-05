@@ -26,7 +26,7 @@ beforeAll(async () => {
   await insertUsers(db, "owner", "Owner", { id: OWNER_ID, },);
   await insertWorlds(db, OWNER_ID, "Test World", { id: WORLD_ID, },);
   app = new Elysia({ name: "test-conditions-routes", },)
-    .derive(() => ({ userId: OWNER_ID, userRole: "owner", }))
+    .derive(() => ({ userId: OWNER_ID, userRole: "user", }))
     .use(worldConditionsRoutes({ database: db, config: {} as Config, } as HandleOpts,),) as unknown as Elysia;
 },);
 

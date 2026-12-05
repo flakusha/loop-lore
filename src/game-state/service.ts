@@ -5,18 +5,31 @@
  * Game state persistence service.
  *
  * Extracts fenced game-state blocks from assistant narration, validates
- * them minimally, and stores snapshots per chat. Read APIs return the
+ * them, and stores snapshots per chat and location. Read APIs return the
  * latest snapshot with its diff against the previous one.
  * @module game-state/service
  */
 
+import { Value, } from "@sinclair/typebox/value";
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { extractGameStateBlock, } from "../regex/game-state";
 import { scheduleWorldSaveBackup, } from "../resource/backup-scheduler";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
+import { GameStateEntitySchema, GameStateItemSchema, } from "../validation/schemas/world-state";
 import { analyzeGameState, type GameState, type GameStateAnalysis, } from "./analyze";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Game state persistence service.
+ *
+ * Extracts fenced game-state blocks from assistant narration, validates
+ * them, and stores snapshots per chat and location. Read APIs return the
+ * latest snapshot with its diff against the previous one.
+ * @module game-state/service
+ */
 
 /** Shared options-object shape: a typed Kysely database handle. */
 interface DbOptions {
@@ -28,11 +41,23 @@ export interface ExtractAndStoreArgs extends DbOptions {
   chatId: string;
   messageId: string | null;
   content: string;
+  /**
+   * Location the snapshot was taken in. Stored as `location_id` so later
+   * lookups can scope by location; null/undefined stores a legacy
+   * chat-wide row visible to unscoped lookups only.
+   */
+  locationId?: string | null;
 }
 
 /** Arguments for {@link getLatestGameState} / {@link getGameStateHistory}. */
 export interface ChatQueryArgs extends DbOptions {
   chatId: string;
+  /**
+   * Scope the latest-row lookup to one location. When set, rows stored
+   * without a location are excluded; when null/undefined the lookup stays
+   * chat-wide (legacy behavior).
+   */
+  locationId?: string | null;
 }
 
 /** Latest snapshot with its diff against the previous persisted state. */
@@ -51,21 +76,23 @@ export interface GameStateHistoryRow {
 }
 
 /**
- * Extract the first fenced game-state block from `content`, validate it
- * minimally, and persist it for the chat.
+ * Extract the first fenced game-state block from `content`, validate it,
+ * and persist it for the chat.
  *
  * Malformed JSON or a structurally invalid payload is logged (warn) and
  * reported as null — this function NEVER throws for bad content.
- * Minimal sanity: `grid.width`/`grid.height` positive integers and an
- * `entities` array; deeper shape validation happens at the canvas layer.
- * @param args - db handle plus chat/message ids and the narration content
+ * Validation: `grid.width`/`grid.height` positive integers, `entities`
+ * matching `GameStateEntitySchema`, and optional `items` matching
+ * `GameStateItemSchema`.
+ * @param args - db handle plus chat/message ids, the narration content, and
+ *   the optional location the snapshot was taken in
  * @returns the inserted row id, or null when no block is present or the
  *   payload is invalid
  */
 export async function extractAndStore(
   args: ExtractAndStoreArgs,
 ): Promise<string | null> {
-  const { database, chatId, messageId, content, } = args;
+  const { database, chatId, messageId, content, locationId, } = args;
   const payload = extractGameStateBlock(content,);
   if (payload === null) { return null; }
 
@@ -80,6 +107,7 @@ export async function extractAndStore(
       id,
       chat_id: chatId,
       ...(messageId !== null ? { message_id: messageId, } : {}),
+      ...(locationId != null ? { location_id: locationId, } : {}),
       state: stored,
     },)
     .execute();
@@ -111,17 +139,25 @@ export async function extractAndStore(
  * against the previous persisted state.
  *
  * Ordering: `created_at` descending, ties broken by rowid descending.
- * @param args - db handle and chat id to query
+ * When `locationId` is set, only rows stored for that location are
+ * considered, so a snapshot taken elsewhere never leaks into the view.
+ * @param args - db handle, chat id, and optional location scope to query
  * @returns the latest snapshot with `analysis` (null when there is no
  *   previous row — first-state semantics), or null when no rows exist
  */
 export async function getLatestGameState(
   args: ChatQueryArgs,
 ): Promise<LatestGameState | null> {
-  const rows = await args.database
+  let query = args.database
     .selectFrom("game_states",)
     .select(["id", "message_id", "state", "created_at",],)
-    .where("chat_id", "=", args.chatId,)
+    .where("chat_id", "=", args.chatId,);
+
+  if (args.locationId != null) {
+    query = query.where("location_id", "=", args.locationId,);
+  }
+
+  const rows = await query
     .orderBy("created_at", "desc",)
     .orderBy(sql`rowid`, "desc",)
     .limit(2,)
@@ -132,30 +168,13 @@ export async function getLatestGameState(
   const latest = rows[0];
   if (!latest) { return null; }
   const previous = rows[1] ?? null;
-  const latestParsed = safeJsonParse<GameState>(latest.state,);
-  if (!latestParsed.ok) {
-    getLogger().warn("game-state: malformed JSON in persisted state", {
-      chatId: args.chatId,
-      error: latestParsed.error.message,
-    },);
+  const state = safeParse(latest.state, args.chatId,);
+  if (!state) { return null; }
 
-    return null;
-  }
-
-  const state = latestParsed.value;
   let priorState: GameState | null = null;
   if (previous) {
-    const priorParsed = safeJsonParse<GameState>(previous.state,);
-    if (!priorParsed.ok) {
-      getLogger().warn("game-state: malformed JSON in persisted state", {
-        chatId: args.chatId,
-        error: priorParsed.error.message,
-      },);
-
-      return null;
-    }
-
-    priorState = priorParsed.value;
+    priorState = safeParse(previous.state, args.chatId,);
+    if (!priorState) { return null; }
   }
 
   return {
@@ -191,8 +210,11 @@ export async function getGameStateHistory(
 }
 
 /**
- * JSON.parse with minimal sanity checks (grid dimensions positive
- * integers, entities array). Failures log a warn and return null.
+/**
+ * JSON.parse with structural validation: grid dimensions are positive
+ * integers, every entity matches `GameStateEntitySchema`, optional
+ * items match `GameStateItemSchema`, and an optional caption is a string.
+ * Failures log a warn and return null.
  * @param payload - raw fenced-block payload to parse
  * @param chatId - chat the payload came from (for log context)
  * @returns the parsed state, or null when malformed/invalid
@@ -213,7 +235,16 @@ function safeParse(payload: string, chatId: string,): GameState | null {
   const dimensionsValid = Number.isInteger(width,) && width > 0 &&
     Number.isInteger(height,) && height > 0;
 
-  if (!dimensionsValid || !Array.isArray(parsed.entities,)) {
+  const entitiesValid = Array.isArray(parsed.entities,) &&
+    parsed.entities.every((entity,) => Value.Check(GameStateEntitySchema, entity,));
+
+  const itemsValid = parsed.items === undefined ||
+    (Array.isArray(parsed.items,) &&
+      parsed.items.every((item,) => Value.Check(GameStateItemSchema, item,)));
+
+  const captionValid = parsed.caption === undefined || typeof parsed.caption === "string";
+
+  if (!dimensionsValid || !entitiesValid || !itemsValid || !captionValid) {
     getLogger().warn("game-state: payload failed sanity check", { chatId, },);
     return null;
   }

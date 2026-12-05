@@ -75,6 +75,8 @@ export interface GenerationMessage {
   name?: string;
   tool_call_id?: string;
   tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+  /** Internal cache-ordering metadata; stripped by providers that do not consume it. */
+  cacheBand?: "stable" | "conversation" | "volatile";
 }
 
 // ── Detection configuration interfaces ─────────────────────

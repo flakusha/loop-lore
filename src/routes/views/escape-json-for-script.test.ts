@@ -12,7 +12,7 @@
  */
 import { beforeAll, describe, expect, test, } from "bun:test";
 import { createLogger, } from "../../logger";
-import { escapeJsonForScript, } from "./escape-html";
+import { escapeHtml, escapeHtmlAndJsString, escapeJsonForScript, } from "./escape-html";
 import { respond, } from "./layout";
 
 beforeAll(() => {
@@ -22,6 +22,22 @@ beforeAll(() => {
   // init here explicitly.
   createLogger({ level: "error", },);
 },);
+
+describe("escapeHtml (canonical, Bun.escapeHTML)", () => {
+  test("pins all five HTML-significant characters", () => {
+    expect(escapeHtml(`& < > " '`,),).toBe("&amp; &lt; &gt; &quot; &#x27;",);
+  });
+
+  test("leaves non-HTML characters (backtick, slash, equals) untouched", () => {
+    expect(escapeHtml("a`b/c=d",),).toBe("a`b/c=d",);
+  });
+
+  test("escapes the attribute-breakout payload", () => {
+    const escaped = escapeHtml(`x" onerror="alert(1)`,);
+    expect(escaped.includes('"',),).toBe(false,);
+    expect(escaped,).toBe("x&quot; onerror=&quot;alert(1)",);
+  });
+});
 
 describe("escapeJsonForScript", () => {
   test("a closing script tag in a value cannot terminate the block", () => {
@@ -52,6 +68,36 @@ describe("escapeJsonForScript", () => {
     const original = { a: 1, b: "two", c: true, d: null, };
 
     expect(escapeJsonForScript(JSON.stringify(original,),),).toBe(JSON.stringify(original,),);
+  });
+
+  test("quote + angle payload in a worldId cannot leave a JSON string value", () => {
+    const worldId = `';"</script><img src=x onerror=alert(1)>`;
+    const value = escapeJsonForScript(JSON.stringify(worldId,),);
+
+    // JSON.stringify escapes the embedded double quote; the script escape
+    // removes raw angles. The apostrophe stays literal — harmless inside a
+    // double-quoted JSON/JS string.
+    expect(value.startsWith('"',),).toBe(true,);
+    expect(value.includes('\\"',),).toBe(true,);
+    expect(value.includes("<",),).toBe(false,);
+    expect(value.includes(">",),).toBe(false,);
+    expect(value.includes("</script>",),).toBe(false,);
+    expect(JSON.parse(value,),).toBe(worldId,);
+  });
+});
+
+describe("escapeHtmlAndJsString", () => {
+  test("a quote-and-tag worldId cannot break out of an Alpine x-data attribute", () => {
+    const value = escapeHtmlAndJsString(`';"</script><img src=x onerror=alert(1)>`,);
+
+    expect(value,).toContain("\\u0027",);
+    expect(value,).toContain("&quot;",);
+    expect(value,).toContain("&lt;/script&gt;",);
+    expect(value.includes("</script>",),).toBe(false,);
+  });
+
+  test("backslashes are escaped before entity encoding so JS round-trips", () => {
+    expect(escapeHtmlAndJsString("a\\b&c",),).toBe("a\\\\b&amp;c",);
   });
 });
 

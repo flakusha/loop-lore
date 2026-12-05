@@ -33,6 +33,7 @@ import { parseJsonOr, } from "./prompt-utils";
 import { createAssemblyGate, } from "./prompt/carriage-isolation";
 import { PROMPT_SECTIONS, } from "./prompt/registry";
 import { isCarriageEnabled, } from "./prompt/sections/carriage";
+import { cacheBandForSection, } from "./prompt/types";
 import type {
   AssembleActor,
   AssembleChat,
@@ -81,7 +82,7 @@ export class PromptAssembler {
       for (const msg of built) {
         const tokens = defaultTokenCount(msg.content,);
         sections.push({ name: section.name, chars: msg.content.length, tokens, dropped: false, },);
-        messages.push(msg,);
+        messages.push({ ...msg, cacheBand: cacheBandForSection(section.name,), },);
         if (systemPrompt === undefined && section.name === "system") { systemPrompt = msg.content; }
       }
     }
@@ -149,6 +150,7 @@ export class PromptAssembler {
           "actor_type",
           "display_name",
           "system_prompt",
+          "import_spec",
           "description",
           "personality",
           "appearance",

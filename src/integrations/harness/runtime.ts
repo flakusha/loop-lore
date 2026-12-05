@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 428
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -31,15 +32,22 @@
  * HarnessRuntime.acp as the config input.
  */
 
-import { open, } from "node:fs/promises";
+import type { Kysely, } from "kysely";
+import { type FileHandle, open, realpath, } from "node:fs/promises";
 import { resolve, } from "node:path";
-import type { HarnessAcpConfig, } from "../../config/schema/harness";
+import { type HarnessAcpConfig, HarnessFsRootRequiredError, } from "../../config/schema/harness";
+import type { DB, } from "../../db/schema";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import { loadGradingBoardScores, } from "../../models/grading-routing";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
+import { isSecretBasename, } from "./env-scrub";
 import { resolveAdapterFactory, } from "./flavor-factories";
+import { beneathTarget, readFdUpto, withBeneathFd, writeFdTruncated, } from "./fs-openat2";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
-import { PermissionQueue, } from "./permission-queue";
+import { PermissionQueue, type PermissionRespondable, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import { ProfileSelector, } from "./profile-selector";
@@ -77,6 +85,10 @@ export interface CreateHarnessRuntimeOptions {
   acp: HarnessAcpConfig;
   /** Adapter factory override; tests inject fakes, production resolves per-profile flavor. */
   factory?: HarnessAdapterFactory;
+  /** Injected shadow-grading catalog; advisory only, applied when the flag is on. */
+  characteristics?: readonly GradingCharacteristicRow[];
+  /** Explicit opt-in for the advisory tie-break; off by default. */
+  characteristicTieBreak?: boolean;
 }
 
 /**
@@ -102,6 +114,67 @@ export function harnessAdapterFactoryFor(acp: HarnessAcpConfig,): HarnessAdapter
 const MAX_READ_BYTES = 1024 * 1024;
 
 /**
+ * Descriptor-bound post-open recheck for the fs bridges: the pre-open
+ * `resolveWithinScope` still races a symlink swap AT the open call, but
+ * `/proc/self/fd/<fd>` names the file the descriptor ACTUALLY opened, so a
+ * swap that lands outside `root` (or on a secret file) fails closed here
+ * instead of being served or written. Without /proc (non-Linux) the
+ * pre-open path is re-resolved instead — narrower than a pre-open-only
+ * check, but not descriptor-bound — and every failure refuses.
+ * @param handle - the just-opened file handle to verify
+ * @param root - the sandbox root the opened file must live under
+ * @param fallbackPath - the pre-open resolved path, re-checked when the
+ *   descriptor itself cannot be resolved to a path
+ */
+async function assertHandleWithinScope(
+  handle: Pick<FileHandle, "fd">,
+  root: string,
+  fallbackPath: string,
+): Promise<void> {
+  let actual: string;
+  try {
+    // An unlinked-but-open file resolves with a " (deleted)" suffix; strip
+    // it — the descriptor is still the file the open call reached.
+    actual = (await realpath(`/proc/self/fd/${handle.fd}`,)).replace(/ \(deleted\)$/, "",);
+  } catch {
+    actual = fallbackPath;
+  }
+
+  let confined: string;
+  try {
+    confined = await resolveWithinScope(root, actual,);
+  } catch {
+    log()?.warn("harness fs refused — opened file escaped the sandbox root", { root, },);
+    throw new JsonRpcRequestError("the opened file is outside the sandbox root", -32000,);
+  }
+
+  if (isSecretBasename(confined,)) {
+    log()?.warn("harness fs refused — opened file is a secret file", { root, },);
+    throw new JsonRpcRequestError("the opened file is a secret file and cannot be used", -32000,);
+  }
+}
+
+/**
+ * Open `resolved` for a bridge write without destroying anything the
+ * descriptor check might refuse: `r+` opens an existing file WITHOUT
+ * truncating it, and `wx` (create-only) fails when the path already exists —
+ * even through a freshly planted symlink — so a swap that wins the open-time
+ * race can never truncate a victim file before it is verified. A plant
+ * pointing at a missing outside path creates nothing: `wx` fails with
+ * EEXIST against the planted link itself, dangling or not.
+ * @param resolved - the pre-open resolved path to open for writing
+ * @returns the handle; the caller verifies it before any byte is written.
+ */
+async function openForWrite(resolved: string,): Promise<FileHandle> {
+  try {
+    return await open(resolved, "r+",);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") { throw error; }
+    return open(resolved, "wx",);
+  }
+}
+
+/**
  * Read a file for an agent's `fs/read_text_file` ask, confined to the
  * profile's sandbox root. The path is resolved against that root and checked
  * with the scope guard the repo-access tier delegates to
@@ -116,13 +189,22 @@ const MAX_READ_BYTES = 1024 * 1024;
  * while `session/request_permission` is the permission surface for TOOL
  * CALLS (its request carries a required `toolCall` and an option list). The
  * spec gives a file read no ask, so the bridge answers it directly and
- * confines it to the very root the asks are judged against.
+ * confines it to the very root the asks are judged against. After open, the
+ * live descriptor's real target is re-verified against the same scope and
+ * secret guards (descriptor-bound, fail-closed), so a symlink swap between
+ * the check and the open serves nothing outside the root.
  * @param root - the sandbox root the read is confined to
  * @param path - the path the agent asked for
  * @returns the file's text
- * @throws {JsonRpcRequestError} when the path escapes the root or the read fails
+ * @throws {JsonRpcRequestError} when the path escapes the root, names a secret
+ *   file, is over the 1 MiB read cap, or the read fails
  */
-async function readSandboxedText(root: string, path: string,): Promise<string> {
+export async function readSandboxedText(root: string, path: string,): Promise<string> {
+  if (isSecretBasename(path,)) {
+    log()?.warn("harness fs read refused — secret file basename", { root, path, },);
+    throw new JsonRpcRequestError("the requested file is a secret file and cannot be read", -32000,);
+  }
+
   let resolved: string;
   try {
     resolved = await resolveWithinScope(root, path,);
@@ -141,27 +223,123 @@ async function readSandboxedText(root: string, path: string,): Promise<string> {
     );
   }
 
+  // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
+  // itself, so an escaping swap at the open call fails closed in the kernel.
+  // Anything the hardened path cannot serve falls through to the legacy path
+  // below, which keeps its descriptor-bound recheck as the SAFE FALLBACK.
+  const target = await beneathTarget(root, resolved,);
+  if (target !== null) {
+    const text = await withBeneathFd(target.rootReal, target.rel, "read", async (fd,) => {
+      await assertHandleWithinScope({ fd, }, root, resolved,);
+      const bytes = readFdUpto(fd, MAX_READ_BYTES,);
+      return bytes === null ? null : bytes.toString("utf8",);
+    },);
+
+    if (text !== null) { return text; }
+  }
+
   try {
-    // ponytail: the reader answers the whole file, capped at 1 MiB (the
-    // outer bound); the adapter slices the requested line range out of it.
+    // A silent 1 MiB slice would hand the agent a truncated file that looks
+    // complete; refuse oversized reads so the agent can narrow its request.
     const handle = await open(resolved, "r",);
     try {
+      await assertHandleWithinScope(handle, root, resolved,);
+      const { size, } = await handle.stat();
+      if (size > MAX_READ_BYTES) {
+        throw new JsonRpcRequestError(
+          `the requested file is ${size} bytes, over the ${MAX_READ_BYTES}-byte fs/read_text_file limit`,
+          -32000,
+        );
+      }
+
       const buffer = Buffer.alloc(MAX_READ_BYTES,);
       const { bytesRead, } = await handle.read(buffer, 0, MAX_READ_BYTES, 0,);
       return buffer.toString("utf8", 0, bytesRead,);
     } finally {
       await handle.close();
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof JsonRpcRequestError) { throw error; }
     log()?.warn("harness fs read failed", { root, path, },);
     throw new JsonRpcRequestError("the requested file could not be read", -32000,);
   }
 }
 
 /**
+ * Write a file for an agent's `fs/write_text_file` ask, confined to the
+ * profile's sandbox root — the same scope guard as the read bridge
+ * (`resolveWithinScope`), so a traversal or an escaping symlink is refused
+ * and a raw filesystem error never reaches the agent.
+ *
+ * Like the read bridge, the write is NOT routed through the permission
+ * queue: the spec gives a file write no ask, so the bridge answers it
+ * directly and confines it to the very root the asks are judged against.
+ * The open itself is non-destructive (`r+`, else create-only `wx`) and the
+ * live descriptor is re-verified before any byte is written, so a symlink
+ * swap between the check and the open writes nothing outside the root.
+ * @param root - the sandbox root the write is confined to
+ * @param path - the path the agent asked for
+ * @param content - the text to write
+ * @throws {JsonRpcRequestError} when the path escapes the root, names a secret file, or the write fails
+ */
+export async function writeSandboxedText(root: string, path: string, content: string,): Promise<void> {
+  if (isSecretBasename(path,)) {
+    log()?.warn("harness fs write refused — secret file basename", { root, path, },);
+    throw new JsonRpcRequestError("the requested file is a secret file and cannot be written", -32000,);
+  }
+
+  let resolved: string;
+  try {
+    resolved = await resolveWithinScope(root, path,);
+  } catch (error) {
+    const outside = error instanceof PathOutsideScopeError;
+    log()?.warn(
+      outside
+        ? "harness fs write refused — path outside the sandbox root"
+        : "harness fs write refused — sandbox root unusable",
+      { root, path, },
+    );
+
+    throw new JsonRpcRequestError(
+      outside ? "path is outside the sandbox root" : "the sandbox root could not be resolved",
+      -32000,
+    );
+  }
+
+  // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
+  // itself, so an escaping swap at the open call fails closed in the kernel.
+  // Anything the hardened path cannot serve falls through to the legacy path
+  // below, which keeps its descriptor-bound recheck as the SAFE FALLBACK.
+  const target = await beneathTarget(root, resolved,);
+  if (target !== null) {
+    const done = await withBeneathFd(target.rootReal, target.rel, "write", async (fd,) => {
+      await assertHandleWithinScope({ fd, }, root, resolved,);
+      return writeFdTruncated(fd, Buffer.from(content, "utf8",),);
+    },);
+
+    if (done === true) { return; }
+  }
+
+  try {
+    const handle = await openForWrite(resolved,);
+    try {
+      await assertHandleWithinScope(handle, root, resolved,);
+      await handle.truncate(0,);
+      await handle.writeFile(content, "utf8",);
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (error instanceof JsonRpcRequestError) { throw error; }
+    log()?.warn("harness fs write failed", { root, path, },);
+    throw new JsonRpcRequestError("the requested file could not be written", -32000,);
+  }
+}
+
+/**
  * The configured sandbox root for one profile, resolved absolute. Absent =
- * undefined, so the caller keeps its own default (the connection cwd, then
- * the process cwd) — the knob only overrides the root when set.
+ * undefined: an fs-capable profile refuses to spawn rather than falling back
+ * to the process cwd; a non-fs profile keeps its connection cwd.
  * @param acp - the `harness.acp` snapshot
  * @param profile - the profile name
  * @returns the resolved root, or undefined when the profile configures none.
@@ -179,16 +357,15 @@ function sandboxRootFor(acp: HarnessAcpConfig, profile: string,): string | undef
  * the caller's (or the production flavor-resolving one) so every adapter
  * connection reports asks into the queue and withdrawals out of it. The
  * sandbox root an ask is judged against is the profile's configured
- * `sandboxRoot` when it has one (resolved absolute), else the connection's
- * own cwd (session/new cwd); production profiles pass none, so that is
- * `process.cwd()` — the same default the adapter hands to session/new.
+ * `sandboxRoot` (resolved absolute) or, for a thread, its own thread dir.
+ * There is NO process.cwd() fallback: an fs-capable profile with no root
+ * refuses to build its adapter.
  * A configured root also becomes the adapter's cwd, so the agent works in
  * the very directory its asks are judged against, and it confines the
- * `fs/read_text_file` bridge — the advertised capability is backed by a real
- * reader, not by a bridge that answers "unsupported". With no configured
- * root the bridge therefore serves the PROCESS cwd: the very directory the
- * permission asks are judged against, so the bridge never reaches further
- * than the permission surface does.
+ * `fs/read_text_file` and `fs/write_text_file` bridges — the advertised
+ * capabilities are backed by real handlers, not by bridges that answer
+ * "unsupported". A profile with `fs:false` advertises no bridges and keeps
+ * its previous cwd; no filesystem path is widened by this composition.
  * @param options - config snapshot + optional factory override
  * @returns the composed runtime.
  */
@@ -197,39 +374,109 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   // Late-bound: the queue resolves decisions through the registry while the
   // registry is constructed with a factory that reports into the queue.
   let registry: ProfileRegistry | undefined;
-  const permissions = new PermissionQueue({ connection: (profile,) => registry?.connection(profile,), },);
-  const queueFactory: HarnessAdapterFactory = (profile, command, opts,) => {
+  // The THREAD adapters a turn opened, keyed by profile+thread: a thread's ask
+  // is answered on the thread's OWN child, never on the shared per-profile
+  // connection (which belongs to another principal).
+  const threadAdapters = new Map<string, PermissionRespondable>();
+  const permissions = new PermissionQueue({
+    connection: (profile, threadId,) =>
+      threadId === undefined
+        ? registry?.connection(profile,)
+        : threadAdapters.get(jsonStringifyOr([profile, threadId,],),),
+  },);
+
+  const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
     const configured = sandboxRootFor(options.acp, profile,);
-    // The read bridge is confined to the SAME root the asks are judged
-    // against, so the advertised `fs.readTextFile` capability is backed. ACP
-    // routes no permission ask through a file read (see readSandboxedText).
-    const root = configured ?? opts?.cwd ?? process.cwd();
-    return baseFactory(profile, command, {
+    const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
+    // A THREAD's FS root is its thread dir: the thread scope wins over
+    // everything else, so a thread never works in (and is never judged
+    // against) a directory another principal owns. Otherwise a per-turn
+    // worktree root (passed as cwd by the selector) wins over the static
+    // profile knob; only the registry's process-cwd default is never a root.
+    const thread = opts?.thread;
+    const threadRoot = thread?.root;
+    // The read/write bridges are confined to the SAME root the asks are
+    // judged against, so the advertised `fs` capabilities are backed. ACP
+    // routes no permission ask through a file read or write.
+    // Thread root, then per-turn cwd, then configured root. The registry's
+    // process-cwd default is NOT a root: an fs-capable profile with none
+    // refuses to spawn instead of bridging the server's own directory.
+    const explicitCwd = opts?.cwd !== undefined && opts.cwd !== process.cwd() ? opts.cwd : undefined;
+    const sandboxRoot = threadRoot ?? explicitCwd ?? configured;
+    const fsCapable = configuredProfile?.fs !== false;
+    if (fsCapable && sandboxRoot === undefined) {
+      throw new HarnessFsRootRequiredError(profile,);
+    }
+
+    const root = sandboxRoot ?? opts?.cwd;
+    const adapter = await baseFactory(profile, command, {
       ...opts,
-      cwd: configured ?? opts?.cwd,
-      readTextFile: (path,) => readSandboxedText(root, path,),
+      cwd: root,
+      ...(fsCapable && root !== undefined
+        ? {
+          readTextFile: (path,) => readSandboxedText(root, path,),
+          writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
+        }
+        : {}),
+      ...(sandboxRoot === undefined ? {} : { sandboxRoot, }),
+      ...(configuredProfile?.bwrapPath === undefined ? {} : { bwrapPath: configuredProfile.bwrapPath, }),
+      protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,
+      mcpServers: configuredProfile?.mcpServers ?? opts?.mcpServers,
+      // A THREAD's advertised workspace is exactly its thread dir: the admin
+      // profile's extra roots would widen it past the thread's own FS root.
+      additionalDirectories: thread
+        ? undefined
+        : configuredProfile?.additionalDirectories ?? opts?.additionalDirectories,
+      mode: configuredProfile?.mode ?? opts?.mode,
       onPermissionRequest: (pending,) => {
         void permissions
           .submit({
             profile,
             pending,
-            sandboxRoot: root,
+            sandboxRoot: root ?? process.cwd(),
+            ...(thread ? { threadId: thread.threadId, ownerUserId: thread.userId, } : {}),
           },)
           .catch((error: unknown,) => {
             log()?.warn("harness permission evaluation failed", { profile, error: String(error,), },);
           },);
       },
       onPermissionWithdrawn: () => {
-        permissions.withdrawProfile(profile,);
+        // Only THIS connection's asks go: another thread's parked ask on the
+        // same profile must survive.
+        permissions.withdrawProfile(profile, thread?.threadId,);
       },
     },);
+
+    if (thread) {
+      const key = jsonStringifyOr([profile, thread.threadId,],);
+      threadAdapters.set(key, adapter,);
+      // The thread's child dies with its turn: unregister with it, so a
+      // closed adapter can never answer a later ask.
+      const close = adapter.close.bind(adapter,);
+      adapter.close = () => {
+        threadAdapters.delete(key,);
+        close();
+      };
+    }
+
+    return adapter;
   };
 
-  const composed = new ProfileRegistry({ acp: options.acp, factory: queueFactory, },);
+  const composed = new ProfileRegistry({
+    acp: options.acp,
+    factory: queueFactory,
+    defaultRootFor: (profile,) => sandboxRootFor(options.acp, profile,) ?? process.cwd(),
+  },);
+
   registry = composed;
+
   const ledger = new UsageLedger();
   const breaker = new ProfileBreaker((profile,) => composed.healthThresholds(profile,));
-  const selector = new ProfileSelector({ registry: composed, ledger, breaker, },);
+  const selector = new ProfileSelector({ registry: composed, ledger, breaker, }, {
+    characteristics: options.characteristics,
+    characteristicTieBreak: options.characteristicTieBreak,
+  },);
+
   return { acp: options.acp, registry: composed, selector, ledger, breaker, permissions, factory: queueFactory, };
 }
 
@@ -244,9 +491,22 @@ let runtime: HarnessRuntime | null = null;
  * @param acp - the loaded `harness.acp` config (empty section when unconfigured)
  * @param factory - adapter factory override; a dev/test seam, exactly like
  *   {@link createHarnessRuntime}'s. Production omits it.
+ * @param catalog - boot-loaded advisory catalog rows and the opt-in flag;
+ *   omitted (or flag off) keeps the selector's prior behavior.
  */
-export function initHarnessRuntime(acp: HarnessAcpConfig, factory?: HarnessAdapterFactory,): void {
-  runtime = acp.enabled ? createHarnessRuntime({ acp, factory, },) : null;
+export function initHarnessRuntime(
+  acp: HarnessAcpConfig,
+  factory?: HarnessAdapterFactory,
+  catalog?: Pick<CreateHarnessRuntimeOptions, "characteristics" | "characteristicTieBreak">,
+): void {
+  runtime = acp.enabled
+    ? createHarnessRuntime({
+      acp,
+      factory,
+      characteristics: catalog?.characteristics,
+      characteristicTieBreak: catalog?.characteristicTieBreak,
+    },)
+    : null;
 }
 
 /**
@@ -256,6 +516,26 @@ export function initHarnessRuntime(acp: HarnessAcpConfig, factory?: HarnessAdapt
  */
 export function getHarnessRuntime(): HarnessRuntime | null {
   return runtime;
+}
+
+/**
+ * Refresh measured grading board scores into the live selector (no-op when
+ * the harness runtime is not initialized).
+ * @param db - read-only query handle
+ */
+export async function refreshHarnessGradingScores(db: Kysely<DB>,): Promise<void> {
+  const scores = await loadGradingBoardScores(db,);
+  runtime?.selector.setBoardScores(scores,);
+}
+
+/**
+ * Close every harness child process. Null-safe: a disabled/unconfigured
+ * runtime composes nothing, so there is nothing to close. Sync — safe to
+ * call from the `process.on("exit")` hard-exit guard, which cannot await.
+ * Idempotent (the registry clears closed connections).
+ */
+export function closeHarnessRuntime(): void {
+  runtime?.registry.closeAll();
 }
 
 /** Reset the composition. Dev/test only. */

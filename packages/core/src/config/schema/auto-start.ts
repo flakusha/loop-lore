@@ -5,7 +5,7 @@
 //
 // Spawn external servers (llama.cpp, sd.cpp, llama-swap proxy) at startup.
 
-import type { SdModelType, } from "@/db/enums";
+import type { SdModelType, } from "../../../../../src/db/enums";
 
 /** */
 export interface LlamaCppAutoStartConfig {
@@ -15,6 +15,8 @@ export interface LlamaCppAutoStartConfig {
   modelPath: string;
   /** Port for llama-server (default: 9011) */
   port: number;
+  /** Explicit path to llama-server; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
 
   // ── Model / hardware ───────────────────────────────────
   /** Model alias for API reference. Defaults to model filename. */
@@ -81,6 +83,11 @@ export interface LlamaCppAutoStartConfig {
   reasoningBudget?: number;
   /** Enable Jinja template processing (default: enabled) */
   jinja?: boolean;
+  /**
+   * Persist KV-cache slots across restarts via llama-server `--slot-save-path`
+   * (default: off). The slot dir is `<instance state dir>/llama-slots`.
+   */
+  slotPersistence?: boolean;
 
   /** Extra CLI args passed to llama-server */
   extraArgs?: string[];
@@ -96,6 +103,8 @@ export interface SdCppAutoStartConfig {
   modelPath: string;
   /** Port for sd-server (default: 9010) */
   port: number;
+  /** Explicit path to sd-server; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
 
   // ── Text encoders (pick one or none) ────────────────────
   /** Path to LLM text encoder GGUF (Qwen, Mistral, etc.). Needed for most diffusion models. */
@@ -171,12 +180,61 @@ export interface LlamaSwapAutoStartConfig {
   enabled: boolean;
   /** Path to llama-swap config YAML */
   configPath: string;
+  /** Explicit path to llama-swap; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
   /**
    * Proxy listen port passed as `--listen` (default: 8080, the upstream
    * proxy default). The YAML `startPort` stays the `${PORT}` macro base
    * for the first model (upstream default 5800) — keep them different.
    */
   listenPort?: number;
+}
+
+/** */
+export interface HonkboxAutoStartConfig {
+  /** Enable auto-start of honkbox server */
+  enabled: boolean;
+  /** Port for `honkbox serve` (default: 9010, matching the honkbox provider example convention) */
+  port?: number;
+  /**
+   * Bind host for `honkbox serve` (default: 127.0.0.1). Honkbox itself refuses
+   * unauthenticated non-loopback binds, so keep this loopback — loop-lore
+   * never passes `--allow-unauthenticated-bind`.
+   */
+  host?: string;
+  /** Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none) */
+  apiKey?: string;
+  /** Path to an optional honkbox config file, passed as `--config` */
+  configPath?: string;
+  /** Explicit path to honkbox; wins over PATH discovery. Must exist. */
+  binaryPath?: string;
+  /** Model alias exposed through the OpenAI-compatible API (default: "local-chat") */
+  model?: string;
+  /** Extra CLI args passed to `honkbox serve` */
+  extraArgs?: string[];
+}
+
+/**
+ * Standalone ComfyUI spawned by loop-lore itself. The launched process must
+ * bind the port encoded in `baseUrl` — loop-lore never passes a `--port`
+ * itself, the operator owns the launch args. Readiness is `GET
+ * {baseUrl}/system_stats`.
+ */
+export interface ComfyUIAutoStartConfig {
+  /** Enable auto-start of standalone ComfyUI */
+  enabled: boolean;
+  /** Launch command (e.g. "python" or an absolute binary path) */
+  binary: string;
+  /** Launch args (e.g. ["main.py", "--listen", "--port", "8188"]) */
+  args: string[];
+  /**
+   * Base URL the launched server answers on (default: "http://127.0.0.1:8188").
+   * Must carry an explicit port — readiness probing and the admin status
+   * surface resolve against this URL, never against a separate port knob.
+   */
+  baseUrl?: string;
+  /** Readiness wait budget in ms (default: 120000); expiry = failed state */
+  readinessTimeoutMs?: number;
 }
 
 /** */
@@ -187,4 +245,8 @@ export interface AutoStartConfig {
   llamaSwap?: LlamaSwapAutoStartConfig;
   /** Spawn sd-server as child process at startup */
   sdCpp?: SdCppAutoStartConfig;
+  /** Spawn honkbox server as child process at startup */
+  honkbox?: HonkboxAutoStartConfig;
+  /** Spawn standalone ComfyUI as child process at startup */
+  comfyui?: ComfyUIAutoStartConfig;
 }

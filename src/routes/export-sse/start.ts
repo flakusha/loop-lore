@@ -8,7 +8,7 @@ import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
-import { jobs, processExport, pruneJobs, sseData, } from "./jobs";
+import { jobs, processExport, sseData, storeExportJob, } from "./jobs";
 import type { ExportJob, HandlerOpts, } from "./types";
 
 /**
@@ -29,7 +29,10 @@ function log(): Logger | null {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysia {
+export function startRoutes(
+  { database, processExport: runExport = processExport, pollMs = 100, }: HandlerOpts,
+  prefix = "/api",
+): Elysia {
   return new Elysia()
     // POST /api/export/progress — Start export and return SSE stream
     .post(`${prefix}/export/progress`, async (ctx: any,) => {
@@ -59,13 +62,12 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
         createdAt: new Date(),
       };
 
-      pruneJobs();
-      jobs.set(jobId, job,);
+      storeExportJob(job,);
 
       // Start processing in background
       void (async () => {
         try {
-          await processExport(jobId, ctx.request, database, userId,);
+          await runExport(jobId, ctx.request, database, userId,);
         } catch (error) {
           log()?.error(
             "Export job failed",
@@ -89,7 +91,7 @@ export function startRoutes({ database, }: HandlerOpts, prefix = "/api",): Elysi
           // instead of throwing from a setInterval tick
           // (BUG-export-sse-start-throws-controller-is-already-closed-on-clie).
           let closed = false;
-          const interval = setInterval(poll, 100,);
+          const interval = setInterval(poll, pollMs,);
 
           function teardown(): void {
             closed = true;

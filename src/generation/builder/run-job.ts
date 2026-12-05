@@ -12,9 +12,9 @@
 import { handleRun, } from "../../image-edit/routes";
 import type { HandleRunAuth, } from "../../image-edit/run-authz";
 import type { ImageEditRequest, } from "../../image-edit/types";
-import { jsonStringifyOr, } from "../../utils";
+import { jsonStringifyOr, safeResponseJson, } from "../../utils";
 import type { ChainStep, } from "./chain-types";
-import { type ChainRunJob, createRunJob, } from "./run-job-store";
+import { type ChainRunJob, createRunJob, settleRunJob, } from "./run-job-store";
 
 /** Per-run chat/message linkage, validated by `handleRun`'s gate. */
 export interface ChainRunLinkage {
@@ -65,7 +65,8 @@ export async function executeViaHandleRun(
 async function stepErrorMessage(response: Response,): Promise<string> {
   const fallback = `step failed with status ${response.status}`;
   try {
-    const body = await response.json() as { error?: unknown; message?: unknown };
+    const body = await safeResponseJson(response,) as { error?: unknown; message?: unknown };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     const message = body.message ?? body.error;
     if (typeof message === "string" && message.length > 0) { return message; }
   } catch {
@@ -101,16 +102,18 @@ async function runSteps(
     if (!response.ok) {
       job.status = "failed";
       job.error = await stepErrorMessage(response,);
-      job.completedAt = new Date().toISOString();
+      settleRunJob(job,);
       return;
     }
 
-    job.results.push(await response.json(),);
+    const parsedJson: unknown = await safeResponseJson(response,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    job.results.push(parsedJson as any,);
     job.completedSteps += 1;
   }
 
   job.status = "completed";
-  job.completedAt = new Date().toISOString();
+  settleRunJob(job,);
 }
 
 /**
@@ -133,7 +136,7 @@ export function startChainRun(opts: StartChainRunOpts,): ChainRunJob {
   runSteps(job, opts, executeStep,).catch((error,) => {
     job.status = "failed";
     job.error = error instanceof Error ? error.message : String(error,);
-    job.completedAt = new Date().toISOString();
+    settleRunJob(job,);
   },);
 
   return job;

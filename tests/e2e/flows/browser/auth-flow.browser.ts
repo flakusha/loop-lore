@@ -10,7 +10,7 @@
 
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { type BrowserTestContext, createBrowserTest, } from "../../helpers/browser-server";
-import { AUTH_NOISE_ALLOWLIST, trackPageErrors, } from "../../helpers/htmx-alpine";
+import { AUTH_NOISE_ALLOWLIST, trackPageErrors, waitForDomState, } from "../../helpers/htmx-alpine";
 import { seedUsers, } from "../../helpers/seed";
 
 describe("Auth browser E2E", () => {
@@ -92,6 +92,13 @@ describe("Auth browser E2E", () => {
 
         await page.click("[data-testid='login-submit']",);
         await response;
+        // The POST response can land before htmx swaps the error text in;
+        // poll the DOM instead of reading innerHTML immediately.
+        await waitForDomState(page, () => {
+          const error = document.querySelector("[data-testid='login-error']",);
+          return (error?.innerHTML.length ?? 0) > 0;
+        },);
+
         // The error element should have received a swap (innerHTML changed).
         const innerHtml = await page.locator("[data-testid='login-error']",).innerHTML();
         expect(innerHtml.length,).toBeGreaterThan(0,);

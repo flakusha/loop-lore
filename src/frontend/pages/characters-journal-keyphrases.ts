@@ -9,11 +9,11 @@
  * `PUT /api/v1/actors/:actorId/memories/:memoryId` (keywords JSON column —
  * no dedicated keyphrase table exists or is needed).
  */
-import { safeJsonParse, } from "../../utils";
+import { safeJsonParse, safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
+import { escapeHtml, } from "../html-escape";
 import { showToast, t, } from "../ui";
-import { escapeHtml, } from "./shared";
 
 /** Ticket hard cap: up to 8 keyphrases per journal entry. */
 const MAX_KEYPHRASES = 8;
@@ -87,7 +87,12 @@ async function fetchMemoryPage(characterId: string, page: number,): Promise<Jour
   );
 
   if (!res.ok) { throw new Error(`status ${res.status}`,); }
-  return await res.json() as JournalMemoryPage;
+  const data = await safeResponseJson(res,);
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
+  return data as JournalMemoryPage;
 }
 
 /**

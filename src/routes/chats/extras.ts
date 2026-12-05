@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import { isChatOwner, updateImpersonation, } from "../../chat/service";
+import { updateImpersonation, } from "../../chat/service";
 import { recordLocationChange, } from "../../chat/service/location-events";
 import { ensureSectionForLocation, } from "../../chat/service/section-transition";
 import { isFastTravelLocked, } from "../../locations/fast-travel";
@@ -23,6 +23,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { requireChatManager, } from "./chat-manager-guard";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -44,15 +45,8 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatLocationUpdateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           const fullChat = await database
             .selectFrom("chats",)
@@ -157,15 +151,8 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatPersonaUpdateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           await database
             .updateTable("chat_participants",)
@@ -187,15 +174,8 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           const id = (ctx.params as { id: string }).id;
           const body = ctx.body as typeof ChatImpersonateBody.static;
 
-          const chat = await database
-            .selectFrom("chats",)
-            .select("created_by",)
-            .where("id", "=", id,)
-            .executeTakeFirst();
-
-          if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, id, userId,)))) {
-            return notFound("Chat not found",);
-          }
+          const denied = await requireChatManager(database, id, userId, userRole,);
+          if (denied) { return denied; }
 
           const result = await updateImpersonation(database, id, userId, body.impersonateActorId ?? null,);
           if (result && "code" in result) {
@@ -229,16 +209,25 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           const message = await database
             .selectFrom("messages",)
-            .select(["id",],)
+            .select(["id", "created_at",],)
             .where("id", "=", body.messageId,)
             .where("chat_id", "=", id,)
             .executeTakeFirst();
 
           if (!message) { return notFound("Message not found in this chat",); }
 
+          // O(1) counter reset: last_read_created_at is the denormalized
+          // read watermark the unread triggers compare against; the trigger
+          // arms on messages keep incrementing only participants whose
+          // watermark is older, so zeroing here plus the watermark is the
+          // whole reset (migration 122).
           await database
             .updateTable("chat_participants",)
-            .set({ last_read_message_id: body.messageId, },)
+            .set({
+              last_read_message_id: body.messageId,
+              last_read_created_at: message.created_at,
+              unread_count: 0,
+            },)
             .where("chat_id", "=", id,)
             .where("actor_id", "=", userId,)
             .execute();

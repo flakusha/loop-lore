@@ -59,12 +59,15 @@ interface GenerateRequest {
   maxTokens: number;
 }
 
+/** A request the worker accepts. */
+type WorkerRequest = LoadRequest | GenerateRequest | { kind: "unload"; id: number };
+
 /**
  * Narrow an incoming message to a known request shape.
  * @param data - Raw `onmessage` payload.
  * @returns True for load/generate/unload requests.
  */
-function isRequest(data: unknown,): data is LoadRequest | GenerateRequest | { kind: "unload"; id: number } {
+function isRequest(data: unknown,): data is WorkerRequest {
   if (!data || typeof data !== "object") { return false; }
   const kind = (data as Record<string, unknown>).kind;
   return kind === "load" || kind === "generate" || kind === "unload";
@@ -75,6 +78,7 @@ function isRequest(data: unknown,): data is LoadRequest | GenerateRequest | { ki
  * falling back to WASM when WebGPU init fails.
  * @param request - Load request (model, device, dtype, CDN).
  * @returns Engine device actually used.
+ * @throws {unknown} when every device attempt fails
  */
 async function loadPipeline(request: LoadRequest,): Promise<string> {
   const cdnUrl: string = request.cdn;
@@ -111,9 +115,12 @@ async function loadPipeline(request: LoadRequest,): Promise<string> {
   throw lastError ?? new Error("pipeline load failed",);
 }
 
-scope.onmessage = (event: { data: unknown },): void => {
-  const message = event.data;
-  if (!isRequest(message,)) { return; }
+/**
+ * Handle one worker request. Load/generate failures post the `error` shape; a
+ * throw while the request is prepared rejects to the caller's guard.
+ * @throws {unknown} when request preparation throws before the try/catch
+ */
+async function handleRequest(message: WorkerRequest,): Promise<void> {
   const id = message.id;
   if (message.kind === "unload") {
     generator = null;
@@ -128,15 +135,13 @@ scope.onmessage = (event: { data: unknown },): void => {
       return;
     }
 
-    loadPipeline(message,).then(
-      (engine,) => {
-        scope.postMessage({ kind: "ready", id, engine: `transformers-${engine}`, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown load error";
-        scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
-      },
-    );
+    try {
+      const engine = await loadPipeline(message,);
+      scope.postMessage({ kind: "ready", id, engine: `transformers-${engine}`, },);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "unknown load error";
+      scope.postMessage({ kind: "error", id, message: `model load failed: ${detail}`, },);
+    }
 
     return;
   }
@@ -149,17 +154,22 @@ scope.onmessage = (event: { data: unknown },): void => {
   const active = generator;
   const input = message.input;
   const maxTokens = message.maxTokens;
-  Promise.resolve()
-    .then(() => active(input, { max_new_tokens: maxTokens, return_full_text: false, },))
-    .then(
-      (output,) => {
-        scope.postMessage({ kind: "generated", id, text: output, },);
-      },
-      (error: unknown,) => {
-        const detail = error instanceof Error ? error.message : "unknown generate error";
-        scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
-      },
-    );
+  try {
+    const output = await active(input, { max_new_tokens: maxTokens, return_full_text: false, },);
+    scope.postMessage({ kind: "generated", id, text: output, },);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "unknown generate error";
+    scope.postMessage({ kind: "error", id, message: `generation failed: ${detail}`, },);
+  }
+}
+
+scope.onmessage = (event: { data: unknown },): void => {
+  const message = event.data;
+  if (!isRequest(message,)) { return; }
+  void handleRequest(message,).catch((error: unknown,) => {
+    const detail = error instanceof Error ? error.message : String(error,);
+    scope.postMessage({ kind: "error", id: message.id, message: `worker request failed: ${detail}`, },);
+  },);
 };
 
 /** Module marker: keeps this worker's globals out of the shared global scope (sibling workers declare the same names). */

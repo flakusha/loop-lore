@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 253
 
 /**
  * Chat message send logic — optimistic temp message, client-side encryption,
@@ -15,12 +16,14 @@
  */
 
 import { ErrorCode, } from "../../api/error-codes";
+import { safeResponseJson, } from "../../utils";
 import { browserCompressThenEncrypt, browserRandomUUIDv7, } from "../browser";
 import { drainOutbox, isOffline, } from "../stores/connection";
 import { isVnDecisionPending, } from "../vn/pending-decision";
 import { requireActiveChat, } from "./chat-guards";
 import { keepFailedSendQueued, queueOfflineSend, } from "./chat-send-offline";
 import { interceptSlashSend, } from "./chat-slash";
+import { rememberComposerText, } from "./composer-history";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -167,6 +170,10 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     input.value = "";
     this.autoResize(input,);
 
+    // Slash commands and the VN gate return above; a failed send still
+    // restores the input via restoreInput().
+    rememberComposerText(this, text,);
+
     const restoreInput = () => {
       // Only when the user has not started typing a new message meanwhile.
       if (input.value === "") {
@@ -223,7 +230,9 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
       let res = await postMessage();
       let failure: ApiErrorBody | null = null;
       if (!res.ok) {
-        failure = await res.json() as ApiErrorBody;
+        const parsedJson: unknown = await safeResponseJson(res,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        failure = parsedJson as ApiErrorBody;
 
         // A stale chat key is recoverable ONCE: the chat key was rotated when
         // a participant left, so the cached key id is no longer live for this
@@ -236,7 +245,13 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
           await this.loadChatKey(this.activeChat, this._activeChatEncryptionLevel,);
           if (this._encryptionEnabled && this._chatKey && this._keyId) {
             res = await postMessage();
-            failure = res.ok ? null : await res.json() as ApiErrorBody;
+            if (res.ok) {
+              failure = null;
+            } else {
+              const parsedFailure = await safeResponseJson(res,);
+              if (parsedFailure === null) { throw new Error("Malformed JSON response",); }
+              failure = parsedFailure as ApiErrorBody;
+            }
           }
         }
       }
@@ -244,7 +259,8 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
       if (res.ok) {
         this.pendingAssets = [];
         this.clearComposerDraft();
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         // A command response (`command` present) never starts a generation:
         // the server answers with the command's system message and, when the
         // command has one, an action — and creates no generation buffer for

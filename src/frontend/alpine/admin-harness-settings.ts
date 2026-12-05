@@ -14,6 +14,7 @@
  * A settings failure is classified independently of runs/stats: the panel
  * shows the settings error inline without blanking the telemetry tables.
  */
+import { safeResponseJson, } from "../../utils";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
 import {
   HarnessSettingsNullable,
@@ -90,7 +91,7 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 
@@ -223,7 +224,7 @@ export async function applyHarnessSettings(
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

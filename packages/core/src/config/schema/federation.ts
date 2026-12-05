@@ -3,7 +3,7 @@
 
 // src/config/schema/federation.ts — Federation/mesh interconnect config types
 
-import { type PeerWorkloadClass, } from "@/db/enums-federation";
+import { type PeerWorkloadClass, } from "../../../../../src/db/enums-federation";
 
 /** Per-peer trust override consumed by the TLS peer-trust ticket. */
 export interface FederationPeerTrustConfig {
@@ -49,6 +49,13 @@ export interface WorkloadOffloadConfig {
 export interface FederationConfig {
   /** Enable federation/mesh interconnect. Default false. */
   enabled: boolean;
+  /**
+   * `instance` (default) runs the local workload executor; `relay` keeps
+   * advertisement, gossip, registry and admin but declares no workload
+   * classes and mounts no local executor. Multi-hop forwarding is NOT part
+   * of this role.
+   */
+  nodeRole?: "instance" | "relay";
   /** Peer origins to bootstrap discovery from. Default empty. */
   seeds: string[];
   /** Per-peer endpoint + trust overrides. Default empty. */

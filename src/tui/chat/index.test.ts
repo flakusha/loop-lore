@@ -17,6 +17,7 @@ import { stripRows, tick, until, } from "../test-support";
 import { setFetch, } from "./api";
 import { ChatWidget, } from "./index";
 import type { ChatWidgetOptions, } from "./types";
+import { setFetch as setVnFetch, } from "./vn-prompts";
 
 const realFetch = safeFetch;
 const calls: { url: string; options: SafeFetchOptions }[] = [];
@@ -26,26 +27,28 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
 }
 
 function route(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    if (url.endsWith("/messages",)) {
-      return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
-    }
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/messages",)) {
+        return ok({ id: "m-1", assistantMessage: { id: "m-2", content: "hi", }, } as T,);
+      }
 
-    if (url.includes("/commands",)) {
-      return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
-    }
+      if (url.includes("/commands",)) {
+        return ok({ data: [{ name: "help", }, { name: "halt", },], } as T,);
+      }
 
-    if (url.endsWith("/generation/image",)) {
-      return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
-    }
+      if (url.endsWith("/generation/image",)) {
+        return ok({ data: [{ id: "a-1", filename: "out.png", },], } as T,);
+      }
 
-    if (url.endsWith("/assets",) && options?.method === "POST") {
-      return ok({ id: "up-1", } as T,);
-    }
+      if (url.endsWith("/assets",) && options?.method === "POST") {
+        return ok({ id: "up-1", } as T,);
+      }
 
-    return ok({} as T,);
-  },);
+      return ok({} as T,);
+    },
+  );
 }
 
 beforeEach(() => {
@@ -56,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   calls.length = 0;
   setFetch(realFetch,);
+  setVnFetch(realFetch,);
 },);
 
 function build(overrides: ChatWidgetOptions = {},): ChatWidget {
@@ -107,6 +111,49 @@ describe("ChatWidget transcript", () => {
     chat.showError("boom",);
     expect(chat.transcriptLines[0],).toContain("{red-fg}⚠ Error: boom{/red-fg}",);
     expect(chat.itemCount,).toBe(1,);
+  });
+
+  it("resolving a numbered prompt removes only its rows when a stream row follows", async () => {
+    const vnRoute = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.includes("/vn-choices?sceneIndex=0",)) {
+        return ok({ choices: [{ id: "c-1", label: "Open the door", },], } as T,);
+      }
+
+      if (url.includes("/vn-questions?sceneIndex=0",)) {
+        return ok({ questions: [], } as T,);
+      }
+
+      if (url.endsWith("/vn-choices/c-1/select",)) {
+        return ok({ choice: { label: "Opened", }, } as T,);
+      }
+
+      return ok({} as T,);
+    };
+
+    setFetch(vnRoute,);
+    setVnFetch(vnRoute,);
+
+    const chat = build();
+    chat.setChatId("chat-1",);
+    await chat.refreshVnPrompts();
+
+    const promptRow = "{bold}{magenta-fg}Choice 1){/magenta-fg}{/bold} Open the door: Open the door";
+    const streamRow = "{cyan-fg}draft reply{/cyan-fg}";
+    expect(chat.transcriptLines,).toEqual([promptRow,],);
+
+    // A live stream row takes over the tail after the prompt block was rendered.
+    chat.setStreamContent("draft reply",);
+    expect(chat.transcriptLines,).toEqual([promptRow, streamRow,],);
+
+    chat.input.setValue("1",);
+    chat.input.submit();
+    await tick(4,);
+
+    expect(chat.transcriptLines,).toEqual([
+      streamRow,
+      "{bold}system{/bold}: Choice selected: Opened",
+    ],);
   });
 
   it("render lays out transcript, strip and framed input", () => {

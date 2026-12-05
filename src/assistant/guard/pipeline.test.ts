@@ -14,6 +14,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:tes
 import type { Kysely, } from "kysely";
 import path from "node:path";
 import type { Config, } from "../../config/schema";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -222,7 +223,7 @@ describe("runGuardedToolCall — the sandbox scope", () => {
       },
     }, db,);
 
-    const expected = path.resolve(process.cwd(), "relative-uploads",);
+    const expected = path.resolve(resolveInstanceDir(process.env,), "relative-uploads",);
     expect(captured?.allowedFsReadPaths,).toEqual([expected,],);
     expect(captured?.allowedFsWritePaths,).toEqual([expected,],);
   });
@@ -247,7 +248,8 @@ describe("runGuardedToolCall — the sandbox scope", () => {
       },
     }, db,);
 
-    const uploads = path.resolve(process.cwd(), "uploads",);
+    // The upload dir follows the instance dir; the log dir is still cwd-relative.
+    const uploads = path.resolve(resolveInstanceDir(process.env,), "uploads",);
     const logs = path.resolve(process.cwd(), "logs",);
     expect(captured?.allowedFsReadPaths,).toEqual([uploads,],);
     expect(captured?.allowedFsWritePaths,).toEqual([uploads, logs,],);
@@ -381,5 +383,126 @@ describe("runGuardedToolCall — review tier", () => {
     expect(rows.length,).toBe(1,);
     expect(rows[0]?.verdict,).toBe("allowed",);
     expect(rows[0]?.rationale,).toContain("tool failed",);
+  });
+});
+
+describe("runGuardedToolCall — the per-session budget layer", () => {
+  it("hard-stops an agent-origin repeated identical call past stop-at-M, before the handler runs", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({ ceilings: { stopAt: 2, confirmAt: 2, }, },);
+
+    for (let i = 0; i < 2; i++) {
+      const allowed = await runGuardedToolCall({
+        tool: "guard-allow-test",
+        args: ["same",],
+        ctx: context(),
+        origin: "natural-language",
+        content: "again",
+        budget,
+      }, db,);
+
+      expect(allowed.allowed,).toBe(true,);
+    }
+
+    handlerRan = false;
+    const stopped = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: ["same",],
+      ctx: context(),
+      origin: "natural-language",
+      content: "again",
+      budget,
+    }, db,);
+
+    expect(handlerRan,).toBe(false,);
+    expect(stopped.allowed,).toBe(false,);
+    expect(stopped.budgetExceeded?.status,).toBe("budget_exceeded",);
+    expect(stopped.budgetExceeded?.limit,).toBe("repeat",);
+    expect(stopped.budgetExceeded?.hard,).toBe(true,);
+    expect(stopped.result?.systemMessage,).toContain("Budget exceeded",);
+
+    const rows = await auditRows("guard-allow-test",);
+    expect(rows[0]?.verdict,).toBe("denied",);
+  });
+
+  it("never repeat-stops identical slash-command calls below the tool-call ceiling", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({ ceilings: { stopAt: 2, confirmAt: 2, }, },);
+
+    for (let i = 0; i < 4; i++) {
+      const allowed = await runGuardedToolCall({
+        tool: "guard-allow-test",
+        args: ["same",],
+        ctx: context(),
+        origin: "slash-command",
+        budget,
+      }, db,);
+
+      expect(allowed.allowed,).toBe(true,);
+      expect(allowed.budgetExceeded,).toBeUndefined();
+    }
+  });
+
+  it("blocks the whole session once the tool-call ceiling is hit", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({ ceilings: { maxToolCalls: 1, }, },);
+
+    const first = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: ["first",],
+      ctx: context(),
+      origin: "slash-command",
+      budget,
+    }, db,);
+
+    expect(first.allowed,).toBe(true,);
+
+    const second = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: ["second",],
+      ctx: context(),
+      origin: "natural-language",
+      content: "again",
+      budget,
+    }, db,);
+
+    expect(second.allowed,).toBe(false,);
+    expect(second.budgetExceeded?.limit,).toBe("toolCalls",);
+  });
+
+  it("records handler output bytes and flags the session when the byte ceiling trips", async () => {
+    const { SessionBudget, } = await import("../session-budget");
+    const budget = new SessionBudget({ ceilings: { maxOutputBytes: 1, }, },);
+
+    const outcome = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: [],
+      ctx: context(),
+      origin: "natural-language",
+      content: "generate",
+      budget,
+    }, db,);
+
+    // The call itself ran; the post-run probe flags the over-ceiling state.
+    expect(outcome.allowed,).toBe(true,);
+    expect(outcome.budgetExceeded?.limit,).toBe("outputBytes",);
+    expect(outcome.reason,).toContain("session budget now over ceiling",);
+
+    // The NEXT call inside the window is hard-refused on the byte ceiling.
+    handlerRan = false;
+    const refused = await runGuardedToolCall({
+      tool: "guard-allow-test",
+      args: [],
+      ctx: context(),
+      origin: "natural-language",
+      content: "again",
+      budget,
+    }, db,);
+
+    expect(handlerRan,).toBe(false,);
+    expect(refused.allowed,).toBe(false,);
+    expect(refused.budgetExceeded?.limit,).toBe("outputBytes",);
+    expect(refused.budgetExceeded?.hard,).toBe(true,);
+    expect(refused.result?.systemMessage,).toContain("Budget exceeded (outputBytes)",);
   });
 });

@@ -28,7 +28,6 @@ import type { Logger, } from "../../logger/types";
 import { indexMessageSearchTokens, } from "../../search";
 import { uid, } from "../../utils";
 import { buildQualityMetadata, repetitionRate, } from "../quality";
-import { runContentHooks, } from "./content-hooks";
 import type { GenDeps, } from "./deps";
 
 /** */
@@ -50,7 +49,7 @@ export interface StoryStoreOpts {
   latencyMs: number;
   deps: Pick<
     GenDeps,
-    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest"
+    "getSmk" | "ensureActorKey" | "getChatEncryptionLevel" | "encryptAtRest" | "runContentHooks"
   >;
   log: Logger;
 }
@@ -113,7 +112,7 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
   let dominantEmotion: string | null = null;
   let effectiveActorId = actorId;
   try {
-    const hooks = await runContentHooks({
+    const hooks = await deps.runContentHooks({
       database,
       config,
       chatId,
@@ -170,6 +169,7 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
       role: MessageRole.Assistant,
       content: storedContent,
       key_id: storedKeyId,
+      content_plaintext: response,
       content_type: MessageContentType.Text,
       content_format: MessageContentFormat.Markdown,
       content_encoding: contentEncoding,
@@ -191,13 +191,14 @@ export async function storeStoryResponse(opts: StoryStoreOpts,): Promise<StorySt
     },)
     .execute();
 
-  // The row carries no plaintext mirror: index blind tokens for the token
-  // tier (no-op unless ENABLE_TOKEN_INDEXING=1).
+  // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+  // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
   await indexMessageSearchTokens(database, {
     messageId,
     chatId,
     plaintext: response,
     keyId: storedKeyId,
+    plaintextMirror: response,
   },);
 
   return { messageId, };

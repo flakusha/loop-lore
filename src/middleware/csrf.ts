@@ -9,6 +9,8 @@
  * unsafe methods, 403 on mismatch. https://bun.com/docs/runtime/csrf
  */
 
+import { DEFAULT_INSTANCE_SLUG, resolveInstanceSlug, } from "../config/state-dir";
+import { verifyMeshBearer, } from "../federation/mesh-proof";
 import type { Logger, } from "../logger";
 
 export const CSRF_HEADER = "x-csrf-token";
@@ -56,6 +58,8 @@ export interface CsrfMiddlewareOptions {
   cookieSecureInProd?: boolean | undefined;
   /** Logger used for security-event audit lines. Optional. */
   logger?: Logger | undefined;
+  /** Mesh PSK: when set, mesh POSTs must carry its PSK-derived bearer proof. */
+  meshPsk?: string | undefined;
 }
 
 /**
@@ -69,20 +73,33 @@ function hasBearerAuthorization(headers: Headers,): boolean {
   return headers.get("authorization",)?.startsWith("Bearer ",) === true;
 }
 
+let cookieTlsConfigured = false;
+
 /**
- * Resolve the `Secure` flag for the cookie. Mirrors the decision matrix used
- * by `src/routes/auth/shared.ts: setTokenCookie`.
- * @param override
- * @param prodDefault
+ * Wire the effective server TLS config into the shared cookie `Secure`
+ * decision. Called once per app creation from `src/elysia-app.ts`; the
+ * module default is false so plain-HTTP deployments and unit tests keep
+ * usable cookies.
+ * ponytail: one process-wide value — one TLS config per process today.
+ * @param tlsConfigured truthy when `config.server.tls` is configured
+ */
+export function configureCookieTls(tlsConfigured: boolean,): void {
+  cookieTlsConfigured = tlsConfigured === true;
+}
+
+/**
+ * Resolve the `Secure` flag for BOTH `ll_token` and `csrf_token`.
+ * First match wins: explicit override > effective TLS config > prod default.
+ * @param override explicit `LL_COOKIE_SECURE` override
+ * @param prodDefault `NODE_ENV === "production"` default
  * @returns {boolean}
  */
 export function resolveCookieSecure(
   override: boolean | undefined,
   prodDefault: boolean,
 ): boolean {
-  if (override === true) { return true; }
-  if (override === false) { return false; }
-  return prodDefault;
+  if (override !== undefined) { return override; }
+  return cookieTlsConfigured || prodDefault;
 }
 
 /**
@@ -90,7 +107,7 @@ export function resolveCookieSecure(
  * expected by `resolveCookieSecure`. Returns:
  *   - `true` when `LL_COOKIE_SECURE=true`  (force Secure, override NODE_ENV)
  *   - `false` when `LL_COOKIE_SECURE=false` (force non-Secure, override NODE_ENV)
- *   - `undefined` when the var is unset / unrecognized (defer to NODE_ENV default)
+ *   - `undefined` when unset (defer to effective TLS config, then NODE_ENV)
  *
  * Mirrors `src/routes/auth/shared.ts::setTokenCookie` so both cookies stay in
  * sync. Centralized so tests can assert the mapping without spinning up the
@@ -135,6 +152,19 @@ export function buildCsrfCookie(
 }
 
 /**
+ * Bind a CSRF token to this instance as well as the session. Cookies ignore
+ * ports, so a token minted by a sibling instance must not verify here when
+ * both servers share one browser cookie jar. The default instance keeps the
+ * historical binding.
+ * @param sessionId Session id or anonymous/solo binding
+ * @returns Instance-scoped binding
+ */
+function instanceScopedBinding(sessionId: string,): string {
+  const slug = resolveInstanceSlug();
+  return slug === DEFAULT_INSTANCE_SLUG ? sessionId : `${slug}::${sessionId}`;
+}
+
+/**
  * Mint a CSRF token bound to the requesting session.
  *
  * `sessionId` MUST be stable for the lifetime of the token. For pre-auth
@@ -153,7 +183,7 @@ export function mintCsrfToken(
   opts: { expiresInMs?: number },
 ): string {
   return Bun.CSRF.generate(secret, {
-    sessionId,
+    sessionId: instanceScopedBinding(sessionId,),
     expiresIn: opts.expiresInMs ?? CSRF_COOKIE_MAX_AGE_SECS * 1000,
   },);
 }
@@ -177,7 +207,7 @@ export function verifyCsrfToken(
   if (token.length === 0) { return false; }
   return Bun.CSRF.verify(token, {
     secret,
-    sessionId,
+    sessionId: instanceScopedBinding(sessionId,),
     maxAge: CSRF_COOKIE_MAX_AGE_SECS * 1000,
   },);
 }
@@ -247,6 +277,21 @@ export function decideCsrf(
 
   // ── Verification path (unsafe methods, non-exempt routes) ────────
   if (isUnsafe && !isExempt) {
+    // Peer mesh POSTs are exempt ONLY when they carry the PSK-derived
+    // bearer proof. There is no blanket route exemption: an
+    // unauthenticated caller still hits the double-submit check (and fails).
+    if (
+      opts.meshPsk &&
+      (routeKey.startsWith("POST /api/mesh-",) || routeKey.startsWith("POST /api/mesh/",))
+    ) {
+      if (!verifyMeshBearer(opts.meshPsk, args.headers.get("authorization",),)) {
+        opts.logger?.warn("csrf.mesh_peer_proof_failed", { method, route: routeKey, },);
+        return { ok: false, cookieToIssue: null, };
+      }
+
+      return { ok: true, cookieToIssue: null, };
+    }
+
     // Bearer-credential requests (JWT session token or integration token)
     // carry their proof in the Authorization header — a NON-ambient
     // credential a cross-site page cannot attach: setting a custom header
@@ -335,11 +380,9 @@ export function cookieForDecision(
   if (decision.cookieToIssue === null) { return null; }
   const secure = resolveCookieSecure(
     opts.cookieSecureOverride,
-    // Default `Secure` to true only when running in production. Plain-HTTP
-    // dev servers reject `Secure` cookies — without this check, every
-    // local developer hits "cookie not set" during login. Production
-    // gets the safe default; dev gets the workable default; explicit
-    // `cookieSecureOverride` still wins. See
+    // Production default applies only when neither an explicit override nor
+    // the effective TLS config resolved it in the shared helper. Plain-HTTP
+    // dev keeps working cookies. See
     // BUG-csrf-cookie-secure-flag-hardcoded-true-breaks-over-plain.
     opts.cookieSecureInProd ?? process.env["NODE_ENV"] === "production",
   );

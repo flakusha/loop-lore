@@ -17,6 +17,7 @@ import { updateMessageVisibility, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { ContentEncoding, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import { uid, } from "../../utils";
 import type { MessageCreateBody, } from "../../validation/schemas";
 import { jsonCreated, } from "../http-utils";
@@ -41,6 +42,8 @@ export interface SendMessageParams {
   chatId: string;
   /** Route-validated body (MessageCreateBody.static); trimmed in-pipeline. */
   body: typeof MessageCreateBody.static;
+  /** Server-issued principal for worktree-scoped tools; absent = no tools. */
+  principal?: RepoAccessPrincipal;
   /**
    * The caller's request — `maybeAutoReply` reads `x-request-id` off its
    * headers. The facade supplies a synthetic POST; route callers pass theirs.
@@ -60,9 +63,9 @@ export interface SendMessageParams {
  * @returns the route's Response (201 created, replay, or a mapped error)
  */
 export async function sendUserMessage(params: SendMessageParams,): Promise<Response> {
-  const { database, config, asyncStore, userId: actorId, userRole, chatId, body, request, } = params;
+  const { database, config, asyncStore, userId: actorId, userRole, chatId, body, principal, request, } = params;
 
-  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, },);
+  const intake = await prepareUserMessage({ database, config, userId: actorId, userRole, chatId, body, principal, },);
   if (!intake.ok) { return intake.response; }
   const {
     effectiveBody,

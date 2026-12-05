@@ -12,7 +12,12 @@
 
 import { ChatParticipantRole, } from "../../db/enums";
 import { getHarnessAdminFileConfig, } from "../../integrations/harness/admin-settings";
-import { dispatchHarnessTurn, HarnessDispatchError, } from "../../integrations/harness/dispatch";
+import {
+  dispatchHarnessTurn,
+  type DispatchHarnessTurnOptions,
+  HarnessDispatchError,
+} from "../../integrations/harness/dispatch";
+import { isConfiguredHarnessModel, } from "../../integrations/harness/profile-selector";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
@@ -25,6 +30,7 @@ function usage(): string {
   const known = profiles.length > 0 ? profiles.join(", ",) : "none configured";
   return [
     "**Usage:** `/harness <profile> <prompt>`",
+    "**Options:** `--model <provider/id> --priority <number>` before the profile.",
     "",
     `Runs one turn on an external ACP harness and answers in this chat. Configured profiles: ${known}.`,
   ].join("\n",);
@@ -45,7 +51,29 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     };
   }
 
-  const [profile, ...rest] = args;
+  const options: { model?: string; priority?: number } = {};
+  let words = args;
+  while (words.length >= 2 && (words[0] === "--model" || words[0] === "--priority")) {
+    const [flag, value, ...tail] = words;
+    if (value === undefined) { break; }
+    if (flag === "--priority") {
+      const priority = Number(value,);
+      if (!Number.isFinite(priority,)) {
+        return {
+          handled: true,
+          systemMessage: `**Harness dispatch refused** (invalid_priority): "${value}" is not a number`,
+        };
+      }
+
+      options.priority = priority;
+    } else {
+      options.model = value;
+    }
+
+    words = tail;
+  }
+
+  const [profile, ...rest] = words;
   const prompt = rest.join(" ",).trim();
   if (!profile || !prompt) { return { handled: true, systemMessage: usage(), }; }
   if (!ctx.db || !ctx.userId) {
@@ -55,8 +83,16 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     };
   }
 
+  if (options.model !== undefined && !isConfiguredHarnessModel(options.model, profile,)) {
+    return {
+      handled: true,
+      systemMessage:
+        `**Harness dispatch refused** (model_not_allowed): model "${options.model}" is not configured for profile "${profile}"`,
+    };
+  }
+
   try {
-    const outcome = await dispatchHarnessTurn({
+    const dispatchOptions: DispatchHarnessTurnOptions & { model?: string; priority?: number } = {
       runtime,
       role: ctx.userRole ?? null,
       userId: ctx.userId,
@@ -67,7 +103,11 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
       // The turn answers AS the chat's character; without one (a chat with no
       // persona) the caller's own actor carries the rows.
       actorId: ctx.currentCharacter?.id ?? ctx.userId,
-    },);
+      ...(options.model !== undefined ? { model: options.model, } : {}),
+      ...(options.priority !== undefined ? { priority: options.priority, } : {}),
+    };
+
+    const outcome = await dispatchHarnessTurn(dispatchOptions,);
 
     return {
       handled: true,
@@ -88,8 +128,12 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
 
 registerCommand("harness", runHarnessTurn, {
   requiredRole: ChatParticipantRole.Member,
-  // The turn runs an external process on the server and writes into the chat:
-  // admin-only (the isolation gate's role) plus the chat write.
-  capabilities: ["admin-only", "write-chat",],
+  // The turn runs an external process on the server and writes into the chat.
+  // The ADMISSION decision is the dispatch's isolation gate, not this tag: an
+  // admin runs the turn directly, a plain member runs it under its own
+  // thread binding (a per-thread principal, a secret mount, the thread's dir
+  // as the FS root). Without a binding the gate refuses the caller, so the
+  // admin-only posture is kept where it decides.
+  capabilities: ["write-chat",],
   limits: HARNESS_LIMITS,
 },);

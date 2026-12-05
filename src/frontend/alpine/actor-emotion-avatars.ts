@@ -12,6 +12,7 @@
 //   POST   /api/v1/actors/:actorId/emotion-avatars/jobs/:jobId/cancel
 // Pairs with `src/components/character/emotion-avatars-panel.html`.
 import { EmotionType, } from "../../db/enums-character/avatar";
+import { safeResponseJson, } from "../../utils";
 import type {
   ActorEmotionAvatarsState,
   EmotionAvatarJob,
@@ -114,7 +115,9 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
         return;
       }
 
-      const body = (await res.json()) as { data?: EmotionAvatarJob[] } | EmotionAvatarJob[];
+      const parsed3 = await safeResponseJson(res,) as any;
+      if (parsed3 === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed3 as { data?: EmotionAvatarJob[] } | EmotionAvatarJob[];
       const oldProgress = new Map<string, JobProgress>();
       for (const j of this.jobs) {
         if (j.progress) { oldProgress.set(j.id, j.progress,); }
@@ -167,7 +170,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -194,7 +197,8 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/avatars`, {},);
       if (!res.ok) { return; }
-      const body = await res.json() as ActorAvatar[];
+      const body = (await safeResponseJson(res,)) as (ActorAvatar[]) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       // Only the base (outfitless) emotion slots are re-rollable here; the
       // outfit-scoped slots belong to the wardrobe panel.
       this.variants = (Array.isArray(body,) ? body : [])
@@ -237,7 +241,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -275,7 +279,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       );
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -305,7 +309,9 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       );
 
       if (!res.ok) { return; }
-      const job = (await res.json()) as EmotionAvatarJob;
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const job = parsed2 as EmotionAvatarJob;
       const idx = this.jobs.findIndex((j,) => j.id === job.id);
       if (idx >= 0) {
         // The server job carries no live progress; keep the SSE-fed snapshot.

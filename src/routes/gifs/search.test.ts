@@ -142,6 +142,25 @@ describe("gifSearchRoutes — GET /api/gifs/search", () => {
     const res = await app.handle(new Request("http://localhost/api/gifs/search?q=cats",),);
     expect(res.status,).toBe(502,);
   });
+
+  test("malformed upstream payloads map to 502", async () => {
+    const malformed: unknown[] = [
+      null,
+      { results: "nope", },
+      { results: [{ id: "x", media_formats: { gif: { url: { href: "bad", }, }, }, },], },
+    ];
+
+    for (const body of malformed) {
+      const app = makeApp({
+        userId: "u1",
+        tenorApiKey: "k",
+        fetchImpl: async () => Response.json(body,),
+      },);
+
+      const res = await app.handle(new Request("http://localhost/api/gifs/search?q=cats",),);
+      expect(res.status,).toBe(502,);
+    }
+  });
 });
 
 describe("resolveTenorKey", () => {

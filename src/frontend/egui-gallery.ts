@@ -19,6 +19,7 @@
  * Bundled into `egui-bridge.js`; imported by `egui-bridge.ts`.
  */
 
+import { safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
 
 /** Global the Rust glue sinks are installed on (by the /egui host page). */
@@ -67,7 +68,9 @@ export async function requestThumbnail(assetId: string, url: string,): Promise<v
 export function uploadAsset(): void {
   const input = document.createElement("input",);
   input.type = "file";
-  input.accept = "image/*, audio/*, video/*";
+  input.accept =
+    "image/*, audio/*, video/*, image/x-exr, image/openraster, model/gltf-binary, model/gltf+json, model/ply, model/splat, model/spz, model/obj, model/fbx, model/usd, model/stl, model/3mf, .glb, .gltf, .exr, .ora, .ply, .splat, .spz, .obj, .fbx, .usda, .usdc, .usdz, .usd, .stl, .3mf";
+
   input.style.display = "none";
   input.addEventListener("change", () => {
     const file = input.files?.[0];
@@ -94,7 +97,8 @@ async function uploadFile(file: File,): Promise<void> {
     },);
 
     if (!response.ok) { throw new Error(`HTTP ${response.status}`,); }
-    const data = await response.json() as { id?: string };
+    const data = await safeResponseJson(response,) as { id?: string };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     gallerySink()?.eguiAssetUploaded(data.id ?? "",);
   } catch {
     gallerySink()?.eguiAssetUploaded("",);

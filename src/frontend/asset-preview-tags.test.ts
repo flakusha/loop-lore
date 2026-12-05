@@ -11,13 +11,16 @@
  * `./ui` is stubbed so the fire-and-forget toast import resolves without
  * pulling the real UI module.
  */
+import "./alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, vi, } from "bun:test";
+import { t, } from "./alpine/i18n";
+import { renderTagsPanel, } from "./asset-preview-tags";
 
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import "./asset-preview";
 
 let calls: { url: string; opts: RequestInit }[] = [];
-let feHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let feHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 // Gated: bun's mock.module is process-global — unguarded, later files in a
 // shared-process `bun test src/` run resolve ./fe-fetch to the 404 stub
 // (BUG 9c8bea1 cross-file contamination). Canonical gates run --isolate.
@@ -32,6 +35,7 @@ if (ISOLATED) {
 
   mock.module("./ui", () => ({
     showToast: (_type: string, _message: string,) => {},
+    t,
   }),);
 }
 
@@ -415,6 +419,59 @@ describeOrSkip("renderAutocomplete", () => {
       expect(tagDom.ac.style.display,).toBe("flex",);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test("stale autocomplete response does not overwrite newer suggestions", async () => {
+    vi.useFakeTimers();
+    try {
+      serveTags([], [],);
+      await previewHost.openAssetPreview!("a1",);
+
+      const slow = Promise.withResolvers<Response>();
+      const fast = Promise.withResolvers<Response>();
+      feHandler = (url,) =>
+        url.includes("q=fantasy",)
+          ? fast.promise
+          : url.includes("q=fan",)
+          ? slow.promise
+          : new Response("{}", { status: 404, },);
+
+      tagDom.input.value = "fan";
+      tagDom.input.dispatch("input",);
+      vi.advanceTimersByTime(150,);
+      await flushMicrotasks();
+
+      tagDom.input.value = "fantasy";
+      tagDom.input.dispatch("input",);
+      vi.advanceTimersByTime(150,);
+      await flushMicrotasks();
+
+      fast.resolve(jsonResponse({ tags: ["fantasy",], },),);
+      await flushMicrotasks();
+      expect(tagDom.ac.innerHTML,).toContain('data-autocomplete-tag="fantasy"',);
+
+      slow.resolve(jsonResponse({ tags: ["fan",], },),);
+      await flushMicrotasks();
+      expect(tagDom.ac.innerHTML,).toContain('data-autocomplete-tag="fantasy"',);
+      expect(tagDom.ac.innerHTML,).not.toContain('data-autocomplete-tag="fan"',);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+},);
+
+// Runtime export-surface check for src/frontend/asset-preview-tags.ts: with
+// no panel host in the document the render is a no-op (no fetches fired).
+const docGlobal = globalThis as { document?: unknown };
+
+describeOrSkip("renderTagsPanel (no host no-op)", () => {
+  test("resolves without fetching when the panel host is absent", async () => {
+    docGlobal.document = { querySelector: () => null, };
+    try {
+      await expect(renderTagsPanel("asset-1",),).resolves.toBeUndefined();
+    } finally {
+      delete docGlobal.document;
     }
   });
 },);

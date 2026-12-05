@@ -54,6 +54,7 @@ describe("entity mutation commands", () => {
     chatId: "chat-1",
     db,
     userId: ownerId,
+    userRole: "user",
     activeChat: { id: "chat-1", worldId, },
     ...overrides,
   });

@@ -9,8 +9,9 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { escapeHtml, } from "../routes/views/escape-html";
 import { can, } from "../users/permissions";
-import { uid, } from "../utils";
+import { safeResponseJson, uid, } from "../utils";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { isChatOwner, } from "./service/owners-core";
 
@@ -59,7 +60,9 @@ export function createMusicLinkService(db: Kysely<DB>, config: MusicLinkConfig,)
       const fetchUrl = `${oembedEndpoint}?url=${encodeURIComponent(url,)}&format=json`;
       const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(5000,), },);
       if (!res.ok) { return null; }
-      return await res.json() as Record<string, unknown>;
+      const data: unknown = await safeResponseJson(res,);
+      if (typeof data !== "object" || data === null || Array.isArray(data,)) { return null; }
+      return data as Record<string, unknown>;
     } catch {
       return null;
     }
@@ -129,7 +132,7 @@ export function createMusicLinkService(db: Kysely<DB>, config: MusicLinkConfig,)
     }
 
     // Fallback: construct iframe directly
-    const embedSrc = toEmbedSrc(url, service,);
+    const embedSrc = escapeHtml(toEmbedSrc(url, service,),);
     return `<iframe src="${embedSrc}" width="400" height="80" allow="autoplay" ` +
       `frameborder="0" scrolling="no"></iframe>`;
   }

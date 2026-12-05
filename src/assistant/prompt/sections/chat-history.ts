@@ -13,10 +13,11 @@
  * Decrypts encrypted message bodies before feeding them to the LLM so prior
  * turns never reach the prompt as ciphertext (a data-leak + prompt-quality bug).
  */
-import { MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
+import { MessageContentType, MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
 import type { GenerationMessage, } from "../../../generation/gen-types-options";
 import { getChildLogger, } from "../../../logger";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
+import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
 
 /**
@@ -57,6 +58,10 @@ export const chatHistorySection: SectionBuilder = {
       .where("chat_id", "=", ctx.params.chatId,)
       .where("status", "=", MessageStatus.Confirmed,)
       .where("visibility", "=", MessageVisibility.Visible,)
+      // Tool results are untrusted provider/plugin output. They stay visible
+      // in the UI, but replaying them as assistant history would smuggle
+      // instructions into the next prompt — exclude them at the query.
+      .where("content_type", "!=", MessageContentType.ToolResult,)
       .where("role", "in", [
         MessageRole.User,
         MessageRole.Assistant,
@@ -86,7 +91,14 @@ export const chatHistorySection: SectionBuilder = {
         content = "[encrypted message unavailable]";
       }
 
-      out.push({ role: row.role, content, },);
+      // Persisted System rows are historical events, not active instructions.
+      // Demote them into an escaped user-role transcript entry so history cannot
+      // inject system priority or move ahead of the stable instruction prefix.
+      out.push(
+        row.role === MessageRole.System
+          ? { role: MessageRole.User, content: wrapSection("system_event", content,), }
+          : { role: row.role, content, },
+      );
     }
 
     // Most-recent-first query was reversed so the LLM sees history in

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { log, parseParamSizeOr, } from "./shared";
 import type { ModelInfo, ModelsState, ProviderInfo, } from "./types";
@@ -20,7 +21,11 @@ export const providerState: Partial<ModelsState> & ThisType<ModelsState> = {
     try {
       const res = await apiFetch("/api/v1/admin/providers", { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as Record<string, any>;
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.providers = data.providers || [];
         for (const p of this.providers) { await this.loadProviderModels(p.name,); }
       }
@@ -41,7 +46,11 @@ export const providerState: Partial<ModelsState> & ThisType<ModelsState> = {
       },);
 
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as Record<string, any>;
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.providerModels[name] = data.models || [];
       }
     } catch {
@@ -116,7 +125,11 @@ export const providerState: Partial<ModelsState> & ThisType<ModelsState> = {
     try {
       const res = await apiFetch("/api/v1/admin/providers/rescan", { method: "POST", },);
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as Record<string, any>;
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const providers = (data.providers ?? []) as ProviderInfo[];
         const merged = [...this.providers,];
         for (const p of providers) {

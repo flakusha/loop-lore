@@ -13,7 +13,8 @@
  * `error_code`. It mirrors `HarnessDispatchCode` (the dispatch refusal that
  * killed the turn) value-for-value and adds `interrupted` — a turn that was
  * mid-flight when the process died, failed by boot recovery because no ACP
- * session survives a restart.
+ * session survives a restart — plus `deadline_expired`, a queued turn whose
+ * enqueue-time deadline passed before it was claimed (never dispatched).
  */
 
 // ── Queue turn lifecycle ─────────────────────────────────
@@ -32,8 +33,10 @@ export const HarnessQueueErrorCode = {
   HarnessDisabled: "harness_disabled",
   RoleDenied: "role_denied",
   ProfileUnknown: "profile_unknown",
+  PromptInjectionBlocked: "prompt_injection_blocked",
   TurnFailed: "turn_failed",
   Interrupted: "interrupted",
+  DeadlineExpired: "deadline_expired",
 } as const;
 /** */
 export type HarnessQueueErrorCode = (typeof HarnessQueueErrorCode)[keyof typeof HarnessQueueErrorCode];

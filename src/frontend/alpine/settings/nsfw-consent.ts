@@ -6,6 +6,7 @@
  * blur-media preference save path. Split from general.ts for the 250-line
  * size gate; composed back into the settings state via general().
  */
+import { safeResponseJson, } from "../../../utils";
 import { storageSet, } from "../../storage";
 import { NSFW_BLUR_STORAGE_KEY, } from "../chat-utils/nsfw-blur";
 import { jsonBody, } from "../json";
@@ -32,7 +33,11 @@ export function nsfwConsentSettings(): Partial<SettingsState> & ThisType<Setting
         },);
 
         if (res.ok) {
-          const body = await res.json() as { data?: Record<string, unknown> };
+          const body = await safeResponseJson(res,) as { data?: Record<string, unknown> };
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           const d = body.data;
           if (d && typeof d === "object") {
             this.nsfwConsent = {

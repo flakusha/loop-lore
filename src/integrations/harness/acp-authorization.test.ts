@@ -29,13 +29,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
-import { tmpdir, } from "node:os";
-import { join, } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "./admin-settings";
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { type FakeAcpServer, startFakeAcp, } from "./fake-acp-server";
@@ -43,6 +43,9 @@ import { createHarnessRuntime, } from "./runtime";
 
 /** The profile the fake ACP server is bound to. */
 const PROFILE = "acp";
+
+/** The decider the admin-gated route answers with. */
+const ADMIN = { userId: "admin", isAdmin: true, };
 /** The model the fake server advertises (the profile's tier must match). */
 const MODEL = "zai/flash";
 
@@ -65,6 +68,7 @@ function acpConfig(command: string[],): HarnessAcpConfig {
       {
         name: PROFILE,
         command,
+        fs: false,
         tiers: { fast: { model: MODEL, capabilities: ["tools",], }, },
         tosGrayzoneAcknowledged: true,
       },
@@ -116,7 +120,7 @@ beforeEach(async () => {
   actorId = `actor-acp-auth-${tag}`;
   chatId = `chat-acp-auth-${tag}`;
   fixture = await createTestDb();
-  execLog = join(mkdtempSync(join(tmpdir(), "acp-auth-",),), "executions.jsonl",);
+  execLog = join(mkdtempSync(join(appTmpRoot("acp",), "acp-auth-",),), "executions.jsonl",);
   setExecLogPath(execLog,);
 
   await fixture.db.insertInto("users",).values({
@@ -154,6 +158,11 @@ afterEach(async () => {
 
   resetHarnessAdminSettings();
   resetExecLogPath();
+
+  const fixtureDir = dirname(execLog,);
+  rmSync(fixtureDir, { recursive: true, force: true, },);
+  expect(existsSync(fixtureDir,),).toBe(false,);
+
   await destroyTestDb(fixture,);
 },);
 
@@ -176,7 +185,7 @@ describe("ACP path — permission approval over the real wire", () => {
     expect(pending.tool,).toBe("edit",);
     expect(runtime.permissions.pendingCount(),).toBe(1,);
 
-    const decision = runtime.permissions.resolve({ id: pending.id, decision: "deny", },);
+    const decision = runtime.permissions.resolve({ id: pending.id, decision: "deny", decider: ADMIN, },);
     expect(decision.ok,).toBe(true,);
 
     const turn = await turnPromise;
@@ -196,6 +205,8 @@ describe("ACP path — permission approval over the real wire", () => {
     initHarnessAdminSettings(acp,);
 
     const runtime = createHarnessRuntime({ acp, },);
+
+    await fixture.db.updateTable("users",).set({ role: "user", },).where("id", "=", userId,).execute();
 
     const refusal = await dispatchHarnessTurn({
       runtime,
@@ -248,5 +259,11 @@ describe("ACP path — permission approval over the real wire", () => {
     expect(lines[0]?.task_type,).toBe("harness",);
     expect(lines[0]?.profile,).toBe(PROFILE,);
     expect(lines[0]?.result,).toBe("ok",);
+  });
+
+  it("keeps the acp-auth fixture under the acp app temp root", () => {
+    const fixtureDir = dirname(execLog,);
+    expect(dirname(fixtureDir,),).toBe(appTmpRoot("acp",),);
+    expect(existsSync(fixtureDir,),).toBe(true,);
   });
 });

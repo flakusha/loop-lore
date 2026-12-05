@@ -21,6 +21,8 @@ import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
+import { noteCachedInputTokens, } from "../routing/router";
+import type { TokenUsage, } from "../types";
 import type { GenDeps, } from "./deps";
 import { fireRandomEvent, } from "./fire-random-event";
 import { resolveChatKnownEntityNames, } from "./resolve-known-names";
@@ -47,7 +49,7 @@ export interface PostStoreOpts {
   messageId: string;
   content: string;
   thinking: undefined | string;
-  tokenUsage: { promptTokens: number; completionTokens: number; totalTokens: number };
+  tokenUsage: TokenUsage;
   finishReason: "stop" | "length" | "error" | "cancelled";
   /** Mood-shift delta from the content hooks (undefined = none). */
   moodShiftDelta: number | undefined;
@@ -149,6 +151,9 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
     },);
   }
 
+  // Cache residency is a soft tie-break hint, never an admission gate.
+  noteCachedInputTokens(resolvedProviderName, resolvedModel, tokenUsage.cachedInputTokens,);
+
   if (isTelemetryEnabled()) {
     // BUG-generation-error-handling-gaps: .catch keeps the void promise
     // from becoming an unhandled rejection if the telemetry DB is down.
@@ -160,6 +165,8 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
         promptTokens: tokenUsage.promptTokens,
         completionTokens: tokenUsage.completionTokens,
         totalTokens: tokenUsage.totalTokens,
+        cachedInputTokens: tokenUsage.cachedInputTokens ?? null,
+        cacheCreationInputTokens: tokenUsage.cacheCreationInputTokens ?? null,
         latencyMs: startedAtMs != null ? Date.now() - startedAtMs : 0,
         model: resolvedModel,
         provider: resolvedProviderName,

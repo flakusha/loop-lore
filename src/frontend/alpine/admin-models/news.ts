@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { log, } from "./shared";
 import type { ModelsState, } from "./types";
 
@@ -26,7 +27,8 @@ export const newsState: Partial<ModelsState> & ThisType<ModelsState> = {
       },);
 
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.modelNews = data.families || [];
       }
     } catch {
@@ -47,7 +49,8 @@ export const newsState: Partial<ModelsState> & ThisType<ModelsState> = {
       },);
 
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.modelNews = data.families || [];
       }
     } catch {

@@ -11,10 +11,11 @@
  * re-define these globals elsewhere.
  */
 
-import { safeFetch, } from "../utils";
+import { safeFetch, safeResponseJson, } from "../utils";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { renderTagsPanel, } from "./asset-preview-tags";
 import { feFetch, } from "./fe-fetch";
+import { escapeHtml, } from "./html-escape";
 import { previewEscapeState, } from "./preview-escape";
 
 /** Module-singleton Escape/focus state; host document bound per open. */
@@ -40,29 +41,6 @@ function formatSize(bytes: number,): string {
   if (bytes < 1024) { return `${bytes} B`; }
   if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
   return `${(bytes / 1_048_576).toFixed(1,)} MB`;
-}
-
-/**
- * @param s - raw string
- * @returns HTML-escaped string
- */
-function escapeHtml(s: string,): string {
-  return s.replace(/[&<>"']/g, (c,) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
-  },);
 }
 
 /**
@@ -95,7 +73,8 @@ async function requestSignedUrl(assetId: string, action: string,): Promise<strin
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/signed-url/${action}`, { method: "POST", },);
     if (!res.ok) { return null; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     return typeof data?.url === "string" ? `${location.origin}${data.url}` : null;
   } catch {
     return null;
@@ -156,7 +135,9 @@ export async function openAssetPreview(id: string,): Promise<void> {
   try {
     const res = await feFetch(`/api/v1/assets/${id}`,);
     if (!res.ok) { return; }
-    const a = (await res.json()) as PreviewAsset;
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const a = parsed as PreviewAsset;
     globalThis.__previewAsset = a;
     const modal = await ensurePreviewModal();
     if (!modal) { return; }
@@ -182,11 +163,11 @@ export async function copyAssetUrl(): Promise<void> {
   try {
     const url = (await requestSignedUrl(a.id, "raw",)) ?? `${location.origin}/api/v1/assets/${a.id}/raw`;
     await navigator.clipboard.writeText(url,);
-    const { showToast, } = await import("./ui");
-    showToast("success", "URL copied",);
+    const { showToast, t, } = await import("./ui");
+    showToast("success", t("toasts.urlCopied",),);
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to copy",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedCopy",),);
   }
 }
 
@@ -210,8 +191,8 @@ export async function downloadAsset(): Promise<void> {
     el.click();
     el.remove();
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to download",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedDownload",),);
   }
 }
 
@@ -221,13 +202,13 @@ export async function downloadAsset(): Promise<void> {
 export async function deleteAssetPreview(): Promise<boolean> {
   const a = globalThis.__previewAsset;
   if (!a?.id || !confirm("Delete this asset?",)) { return false; }
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
     const res = await feFetch(`/api/v1/assets/${a.id}`, { method: "DELETE", },);
     if (res.ok) {
       document.querySelector("#preview-modal",)?.classList.remove("open",);
       globalThis.__previewAsset = null;
-      showToast("success", "Asset deleted",);
+      showToast("success", t("toasts.assetDeleted",),);
       const grid = document.querySelector("#asset-grid",);
       if (grid) {
         (globalThis.htmx as { trigger(el: HTMLElement, evt: string,): void }).trigger(grid as HTMLElement, "load",);
@@ -236,7 +217,7 @@ export async function deleteAssetPreview(): Promise<boolean> {
       return true;
     }
   } catch {
-    showToast("error", "Failed to delete",);
+    showToast("error", t("toasts.failedDelete",),);
   }
 
   return false;

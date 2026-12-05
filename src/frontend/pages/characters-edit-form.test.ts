@@ -12,8 +12,10 @@
  * page modules (`./shared`, `../ui`) are stubbed on globalThis with
  * listener-stashing fakes.
  */
+import "../alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { t, } from "../alpine/i18n";
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let feHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;
@@ -32,6 +34,7 @@ if (ISOLATED) {
     showToast: (type: string, message: string,) => {
       toastCalls.push({ type, message, },);
     },
+    t,
   }),);
 
   mock.module("./shared", () => ({
@@ -61,10 +64,11 @@ interface FakeEl {
   value: string;
   innerHTML: string;
   textContent: string;
+  style: Record<string, string>;
 }
 
 function makeEl(value = "",): FakeEl {
-  return { value, innerHTML: "", textContent: "", };
+  return { value, innerHTML: "", textContent: "", style: {}, };
 }
 
 const host = globalThis as unknown as {
@@ -80,8 +84,12 @@ let assignedUrls: string[];
 const page = globalThis as unknown as {
   saveCharacterEdit: (characterId: string,) => Promise<void>;
   uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
+  uploadVoiceSample: (input: HTMLInputElement,) => Promise<void>;
+  updateAvatarFocusPreview: () => void;
   clearAvatar: () => void;
 };
+
+const globalsExtra = globalThis as unknown & Record<string, unknown>;
 
 beforeEach(() => {
   fetchCalls = [];
@@ -104,6 +112,8 @@ beforeEach(() => {
 afterEach(() => {
   host.document = originalDocument;
   host.location = originalLocation;
+  delete globalsExtra.saveInternalTraits;
+  delete globalsExtra.saveProactiveConfig;
 },);
 
 function seedForm(values: Record<string, string>,): void {
@@ -241,5 +251,147 @@ describeOrSkip("uploadAvatar / clearAvatar", () => {
     expect(els.get("char-avatar-id",)!.value,).toBe("",);
     expect(els.get("avatar-preview",)!.innerHTML,).toBe("<span>👤</span>",);
     expect(toastCalls,).toEqual([{ type: "info", message: "Avatar cleared — save to apply", },],);
+  });
+},);
+
+describeOrSkip("updateAvatarFocusPreview", () => {
+  test("mirrors sliders into readouts and the preview crop", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-avatar-focus-x": "25", "edit-avatar-focus-y": "80", },);
+    els.set("edit-avatar-focus-x-val", makeEl(),);
+    els.set("edit-avatar-focus-y-val", makeEl(),);
+    const img = makeEl();
+    els.set("avatar-preview img", img,);
+
+    page.updateAvatarFocusPreview();
+
+    expect(els.get("edit-avatar-focus-x-val",)!.textContent,).toBe("25",);
+    expect(els.get("edit-avatar-focus-y-val",)!.textContent,).toBe("80",);
+    expect(img.style.objectPosition,).toContain("25%",);
+    expect(img.style.objectPosition,).toContain("80%",);
+  });
+
+  test("is a no-op without a preview image", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-avatar-focus-x": "25", "edit-avatar-focus-y": "80", },);
+
+    page.updateAvatarFocusPreview();
+
+    expect(els.get("edit-avatar-focus-x-val",),).toBeUndefined();
+  });
+},);
+
+describeOrSkip("saveCharacterEdit hooks", () => {
+  test("runs the internal-traits and proactive hooks when installed", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", },);
+    feHandler = () => new Response("{}", { status: 200, },);
+    const hooked: string[] = [];
+    globalsExtra.saveInternalTraits = async (id: string,) => void hooked.push("traits:" + id,);
+    globalsExtra.saveProactiveConfig = async (id: string,) => void hooked.push("proactive:" + id,);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    expect(hooked,).toEqual(["traits:actor-aria", "proactive:actor-aria",],);
+    expect(assignedUrls,).toEqual(["/views/characters",],);
+  });
+
+  test("shows the default message when the failure body is not JSON", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", },);
+    feHandler = () => new Response("{{not json", { status: 400, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    expect(toastCalls,).toEqual([{ type: "error", message: "Failed to save character", },],);
+  });
+
+  test("shows the default message when the failure body has none", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", },);
+    feHandler = () => new Response("{}", { status: 400, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    expect(toastCalls,).toEqual([{ type: "error", message: "Failed to save character", },],);
+  });
+},);
+
+describeOrSkip("uploadAvatar failure", () => {
+  test("uploadAvatar toasts when the upload throws", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "char-avatar-id": "av1", },);
+    feHandler = () => {
+      throw new Error("boom",);
+    };
+
+    const file = new File(["x",], "avatar.png", { type: "image/png", },);
+
+    await page.uploadAvatar({ files: [file,], } as unknown as HTMLInputElement,);
+
+    expect(els.get("char-avatar-id",)!.value,).toBe("av1",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Avatar upload failed", },],);
+  });
+},);
+
+describeOrSkip("uploadVoiceSample", () => {
+  test("is a no-op without a file", async () => {
+    await import("./characters-edit-form");
+    seedForm({},);
+
+    await page.uploadVoiceSample({} as HTMLInputElement,);
+
+    expect(fetchCalls.length,).toBe(0,);
+    expect(toastCalls,).toEqual([],);
+  });
+
+  test("rejects non-audio files", async () => {
+    await import("./characters-edit-form");
+    seedForm({},);
+    const file = new File(["x",], "pic.png", { type: "image/png", },);
+
+    await page.uploadVoiceSample({ files: [file,], } as unknown as HTMLInputElement,);
+
+    expect(fetchCalls.length,).toBe(0,);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Voice sample must be an audio file", },],);
+  });
+
+  test("stores the uploaded sample id on success", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "char-voice-id": "", },);
+    feHandler = () => new Response(JSON.stringify({ id: "v1", },), { status: 200, },);
+    const file = new File(["x",], "take.mp3", { type: "audio/mpeg", },);
+
+    await page.uploadVoiceSample({ files: [file,], } as unknown as HTMLInputElement,);
+
+    expect(els.get("char-voice-id",)!.value,).toBe("v1",);
+    expect(toastCalls,).toEqual([{ type: "success", message: "Voice sample uploaded — save to apply", },],);
+  });
+
+  test("toasts and keeps state on failure", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "char-voice-id": "v0", },);
+    feHandler = () => new Response("{}", { status: 500, },);
+    const file = new File(["x",], "take.mp3", { type: "audio/mpeg", },);
+
+    await page.uploadVoiceSample({ files: [file,], } as unknown as HTMLInputElement,);
+
+    expect(els.get("char-voice-id",)!.value,).toBe("v0",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Voice sample upload failed", },],);
+  });
+
+  test("toasts when the upload throws", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "char-voice-id": "v0", },);
+    feHandler = () => {
+      throw new Error("boom",);
+    };
+
+    const file = new File(["x",], "take.mp3", { type: "audio/mpeg", },);
+
+    await page.uploadVoiceSample({ files: [file,], } as unknown as HTMLInputElement,);
+
+    expect(els.get("char-voice-id",)!.value,).toBe("v0",);
+    expect(toastCalls,).toEqual([{ type: "error", message: "Voice sample upload failed", },],);
   });
 },);

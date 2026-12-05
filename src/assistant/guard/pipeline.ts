@@ -30,6 +30,7 @@ import {
   getCommandNetworkHosts,
   getCommandRequirement,
 } from "../commands/registry";
+import { type BudgetExceeded, type BudgetVerdict, sessionBudget, } from "../session-budget";
 import { recordToolCallAudit, } from "./audit";
 import type { ToolAuditVerdict, } from "./audit";
 import { judgeToolCall, } from "./judge";
@@ -44,6 +45,13 @@ export type GuardJudge = (request: JudgeRequest,) => Promise<JudgeVerdict>;
 /** The Layer 3 sandbox, replaceable in tests. */
 export type GuardSandbox = <T,>(ctx: SandboxContext, fn: () => Promise<T>,) => Promise<T>;
 
+/** The session budget layer, replaceable in tests. */
+export interface GuardBudget {
+  check(sessionKey: string, call: { tool: string; args: string[]; countRepeats?: boolean },): BudgetVerdict;
+  recordOutput(sessionKey: string, output: { bytes: number },): void;
+  probe(sessionKey: string,): BudgetVerdict | null;
+}
+
 /** Fields every guarded tool call carries. */
 interface ToolCallBase {
   /** Registered command name. */
@@ -56,6 +64,8 @@ interface ToolCallBase {
   judge?: GuardJudge;
   /** Test seam: replaces the Layer 3 sandbox. */
   sandbox?: GuardSandbox;
+  /** Test seam: replaces the per-session budget layer (default: process-wide sessionBudget). */
+  budget?: GuardBudget;
 }
 
 /**
@@ -77,6 +87,8 @@ export interface GuardOutcome {
   reason: string;
   /** The handler's result, when the call was allowed. */
   result?: CommandResult;
+  /** Structured budget verdict when the session-budget layer blocked or flagged the call. */
+  budgetExceeded?: { status: "budget_exceeded"; limit: string; hard: boolean; repeats?: number; detail: string };
 }
 
 /**
@@ -193,6 +205,64 @@ async function execute(req: ToolCallRequest,): Promise<GuardOutcome> {
 }
 
 /**
+ * Run the session-budget layer for one guarded call.
+ * @returns The blocked outcome when a hard ceiling is hit, else the advisory detail (or null)
+ */
+function sessionBudgetGate(
+  req: ToolCallRequest,
+  budget: GuardBudget,
+): { blocked: GuardOutcome } | { advisory: string | null } {
+  const budgetKey = `${req.ctx.userId ?? ""}:${req.ctx.chatId ?? ""}`;
+  const verdict = budget.check(budgetKey, {
+    tool: req.tool,
+    args: req.args,
+    countRepeats: req.origin !== "slash-command",
+  },);
+
+  if (verdict.status === "budget_exceeded" && verdict.hard) {
+    const hardVerdict: BudgetExceeded & { hard: true } = { ...verdict, hard: true, };
+    return {
+      blocked: {
+        allowed: false,
+        reason: verdict.detail,
+        result: budgetStopResult(hardVerdict,),
+        budgetExceeded: hardVerdict,
+      },
+    };
+  }
+
+  return { advisory: verdict.status === "budget_exceeded" ? verdict.detail : null, };
+}
+
+/** Structured `budget_exceeded` CommandResult the caller can render. */
+function budgetStopResult(verdict: BudgetExceeded & { hard: true },): CommandResult {
+  const repeats = verdict.repeats !== undefined ? ` after ${verdict.repeats} identical calls` : "";
+  return {
+    handled: true,
+    systemMessage:
+      `**Budget exceeded (${verdict.limit})${repeats}:** ${verdict.detail} — start a new session or widen the ceiling.`,
+  };
+}
+
+/**
+ * Record handler output and probe the post-run ceilings.
+ * Mutates `outcome` with the structured verdict when a ceiling is now over.
+ */
+function recordSessionOutput(req: ToolCallRequest, budget: GuardBudget, outcome: GuardOutcome,): void {
+  const budgetKey = `${req.ctx.userId ?? ""}:${req.ctx.chatId ?? ""}`;
+  const outputBytes = outcome.result?.systemMessage !== undefined
+    ? Buffer.byteLength(outcome.result.systemMessage,)
+    : 0;
+
+  budget.recordOutput(budgetKey, { bytes: outputBytes, },);
+  const postRun = budget.probe(budgetKey,);
+  if (postRun !== null && postRun.status === "budget_exceeded") {
+    outcome.budgetExceeded = postRun;
+    outcome.reason = `${outcome.reason}; session budget now over ceiling: ${postRun.detail}`;
+  }
+}
+
+/**
  * Run one tool call through the guard.
  *
  * @param req - The tool, its arguments, and where the request came from
@@ -222,6 +292,21 @@ export async function runGuardedToolCall(req: ToolCallRequest, db: Kysely<DB>,):
       return { allowed: false, reason: decision.reason, };
     }
 
+    // Layer 1.5 — the per-session budget + repeat-call loop guard. Sits on
+    // top of the per-tool ToolLimits: it bounds the whole session (calls,
+    // output bytes, wall time) and stops loops of identical calls.
+    const budget: GuardBudget = req.budget ?? sessionBudget;
+    const gate = sessionBudgetGate(req, budget,);
+    if ("blocked" in gate) {
+      verdict = "denied";
+      rationale = gate.blocked.reason;
+      return gate.blocked;
+    }
+
+    if (gate.advisory !== null) {
+      rationale = `${rationale} (budget confirm: ${gate.advisory})`;
+    }
+
     // Layer 2 — the aux-LLM judge, for review-tier natural-language requests.
     if (decision.requiresReview && req.origin === "natural-language") {
       const judge = req.judge ?? judgeToolCall;
@@ -249,6 +334,7 @@ export async function runGuardedToolCall(req: ToolCallRequest, db: Kysely<DB>,):
     // Layer 3 — the sandbox runs the handler.
     const outcome = await execute(req,);
     if (!outcome.allowed) { verdict = "denied"; }
+    else { recordSessionOutput(req, budget, outcome,); }
 
     return outcome;
   } catch (error) {

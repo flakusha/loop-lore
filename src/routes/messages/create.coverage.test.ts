@@ -8,11 +8,13 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { __unregisterCommandForTests, type CommandContext, registerCommand, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getProvider, registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import { createLogger, } from "../../logger";
+import { type PrincipalKind, principalKind, } from "../../middleware/principal-kind";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertAssets, insertChats, insertMessages, insertUsers, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -51,15 +53,19 @@ const registryPristine = (() => {
  * @param userId
  * @param userRole
  * @param config
+ * @param kind - server-minted principal kind for the request fixture
+ * @param credentialId - server-minted credential id for the fixture
  */
 function makeApp(
   db: Kysely<DB>,
   userId: string | null,
   userRole: string | null,
   config: Config = testConfig,
+  kind?: PrincipalKind,
+  credentialId: string | null = null,
 ): Elysia {
   return new Elysia({ name: "test-create-coverage", },)
-    .derive({ as: "scoped", }, () => ({ userId, userRole, }),)
+    .derive({ as: "scoped", }, () => ({ userId, userRole, principalKind: kind, credentialId, }),)
     .use(createRoutes({ database: db, config, },),) as unknown as Elysia;
 }
 
@@ -444,4 +450,28 @@ describe("createRoutes coverage", () => {
       }
     },
   );
+
+  test("threads the server-derived principal through POST into the command ctx", async () => {
+    const commandName = "principal-threading-probe";
+    let captured: CommandContext | undefined;
+    registerCommand(commandName, async (_args, ctx,) => {
+      captured = ctx;
+      return { handled: true, systemMessage: "probe-ran", };
+    }, { capabilities: ["read-chat",], },);
+
+    try {
+      const fixtureKind = principalKind("internal-service",);
+      const app = makeApp(db, owner, "user", testConfig, fixtureKind, "cred-probe",);
+      const res = await postMessage(app, chatA, { content: `/${commandName}`, },);
+
+      expect(res.status,).toBe(200,);
+      expect(captured?.principal,).toEqual({
+        kind: fixtureKind,
+        userId: owner,
+        credentialId: "cred-probe",
+      },);
+    } finally {
+      __unregisterCommandForTests(commandName,);
+    }
+  });
 });

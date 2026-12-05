@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import type { InventoryItem, } from "../inventory/inventory-grid";
-import { inventory, inventoryFactory, stateFromActor, } from "./inventory";
+import { chatInventoryFactory, inventory, inventoryFactory, stateFromActor, } from "./inventory";
 
 // ── Mock apiFetch (inventory imports ./htmx) ──
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
@@ -236,6 +236,97 @@ describeOrSkip("inventory state", () => {
     state.items = [];
     state.moveSelection(1,);
     expect(state.selectedId,).toBeNull();
+  });
+},);
+
+describeOrSkip("chat inventory scope", () => {
+  const doc = globalThis.document as unknown as { querySelector: (sel: string,) => unknown };
+  const originalQuerySelector = doc.querySelector;
+  const originalAlpine = (globalThis as unknown as { Alpine?: unknown }).Alpine;
+
+  afterEach(() => {
+    doc.querySelector = originalQuerySelector;
+    (globalThis as unknown as { Alpine?: unknown }).Alpine = originalAlpine;
+  },);
+
+  /** Fake chatState root; both actor sources are server-rendered chat membership. */
+  function mockChatScope(character: { id: string } | null, participants: { actor_id: string }[] = [],): void {
+    doc.querySelector = (sel: string,) => sel === "[x-data='chatState()']" ? { _chatStateRoot: true, } : null;
+    (globalThis as unknown as { Alpine?: unknown }).Alpine = {
+      $data: () => ({ activeChat: "c1", currentCharacter: character, _participants: participants, }),
+    };
+  }
+
+  test("starts closed and actor-less without fetching", () => {
+    const state = chatInventoryFactory();
+    expect(state.open,).toBe(false,);
+    expect(state.actorId,).toBeNull();
+    expect(state._invActorId,).toBe("",);
+    expect(calls,).toEqual([],);
+  });
+
+  test("toggle resolves the active character and loads both lists", async () => {
+    mockChatScope({ id: "actor-1", },);
+    handler = async (url: string,) =>
+      url.endsWith("/equipped",)
+        ? Response.json([{ id: "sword", name: "Iron Sword", item_type: "weapon", equipped: "equipped", },],)
+        : Response.json({ data: [sword(),], },);
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    expect(state.open,).toBe(true,);
+    expect(state.actorId,).toBe("actor-1",);
+    expect(state.items.map((item,) => item.id),).toEqual(["sword",],);
+    expect(state.equipped.map((item,) => item.id),).toEqual(["sword",],);
+    expect(calls.map((call,) => call.url),).toContain("/api/v1/actors/actor-1/items/equipped",);
+  });
+
+  test("falls back to the first chat participant", async () => {
+    mockChatScope(null, [{ actor_id: "actor-2", },],);
+    handler = async () => Response.json({ data: [potion(),], },);
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    expect(state.actorId,).toBe("actor-2",);
+    expect(state.items.map((item,) => item.id),).toEqual(["potion",],);
+  });
+
+  test("missing actor hides the panel without any request", async () => {
+    mockChatScope(null,);
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    expect(state.unavailable,).toBe(true,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("403 marks access denied and skips the equipped fetch", async () => {
+    mockChatScope({ id: "actor-x", },);
+    handler = async () => Response.json({ message: "nope", }, { status: 403, },);
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    expect(state.accessDenied,).toBe(true,);
+    expect(calls.map((call,) => call.url),).toEqual(["/api/v1/actors/actor-x/items",],);
+  });
+
+  test("chat mutations reuse the actor-items routes and refresh both lists", async () => {
+    mockChatScope({ id: "actor-1", },);
+    const seen: string[] = [];
+    handler = async (url: string,) => {
+      seen.push(url,);
+      return Response.json({ data: [sword(),], },);
+    };
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    seen.length = 0;
+    await state.equip("sword",);
+    await flush();
+    expect(seen[0],).toBe("/api/v1/actors/actor-1/items/sword/equip",);
+    expect(seen,).toContain("/api/v1/actors/actor-1/items/equipped",);
   });
 },);
 

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
+// size-allow: 390
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
-import { safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { jsonParseOr, safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { openSendStream, } from "./stream";
 import type { ChatHost, ChatMessage, } from "./types";
 
 export const API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
@@ -44,6 +45,40 @@ export interface MessageAttachment {
   assetId: string;
 }
 
+/** Pull the stable reason out of an error envelope (any carrier). */
+export function failureReason(
+  payload: { code?: string; error?: string; data?: { reason?: string } },
+): string | undefined {
+  return payload.code ?? payload.data?.reason ??
+    (payload.error?.startsWith("NSFW access denied: ",) ? payload.error.slice(20,) : undefined);
+}
+
+/** Envelope fields a failure body can carry (also read by `failureReason`). */
+type FailureEnvelope = Parameters<typeof failureReason>[0];
+/** Surface a stable reason from a captured failure body. Typed VN 409s win. */
+function sendFailureMessage(error: Error, status?: number,): string {
+  const failure = error as Error & { body?: unknown };
+  const body = failure.body;
+  let envelope: FailureEnvelope | undefined;
+  if (typeof body === "string") {
+    envelope = jsonParseOr<FailureEnvelope>(body, {},);
+  } else if (body && typeof body === "object") {
+    envelope = body as FailureEnvelope;
+  }
+
+  const typed = envelope?.data?.reason;
+  if (status === 409 && (typed === "pending_choice" || typed === "pending_question")) {
+    return typed === "pending_choice" ? "VN choice pending" : "VN question pending";
+  }
+
+  const reason = envelope ? failureReason(envelope,) : undefined;
+  if (!reason && typeof body === "string" && body.startsWith("NSFW access denied: ",)) {
+    return error.message + ": " + body.slice(20,);
+  }
+
+  return reason ? error.message + ": " + reason : error.message;
+}
+
 /**
  * Send message via POST /api/chats/:id/messages.
  * Shows typing indicator, adds user message + assistant auto-reply.
@@ -64,8 +99,15 @@ export async function handleSend(
 
   if (host.isSending) { return; }
 
+  // F1 can switch chats mid-generation; pin every write below to this chat.
+  const chatId = host.chatId;
+
   host.isSending = true;
   host.showTyping();
+
+  // The POST blocks until generation finishes, so subscribe first: the server
+  // replays its buffer plus live tokens over this same channel.
+  const stream = openSendStream(host,);
 
   try {
     const payload = attachments?.length
@@ -76,20 +118,28 @@ export async function handleSend(
     const result = await _fetch<{
       id: string;
       assistantMessage?: { id: string; content: string };
-    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(host.chatId,)}/messages`, {
+    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: bodyResult.ok ? bodyResult.value : "{}",
       handle401: false,
+      // Consent/age 403s carry a stable reason in the body; safeFetch only
+      // attaches it to the error when the caller opts in.
+      includeErrorBody: true,
       // This POST blocks on a whole assistant generation server-side, so the
       // shared 30s safeFetch default would abort turns the server completes.
       timeout: host.sendTimeoutMs,
     },);
 
+    stream.close();
+    // The POST blocks on a full generation; a switch during that await must
+    // not append this turn's rows to the newly selected chat or reload it.
+    if (host.chatId !== chatId) { return; }
     host.hideTyping();
+    host.setStreamContent?.(null,);
 
     if (!result.ok) {
-      host.showError(result.error.message,);
+      host.showError(sendFailureMessage(result.error, result.status,),);
       return;
     }
 
@@ -98,9 +148,8 @@ export async function handleSend(
     // Add user message
     host.addMessage({ id: data.id, role: "user", content: text, },);
 
-    // Add assistant auto-reply if present. With an LLM configured the server
-    // returns 201 without it (reply arrives over SSE, which the TUI lacks) —
-    // refresh the transcript so the reply appears without a manual F5.
+    // Add assistant auto-reply if present. Live tokens already arrived over
+    // SSE; without one, the transcript reload below is the polling fallback.
     if (data.assistantMessage) {
       host.addMessage({
         id: data.assistantMessage.id,
@@ -111,8 +160,12 @@ export async function handleSend(
       await loadMessages(host,);
     }
   } catch (error) {
+    stream.close();
+    host.setStreamContent?.(null,);
     host.hideTyping();
-    host.showError(`Network error: ${(error as Error).message}`,);
+    if (host.chatId === chatId) {
+      host.showError(`Network error: ${(error as Error).message}`,);
+    }
   } finally {
     host.isSending = false;
     host.requestRender();

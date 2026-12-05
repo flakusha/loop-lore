@@ -11,6 +11,7 @@
  * the entries into table rows; opening happens via the approach-A `editorUrl`
  * helper against the server-seeded `__EDITOR_FILE_ROOT__`.
  */
+import { safeResponseJson, } from "../../utils";
 import { editorUrl, joinEditorPath, } from "../open-in-editor";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, RUNS_URL, } from "./admin-harness-detail";
 import { HarnessSandboxFilesNullable, } from "./admin-harness-schema";
@@ -123,7 +124,7 @@ export async function loadHarnessFiles(state: HarnessFilesState, runId: string, 
       return;
     }
 
-    const data = parseOr(HarnessSandboxFilesNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSandboxFilesNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

@@ -45,3 +45,5 @@ hides itself when the stack is empty.
 - [x] Implementation complete
 - [x] Tests passing
 - [x] Documentation updated
+
+git issue: bf39f6d

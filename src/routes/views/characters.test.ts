@@ -22,6 +22,10 @@ import {
   serveCharacterEditForm,
   serveCharactersGrid,
 } from "./characters";
+import {
+  serveCharacterChat,
+  serveCharacterChatList,
+} from "./view-serving";
 
 /**
  * These tests exercise rendering, not access. `admin.character` sees every
@@ -277,6 +281,29 @@ describe("views/characters", () => {
       const denied = await (await serveCharacterChatListDb("Scope Adventure", db, STRANGER,)).text();
       expect(denied,).not.toContain("chat-item-chat-scope",);
       expect(denied,).toContain("No chats yet",);
+    });
+  });
+
+  describe("character slug escaping", () => {
+    const payload = `x" onmouseover="alert(1)`;
+    const encoded = encodeURIComponent(payload,);
+
+    test("slug cannot break out of the chat-list attributes; URL stays one segment", async () => {
+      const html = await (await serveCharacterChatList(payload, false,))!.text();
+
+      expect(html,).toContain(`hx-get="/dynamic/characters/${encoded}/chat-list"`,);
+      expect(html,).toContain(`data-character-id="${encoded}"`,);
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+    });
+
+    test("slug payload is escaped in the document title", async () => {
+      const listHtml = await (await serveCharacterChatList(payload, false,))!.text();
+      const chatHtml = await (await serveCharacterChat(payload, "chat-1", false,))!.text();
+
+      expect(listHtml,).toContain("<title>x&quot; onmouseover=&quot;alert(1) — Chats — Loop Lore</title>",);
+      expect(chatHtml,).toContain("<title>x&quot; onmouseover=&quot;alert(1) — Chat — Loop Lore</title>",);
+      expect(listHtml.includes(`onmouseover="alert(1)`,),).toBe(false,);
+      expect(chatHtml.includes(`onmouseover="alert(1)`,),).toBe(false,);
     });
   });
 });

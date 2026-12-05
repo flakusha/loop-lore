@@ -61,23 +61,29 @@ afterEach(() => {
 const LIVE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "zai/glm-4.6", capabilities: ["tools",], }, },
+  sandboxRoot: process.cwd(),
 };
 
 const IDLE: AcpProfileConfig = {
   name: "q",
   command: ["fake", "q",],
+  fs: false,
   harness: "opencode",
   tiers: {
     good: { model: "q/good", capabilities: ["thinking",], },
     fast: { model: "q/fast", capabilities: ["tools",], },
   },
+  sandboxRoot: process.cwd(),
 };
 
 const BROKEN: AcpProfileConfig = {
   name: "r",
   command: ["fake", "r",],
+  fs: false,
   tiers: { fast: { model: "r/fast", capabilities: ["tools",], }, },
+  sandboxRoot: process.cwd(),
 };
 
 /**
@@ -122,8 +128,30 @@ describe("discoverHarnessModels", () => {
     expect(result[0]?.profile,).toBe("p",);
     expect(result[0]?.harness,).toBe("omp",);
     expect(result[0]?.models,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
-      { source: "harness", profile: "p", harness: "omp", model: "other/x", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        capabilities: null,
+        flavor: "omp",
+        free: null,
+        discoveredAt: expect.any(Number,),
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
+      },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "other/x",
+        capabilities: null,
+        flavor: "omp",
+        free: null,
+        discoveredAt: expect.any(Number,),
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
+      },
     ],);
   });
 
@@ -143,6 +171,10 @@ describe("discoverHarnessModels", () => {
         model: "q/good",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
       {
         source: "static",
@@ -151,6 +183,10 @@ describe("discoverHarnessModels", () => {
         model: "q/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -168,6 +204,10 @@ describe("discoverHarnessModels", () => {
         model: "zai/glm-4.6",
         reason: "listing boom",
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -178,7 +218,18 @@ describe("discoverHarnessModels", () => {
 
     const result = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
     expect(result[0]?.models,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        capabilities: null,
+        flavor: "omp",
+        free: null,
+        discoveredAt: expect.any(Number,),
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
+      },
     ],);
 
     expect(result[1]?.models,).toEqual([
@@ -189,6 +240,10 @@ describe("discoverHarnessModels", () => {
         model: "r/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -259,6 +314,90 @@ describe("discoverHarnessModels", () => {
     expect(spawned,).toEqual([],);
     expect(result.every((profile,) => profile.models.every((model,) => model.source === "static")),).toBe(true,);
   });
+
+  it("exposes UNKNOWN free facts by default and resolves injected harness-live evidence", async () => {
+    const { factory, } = fakeFactory({ q: { models: ["opencode/zen-free",], }, },);
+    await compose({ profiles: [IDLE,], factory, probe: ["q",], },);
+
+    const now = "2026-12-05T12:00:00.000Z";
+    const observedAt = "2026-12-05T11:59:00.000Z";
+    const result = await discoverHarnessModels({
+      runtime: getHarnessRuntime()!,
+      db: fixture.db,
+      now,
+      observations: [{
+        model: "opencode/zen-free",
+        flavor: "opencode",
+        profile: "q",
+        source: "harness",
+        free: true,
+        observedAt,
+        evidenceUrl: "https://opencode.ai/docs/zen",
+      },],
+    },);
+
+    expect(result[0]?.models[0],).toMatchObject({
+      source: "harness",
+      model: "opencode/zen-free",
+      flavor: "opencode",
+      harness: "opencode",
+      free: true,
+      observedAt,
+      evidenceUrl: "https://opencode.ai/docs/zen",
+    },);
+
+    const plain = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
+    expect(plain[0]?.models[0],).toMatchObject({
+      free: null,
+      observedAt: expect.any(String,),
+      evidenceUrl: null,
+    },);
+  });
+
+  it("live advertised ids take free truth from published cost; static rows stay unknown", async () => {
+    const free = "discovery-live-free-cost";
+    const paid = "discovery-live-paid-cost";
+    registerProvider(free, {
+      capabilities: { label: free, costPer1kTokens: 0, },
+    } as unknown as LLMProvider,);
+
+    registerProvider(paid, {
+      capabilities: { label: paid, costPer1kTokens: 2, },
+    } as unknown as LLMProvider,);
+
+    try {
+      const liveProfile: AcpProfileConfig = {
+        name: "live-cost",
+        command: ["fake", "live-cost",],
+        sandboxRoot: process.cwd(),
+        tiers: { fast: { model: `${free}/model`, capabilities: [], }, },
+      };
+
+      const staticProfile: AcpProfileConfig = {
+        name: "static-cost",
+        command: ["fake", "static-cost",],
+        sandboxRoot: process.cwd(),
+        tiers: { fast: { model: `${free}/model`, capabilities: [], }, },
+      };
+
+      const { factory, } = fakeFactory({
+        "live-cost": { models: [`${free}/model`, `${paid}/model`,], },
+      },);
+
+      await compose({ profiles: [liveProfile, staticProfile,], factory, probe: ["live-cost",], },);
+
+      const result = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
+      const live = result.find((entry,) => entry.profile === "live-cost")?.models;
+      expect(live?.map((entry,) => entry.free),).toEqual([true, false,],);
+      expect(live?.every((entry,) => entry.source === "harness" && entry.observedAt !== null),).toBe(true,);
+
+      const staticRow = result.find((entry,) => entry.profile === "static-cost")?.models[0];
+      expect(staticRow,).toMatchObject({ source: "static", free: null, observedAt: null, },);
+    } finally {
+      unregisterProvider(free,);
+      unregisterProvider(paid,);
+    }
+  });
 });
 
 describe("staticHarnessModels", () => {
@@ -282,9 +421,24 @@ describe("staticHarnessModels", () => {
 describe("listedHarnessModels", () => {
   it("drops empty ids and duplicates, tagging entries harness-source", () => {
     const profile: AcpProfileConfig = { name: "p", command: ["fake", "p",], tiers: {}, };
-    const entries = listedHarnessModels({ profile, models: ["zai/glm-4.6", "", "zai/glm-4.6", "other/x",], },);
+    const entries = listedHarnessModels({
+      profile,
+      models: ["zai/glm-4.6", "", "zai/glm-4.6", "other/x",],
+      discoveredAt: 1_700_000_000_000,
+    },);
+
     expect(entries.map((entry,) => entry.model),).toEqual(["zai/glm-4.6", "other/x",],);
-    expect(entries[0],).toMatchObject({ source: "harness", profile: "p", harness: "omp", capabilities: null, },);
+    expect(entries[0],).toMatchObject({
+      source: "harness",
+      profile: "p",
+      harness: "omp",
+      discoveredAt: 1_700_000_000_000,
+      capabilities: null,
+      flavor: "omp",
+      free: null,
+      observedAt: null,
+      evidenceUrl: null,
+    },);
   });
 });
 
@@ -296,6 +450,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "zai/glm-4.6",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 131072,
           maxOutput: 16384,
@@ -312,6 +470,10 @@ describe("toRoutableCandidates", () => {
         model: "q/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ];
 
@@ -340,6 +502,10 @@ describe("toRoutableCandidates", () => {
           profile: "p",
           harness: "omp",
           model: `${provider}/glm-4.6`,
+          flavor: "omp",
+          free: null,
+          observedAt: null,
+          evidenceUrl: null,
           capabilities: null,
         },
       ];
@@ -358,6 +524,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "plain/model",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 8192,
           maxOutput: null,
@@ -372,6 +542,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "zai/glm-4.6",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 131072,
           maxOutput: null,
@@ -391,5 +565,47 @@ describe("toRoutableCandidates", () => {
 
     expect(routed.primary?.model,).toBe("zai/glm-4.6",);
     expect(routed.fallbacks,).toEqual([],);
+  });
+});
+
+describe("discoverHarnessModels free-tier facts", () => {
+  it("resolves an injected fresh harness observation and leaves default rows unknown", async () => {
+    const { factory, } = fakeFactory({ q: { models: ["q/good",], }, },);
+    await compose({ profiles: [IDLE,], factory, probe: ["q",], },);
+
+    const now = "2026-12-05T12:00:00.000Z";
+    const observedAt = "2026-12-05T11:59:00.000Z";
+    const result = await discoverHarnessModels({
+      runtime: getHarnessRuntime()!,
+      db: fixture.db,
+      now,
+      observations: [{
+        model: "q/good",
+        flavor: "opencode",
+        profile: "q",
+        source: "harness",
+        free: true,
+        observedAt,
+        evidenceUrl: "https://opencode.ai/docs/zen",
+      },],
+    },);
+
+    expect(result[0]?.models[0],).toMatchObject({
+      model: "q/good",
+      flavor: "opencode",
+      free: true,
+      observedAt,
+      evidenceUrl: "https://opencode.ai/docs/zen",
+    },);
+
+    // Drop the probed connection so the defaults half exercises the
+    // no-live-connection path instead of re-listing the still-open probe.
+    getHarnessRuntime()?.registry.closeAll();
+    const plain = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
+    expect(plain[0]?.models[0],).toMatchObject({
+      free: null,
+      observedAt: null,
+      evidenceUrl: null,
+    },);
   });
 });

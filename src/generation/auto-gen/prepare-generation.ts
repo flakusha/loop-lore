@@ -17,8 +17,10 @@
  * reply, not the user's prompt).
  */
 import type { Kysely, } from "kysely";
+import { resolveModelRole, } from "../../admin/model-roles";
 import { compactPromptHistory, } from "../../assistant/prompt-budget";
 import type { Config, } from "../../config/schema";
+import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { uid, } from "../../utils";
@@ -77,7 +79,29 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
 
   const log = getLogger().child({ module: "auto-gen", },);
 
-  const resolved = await d.resolveProvider({ userId, config, db: database, },);
+  // Auto turns follow the same role chain as interactive turns (DB override
+  // > config role > ranking > server default). A resolution failure degrades
+  // to the old provider-default dispatch rather than aborting the reply.
+  let roleProvider: string | undefined;
+  let roleModel: string | undefined;
+  try {
+    const role = await resolveModelRole(ModelRole.Main, config, database,);
+    roleProvider = role.provider || undefined;
+    roleModel = role.model || undefined;
+  } catch (error) {
+    log.warn("model role resolution failed; using provider defaults", {
+      error: (error as Error).message,
+    },);
+  }
+
+  const resolved = await d.resolveProvider({
+    provider: roleProvider,
+    model: roleModel,
+    userId,
+    config,
+    db: database,
+  },);
+
   log.debug("provider resolved", { provider: resolved.resolvedProviderName, model: resolved.resolvedModel, },);
   const assembler = d.createPromptAssembler(database,);
 

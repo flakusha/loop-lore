@@ -11,6 +11,7 @@
 //   DELETE /api/v1/actors/:actorId/wardrobe/:itemId
 //   GET    /api/v1/actors/:actorId/avatars   (variant grid source)
 // Pairs with `src/components/character/wardrobe-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import type {
   ActorWardrobeState,
   OutfitDraft,
@@ -88,9 +89,13 @@ export const actorWardrobe: ActorWardrobeState = {
         return;
       }
 
-      this.outfits = (await itemsRes.value.json()) as WardrobeOutfit[];
+      const parsedJson: unknown = await safeResponseJson(itemsRes.value,);
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      this.outfits = parsedJson as WardrobeOutfit[];
       if (avatarsRes.value.ok) {
-        this.variants = (await avatarsRes.value.json()) as WardrobeVariant[];
+        const parsedJson2: unknown = await safeResponseJson(avatarsRes.value,);
+        if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
+        this.variants = parsedJson2 as WardrobeVariant[];
       } else {
         this.variants = [];
       }
@@ -146,7 +151,7 @@ export const actorWardrobe: ActorWardrobeState = {
       },);
 
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { message?: string };
+        const body = (await safeResponseJson(res,) ?? ({})) as { message?: string };
         this.error = body.message ?? t("status.wardrobeSaveFailed",);
         return;
       }

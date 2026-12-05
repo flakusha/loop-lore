@@ -22,6 +22,21 @@
           "type": "string",
           "description": "Default provider name"
         },
+        "autorouteScenario": {
+          "type": "string",
+          "enum": [
+            "general",
+            "chat",
+            "coding",
+            "local",
+            "observed"
+          ],
+          "description": "Scenario whose ranking rows select unassigned model roles (unset = manual/default)"
+        },
+        "modelRoles": {
+          "type": "object",
+          "description": "Default model role assignments (DB overrides take precedence)"
+        },
         "flowControl": {
           "type": "object",
           "description": "Concurrency regulation for generation endpoints (0 = unbounded)",
@@ -33,6 +48,60 @@
             "maxConcurrentPerChat": {
               "type": "number",
               "description": "Max simultaneous tracked generations per chat"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "description": "Unified rate + concurrency regulation for generation endpoints (0 = unbounded; request rate off by default)",
+          "properties": {
+            "maxConcurrentGlobal": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations server-wide"
+            },
+            "maxConcurrentPerChat": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per chat"
+            },
+            "maxConcurrentPerUser": {
+              "type": "number",
+              "description": "Max simultaneous tracked generations per user (actorId === userId)"
+            },
+            "requestRate": {
+              "type": "object",
+              "description": "Sliding-window request-rate budget per caller (disabled when maxRequests is 0)",
+              "properties": {
+                "windowMs": {
+                  "type": "number",
+                  "description": "Trailing window in milliseconds"
+                },
+                "maxRequests": {
+                  "type": "number",
+                  "description": "Max requests per window per key (user, else client IP); 0 = disabled"
+                }
+              }
+            },
+            "queueHold": {
+              "type": "object",
+              "description": "Queue-hold mode per scope: wait for a slot instead of reject-fast",
+              "properties": {
+                "global": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a global slot instead of refusing with 409"
+                },
+                "perChat": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-chat slot instead of refusing with 409"
+                },
+                "perUser": {
+                  "type": "boolean",
+                  "description": "Held requests wait for a per-user slot instead of refusing with 409"
+                }
+              }
+            },
+            "queueTimeoutMs": {
+              "type": "number",
+              "description": "Max ms a held request waits for a slot before refusing"
             }
           }
         },
@@ -51,6 +120,14 @@
             "fallbacks": {
               "type": "number",
               "description": "Hard cap on the fallback chain; entries past it are dropped"
+            },
+            "characteristicTieBreak": {
+              "type": "boolean",
+              "description": "Advisory characteristic tie-break after hard gates (default: false)"
+            },
+            "limitHitEvents": {
+              "type": "boolean",
+              "description": "Emit metadata-only limit-hit warn lines (default: false)"
             },
             "rules": {
               "type": "array",
@@ -77,6 +154,10 @@
                 "port": {
                   "type": "integer",
                   "description": "llama-server port"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-server; wins over PATH and must exist"
                 },
                 "alias": {
                   "type": "string",
@@ -178,6 +259,10 @@
                   "type": "boolean",
                   "description": "Enable Jinja templates (default enabled)"
                 },
+                "slotPersistence": {
+                  "type": "boolean",
+                  "description": "Persist KV slots via --slot-save-path under <instance state dir>/llama-slots (default off)"
+                },
                 "extraArgs": {
                   "type": "array",
                   "items": {
@@ -190,6 +275,32 @@
                 "enabled",
                 "modelPath",
                 "port"
+              ]
+            },
+            "llamaSwap": {
+              "type": "object",
+              "description": "Spawn llama-swap proxy as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of llama-swap proxy"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to llama-swap config YAML"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to llama-swap; wins over PATH and must exist"
+                },
+                "listenPort": {
+                  "type": "integer",
+                  "description": "Proxy listen port passed as `--listen` (default: 8080). The YAML `startPort` stays the `${PORT}` macro base for the first model — keep them different"
+                }
+              },
+              "required": [
+                "enabled",
+                "configPath"
               ]
             },
             "sdCpp": {
@@ -215,6 +326,10 @@
                 "port": {
                   "type": "integer",
                   "description": "sd-server port"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to sd-server; wins over PATH and must exist"
                 },
                 "llmPath": {
                   "type": "string",
@@ -342,6 +457,94 @@
                 "modelPath",
                 "port"
               ]
+            },
+            "honkbox": {
+              "type": "object",
+              "description": "Spawn honkbox server as child process at startup",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of honkbox server"
+                },
+                "port": {
+                  "type": "integer",
+                  "description": "Port for `honkbox serve` (default: 9010, matching the honkbox provider example convention)"
+                },
+                "host": {
+                  "type": "string",
+                  "description": "Bind host for `honkbox serve` (default: 127.0.0.1). Honkbox refuses unauthenticated non-loopback binds — keep this loopback"
+                },
+                "apiKey": {
+                  "type": "string",
+                  "description": "Bearer credential for the honkbox OpenAI-compatible API (loopback servers usually need none)"
+                },
+                "configPath": {
+                  "type": "string",
+                  "description": "Path to an optional honkbox config file, passed as `--config`"
+                },
+                "binaryPath": {
+                  "type": "string",
+                  "description": "Explicit path to honkbox; wins over PATH and must exist"
+                },
+                "model": {
+                  "type": "string",
+                  "description": "Model alias exposed through the OpenAI-compatible API (default: local-chat)"
+                },
+                "extraArgs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Extra CLI args passed to `honkbox serve`"
+                }
+              },
+              "required": [
+                "enabled"
+              ]
+            },
+            "comfyui": {
+              "type": "object",
+              "description": "Spawn standalone ComfyUI as child process at startup. The launched process must bind the port encoded in `baseUrl` — the operator owns the launch args",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable auto-start of standalone ComfyUI"
+                },
+                "binary": {
+                  "type": "string",
+                  "description": "Launch command (e.g. python or an absolute binary path)"
+                },
+                "args": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Launch args (e.g. main.py --listen --port 8188)"
+                },
+                "baseUrl": {
+                  "type": "string",
+                  "description": "Base URL the launched server answers on (default: http://127.0.0.1:8188). Must carry an explicit port — readiness probing and the admin status surface resolve against this URL"
+                },
+                "readinessTimeoutMs": {
+                  "type": "integer",
+                  "description": "Readiness wait budget in ms (default: 120000); expiry = failed state"
+                }
+              },
+              "required": [
+                "enabled",
+                "binary",
+                "args"
+              ]
+            }
+          }
+        },
+        "effortClassifier": {
+          "type": "object",
+          "description": "Zero-shot effort/budget classification via the decision model (default off)",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Pre-dispatch reasoning-effort classification before each generation dispatch (default: false)"
             }
           }
         },
@@ -351,7 +554,7 @@
           "properties": {
             "backend": {
               "type": "string",
-              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"auto\" picks comfy, then rembg, then http"
+              "description": "Matting backend: \"none\" disables matting; \"http\" posts bytes to `endpoint`; \"rembg\" talks to a rembg server; \"comfy\" runs the native BiRefNet workflow; \"honkbox\" mints the cut-out through the configured honkbox instance; \"auto\" prefers honkbox once a cached probe proves it can serve matting; until then it tries the local backends (comfy, rembg, http) first and honkbox last, and a cached probe that proves honkbox cannot serve matting drops it"
             },
             "endpoint": {
               "type": "string",

@@ -23,6 +23,8 @@ const baseRow: QueuedTurnRow = {
   requested_by: "user-admin",
   requested_role: "admin",
   turn_key: null,
+  owner_slug: null,
+  worktree_ref: null,
   attempts: 0,
   result_message_id: null,
   error_code: null,
@@ -30,6 +32,9 @@ const baseRow: QueuedTurnRow = {
   created_at: "2026-01-01T00:00:00.000Z",
   started_at: null,
   finished_at: null,
+  requested_model: null,
+  priority: 0,
+  deadline_at: null,
 };
 
 /** The base view every state view projects onto. */

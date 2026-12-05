@@ -288,6 +288,16 @@
   transform: translateY(-1px);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .vn-choice-card {
+    transition: none;
+  }
+
+  .vn-choice-card:hover {
+    transform: none;
+  }
+}
+
 .vn-choice-label {
   font-weight: 500;
   margin-bottom: var(--space-1, 0.25rem);

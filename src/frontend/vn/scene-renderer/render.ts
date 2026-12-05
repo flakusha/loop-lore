@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { getChatId, getChoices, } from "../choice-cards-state";
 import {
   preloadSceneImages,
   type SceneImages,
@@ -8,7 +9,7 @@ import {
 import { getLocationContext, saveLastLocation, } from "../location-events";
 import { getPortraitUrl, } from "../portrait-manager";
 import { resolveSpriteUrl, } from "../sprite-stage";
-import { evaluateTriggers, } from "../templates/transition-triggers";
+import { evaluateTriggers, type VnTriggerContext, } from "../templates/transition-triggers";
 import { state, } from "./state";
 import type { VnMessage, VnScene, } from "./types";
 
@@ -89,6 +90,34 @@ export async function preloadCurrentAndUpcoming(): Promise<void> {
   }, 500,);
 }
 
+/** Visible cast ids for a scene; hidden roster members are off-stage. */
+function castIds(scene: VnScene | null | undefined,): string[] {
+  return (scene?.cast ?? []).filter((m,) => m.visible !== false).map((m,) => m.characterId);
+}
+
+/** The battle panel only renders its turn strip while a battle is active. */
+function isBattleActive(): boolean {
+  const doc = globalThis.document as Document | undefined;
+  return Boolean(doc?.querySelector(".battle-panel-content .battle-turn-order",),);
+}
+
+/** Build trigger context from live cast, choice and battle state. */
+function triggerContext(
+  detail: { locationId?: string },
+  chatId: string,
+  stored: { currentLocationId?: string },
+): VnTriggerContext {
+  return {
+    currentLocationId: detail.locationId,
+    previousLocationId: stored.currentLocationId,
+    combatActive: isBattleActive(),
+    charactersInScene: castIds(state.scenes[state.currentIndex],),
+    previousCharacters: castIds(state.scenes[state.currentIndex - 1],),
+    choiceSelected: getChatId() === chatId && getChoices().some((c,) => c.selected === true),
+    sceneEnding: false,
+  };
+}
+
 /**
  * Handle a `chat:location-changed` event: briefly fade the active scene out and
  * back in to signal a location/travel transition. Only acts when the VN
@@ -109,15 +138,8 @@ export function handleLocationChanged(e: Event,): void {
     if (chatId) {
       const stored = getLocationContext(chatId,);
       if (stored.currentLocationId !== undefined && stored.currentLocationId !== detail.locationId) {
-        evaluateTriggers({
-          currentLocationId: detail.locationId,
-          previousLocationId: stored.currentLocationId,
-          combatActive: false,
-          charactersInScene: [],
-          previousCharacters: [],
-          choiceSelected: false,
-          sceneEnding: false,
-        },);
+        const template = evaluateTriggers(triggerContext(detail, chatId, stored,),);
+        state.pendingTrigger = template ? { templateId: template.id, chatId, } : null;
       }
 
       saveLastLocation(chatId, detail.locationId,);

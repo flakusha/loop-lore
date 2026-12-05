@@ -3,14 +3,16 @@
 
 # TASK: 1.0.0 GAP: verify multi-assistant and multi-LLM chat rows
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-11-18):** Verification corrected the premise: all twelve variants are declared and selectable (`src/chat/types/variants.ts:83-216`, `src/frontend/pages/new-chat/entry-point.ts:19-32`) and per-actor model overrides exist. Open at that time: `gm_config.validation.harness` had a prompt consumer but no setter, and the participant picker had no actor-kind filter; both have since shipped.
+**Status Note (2026-11-29):** Both named legs verified on dev `d43023a2`: validation-harness capture (`src/views/new-chat.html:142-151`, `src/frontend/pages/new-chat/submit.ts:122-131`) and the actor-kind filter (`src/frontend/actor-kind.ts:26-39`, `src/frontend/pages/new-chat/selection.ts:233-257`, `src/frontend/alpine/chat-participants.ts:28-29,39-55`, row field `src/routes/chats/participants.ts:77-81`). The one uncovered leg — a filtered assistant row emitted as the chosen participant — is now tested at `src/frontend/alpine/chat-participants.test.ts:410-439`; details in `TASK-verify-actor-kind-participant-filter.md` and `.tmp/intercom/FIXED-actor-kind-filter-2026-11-29.md`.
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 
 **Summary:**
 
-epic-chat-variants-taxonomy.md is Done but variants 6-12 (multi-LLM rows) are NOT verified. Scope: verify or re-open those rows with fixtures. Related: epic-chat-variants-taxonomy.md, epic-group-chat.md. Caveats: TOCTOU: variant rows verified against code at verification time; concurrent variant edits re-trigger verification. Security: multi-LLM routing respects per-model access permissions. Authorization: assistant participation gated by chat inclusion. Parallelism: fixture-driven verification; no shared state. Partial failure: unverified rows re-open individually, verified rows stay closed. Rollback: verification only; no behavior change. Observability: per-row verify/re-open outcome logged.
+Variants 6-12 are declared and selectable; both formerly open legs — the inert `gm_config.validation.harness` value and the participant-picker actor-kind filter — are verified shipped (2026-11-29; see Status Notes). Related: epic-chat-variants-taxonomy.md, epic-group-chat.md, `TASK-expose-validation-harness-name`. Caveats: TOCTOU: variant rows verified against code at verification time; concurrent variant edits re-trigger verification. Security: multi-LLM routing respects per-model access permissions. Authorization: assistant participation gated by chat inclusion. Parallelism: fixture-driven verification; no shared state. Partial failure: unverified rows re-open individually, verified rows stay closed. Rollback: verification only; no behavior change. Observability: per-row verify/re-open outcome logged.
 
 **Context:**
 

@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { sanitizeHtml, } from "../../regex/html-sanitize";
+// KEPT local on purpose (Bun.escapeHTML adoption, TASK-adopt-bun-escapehtml):
+// the canonical helper lives in src/routes/views/escape-html.ts, and a
+// generation-layer module importing from routes/ would invert the layering.
+// The 5-character table (incl. the apostrophe) is the canonical equivalent.
 function escapeHtml(str: string,): string {
   return str
     .replaceAll("&", "&amp;",)

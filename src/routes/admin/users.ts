@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 264
 
 import { Elysia, t, } from "elysia";
+import type { Db, } from "../../db";
 import type { UserRole, } from "../../db/enums-core/users";
+import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
-import { safeJsonStringify, uid, } from "../../utils";
+import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
 import {
   ADMIN_ROLES,
   AdminRoleUpdateBody,
@@ -25,6 +28,34 @@ import {
   withPermissionAuth,
 } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
+
+/**
+ * Whether deleting `id` or moving it to `nextRole` would leave zero admins.
+ * Shared by admin delete, admin role patch and the v1 user delete route.
+ * @param database - user database
+ * @param id - target user id
+ * @param nextRole - role after the change; undefined means deletion
+ * @returns true when the mutation must be refused
+ */
+export async function wouldRemoveLastAdmin(
+  database: Db,
+  id: string,
+  nextRole?: string,
+): Promise<boolean> {
+  const target = await database
+    .selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
+
+  if (!target || target.role !== "admin" || nextRole === "admin") { return false; }
+
+  const remaining = await database
+    .selectFrom("users",)
+    .select(database.fn.count("id",).as("count",),)
+    .where("role", "=", "admin",)
+    .where("id", "!=", id,)
+    .executeTakeFirst();
+
+  return !remaining || Number(remaining.count,) === 0;
+}
 
 /**
  * @param opts
@@ -126,7 +157,15 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            return jsonResponse(user,);
+            // BYO provider keys live in `settings` as plaintext; an admin
+            // detail response must not echo them (RA-09). Redact the parsed
+            // blob and re-serialize so the response shape stays unchanged.
+            const settings = user.settings
+              ? redactCredentials(jsonParseOr<Record<string, unknown>>(user.settings, {},),)
+              : {};
+
+            const serialized = safeJsonStringify(settings,);
+            return jsonResponse({ ...user, settings: serialized.ok ? serialized.value : "{}", },);
           },);
         },
         {
@@ -159,7 +198,23 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
 
             // Capture the prior role for the audit row (TASK-032).
             const prior = await db.selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
-            await db.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
+
+            // Keep the count guard and the role write in one transaction:
+            // SQLite serializes writers, so two concurrent demotions cannot
+            // both observe two admins and then both demote one.
+            const refused = await db.transaction().execute(async (trx,) => {
+              if (await wouldRemoveLastAdmin(trx, id, role,)) { return true; }
+              await trx.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
+              return false;
+            },);
+
+            if (refused) {
+              return jsonError({
+                message: ctx.t?.("admin.cannotDemoteLastAdmin",) ?? "Cannot demote the last admin account",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
+            }
 
             // Audit event (event_type = "user.role_changed") so the admin
             // history shows who promoted/demoted whom. Errors here are
@@ -211,13 +266,23 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            const target = await db
-              .selectFrom("users",)
-              .select("role",)
-              .where("id", "=", id,)
-              .executeTakeFirst();
+            // Keep the existence check, the count guard and the delete in one
+            // transaction: SQLite serializes writers, so two concurrent
+            // deletes cannot both observe two admins and then both remove one.
+            const outcome = await db.transaction().execute(async (trx,) => {
+              const target = await trx
+                .selectFrom("users",)
+                .select("role",)
+                .where("id", "=", id,)
+                .executeTakeFirst();
 
-            if (!target) {
+              if (!target) { return "missing" as const; }
+              if (await wouldRemoveLastAdmin(trx, id,)) { return "refused" as const; }
+              await trx.deleteFrom("users",).where("id", "=", id,).execute();
+              return "deleted" as const;
+            },);
+
+            if (outcome === "missing") {
               return jsonError({
                 message: ctx.t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
@@ -225,24 +290,14 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            if (target.role === "admin") {
-              const remaining = await db
-                .selectFrom("users",)
-                .select(db.fn.count("id",).as("count",),)
-                .where("role", "=", "admin",)
-                .where("id", "!=", id,)
-                .executeTakeFirst();
-
-              if (!remaining || Number(remaining.count,) === 0) {
-                return jsonError({
-                  message: ctx.t?.("admin.cannotDeleteLastAdmin",) ?? "Cannot delete the last admin account",
-                  status: HttpStatus.BadRequest,
-                  code: ErrorCode.BadRequest,
-                },);
-              }
+            if (outcome === "refused") {
+              return jsonError({
+                message: ctx.t?.("admin.cannotDeleteLastAdmin",) ?? "Cannot delete the last admin account",
+                status: HttpStatus.BadRequest,
+                code: ErrorCode.BadRequest,
+              },);
             }
 
-            await db.deleteFrom("users",).where("id", "=", id,).execute();
             return jsonNoContent();
           },);
         },

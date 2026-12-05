@@ -5,7 +5,7 @@
  * Tests for the Anthropic request-body builder (request.ts).
  *
  * Covers the `POST /v1/messages` body construction edge cases:
- *   - system-message extraction (join, empty-content skip)
+ *   - system-message extraction (text blocks, empty-content skip)
  *   - role mapping (character → assistant)
  *   - tool-result blocks (tool_use_id fallback, block merging into the
  *     preceding user turn, new user turn after an assistant message)
@@ -51,14 +51,18 @@ function makeReq(overrides: Partial<GenerateRequest> = {},): GenerateRequest {
 }
 
 describe("buildMessages", () => {
-  test("extracts system messages into one system string joined with a blank line", () => {
+  test("preserves system messages as cacheable text blocks", () => {
     const { system, messages, } = buildMessages([
       { role: "system", content: "You are helpful.", },
       { role: "user", content: "Hi", },
       { role: "system", content: "Be concise.", },
     ],);
 
-    expect(system,).toBe("You are helpful.\n\nBe concise.",);
+    expect(system,).toEqual([
+      { type: "text", text: "You are helpful.", },
+      { type: "text", text: "Be concise.", cache_control: { type: "ephemeral", }, },
+    ],);
+
     expect(messages,).toEqual([{ role: "user", content: "Hi", },],);
   });
 
@@ -68,8 +72,30 @@ describe("buildMessages", () => {
       { role: "user", content: "Hi", },
     ],);
 
-    expect(system,).toBe("",);
+    expect(system,).toEqual([],);
     expect(messages,).toHaveLength(1,);
+  });
+
+  test("marks stable system and conversation boundaries but not volatile tails", () => {
+    const { system, messages, } = buildMessages([
+      { role: "system", content: "stable", cacheBand: "stable", },
+      { role: "system", content: "live", cacheBand: "volatile", },
+      { role: "user", content: "old", cacheBand: "conversation", },
+      { role: "assistant", content: "reply", cacheBand: "conversation", },
+      { role: "user", content: "now", cacheBand: "volatile", },
+    ],);
+
+    expect(system,).toEqual([
+      { type: "text", text: "stable", cache_control: { type: "ephemeral", }, },
+      { type: "text", text: "live", },
+    ],);
+
+    expect(messages[1],).toEqual({
+      role: "assistant",
+      content: [{ type: "text", text: "reply", cache_control: { type: "ephemeral", }, },],
+    },);
+
+    expect(messages[2],).toEqual({ role: "user", content: "now", },);
   });
 
   test("maps the character role to assistant", () => {
@@ -180,7 +206,9 @@ describe("buildBody", () => {
       false,
     );
 
-    expect(body.system,).toBe("sys",);
+    expect(body.system,).toEqual([
+      { type: "text", text: "sys", cache_control: { type: "ephemeral", }, },
+    ],);
   });
 
   test("passes through temperature, top_p and stop_sequences", () => {
@@ -251,6 +279,9 @@ describe("buildBody", () => {
           dynatempRange: 0.5,
           dynatempExponent: 1.0,
           reasoningBudget: 1024,
+          reasoningEffort: "low",
+          chatTemplateKwargs: { enable_thinking: false, },
+          reasoningFormat: "deepseek",
         },
       },),
       false,
@@ -279,6 +310,9 @@ describe("buildBody", () => {
         "dynatempRange",
         "dynatempExponent",
         "reasoningBudget",
+        "reasoningEffort",
+        "chatTemplateKwargs",
+        "reasoningFormat",
         "stop",
       ]
     ) {

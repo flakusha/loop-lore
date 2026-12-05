@@ -10,6 +10,7 @@ import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import type { LlmTemplatePayload, } from "../../generation/template-types";
+import { findLlmTemplatePreset, } from "./presets";
 import { assembleFromTemplate, } from "./template-render";
 import type { AssembleContext, } from "./types";
 
@@ -122,6 +123,16 @@ describe("assembleFromTemplate", () => {
     ctx.actor.system_prompt = "Be kind.";
     const res = await assembleFromTemplate(ctx, payload,);
     expect(res.messages[0]?.content,).toBe("A:Be kind. B:Be kind.",);
+  });
+
+  test("classifies static sections embedding volatile builtins as volatile", async () => {
+    const res = await assembleFromTemplate(makeCtx(10_000,), {
+      sections: [
+        { identifier: "", role: "user", content: "Tail: {{postHistory}}", enabled: true, priority: 1, },
+      ],
+    },);
+
+    expect(res.messages[0]?.cacheBand,).toBe("volatile",);
   });
 
   test("resolveScalarVars: persona identity feeds userName/userDescription", async () => {
@@ -253,5 +264,18 @@ describe("assembleFromTemplate", () => {
 
     // userName is empty without a participant row; the token still consumes.
     expect(res.messages[0]?.content,).toBe("friend of ",);
+  });
+
+  test("Story GM preset keeps volatile context after history as user messages", () => {
+    const preset = findLlmTemplatePreset("preset-story-gm",);
+    expect(preset,).toBeDefined();
+
+    const sections = preset!.sections;
+    const identifiers = sections.map((section,) => section.identifier);
+    const historyIndex = identifiers.indexOf("chatHistory",);
+    for (const identifier of ["dynamicContext", "recentEvents",]) {
+      expect(identifiers.indexOf(identifier,),).toBeGreaterThan(historyIndex,);
+      expect(sections.find((section,) => section.identifier === identifier)?.role,).toBe("user",);
+    }
   });
 });

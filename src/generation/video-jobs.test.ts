@@ -6,14 +6,21 @@
  * listing (newest first), and the terminal transitions (done/failed) that
  * only apply while a job is still pending.
  */
-import { beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { VideoProviderConfig, } from "../config/schema";
+import { createJobJournal, getJobJournal, setJobJournal, } from "../services/job-journal";
+import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { cancelVideoJob, } from "./video-jobs";
 import {
   __resetVideoJobsForTests,
   completeVideoJob,
+  deferVideoJob,
   failVideoJob,
   getVideoJob,
+  listDueVideoJobs,
   listVideoJobs,
+  markVideoJobRetried,
+  resumeVideoJob,
   storeVideoJob,
   VIDEO_JOB_STORE_MAX,
   type VideoJob,
@@ -121,5 +128,140 @@ describe("video job store", () => {
 
     expect(getVideoJob("keep-pending",),).toBeDefined();
     expect(listVideoJobs("owner-1",).length,).toBe(VIDEO_JOB_STORE_MAX,);
+  });
+
+  test("deferVideoJob parks a pending job, extends its deadline and stays idempotent", () => {
+    const job = pendingJob("job-defer", "owner-1", 1,);
+    storeVideoJob(job,);
+    const scheduledFor = Date.now() + 60_000;
+    const deadlineBefore = job.deadline;
+    const before = Date.now();
+
+    expect(deferVideoJob("job-defer", "owner-2", scheduledFor,),).toBe(false,);
+    expect(job.deferred,).toBeUndefined();
+
+    expect(deferVideoJob("job-defer", "owner-1", scheduledFor,),).toBe(true,);
+    const after = Date.now();
+    expect(job.deferred,).toBe(true,);
+    expect(job.scheduledFor,).toBe(scheduledFor,);
+    expect(job.deadline - deadlineBefore,).toBeLessThanOrEqual(scheduledFor - before,);
+    expect(job.deadline - deadlineBefore,).toBeGreaterThanOrEqual(scheduledFor - after,);
+
+    expect(deferVideoJob("job-defer", "owner-1", scheduledFor + 5_000,),).toBe(false,);
+    expect(job.scheduledFor,).toBe(scheduledFor,);
+
+    const settled = pendingJob("job-settled", "owner-1", 2,);
+    storeVideoJob(settled,);
+    completeVideoJob("job-settled", ASSET,);
+    expect(deferVideoJob("job-settled", "owner-1", scheduledFor,),).toBe(false,);
+  });
+
+  test("listDueVideoJobs returns only deferred pending jobs due at the given time", () => {
+    for (const id of ["due", "later", "resumed", "foreign", "settled",]) {
+      storeVideoJob(pendingJob(id, id === "foreign" ? "owner-2" : "owner-1", 1,),);
+    }
+
+    deferVideoJob("due", "owner-1", 1_000,);
+    deferVideoJob("later", "owner-1", 2_000,);
+    deferVideoJob("resumed", "owner-1", 500,);
+    resumeVideoJob("resumed", "owner-1",);
+    deferVideoJob("foreign", "owner-2", 1_500,);
+    deferVideoJob("settled", "owner-1", 900,);
+    completeVideoJob("settled", ASSET,);
+
+    expect(listDueVideoJobs(1_000,).map((job,) => job.id),).toEqual(["due",],);
+    expect(listDueVideoJobs(1_500,).map((job,) => job.id).sort(),).toEqual(["due", "foreign",],);
+    expect(listDueVideoJobs(0,),).toEqual([],);
+  });
+
+  test("resumeVideoJob clears a deferral only for the owning user", () => {
+    const job = pendingJob("job-resume", "owner-1", 1,);
+    storeVideoJob(job,);
+    deferVideoJob("job-resume", "owner-1", Date.now() + 60_000,);
+
+    expect(resumeVideoJob("job-missing", "owner-1",),).toBe(false,);
+    expect(resumeVideoJob("job-resume", "owner-2",),).toBe(false,);
+    expect(job.deferred,).toBe(true,);
+
+    expect(resumeVideoJob("job-resume", "owner-1",),).toBe(true,);
+    expect(job.deferred,).toBe(false,);
+    expect(job.scheduledFor,).toBeNull();
+    expect(resumeVideoJob("job-resume", "owner-1",),).toBe(false,);
+  });
+
+  test("markVideoJobRetried records the replacement id only for the owner", () => {
+    const job = pendingJob("job-retry", "owner-1", 1,);
+    storeVideoJob(job,);
+
+    markVideoJobRetried("job-retry", "owner-2", "foreign-retry",);
+    expect(job.retryOf,).toBeUndefined();
+    markVideoJobRetried("job-retry", "owner-1", "retry-1",);
+    expect(job.retryOf,).toBe("retry-1",);
+    expect(() => markVideoJobRetried("missing", "owner-1", "retry-2",)).not.toThrow();
+  });
+});
+
+// ── Write-through journal (durable rows) ─────────────────────
+
+// Journal round-trip: each test owns a per-test in-memory DB
+// (`createTestDb`/`destroyTestDb`), wires the module-level job journal in
+// `beforeEach` and unwires it in `afterEach`; the in-memory store reset in
+// the top-level `beforeEach` still applies. Unique ids per test.
+describe("video job store journal write-through", () => {
+  let fixture: TestDb;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    setJobJournal(createJobJournal(fixture.db,),);
+  },);
+
+  afterEach(async () => {
+    setJobJournal(undefined,);
+    await destroyTestDb(fixture,);
+  },);
+
+  const row = async (id: string,): Promise<Record<string, unknown> | undefined> =>
+    (await fixture.db.selectFrom("background_jobs",).selectAll().where("id", "=", id,).execute())[0];
+
+  test("create stores a durable row", async () => {
+    storeVideoJob(pendingJob("jr-create", "owner-1", 1,),);
+    await getJobJournal()!.flush();
+    expect((await row("jr-create",))?.status,).toBe("pending",);
+  });
+
+  test("defer updates the row payload with deferred and scheduledFor", async () => {
+    storeVideoJob(pendingJob("jr-defer", "owner-1", 1,),);
+    const scheduledFor = Date.now() + 60_000;
+    deferVideoJob("jr-defer", "owner-1", scheduledFor,);
+    await getJobJournal()!.flush();
+
+    const payload = JSON.parse(String((await row("jr-defer",))?.payload ?? "{}",),) as {
+      deferred?: boolean;
+      scheduledFor?: number;
+    };
+
+    expect(payload.deferred,).toBe(true,);
+    expect(payload.scheduledFor,).toBe(scheduledFor,);
+  });
+
+  test("complete removes the durable row", async () => {
+    storeVideoJob(pendingJob("jr-done", "owner-1", 1,),);
+    expect(completeVideoJob("jr-done", ASSET,),).toBe(true,);
+    await getJobJournal()!.flush();
+    expect(await row("jr-done",),).toBeUndefined();
+  });
+
+  test("fail removes the durable row", async () => {
+    storeVideoJob(pendingJob("jr-fail", "owner-1", 1,),);
+    expect(failVideoJob("jr-fail", "boom", 502,),).toBe(true,);
+    await getJobJournal()!.flush();
+    expect(await row("jr-fail",),).toBeUndefined();
+  });
+
+  test("cancel removes the durable row", async () => {
+    storeVideoJob(pendingJob("jr-cancel", "owner-1", 1,),);
+    expect(cancelVideoJob("jr-cancel", "owner-1",),).toBe(true,);
+    await getJobJournal()!.flush();
+    expect(await row("jr-cancel",),).toBeUndefined();
   });
 });

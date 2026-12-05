@@ -16,6 +16,7 @@ import { commandMacroRegistry, } from "../../assistant/macro/command-macros";
 import { expandMacros, } from "../../assistant/macro/engine";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import type { DispatchCommandOptions, } from "./command";
 import { fetchDispatchContext, insertCommandSystemMessage, } from "./command-context";
 import { type CommandStageOutcome, runCommandStage, } from "./command-run";
 import { buildCommandContext, commandResponse, type DispatchOutcome, } from "./command-shared";
@@ -49,6 +50,7 @@ function expansionBroken(commandName: string, segment: string,): CommandStageOut
  * @param actorId - Calling actor id
  * @param chatId - Target chat
  * @param content - Raw pipe content (mention already stripped)
+ * @param options - Server-issued principal threaded into each stage context
  * @returns the dispatch outcome
  */
 export async function dispatchPipeChain(
@@ -57,6 +59,7 @@ export async function dispatchPipeChain(
   actorId: string,
   chatId: string,
   content: string,
+  options: DispatchCommandOptions = {},
 ): Promise<DispatchOutcome> {
   const segments = splitPipeChain(content,).map((segment,) => segment.trim());
   if (segments.length > MAX_PIPE_STAGES) {
@@ -84,7 +87,14 @@ export async function dispatchPipeChain(
   }
 
   const dispatch = await fetchDispatchContext(database, chatId, actorId,);
-  const ctx = buildCommandContext({ chatId, database, config, dispatch, userId: actorId, },);
+  const ctx = buildCommandContext({
+    chatId,
+    database,
+    config,
+    dispatch,
+    userId: actorId,
+    principal: options.principal,
+  },);
 
   let pipeIn = "";
   const outputs: string[] = [];

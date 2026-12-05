@@ -14,7 +14,10 @@ import { registerAssetsOps, } from "./ops/assets";
 import { registerCharactersOps, } from "./ops/characters";
 import { registerChatOps, } from "./ops/chat";
 import { registerDelegateTaskOps, } from "./ops/delegation";
+import { registerExternalToolOps, } from "./ops/external-tools";
 import { registerGenerationOps, } from "./ops/generation";
+import { registerIntercomLanesOps, } from "./ops/intercom-lanes";
+import { registerIntercomMessagingOps, } from "./ops/intercom-messaging";
 import { registerMemoryOps, } from "./ops/memory";
 import { registerRepoAccessOps, } from "./ops/repo-access";
 import { registerRpgOps, } from "./ops/rpg";
@@ -47,6 +50,10 @@ export function getFacadeRegistry(deps: FacadeRegistryDeps,): FacadeRegistry {
     // (repo-access/settings.ts), and every op re-runs the fail-closed gate
     // + audit inside the handler (ops/repo-access.ts).
     registerRepoAccessOps(registry, deps,);
+    // External-tool tier (rtk_run/ctx_call): registered on the same registry
+    // for MCP discovery, but every op re-checks LOOP_LORE_EXTERNAL_TOOLS
+    // inside its handler and facade authz admits only internal-service.
+    registerExternalToolOps(registry, deps,);
     // The four data domains (harness parity gap #6): assets, characters,
     // memory and rpg reach the SAME registry, so every MCP/ACP surface that
     // routes through it serves them. Each domain is admitted per principal
@@ -55,6 +62,8 @@ export function getFacadeRegistry(deps: FacadeRegistryDeps,): FacadeRegistry {
     registerAssetsOps(registry, deps,);
     registerCharactersOps(registry, deps,);
     registerDelegateTaskOps(registry, deps,);
+    registerIntercomLanesOps(registry, deps,);
+    registerIntercomMessagingOps(registry, deps,);
     registerMemoryOps(registry, deps,);
     registerRpgOps(registry, deps,);
     singleton = registry;

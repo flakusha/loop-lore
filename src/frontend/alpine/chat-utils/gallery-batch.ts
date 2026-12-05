@@ -6,6 +6,7 @@
  * split from `gallery.ts` so each file stays under the 250L gate. Spread into
  * `chatUtilsGallery`; methods run with the chat state as `this`.
  */
+import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
@@ -94,7 +95,7 @@ export const chatUtilsGalleryBatch: ChatUtilsGalleryBatch = {
           message: t("toasts.galleryBatchDownloaded", { count: ids.length, },),
         },);
       } else {
-        const err = await res.json().catch(() => ({ error: undefined, }));
+        const err = (await safeResponseJson(res,) ?? ({ error: undefined, })) as { error?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err.error || t("toasts.galleryBatchDownloadFailed",),
@@ -123,7 +124,8 @@ export const chatUtilsGalleryBatch: ChatUtilsGalleryBatch = {
       },);
 
       if (res.ok) {
-        const data = await res.json() as { deleted?: string[] };
+        const data = await safeResponseJson(res,) as { deleted?: string[] };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", {
           type: "success",
           message: t("toasts.galleryBatchDeleted", { count: data.deleted?.length ?? 0, },),
@@ -132,7 +134,7 @@ export const chatUtilsGalleryBatch: ChatUtilsGalleryBatch = {
         this.clearGalleryAssetSelection();
         await this.loadGalleryAssets();
       } else {
-        const err = await res.json().catch(() => ({ error: undefined, }));
+        const err = (await safeResponseJson(res,) ?? ({ error: undefined, })) as { error?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err.error || t("toasts.galleryBatchDeleteFailed",),

@@ -3,6 +3,7 @@
 
 import { refreshHtmx, } from "../dom";
 import { feFetch, getCsrfToken, } from "../fe-fetch";
+import { destroyGameCanvasRoots, } from "./game-canvas";
 import { normalizeHeaderSlot, } from "./htmx-header";
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
@@ -60,8 +61,14 @@ document.addEventListener("htmx:config:request", (e: Event,) => {
   if (csrf && headers) { headers["X-CSRF-Token"] = csrf; }
 },);
 
-document.addEventListener("htmx:before:swap", () => {
+document.addEventListener("htmx:before:swap", (e: Event,) => {
   apiLog.debug("htmx:before:swap",);
+  // htmx fires before the old DOM is replaced — tear down only its canvas roots.
+  const swapEvent = e as CustomEvent<{ elt?: Element; target?: Element }>;
+  const departing = swapEvent.detail?.elt ?? swapEvent.detail?.target;
+  if (departing) {
+    destroyGameCanvasRoots(departing as HTMLElement,);
+  }
 },);
 
 // Trigger page-specific loaders on htmx content swaps (for pages still using JS)
@@ -90,7 +97,9 @@ document.addEventListener("htmx:after:init", (e: Event,) => {
   }
 
   triggerPageLoaders();
-  normalizeHeaderSlot();
+  // Hoist only after Alpine has bound the header to its x-data scope;
+  // moving it first makes view-scope expressions evaluate against body (BUG-alpine-init-hydration).
+  setTimeout(normalizeHeaderSlot, 0,);
 },);
 
 // Update document title from header title after navigation

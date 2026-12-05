@@ -96,6 +96,7 @@ const unescapeHtml = (value: string,): string =>
     .replaceAll("&lt;", "<",)
     .replaceAll("&gt;", ">",)
     .replaceAll("&quot;", '"',)
+    .replaceAll("&#x27;", "'",)
     .replaceAll("&#39;", "'",)
     .replaceAll("&amp;", "&",);
 

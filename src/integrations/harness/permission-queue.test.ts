@@ -55,6 +55,9 @@ function captureLogs(): void {
 /** Shared parent for per-test sandboxes (the repo's .tmp scratchpad). */
 const TMP_ROOT = ".tmp/harness-permission-queue";
 
+/** The decider every existing case uses: an admin may decide any ask. */
+const ADMIN = { userId: "admin", isAdmin: true, };
+
 /** Sandboxes created by the current test; removed after each. */
 const sandboxes: string[] = [];
 
@@ -184,13 +187,13 @@ describe("PermissionQueue", () => {
     const second = await h.queue.submit(editAsk(h.root,),);
     if (first.decision !== "pending" || second.decision !== "pending") { throw new Error("expected pending",); }
 
-    expect(h.queue.resolve({ id: second.id, decision: "approve", },),).toEqual({
+    expect(h.queue.resolve({ id: second.id, decision: "approve", decider: ADMIN, },),).toEqual({
       ok: false,
       code: "refused",
       message: 'the harness refused the decision - the tool call was refused (profile "p")',
     },);
 
-    expect(h.queue.resolve({ id: first.id, decision: "deny", },),).toEqual({
+    expect(h.queue.resolve({ id: first.id, decision: "deny", decider: ADMIN, },),).toEqual({
       ok: true,
       answer: { outcome: "cancelled", },
     },);
@@ -208,12 +211,12 @@ describe("PermissionQueue", () => {
     const b = await h.queue.submit({ ...editAsk(h.root,), profile: "q", },);
     if (a.decision !== "pending" || b.decision !== "pending") { throw new Error("expected pending",); }
 
-    expect(h.queue.resolve({ id: a.id, decision: "deny", },),).toEqual({
+    expect(h.queue.resolve({ id: a.id, decision: "deny", decider: ADMIN, },),).toEqual({
       ok: true,
       answer: { outcome: "cancelled", },
     },);
 
-    expect(h.queue.resolve({ id: b.id, decision: "approve", },),).toEqual({
+    expect(h.queue.resolve({ id: b.id, decision: "approve", decider: ADMIN, },),).toEqual({
       ok: true,
       answer: { outcome: "selected", optionId: "allow", },
     },);
@@ -224,7 +227,7 @@ describe("PermissionQueue", () => {
 
   it("an unknown request id is a typed failure, not a throw", () => {
     const h = harness();
-    expect(h.queue.resolve({ id: "ghost", decision: "approve", },),).toEqual({
+    expect(h.queue.resolve({ id: "ghost", decision: "approve", decider: ADMIN, },),).toEqual({
       ok: false,
       code: "unknown_request",
       message: 'no pending permission request with id "ghost"',
@@ -235,9 +238,9 @@ describe("PermissionQueue", () => {
     const h = harness();
     const parked = await h.queue.submit(editAsk(h.root,),);
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
-    h.queue.resolve({ id: parked.id, decision: "deny", },);
+    h.queue.resolve({ id: parked.id, decision: "deny", decider: ADMIN, },);
 
-    const twice = h.queue.resolve({ id: parked.id, decision: "approve", },);
+    const twice = h.queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     expect(!twice.ok && twice.code,).toBe("unknown_request",);
   });
 
@@ -247,7 +250,7 @@ describe("PermissionQueue", () => {
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
     h.dropConnection();
 
-    const result = h.queue.resolve({ id: parked.id, decision: "approve", },);
+    const result = h.queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     if (result.ok) { throw new Error("expected a typed failure",); }
     expect(result.code,).toBe("no_connection",);
     expect(h.queue.pendingCount(),).toBe(1,);
@@ -259,7 +262,7 @@ describe("PermissionQueue", () => {
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
     h.dropConnection();
 
-    const result = h.queue.resolve({ id: parked.id, decision: "deny", },);
+    const result = h.queue.resolve({ id: parked.id, decision: "deny", decider: ADMIN, },);
     if (result.ok) { throw new Error("expected a typed failure",); }
     expect(result.code,).toBe("no_connection",);
     expect(h.queue.pendingCount(),).toBe(0,);
@@ -279,7 +282,7 @@ describe("PermissionQueue", () => {
     const parked = await queue.submit(editAsk(root,),);
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = queue.resolve({ id: parked.id, decision: "approve", },);
+    const result = queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     if (result.ok) { throw new Error("expected a typed failure",); }
     // A refusal is not a vanished ask: it has its own code.
     expect(result.code,).toBe(PERMISSION_FAILURE.refused,);
@@ -305,7 +308,7 @@ describe("PermissionQueue", () => {
 
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = h.queue.resolve({ id: parked.id, decision: "deny", },);
+    const result = h.queue.resolve({ id: parked.id, decision: "deny", decider: ADMIN, },);
 
     // No advertised option can carry the denial, so the wire answer is the
     // protocol's cancellation - and the queue reports the denial as DELIVERED,
@@ -333,7 +336,7 @@ describe("PermissionQueue", () => {
 
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = h.queue.resolve({ id: parked.id, decision: "deny", },);
+    const result = h.queue.resolve({ id: parked.id, decision: "deny", decider: ADMIN, },);
 
     // Only allow-polarity options were advertised, so none can carry the
     // denial: the wire answer is the protocol's cancellation. The tool call is
@@ -361,7 +364,7 @@ describe("PermissionQueue", () => {
 
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = h.queue.resolve({ id: parked.id, decision: "approve", },);
+    const result = h.queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
 
     // The advertised allow option carries the approval, so the wire answer
     // names it - not the fallback the empty option list would produce.
@@ -387,7 +390,7 @@ describe("PermissionQueue", () => {
 
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    h.queue.resolve({ id: parked.id, decision: "approve", },);
+    h.queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     await capture?.flush();
 
     // The operator reads the log: it names the decision AND the answer that
@@ -422,7 +425,7 @@ describe("PermissionQueue", () => {
     const parked = await queue.submit(editAsk(root,),);
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = queue.resolve({ id: parked.id, decision: "approve", },);
+    const result = queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     if (result.ok) { throw new Error("expected a typed failure",); }
     expect(result.code,).toBe("not_delivered",);
     expect(result.message,).toBe('profile "p" did not accept the decision',);
@@ -446,7 +449,7 @@ describe("PermissionQueue", () => {
     const parked = await queue.submit(editAsk(root,),);
     if (parked.decision !== "pending") { throw new Error("expected pending",); }
 
-    const result = queue.resolve({ id: parked.id, decision: "approve", },);
+    const result = queue.resolve({ id: parked.id, decision: "approve", decider: ADMIN, },);
     if (result.ok) { throw new Error("expected a typed failure",); }
     expect(result.code,).toBe("ask_gone",);
 
@@ -563,5 +566,142 @@ describe("PermissionQueue", () => {
     },);
 
     expect(result.decision,).toBe("pending",);
+  });
+});
+
+describe("PermissionQueue — two threads on ONE profile", () => {
+  /**
+   * A queue whose resolver answers each ask on its OWN thread's connection;
+   * a shared (thread-less) ask resolves to nothing, so a decision that
+   * reaches a thread's child proves the thread-aware lookup.
+   */
+  function threaded(advertised: { optionId: string; kind: string }[],) {
+    const root = mkdtempSync(TMP_ROOT,);
+    sandboxes.push(root,);
+    const options = advertisedPermissionOptions({ options: advertised, },);
+    const sent = new Map<string, PermissionOutcome[]>();
+    const queue = new PermissionQueue({
+      connection: (_profile, threadId,) => {
+        if (threadId === undefined) { return undefined; }
+        return {
+          respondPermission: (outcome,) => {
+            const seen = sent.get(threadId,) ?? [];
+            seen.push(outcome,);
+            sent.set(threadId, seen,);
+            const answer = wirePermissionOutcome(outcome, options,);
+            if (!answerCarriesDecision(answer, outcome, options,)) {
+              throw new PermissionDecisionRefusedError(answer,);
+            }
+
+            return answer;
+          },
+        };
+      },
+    },);
+
+    return { queue, sent, root, };
+  }
+
+  /** A write-shaped ask bound to one thread, owned by one user. */
+  function threadAsk(root: string, threadId: string, ownerUserId = "user-a",) {
+    return {
+      profile: "p",
+      threadId,
+      ownerUserId,
+      pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
+      sandboxRoot: root,
+    };
+  }
+
+  it("answers a thread's parked decision on that thread's own connection", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const a = await queue.submit(threadAsk(root, "t-a",),);
+    const b = await queue.submit(threadAsk(root, "t-b",),);
+    if (a.decision !== "pending" || b.decision !== "pending") { throw new Error("expected both asks to park",); }
+
+    expect(queue.listPending().map((entry,) => entry.threadId),).toEqual(["t-a", "t-b",],);
+    expect(queue.resolve({ id: a.id, decision: "approve", decider: ADMIN, },).ok,).toBe(true,);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    // The OTHER thread's child never saw a decision.
+    expect(sent.get("t-b",),).toBeUndefined();
+    expect(queue.pendingCount(),).toBe(1,);
+  });
+
+  it("auto-allows a thread's read ask on the thread's own connection", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const result = await queue.submit({
+      profile: "p",
+      threadId: "t-a",
+      pending: { params: { sessionId: "s", path: "notes.md", }, kind: "read", },
+      sandboxRoot: root,
+    },);
+
+    expect(result.decision,).toBe("auto_allow",);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    expect(sent.get("t-b",),).toBeUndefined();
+  });
+
+  it("a withdrawal from one thread leaves the other thread's ask pending", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const a = await queue.submit(threadAsk(root, "t-a",),);
+    const b = await queue.submit(threadAsk(root, "t-b",),);
+    if (a.decision !== "pending" || b.decision !== "pending") { throw new Error("expected both asks to park",); }
+
+    expect(queue.withdrawProfile("p", "t-b",),).toEqual([b.id,],);
+    expect(queue.pendingCount(),).toBe(1,);
+    expect(queue.listPending()[0]?.id,).toBe(a.id,);
+
+    // Thread A's ask survives and is still decidable — on thread A's child.
+    expect(queue.resolve({ id: a.id, decision: "approve", decider: ADMIN, },).ok,).toBe(true,);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    expect(sent.get("t-b",),).toBeUndefined();
+  });
+
+  it("lets only the owner or an admin decide an ask - the id is not the authority", async () => {
+    const { queue, sent, root, } = threaded([{ optionId: "allow", kind: "allow_once", },],);
+    const a = await queue.submit(threadAsk(root, "t-a", "user-a",),);
+    if (a.decision !== "pending") { throw new Error("expected the ask to park",); }
+
+    // Another user's thread cannot decide it: a typed failure, never a throw.
+    const foreign = queue.resolve({ id: a.id, decision: "approve", decider: { userId: "user-b", isAdmin: false, }, },);
+    expect(foreign.ok,).toBe(false,);
+    expect(foreign.ok === false ? foreign.code : "",).toBe("not_owner",);
+    expect(sent.get("t-a",),).toBeUndefined();
+    expect(queue.pendingCount(),).toBe(1,);
+
+    // The owner decides their own ask.
+    const own = queue.resolve({ id: a.id, decision: "approve", decider: { userId: "user-a", isAdmin: false, }, },);
+    expect(own.ok,).toBe(true,);
+    expect(sent.get("t-a",),).toEqual([{ outcome: "allow_once", },],);
+    expect(queue.pendingCount(),).toBe(0,);
+  });
+
+  it("refuses a non-admin a shared ask, which no thread owns", async () => {
+    const root = mkdtempSync(TMP_ROOT,);
+    sandboxes.push(root,);
+    const queue = new PermissionQueue({ connection: () => undefined, },);
+    const shared = await queue.submit({
+      profile: "p",
+      pending: { params: { sessionId: "s", kind: "edit", }, kind: "edit", },
+      sandboxRoot: root,
+    },);
+
+    if (shared.decision !== "pending") { throw new Error("expected the ask to park",); }
+
+    const refused = queue.resolve({
+      id: shared.id,
+      decision: "approve",
+      decider: { userId: "user-a", isAdmin: false, },
+    },);
+
+    expect(refused.ok,).toBe(false,);
+    expect(refused.ok === false ? refused.code : "",).toBe("not_owner",);
+
+    // An admin passes the owner check and reaches the delivery step (this
+    // queue has no connection, so the ask is dropped as unreachable).
+    const admin = queue.resolve({ id: shared.id, decision: "deny", decider: ADMIN, },);
+    expect(admin.ok,).toBe(false,);
+    expect(admin.ok === false ? admin.code : "",).toBe("no_connection",);
+    expect(queue.pendingCount(),).toBe(0,);
   });
 });

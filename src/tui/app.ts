@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 300
+// size-allow: 450
 /**
  * TUI App Shell (pi-tui)
  *
@@ -11,18 +11,23 @@
  * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
  *
  * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
- * switch, F1/F2/F3/F5/F6 — see `app-keys.ts`.
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
  */
 
+import path from "node:path";
+import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
+import { resolveInstanceDir, setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { tagsToAnsi, } from "./ansi";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, type HarnessView, } from "./harness";
+import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
 import { loadPublicProviders, } from "./models-api";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
@@ -36,15 +41,70 @@ import {
   TUI,
   visibleWidth,
 } from "./pi";
+import { SettingsOverlay, } from "./settings-overlay";
+import { UserKeysOverlay, } from "./user-keys-overlay";
+
+import "../config/feature-flag";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 450
+/**
+ * TUI App Shell (pi-tui)
+ *
+ * One pi-tui engine whose root child is an `AppShell` component: chat column
+ * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
+ * The full-screen overlays (chat picker, harness, models) are the same
+ * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
+ *
+ * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
+ */
 
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
 
-/** Where the TUI's structured log is written; the renderer owns the terminal. */
-export const TUI_LOG_PATH = ".tmp/tui/tui.jsonl";
+/** First-paint status lines; each fits an 80-column terminal. */
+export const NOT_SIGNED_IN_STATUS = "Not signed in — F7 then i (or: lolo login)";
+export const SERVER_UNREACHABLE_STATUS = "server unreachable — bun run doctor";
+export const NO_PROVIDERS_STATUS = "no providers — F7 then models";
+
+/** Provider health known at first paint, before any fetch resolves. */
+export type FirstRunHealth = "pending" | "unreachable" | "no-providers" | "ready";
+const READY_STATUS = "ready — F1 chats | F2 assets | F3 harness | F6 models | F7 settings | F8 admin";
+
+/**
+ * Choose one status line: a missing token wins; otherwise the first health
+ * verdict says what the operator can fix.
+ * @param signedIn - whether a stored or configured token exists at boot
+ * @param health - provider reachability as known so far
+ * @returns the status line
+ */
+export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): string {
+  if (!signedIn) { return NOT_SIGNED_IN_STATUS; }
+  if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
+  if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
+  return READY_STATUS;
+}
+
+/**
+ * Where this instance's TUI structured log is written; the renderer owns the
+ * terminal. Lazy so the effective server bind is honoured.
+ * @returns absolute path to this instance's TUI log.
+ */
+export function tuiLogPath(): string {
+  return path.join(resolveInstanceDir(), "logs", "tui.jsonl",);
+}
 
 /** Share of the body width the chat column keeps while the sidebar is open. */
 const CHAT_WIDTH_SHARE = 0.7;
+
+/** Construction inputs for {@link AppShell}. */
+interface AppShellOptions {
+  chat: ChatWidget;
+  assets: AssetView;
+  terminalRows: () => number;
+}
 
 /** Exported for layout tests; the shell treats it as an internal detail. */
 export class AppShell implements Component {
@@ -53,7 +113,8 @@ export class AppShell implements Component {
   readonly #terminalRows: () => number;
   #statusRow = "";
 
-  constructor(chat: ChatWidget, assets: AssetView, terminalRows: () => number,) {
+  /** @param options - chat widget, sidebar and terminal row source */
+  constructor({ chat, assets, terminalRows, }: AppShellOptions,) {
     this.#chat = chat;
     this.#assets = assets;
     this.#terminalRows = terminalRows;
@@ -115,32 +176,42 @@ export class TUIApp {
   harness!: HarnessView;
   chatPicker!: ChatPicker;
   models!: ModelsOverlay;
+  settings!: SettingsOverlay;
+  admin!: AdminStatusOverlay;
+  login!: LoginOverlay;
+  userKeys!: UserKeysOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
   private statusMessage = "";
   /** Rendered health segment; empty until the first fetch resolves. */
   private healthSegment = "";
+  /** Whether a token was available at boot; first-run hints depend on it. */
+  private readonly tokenPresent: boolean;
+  /** The first-paint status line, replaceable only by its own health verdict. */
+  private firstRunLine = "";
 
   /** */
   constructor() {
-    // Load config once at startup to pick up [tui].sessionToken. A
-    // failed load (no config file, parse error, etc.) must not crash
-    // the TUI — log and fall back to anonymous mode (solo deployments
-    // ignore missing tokens).
-    let sessionToken: string | undefined;
     let sendTimeoutMs: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI.
     let tuiEnabled = TUI_DEFAULTS.enabled;
     try {
       const config = loadConfig();
-      sessionToken = config.tui.sessionToken;
+      // Token and log paths are instance-dir based: pin the effective bind
+      // first so the CLI and TUI look in the same directory.
+      setEffectiveServerBind(config.server,);
       sendTimeoutMs = config.tui.sendTimeoutMs;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
-      getLogger().warn(`tui: failed to load config; running anonymous: ${(error as Error).message}`,);
+      getLogger().warn(`tui: failed to load config; using defaults: ${(error as Error).message}`,);
     }
+
+    // The shared token store is authoritative; read it after the bind is
+    // pinned so a stored token is found in the same instance dir as the CLI.
+    const sessionToken = readSessionToken();
+    this.tokenPresent = sessionToken !== undefined && sessionToken !== "";
 
     this.tui = new TUI(new ProcessTerminal(),);
 
@@ -222,32 +293,109 @@ export class TUIApp {
       getViewportRows: viewportRows,
     },);
 
+    // ── Account / settings surfaces (F7 and F8) ──────────────
+    const onTokenChange = (token?: string,): void => {
+      this.chat.setSessionToken(token,);
+      this.assets.setSessionToken(token,);
+      this.harness.setSessionToken(token,);
+      this.chatPicker.setSessionToken(token,);
+      this.models.setSessionToken(token,);
+
+      this.userKeys.setSessionToken(token,);
+      this.admin.setSessionToken(token,);
+      this.settings.setSessionToken(token,);
+      if (token) { void this.settings.refresh(); }
+      this.updateStatus(token ? "Session updated" : "Signed out",);
+    };
+
+    this.login = new LoginOverlay({
+      onRequestRender: requestRender,
+      onSignedIn: () => {
+        this.login.hide();
+        this.chat.focusInput();
+      },
+      onSessionTokenChange: onTokenChange,
+    },);
+
+    this.userKeys = new UserKeysOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    this.admin = new AdminStatusOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    this.settings = new SettingsOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+      onSignIn: () => {
+        this.settings.hide();
+        this.login.show();
+      },
+      onKeys: () => {
+        this.settings.hide();
+        this.userKeys.show();
+      },
+      onAdmin: () => {
+        this.settings.hide();
+        this.admin.show();
+      },
+      onModels: () => {
+        this.settings.hide();
+        this.models.show();
+      },
+      onRefresh: () => {
+        this.refreshProviderHealth();
+        void this.settings.refresh();
+      },
+      onSessionTokenChange: onTokenChange,
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
 
-    this.shell = new AppShell(this.chat, this.assets, viewportRows,);
+    this.shell = new AppShell({
+      chat: this.chat,
+      assets: this.assets,
+      terminalRows: viewportRows,
+    },);
+
     this.tui.addChild(this.shell,);
 
     // ── Global keyboard shortcuts ──────────────────────────
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.updateStatus(
-      "ready — F1: chats | Tab: focus | F2: assets | F3: harness | F5: refresh | F6: models | Esc/q: quit",
-    );
+    this.firstRunLine = firstRunStatus(this.tokenPresent, "pending",);
+    this.updateStatus(this.firstRunLine,);
 
     // One fetch after the bar is painted, so the segment fills in without
     // delaying the shell. No timer: a chat client has no business holding a
     // background interval open to redraw a status line.
-    this.refreshProviderHealth();
+    this.refreshProviderHealth(this.firstRunLine,);
 
     this.tui.start();
   }
 
   /** Overlay show/hide plumbing: the engine owns stacking and focus. */
   #wireOverlays(): void {
-    for (const overlay of [this.chatPicker, this.harness, this.models,] as const) {
+    for (
+      const overlay of [
+        this.chatPicker,
+        this.harness,
+        this.models,
+        this.settings,
+        this.admin,
+        this.login,
+        this.userKeys,
+      ] as const
+    ) {
       const originalShow = overlay.show.bind(overlay,);
       const originalHide = overlay.hide.bind(overlay,);
       let handle: OverlayHandle | null = null;
@@ -291,13 +439,27 @@ export class TUIApp {
    * Deliberately separate from `updateStatus`: a failed fetch degrades the
    * segment to a short marker and leaves the message untouched, so an outage
    * of the health route can neither spam the bar nor hide the chat id.
+   * @param firstPaintLine - constructor status line, replaceable by the first verdict
    */
-  refreshProviderHealth(): void {
+  refreshProviderHealth(firstPaintLine?: string,): void {
     void (async () => {
       const result = await loadPublicProviders();
-      const next = result.ok
-        ? formatProviderHealth(result.data.providers ?? [],)
-        : HEALTH_UNAVAILABLE;
+      const providers = result.ok ? result.data.providers ?? [] : [];
+      const health: FirstRunHealth = !result.ok
+        ? "unreachable"
+        : providers.length === 0
+        ? "no-providers"
+        : "ready";
+
+      const next = result.ok ? formatProviderHealth(providers,) : HEALTH_UNAVAILABLE;
+
+      // The first verdict is the operator's first-run guidance; later user
+      // actions own the status line and must not be overwritten by a fetch.
+      if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+        this.healthSegment = next;
+        this.updateStatus(firstRunStatus(this.tokenPresent, health,),);
+        return;
+      }
 
       // Repaint only on a real change: F5 fires this on every chat refresh and
       // an unchanged bar should not redraw.
@@ -307,9 +469,18 @@ export class TUIApp {
     })();
   }
 
-  /** True while a text field owns the keyboard (chat input, picker prompt). */
+  /** True while a text field owns the keyboard (chat, forms, picker prompt). */
   isTyping(): boolean {
-    return this.chat.isInputFocused() || this.chatPicker.isPromptOpen();
+    // Forms and the picker prompt are text surfaces; a full-screen overlay
+    // otherwise owns focus even when the chat input still looks focused.
+    if (this.login.isTyping() || this.userKeys.isTyping()) { return true; }
+    if (this.chatPicker.isPromptOpen()) { return true; }
+    if (
+      this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
+      this.harness.isVisible() || this.chatPicker.isVisible()
+    ) { return false; }
+
+    return this.chat.isInputFocused();
   }
 
   // ── Shutdown ───────────────────────────────────────────────
@@ -339,14 +510,14 @@ export class TUIApp {
  *   calls `getLogger()`, which throws when no logger is initialized
  */
 export function createTUIApp(): TUIApp {
-  // `console: false` keeps records in `.tmp/tui/tui.jsonl` only — a console write
+  // `console: false` keeps records in this instance's TUI log only — a console write
   // lands between two rendered frames and corrupts the paint. `setGlobalLogger`
   // is load-bearing: `createLogger` adopts the global holder with `??=`
   // (src/logger/index.ts:31), so when a process bootstrapped a root before us the
   // returned instance would never become it and every `getLogger()` caller in the
   // TUI would keep the console transport. Replacing the root is what makes the
   // option the one in force.
-  setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: TUI_LOG_PATH, },),);
+  setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: tuiLogPath(), },),);
   return new TUIApp();
 }
 

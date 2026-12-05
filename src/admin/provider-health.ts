@@ -11,8 +11,32 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getProvider, listProviders, } from "../generation/providers/registry";
 import type { ModelInfo, } from "../generation/providers/types";
-import { getLogger, } from "../logger";
+import { getChildLogger, } from "../logger";
 import { upsertModelCapabilities, } from "./model-capabilities";
+
+/** Catalog kinds that can serve chat completions. */
+const CHAT_CAPABLE_BY_KIND: Record<string, true> = { llm: true, };
+
+/**
+ * Whether a model listing carries at least one LLM-capable entry.
+ *
+ * Honkbox-style catalogs report a per-entry `kind` (llm, sd, controlnet, …)
+ * through the advisory `raw` passthrough. Entries without a reported kind
+ * (e.g. plain OpenAI /v1/models listings) are assumed LLM-capable: the
+ * filter only fails a listing that positively reports non-LLM kinds, so a
+ * non-honkbox provider behaves exactly as before. An empty listing carries
+ * no kind signal at all (and an absent listing ditto) and is also treated
+ * as capable (connectivity is the separate `status` signal).
+ * @param models - Discovered model entries for one provider.
+ * @returns True when the listing can back chat readiness.
+ */
+export function hasLlmCapableModel(models: ModelInfo[] | undefined,): boolean {
+  if (!models || models.length === 0) { return true; }
+  return models.some((m,) => {
+    const kind = m.raw?.kind;
+    return typeof kind !== "string" || CHAT_CAPABLE_BY_KIND[kind.toLowerCase()] === true;
+  },);
+}
 
 /** Health status for a single provider. */
 export interface ProviderHealthStatus {
@@ -36,7 +60,7 @@ const state = { cache: [] as ProviderHealthStatus[], };
  */
 export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealthStatus[]> {
   const providers = listProviders();
-  getLogger().child({ module: "provider-health", },).info("Scanning providers", { count: providers.length, },);
+  getChildLogger("provider-health",)?.info("Scanning providers", { count: providers.length, },);
 
   const promises: Promise<ProviderHealthStatus>[] = [];
   for (const p of providers) {
@@ -97,7 +121,7 @@ export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealth
         try {
           await upsertModelCapabilities(db, p.name, p.models,);
         } catch (error) {
-          getLogger().child({ module: "provider-health", },).warn("Failed to upsert model capabilities", {
+          getChildLogger("provider-health",)?.warn("Failed to upsert model capabilities", {
             provider: p.name,
             error: error instanceof Error ? error.message : String(error,),
           },);
@@ -110,9 +134,9 @@ export async function scanAllProviders(db?: Kysely<DB>,): Promise<ProviderHealth
   for (const p of updated) { if (p.status === "healthy") { healthy++; } }
   const failed = updated.length - healthy;
   if (failed > 0) {
-    getLogger().child({ module: "provider-health", },).warn("Some providers unreachable", { healthy, failed, },);
+    getChildLogger("provider-health",)?.warn("Some providers unreachable", { healthy, failed, },);
   } else {
-    getLogger().child({ module: "provider-health", },).info("All providers healthy", { count: healthy, },);
+    getChildLogger("provider-health",)?.info("All providers healthy", { count: healthy, },);
   }
 
   return updated;
@@ -186,5 +210,48 @@ export function providerToSummary(p: ProviderHealthStatus,) {
     modelCount: p.models.length,
     latencyMs: p.latencyMs,
     error: p.error,
+  };
+}
+
+/**
+ * Watchdog row for the permission-gated admin surface only.
+ *
+ * Deliberately separate from `state.cache`: the shared health cache is read by
+ * anonymous `GET /api/health`, which must carry no upstream detail. This row
+ * carries no reason/crash text and never touches that cache.
+ */
+export interface WatchdogHealthStatus {
+  name: "watchdog";
+  status: "healthy" | "degraded" | "unhealthy" | "unknown";
+  lastDecision: string | null;
+  lastEventAgeMs: number | null;
+}
+
+const WATCHDOG_STATUS_BY_DECISION: Record<string, WatchdogHealthStatus["status"]> = {
+  wait: "healthy",
+  restart: "degraded",
+  kill: "unhealthy",
+  stop: "unhealthy",
+};
+
+/**
+ * Read the newest watchdog transition for the admin providers view.
+ * @param db - instance DB with the watchdog_events table applied
+ * @returns the row, or null when the supervisor has logged nothing yet
+ */
+export async function getWatchdogHealth(db: Kysely<DB>,): Promise<WatchdogHealthStatus | null> {
+  const newest = await db.selectFrom("watchdog_events",)
+    .select(["decision_kind", "at_ms",],)
+    .orderBy("at_ms", "desc",)
+    .orderBy("id", "desc",)
+    .executeTakeFirst();
+
+  if (!newest) { return null; }
+
+  return {
+    name: "watchdog",
+    status: WATCHDOG_STATUS_BY_DECISION[newest.decision_kind] ?? "unknown",
+    lastDecision: newest.decision_kind,
+    lastEventAgeMs: Math.max(0, Date.now() - newest.at_ms,),
   };
 }

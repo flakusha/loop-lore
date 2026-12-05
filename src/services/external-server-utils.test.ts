@@ -12,7 +12,9 @@
  * requiring mock plumbing.
  */
 import { describe, expect, test, } from "bun:test";
+import { resolve, } from "node:path";
 import {
+  binaryResolutionHint,
   findBinary,
   isHuggingFaceRef,
   isPortFree,
@@ -133,6 +135,150 @@ describe("findBinary", () => {
       expect(path.startsWith("/",),).toBe(true,);
     }
     // Else: null is also acceptable — this test asserts the contract shape only.
+  });
+
+  test("blender PATH name wins over ~/.local/bin and /opt candidates", () => {
+    const path = findBinary("blender", {
+      which: (name,) => name === "blender" ? "/usr/bin/blender" : null,
+      homedir: () => "/home/op",
+      exists: () => true,
+      globSync: () => ["/opt/blender-bin-4.5.15/blender",],
+    },);
+
+    expect(path,).toBe("/usr/bin/blender",);
+  });
+
+  test("blender falls back to expanded ~/.local/bin/blender without shelling out", () => {
+    const path = findBinary("blender", {
+      which: () => null,
+      homedir: () => "/home/op",
+      exists: (p,) => p === "/home/op/.local/bin/blender",
+      globSync: () => [],
+    },);
+
+    expect(path,).toBe("/home/op/.local/bin/blender",);
+  });
+
+  test("blender /opt/blender-bin-* glob picks the highest version", () => {
+    const path = findBinary("blender", {
+      which: () => null,
+      exists: () => false,
+      globSync: (pattern,) =>
+        pattern === "/opt/blender-bin-*/blender"
+          ? ["/opt/blender-bin-4.2.0/blender", "/opt/blender-bin-4.5.15/blender", "/opt/blender-bin-4.9/blender",]
+          : [],
+    },);
+
+    expect(path,).toBe("/opt/blender-bin-4.9/blender",);
+  });
+
+  test("blender /opt/blender* glob takes the first lexicographic match", () => {
+    const path = findBinary("blender", {
+      which: () => null,
+      exists: () => false,
+      globSync: (pattern,) =>
+        pattern === "/opt/blender*/blender"
+          ? ["/opt/blender-fork/blender", "/opt/blenderx/blender",]
+          : [],
+    },);
+
+    expect(path,).toBe("/opt/blender-fork/blender",);
+  });
+
+  test("python resolves its PATH name without absolute candidates", () => {
+    const path = findBinary("python", {
+      which: (name,) => name === "python3" ? "/usr/bin/python3" : null,
+    },);
+
+    expect(path,).toBe("/usr/bin/python3",);
+  });
+
+  test("python returns null when python3 is absent (no absolute fallback)", () => {
+    const path = findBinary("python", {
+      which: () => null,
+      exists: () => true,
+      globSync: () => ["/opt/python3/bin/python",],
+    },);
+
+    expect(path,).toBeNull();
+  });
+
+  test("explicit binaryPath wins over both llama-server PATH candidates", () => {
+    const explicit = "/opt/vendor/llama-server";
+    const onPath = (name: string,) => name === "llama-server" || name === "llama-server-vk" ? `/usr/bin/${name}` : null;
+    expect(onPath("llama-server",),).toBe("/usr/bin/llama-server",);
+    expect(onPath("llama-server-vk",),).toBe("/usr/bin/llama-server-vk",);
+
+    const path = findBinary("llama-cpp", {
+      which: onPath,
+      exists: (p,) => p === explicit,
+      binaryPath: explicit,
+    },);
+
+    expect(path,).toBe(explicit,);
+  });
+
+  test("absent binaryPath keeps PATH discovery", () => {
+    const path = findBinary("sd-cpp", {
+      which: (name,) => name === "sd-server" ? "/usr/bin/sd-server" : null,
+      exists: () => false,
+    },);
+
+    expect(path,).toBe("/usr/bin/sd-server",);
+  });
+
+  test("relative binaryPath resolves against the repo root", () => {
+    const relative = "vendor/llama-swap/bin/llama-swap";
+    const absolute = resolve(relative,);
+    const path = findBinary("llama-swap", {
+      which: () => null,
+      exists: (p,) => p === absolute,
+      binaryPath: relative,
+    },);
+
+    expect(path,).toBe(absolute,);
+  });
+
+  test("missing or empty explicit binaryPath throws instead of falling back to PATH", () => {
+    const options = { which: () => "/usr/bin/llama-server", exists: () => false, };
+    expect(() => findBinary("llama-cpp", { ...options, binaryPath: "/opt/vendor/missing-llama-server", },))
+      .toThrow(/binaryPath does not exist/,);
+
+    expect(() => findBinary("llama-cpp", { ...options, binaryPath: "", },)).toThrow(/Invalid binaryPath/,);
+  });
+});
+
+describe("binaryResolutionHint", () => {
+  test("gives every binary type a static, non-empty build hint", () => {
+    const types = ["llama-cpp", "llama-swap", "sd-cpp", "honkbox", "blender", "python",] as const;
+    for (const type of types) {
+      const hint = binaryResolutionHint(type,);
+      expect(hint.length,).toBeGreaterThan(0,);
+      expect(hint,).toContain("docs/guide/installation.md#build-scenarios",);
+      expect(hint,).toContain("wins over PATH",);
+      expect(hint,).toBe(binaryResolutionHint(type,),);
+    }
+  });
+
+  test("llama.cpp names vendor sync, optional source build, and binaryPath", () => {
+    const hint = binaryResolutionHint("llama-cpp",);
+    expect(hint,).toContain("bun run vendor:sync",);
+    expect(hint,).toContain("bun run init --with-vendor",);
+    expect(hint,).toContain("prebuilt",);
+    expect(hint,).toContain("bun run vendor:build",);
+    expect(hint,).toContain("llama-server",);
+    expect(hint,).toContain("binaryPath",);
+    expect(hint,).toContain("vendor/",);
+  });
+
+  test("llama-swap names the vendored prebuilt and no CMake source build", () => {
+    const hint = binaryResolutionHint("llama-swap",);
+    expect(hint,).toContain("bun run init --with-vendor",);
+    expect(hint,).toContain("bun run vendor:sync",);
+    expect(hint,).toContain("prebuilt",);
+    expect(hint,).toContain("vendor/",);
+    expect(hint,).toContain("binaryPath",);
+    expect(hint,).toContain("does not need the CMake vendor:build path",);
   });
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 410
+// size-allow: 540
 
 /**
  * TUI Chat Picker (pi-tui)
@@ -100,7 +100,7 @@ export function setCreateChat(fn: typeof createChat,): void {
 }
 
 /** Keys the shell owns even while an overlay is focused. */
-const SHELL_F_KEYS = ["f1", "f2", "f3", "f5", "f6",] as const;
+const SHELL_F_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 
 /**
  * Fetch the caller's chats, most recently updated first.
@@ -197,6 +197,11 @@ export class ChatPicker implements Component, Focusable {
       },
       vi: true,
     },);
+  }
+
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
   }
 
   /** @param width */

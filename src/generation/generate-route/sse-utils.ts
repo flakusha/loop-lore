@@ -20,6 +20,11 @@ export function sseData(obj: unknown,): string {
 
 /**
  * Escape HTML special characters for safe injection into rendered output.
+ *
+ * KEPT local on purpose (Bun.escapeHTML adoption, TASK-adopt-bun-escapehtml):
+ * the canonical helper lives in src/routes/views/escape-html.ts, and a
+ * generation-layer module importing from routes/ would invert the layering.
+ * The 5-character table is the canonical equivalent (same entities).
  * @param str
  * @returns {string}
  */

@@ -6,6 +6,64 @@ import { t, } from "../alpine/i18n";
 import type { VnChoice, } from "./choice-cards-state";
 import { buildFreeformInput, } from "./freeform-input";
 
+// ── Focus + live region ──────────────────────────────────────────────────────
+
+/** Guarded focus read: minimal fake DOMs used in tests omit these surfaces. */
+export function focusInsideContainer(container: HTMLElement,): HTMLElement | null {
+  // Fake DOMs in VN unit tests omit activeElement; cast once, then guard at read.
+  const doc = document as unknown as { activeElement?: HTMLElement | null };
+  const active = doc.activeElement ?? null;
+  const host = container as unknown as { contains?: (node: Node,) => boolean };
+  if (!active || typeof host.contains !== "function" || !host.contains(active,)) { return null; }
+  return active;
+}
+
+/** Put focus on the first enabled card, or the container when none remain. */
+export function restoreCardFocus(
+  container: HTMLElement,
+  previous: HTMLElement | null,
+  firstEnabled: HTMLElement | null,
+): void {
+  if (!previous) { return; }
+  if (firstEnabled) {
+    firstEnabled.focus();
+    return;
+  }
+
+  container.tabIndex = -1;
+  container.focus();
+}
+
+/** One persistent node across renders so AT keeps announcing on the same node. */
+let choiceAnnouncer: HTMLElement | null = null;
+
+/** */
+function getChoiceAnnouncer(): HTMLElement {
+  if (!choiceAnnouncer) {
+    choiceAnnouncer = document.createElement("div",);
+    choiceAnnouncer.className = "sr-only";
+    choiceAnnouncer.setAttribute("aria-live", "polite",);
+    choiceAnnouncer.setAttribute("aria-atomic", "true",);
+  }
+
+  return choiceAnnouncer;
+}
+
+/** Announce a choice outcome using existing locale keys only. */
+export function announceChoice(
+  kind: "selected" | "skipped" | "failed",
+  label?: string,
+): HTMLElement {
+  const node = getChoiceAnnouncer();
+  node.textContent = kind === "failed"
+    ? t("toasts.failed",)
+    : kind === "skipped"
+    ? t("common.skip",)
+    : `${t("common.success",)}: ${label ?? t("chats.bulkSelected",)}`;
+
+  return node;
+}
+
 // ── Internal ────────────────────────────────────────────────────────────────
 
 /**
@@ -37,15 +95,19 @@ export function renderChoiceCards(
     }
   }
 
+  const previousFocus = focusInsideContainer(container,);
+
   container.replaceChildren();
 
   const choiceList = document.createElement("div",);
   choiceList.className = "vn-choice-list";
+  let firstEnabled: HTMLElement | null = null;
 
   const renderCard = (choice: VnChoice, isSelected: boolean,) => {
     const card = document.createElement("button",);
     card.className = `vn-choice-card${isSelected ? " vn-choice-card--selected" : ""}`;
     card.type = "button";
+    if (!isSelected && !firstEnabled) { firstEnabled = card; }
 
     const label = document.createElement("span",);
     label.className = "vn-choice-card__label";
@@ -60,7 +122,7 @@ export function renderChoiceCards(
     }
 
     if (isSelected) {
-      card.setAttribute("aria-selected", "true",);
+      card.setAttribute("aria-pressed", "true",);
     }
 
     return card;
@@ -112,4 +174,9 @@ export function renderChoiceCards(
       },
     },),);
   }
+
+  // Fake DOMs in VN unit tests omit body; cast once, then guard at read.
+  const doc = document as unknown as { body?: { append?: (node: Node,) => void } };
+  if (doc.body && typeof doc.body.append === "function") { doc.body.append(getChoiceAnnouncer(),); }
+  restoreCardFocus(container, previousFocus, firstEnabled,);
 }
