@@ -944,6 +944,10 @@
               "type": "boolean",
               "description": "Advisory characteristic tie-break after hard gates (default: false)"
             },
+            "limitHitEvents": {
+              "type": "boolean",
+              "description": "Emit metadata-only limit-hit warn lines (default: false)"
+            },
             "rules": {
               "type": "array",
               "description": "Per-task-type strategy overrides (taskType + strategy)"

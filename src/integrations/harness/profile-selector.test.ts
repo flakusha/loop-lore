@@ -74,11 +74,26 @@ import {
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
+import { setLimitHitEventsEnabled, } from "../../generation/routing/limit-hit";
+import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
+setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "info", },),);
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
   clearRoutingDecisions();
   delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+  setLimitHitEventsEnabled(false,);
 },);
 
 afterEach(() => {
@@ -86,6 +101,7 @@ afterEach(() => {
   resetHarnessSkipReasonCounters();
   clearRoutingDecisions();
   delete process.env[ROUTING_DECISION_OBSERVABILITY_ENV];
+  setLimitHitEventsEnabled(false,);
 },);
 
 /** Build a profile config. */
@@ -120,6 +136,7 @@ function makeSelector(
     characteristics?: readonly GradingCharacteristicRow[];
     characteristicTieBreak?: boolean;
     characteristicNow?: number;
+    ledger?: UsageLedger;
   } = {},
 ): {
   selector: ProfileSelector;
@@ -131,7 +148,7 @@ function makeSelector(
   const selector = new ProfileSelector(
     {
       registry,
-      ledger: new UsageLedger(opts.clock ?? ((): number => 1),),
+      ledger: opts.ledger ?? new UsageLedger(opts.clock ?? ((): number => 1),),
       breaker: new ProfileBreaker(registry.healthThresholds.bind(registry,), opts.clock ?? ((): number => 1),),
     },
     {
@@ -1031,3 +1048,87 @@ describe("ProfileSelector advisory characteristic tie-break", () => {
     expect(picks.map((c,) => c.profile),).toEqual(["ok",],);
   });
 });
+
+describe("ProfileSelector limit-hit skips", () => {
+  /** Assert one denial surfaces its skip code and emits the mapped metadata. */
+  async function expectDenied(
+    code: "quota_exhausted" | "rpm_exceeded" | "token_cap_exceeded",
+    opts: {
+      extra?: Partial<AcpProfileConfig>;
+      specs?: Parameters<typeof fakeFactory>[0];
+      ledger?: UsageLedger;
+    },
+  ): Promise<void> {
+    setLimitHitEventsEnabled(true,);
+    const next = captureLimitHit();
+    const { selector, factory, } = makeSelector(
+      [cfg("p", "zai/glm", "zai/flash", opts.extra ?? {},),],
+      opts.specs ?? { p: { models: ["zai/glm", "zai/flash",], }, },
+      { clock: (): number => 10_000, ledger: opts.ledger, },
+    );
+
+    const requirement: TurnRequirement = {
+      taskType: "mechanical",
+      needsCapabilities: [],
+      turnId: "turn-limit",
+    };
+
+    await expect(selector.runTurn(requirement, "secret prompt text", factory,),).rejects.toThrow(`${code}:p`,);
+    await next;
+
+    const hits = logEntries.filter((entry,) => entry.message === "harness limit hit");
+    expect(hits,).toHaveLength(1,);
+    expect(hits[0]?.meta,).toMatchObject({
+      reason: code,
+      provider: "p",
+      model: "zai/flash",
+      task: "mechanical",
+      turnId: "turn-limit",
+    },);
+
+    expect(typeof hits[0]?.meta?.resetAtMs,).toBe("number",);
+    expect(JSON.stringify(hits,),).not.toContain("secret prompt text",);
+  }
+
+  it("an exhausted quota report surfaces quota_exhausted and emits", async () => {
+    await expectDenied("quota_exhausted", {
+      specs: {
+        p: {
+          models: ["zai/glm", "zai/flash",],
+          quotaSurface: "omp-ext",
+          usageReports: [{
+            providerId: "zai",
+            status: "exhausted",
+            remainingFraction: 0,
+            resetsAt: "2099-01-01T00:00:00.000Z",
+          },],
+        },
+      },
+    },);
+  });
+
+  it("an rpm denial surfaces rpm_exceeded and emits", async () => {
+    const ledger = new UsageLedger((): number => 10_000);
+    ledger.record("p", 0,);
+    await expectDenied("rpm_exceeded", { extra: { limits: { rpm: 1, }, }, ledger, },);
+  });
+
+  it("a token-cap denial surfaces token_cap_exceeded and emits", async () => {
+    const ledger = new UsageLedger((): number => 10_000);
+    ledger.record("p", 10,);
+    await expectDenied("token_cap_exceeded", { extra: { limits: { tokensPerDay: 5, }, }, ledger, },);
+  });
+});
+
+/** Structured log entries; cleared before each limit-hit case. */
+const logEntries: LogEntry[] = [];
+
+/** Await the next limit-hit warn line. */
+function captureLimitHit(): Promise<LogEntry> {
+  logEntries.length = 0;
+  nextLimitHit = Promise.withResolvers<LogEntry>();
+  return nextLimitHit.promise;
+}
+
+/** Resolves when a limit-hit warn line reaches the capture transport. */
+let nextLimitHit: PromiseWithResolvers<LogEntry> | null = null;

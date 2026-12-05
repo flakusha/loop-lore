@@ -62,6 +62,14 @@ import {
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
 import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } from "../integrations/harness/runtime";
 
+import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {
   if (config.byoKey?.enabled && !config.byoKey.encryptionKey) {
@@ -235,6 +243,8 @@ export async function start() {
   // One boot-time catalog load, after the schema exists. The holder feeds
   // generation callers; the same rows feed the harness advisory tie-break.
   const characteristicTieBreak = config.generation?.routing?.characteristicTieBreak === true;
+  const limitHitEventsEnabled = config.generation?.routing?.limitHitEvents === true;
+  setLimitHitEventsEnabled(limitHitEventsEnabled,);
   const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
   setRoutingCatalog(characteristics,);
   if (features.harness) {

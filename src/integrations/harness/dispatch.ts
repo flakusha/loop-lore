@@ -250,6 +250,7 @@ export async function dispatchHarnessTurn(
   const turnKey = options.turnKey ?? randomUUID();
   const requirement: TurnRequirement = {
     taskType: HARNESS_TASK_TYPE,
+    turnId: turnKey,
     needsCapabilities: [],
     // Pinned keeps the gate-cleared profile; unpinned omits the field so the
     // selector runs its existing failover order.
