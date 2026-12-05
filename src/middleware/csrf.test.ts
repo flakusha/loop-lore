@@ -723,3 +723,68 @@ describe("decideCsrf — logger integration", () => {
     expect(warns,).toEqual([],);
   });
 });
+
+describe("decideCsrf — peer mesh POSTs with CSRF enabled", () => {
+  const PSK = "mesh-psk-for-csrf-tests";
+  const opts = { secret: SECRET, enabled: true, meshPsk: PSK, };
+  const args = {
+    method: "POST",
+    routePattern: "/api/mesh-deliver",
+    sessionId: null,
+    requestId: "peer-request",
+  };
+
+  test("accepts the authenticated mesh bearer without a cookie token", async () => {
+    const { meshBearerAuthorization, } = await import("../federation/mesh-proof");
+    const decision = decideCsrf(opts, {
+      ...args,
+      headers: makeHeaders({ authorization: await meshBearerAuthorization(PSK,), },),
+    },);
+
+    expect(decision.ok,).toBe(true,);
+    expect(decision.cookieToIssue,).toBeNull();
+  });
+
+  test("rejects an unauthenticated mesh POST even with a valid double-submit pair", async () => {
+    const { meshBearerAuthorization, } = await import("../federation/mesh-proof");
+    const token = mintCsrfToken(SECRET, `anonymous::${args.requestId}`, {},);
+    const decision = decideCsrf(opts, {
+      ...args,
+      headers: makeHeaders({
+        cookie: `${CSRF_COOKIE}=${token}`,
+        [CSRF_HEADER]: token,
+        authorization: await meshBearerAuthorization("wrong-psk",),
+      },),
+    },);
+
+    expect(decision.ok,).toBe(false,);
+  });
+
+  test("a non-mesh bearer keeps the existing non-ambient credential skip", () => {
+    const decision = decideCsrf(opts, {
+      ...args,
+      routePattern: "/api/foo",
+      headers: makeHeaders({ authorization: "Bearer session-token", },),
+    },);
+
+    expect(decision.ok,).toBe(true,);
+  });
+});
+
+describe("decideCsrf — instance-scoped CSRF token", () => {
+  const originalInstance = process.env.LOOP_LORE_INSTANCE;
+
+  afterEach(() => {
+    if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+    else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
+  },);
+
+  test("a token minted for one instance cannot verify on another", () => {
+    process.env.LOOP_LORE_INSTANCE = "alpha";
+    const token = mintCsrfToken(SECRET, "session-1", {},);
+    expect(verifyCsrfToken(SECRET, token, "session-1",),).toBe(true,);
+
+    process.env.LOOP_LORE_INSTANCE = "beta";
+    expect(verifyCsrfToken(SECRET, token, "session-1",),).toBe(false,);
+  });
+});

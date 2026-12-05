@@ -5,8 +5,8 @@
 // Bun.escapeHTML adoption), imported from ../views/escape-html and re-exported
 // below — strictly stricter than this module's old four-character copy, one
 // escape table instead of a duplicate.
+import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import type { TranslatorFn, } from "../../i18n/types";
-import { LL_TOKEN, } from "../../regex/cookies";
 import { type HttpStatusCode, jsonError, } from "../http-utils";
 import { escapeHtml, } from "../views/escape-html";
 
@@ -113,9 +113,7 @@ function errorResponse(
  * @returns the `ll_token` cookie value, or null when absent
  */
 function getTokenFromCookie(request: Request,): string | null {
-  const cookieHeader = request.headers.get("Cookie",);
-  if (!cookieHeader) { return null; }
-  return LL_TOKEN.exec(cookieHeader,)?.[1] ?? null;
+  return readNamedCookie(request.headers.get("Cookie",), authCookieName(),);
 }
 
 export {

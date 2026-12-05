@@ -220,6 +220,7 @@ export function createApp(deps: AppDeps,) {
     secret: effectiveCsrfSecret,
     enabled: csrfEnabled,
     cookieSecureOverride,
+    meshPsk: config.federation?.meshPsk || undefined,
   };
 
   // The CSRF wiring (onBeforeHandle + onAfterHandle) lives in

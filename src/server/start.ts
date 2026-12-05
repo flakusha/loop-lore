@@ -17,6 +17,8 @@ import { runDataMigrations, runMigrations, } from "../db/migrate";
 import { seedDefaultActors, } from "../db/seed";
 import { createApp, } from "../elysia-app";
 import { featuresForOpts, } from "../features/surface";
+import { bootstrapPeersFromConfig, } from "../federation/bootstrap-peers";
+import { isRelayNode, } from "../federation/peer-capabilities";
 import { initializeProviders, } from "../generation";
 import { initDefaultHooks, } from "../generation/hooks";
 import { bindSharedQuotaEngine, } from "../generation/quota-engine";
@@ -149,7 +151,9 @@ export async function start() {
   initAnonymousMode(config,);
 
   // ── Auto-discover SD backends if not configured ──────────
-  if (!config.generation.providers.sd || config.generation.providers.sd.length === 0) {
+  // Relay nodes route and advertise only: no provider registry to fill.
+  const relayNode = isRelayNode(config,);
+  if (!relayNode && (!config.generation.providers.sd || config.generation.providers.sd.length === 0)) {
     const { discoverBackends, backendToConfig, } = await import("../services/sd-discovery");
     const discovered = await discoverBackends({ timeoutMs: 2000, },);
     if (discovered.length > 0) {
@@ -166,8 +170,10 @@ export async function start() {
     }
   }
 
-  initializeProviders(config,);
-  initDefaultHooks();
+  if (!relayNode) {
+    initializeProviders(config,);
+    initDefaultHooks();
+  }
 
   const database = getDatabase(resolveDbPath(process.env, config.server,),);
   const logger = getLogger();
@@ -239,6 +245,12 @@ export async function start() {
 
   await runMigrations(database,); // ensure DB schema ready before serving
   await runDataMigrations(database,); // row-level, after schema is final, before seeding
+
+  // Operator-configured peers become trusted registry rows before traffic
+  // is served; never downgrades a trusted row, writes no token material.
+  if (config.federation?.enabled === true && features.federation) {
+    await bootstrapPeersFromConfig({ database, config, },);
+  }
 
   // One boot-time catalog load, after the schema exists. The holder feeds
   // generation callers; the same rows feed the harness advisory tie-break.

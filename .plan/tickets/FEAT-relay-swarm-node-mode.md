@@ -3,7 +3,7 @@
 
 # FEAT: Relay/swarm node mode
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** low
 **Effort:** Large
 **Epic:** epic-federation-offload-quotas.md
@@ -57,4 +57,8 @@ Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current fed
 - [ ] A relay node does not register a local workload executor and cannot execute `/api/peer-work/run` locally.
 - [ ] Config trust and DB state reconcile to one effective trust decision, with default-deny for gossip-learned origins.
 - [ ] Runbook, health line and tests cover the new mode.
+
+## Resolution
+
+Groundwork only (2026-12-05): `federation.nodeRole: instance|relay`; relays skip provider/hook init and do not mount `/api/peer-work/run`, while advertisement, gossip, registry and admin stay live. Relay workload classes are excluded from selection. Multi-hop forwarding (TTL, loop detection, path headers, per-hop auth) and relay-capability enum changes remain deferred; ticket stays In Progress.
 

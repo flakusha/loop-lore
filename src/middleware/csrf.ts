@@ -9,6 +9,8 @@
  * unsafe methods, 403 on mismatch. https://bun.com/docs/runtime/csrf
  */
 
+import { DEFAULT_INSTANCE_SLUG, resolveInstanceSlug, } from "../config/state-dir";
+import { verifyMeshBearer, } from "../federation/mesh-proof";
 import type { Logger, } from "../logger";
 
 export const CSRF_HEADER = "x-csrf-token";
@@ -56,6 +58,8 @@ export interface CsrfMiddlewareOptions {
   cookieSecureInProd?: boolean | undefined;
   /** Logger used for security-event audit lines. Optional. */
   logger?: Logger | undefined;
+  /** Mesh PSK: when set, mesh POSTs must carry its PSK-derived bearer proof. */
+  meshPsk?: string | undefined;
 }
 
 /**
@@ -148,6 +152,19 @@ export function buildCsrfCookie(
 }
 
 /**
+ * Bind a CSRF token to this instance as well as the session. Cookies ignore
+ * ports, so a token minted by a sibling instance must not verify here when
+ * both servers share one browser cookie jar. The default instance keeps the
+ * historical binding.
+ * @param sessionId Session id or anonymous/solo binding
+ * @returns Instance-scoped binding
+ */
+function instanceScopedBinding(sessionId: string,): string {
+  const slug = resolveInstanceSlug();
+  return slug === DEFAULT_INSTANCE_SLUG ? sessionId : `${slug}::${sessionId}`;
+}
+
+/**
  * Mint a CSRF token bound to the requesting session.
  *
  * `sessionId` MUST be stable for the lifetime of the token. For pre-auth
@@ -166,7 +183,7 @@ export function mintCsrfToken(
   opts: { expiresInMs?: number },
 ): string {
   return Bun.CSRF.generate(secret, {
-    sessionId,
+    sessionId: instanceScopedBinding(sessionId,),
     expiresIn: opts.expiresInMs ?? CSRF_COOKIE_MAX_AGE_SECS * 1000,
   },);
 }
@@ -190,7 +207,7 @@ export function verifyCsrfToken(
   if (token.length === 0) { return false; }
   return Bun.CSRF.verify(token, {
     secret,
-    sessionId,
+    sessionId: instanceScopedBinding(sessionId,),
     maxAge: CSRF_COOKIE_MAX_AGE_SECS * 1000,
   },);
 }
@@ -260,6 +277,21 @@ export function decideCsrf(
 
   // ── Verification path (unsafe methods, non-exempt routes) ────────
   if (isUnsafe && !isExempt) {
+    // Peer mesh POSTs are exempt ONLY when they carry the PSK-derived
+    // bearer proof. There is no blanket route exemption: an
+    // unauthenticated caller still hits the double-submit check (and fails).
+    if (
+      opts.meshPsk &&
+      (routeKey.startsWith("POST /api/mesh-",) || routeKey.startsWith("POST /api/mesh/",))
+    ) {
+      if (!verifyMeshBearer(opts.meshPsk, args.headers.get("authorization",),)) {
+        opts.logger?.warn("csrf.mesh_peer_proof_failed", { method, route: routeKey, },);
+        return { ok: false, cookieToIssue: null, };
+      }
+
+      return { ok: true, cookieToIssue: null, };
+    }
+
     // Bearer-credential requests (JWT session token or integration token)
     // carry their proof in the Authorization header — a NON-ambient
     // credential a cross-site page cannot attach: setting a custom header

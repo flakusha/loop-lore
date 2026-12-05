@@ -44,6 +44,23 @@ import {
 import { SettingsOverlay, } from "./settings-overlay";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
+import "../config/feature-flag";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 450
+/**
+ * TUI App Shell (pi-tui)
+ *
+ * One pi-tui engine whose root child is an `AppShell` component: chat column
+ * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
+ * The full-screen overlays (chat picker, harness, models) are the same
+ * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
+ *
+ * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
+ */
+
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
 

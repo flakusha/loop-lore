@@ -24,7 +24,7 @@ import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, } from "../config/schema";
 import { getGossipOrigins, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
-import { declaredWorkloadClasses, } from "../federation/peer-capabilities";
+import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
 import { createLocalPeerWorkExecutor, } from "../federation/peer-work-execute";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
@@ -160,6 +160,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
       const identity = await computeBuildIdentity();
       return jsonResponse({
         instanceId: instanceId(config,),
+        nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,
           version: APP_VERSION,
@@ -184,11 +185,16 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
 
   mountMeshApi(app, opts,);
   if (meshIntelEnabled()) { mountMeshIntelApi(app, opts,); }
-  mountPeerWorkApi(app, {
-    ...opts,
-    encryptionKey: config.byoKey?.encryptionKey ?? "",
-    runWorkload: createLocalPeerWorkExecutor({ config, },),
-  },);
+
+  // A relay participates in discovery and the registry but never executes
+  // a peer workload: no provider init, no local executor, no work route.
+  if (!isRelayNode(config,)) {
+    mountPeerWorkApi(app, {
+      ...opts,
+      encryptionKey: config.byoKey?.encryptionKey ?? "",
+      runWorkload: createLocalPeerWorkExecutor({ config, },),
+    },);
+  }
 
   return app;
 }
