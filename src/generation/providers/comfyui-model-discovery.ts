@@ -134,7 +134,7 @@ function registryOptions(
   for (const hint of MODEL_LOADER_INPUTS[role]) {
     const inputs = info[hint.node]?.input;
     const raw = inputs?.required?.[hint.input] ?? inputs?.optional?.[hint.input];
-    names.push(...comboOptions(raw,),);
+    for (const name of comboOptions(raw,)) { names.push(name,); }
   }
 
   return names;
@@ -182,7 +182,7 @@ async function listRoleFolders(
   for (const folder of toTry) {
     if (!available.has(folder,)) { continue; }
     try {
-      names.push(...await client.listModelFolder(folder,),);
+      for (const name of await client.listModelFolder(folder,)) { names.push(name,); }
     } catch (error) {
       getLogger().child({ module: "comfyui-model-discovery", },).warn(
         "ComfyUI model folder unavailable",
@@ -225,7 +225,10 @@ export async function discoverComfyUIModels(client: ComfyUIModelClient,): Promis
   const discovered = {} as Record<ComfyUIModelRole, string[]>;
   for (const role of COMFYUI_MODEL_ROLES) {
     const names: string[] = info === undefined ? [] : registryOptions(info, role,);
-    if (names.length === 0) { names.push(...await listRoleFolders(client, available, role,),); }
+    if (names.length === 0) {
+      for (const name of await listRoleFolders(client, available, role,)) { names.push(name,); }
+    }
+
     discovered[role] = filterComfyUIModelNames(role, names,);
   }
 

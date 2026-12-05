@@ -107,10 +107,11 @@ export function truncateLines(lines: string[], budgetTokens: number,): string[] 
   for (let i = lines.length - 1; i >= head.length; i--) {
     const cost = defaultTokenCount(lines[i]!,);
     if (used + cost > budgetTokens) { break; }
-    tail.unshift(lines[i]!,);
+    tail.push(lines[i]!,);
     used += cost;
   }
 
+  tail.reverse();
   return [...head, ...tail,];
 }
 
