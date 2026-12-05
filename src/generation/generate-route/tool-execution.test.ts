@@ -111,6 +111,7 @@ describeReal("executeToolCalls context forwarding", () => {
       tool: string;
       tool_catalog: { tool_catalog_hash: string };
     };
+
     expect(parsed.code,).toBe("unknown_tool",);
     expect(parsed.tool,).toBe("stale_tool_name",);
     expect(parsed.tool_catalog.tool_catalog_hash,).toBe(TOOL_CATALOG_HASH,);

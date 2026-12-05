@@ -47,5 +47,6 @@ export function buildQualityMetadata(metrics: QualityMetrics,): string {
     [QUALITY_METADATA_KEY]: metrics,
     tool_catalog: toolCatalogStamp(),
   },);
+
   return r.ok ? r.value : "{}";
 }
