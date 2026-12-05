@@ -6,6 +6,7 @@
  * a fallback would append a second, complete reply after the partial one.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
+import type { LimitHitEvent, } from "../../integrations/harness/limit-hit-event";
 import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
 import { setLimitHitEventsEnabled, } from "../routing/limit-hit";
 import { callWithFailover, } from "./call-with-failover";
@@ -93,6 +94,140 @@ describe("callWithFailover — partial stream", () => {
     expect(chunks,).toEqual([{ type: "content", content: "partial", },],);
     expect(primaryCalls,).toEqual(["called",],);
     expect(fallbackCalls,).toEqual([],);
+  });
+});
+
+/** Deterministic fake provider failure carrying only limit metadata. */
+function limitFailure(fields: { statusCode?: number; reason?: string; resetAt?: string },): Error {
+  return Object.assign(new Error("fake provider failure",), fields,);
+}
+
+function failingProvider(name: string, error: Error,): { name: string; provider: LLMProvider } {
+  return {
+    name,
+    provider: {
+      capabilities: { streaming: false, },
+      complete: async () => {
+        throw error;
+      },
+      stream: async () => {
+        throw error;
+      },
+      healthCheck: async () => ({ status: "ok" as const, }),
+      listModels: async () => [],
+    } as unknown as LLMProvider,
+  };
+}
+
+async function failureOf(run: () => Promise<unknown>,): Promise<Error> {
+  try {
+    await run();
+  } catch (error) {
+    return error as Error;
+  }
+
+  throw new Error("expected the failover to throw",);
+}
+
+describe("callWithFailover — limit hits", () => {
+  for (
+    const [reason, fields,] of [
+      ["429", { statusCode: 429, resetAt: "2030-01-01T00:00:00.000Z", },],
+      ["quota", { reason: "quota", },],
+      ["rpm", { reason: "rpm", },],
+      ["token-cap", { reason: "tokensPerDay", },],
+    ] as const
+  ) {
+    test(`${reason} failure emits a typed event and a stable reason`, async () => {
+      setLimitHitEventsEnabled(true,);
+      const events: LimitHitEvent[] = [];
+      const name = `cfw-limit-${reason}`;
+      const thrown = await failureOf(() =>
+        callWithFailover(
+          [failingProvider(name, limitFailure(fields,),),],
+          {
+            model: "model-x",
+            messages: [],
+            params: {},
+            harness: {
+              task: "generate-route",
+              turnId: "turn-9",
+              limitHitSink: (event,) => {
+                events.push(event,);
+              },
+            },
+          },
+        )
+      );
+
+      expect(events,).toEqual([{
+        reason,
+        provider: name,
+        model: "model-x",
+        task: "generate-route",
+        turnId: "turn-9",
+        ...(reason === "429" ? { resetAt: "2030-01-01T00:00:00.000Z", } : {}),
+      },],);
+
+      expect(thrown.message,).toContain(`[limit_hit=${reason}]`,);
+    });
+  }
+
+  test("default-off carrier still surfaces the reason without a sink", async () => {
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [failingProvider("cfw-off", limitFailure({ reason: "quota", },),),],
+        { model: "model-x", messages: [], params: {}, harness: { task: "generate-route", turnId: "turn-9", }, },
+      )
+    );
+
+    expect(thrown.message,).toContain("[limit_hit=quota]",);
+  });
+
+  test("redaction applies to the failover event as well", async () => {
+    setLimitHitEventsEnabled(true,);
+    const events: LimitHitEvent[] = [];
+    await failureOf(() =>
+      callWithFailover(
+        [failingProvider("cfw-redact", limitFailure({ statusCode: 429, },),),],
+        {
+          model: "model-x",
+          messages: [],
+          params: {},
+          harness: {
+            task: "Bearer sk-secret1234567890",
+            limitHitSink: (event,) => {
+              events.push(event,);
+            },
+          },
+        },
+      )
+    );
+
+    expect(events[0]?.task,).toBe("[redacted]",);
+    expect(JSON.stringify(events,),).not.toContain("sk-secret1234567890",);
+  });
+
+  test("generic failure keeps the current message and emits nothing", async () => {
+    const events: LimitHitEvent[] = [];
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [failingProvider("cfw-generic", new Error("boom",),),],
+        {
+          model: "model-x",
+          messages: [],
+          params: {},
+          harness: {
+            limitHitSink: (event,) => {
+              events.push(event,);
+            },
+          },
+        },
+      )
+    );
+
+    expect(thrown.message,).toBe("All providers failed: cfw-generic: boom",);
+    expect(events,).toEqual([],);
   });
 });
 
