@@ -144,6 +144,20 @@ describe("createRequestHandler — API JSON responses", () => {
     expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
   });
 
+  test("route-set Cache-Control is preserved verbatim", async () => {
+    const app = stubApp({
+      "/api/v1/ping": new Response('{"ok":true}', {
+        headers: {
+          "content-type": "application/json",
+          "cache-control": "no-store",
+        },
+      },),
+    },);
+    const handle = createRequestHandler(app, handlerConfig(headersConfig(),), logger,);
+    const out = await handle(new Request("https://localhost/api/v1/ping",),);
+    expect(out.headers.get("Cache-Control",),).toBe("no-store",);
+  });
+
   test("client X-Request-Id is echoed; absent ids are generated", async () => {
     const echoed = await handle(
       new Request("https://localhost/api/v1/ping", { headers: { "x-request-id": "caller-id-123", }, },),
