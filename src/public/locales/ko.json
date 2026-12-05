@@ -161,7 +161,13 @@
       "resignBody": "이 채팅의 공동 소유권을 포기합니다. 나중에 다른 소유자가 다시 추가할 수 있습니다.",
       "resignSubmit": "사임",
       "resignSubmitting": "사임 중…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "대기 중인 메시지가 서버에서 거부되었고(HTTP {status}) 삭제되었습니다.",
     "outboxMaxAttempts": "대기 중인 메시지가 반복적으로 실패하여 삭제되었습니다.",
     "providerDeleted": "제공자를 삭제했습니다",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "월드 타임라인 브랜치 관리 (list/fork/switch)",

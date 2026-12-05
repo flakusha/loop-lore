@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, mock, test, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import type { TranslationMap, } from "../i18n";
 import { chatActions, } from "./chat-actions";
 import { chatGenerations, } from "./chat-generations";
 import { createLogger, } from "./logger";
@@ -333,7 +334,7 @@ async function flush(): Promise<void> {
 const realEventSource = (globalThis as Record<string, unknown>)["EventSource"];
 const realDocument = (globalThis as Record<string, unknown>)["document"];
 const realPurify = (globalThis as Record<string, unknown>)["__DOMPurify"];
-
+const realCatalog = globalThis.__localeStrings;
 function stubGlobals(container: { innerHTML: string } | null, sanitize?: (html: string,) => string,) {
   (globalThis as Record<string, unknown>)["EventSource"] = FakeEventSource;
   FakeEventSource.instances = [];
@@ -355,6 +356,14 @@ function stubGlobals(container: { innerHTML: string } | null, sanitize?: (html: 
 
 beforeAll(() => {
   createLogger({ level: "error", },);
+  globalThis.__localeStrings = {
+    status: {
+      characterResponding: "Character is responding...",
+      generatingProgress: "Generating{elapsed}{chars}",
+      generationElapsed: " ({seconds}s)",
+      generationChars: " · {count} chars",
+    },
+  } as TranslationMap;
 },);
 
 afterAll(() => {
@@ -367,6 +376,7 @@ afterAll(() => {
   }
 
   genHandler = null;
+  globalThis.__localeStrings = realCatalog;
 },);
 
 describeOrSkip("connectGenerationSSE", () => {

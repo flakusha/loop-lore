@@ -161,7 +161,13 @@
       "resignBody": "このチャットの共同所有権を放棄します。後で別のオーナーが再び追加できます。",
       "resignSubmit": "辞退",
       "resignSubmitting": "辞退中…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "待機中のメッセージがサーバーに拒否され（HTTP {status}）、破棄されました。",
     "outboxMaxAttempts": "待機中のメッセージは繰り返し失敗したため破棄されました。",
     "providerDeleted": "プロバイダーを削除しました",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "ワールドのタイムラインブランチを管理 (list/fork/switch)",

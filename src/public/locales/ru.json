@@ -161,7 +161,13 @@
       "resignBody": "Вы откажетесь от совладения этим чатом. Другой владелец сможет добавить вас позже.",
       "resignSubmit": "Отказаться",
       "resignSubmitting": "Отказ…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "Сообщение из очереди отклонено сервером (HTTP {status}) и удалено.",
     "outboxMaxAttempts": "Сообщение из очереди несколько раз не удалось отправить и оно было удалено.",
     "providerDeleted": "Провайдер удалён",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "Управление ветками мировой хронологии (list/fork/switch)",
