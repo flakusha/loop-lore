@@ -13,9 +13,19 @@ import {
   ModelRouter,
   noteCachedInputTokens,
   type RoutableModel,
+  routingReorders,
 } from "./router";
 import type { GenerationRoutingConfig, } from "./routing-config";
 import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
+
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Router tests: one per strategy, capability filtering, determinism, the
+ * unknown-metadata rule, and the config-rule / fallback-cap knobs.
+ */
 
 /** A candidate with no cost/latency annotations — the common case. */
 function bare(name: string,): RoutableModel {
@@ -215,6 +225,104 @@ describe("ModelRouter", () => {
         const second = order(router.route(INTERACTIVE_TURN, candidates,),);
         expect(first,).toEqual(second,);
       }
+    });
+  });
+
+  describe("advisory characteristic tie-break", () => {
+    const NOW = Date.parse("2026-12-05T12:05:00.000Z",);
+
+    function graded(
+      name: string,
+      verdict = "good",
+      extra: Partial<GradingCharacteristicRow> = {},
+    ): GradingCharacteristicRow {
+      return {
+        provider: name,
+        model: `${name}-model`,
+        profile: "",
+        tier: "",
+        task_type: "",
+        surface: "",
+        context_band: "",
+        verdict,
+        confidence: 1,
+        sample_count: 20,
+        use_scenario_tags_json: "[]",
+        pitfall_tags_json: "[]",
+        evidence_refs_json: "[]",
+        quality_score: 1,
+        error_rate: 0,
+        latency_p50_ms: null,
+        latency_p95_ms: null,
+        cost_per_1k_observed: null,
+        window_start: "2026-12-05T11:00:00.000Z",
+        window_end: "2026-12-05T12:00:00.000Z",
+        last_graded_at: "2026-12-05T12:00:00.000Z",
+        rubric_version: "v1",
+        source: "shadow",
+        ...extra,
+      };
+    }
+
+    const pair = (): RoutableModel[] => [bare("a",), bare("b",),];
+
+    it("leaves the input order untouched when the flag is off", () => {
+      const router = new ModelRouter();
+      const catalog = [graded("b",),];
+      expect(order(router.route(INTERACTIVE_TURN, pair(), { catalog, now: NOW, },),),).toEqual(["a", "b",],);
+      expect(routingReorders(),).toBe(false,);
+      expect(routingReorders({ strategy: "capability-match", },),).toBe(false,);
+    });
+
+    it("leaves the input order untouched for unknown, low-confidence and stale rows", () => {
+      const router = new ModelRouter({ strategy: "capability-match", characteristicTieBreak: true, },);
+      const neutral = [
+        graded("b", "insufficient",),
+        graded("b", "good", { confidence: 0.1, },),
+        graded("b", "good", { window_end: "2026-12-01T12:00:00.000Z", },),
+      ];
+
+      for (const catalog of neutral.map((row,) => [row,])) {
+        expect(order(router.route(INTERACTIVE_TURN, pair(), { catalog, now: NOW, },),),).toEqual(["a", "b",],);
+      }
+    });
+
+    it("applies a deterministic advisory order without dropping candidates", () => {
+      const router = new ModelRouter({ strategy: "capability-match", characteristicTieBreak: true, },);
+      const catalog = [graded("a", "poor",), graded("b", "good",),];
+      const first = router.route(INTERACTIVE_TURN, pair(), { catalog, now: NOW, },);
+      expect(order(first,),).toEqual(["b", "a",],);
+      expect(first.fallbacks,).toHaveLength(1,);
+      expect(order(router.route(INTERACTIVE_TURN, pair(), { catalog, now: NOW, },),),).toEqual(["b", "a",],);
+      expect(routingReorders({ strategy: "capability-match", characteristicTieBreak: true, },),).toBe(true,);
+    });
+
+    it("keeps capability and context hard gates intact with the flag on", () => {
+      const router = new ModelRouter({ strategy: "capability-match", characteristicTieBreak: true, },);
+      const catalog = [graded("b",),];
+      const signal: TaskSignal = { taskType: "interactive-turn", requiresCapabilities: ["tools",], };
+      const candidates: RoutableModel[] = [
+        bare("a",),
+        { ...bare("b",), capabilities: { tools: false, }, },
+      ];
+
+      expect(order(router.route(signal, candidates, { catalog, now: NOW, },),),).toEqual(["a",],);
+
+      const context: TaskSignal = { taskType: "interactive-turn", estimatedTokens: 1000, };
+      expect(order(router.route(context, [
+        bare("a",),
+        { ...bare("b",), contextWindow: 100, },
+      ], { catalog, now: NOW, },),),).toEqual(["a",],);
+    });
+
+    it("keeps static strategy order when the catalog is absent", () => {
+      const router = new ModelRouter({ strategy: "cheapest", characteristicTieBreak: true, },);
+      const candidates = [
+        { ...bare("a",), costPer1kTokens: 2, },
+        { ...bare("b",), costPer1kTokens: 1, },
+      ];
+
+      expect(order(router.route(INTERACTIVE_TURN, candidates, { now: NOW, },),),).toEqual(["b", "a",],);
     });
   });
 });

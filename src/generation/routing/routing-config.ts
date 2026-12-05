@@ -25,6 +25,8 @@ export interface GenerationRoutingConfig {
   strategy: ModelRoutingStrategy;
   /** Hard cap on the fallback chain; entries past it are dropped. */
   fallbacks?: number;
+  /** Advisory characteristic tie-break after hard gates; off by default. */
+  characteristicTieBreak?: boolean;
   /** Per-task-type strategy overrides. */
   rules?: RoutingRule[];
 }
