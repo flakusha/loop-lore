@@ -2,17 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * src/cli/doctor.ts — `bun run doctor`: print the setup-state report without a
- * running server.
- *
- * One renderer, one check set: the CLI calls the same `setupChecks` the
- * setup-state endpoint consumes and renders through the existing
- * `renderDoctorReport` (the /doctor assistant command's renderer) — no second
- * renderer, no HTTP dependency. Bootstrap reuses the server's init helpers
- * (`loadConfig`, lazy `getDatabase`). Exit codes: 0 all checks ok, 1 any check
- * failing, 2 usage or bootstrap error.
+ * src/cli/doctor.ts — `bun run doctor`: print the full startup check report
+ * without a running server. Both consumers (this CLI and /health/ready) call
+ * the same `collectStartupChecks` module. Exit 0 when required checks pass;
+ * optional surfaces being off is healthy, not an error. Exit 2 = bootstrap.
  */
-
 import "../config/instance-flag";
 import type { Kysely, } from "kysely";
 import { renderDoctorReport, } from "../assistant/commands/doctor";
@@ -20,7 +14,7 @@ import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
-import { type SetupCheck, setupChecks, } from "../routes/setup/checks";
+import { collectStartupChecks, type StartupReport, } from "../server/startup-checks";
 import { jsonStringifyOr, } from "../utils";
 import { flag, object, runScript, withDefault, } from "./parser";
 
@@ -30,37 +24,44 @@ export const doctorParser = object({
 },);
 
 /**
- * Collect the setup checks through the shared probe module (stable ids, stable
- * order — the same call the setup-state endpoint makes).
- * @param config - Loaded app config.
- * @param db - Optional database handle for model-role overrides.
- * @returns The checks, always the same ids in the same order.
+ * Collect the full startup report through the shared module.
+ * @param config - loaded app config
+ * @param db - database handle
+ * @returns checks, resolved paths and aggregate readiness
  */
 export async function collectDoctorChecks(
-  config: Parameters<typeof setupChecks>[0],
-  db?: Kysely<DB>,
-): Promise<SetupCheck[]> {
-  return setupChecks(config, db,);
+  config: Parameters<typeof collectStartupChecks>[0]["config"],
+  db: Kysely<DB>,
+): Promise<StartupReport> {
+  return collectStartupChecks({ config, database: db, },);
 }
 
 /** JSON envelope for `--json`: the lolo-style `{ data }` wrapper. */
-export function doctorJsonEnvelope(checks: SetupCheck[],): string {
-  const allOk = checks.every((check,) => check.ok);
-  return jsonStringifyOr({ data: { allOk, checks, }, }, "{}",);
+export function doctorJsonEnvelope(report: StartupReport,): string {
+  return jsonStringifyOr({
+    data: {
+      allOk: report.requiredOk,
+      ready: report.ready,
+      paths: report.paths,
+      pending: report.pending,
+      checks: report.checks,
+    },
+  }, "{}",);
 }
 
 /**
- * Exit code for a check set: 0 when every check is ok, 1 otherwise.
+ * Exit code: fail only on required checks. Missing providers/model roles are
+ * optional-configured surfaces, not a broken instance.
  * @returns The process exit code.
  */
-export function doctorExitCode(checks: SetupCheck[],): 0 | 1 {
-  return checks.every((check,) => check.ok) ? 0 : 1;
+export function doctorExitCode(report: StartupReport,): 0 | 1 {
+  return report.requiredOk ? 0 : 1;
 }
 
 /** Sinks and inputs for {@link runDoctorReport}; `main` supplies the real ones. */
 export interface DoctorRunOptions {
-  /** The collected setup checks (injected in tests). */
-  checks: SetupCheck[];
+  /** The collected startup report (injected in tests). */
+  report: StartupReport;
   /** JSON envelope instead of the rendered report. */
   json: boolean;
   /** Output sink (stdout in main). */
@@ -68,35 +69,34 @@ export interface DoctorRunOptions {
 }
 
 /**
- * Print the report through the existing renderer (or the JSON envelope) and
- * return the mapped exit code. `checks` may be empty.
- * @param options - Checks, format flag, and output sink.
- * @returns 0 when all checks are ok, 1 when any fails.
+ * Print the report through the existing renderer (or the JSON envelope).
+ * @param options - Report, format flag, and output sink.
+ * @returns 0 when required checks pass, 1 otherwise.
  */
 export function runDoctorReport(options: DoctorRunOptions,): 0 | 1 {
-  const { checks, json, write, } = options;
-  write(`${json ? doctorJsonEnvelope(checks,) : renderDoctorReport(checks,)}\n`,);
-  return doctorExitCode(checks,);
+  const { report, json, write, } = options;
+  // StartupCheck is structurally compatible with the renderer's SetupCheck.
+  write(`${json ? doctorJsonEnvelope(report,) : renderDoctorReport(report.checks,)}\n`,);
+  return doctorExitCode(report,);
 }
 
 /**
- * CLI entry: parse argv, bootstrap config + lazy DB via the server's init
- * helpers, collect the checks, print, exit. Usage or bootstrap errors exit 2.
+ * CLI entry: parse argv, bootstrap config + DB, collect the report, print,
+ * exit. Usage or bootstrap errors exit 2.
  */
 async function main(): Promise<void> {
   createLogger();
   try {
     const { json, } = runScript(doctorParser, {
       programName: "doctor",
-      brief: "Print the setup-state report without a running server.",
+      brief: "Print the full startup check report without a running server.",
       help: "option",
     },);
 
     const config = loadConfig(process.cwd(),);
-    const db = getDatabase();
-    const checks = await collectDoctorChecks(config, db,);
+    const report = await collectDoctorChecks(config, getDatabase(),);
     process.exit(runDoctorReport({
-      checks,
+      report,
       json,
       write: (text,) => {
         process.stdout.write(text,);
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Entry-point guard — inert on import; tests inject checks into runDoctorReport.
+// Entry-point guard — inert on import; tests inject reports into runDoctorReport.
 if (import.meta.main) {
   await main();
 }

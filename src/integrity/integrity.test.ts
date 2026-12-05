@@ -112,6 +112,19 @@ describe("startup integrity gate", () => {
     expect(fs.exists(paths.sentinel,),).toBe(true,);
   });
 
+  test("a check-only boot never claims the sentinel a failed boot would leave behind", () => {
+    const fs = memoryFs();
+    runStartupIntegrityGate({
+      fs,
+      paths,
+      checker: checker(FAIL,),
+      logger: stubLogger,
+      mark: false,
+    },);
+
+    expect(fs.exists(paths.sentinel,),).toBe(false,);
+  });
+
   test("unclean boot with passing check resumes normally", () => {
     const fs = memoryFs();
     markRunning(fs, paths.sentinel,);

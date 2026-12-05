@@ -50,7 +50,7 @@ let recoveryContexts: RestartContext[] = [];
 
 // Real seams captured BEFORE the module mocks below replace their specifiers.
 const { createSqliteDialect, } = await import("../db/index");
-const { runMigrations: realRunMigrations, } = await import("../db/migrate");
+const { runMigrations: realRunMigrations, getMigrationFiles: realGetMigrationFiles, } = await import("../db/migrate");
 const { upsertModelCapabilities, } = await import("../admin/model-capabilities");
 const { createLogger, } = await import("../logger");
 
@@ -74,7 +74,11 @@ if (ISOLATED) {
 
   const fakeDb = {};
   const fakeApp = {};
-  const fakeHandler = () => new Response("ok",);
+  const fakeHandler = (request: Request,) =>
+    new URL(request.url,).pathname === "/health/ready"
+      ? new Response("booting", { status: 503, },)
+      : new Response("ok",);
+
   // `config/hot-apply-consumers` reaches this module too and calls
   // `ageGateConfig.update()` when an `ageGate.*` hot path changes, so the
   // stub has to expose the store as well as `initAgeGate` — a mock that only
@@ -125,6 +129,7 @@ if (ISOLATED) {
   // Real migrations for the owned boot DB: the scan must not run before
   // model_capabilities exists. Other tests keep the fixed fake DB stub.
   mock.module("../db/migrate", () => ({
+    getMigrationFiles: realGetMigrationFiles,
     runDataMigrations: async () => {},
     runMigrations: async (db: Kysely<DB>,) => {
       if (db === bootDb) { await realRunMigrations(db,); }
@@ -185,6 +190,7 @@ if (ISOLATED) {
   // registry) is the slice's own surface with its own suite — a stub here
   // keeps this boot suite on the HTTP path it owns.
   mock.module("../integrations/inbound/stdio-proxy-listener", () => ({
+    getActiveStdioProxyListener: () => undefined,
     maybeStartStdioProxyListener: async () => undefined,
   }),);
 
@@ -206,7 +212,17 @@ if (ISOLATED) {
 
   mock.module("./boot-seed", () => ({ seedDynamicContent: async () => {}, }),);
   mock.module("./handler", () => ({ createRequestHandler: () => fakeHandler, handleApiRequest: fakeHandler, }),);
-  mock.module("./init-asset-compression", () => ({ initAssetCompression: async () => {}, }),);
+  mock.module("./init-asset-compression", () => ({
+    frontendBundlePresent: () => true,
+    initAssetCompression: async () => {},
+  }),);
+
+  mock.module("../integrity/boot", () => ({
+    checkBootIntegrityGate: () => null,
+    clearBootSentinel: () => {},
+    markBootRunning: () => {},
+  }),);
+
   mock.module("./init-background-services", () => ({
     initBackgroundServices: async () => ({ stop: () => {}, }),
   }),);
@@ -222,6 +238,8 @@ if (ISOLATED) {
   // Provider discovery is stubbed; the capability write is the real upsert so
   // a missing db argument (old boot wiring) leaves no rows and fails the test.
   mock.module("../admin/provider-health", () => ({
+    getHealthCache: () => [],
+    hasLlmCapableModel: () => false,
     scanAllProviders: async (db?: Kysely<DB>,) => {
       bootScanCalls.push(db,);
       if (db === bootDb && db) {
@@ -422,7 +440,12 @@ describeOrSkip("start", () => {
 
   test("gates traffic with 503 until the plugins are loaded", async () => {
     const port = findFreePort();
-    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    currentConfig = {
+      ...currentConfig,
+      server: { port, host: "127.0.0.1", tls: undefined, },
+      observability: { ...(currentConfig.observability ?? {}), health: { liveness: false, readiness: true, }, },
+    };
+
     let release: () => void = () => {};
     pluginGate = new Promise<void>((resolve,) => {
       release = resolve;
@@ -433,6 +456,13 @@ describeOrSkip("start", () => {
       // The listener is up but the boot work is not done → traffic is refused.
       const booting = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
       expect(booting.status,).toBe(503,);
+      expect(await booting.text(),).toBe("Server is starting",);
+
+      // The readiness probe bypasses the gate and reaches the probe handler
+      // while boot is still running (a 503 with the probe's own body).
+      const probe = await fetchWithRetry(`http://127.0.0.1:${port}/health/ready`,);
+      expect(probe.status,).toBe(503,);
+      expect(await probe.text(),).toBe("booting",);
 
       release();
       pluginGate = undefined;

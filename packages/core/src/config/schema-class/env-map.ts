@@ -135,6 +135,7 @@ export const envMap = (): EnvMap => {
   map.TLS_CERT = "server.tls.cert";
   map.TLS_KEY = "server.tls.key";
   map.SERVER_TRUST_PROXY = "server.trustProxy";
+  map.SERVER_HTTPS_PORT = "server.httpsPort";
   map.SERVER_PUBLIC_ORIGIN = "server.publicOrigin";
   map.MESH_PSK = "federation.meshPsk";
   map.AUTH_REQUIRED = "auth.required";

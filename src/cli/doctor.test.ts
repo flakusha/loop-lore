@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// src/cli/doctor.test.ts — `bun run doctor` CLI with injected checks.
+// src/cli/doctor.test.ts — `bun run doctor` with injected startup reports.
 
+import { Database, } from "bun:sqlite";
 import { beforeEach, describe, expect, test, } from "bun:test";
+import { Kysely, } from "kysely";
 import { renderDoctorReport, } from "../assistant/commands/doctor";
 import { createConfigSchema, } from "../config/schema-class";
+import { createSqliteDialect, } from "../db";
+import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
-import type { SetupCheck, } from "../routes/setup/checks";
+import type { StartupCheck, StartupReport, } from "../server/startup-checks";
 import {
   collectDoctorChecks,
   doctorExitCode,
@@ -21,18 +25,29 @@ beforeEach(() => {
   createLogger({ level: "error", },);
 },);
 
-/** Deterministic check sets (no probe execution). */
-const ALL_OK: SetupCheck[] = [
-  { id: "env.pii", ok: true, },
-  { id: "provider.health", ok: true, },
-  { id: "smk", ok: true, },
-];
+/** Build a report from a check list; all probes are injected (no execution). */
+function report(checks: StartupCheck[],): StartupReport {
+  return {
+    checks,
+    paths: { instanceDir: "/state/instance", db: "/state/instance/loop-lore.db", },
+    pending: [],
+    failures: checks.filter((c,) => !c.ok).map((c,) => c.id),
+    requiredOk: !checks.some((c,) => c.required && !c.ok),
+    ready: true,
+  };
+}
 
-const ONE_FAILING: SetupCheck[] = [
-  { id: "env.pii", ok: true, },
-  { id: "smk", ok: false, hint: "set SERVER_ENCRYPTION_KEY", },
-  { id: "tls", ok: true, },
-];
+const ALL_OK = report([
+  { id: "env.pii", ok: true, required: true, },
+  { id: "provider.health", ok: true, required: false, },
+  { id: "smk", ok: true, required: true, },
+],);
+
+const ONE_FAILING = report([
+  { id: "env.pii", ok: true, required: true, },
+  { id: "smk", ok: false, required: true, hint: "set SERVER_ENCRYPTION_KEY", },
+  { id: "tls", ok: true, required: false, },
+],);
 
 describe("doctorParser", () => {
   test("recognizes --json", () => {
@@ -45,16 +60,23 @@ describe("doctorParser", () => {
 });
 
 describe("doctorExitCode", () => {
-  test("0 when all checks are ok", () => {
+  test("0 when all required checks are ok", () => {
     expect(doctorExitCode(ALL_OK,),).toBe(0,);
   });
 
-  test("1 when any check fails", () => {
+  test("1 when a required check fails", () => {
     expect(doctorExitCode(ONE_FAILING,),).toBe(1,);
   });
 
+  test("0 when only optional-configured checks fail", () => {
+    expect(doctorExitCode(report([
+      { id: "provider.health", ok: false, required: false, hint: "no provider configured", },
+      { id: "model.roles", ok: false, required: false, hint: "no main role", },
+    ],),),).toBe(0,);
+  });
+
   test("0 for an empty check set", () => {
-    expect(doctorExitCode([],),).toBe(0,);
+    expect(doctorExitCode(report([],),),).toBe(0,);
   });
 });
 
@@ -62,7 +84,7 @@ describe("runDoctorReport", () => {
   test("renders through renderDoctorReport verbatim (single renderer)", () => {
     let out = "";
     const code = runDoctorReport({
-      checks: ONE_FAILING,
+      report: ONE_FAILING,
       json: false,
       write: (t,) => {
         out += t;
@@ -70,29 +92,14 @@ describe("runDoctorReport", () => {
     },);
 
     expect(code,).toBe(1,);
-    expect(out,).toBe(`${renderDoctorReport(ONE_FAILING,)}\n`,);
+    expect(out,).toBe(`${renderDoctorReport(ONE_FAILING.checks,)}\n`,);
     expect(out.indexOf("env.pii",),).toBeLessThan(out.indexOf("smk",),);
-    expect(out.indexOf("smk",),).toBeLessThan(out.indexOf("tls",),);
   });
 
-  test("preserves the injected id order", () => {
-    let out = "";
-    runDoctorReport({
-      checks: ONE_FAILING,
-      json: false,
-      write: (t,) => {
-        out += t;
-      },
-    },);
-
-    const positions = ONE_FAILING.map((check,) => out.indexOf(check.id,));
-    expect(positions,).toEqual([...positions,].sort((a, b,) => a - b),);
-  });
-
-  test("--json emits the lolo-style data envelope with stable order", () => {
+  test("--json emits the data envelope with resolved paths", () => {
     let out = "";
     const code = runDoctorReport({
-      checks: ONE_FAILING,
+      report: ONE_FAILING,
       json: true,
       write: (t,) => {
         out += t;
@@ -100,8 +107,12 @@ describe("runDoctorReport", () => {
     },);
 
     expect(code,).toBe(1,);
-    const parsed = JSON.parse(out,) as { data: { allOk: boolean; checks: SetupCheck[] } };
+    const parsed = JSON.parse(out,) as {
+      data: { allOk: boolean; paths: Record<string, string>; checks: StartupCheck[] };
+    };
+
     expect(parsed.data.allOk,).toBe(false,);
+    expect(parsed.data.paths.instanceDir,).toBe("/state/instance",);
     expect(parsed.data.checks.map((check,) => check.id),).toEqual(["env.pii", "smk", "tls",],);
   });
 
@@ -112,10 +123,17 @@ describe("runDoctorReport", () => {
 });
 
 describe("collectDoctorChecks", () => {
-  test("returns the six stable setup check ids in the stable order", async () => {
-    const checks = await collectDoctorChecks(createConfigSchema().defaults,);
-    expect(checks.map((check,) => check.id),).toEqual(
-      ["env.pii", "provider.health", "smk", "model.roles", "native", "tls",],
-    );
+  test("reports every startup activity through the shared module", async () => {
+    const sqlite = new Database(":memory:",);
+    const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
+    try {
+      const result = await collectDoctorChecks(createConfigSchema().defaults, db,);
+      expect(result.checks.map((check,) => check.id),).toContain("db.schema",);
+      expect(result.checks.map((check,) => check.id),).toContain("frontend.build",);
+      expect(result.checks.map((check,) => check.id),).toContain("watchdog",);
+      expect(result.paths.instanceDir,).toBeTruthy();
+    } finally {
+      await db.destroy();
+    }
   });
 });

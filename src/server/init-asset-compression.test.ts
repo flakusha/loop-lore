@@ -9,9 +9,11 @@
 // build/compress/hash-injection boundaries.
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { EventEmitter, } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { HASHED_ASSET_PATTERN as REAL_HASH_PATTERN, } from "../content/hash-injection";
 import type { Logger, } from "../logger/types";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 
@@ -78,9 +80,11 @@ if (ISOLATED) {
   },);
 
   mock.module("node:child_process", () => ({
-    spawnSync: (...args: unknown[]) => {
+    spawn: (...args: unknown[]) => {
       spawnSyncCalls.push(args,);
-      return { status: 0, };
+      const child = new EventEmitter();
+      setImmediate(() => child.emit("close", 0,));
+      return child;
     },
   }),);
 
@@ -97,7 +101,7 @@ if (ISOLATED) {
   }),);
 
   mock.module("../content/hash-injection", () => ({
-    HASHED_ASSET_PATTERN: /mock-hash/,
+    HASHED_ASSET_PATTERN: REAL_HASH_PATTERN,
     injectContentHashes: (dir: string,) => {
       injectContentHashesCalls.push(dir,);
       boundaryCallOrder.push("inject",);
@@ -173,7 +177,7 @@ function writeFixture(root: string, rel: string, content: string,): void {
 // ── Tests ────────────────────────────────────────────────────
 
 describeOrSkip("initAssetCompression", () => {
-  test("auto-builds the frontend bundle when app.js is missing", async () => {
+  test("auto-builds when the real hashed bundle is missing", async () => {
     const { logger, calls, } = makeLogger();
     await initAssetCompression(logger,);
     expect(spawnSyncCalls,).toHaveLength(1,);
@@ -182,9 +186,9 @@ describeOrSkip("initAssetCompression", () => {
     expect(calls.some((c,) => JSON.stringify(c.message,).includes("Frontend build complete",)),).toBe(true,);
   });
 
-  test("skips the auto-build when app.js already exists", async () => {
+  test("skips the auto-build when the hashed bundle already exists", async () => {
     const fx = getFixtures();
-    writeFixture(fx.distPublic, "app.js", "bundle",);
+    writeFixture(fx.distPublic, "alpine-init-a1b2c3d4.js", "bundle",);
     const { logger, calls, } = makeLogger();
     await initAssetCompression(logger,);
     expect(spawnSyncCalls,).toHaveLength(0,);
@@ -251,5 +255,34 @@ describeOrSkip("initAssetCompression", () => {
     // Build-script order: copy → inject → compress (sidecars embed hashed refs).
     expect(boundaryCallOrder.indexOf("inject",),).toBeGreaterThan(boundaryCallOrder.indexOf("copy",),);
     expect(boundaryCallOrder.indexOf("compress",),).toBeGreaterThan(boundaryCallOrder.indexOf("inject",),);
+  });
+
+  test("routes mutable output to the explicit per-instance dir", async () => {
+    const fx = getFixtures();
+    const outputDir = join(
+      import.meta.dir,
+      "..",
+      "..",
+      ".tmp",
+      `ll-iap-output-${Math.random().toString(36,).slice(2, 10,)}`,
+    );
+
+    const saved = process.env.LOOP_LORE_ASSET_OUTPUT_DIR;
+    process.env.LOOP_LORE_ASSET_OUTPUT_DIR = outputDir;
+    try {
+      writeFixture(fx.distPublic, "app.js", "bundle",);
+      writeFixture(fx.srcPublic, "style.css", "body{}",);
+      const { logger, } = makeLogger();
+      await initAssetCompression(logger,);
+      expect(injectContentHashesCalls,).toContain(join(outputDir, "public",),);
+      const options = spawnSyncCalls[0]?.[2] as { cwd?: string; env?: Record<string, string> };
+      expect(options?.cwd,).toBe(join(import.meta.dir, "..", "..",),);
+      expect(options?.env?.LOOP_LORE_ASSET_OUTPUT_DIR,).toBe(outputDir,);
+    } finally {
+      if (saved === undefined) { delete process.env.LOOP_LORE_ASSET_OUTPUT_DIR; }
+      else { process.env.LOOP_LORE_ASSET_OUTPUT_DIR = saved; }
+
+      rmSync(outputDir, { recursive: true, force: true, },);
+    }
   });
 },);
