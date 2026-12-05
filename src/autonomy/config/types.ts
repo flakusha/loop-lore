@@ -12,7 +12,8 @@ export type PacingPresetName =
   | "serene"
   | "organic"
   | "brisk"
-  | "unlimited-stress";
+  | "unlimited-stress"
+  | "seeded-demo";
 
 /** Static preset definition — values that DON'T vary by layer. */
 export interface PresetDefinition {

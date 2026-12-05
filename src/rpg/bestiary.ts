@@ -14,6 +14,7 @@
  * drop table - no `Math.random` anywhere in this module. Types live in
  * ./bestiary-types and are re-exported here; this file is the import surface.
  */
+import { mulberry32, } from "../autonomy/rng";
 import { jsonStringifyOr, uid, } from "../utils";
 import type {
   DespawnExpiredOptions,
@@ -202,16 +203,4 @@ export function rollMonsterLoot(options: RollMonsterLootOptions,): LootRoll[] {
   }
 
   return drops;
-}
-
-/** Mulberry32 PRNG - returns a uniform [0, 1) stream from an integer seed. */
-function mulberry32(seed: number,): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1,);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61,);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }

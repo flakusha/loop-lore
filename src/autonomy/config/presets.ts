@@ -21,8 +21,8 @@ export const EMPTY_AUTONOMY_OVERRIDE = "{}";
  * Custom presets must be registered here in code, not via TOML config.
  */
 export const PRESETS: Readonly<Record<PacingPresetName, PresetDefinition>> = {
-  // Every shipped preset is UNSEEDED. A seeded preset would make organic
-  // worlds robotic; the seed exists for replay/debug, not for production.
+  // Defaults are UNSEEDED so organic worlds stay varied. `seeded-demo` is
+  // the opt-in replay/debug preset; nothing selects it by default.
   serene: {
     tickIntervalMs: 90_000,
     jitterRatio: 0.25,
@@ -43,6 +43,15 @@ export const PRESETS: Readonly<Record<PacingPresetName, PresetDefinition>> = {
     perAgentCap: 12,
     perUserCap: 36,
     seed: null,
+  },
+  // Opt-in replay preset: same seed, world and tick always replays the same
+  // stream. Pacing matches `organic` so only determinism changes.
+  "seeded-demo": {
+    tickIntervalMs: 30_000,
+    jitterRatio: 0.5,
+    perAgentCap: 8,
+    perUserCap: 24,
+    seed: 20261205,
   },
   "unlimited-stress": {
     // "Unlimited" is scoped to perAgentCap only (null = unbounded).

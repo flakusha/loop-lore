@@ -27,6 +27,7 @@
  * (`./resource-node`). This module is the public surface.
  */
 import type { Kysely, } from "kysely";
+import { mulberry32, } from "../autonomy/rng";
 import { NodeInstanceState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
@@ -38,7 +39,6 @@ import {
   type ExtractionActorModifiers,
   type ExtractionNodeState,
   type ExtractionYieldEntry,
-  mulberry32,
   ResourceError,
   rollExtraction,
 } from "./resource-core";
@@ -254,12 +254,10 @@ export async function regenerateResources(
 
   return { regenerated, };
 }
-
-/** Re-exported so callers get the whole extraction surface from one module. */
-export {
   calculateExtractionDifficulty,
   MAX_ABILITY_BONUS,
-  mulberry32,
+/** Re-exported so callers get the whole extraction surface from one module. */
+export { mulberry32, } from "../autonomy/rng";
   ResourceError,
   rollExtraction,
 } from "./resource-core";
