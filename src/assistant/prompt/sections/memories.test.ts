@@ -15,7 +15,9 @@ import { beforeEach, describe, expect, mock, test, } from "bun:test";
 import type {} from "kysely";
 
 import { PromptSection, } from "../../../config/sections/prompt";
+import { MessageRole, MessageStatus, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
+import { clearKeyphraseRecallCooldowns, keyphraseRecallAllowed, } from "../../../memory/keyphrase-recall";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import {
   insertActorMemories,
@@ -219,6 +221,88 @@ describe("memorySection — token budget cap", () => {
     const output = await setupAndBuild(256,);
     expect(output,).toContain("MEMA-",);
     expect(output,).not.toContain("MEMB-",);
+  });
+});
+
+describe("memorySection — deduped keyphrase recalls leave no audit/cooldown trace", () => {
+  const KEY_PHRASE = "silver compass";
+
+  test("a forced hit dropped by submit is neither audited nor cooled down", async () => {
+    clearKeyphraseRecallCooldowns();
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await insertUsers(db, "human", "Human",);
+      await insertActors(db, "Character",);
+      const users = await db.selectFrom("users",).select(["id",],).execute();
+      const actors = await db.selectFrom("actors",).select(["id",],).execute();
+      const userId = users[0]!.id;
+      const actorId = actors[0]!.id;
+      await insertChats(db, "Recall chat", userId, { mode: "story", },);
+      const chat = await db.selectFrom("chats",).select(["id",],).limit(1,).executeTakeFirstOrThrow();
+      await insertChatParticipants(db, chat.id, actorId,);
+      await insertMessages(db, chat.id, actorId, MessageRole.User, `Remember the ${KEY_PHRASE}.`, {
+        status: MessageStatus.Confirmed,
+      } as never,);
+
+      const droppedId = await insertActorMemories(db, actorId, "DROPPED_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const keptId = await insertActorMemories(db, actorId, "KEPT_KEYPHRASE_JOURNAL", {
+        scope: "character",
+        privacy: "public",
+        keywords: JSON.stringify([KEY_PHRASE,],),
+      } as never,);
+
+      const ctx: AssembleContext = {
+        db,
+        actor: {
+          id: actorId,
+          display_name: "Character",
+          system_prompt: null,
+          description: null,
+          personality: null,
+          scenario: null,
+          post_history_instructions: null,
+          mes_example: null,
+          agent_role: null,
+        },
+        chat: { id: chat.id, mode: "story", world_id: null, current_location_id: null, },
+        params: { actorId, chatId: chat.id, modelId: "test-model", },
+        isStory: false,
+        tokenBudget: 4000,
+        randomFn: () => 0.999,
+        injectables: {
+          role: "player",
+          submit: (entries,) => entries.filter((entry,) => entry.id !== droppedId),
+          report: () => ({ role: "player", duplicates: [], suppressed: [], }),
+        },
+      };
+
+      const output = (await memorySection.build(ctx,)).map((m,) => m.content).join("\n",);
+      expect(output,).toContain("KEPT_KEYPHRASE_JOURNAL",);
+      expect(output,).not.toContain("DROPPED_KEYPHRASE_JOURNAL",);
+
+      const rows = await db
+        .selectFrom("memory_audit_log",)
+        .select(["details",],)
+        .where("action", "=", "inject",)
+        .execute();
+
+      const keyphraseRows = rows.filter((row,) => row.details.includes("keyphrase",));
+      expect(keyphraseRows,).toHaveLength(1,);
+      expect(keyphraseRows[0]!.details,).toContain(keptId,);
+      expect(keyphraseRows[0]!.details,).not.toContain(droppedId,);
+
+      const now = Date.now();
+      expect(keyphraseRecallAllowed({ chatId: chat.id, memoryId: droppedId, now, },),).toBe(true,);
+      expect(keyphraseRecallAllowed({ chatId: chat.id, memoryId: keptId, now, },),).toBe(false,);
+    } finally {
+      clearKeyphraseRecallCooldowns();
+      sqlite.close();
+    }
   });
 });
 

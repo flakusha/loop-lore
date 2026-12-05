@@ -33,6 +33,7 @@ import {
 } from "../../../memory/keyphrase-recall";
 import type { MemoryEntry, } from "../../../memory/types";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
+import type { AssemblyInjectables, InjectableEntry, } from "../carriage-isolation";
 
 const ENABLE_FLAG_KEY = "memory_keyphrase_recall";
 const LIMIT_KEY = "memory_keyphrase_recall_limit";
@@ -50,6 +51,11 @@ export interface KeyphraseRecallCtx {
   params: { userId?: string };
   /** Turn number recorded on injection audit rows for cooldown tracking. */
   turnNumber?: number;
+}
+
+/** Prompt context carrying the per-assembly dedup gate. */
+export interface KeyphraseSubmitCtx extends KeyphraseRecallCtx {
+  injectables?: Pick<AssemblyInjectables, "submit">;
 }
 
 /**
@@ -208,4 +214,39 @@ export async function applyKeyphraseRecalls(
   );
 
   return [...selected, ...forced,];
+}
+
+/**
+ * Submit selected and forced entries through the assembly dedup gate before
+ * starting cooldowns or writing keyphrase audit rows: a forced hit dropped
+ * by cross-system dedup must leave no recall trace.
+ * @param ctx
+ * @param selected - entries the normal injection pipeline selected
+ * @param hits - matches from {@link collectKeyphraseHits}
+ * @param now - injectable clock for tests
+ * @returns injected survivors (selected first, then surviving forced hits)
+ */
+export async function submitKeyphraseRecalls(
+  ctx: KeyphraseSubmitCtx,
+  selected: readonly MemoryEntry[],
+  hits: readonly MemoryEntry[],
+  now: number = Date.now(),
+): Promise<MemoryEntry[]> {
+  const forced = hits.filter((entry,) => !selected.some((m,) => m.id === entry.id));
+  const candidates: InjectableEntry[] = [...selected, ...forced,].map((m,) => ({
+    system: "memory",
+    id: m.id,
+    content: m.content,
+    visibility: "player" as const,
+  }));
+
+  const kept = ctx.injectables ? ctx.injectables.submit(candidates,) : candidates;
+  const keptIds = new Set(kept.map((entry,) => entry.id),);
+
+  return applyKeyphraseRecalls(
+    ctx,
+    selected.filter((m,) => keptIds.has(m.id,)),
+    forced.filter((m,) => keptIds.has(m.id,)),
+    now,
+  );
 }

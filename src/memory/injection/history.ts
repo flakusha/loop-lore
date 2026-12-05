@@ -6,7 +6,7 @@
  * Keeps the probabilistic cooldown live across assemblies and restarts
  * without a new table; histories we cannot order are ignored (fail open).
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { safeJsonParse, } from "../../utils";
 
@@ -49,6 +49,9 @@ export async function loadInjectionHistory(
     .selectFrom("memory_audit_log",)
     .select(["memory_id", "details",],)
     .where("action", "=", "inject",)
+    // ponytail: filter in SQL so a busy instance's 200 newest rows cannot
+    // hide this chat's history from the cooldown.
+    .where(sql<boolean>`json_valid(details) AND json_extract(details, '$.chatId') = ${chatId}`,)
     .orderBy("created_at", "desc",)
     .limit(HISTORY_SCAN_LIMIT,)
     .execute();
@@ -62,8 +65,6 @@ export async function loadInjectionHistory(
     }
 
     details = parsed.value as Record<string, unknown>;
-
-    if (details.chatId !== chatId) { continue; }
     const turn = details.turnNumber;
     if (typeof turn !== "number" || !Number.isFinite(turn,)) { continue; }
 
