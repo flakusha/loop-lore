@@ -116,29 +116,24 @@ function evaluateMemory(
 ): string | null {
   const privacy = memory.privacy ?? "shared";
 
-  // For secret memories: shareability check first (trusted actors bypass scope)
-  if (privacy === "secret") {
-    const config = parseShareability(memory.shareability,);
-    const ownerId = memory.actorId ?? memory.userId ?? "";
-    const decision = evaluateShareability({
+  // Shareability overrides privacy for secrets, never their spatial scope.
+  const secretDecision = privacy === "secret"
+    ? evaluateShareability({
       privacy,
-      ownerId,
+      ownerId: memory.actorId ?? memory.userId ?? "",
       viewerId: ctx.viewerId,
-      shareability: config,
+      shareability: parseShareability(memory.shareability,),
       trustModifier: ctx.trustModifier,
       randomFn: ctx.randomFn,
-    },);
+    },)
+    : null;
 
-    if (decision === "withhold") { return "privacy:secret_not_shared"; }
-    return null; // trusted or probability passed — skip scope check
-  }
+  if (privacy === "secret" && secretDecision === "withhold") { return "privacy:secret_not_shared"; }
 
-  // For public/shared/private: scope check first
-  const scopeRejection = checkScope(memory, ctx, privacy,);
+  const scopeRejection = checkScope(memory, ctx, privacy, secretDecision === "share",);
   if (scopeRejection) { return scopeRejection; }
 
-  // Privacy check for private memories
-  return checkPrivacy(memory, ctx,);
+  return privacy === "secret" ? null : checkPrivacy(memory, ctx,);
 }
 
 // ─── Scope Filtering ──────────────────────────────────────────
@@ -176,17 +171,18 @@ export function assertAssistantScopeMarking(
  * @param memory
  * @param ctx
  * @param privacy
+ * @param sharedSecret - trusted secret share; waives character ownership only
  * @returns Rejection reason, or null if scope is valid
  */
 function checkScope(
   memory: MemoryEntry,
   ctx: ProvisionContext,
   privacy: MemoryPrivacy,
+  sharedSecret = false,
 ): string | null {
   switch (memory.scope) {
     case "character": {
-      if (memory.actorId === ctx.viewerId) { return null; }
-      if (privacy === "public") { return null; }
+      if (memory.actorId === ctx.viewerId || privacy === "public" || sharedSecret) { return null; }
       return "scope:character_not_owner";
     }
 

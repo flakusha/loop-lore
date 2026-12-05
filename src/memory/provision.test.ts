@@ -191,7 +191,7 @@ describe("provisionMemories — scope filtering", () => {
     expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
   });
 
-  test("secret memories bypass party/timeline scope (trusted viewer)", () => {
+  test("secret memory stays inside its timeline even for a trusted viewer", () => {
     const mem = makeMemory({
       id: "m1",
       scope: "timeline",
@@ -206,7 +206,58 @@ describe("provisionMemories — scope filtering", () => {
     },);
 
     const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", timelineId: "prime", },),);
-    expect(result.accepted,).toHaveLength(1,);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:timeline_mismatch",);
+  });
+
+  test("secret harness memory from another chat is rejected for a trusted viewer", () => {
+    const mem = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "other",
+      shareability: JSON.stringify({
+        shareProbability: 0,
+        trustedActorIds: ["char-2",],
+        blockedActorIds: [],
+      },),
+    },);
+
+    const result = provisionMemories([mem,], makeCtx({ viewerId: "char-2", chatId: "current", },),);
+    expect(result.accepted,).toHaveLength(0,);
+    expect(result.rejected[0]!.reason,).toBe("scope:harness_mismatch",);
+  });
+
+  test("trusted secret harness and party shares pass inside their own scope", () => {
+    const shareability = JSON.stringify({
+      shareProbability: 0,
+      trustedActorIds: ["char-2",],
+      blockedActorIds: [],
+    },);
+
+    const harness = makeMemory({
+      id: "m1",
+      scope: "harness",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-1",
+      shareability,
+    },);
+
+    const party = makeMemory({
+      id: "m2",
+      scope: "party",
+      privacy: "secret",
+      actorId: "char-1",
+      sourceChatId: "chat-root",
+      shareability,
+    },);
+
+    const harnessResult = provisionMemories([harness,], makeCtx({ viewerId: "char-2", chatId: "chat-1", },),);
+    const partyResult = provisionMemories([party,], makeCtx({ viewerId: "char-2", partyChatIds: ["chat-root",], },),);
+    expect(harnessResult.accepted,).toHaveLength(1,);
+    expect(partyResult.accepted,).toHaveLength(1,);
   });
 });
 
