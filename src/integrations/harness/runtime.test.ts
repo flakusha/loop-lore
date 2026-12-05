@@ -15,6 +15,8 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+import { recordRanking, } from "../../models/rankings";
+import { createTestDb, } from "../../test-utils/create-test-db";
 import type { HarnessAcpError, HarnessAdapterCommandOptions, HarnessAdapterFactory, } from "./adapter-types";
 import {
   harnessAdminSettings,
@@ -34,6 +36,7 @@ import {
   getHarnessRuntime,
   harnessAdapterFactoryFor,
   initHarnessRuntime,
+  refreshHarnessGradingScores,
   resetHarnessRuntime,
 } from "./runtime";
 import { UsageLedger, } from "./usage-ledger";
@@ -529,5 +532,49 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
 
     expect(runtime.breaker.allow("p",),).toBe(true,);
     expect(runtime.breaker.allow("p", "t-a",),).toBe(false,);
+  });
+});
+
+describe("refreshHarnessGradingScores", () => {
+  it("is a no-op when runtime is uncomposed", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      resetHarnessRuntime();
+      await refreshHarnessGradingScores(db,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("loads grading board scores into the live selector", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(db, {
+        scope: "instance",
+        scopeKey: "local",
+        subjectKey: "local-a|qwen3-8b",
+        metric: "reaction_rate",
+        value: 0.42,
+        unit: "rate",
+        basis: "measured",
+        source: "loop-lore",
+        observedAt: "2026-12-05T00:00:00.000Z",
+        meta: { messages: 40, reacted_messages: 12, published: true, sample_floor: 30, },
+      },);
+
+      const { factory, } = fakeFactory({ p: { models: [], reply: "ok", }, },);
+      initHarnessRuntime(
+        { enabled: true, profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },], },
+        factory,
+      );
+
+      await refreshHarnessGradingScores(db,);
+
+      const scores = (getHarnessRuntime()!.selector as unknown as { quality: Map<string, number> }).quality;
+      expect(scores.get("qwen3-8b",),).toBeCloseTo(0.42, 8,);
+    } finally {
+      resetHarnessRuntime();
+      sqlite.close();
+    }
   });
 });

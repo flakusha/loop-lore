@@ -335,12 +335,13 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "0 * * * *",
       enabled: true,
       run: async ({ database, logger, },) => {
-        const { gradeModelsFromReactions, gradeModelsFromCompletions, } = await import("../models/reaction-grade");
-        const observedAt = new Date().toISOString();
-        const graded = await gradeModelsFromReactions(database, observedAt,);
-        const completions = await gradeModelsFromCompletions(database, observedAt,);
-        logger.info("reaction grading complete", { module: "cron", graded, completions, },);
-        return { graded, completions, };
+        const { gradeModelsFromReactions, } = await import("../models/reaction-grade");
+        const graded = await gradeModelsFromReactions(database,);
+        // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
+        const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
+        await refreshHarnessGradingScores(database,);
+        logger.info("reaction grading complete", { module: "cron", graded, },);
+        return { graded, };
       },
     },),
     defineJob({
@@ -352,6 +353,9 @@ export function defaultJobs(): CronJobDef[] {
       run: async ({ database, logger, },) => {
         const { importAllBoards, } = await import("../models/boards-registry");
         const written = await importAllBoards(database,);
+        // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
+        const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
+        await refreshHarnessGradingScores(database,);
         logger.info("global boards import complete", { module: "cron", written, },);
         return { written, };
       },
@@ -381,23 +385,6 @@ export function defaultJobs(): CronJobDef[] {
         } catch (error) {
           logger.warn("failure cluster mining failed", { module: "cron", error: String(error,), },);
         }
-      },
-    },),
-    defineJob({
-      name: "models.shadow-grade",
-      schedule: "@daily",
-      enabled: false,
-      // Explicit config override is the only opt-in: runOnce() ignores
-      // `enabled`, so the body re-checks before touching the database.
-      // Lazy like every catalog job: a static import would pull the grading
-      // and DB service graph into server boot for a disabled job.
-      run: async ({ database, config, },) => {
-        if (config.cron.jobs?.["models.shadow-grade"]?.enabled !== true) {
-          return { skipped: "disabled", };
-        }
-
-        const { runShadowGradingFromAttempts, } = await import("../models/grading-shadow");
-        return runShadowGradingFromAttempts(database, { rubricVersion: "shadow-v1", },);
       },
     },),
   ];
