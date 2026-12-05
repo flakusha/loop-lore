@@ -1105,7 +1105,6 @@ export const HarnessQueueTurnsSchema = t.Object({
   priority: t.Optional(t.Number(),),
   deadline_at: t.Optional(t.String(),),
   worktree_ref: t.Optional(t.String(),),
-  worktree_ref: t.Optional(t.String(),),
 },);
 
 // ── auth_factors ────────────────────────────────────────────

@@ -19,6 +19,7 @@
  * paths — order-independent under the parallel runner.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
@@ -509,6 +510,7 @@ describe("priority and deadline admission", () => {
     expect((await rowsByPrompt()).get("fresh",)?.status,).toBe("completed",);
   });
 });
+
 describe("cancel", () => {
   it("cancels a queued turn, never a running one", async () => {
     const single = createHarnessTurnQueue({
