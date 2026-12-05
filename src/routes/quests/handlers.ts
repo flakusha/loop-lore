@@ -4,6 +4,7 @@
 // size-allow: 268
 
 import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../../chat/service";
 import { QuestStatus, } from "../../db/enums";
 import type { QuestCategory as QuestCategoryEnum, QuestType as QuestTypeEnum, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
@@ -214,6 +215,12 @@ export async function handleProgress(
 ) {
   const questRow = await checkQuestAccess(database, questId, userId, userRole,);
   if (!questRow) { return notFound("Quest not found",); }
+
+  const targetChatId = chatId ?? (body?.chatId as string | undefined);
+  if (targetChatId) {
+    const access = await checkChatAccess(database, targetChatId, userId, userRole,);
+    if (!access.ok) { return notFound("Chat not found",); }
+  }
 
   const engine = new QuestEngine(database,);
   if (chatId) {

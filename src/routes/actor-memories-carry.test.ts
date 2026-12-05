@@ -35,6 +35,8 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
   let actorId: string;
   const userId = uid();
   const chatId = uid();
+  const outsiderId = uid();
+  const foreignChatId = uid();
 
   beforeAll(async () => {
     createLogger({ level: "error", },);
@@ -69,6 +71,19 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
       .execute();
 
     await insertChats(db, "Carry Chat", userId, { id: chatId, } as never,);
+    await db
+      .insertInto("users",)
+      .values({
+        id: outsiderId,
+        username: `u-${outsiderId}`,
+        display_name: "Other User",
+        role: "user",
+        status: "active",
+        settings: "{}",
+      },)
+      .execute();
+
+    await insertChats(db, "Foreign Chat", outsiderId, { id: foreignChatId, } as never,);
     for (const [id, content,] of [["mem-a", "alpha",], ["mem-b", "beta",], ["mem-c", "gamma",],] as const) {
       await db
         .insertInto("actor_memories",)
@@ -149,5 +164,73 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
     );
 
     expect(res.status,).toBe(404,);
+  });
+
+  test("carry endpoints deny a foreign private chat and write no copies", async () => {
+    const requests = [
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/mem-a/carry`,
+        body: { chatId: foreignChatId, },
+      },
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/carry-except`,
+        body: { chatId: foreignChatId, excludeId: "mem-b", },
+      },
+    ];
+
+    for (const request of requests) {
+      const res = await createApp(db, userId, "user",).handle(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(request.body,),
+        },),
+      );
+
+      expect([403, 404,],).toContain(res.status,);
+    }
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", foreignChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(0,);
+  });
+
+  test("carry endpoints return 4xx for an unknown chat id", async () => {
+    const unknownChatId = uid();
+    const requests = [
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/mem-a/carry`,
+        body: { chatId: unknownChatId, },
+      },
+      {
+        url: `http://localhost/api/actors/${actorId}/memories/carry-except`,
+        body: { chatId: unknownChatId, excludeId: "mem-b", },
+      },
+    ];
+
+    for (const request of requests) {
+      const res = await createApp(db, userId, "user",).handle(
+        new Request(request.url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify(request.body,),
+        },),
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(400,);
+      expect(res.status,).toBeLessThan(500,);
+    }
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("source_chat_id", "=", unknownChatId,)
+      .execute();
+
+    expect(copies,).toHaveLength(0,);
   });
 });
