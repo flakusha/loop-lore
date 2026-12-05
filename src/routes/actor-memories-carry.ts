@@ -9,13 +9,14 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Selectable, } from "kysely";
+import { checkChatAccess, } from "../chat/service";
 import type { Db, } from "../db";
 import type { ActorMemories, } from "../db/schema-story";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { checkOwnership, } from "./entity-routes/context";
 import type { EntityConfig, } from "./entity-routes/types";
-import { jsonResponse, } from "./http-utils";
+import { forbiddenResponse, jsonResponse, } from "./http-utils";
 
 /** A stored actor-memory row (SELECT shape). */
 type MemoryRow = Selectable<ActorMemories>;
@@ -77,6 +78,11 @@ export function memoryCarryPlugin(
 
         if (!(await ownership(parentId, userId, userRole,))) { return notFound("Memory not found",); }
 
+        const access = await checkChatAccess(opts.database, body.chatId, userId, userRole,);
+        if (!access.ok) {
+          return access.error.code === "forbidden" ? forbiddenResponse() : notFound("Chat not found",);
+        }
+
         const source = await opts.database
           .selectFrom("actor_memories",)
           .selectAll()
@@ -91,7 +97,7 @@ export function memoryCarryPlugin(
       },
       {
         body: t.Object({ chatId: t.String({ minLength: 1, },), },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "Carry Memory into chat",
           description: "Create a chat-scoped copy of a Memory.",
@@ -109,6 +115,11 @@ export function memoryCarryPlugin(
         const body = ctx.body as { chatId: string; excludeId: string };
 
         if (!(await ownership(parentId, userId, userRole,))) { return notFound("Actor not found",); }
+
+        const access = await checkChatAccess(opts.database, body.chatId, userId, userRole,);
+        if (!access.ok) {
+          return access.error.code === "forbidden" ? forbiddenResponse() : notFound("Chat not found",);
+        }
 
         // Chat-scoped copies already carried for this chat (by content —
         // originals keep source_chat_id null, so identity goes via content).
@@ -139,7 +150,7 @@ export function memoryCarryPlugin(
       },
       {
         body: t.Object({ chatId: t.String({ minLength: 1, },), excludeId: t.String({ minLength: 1, },), },),
-        response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
+        response: { 200: SuccessResponse, 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse, },
         detail: {
           summary: "Carry all Memories except one",
           description: "Convert a full-carry chat to selective by copying every memory except the excluded one.",

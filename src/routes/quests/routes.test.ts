@@ -30,6 +30,7 @@ const WORLD_ID = "11111111-1111-4111-8111-111111111111";
 const QUEST_ID = "44444444-4444-4444-8444-444444444444";
 const DOOMED_ID = "66666666-6666-4666-8666-666666666666";
 const CHAT_ID = "55555555-5555-4555-8555-555555555555";
+const FOREIGN_CHAT_ID = "55555555-5555-4555-8555-555555555556";
 const MISSING_ID = "99999999-9999-4999-8999-999999999999";
 
 interface QuestRow {
@@ -92,6 +93,7 @@ describe("quest routes", () => {
     await insertActors(db, "Owner", { id: "owner" as never, actor_type: "user" as never, },);
     await insertWorlds(db, "owner", "Quest World", { id: WORLD_ID as never, },);
     await insertChats(db, "Quest Chat", "owner", { id: CHAT_ID as never, world_id: WORLD_ID, },);
+    await insertChats(db, "Foreign Private Chat", "stranger", { id: FOREIGN_CHAT_ID as never, },);
     await insertQuests(db, WORLD_ID, "owner", "Find sword", "collection", 10, {
       id: QUEST_ID as never,
     },);
@@ -339,5 +341,28 @@ describe("quest routes", () => {
     );
 
     expect(bogus.status,).toBe(400,);
+  });
+
+  test("POST quest progress denies a foreign chat and writes no row", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      postJson(`http://localhost/api/quests/${QUEST_ID}/progress`, { chatId: FOREIGN_CHAT_ID, delta: 1, },),
+    );
+
+    expect([403, 404,],).toContain(res.status,);
+    const rows = await db
+      .selectFrom("quest_progress",)
+      .select("id",)
+      .where("chat_id", "=", FOREIGN_CHAT_ID,)
+      .execute();
+
+    expect(rows,).toHaveLength(0,);
+  });
+
+  test("GET quest progress for a foreign chat returns 404", async () => {
+    const res = await makeApp(db, "owner", "user",).handle(
+      new Request(`http://localhost/api/quests/${QUEST_ID}/progress/${FOREIGN_CHAT_ID}`,),
+    );
+
+    expect(res.status,).toBe(404,);
   });
 });
