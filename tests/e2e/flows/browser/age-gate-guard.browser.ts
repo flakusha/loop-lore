@@ -56,6 +56,23 @@ async function waitForDisabled(locator: ReturnType<Page["locator"]>, want: boole
   throw new Error(`submit button never reached disabled=${want}`,);
 }
 
+/**
+ * Assert pathname stays expected for the full settle window.
+ *
+ * Polls so a bounce is caught as soon as it happens, while still covering the
+ * whole window (unlike a single post-sleep check or an immediate-return poll).
+ */
+async function expectPathnameStable(page: Page, expected: string, windowMs: number,) {
+  const deadline = Date.now() + windowMs;
+  while (Date.now() < deadline) {
+    expect(new URL(page.url(),).pathname,).toBe(expected,);
+    const { promise, resolve, } = Promise.withResolvers<void>();
+    setTimeout(resolve, 100,);
+    await promise;
+  }
+  expect(new URL(page.url(),).pathname,).toBe(expected,);
+}
+
 describe("Age gate guard E2E — gate ENABLED", () => {
   let ctx: BrowserTestContext;
 
@@ -100,9 +117,7 @@ describe("Age gate guard E2E — gate ENABLED", () => {
       await page.locator("[data-testid='age-gate']",).waitFor({ state: "visible", timeout: 15_000, },);
 
       // Settle window: a self-bounce would move us off this URL within it.
-      await page.waitForTimeout(2_000,);
-
-      expect(new URL(page.url(),).pathname,).toBe("/views/age-gate",);
+      await expectPathnameStable(page, "/views/age-gate", 2_000,);
       await page.locator("[data-testid='age-gate-submit']",).waitFor({ state: "visible", timeout: 10_000, },);
     } finally {
       errors.assert();
@@ -135,8 +150,7 @@ describe("Age gate guard E2E — gate ENABLED", () => {
       await page.waitForURL((url,) => url.pathname === "/views/chat", { timeout: 20_000, },);
 
       // 5. Settle: the guard must NOT re-redirect an accepted user.
-      await page.waitForTimeout(2_000,);
-      expect(new URL(page.url(),).pathname,).toBe("/views/chat",);
+      await expectPathnameStable(page, "/views/chat", 2_000,);
     } finally {
       errors.assert();
       errors.detach();
@@ -155,7 +169,8 @@ describe("Age gate guard E2E — gate ENABLED", () => {
       // redirects mid-call ("Execution context was destroyed").
       await page.goto(`${ctx.url}/views/age-gate`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
       await page.waitForURL((url,) => url.pathname === "/views/age-gate", { timeout: 15_000, },);
-      await page.waitForTimeout(1_000,);
+      // Stability window before evaluate: a redirect mid-call destroys the context.
+      await expectPathnameStable(page, new URL(page.url(),).pathname, 1_000,);
 
       // Accept out-of-band so this isolates the post-accept steady state.
       // The X-CSRF-Token header is the double-submit half (src/middleware/csrf.ts);
@@ -182,8 +197,7 @@ describe("Age gate guard E2E — gate ENABLED", () => {
       expect(accepted,).toBe(true,);
 
       await page.goto(`${ctx.url}/views/chat`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
-      await page.waitForTimeout(2_000,);
-      expect(new URL(page.url(),).pathname,).toBe("/views/chat",);
+      await expectPathnameStable(page, "/views/chat", 2_000,);
     } finally {
       errors.assert();
       errors.detach();
@@ -215,9 +229,7 @@ describe("Age gate guard E2E — gate DISABLED", () => {
 
     try {
       await page.goto(`${ctx.url}/views/chat`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
-      await page.waitForTimeout(2_000,);
-
-      expect(new URL(page.url(),).pathname,).toBe("/views/chat",);
+      await expectPathnameStable(page, "/views/chat", 2_000,);
     } finally {
       errors.assert();
       errors.detach();
@@ -237,8 +249,7 @@ describe("Age gate guard E2E — gate DISABLED", () => {
       await page.waitForURL((url,) => url.pathname === "/views/chat", { timeout: 15_000, },);
 
       // Settle: must land and STAY — a guard bounce here would be a loop.
-      await page.waitForTimeout(2_000,);
-      expect(new URL(page.url(),).pathname,).toBe("/views/chat",);
+      await expectPathnameStable(page, "/views/chat", 2_000,);
     } finally {
       errors.assert();
       errors.detach();
