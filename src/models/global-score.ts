@@ -12,6 +12,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
+import { parseExpiryMs, } from "../utils/date";
 import { latestRankings, } from "./rankings";
 
 /** Board score attached to one provider-listed model (null when unknown). `metric` names the board measure so the badge tells quality_score apart from arena_score and pass_at_1. */
@@ -33,7 +34,13 @@ type ScoreRow = Awaited<ReturnType<typeof latestRankings>>[number];
 async function scoreIndex(db: Kysely<DB>,): Promise<Map<string, ScoreRow>> {
   const rows = await latestRankings(db, { scope: "global", },);
   const index = new Map<string, ScoreRow>();
+  const now = Date.now();
   for (const row of rows) {
+    if (row.expires_at !== null) {
+      const expiry = parseExpiryMs(row.expires_at,);
+      if (expiry === null || expiry <= now) { continue; }
+    }
+
     index.set(`${row.subject_key.toLowerCase()}|${row.metric}`, row,);
   }
 

@@ -119,6 +119,8 @@ export function fitTable(limit = 50,): { system: LlmfitSystem; models: LlmfitFit
 interface CacheFitOptions {
   context?: number;
   limit?: number;
+  /** Injected for deterministic tests; production reads the CLI. */
+  table?: { system: LlmfitSystem; models: LlmfitFitRow[] } | null;
 }
 
 /**
@@ -131,7 +133,7 @@ interface CacheFitOptions {
  * @throws never — spawn/parse failures degrade to 0 with a warning
  */
 export async function cacheFitVerdicts(db: Kysely<DB>, options: CacheFitOptions = {},): Promise<number> {
-  const table = fitTable(options.limit ?? 50,);
+  const table = options.table === undefined ? fitTable(options.limit ?? 50,) : options.table;
   if (!table) {
     getLogger().child({ module: "llmfit-fit", },).warn("llmfit unavailable — no fit data cached",);
     return 0;
@@ -144,28 +146,33 @@ export async function cacheFitVerdicts(db: Kysely<DB>, options: CacheFitOptions 
   let written = 0;
   for (const model of table.models) {
     const subjectKey = `llmfit:${model.name}|ctx${context}`;
-    const recorded = await recordRanking(db, {
-      scope: "instance",
-      scopeKey: fingerprint,
-      subjectKey,
-      metric: "fit_score",
-      value: model.score ?? 0,
-      unit: "score",
-      basis: "formula",
-      source: "llmfit",
-      observedAt,
-      expiresAt,
-      meta: {
-        fit_level: model.fit_level ?? null,
-        best_quant: model.best_quant ?? null,
-        estimated_tps: model.estimated_tps ?? null,
-        estimate_basis: model.estimate_basis ?? null,
-        estimate_confidence: model.estimate_confidence ?? null,
-        memory_required_gb: model.memory_required_gb ?? null,
-        runnable: model.runnable ?? null,
-        context,
-      },
-    },);
+    const score = model.score;
+    const usableScore = typeof score === "number" && Number.isFinite(score,);
+    let recorded = false;
+    if (usableScore) {
+      recorded = await recordRanking(db, {
+        scope: "instance",
+        scopeKey: fingerprint,
+        subjectKey,
+        metric: "fit_score",
+        value: score,
+        unit: "score",
+        basis: "formula",
+        source: "llmfit",
+        observedAt,
+        expiresAt,
+        meta: {
+          fit_level: model.fit_level ?? null,
+          best_quant: model.best_quant ?? null,
+          estimated_tps: model.estimated_tps ?? null,
+          estimate_basis: model.estimate_basis ?? null,
+          estimate_confidence: model.estimate_confidence ?? null,
+          memory_required_gb: model.memory_required_gb ?? null,
+          runnable: model.runnable ?? null,
+          context,
+        },
+      },);
+    }
 
     if (recorded) { written++; }
     if (model.estimated_tps != null) {
