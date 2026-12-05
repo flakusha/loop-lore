@@ -18,6 +18,7 @@ import { dirname, join, } from "node:path";
 import { resolveInstanceDir, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { safeFetch, } from "../utils";
+import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { AppShell, createTUIApp, TUIApp, tuiLogPath, } from "./app";
 import { bindGlobalKeys, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
@@ -25,10 +26,13 @@ import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
 import { ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, } from "./harness";
+import { LoginOverlay, } from "./login-overlay";
 import { setFetch as setModelsFetch, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { ProcessTerminal, TUI, visibleWidth, } from "./pi";
+import { SettingsOverlay, } from "./settings-overlay";
 import { stripRows, } from "./test-support";
+import { UserKeysOverlay, } from "./user-keys-overlay";
 
 interface HostLog {
   status: string[];
@@ -42,6 +46,16 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   const harness = createHarnessView({},);
   const chatPicker = new ChatPicker({ onSelect: () => {}, },);
   const models = new ModelsOverlay({},);
+  const settings = new SettingsOverlay({
+    onSignIn: () => {},
+    onKeys: () => {},
+    onAdmin: () => {},
+    onModels: () => {},
+    onRefresh: () => {},
+  },);
+  const admin = new AdminStatusOverlay({},);
+  const login = new LoginOverlay({},);
+  const userKeys = new UserKeysOverlay({},);
   const log: HostLog = { status: [], healthRefreshes: 0, exits: 0, };
 
   const host: KeyBindingHost = {
@@ -51,7 +65,19 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     chatPicker,
     harness,
     models,
-    isTyping: () => chat.isInputFocused() || chatPicker.isPromptOpen(),
+    settings,
+    admin,
+    login,
+    userKeys,
+    isTyping: () => {
+      if (login.isTyping() || userKeys.isTyping()) { return true; }
+      if (chatPicker.isPromptOpen()) { return true; }
+      if (
+        settings.isVisible() || admin.isVisible() || models.isVisible() ||
+        harness.isVisible() || chatPicker.isVisible()
+      ) { return false; }
+      return chat.isInputFocused();
+    },
     updateStatus: (msg,) => log.status.push(msg,),
     refreshProviderHealth: () => {
       log.healthRefreshes++;
@@ -153,6 +179,16 @@ describe("global key router", () => {
     expect(refreshes,).toBe(1,);
   });
 
+  it("q types into chat while the asset sidebar is visible", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.assets.toggle();
+    expect(host.assets.isVisible(),).toBe(true,);
+    expect(host.chat.isInputFocused(),).toBe(true,);
+    expect(() => host.tui.injectDebugInput("q",)).not.toThrow();
+    expect(log.exits,).toBe(0,);
+  });
+
   it("F2 toggles the asset sidebar and reports state", () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
@@ -161,6 +197,38 @@ describe("global key router", () => {
     expect(log.status.at(-1,),).toBe("Assets: visible",);
     host.tui.injectDebugInput("\x1bOQ",);
     expect(host.assets.isVisible(),).toBe(false,);
+  });
+
+  it("F7 toggles settings and Esc dismisses it without quitting", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[18~",); // F7
+    expect(host.settings.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("\x1b",);
+    expect(host.settings.isVisible(),).toBe(false,);
+    expect(log.exits,).toBe(0,);
+  });
+
+  it("F8 toggles the read-only admin dashboard", () => {
+    const { host, } = buildHost();
+    bindGlobalKeys(host,);
+    host.admin.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[19~",); // F8
+    expect(host.admin.isVisible(),).toBe(true,);
+    host.tui.injectDebugInput("\x1b[19~",);
+    expect(host.admin.isVisible(),).toBe(false,);
+  });
+
+  it("q dismisses settings while the chat input is focused", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.tui.injectDebugInput("\x1b[18~",);
+    expect(host.chat.isInputFocused(),).toBe(true,);
+    host.tui.injectDebugInput("q",);
+    expect(host.settings.isVisible(),).toBe(false,);
+    expect(log.exits,).toBe(0,);
   });
 
   it("F5 refreshes provider health and the active chat", async () => {
@@ -269,6 +337,10 @@ describe("TUIApp smoke", () => {
     expect(app.harness.isVisible(),).toBe(false,);
     expect(app.chatPicker.isVisible(),).toBe(false,);
     expect(app.models.isVisible(),).toBe(false,);
+    expect(app.settings.isVisible(),).toBe(false,);
+    expect(app.admin.isVisible(),).toBe(false,);
+    expect(app.login.isVisible(),).toBe(false,);
+    expect(app.userKeys.isVisible(),).toBe(false,);
     expect(app.isTyping(),).toBe(true,); // chat input focused at boot
 
     app.updateStatus("still here",);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 300
+// size-allow: 450
 /**
  * TUI App Shell (pi-tui)
  *
@@ -15,16 +15,19 @@
  */
 
 import path from "node:path";
+import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
 import { resolveInstanceDir, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { tagsToAnsi, } from "./ansi";
 import { bindGlobalKeys, } from "./app-keys";
 import { AssetView, } from "./asset-view";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, type HarnessView, } from "./harness";
+import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
 import { loadPublicProviders, } from "./models-api";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
@@ -38,6 +41,8 @@ import {
   TUI,
   visibleWidth,
 } from "./pi";
+import { SettingsOverlay, } from "./settings-overlay";
+import { UserKeysOverlay, } from "./user-keys-overlay";
 
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
@@ -123,6 +128,10 @@ export class TUIApp {
   harness!: HarnessView;
   chatPicker!: ChatPicker;
   models!: ModelsOverlay;
+  settings!: SettingsOverlay;
+  admin!: AdminStatusOverlay;
+  login!: LoginOverlay;
+  userKeys!: UserKeysOverlay;
   private shell!: AppShell;
   /** Last message written by `updateStatus`, replayed so a health refresh
    * repaints the health segment without erasing the chat id or key hints. */
@@ -132,22 +141,20 @@ export class TUIApp {
 
   /** */
   constructor() {
-    // Load config once at startup to pick up [tui].sessionToken. A
-    // failed load (no config file, parse error, etc.) must not crash
-    // the TUI — log and fall back to anonymous mode (solo deployments
-    // ignore missing tokens).
-    let sessionToken: string | undefined;
+    // The shared token store is authoritative: read it BEFORE loading config
+    // so a broken config file cannot hide a valid stored session. The config
+    // loader only supplies the shell knobs below.
+    const sessionToken = readSessionToken();
     let sendTimeoutMs: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI.
     let tuiEnabled = TUI_DEFAULTS.enabled;
     try {
       const config = loadConfig();
-      sessionToken = config.tui.sessionToken;
       sendTimeoutMs = config.tui.sendTimeoutMs;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
-      getLogger().warn(`tui: failed to load config; running anonymous: ${(error as Error).message}`,);
+      getLogger().warn(`tui: failed to load config; using defaults: ${(error as Error).message}`,);
     }
 
     this.tui = new TUI(new ProcessTerminal(),);
@@ -230,6 +237,69 @@ export class TUIApp {
       getViewportRows: viewportRows,
     },);
 
+    // ── Account / settings surfaces (F7 and F8) ──────────────
+    const onTokenChange = (token?: string,): void => {
+      this.chat.setSessionToken(token,);
+      this.assets.setSessionToken(token,);
+      this.harness.setSessionToken(token,);
+      this.chatPicker.setSessionToken(token,);
+      this.models.setSessionToken(token,);
+
+      this.userKeys.setSessionToken(token,);
+      this.admin.setSessionToken(token,);
+      this.settings.setSessionToken(token,);
+      if (token) { void this.settings.refresh(); }
+      this.updateStatus(token ? "Session updated" : "Signed out",);
+    };
+
+    this.login = new LoginOverlay({
+      onRequestRender: requestRender,
+      onSignedIn: () => {
+        this.login.hide();
+        this.chat.focusInput();
+      },
+      onSessionTokenChange: onTokenChange,
+    },);
+
+    this.userKeys = new UserKeysOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    this.admin = new AdminStatusOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+    },);
+
+    this.settings = new SettingsOverlay({
+      sessionToken,
+      onRequestRender: requestRender,
+      getViewportRows: viewportRows,
+      onSignIn: () => {
+        this.settings.hide();
+        this.login.show();
+      },
+      onKeys: () => {
+        this.settings.hide();
+        this.userKeys.show();
+      },
+      onAdmin: () => {
+        this.settings.hide();
+        this.admin.show();
+      },
+      onModels: () => {
+        this.settings.hide();
+        this.models.show();
+      },
+      onRefresh: () => {
+        this.refreshProviderHealth();
+        void this.settings.refresh();
+      },
+      onSessionTokenChange: onTokenChange,
+    },);
+
     // The overlays are components shown through the engine; their show/hide
     // state and the engine handles live in one place.
     this.#wireOverlays();
@@ -242,7 +312,7 @@ export class TUIApp {
 
     this.chat.focusInput();
     this.updateStatus(
-      "ready — F1: chats | Tab: focus | F2: assets | F3: harness | F5: refresh | F6: models | Esc/q: quit",
+      "ready — F1: chats | Tab: focus | F2: assets | F3: harness | F5: refresh | F6: models | F7: settings | F8: admin | Esc/q: quit",
     );
 
     // One fetch after the bar is painted, so the segment fills in without
@@ -255,7 +325,17 @@ export class TUIApp {
 
   /** Overlay show/hide plumbing: the engine owns stacking and focus. */
   #wireOverlays(): void {
-    for (const overlay of [this.chatPicker, this.harness, this.models,] as const) {
+    for (
+      const overlay of [
+        this.chatPicker,
+        this.harness,
+        this.models,
+        this.settings,
+        this.admin,
+        this.login,
+        this.userKeys,
+      ] as const
+    ) {
       const originalShow = overlay.show.bind(overlay,);
       const originalHide = overlay.hide.bind(overlay,);
       let handle: OverlayHandle | null = null;
@@ -315,9 +395,17 @@ export class TUIApp {
     })();
   }
 
-  /** True while a text field owns the keyboard (chat input, picker prompt). */
+  /** True while a text field owns the keyboard (chat, forms, picker prompt). */
   isTyping(): boolean {
-    return this.chat.isInputFocused() || this.chatPicker.isPromptOpen();
+    // Forms and the picker prompt are text surfaces; a full-screen overlay
+    // otherwise owns focus even when the chat input still looks focused.
+    if (this.login.isTyping() || this.userKeys.isTyping()) { return true; }
+    if (this.chatPicker.isPromptOpen()) { return true; }
+    if (
+      this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
+      this.harness.isVisible() || this.chatPicker.isVisible()
+    ) { return false; }
+    return this.chat.isInputFocused();
   }
 
   // ── Shutdown ───────────────────────────────────────────────

@@ -20,6 +20,8 @@
 // --instance must apply before any config module freezes DATA_DIR at import.
 import "../src/config/instance-flag";
 import { randomUUID, } from "node:crypto";
+import { readSessionToken, } from "../src/auth/session-token";
+import { addByokKey, deleteByokKey, listByokKeys, } from "../src/cli/byok";
 import {
   headlessAssetLink,
   headlessAssetUpload,
@@ -32,7 +34,7 @@ import {
   headlessGenerateStream,
   type HeadlessResult,
 } from "../src/cli/headless";
-import { loadConfig, } from "../src/config/load";
+import { login, logout, whoami, } from "../src/cli/login";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, } from "../src/utils";
 
@@ -41,6 +43,10 @@ const COMMANDS: Record<string, true> = {
   generate: true,
   assets: true,
   characters: true,
+  login: true,
+  logout: true,
+  whoami: true,
+  byok: true,
   uninstall: true,
   backends: true,
 };
@@ -65,6 +71,14 @@ Headless:
 Options:
   -h, --help       Show this help text and exit
   --instance NAME  State instance dir ($STATE_ROOT/<name>/; default: LOOP_LORE_INSTANCE or port-derived)
+
+Auth / BYOK:
+  login --username U [--password P] [--json]   Sign in and store the token
+  logout [--json]                              Forget the stored token
+  whoami [--json]                              Show the authenticated user
+  byok list [--json]                           List stored BYO providers
+  byok add --provider P --key K [--json]       Store a BYO API key
+  byok delete --provider P [--json]            Delete a stored BYO API key
 
 TUI (no subcommand):
   F1            Chat picker
@@ -109,13 +123,7 @@ function parseGlobal(argv: string[],): GlobalFlags {
 }
 
 function resolveToken(cliToken: string | undefined,): string | undefined {
-  if (cliToken) { return cliToken; }
-  try {
-    const token = loadConfig().tui.sessionToken;
-    return token === "" ? undefined : token;
-  } catch {
-    return undefined;
-  }
+  return cliToken ?? readSessionToken();
 }
 
 function takeValue(args: string[], ...names: string[]): string | undefined {
@@ -393,6 +401,55 @@ async function runBackends(args: string[],): Promise<never> {
   process.exit(0,);
 }
 
+async function runLogin(args: string[], flags: GlobalFlags,): Promise<never> {
+  const username = takeValue(args, "--username", "-u",);
+  if (!username) {
+    process.stderr.write("error: --username is required\n",);
+    process.exit(2,);
+  }
+
+  emit(flags.json, await login({ username, password: takeValue(args, "--password", "-p",), },),);
+}
+
+async function runLogout(flags: GlobalFlags,): Promise<never> {
+  emit(flags.json, await logout(),);
+}
+
+async function runWhoami(flags: GlobalFlags, token: string | undefined,): Promise<never> {
+  emit(flags.json, await whoami({ token, },),);
+}
+
+async function runByok(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+  const [sub, ...rest] = args;
+  if (sub === "add") {
+    const provider = takeValue(rest, "--provider",);
+    const key = takeValue(rest, "--key",);
+    if (!provider || !key) {
+      process.stderr.write("error: byok add needs --provider and --key\n",);
+      process.exit(2,);
+    }
+
+    emit(flags.json, await addByokKey({ provider, key, token, },),);
+  }
+
+  if (sub === "delete") {
+    const provider = takeValue(rest, "--provider",);
+    if (!provider) {
+      process.stderr.write("error: byok delete needs --provider\n",);
+      process.exit(2,);
+    }
+
+    emit(flags.json, await deleteByokKey({ provider, token, },),);
+  }
+
+  if (sub && sub !== "list") {
+    process.stderr.write(`error: unknown byok action: ${sub}\n`,);
+    process.exit(2,);
+  }
+
+  emit(flags.json, await listByokKeys({ token, },),);
+}
+
 async function main(): Promise<void> {
   const argv = Bun.argv.slice(2,);
   const flags = parseGlobal(argv,);
@@ -417,6 +474,10 @@ async function main(): Promise<void> {
   if (command === "chat") { await runChat(rest, flags, token,); }
   else if (command === "generate") { await runGenerate(rest, flags, token,); }
   else if (command === "assets") { await runAssets(rest, flags, token,); }
+  else if (command === "login") { await runLogin(rest, flags,); }
+  else if (command === "logout") { await runLogout(flags,); }
+  else if (command === "whoami") { await runWhoami(flags, token,); }
+  else if (command === "byok") { await runByok(rest, flags, token,); }
   else if (command === "uninstall") { await runUninstall(rest,); }
   else if (command === "backends") { await runBackends(rest,); }
   else { await runCharacters(rest, flags, token,); }

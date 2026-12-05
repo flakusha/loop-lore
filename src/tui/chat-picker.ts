@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 410
+// size-allow: 540
 
 /**
  * TUI Chat Picker (pi-tui)
@@ -197,6 +197,11 @@ export class ChatPicker implements Component, Focusable {
       },
       vi: true,
     },);
+  }
+
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
   }
 
   /** @param width */
