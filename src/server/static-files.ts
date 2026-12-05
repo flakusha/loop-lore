@@ -4,11 +4,13 @@
 import { existsSync, readdirSync, readFileSync, statSync, } from "node:fs";
 import { join, normalize, } from "node:path";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
+import { resolveAssetRoots, } from "./asset-roots";
 import { findCompressedVariant, getContentType, isCompressible, } from "./static-mime";
 
-export const DOCS_PATH = join(import.meta.dir, "..", "..", "docs", ".vitepress", "dist",);
+const ASSET_ROOTS = resolveAssetRoots();
+export const DOCS_PATH = ASSET_ROOTS.docsDir;
 
-const PUBLIC_DIR = join(import.meta.dir, "..", "..", "dist", "public",);
+const PUBLIC_DIR = ASSET_ROOTS.publicDir;
 
 /**
  * @param dir - directory to enumerate
