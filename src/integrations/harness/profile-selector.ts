@@ -322,6 +322,7 @@ export class ProfileSelector {
         recordHarnessSkipReason("health",);
         continue;
       }
+
       const cfg = this.registry.config(name,);
       if (!cfg) { continue; }
       // Scope + ack: only subscription-backed flavors are gated; local/api
@@ -346,6 +347,7 @@ export class ProfileSelector {
           recordHarnessSkipReason("capability",);
           continue;
         }
+
         if (requirement.model !== undefined) {
           if (requirement.model !== tier.model) {
             recordHarnessSkipReason("model_not_allowed",);
@@ -385,10 +387,12 @@ export class ProfileSelector {
           recordHarnessSkipReason("quota",);
           continue;
         }
+
         if (!this.breaker.allow(name, threadId,)) {
           recordHarnessSkipReason("breaker",);
           continue;
         }
+
         candidates.push({ profile: name, tier: tierId, model: tier.model, },);
       }
     }

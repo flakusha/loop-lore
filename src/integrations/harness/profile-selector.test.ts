@@ -29,50 +29,20 @@ import { UsageLedger, } from "./usage-ledger";
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
-import { type HonkboxModelsResult, } from "../honkbox/models";
-import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import {
   clearRoutingDecisions,
   getRoutingDecisions,
   ROUTING_DECISION_OBSERVABILITY_ENV,
 } from "../../generation/routing/decision-record";
+import { type HonkboxModelsResult, } from "../honkbox/models";
+import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
+import { HarnessAuthRequiredError, type HarnessUsageReport, } from "./adapter-types";
+import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import {
   getHarnessSkipReasonCounts,
   resetHarnessSkipReasonCounters,
 } from "./skip-reason-counters";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * ProfileSelector tests: ordered rules (capability → limits → breaker →
- * cost) and failover rotation. In-memory fakes, injected clocks; each test
- * builds its own selector (parallel-safe).
- */
-// Parallel-safety: the admin-settings singleton is process-shared and other
-// files seed it; every case in THIS file starts from an UNSEEDED store so
-// the file-config fallback governs, regardless of cross-file order.
-import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * ProfileSelector tests: ordered rules (capability → limits → breaker →
- * cost) and failover rotation. In-memory fakes, injected clocks; each test
- * builds its own selector (parallel-safe).
- */
-// Parallel-safety: the admin-settings singleton is process-shared and other
-// files seed it; every case in THIS file starts from an UNSEEDED store so
-// the file-config fallback governs, regardless of cross-file order.
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * ProfileSelector tests: ordered rules (capability → limits → breaker →
- * cost) and failover rotation. In-memory fakes, injected clocks; each test
- * builds its own selector (parallel-safe).
- */
-// Parallel-safety: the admin-settings singleton is process-shared and other
-// files seed it; every case in THIS file starts from an UNSEEDED store so
-// the file-config fallback governs, regardless of cross-file order.
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
