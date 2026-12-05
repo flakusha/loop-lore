@@ -79,6 +79,14 @@ export function setEffectiveServerBind(server?: ServerBind,): void {
   effectiveServerBind = server;
 }
 
+/**
+ * Read the bind stored by {@link setEffectiveServerBind}.
+ * @returns the effective bind, or undefined when unset
+ */
+export function getEffectiveServerBind(): ServerBind | undefined {
+  return effectiveServerBind;
+}
+
 /** Test-only reset: clear the stored bind so resolvers fall back to env/default. */
 export function resetEffectiveServerBindForTests(): void {
   effectiveServerBind = undefined;

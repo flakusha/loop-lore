@@ -16,9 +16,8 @@
  */
 
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { resolveApiBase, } from "../utils/api-base";
-
-export const HEADLESS_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
 /** Result union shared by every headless call. */
 export type HeadlessResult<T,> = { ok: true; data: T } | { ok: false; error: string; status?: number };
@@ -51,6 +50,7 @@ function absorbCsrf(response: Response,): void {
 async function ensureCsrf(sessionToken: string | undefined,): Promise<void> {
   if (_csrfToken) { return; }
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     const response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/auth/me`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
@@ -129,6 +129,7 @@ async function postJson<T,>(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       method: "POST",
       headers: {
@@ -151,6 +152,7 @@ async function postJson<T,>(
 async function getJson<T,>(path: string, sessionToken: string | undefined,): Promise<HeadlessResult<T>> {
   let response: Response;
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
@@ -249,6 +251,7 @@ export async function headlessGenerateStream(
   let response: Response;
   try {
     response = await _fetch(
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       `${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
       {
         headers: { Accept: "text/event-stream", ...authHeaders(sessionToken,), },
@@ -325,6 +328,7 @@ export async function headlessAssetUpload(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/assets`, {
       method: "POST",
       headers: {
@@ -414,6 +418,7 @@ export async function headlessCharacterImport(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/actors/import`, {
       method: "POST",
       headers: {

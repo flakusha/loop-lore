@@ -11,6 +11,7 @@ import { clearSessionToken, writeSessionToken, } from "../auth/session-token";
 import { loadMe, login, } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { escapeMarkup, } from "./markup";
 import { type Component, type Focusable, matchesKey, PiInput, } from "./pi";
 
@@ -24,6 +25,8 @@ export interface LoginOverlayOptions {
   persistToken?: (token?: string,) => void;
   /** Host callback after the token changes (status line, other overlays). */
   onSessionTokenChange?: (token?: string,) => void;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** Keys the global shell owns even while the sign-in fields are focused. */
@@ -36,19 +39,27 @@ const HINT = "Tab: switch field | Enter: sign in | Esc: close";
 
 /** Full-screen sign-in form. */
 export class LoginOverlay implements Component, Focusable {
+
   focused = false;
-  private visibleFlag = false;
+
 
   private field: "user" | "pass" = "user";
+
   private status = HINT;
+
   private submitting = false;
+
   private readonly username = new PiInput();
+
   private readonly password = new PiInput();
+
   private readonly requestRender: () => void;
+
   private readonly getViewportRows: () => number;
+
   private readonly onSignedIn: (() => void) | undefined;
+
   private readonly persistToken: (token?: string,) => void;
-  private readonly onSessionTokenChange: ((token?: string,) => void) | undefined;
 
   /** @param options - session token, repaint hooks and token callbacks */
   constructor(options: LoginOverlayOptions = {},) {
@@ -56,6 +67,7 @@ export class LoginOverlay implements Component, Focusable {
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.onSignedIn = options.onSignedIn;
     this.onSessionTokenChange = options.onSessionTokenChange;
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
     this.persistToken = options.persistToken ?? ((token,) => {
       if (token === undefined) { clearSessionToken(); }
       else { writeSessionToken(token,); }
@@ -65,12 +77,10 @@ export class LoginOverlay implements Component, Focusable {
     this.password.prompt = "pass: ";
     this.password.mask = true;
     this.username.focused = true;
-  }
 
   /** @returns true while the form owns the keyboard */
   isTyping(): boolean {
     return this.visibleFlag;
-  }
 
   /**
    * The form reserves printable keys (including `q`) and its own Enter/Tab.
@@ -81,7 +91,6 @@ export class LoginOverlay implements Component, Focusable {
   capturesInput(data: string,): boolean {
     return this.visibleFlag && !SHELL_KEYS.some((key,) => matchesKey(data, key,)) &&
       !matchesKey(data, "escape",) && !matchesKey(data, "ctrl+c",);
-  }
 
   /** @param width */
   render(width: number,): readonly string[] {
@@ -99,7 +108,6 @@ export class LoginOverlay implements Component, Focusable {
       ...renderFramed({ title: "Sign in", rows: body, width, },),
       ` ${tagsToAnsi(this.status,)}`,
     ];
-  }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
@@ -122,33 +130,28 @@ export class LoginOverlay implements Component, Focusable {
     const input = this.field === "user" ? this.username : this.password;
     input.handleInput(data,);
     this.requestRender();
-  }
 
   /** Show the empty form. */
   show(): void {
     this.visibleFlag = true;
     this.status = HINT;
     this.requestRender();
-  }
 
   /** Hide the form and drop the in-memory secret. */
   hide(): void {
     this.visibleFlag = false;
     this.password.setValue("",);
     this.requestRender();
-  }
 
   /** @returns true when the form was open and is now closed */
   dismiss(): boolean {
     if (!this.visibleFlag) { return false; }
     this.hide();
     return true;
-  }
 
   /** @returns whether the form is currently shown */
   isVisible(): boolean {
     return this.visibleFlag;
-  }
 
   /** POST credentials, verify /auth/me, then persist the cookie token. */
   private async submit(): Promise<void> {
@@ -162,6 +165,9 @@ export class LoginOverlay implements Component, Focusable {
 
     this.submitting = true;
     try {
+      this.status = LOCAL_SERVER_STARTING;
+      this.requestRender();
+      await this.whenServerReady();
       this.status = "Signing in…";
       this.requestRender();
       const result = await login({ username, password, },);
@@ -191,5 +197,6 @@ export class LoginOverlay implements Component, Focusable {
     } finally {
       this.submitting = false;
     }
-  }
+
+  private readonly onSessionTokenChange: ((token?: string,) => void) | undefined;
 }
