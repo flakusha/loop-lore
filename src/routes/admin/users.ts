@@ -198,15 +198,22 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             // Capture the prior role for the audit row (TASK-032).
             const prior = await db.selectFrom("users",).select("role",).where("id", "=", id,).executeTakeFirst();
 
-            if (await wouldRemoveLastAdmin(db, id, role,)) {
+            // Keep the count guard and the role write in one transaction:
+            // SQLite serializes writers, so two concurrent demotions cannot
+            // both observe two admins and then both demote one.
+            const refused = await db.transaction().execute(async (trx,) => {
+              if (await wouldRemoveLastAdmin(trx, id, role,)) { return true; }
+              await trx.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
+              return false;
+            },);
+
+            if (refused) {
               return jsonError({
                 message: ctx.t?.("admin.cannotDemoteLastAdmin",) ?? "Cannot demote the last admin account",
                 status: HttpStatus.BadRequest,
                 code: ErrorCode.BadRequest,
               },);
             }
-
-            await db.updateTable("users",).set({ role, },).where("id", "=", id,).execute();
 
             // Audit event (event_type = "user.role_changed") so the admin
             // history shows who promoted/demoted whom. Errors here are
@@ -258,13 +265,23 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            const target = await db
-              .selectFrom("users",)
-              .select("role",)
-              .where("id", "=", id,)
-              .executeTakeFirst();
+            // Keep the existence check, the count guard and the delete in one
+            // transaction: SQLite serializes writers, so two concurrent
+            // deletes cannot both observe two admins and then both remove one.
+            const outcome = await db.transaction().execute(async (trx,) => {
+              const target = await trx
+                .selectFrom("users",)
+                .select("role",)
+                .where("id", "=", id,)
+                .executeTakeFirst();
 
-            if (!target) {
+              if (!target) { return "missing" as const; }
+              if (await wouldRemoveLastAdmin(trx, id,)) { return "refused" as const; }
+              await trx.deleteFrom("users",).where("id", "=", id,).execute();
+              return "deleted" as const;
+            },);
+
+            if (outcome === "missing") {
               return jsonError({
                 message: ctx.t?.("admin.userNotFound",) ?? "User not found",
                 status: HttpStatus.NotFound,
@@ -272,7 +289,7 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            if (await wouldRemoveLastAdmin(db, id,)) {
+            if (outcome === "refused") {
               return jsonError({
                 message: ctx.t?.("admin.cannotDeleteLastAdmin",) ?? "Cannot delete the last admin account",
                 status: HttpStatus.BadRequest,
@@ -280,7 +297,6 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               },);
             }
 
-            await db.deleteFrom("users",).where("id", "=", id,).execute();
             return jsonNoContent();
           },);
         },

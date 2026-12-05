@@ -107,6 +107,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **The admin last-admin guard is atomic** — the admin role change and admin delete now run their count guard and their write inside a single transaction, so two concurrent demotions (or deletes) of the last two admins can no longer both observe two admins and then both remove one; the audit row for a role change is still written outside the transaction, and the refusal status codes are unchanged.
 - **New-message toasts are localized** — the unread-message toast now resolves through `toasts.newMessage` (with `chats.untitledChat` for unnamed chats) instead of hardcoded English, so non-English sessions see the toast in their own catalog language.
 - **Stale export status polls no longer overwrite a newer export** — a poll response for a job that was replaced while the request was in flight is discarded, so switching from export A to B cannot leave A's job id, status or download URL on B's panel.
 - **Public chats in private worlds no longer leak through the chat list** — the `GET /api/v1/chats` public arm now applies the same world-access rule as join/discovery (world owner, public world, or world member; admins see every world), while worldless public chats and the guest tier keep their existing behavior.
