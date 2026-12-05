@@ -46,6 +46,13 @@ describe("freeReviewFloor", () => {
     expect(freeReviewFloor("review", true, { confidence: 0.8, sampleCount: 4, },),).toMatchObject({ kind: "denied", },);
   });
 
+  it("stays off for grading with samples but no usable confidence", () => {
+    expect(freeReviewFloor("grading", true, { confidence: Number.NaN, sampleCount: 100, },),).toMatchObject({
+      kind: "denied",
+      reason: "free_review_default_off",
+    },);
+  });
+
   it("leaves paid models and non-review classes alone", () => {
     expect(freeReviewFloor("review", false, undefined,),).toEqual({ kind: "not-applicable", },);
     expect(freeReviewFloor("review", null, undefined,),).toEqual({ kind: "not-applicable", },);

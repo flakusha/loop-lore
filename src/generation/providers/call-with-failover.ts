@@ -110,7 +110,13 @@ export async function callWithFailover(
     if (budget !== undefined) {
       const admission = budget.tryAttempt();
       if (!admission.admitted) {
-        const stopped = new RerouteBudgetExhaustedError(admission.reason, budget.maxAttempts,);
+        const stopped = new RerouteBudgetExhaustedError({
+          reason: admission.reason,
+          maxAttempts: budget.maxAttempts,
+          quotaOutcome: admission.quotaOutcome,
+          availableAtMs: admission.availableAtMs,
+        },);
+
         logRun({ name, result: "error", error: stopped.message, },);
         // A fresh quota report is as final as a spent cap: no other candidate
         // gets admitted on this turn.
