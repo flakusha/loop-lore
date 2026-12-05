@@ -11,8 +11,8 @@ import type { GameStateBody, } from "./draw";
 import type { GameCanvasComponent, } from "./index";
 
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
-const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown,) => {},);
-const drawSceneMock = mock(() => {},);
+const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown, ..._rest: unknown[]) => {},);
+const drawSceneMock = mock((..._args: unknown[]) => {},);
 const toastMock = mock((_message: string, _type?: string,) => {},);
 
 mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
@@ -417,6 +417,114 @@ test("a token resolving a zone posts travel once; a redraw does not repeat it", 
   expect(posts().length,).toBe(1,);
 });
 
+/** Payload bound to a map: origin 0,0 with 2 world tiles per grid cell. */
+const boundPayload = {
+  messageId: "m1",
+  createdAt: "2026-01-01T00:00:00Z",
+  state: {
+    grid: { width: 10, height: 8, },
+    entities: [],
+    mapId: "map-1",
+    originX: 0,
+    originY: 0,
+    cellSize: 2,
+  },
+  analysis: { movements: [], added: [], removed: [], },
+};
+const boundZone = { id: "z1", name: "Gate", x: 4, y: 2, width: 2, height: 2, locationId: "loc-b", };
+
+async function makeBoundComponent(): Promise<GameCanvasComponent> {
+  const component = makeComponent(new FakeRoot(),);
+  await component.init();
+  apiFetchMock.mockClear();
+  return component;
+}
+
+/** Serve the bound payload; `zonesStatus` drives the zone-read outcome. */
+function serveBound(zonesStatus = 200,): void {
+  apiFetchMock.mockImplementation(async (url: string,) => {
+    if (url.endsWith("/game-state",)) { return Response.json(boundPayload,); }
+    if (url.endsWith("/zones",)) {
+      return zonesStatus === 200
+        ? Response.json({ data: [boundZone,], },)
+        : new Response(null, { status: zonesStatus, },);
+    }
+
+    if (url.includes("/zone-at?",)) { return Response.json({ data: { id: "z1", locationId: "loc-b", }, },); }
+    if (url.endsWith("/travel",)) { return new Response(null, { status: 403, },); }
+    return Response.json({ ok: true, },);
+  },);
+}
+
+test("a bound state draws zones behind tokens and a bare-ground click resolves through zone-at", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeBoundComponent();
+  serveBound();
+  await component.refresh();
+
+  expect(component.zones,).toEqual([boundZone,],);
+  expect(drawSceneMock.mock.calls.at(-1,)?.[7],).toEqual({
+    zones: [boundZone,],
+    transform: { originX: 0, originY: 0, cellSize: 2, },
+  },);
+
+  apiFetchMock.mockClear();
+  // Cell (2,1) -> world (4,2) through the shared transform. The 10x8 grid
+  // renders at 48px cells inside the 640x320 stub, so the CSS-scaled click
+  // lands on the centre of that cell.
+  component.onCanvasClick({ clientX: 160, clientY: 60, } as MouseEvent,);
+  await Bun.sleep(0,);
+
+  const zoneCall = apiFetchMock.mock.calls.find(([url,],) => url.includes("/zone-at?",));
+  expect(zoneCall?.[0],).toContain("/maps/map-1/zone-at?x=4&y=2&z=0",);
+  expect(toastMock.mock.calls.at(-1,),).toEqual(["Travel was rejected", "error",],);
+  expect(component.selected,).toBeNull();
+});
+
+test("a failed zone read keeps the last good layer", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeBoundComponent();
+  serveBound();
+  await component.refresh();
+  expect(component.zones.length,).toBe(1,);
+
+  serveBound(500,);
+  await component.refresh();
+  expect(component.zones,).toEqual([boundZone,],);
+});
+
+test("a malformed binding degrades to the bare grid without blanking", async () => {
+  const component = await makeBoundComponent();
+  apiFetchMock.mockImplementation(async (url: string,) =>
+    url.endsWith("/game-state",)
+      ? Response.json({ ...boundPayload, state: { ...boundPayload.state, cellSize: 0, }, },)
+      : Response.json({ ok: true, },)
+  );
+
+  await component.refresh();
+
+  expect(component.zones,).toEqual([],);
+  expect(drawSceneMock.mock.calls.at(-1,)?.[7],).toBeUndefined();
+});
+
+test("a bound grid wider than the render cap shows an explicit unsupported state", async () => {
+  const component = await makeBoundComponent();
+  apiFetchMock.mockImplementation(async (url: string,) =>
+    url.endsWith("/game-state",)
+      ? Response.json({
+        ...boundPayload,
+        state: { ...boundPayload.state, grid: { width: 100, height: 8, }, },
+      },)
+      : Response.json({ data: [boundZone,], },)
+  );
+
+  drawSceneMock.mockClear();
+  drawPlaceholderMock.mockClear();
+  await component.refresh();
+
+  expect(drawSceneMock.mock.calls.length,).toBe(0,);
+  expect(String(drawPlaceholderMock.mock.calls.at(-1,)?.[4],),).toContain("too large",);
+});
 test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);

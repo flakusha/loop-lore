@@ -78,6 +78,13 @@ export const GameStateSchema = t.Object({
   entities: t.Array(GameStateEntitySchema,),
   items: t.Optional(t.Array(GameStateItemSchema,),),
   caption: t.Optional(t.String(),),
+  // Optional grid -> world binding (src/game-state/grid-transform.ts). Absent
+  // keeps the historical bare-cell grid; malformed values fail closed at read
+  // time, so no write-time rejection is needed here.
+  mapId: t.Optional(t.String({ minLength: 1, },),),
+  originX: t.Optional(t.Number(),),
+  originY: t.Optional(t.Number(),),
+  cellSize: t.Optional(t.Number(),),
 },);
 
 /** Per-entity movement between two persisted states. */
