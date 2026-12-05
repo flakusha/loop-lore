@@ -63,6 +63,13 @@ export interface StdioProxyListener {
   close(): Promise<void>;
 }
 
+/** Live listener for the startup check report (undefined while off). */
+let activeListener: StdioProxyListener | undefined;
+/** @returns the running proxy listener, or undefined when not configured */
+export function getActiveStdioProxyListener(): StdioProxyListener | undefined {
+  return activeListener;
+}
+
 /** Principal stamped on refused-connection audit rows (no identity). */
 function rejectedProxyPrincipal(): FacadePrincipal {
   return {
@@ -215,5 +222,6 @@ export async function maybeStartStdioProxyListener(
 
   const listener = await startStdioProxyListener({ database, config, },);
   getLogger().info(`stdio-proxy → ${listener.addr}`, { module: "server", },);
+  activeListener = listener;
   return listener;
 }

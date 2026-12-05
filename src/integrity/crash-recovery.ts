@@ -107,6 +107,8 @@ interface StartupGateOpts {
   checker: IntegrityChecker;
   logger: Logger;
   now?: Date;
+  /** Write the new sentinel. Off for boot checks that must not claim ownership. */
+  mark?: boolean;
 }
 
 /**
@@ -120,7 +122,7 @@ export function runStartupIntegrityGate(opts: StartupGateOpts,): IntegrityResult
   const { fs, paths, checker, logger, now = new Date(), } = opts;
   const unclean = detectUncleanShutdown(fs, paths.sentinel,);
   setUncleanShutdown(unclean,);
-  markRunning(fs, paths.sentinel, now,);
+  if (opts.mark !== false) { markRunning(fs, paths.sentinel, now,); }
 
   if (!unclean) {
     recordVerdict({ verdict: "unknown", checkedAtMs: now.getTime(), },);
