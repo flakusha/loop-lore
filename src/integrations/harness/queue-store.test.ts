@@ -155,6 +155,29 @@ describe("insertQueuedTurns + getQueuedTurn", () => {
     expect(second?.created_at,).toBe(T1,);
   });
 
+  it("refuses a second LIVE enqueue for the same (profile, turn_key)", async () => {
+    await insertQueuedTurns(db, [turn("t1", { turnKey: "dup", },),],);
+
+    await expect(insertQueuedTurns(db, [turn("t2", { turnKey: "dup", },),],),).rejects.toMatchObject({
+      name: "HarnessQueueError",
+      code: "duplicate_turn_key",
+    },);
+
+    expect(await getQueuedTurn(db, "t2",),).toBeNull();
+  });
+
+  it("allows re-enqueue after the first turn reached a terminal state", async () => {
+    await insertQueuedTurns(db, [turn("t1", { turnKey: "dup-terminal", },),],);
+    await failQueuedTurn(db, "t1", {
+      errorCode: HarnessQueueErrorCode.TurnFailed,
+      errorMessage: "first attempt failed",
+      finishedAt: T1,
+    },);
+
+    await insertQueuedTurns(db, [turn("t2", { turnKey: "dup-terminal", createdAt: T2, },),],);
+    expect((await getQueuedTurn(db, "t2",))?.status,).toBe(HarnessQueueTurnStatus.Queued,);
+  });
+
   it("persists the requested model and priority with the turn", async () => {
     await insertQueuedTurns(db, [
       turn("t-override", { requestedModel: "zai/flash", priority: 3, },),

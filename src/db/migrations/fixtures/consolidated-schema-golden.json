@@ -945,6 +945,12 @@
     },
     {
       "type": "index",
+      "name": "idx_grading_runs_idempotency_key",
+      "tbl_name": "grading_runs",
+      "sql": "CREATE UNIQUE INDEX idx_grading_runs_idempotency_key ON grading_runs (idempotency_key)"
+    },
+    {
+      "type": "index",
       "name": "idx_group_initiatives_chat",
       "tbl_name": "group_initiatives",
       "sql": "CREATE INDEX idx_group_initiatives_chat on group_initiatives (chat_id)"
@@ -972,6 +978,12 @@
       "name": "idx_harness_queue_turns_batch",
       "tbl_name": "harness_queue_turns",
       "sql": "CREATE INDEX idx_harness_queue_turns_batch ON harness_queue_turns (batch_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_harness_queue_turns_live_turn_key",
+      "tbl_name": "harness_queue_turns",
+      "sql": "CREATE UNIQUE INDEX idx_harness_queue_turns_live_turn_key ON harness_queue_turns (profile, turn_key) WHERE turn_key IS NOT NULL AND status IN ('queued', 'running')"
     },
     {
       "type": "index",
@@ -1404,6 +1416,24 @@
       "name": "idx_model_capabilities_provider",
       "tbl_name": "model_capabilities",
       "sql": "CREATE INDEX idx_model_capabilities_provider on model_capabilities (provider_id)"
+    },
+    {
+      "type": "index",
+      "name": "idx_model_characteristics_last_graded_at",
+      "tbl_name": "model_characteristics",
+      "sql": "CREATE INDEX idx_model_characteristics_last_graded_at ON model_characteristics (last_graded_at)"
+    },
+    {
+      "type": "index",
+      "name": "idx_model_characteristics_provider_model",
+      "tbl_name": "model_characteristics",
+      "sql": "CREATE INDEX idx_model_characteristics_provider_model ON model_characteristics (provider, model)"
+    },
+    {
+      "type": "index",
+      "name": "idx_model_characteristics_window",
+      "tbl_name": "model_characteristics",
+      "sql": "CREATE UNIQUE INDEX idx_model_characteristics_window ON model_characteristics (provider, model, profile, tier, task_type, surface, context_band, rubric_version, window_start, window_end)"
     },
     {
       "type": "index",
@@ -3189,6 +3219,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_grading_runs_1",
+      "tbl_name": "grading_runs",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_group_initiatives_1",
       "tbl_name": "group_initiatives",
       "sql": ""
@@ -3509,6 +3545,12 @@
       "type": "index",
       "name": "sqlite_autoindex_model_capabilities_2",
       "tbl_name": "model_capabilities",
+      "sql": ""
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_model_characteristics_1",
+      "tbl_name": "model_characteristics",
       "sql": ""
     },
     {
@@ -5037,6 +5079,12 @@
     },
     {
       "type": "table",
+      "name": "grading_runs",
+      "tbl_name": "grading_runs",
+      "sql": "CREATE TABLE grading_runs (id text primary key, kind text not null, status text not null, rubric_version text not null, filter_json text, source_cursor_from text, source_cursor_to text, idempotency_key text not null, started_at text not null, finished_at text, stats_json text, created_at text default (datetime('now')) not null, created_by text)"
+    },
+    {
+      "type": "table",
       "name": "group_initiatives",
       "tbl_name": "group_initiatives",
       "sql": "CREATE TABLE group_initiatives (chat_id text not null references chats (id) on delete cascade, scene_id text not null, actor_id text not null references actors (id) on delete cascade, score integer default 0 not null, created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, constraint pk_group_initiatives primary key (chat_id, scene_id, actor_id))"
@@ -5388,6 +5436,12 @@
       "name": "model_capabilities",
       "tbl_name": "model_capabilities",
       "sql": "CREATE TABLE model_capabilities (id text not null primary key, provider_id text not null, model_id text not null, context_window integer, max_output integer, supports_tools integer default 0, supports_vision integer default 0, supports_thinking integer default 0, modalities text, param_size text, owned_by text, user_override integer default 0 not null, notes text, last_seen text not null, created_at text not null, updated_at text not null, native_locale text, constraint uq_provider_model unique (provider_id, model_id))"
+    },
+    {
+      "type": "table",
+      "name": "model_characteristics",
+      "tbl_name": "model_characteristics",
+      "sql": "CREATE TABLE model_characteristics (id text primary key, provider text not null, model text not null, profile text not null, tier text not null, task_type text not null, surface text not null, context_band text not null, verdict text not null, confidence real, sample_count integer, use_scenario_tags_json text, pitfall_tags_json text, evidence_refs_json text, quality_score real, error_rate real, latency_p50_ms real, latency_p95_ms real, cost_per_1k_observed real, window_start text not null, window_end text not null, last_graded_at text, rubric_version text not null, source text)"
     },
     {
       "type": "table",
@@ -18547,6 +18601,115 @@
         }
       ]
     },
+    "grading_runs": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "status",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "rubric_version",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "filter_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "source_cursor_from",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "source_cursor_to",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "idempotency_key",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "started_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "finished_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "stats_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "created_by",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
     "group_initiatives": {
       "info": [
         {
@@ -23791,6 +23954,203 @@
         {
           "cid": 16,
           "name": "native_locale",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "model_characteristics": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "provider",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "model",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "profile",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "tier",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "task_type",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "surface",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "context_band",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "verdict",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "confidence",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "sample_count",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "use_scenario_tags_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "pitfall_tags_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "evidence_refs_json",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "quality_score",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "error_rate",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "latency_p50_ms",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 17,
+          "name": "latency_p95_ms",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 18,
+          "name": "cost_per_1k_observed",
+          "type": "REAL",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 19,
+          "name": "window_start",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 20,
+          "name": "window_end",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 21,
+          "name": "last_graded_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 22,
+          "name": "rubric_version",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 23,
+          "name": "source",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,

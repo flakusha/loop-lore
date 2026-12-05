@@ -43,6 +43,18 @@ import {
   resetHarnessSkipReasonCounters,
 } from "./skip-reason-counters";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
+
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
@@ -90,8 +102,12 @@ function makeSelector(
     characteristicTieBreak?: boolean;
     characteristicNow?: number;
   } = {},
-): { selector: ProfileSelector; factory: ReturnType<typeof fakeFactory>["factory"] } {
-  const { factory, } = fakeFactory(specs,);
+): {
+  selector: ProfileSelector;
+  factory: ReturnType<typeof fakeFactory>["factory"];
+  logs: ReturnType<typeof fakeFactory>["logs"];
+} {
+  const { factory, logs, } = fakeFactory(specs,);
   const registry = new ProfileRegistry({ acp: { enabled: true, profiles, }, factory, },);
   const selector = new ProfileSelector(
     {
@@ -111,7 +127,7 @@ function makeSelector(
     },
   );
 
-  return { selector, factory, };
+  return { selector, factory, logs, };
 }
 
 describe("ProfileSelector.select", () => {
@@ -638,6 +654,26 @@ describe("ProfileSelector.runTurn", () => {
     expect(turn.model,).toBe("b/works",);
     expect(turn.result.text,).toBe("ok",);
     expect(turn.result.usage?.totalTokens,).toBe(15,);
+  });
+
+  it("does not rotate after a failure carrying proven side effects", async () => {
+    const a = cfg("a", "a/good", "a/fast",);
+    const b = cfg("b", "b/good", "b/works",);
+    const { selector, factory, logs, } = makeSelector([a, b,], {
+      a: {
+        models: ["a/good", "a/fast",],
+        sideEffectError: new HarnessAcpError("prompt", "tool already ran", {
+          sideEffects: { toolCalls: 1, toolResults: 1, },
+        },),
+      },
+      b: { models: ["b/good", "b/works",], },
+    },);
+
+    await expect(
+      selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,),
+    ).rejects.toThrow("tool already ran",);
+
+    expect(logs.get("b",)?.prompts ?? [],).toHaveLength(0,);
   });
 
   it("throws a typed error when no candidates remain", async () => {

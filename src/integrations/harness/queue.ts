@@ -56,6 +56,7 @@ import {
   completeQueuedTurn,
   failQueuedTurn,
   getQueuedTurn,
+  HarnessQueueError,
   insertQueuedTurns,
   listQueuedTurns,
   type QueuedTurnRow,
@@ -128,26 +129,7 @@ export interface CreateHarnessTurnQueueOptions {
   /** Canonical repo root for worktree resolution; the server cwd by default. */
   repoRoot?: string;
 }
-
-/** Why the queue refused an operation. Machine-readable, never a thrown string. */
-export type HarnessQueueCode = "harness_disabled" | "empty_batch";
-
-/** A refused queue operation. */
-export class HarnessQueueError extends Error {
-  /** Machine-readable reason. */
-  readonly code: HarnessQueueCode;
-
-  /**
-   * @param code - why the operation was refused
-   * @param message - human-readable detail
-   */
-  constructor(code: HarnessQueueCode, message: string,) {
-    super(message,);
-    this.name = "HarnessQueueError";
-    this.code = code;
-  }
-}
-
+export { type HarnessQueueCode, HarnessQueueError, } from "./queue-store";
 /** The outcome of a cancel attempt — a Result, not a throw. */
 export type HarnessQueueCancelResult =
   | { ok: true }
@@ -159,7 +141,8 @@ export interface HarnessTurnQueue {
    * Insert a batch of turns and start pumping. Returns immediately — the
    * turns run in the background.
    * @throws {HarnessQueueError} `harness_disabled` when no runtime is
-   * composed, `empty_batch` when `turns` is empty.
+   * composed, `empty_batch` when `turns` is empty, `duplicate_turn_key` when
+   * a live turn already carries the same profile and turn key.
    */
   enqueue(options: EnqueueHarnessTurnBatchOptions,): Promise<{ batchId: string; turnIds: string[] }>;
   /**

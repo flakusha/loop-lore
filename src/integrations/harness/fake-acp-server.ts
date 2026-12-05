@@ -103,6 +103,10 @@ const runPromptFlow = async (promptId) => {
       send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: activeSession, update } });
     }
   }
+  if (process.env.FAKE_FAIL_AFTER_EVENTS) {
+    send({ jsonrpc: "2.0", id: promptId, error: { code: -32000, message: "post-tool failure" } });
+    return;
+  }
   send({ jsonrpc: "2.0", method: "session/update", params: {
     sessionId: activeSession,
     update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_REPLY ?? "ok" } },
@@ -253,6 +257,8 @@ export interface FakeAcpEnv {
   FAKE_MALFORMED?: string;
   /** Prompt TEXT that makes the child exit code=1 (matching prompts only). */
   FAKE_EXIT_ON_PROMPT?: string;
+  /** When set, prompt rejects AFTER FAKE_EVENTS, as a failure mid-tool-use. */
+  FAKE_FAIL_AFTER_EVENTS?: string;
   /** `elicitation/create` mode the prompt sends and awaits (`form` or `url`); unset sends none. */
   FAKE_ELICITATION?: string;
   /** When set, session/prompt first sends `session/request_permission` and awaits the client's outcome. */
