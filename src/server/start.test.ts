@@ -177,6 +177,11 @@ if (ISOLATED) {
     isHarnessAdminSettingsSeeded: () => false,
     getHarnessAdminSettings: () => ({ enabled: false, profiles: [], }),
     getHarnessAdminFileConfig: () => ({ enabled: false, profiles: [], }),
+    // Free-tier ToS ack surface (landed after this suite): importers link it
+    // under --isolate, so the mock has to expose it too.
+    getFreeTierTosAcks: () => ({}),
+    readFreeTierTosAck: () => null,
+    saveFreeTierTosAck: async () => {},
   }),);
 
   mock.module("../plugins", () => ({
@@ -221,6 +226,7 @@ if (ISOLATED) {
     checkBootIntegrityGate: () => null,
     clearBootSentinel: () => {},
     markBootRunning: () => {},
+    runBootIntegrityGate: () => null,
   }),);
 
   mock.module("./init-background-services", () => ({
