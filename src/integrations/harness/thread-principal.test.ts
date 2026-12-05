@@ -197,6 +197,7 @@ afterEach(async () => {
   } else {
     process.env.BYO_KEY_ENABLED = previousByokEnabled;
   }
+
   if (previousByokKey === undefined) {
     delete process.env.BYO_KEY_ENCRYPTION_KEY;
   } else {
