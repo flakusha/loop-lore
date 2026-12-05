@@ -15,7 +15,7 @@ import {
   setFetch as setVnFetch,
 } from "./vn-prompts";
 
-type Reply = (url: string, options?: SafeFetchOptions,) => unknown;
+type Reply = (url: string, options?: SafeFetchOptions,) => unknown | FetchResult<unknown>;
 const realFetch = safeFetch;
 let calls: { url: string; options: SafeFetchOptions }[] = [];
 
@@ -24,6 +24,10 @@ function stub(reply: Reply,): void {
   const fn = <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
     calls.push({ url, options: options ?? {}, },);
     const payload = reply(url, options,);
+    if (payload !== null && typeof payload === "object" && "ok" in payload && typeof payload.ok === "boolean") {
+      return Promise.resolve(payload as FetchResult<T>,);
+    }
+
     if (payload === undefined) {
       return Promise.resolve({ ok: false, error: new Error("stubbed failure",), status: 500, },);
     }
@@ -175,5 +179,156 @@ describe("inline VN prompts", () => {
     chat.input.onSubmit?.("1",);
     await until(() => calls.some((c,) => c.url.endsWith("/messages",)));
     expect(calls.some((c,) => c.options.method === "POST" && c.url.endsWith("/select",)),).toBe(false,);
+  });
+
+  it("writes a returned locationId back and re-reads the prompt rows", async () => {
+    let moved = false;
+    stub((url, options,) => {
+      if (url.includes("/vn-choices",) && options?.method !== "POST") {
+        return { choices: moved ? [{ ...CHOICE, label: "Beyond the door", },] : [CHOICE,], };
+      }
+
+      if (url.includes("/vn-questions",)) { return { questions: [], }; }
+      if (url.endsWith("/select",)) {
+        return { choice: { label: "Open the door", }, locationId: "loc-2", };
+      }
+
+      if (url.endsWith("/location",)) {
+        moved = true;
+        return {};
+      }
+
+      return {};
+    },);
+
+    const result = await answerVnPrompt({
+      chatId: "chat-1",
+      sessionToken: "tok",
+      sceneIndex: 3,
+      prompt: { id: "c1", kind: "choice", text: CHOICE.label, options: [{ id: "c1", text: CHOICE.label, },], },
+      option: { id: "c1", text: CHOICE.label, },
+    },);
+
+    expect(result.ok,).toBe(true,);
+    if (!result.ok) { return; }
+    expect(result.data,).toBe("Choice selected: Open the door",);
+    expect(result.locationId,).toBe("loc-2",);
+    expect(result.prompts?.[0]?.text,).toBe("Beyond the door",);
+
+    const put = calls.find((c,) => c.url.endsWith("/location",))!;
+    expect(put.options.method,).toBe("PUT",);
+    expect(put.options.body,).toEqual({ locationId: "loc-2", },);
+    expect(put.options.auth,).toEqual({ sessionToken: "tok", },);
+    const reads = calls.filter((c,) => c.url.includes("/vn-choices",) && c.options.method !== "POST");
+    expect(reads.length,).toBe(1,);
+    expect(reads[0]!.url,).toContain("?sceneIndex=3",);
+  });
+
+  it("returns a typed 409 reason and reloads the scene the conflict carried", async () => {
+    const secret = "prompt text: open the door, token=abc123";
+    stub((url, options,) => {
+      if (url.includes("/vn-choices",) && options?.method !== "POST") {
+        return { choices: [{ ...CHOICE, id: "c2", label: "Skip the fallen door", },], };
+      }
+
+      if (url.includes("/vn-questions",)) { return { questions: [], }; }
+      if (url.endsWith("/select",)) {
+        const error = new Error("Request failed with status 409",) as Error & { body?: unknown; status?: number };
+        error.status = 409;
+        error.body = {
+          error: secret,
+          code: "CONFLICT",
+          data: { reason: "pending_choice", kind: "choice", decisionId: "c2", sceneIndex: 4, },
+        };
+
+        return { ok: false, error, status: 409, };
+      }
+
+      return {};
+    },);
+
+    const result = await answerVnPrompt({
+      chatId: "chat-1",
+      prompt: { id: "c1", kind: "choice", text: CHOICE.label, options: [{ id: "c1", text: CHOICE.label, },], },
+      option: { id: "c1", text: CHOICE.label, },
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.reason,).toBe("pending_choice",);
+    expect(result.sceneIndex,).toBe(4,);
+    expect(result.prompts?.[0]?.text,).toBe("Skip the fallen door",);
+    expect(result.error,).toContain("VN choice pending",);
+    expect(result.error,).not.toContain(secret,);
+    expect(result.error,).not.toContain("abc123",);
+    expect(result.error,).not.toContain("HTTP 409",);
+
+    const reload = calls.filter((c,) => c.url.includes("/vn-choices",) && c.options.method !== "POST");
+    expect(reload.length,).toBe(1,);
+    expect(reload[0]!.url,).toContain("?sceneIndex=4",);
+    expect(calls.some((c,) => c.url.endsWith("/location",)),).toBe(false,);
+  });
+
+  it("keeps non-409 failures as plain status errors without a reload", async () => {
+    stub((url,) => {
+      if (url.endsWith("/select",)) {
+        const error = new Error("Request failed",) as Error & { body?: unknown; status?: number };
+        error.status = 500;
+        error.body = { error: "prompt: open the door, token=abc123", code: "SERVER_ERROR", };
+        return { ok: false, error, status: 500, };
+      }
+
+      return {};
+    },);
+
+    const result = await answerVnPrompt({
+      chatId: "chat-1",
+      prompt: { id: "c1", kind: "choice", text: CHOICE.label, options: [{ id: "c1", text: CHOICE.label, },], },
+      option: { id: "c1", text: CHOICE.label, },
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.error,).toBe("HTTP 500",);
+    expect(result.reason,).toBeUndefined();
+    expect(result.prompts,).toBeUndefined();
+    expect(calls.length,).toBe(1,);
+    expect(calls.some((c,) => c.url.endsWith("/location",)),).toBe(false,);
+  });
+
+  it("reopens the conflict scene in the transcript after a typed 409", async () => {
+    stub((url, options,) => {
+      if (url.includes("/vn-choices",) && options?.method !== "POST") {
+        return {
+          choices: url.includes("sceneIndex=4",)
+            ? [{ ...CHOICE, id: "c2", label: "Skip the fallen door", },]
+            : [CHOICE,],
+        };
+      }
+
+      if (url.includes("/vn-questions",)) { return { questions: [], }; }
+      if (url.endsWith("/select",)) {
+        const error = new Error("Request failed with status 409",) as Error & { body?: unknown; status?: number };
+        error.status = 409;
+        error.body = { error: "hidden prompt text", data: { reason: "pending_choice", sceneIndex: 4, }, };
+        return { ok: false, error, status: 409, };
+      }
+
+      return {};
+    },);
+
+    const chat = new ChatWidget({ onRequestRender: () => {}, },);
+    chat.vnSceneIndex = 2;
+    chat.setChatId("chat-1",);
+    await chat.refreshVnPrompts();
+    expect(chat.transcriptLines.join("\n",),).toContain("Open the door",);
+
+    chat.input.onSubmit?.("1",);
+    await until(() => chat.transcriptLines.some((line,) => line.includes("VN choice pending",)));
+
+    expect(chat.vnSceneIndex,).toBe(4,);
+    expect(chat.transcriptLines.join("\n",),).toContain("Skip the fallen door",);
+    expect(chat.transcriptLines.join("\n",),).not.toContain("Open the door",);
+    expect(chat.transcriptLines.join("\n",),).not.toContain("hidden prompt text",);
   });
 });
