@@ -67,27 +67,6 @@ export class ResourceError extends Error {
 /** A seeded PRNG returning floats in [0, 1). */
 export type Rng = () => number;
 
-/**
- * mulberry32 — a 32-bit seeded PRNG.
- *
- * Chosen for being four lines of integer math with no state object: same seed,
- * same stream, on any machine. A pass/fail roll is one comparison against a
- * d100, which does not justify anything heavier, and `Math.random()` cannot be
- * seeded at all.
- * @param seed any 32-bit integer
- * @returns a function producing successive floats in [0, 1)
- */
-export function mulberry32(seed: number,): Rng {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1,);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61,);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** How much each quality tier above `common` adds to the DC. */
 const QUALITY_DIFFICULTY_STEP = 3;
 
