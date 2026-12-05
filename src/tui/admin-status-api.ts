@@ -94,6 +94,7 @@ async function get<T,>(
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
+
     return result.ok ? { ok: true, data: result.data, } : failure(result,);
   } catch {
     return { ok: false, error: "request failed", };

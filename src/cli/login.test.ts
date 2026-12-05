@@ -43,6 +43,7 @@ function stubFetch(handler: (url: string,) => Response | Promise<Response>,): vo
         headers: new Headers(init?.headers,),
         body: init?.body,
       },);
+
       return handler(url,);
     },
     { preconnect: fetch.preconnect, },
@@ -70,6 +71,7 @@ afterAll(() => {
   process.chdir(originalCwd,);
   if (originalStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
   else { process.env.LOOP_LORE_STATE_DIR = originalStateDir; }
+
   if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
   else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
 },);
@@ -80,6 +82,7 @@ describe("headless login", () => {
       if (url.endsWith("/api/v1/auth/login",)) {
         return new Response("OK", { status: 200, headers: { "set-cookie": "ll_token=jwt-abc; Path=/; HttpOnly", }, },);
       }
+
       return new Response(JSON.stringify(ME,), { status: 200, headers: { "content-type": "application/json", }, },);
     },);
 
@@ -102,9 +105,11 @@ describe("headless login", () => {
       if (url.endsWith("/api/v1/auth/login",)) {
         return new Response("OK", { status: 200, headers: { "set-cookie": "ll_token=jwt-abc", }, },);
       }
+
       if (url.endsWith("/api/v1/auth/me",)) {
         return new Response(JSON.stringify(ME,), { status: 200, },);
       }
+
       return new Response("not found", { status: 404, },);
     },);
 
@@ -129,6 +134,7 @@ describe("headless login", () => {
       if (url.endsWith("/api/v1/auth/login",)) {
         return new Response("OK", { status: 200, headers: { "set-cookie": "ll_token=jwt-abc", }, },);
       }
+
       return new Response(JSON.stringify({ error: "unauthorized", },), { status: 401, },);
     },);
 
@@ -212,6 +218,7 @@ describe("headless whoami/logout", () => {
     expect(calls.find((call,) => call.url.endsWith("/auth/logout",))?.headers.get("authorization",),).toBe(
       "Bearer state-token",
     );
+
     expect(existsSync(sessionTokenPath(),),).toBe(false,);
     expect(readSessionToken(),).toBe("config-token",);
   });

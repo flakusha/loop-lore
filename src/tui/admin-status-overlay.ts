@@ -30,9 +30,19 @@ export interface AdminStatusOverlayOptions {
   getViewportRows?: () => number;
 }
 
+/** Repaint no-op when the host supplies no hook. */
+const noop = (): undefined => undefined;
+
 /** @param T - payload type */
 function text<T,>(result: AdminResult<T>, render: (data: T,) => string,): string {
   return result.ok ? render(result.data,) : result.error;
+}
+
+/** Convert an unexpected fetch rejection into the loaders' failure shape. */
+function unwrap<T,>(result: PromiseSettledResult<AdminResult<T>>,): AdminResult<T> {
+  return result.status === "fulfilled"
+    ? result.value
+    : { ok: false, error: result.reason instanceof Error ? result.reason.message : String(result.reason,), };
 }
 
 /** @param value - server string that may contain blessed markup */
@@ -53,7 +63,7 @@ export class AdminStatusOverlay implements Component {
   /** @param options - session token and repaint hooks */
   constructor(options: AdminStatusOverlayOptions = {},) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
-    this.requestRender = options.onRequestRender ?? ((): void => {});
+    this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
   }
 
@@ -108,18 +118,28 @@ export class AdminStatusOverlay implements Component {
     this.lines = [];
     this.requestRender();
 
-    const [stats, health, watchdog, cron, aux, usage,] = await Promise.all([
-      loadAdminStats(this.sessionToken,),
-      loadHealth(this.sessionToken,),
-      loadWatchdogEvents(this.sessionToken,),
-      loadCronJobs(this.sessionToken,),
-      loadTelemetryAux(this.sessionToken,),
-      loadUsage(this.sessionToken,),
-    ],);
+    const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled,] = await Promise
+      .allSettled([
+        loadAdminStats(this.sessionToken,),
+        loadHealth(this.sessionToken,),
+        loadWatchdogEvents(this.sessionToken,),
+        loadCronJobs(this.sessionToken,),
+        loadTelemetryAux(this.sessionToken,),
+        loadUsage(this.sessionToken,),
+      ],);
+
+    // A rejected fetch is one degraded section, never a rejected refresh.
+    const stats = unwrap(statsSettled,);
+    const health = unwrap(healthSettled,);
+    const watchdog = unwrap(watchdogSettled,);
+    const cron = unwrap(cronSettled,);
+    const aux = unwrap(auxSettled,);
+    const usage = unwrap(usageSettled,);
 
     const denied = [stats, health, watchdog, cron, aux, usage,].some((result,) =>
       !result.ok && (result.status === 403 || result.error === ADMIN_ONLY)
     );
+
     this.lines = denied ? [ADMIN_ONLY,] : [
       `Overview: ${
         text(stats, (data,) =>

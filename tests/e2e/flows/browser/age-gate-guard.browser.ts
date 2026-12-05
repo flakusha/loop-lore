@@ -160,6 +160,13 @@ describe("Age gate guard E2E — gate ENABLED", () => {
   }, 90_000,);
 
   test("an accepted user is never bounced back to the gate", async () => {
+    // The full-journey leg accepted SEED.user in this shared DB; reset it so
+    // this test exercises accept → steady state rather than inheriting it.
+    await ctx.db.updateTable("users",)
+      .set({ age_gate_accepted_at: null, },)
+      .where("username", "=", SEED.user.username,)
+      .execute();
+
     const page = await ctx.openPage();
     await login(page, ctx,);
     const errors = trackPageErrors(page, { allowlist: NOISE_ALLOWLIST, },);

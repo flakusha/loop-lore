@@ -85,6 +85,7 @@ async function call<T,>(
       parseJson: options.parseJson,
       handle401: false,
     },);
+
     return result.ok
       ? { ok: true, data: result.data, }
       : failure(result.status, options.fallback,);
@@ -112,6 +113,7 @@ export async function login(options: {
       parseJson: false,
       handle401: false,
     },);
+
     if (!result.ok) { return failure(result.status, "Invalid username or password.",); }
 
     const token = llTokenFromCookies(result.headers?.get("set-cookie",) ?? "",);
@@ -142,6 +144,7 @@ export async function logout(sessionToken: string | undefined,): Promise<Account
     fallback: "Sign-out failed",
     parseJson: false,
   },);
+
   return result.ok ? { ok: true, data: true, } : result;
 }
 
@@ -154,6 +157,7 @@ export async function listUserKeys(
     sessionToken,
     { fallback: "Could not load API keys", },
   );
+
   if (!result.ok) { return result; }
   return {
     ok: true,

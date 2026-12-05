@@ -34,6 +34,9 @@ export interface SettingsOverlayOptions {
   onSessionTokenChange?: (token?: string,) => void;
 }
 
+/** Repaint no-op when the host supplies no hook. */
+const noop = (): undefined => undefined;
+
 /** Full-screen settings menu. */
 export class SettingsOverlay implements Component, Focusable {
   focused = false;
@@ -54,7 +57,7 @@ export class SettingsOverlay implements Component, Focusable {
   /** @param options - menu handlers and repaint hooks */
   constructor(options: SettingsOverlayOptions,) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
-    this.requestRender = options.onRequestRender ?? ((): void => {});
+    this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.handlers = options;
     this.clearToken = options.clearToken ?? ((): void => clearSessionToken());
@@ -65,6 +68,7 @@ export class SettingsOverlay implements Component, Focusable {
       onSelect: (index,) => this.actions[index]?.(),
       vi: true,
     },);
+
     this.buildRows();
   }
 
@@ -92,26 +96,32 @@ export class SettingsOverlay implements Component, Focusable {
       this.handlers.onSignIn();
       return;
     }
+
     if (data === "o" && this.sessionToken) {
       void this.signOut();
       return;
     }
+
     if (data === "b") {
       this.handlers.onKeys();
       return;
     }
+
     if (data === "a") {
       this.handlers.onAdmin();
       return;
     }
+
     if (data === "m") {
       this.handlers.onModels();
       return;
     }
+
     if (data === "r") {
       this.handlers.onRefresh();
       return;
     }
+
     this.menu.handleInput(data,);
     this.requestRender();
   }
@@ -147,6 +157,7 @@ export class SettingsOverlay implements Component, Focusable {
     this.account = result.ok
       ? `Signed in as ${result.data.display_name || result.data.username} (${result.data.role})`
       : "Not signed in — i: sign in";
+
     this.status = result.ok ? "o: sign out | Enter: select | Esc: close" : "i: sign in | Enter: select | Esc: close";
     this.buildRows();
     this.requestRender();
@@ -169,6 +180,7 @@ export class SettingsOverlay implements Component, Focusable {
     this.status = this.readToken()
       ? "Signed out — remove [tui].sessionToken from config to stay signed out"
       : "Signed out";
+
     this.requestRender();
   }
 
@@ -186,6 +198,7 @@ export class SettingsOverlay implements Component, Focusable {
       () => this.handlers.onModels(),
       () => this.handlers.onRefresh(),
     ];
+
     this.rows = [
       `${signedIn ? "o: Sign out" : "i: Sign in"}`,
       "b: BYOK provider keys",

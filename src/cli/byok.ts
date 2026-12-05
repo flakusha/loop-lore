@@ -7,7 +7,7 @@
  */
 
 import { readSessionToken, } from "../auth/session-token";
-import { safeJsonParse, } from "../utils";
+import { safeJsonParse, safeJsonStringify, } from "../utils";
 import type { HeadlessResult, } from "./headless";
 
 const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
@@ -50,14 +50,20 @@ async function call<T,>(path: string, options: CallOptions,): Promise<HeadlessRe
   const token = options.token ?? readSessionToken();
   const headers: Record<string, string> = { Accept: "application/json", };
   if (token) { headers.Authorization = `Bearer ${token}`; }
-  if (options.body !== undefined) { headers["Content-Type"] = "application/json"; }
+  let body: string | undefined;
+  if (options.body !== undefined) {
+    const serialized = safeJsonStringify(options.body,);
+    if (!serialized.ok) { return { ok: false, error: serialized.error.message, }; }
+    body = serialized.value;
+    headers["Content-Type"] = "application/json";
+  }
 
   let response: Response;
   try {
     response = await _fetch(`${options.apiBase ?? DEFAULT_API_BASE}${path}`, {
       method: options.method ?? "GET",
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body,),
+      body,
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {

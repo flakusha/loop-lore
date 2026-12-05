@@ -29,6 +29,9 @@ export interface LoginOverlayOptions {
 /** Keys the global shell owns even while the sign-in fields are focused. */
 const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 
+/** Repaint no-op when the host supplies no hook. */
+const noop = (): undefined => undefined;
+
 const HINT = "Tab: switch field | Enter: sign in | Esc: close";
 
 /** Full-screen sign-in form. */
@@ -48,7 +51,7 @@ export class LoginOverlay implements Component, Focusable {
 
   /** @param options - session token, repaint hooks and token callbacks */
   constructor(options: LoginOverlayOptions = {},) {
-    this.requestRender = options.onRequestRender ?? ((): void => {});
+    this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.onSignedIn = options.onSignedIn;
     this.onSessionTokenChange = options.onSessionTokenChange;
@@ -56,6 +59,7 @@ export class LoginOverlay implements Component, Focusable {
       if (token === undefined) { clearSessionToken(); }
       else { writeSessionToken(token,); }
     });
+
     this.username.prompt = "user: ";
     this.password.prompt = "pass: ";
     this.password.mask = true;
@@ -88,6 +92,7 @@ export class LoginOverlay implements Component, Focusable {
       ...this.password.render(Math.max(8, width - 2,),),
       "",
     ];
+
     while (body.length < bodyHeight) { body.push("",); }
     return [
       ...renderFramed({ title: "Sign in", rows: body, width, },),

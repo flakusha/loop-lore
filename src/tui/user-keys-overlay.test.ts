@@ -91,6 +91,7 @@ describe("UserKeysOverlay", () => {
       provider: "sdcpp",
       api_key: "sk-topsecret",
     },);
+
     const rows = overlay.render(70,).join("\n",);
     expect(rows,).not.toContain("sk-topsecret",);
     expect(rows,).toContain("Saved sdcpp",);

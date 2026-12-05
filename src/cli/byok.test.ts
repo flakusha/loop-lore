@@ -41,6 +41,7 @@ function stubFetch(handler: (url: string,) => Response | Promise<Response>,): vo
         headers: new Headers(init?.headers,),
         body: init?.body,
       },);
+
       return handler(url,);
     },
     { preconnect: fetch.preconnect, },
@@ -65,6 +66,7 @@ afterAll(() => {
   process.chdir(originalCwd,);
   if (originalStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
   else { process.env.LOOP_LORE_STATE_DIR = originalStateDir; }
+
   if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
   else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
 },);
@@ -85,6 +87,7 @@ describe("headless BYOK", () => {
       ok: true,
       data: [{ provider: "openai", createdAt: "2026-01-01", updatedAt: "2026-02-01", },],
     },);
+
     expect(JSON.stringify(result,),).not.toContain("must-not-leak",);
     expect(calls[0]?.headers.get("authorization",),).toBe("Bearer tok",);
   });
@@ -99,6 +102,7 @@ describe("headless BYOK", () => {
       provider: "openai",
       api_key: "sk-secret",
     },);
+
     expect(calls[0]?.method,).toBe("POST",);
   });
 

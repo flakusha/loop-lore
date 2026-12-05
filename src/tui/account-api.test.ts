@@ -57,6 +57,7 @@ describe("account-api", () => {
       ok: true,
       data: { token: "tok-abc", },
     },);
+
     expect(calls[0]!.url,).toContain("/api/v1/auth/login",);
     expect(calls[0]!.options.method,).toBe("POST",);
     expect(calls[0]!.options.body,).toBe("username=alice&password=hunter2",);
@@ -71,6 +72,7 @@ describe("account-api", () => {
       error: "Too many attempts — try again later",
       status: 429,
     },);
+
     stubBy(() => fail(401,));
     expect(await loadMe("tok",),).toEqual({
       ok: false,
@@ -89,6 +91,7 @@ describe("account-api", () => {
         },);
       },
     );
+
     expect(await logout("tok",),).toEqual({ ok: true, data: true, },);
     expect(calls[0]!.url,).toContain("/api/v1/auth/logout",);
     expect(calls[0]!.options.auth,).toEqual({ sessionToken: "tok", },);
@@ -111,6 +114,7 @@ describe("account-api", () => {
       provider: "my/prov",
       api_key: "sk-secret",
     },);
+
     await deleteUserKey({ provider: "my/prov", sessionToken: "tok", },);
     expect(calls[1]!.url,).toContain("/user-api-keys/my%2Fprov",);
     expect(calls[1]!.options.method,).toBe("DELETE",);

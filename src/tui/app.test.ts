@@ -53,6 +53,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
     onModels: () => {},
     onRefresh: () => {},
   },);
+
   const admin = new AdminStatusOverlay({},);
   const login = new LoginOverlay({},);
   const userKeys = new UserKeysOverlay({},);
@@ -76,6 +77,7 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
         settings.isVisible() || admin.isVisible() || models.isVisible() ||
         harness.isVisible() || chatPicker.isVisible()
       ) { return false; }
+
       return chat.isInputFocused();
     },
     updateStatus: (msg,) => log.status.push(msg,),
@@ -273,7 +275,7 @@ describe("AppShell layout", () => {
   it("renders body rows plus a full-width status bar that survives re-render", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 12,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 12, },);
     shell.setStatus(" Loop Lore  |  ready",);
 
     const first = shell.render(40,) as string[];
@@ -289,7 +291,7 @@ describe("AppShell layout", () => {
   it("splits the body 70/30 with a divider while the sidebar is visible", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 10,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
 
     const without = shell.render(100,) as string[];
     expect(without[0],).not.toContain("│",);
@@ -306,7 +308,7 @@ describe("AppShell layout", () => {
   it("renders the chat at full width without the sidebar below the 25-column split minimum", () => {
     const chat = new ChatWidget({},);
     const assets = new AssetView({},);
-    const shell = new AppShell(chat, assets, () => 10,);
+    const shell = new AppShell({ chat, assets, terminalRows: () => 10, },);
     shell.setStatus(" Loop Lore  |  ready",);
     assets.show();
 

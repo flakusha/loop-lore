@@ -30,6 +30,9 @@ const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
 const HINT = "a: add | d: delete | r: refresh | Enter: pick | Esc: close";
 const FORM_HINT = "Tab: switch field | Enter: save | Esc: cancel";
 
+/** Repaint no-op when the host supplies no hook. */
+const noop = (): undefined => undefined;
+
 /** Full-screen read/add/delete view for the caller's encrypted provider keys. */
 export class UserKeysOverlay implements Component, Focusable {
   focused = false;
@@ -50,7 +53,7 @@ export class UserKeysOverlay implements Component, Focusable {
   /** @param options - session token and repaint hooks */
   constructor(options: UserKeysOverlayOptions = {},) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
-    this.requestRender = options.onRequestRender ?? ((): void => {});
+    this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.provider.prompt = "provider: ";
     this.apiKey.prompt = "api key: ";
@@ -94,6 +97,7 @@ export class UserKeysOverlay implements Component, Focusable {
         ...this.apiKey.render(Math.max(8, width - 2,),),
       );
     }
+
     while (body.length < bodyHeight) { body.push("",); }
 
     return [
@@ -111,6 +115,7 @@ export class UserKeysOverlay implements Component, Focusable {
         this.cancelAdd();
         return;
       }
+
       if (matchesKey(data, "tab",)) {
         this.field = this.field === "provider" ? "key" : "provider";
         this.provider.focused = this.field === "provider";
@@ -118,10 +123,12 @@ export class UserKeysOverlay implements Component, Focusable {
         this.requestRender();
         return;
       }
+
       if (matchesKey(data, "enter",)) {
         void this.save();
         return;
       }
+
       const input = this.field === "provider" ? this.provider : this.apiKey;
       input.handleInput(data,);
       this.requestRender();
@@ -132,14 +139,17 @@ export class UserKeysOverlay implements Component, Focusable {
       this.startAdd();
       return;
     }
+
     if (data === "d") {
       void this.remove();
       return;
     }
+
     if (data === "r") {
       void this.refresh();
       return;
     }
+
     this.menu.handleInput(data,);
     this.requestRender();
   }
@@ -183,10 +193,12 @@ export class UserKeysOverlay implements Component, Focusable {
       this.rows = this.keys.map((key,) =>
         `${escapeMarkup(key.provider_name,)}  ${escapeMarkup(key.created_at ?? "",)}`
       );
+
       this.failure = null;
       this.menu.resetCursor();
       this.status = `${this.keys.length} keys | ${HINT}`;
     }
+
     this.requestRender();
   }
 
@@ -229,6 +241,7 @@ export class UserKeysOverlay implements Component, Focusable {
     } else {
       this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
     }
+
     this.requestRender();
   }
 
@@ -243,6 +256,7 @@ export class UserKeysOverlay implements Component, Focusable {
     } else {
       this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
     }
+
     this.requestRender();
   }
 }
