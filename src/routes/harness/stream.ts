@@ -80,6 +80,7 @@ function jobViews(ownerUserId: string | null = null,): HarnessJobView[] {
   const visible = ownerUserId === null
     ? pending
     : pending.filter((entry,) => entry.ownerUserId === ownerUserId);
+
   return visible.map((entry,) => ({
     id: entry.id,
     profile: entry.profile,

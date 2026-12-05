@@ -251,6 +251,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
         status: "active",
         settings: "{}",
       },).execute();
+
       // The character belongs to the chat owner; the outsider only names it
       // as the actor. The CALLER must own a thread, not the character.
       const id = harnessThreadId({ userId: outsider, chatId, actorId, },);
@@ -258,6 +259,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
       const outsiderMount = threadSecretMountDir(
         threadDirFor(resolveInstanceDir(process.env,), outsider, id,),
       );
+
       const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
       const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
 
@@ -323,6 +325,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
           if (options?.thread) { scope = options.thread; }
           return base(profile, command, options,);
         };
+
         const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
 
         await dispatchHarnessTurn({
@@ -343,6 +346,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
           [HARNESS_THREAD_ID_ENV]: expectedId,
           [HARNESS_SECRET_MOUNT_ENV]: mountDirFor(),
         },);
+
         expect(JSON.stringify(scope?.env,),).not.toContain(secret,);
         expect(readFileSync(join(mountDirFor(), "zai.key",), "utf8",),).toBe(secret,);
       } finally {
@@ -350,6 +354,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
         else {
           process.env.BYO_KEY_ENABLED = previousEnabled;
         }
+
         if (previousKey === undefined) { delete process.env.BYO_KEY_ENCRYPTION_KEY; }
         else {
           process.env.BYO_KEY_ENCRYPTION_KEY = previousKey;

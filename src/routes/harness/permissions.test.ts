@@ -20,7 +20,7 @@ import { resetHarnessAdminSettings, } from "../../integrations/harness/admin-set
 import { fakeFactory, } from "../../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createLogger, getChildLogger, getLogger, type LogEntry, type Logger, setGlobalLogger, } from "../../logger";
-import { harnessPermissionRoutes, } from "./permissions";
+import { deciderOf, harnessPermissionRoutes, requireCaller, } from "./permissions";
 
 beforeEach(() => {
   resetHarnessAdminSettings();
@@ -163,6 +163,7 @@ describe("harnessPermissionRoutes", () => {
     try {
       previous = getLogger();
     } catch { /* no root logger yet */ }
+
     setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "warn", },),);
     try {
       const child = getChildLogger("routes.harness",);
@@ -296,5 +297,32 @@ describe("harnessPermissionRoutes", () => {
 
     const res = await hit("admin", "GET", "/api/v1/harness/permissions",);
     expect(res.status,).toBe(503,);
+  });
+});
+
+describe("deciderOf", () => {
+  it("authorizes an admin caller as an admin decider", () => {
+    expect(deciderOf({ userId: "u9", userRole: "admin", },),).toEqual({ userId: "u9", isAdmin: true, },);
+  });
+
+  it("authorizes a non-admin caller as a non-admin decider", () => {
+    expect(deciderOf({ userId: "u1", userRole: "user", },),).toEqual({ userId: "u1", isAdmin: false, },);
+  });
+
+  it("defaults a caller without identity to an empty non-admin decider", () => {
+    expect(deciderOf({},),).toEqual({ userId: "", isAdmin: false, },);
+  });
+});
+
+describe("requireCaller", () => {
+  it("passes an authenticated caller through", () => {
+    expect(requireCaller({ userId: "u1", },),).toBeUndefined();
+  });
+
+  it("answers a caller without identity with 401", () => {
+    const res = requireCaller({},);
+
+    expect(res,).toBeInstanceOf(Response,);
+    expect((res as Response).status,).toBe(401,);
   });
 });
