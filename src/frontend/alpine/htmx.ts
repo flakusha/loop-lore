@@ -30,7 +30,18 @@ addEventListener("error", (e: ErrorEvent,) => {
  */
 export async function apiFetch(
   url: string,
-  options?: RequestInit & { idempotencyKey?: string | true; stream?: boolean },
+  options?: RequestInit & {
+    idempotencyKey?: string | true;
+    stream?: boolean;
+    throwOnError?: boolean;
+    throwOnHttpError?: boolean;
+    throwOnNon2xx?: boolean;
+    allowNon2xx?: boolean;
+    allowNon2xxResponse?: boolean;
+    returnNon2xx?: boolean;
+    returnNon2xxResponse?: boolean;
+    returnResponseOnError?: boolean;
+  },
 ): Promise<Response> {
   const method = options?.method ?? "GET";
   const start = performance.now();

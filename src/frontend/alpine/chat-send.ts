@@ -209,6 +209,7 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
           headers: { "Content-Type": "application/json", },
           body: serialized,
           idempotencyKey,
+          allowNon2xx: true,
         } as Parameters<typeof apiFetch>[1],
       );
     };
