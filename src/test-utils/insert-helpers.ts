@@ -4723,7 +4723,7 @@ export async function insertStatusEffect(
 export async function insertGameStates(
   db: Db,
   chat_id: string,
-  opts?: { id?: string; message_id?: string | null; state?: string; created_at?: string },
+  opts?: { id?: string; message_id?: string | null; state?: string; created_at?: string; location_id?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
   const id = providedId ?? crypto.randomUUID();

@@ -3142,6 +3142,7 @@ export const GameStatesSchema = t.Object({
   message_id: t.Optional(t.String(),),
   state: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
+  location_id: t.Optional(t.String(),),
 },);
 
 // ── carriage_records ────────────────────────────────────────────
