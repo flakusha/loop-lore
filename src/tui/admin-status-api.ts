@@ -2,11 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * TUI admin dashboard HTTP layer — READ ONLY.
- *
- * Only overview reads are exposed here. No effective-config/export route
- * (those resolve secrets) and no mutation or danger-zone route is reachable
- * from this module. A 403 becomes a plain "admin only" line everywhere.
+ * TUI admin dashboard HTTP layer — read-only overview plus one explicit write:
+ * a confirmed cron job run. No effective-config/export route (those resolve
+ * secrets) and no other mutation or danger-zone route is reachable here.
+ * A 403 becomes a plain "admin only" line everywhere.
  */
 
 import { safeFetch as _realFetch, } from "../utils";
@@ -82,15 +81,21 @@ function failure<T,>(result: { status?: number; error?: Error },): AdminResult<T
   };
 }
 
-/** One authenticated GET; `versioned` is false only for /api/health. */
-async function get<T,>(
+interface CallOptions {
+  method?: string;
+  versioned?: boolean;
+}
+
+/** One authenticated request; `versioned: false` is only for /api/health. */
+async function call<T,>(
   path: string,
   sessionToken: string | undefined,
-  versioned = true,
+  options: CallOptions = {},
 ): Promise<AdminResult<T>> {
-  const url = versioned ? `${API_BASE}/api/v1${path}` : `${API_BASE}${path}`;
+  const url = options.versioned === false ? `${API_BASE}${path}` : `${API_BASE}/api/v1${path}`;
   try {
     const result = await _fetch<T>(url, {
+      method: options.method ?? "GET",
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
@@ -103,12 +108,12 @@ async function get<T,>(
 
 /** @param sessionToken - admin bearer token */
 export function loadAdminStats(sessionToken: string | undefined,): Promise<AdminResult<AdminStats>> {
-  return get<AdminStats>("/admin/stats", sessionToken,);
+  return call<AdminStats>("/admin/stats", sessionToken,);
 }
 
 /** @param sessionToken - bearer token (health itself is public) */
 export function loadHealth(sessionToken: string | undefined,): Promise<AdminResult<HealthView>> {
-  return get<HealthView>("/api/health", sessionToken, false,);
+  return call<HealthView>("/api/health", sessionToken, { versioned: false, },);
 }
 
 /**
@@ -119,12 +124,12 @@ export function loadWatchdogEvents(
   sessionToken: string | undefined,
   limit = 5,
 ): Promise<AdminResult<WatchdogView>> {
-  return get<WatchdogView>(`/admin/watchdog/events?limit=${limit}`, sessionToken,);
+  return call<WatchdogView>(`/admin/watchdog/events?limit=${limit}`, sessionToken,);
 }
 
 /** @param sessionToken - admin bearer token */
 export function loadCronJobs(sessionToken: string | undefined,): Promise<AdminResult<CronJobView[]>> {
-  return get<CronJobView[]>("/admin/cron/jobs", sessionToken,);
+  return call<CronJobView[]>("/admin/cron/jobs", sessionToken,);
 }
 
 /**
@@ -132,5 +137,17 @@ export function loadCronJobs(sessionToken: string | undefined,): Promise<AdminRe
  * @param sessionToken - admin bearer token
  */
 export function loadTelemetryAux(sessionToken: string | undefined,): Promise<AdminResult<AuxView>> {
-  return get<AuxView>("/admin/telemetry/aux?aggregate_only=true", sessionToken,);
+  return call<AuxView>("/admin/telemetry/aux?aggregate_only=true", sessionToken,);
+}
+
+/** Manually trigger one named cron job (the overlay gates this on y-confirm). */
+export function runCronJob(
+  sessionToken: string | undefined,
+  name: string,
+): Promise<AdminResult<{ name: string; result: unknown }>> {
+  return call<{ name: string; result: unknown }>(
+    `/admin/cron/jobs/${encodeURIComponent(name,)}/run`,
+    sessionToken,
+    { method: "POST", },
+  );
 }

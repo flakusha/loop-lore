@@ -13,13 +13,24 @@
  * + `injectDebugInput`, which work on an unstarted TUI.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, readFileSync, } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
+import { writeSessionToken, } from "../auth/session-token";
 import { resolveInstanceDir, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { safeFetch, } from "../utils";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
-import { AppShell, createTUIApp, TUIApp, tuiLogPath, } from "./app";
+import {
+  AppShell,
+  createTUIApp,
+  firstRunStatus,
+  NO_PROVIDERS_STATUS,
+  NOT_SIGNED_IN_STATUS,
+  SERVER_UNREACHABLE_STATUS,
+  TUIApp,
+  tuiLogPath,
+} from "./app";
 import { bindGlobalKeys, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
 import { AssetView, setFetch as setAssetFetch, } from "./asset-view";
@@ -31,7 +42,7 @@ import { setFetch as setModelsFetch, } from "./models-api";
 import { ModelsOverlay, } from "./models-overlay";
 import { ProcessTerminal, TUI, visibleWidth, } from "./pi";
 import { SettingsOverlay, } from "./settings-overlay";
-import { stripRows, } from "./test-support";
+import { stripRows, until, } from "./test-support";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
 interface HostLog {
@@ -347,6 +358,71 @@ describe("TUIApp smoke", () => {
 
     app.updateStatus("still here",);
     app.tui.stop();
+  }, 15000,);
+});
+
+describe("first-run status", () => {
+  const savedStateDir = process.env.LOOP_LORE_STATE_DIR;
+  const savedInstance = process.env.LOOP_LORE_INSTANCE;
+
+  /** Private status row, read only to assert the first-paint hint. */
+  interface StatusProbe {
+    statusMessage: string;
+  }
+
+  function statusOf(app: TUIApp,): string {
+    const probe = app as unknown as StatusProbe; // private field; no public accessor
+    return probe.statusMessage;
+  }
+
+  /** Stub only the public provider route the health refresh uses. */
+  function stubHealth(mode: "empty" | "offline",): void {
+    setModelsFetch(
+      (async () =>
+        mode === "offline"
+          ? { ok: false, error: new Error("offline",), status: 502, headers: new Headers(), }
+          : { ok: true, data: { providers: [], }, status: 200, headers: new Headers(), }) as Parameters<
+          typeof setModelsFetch
+        >[0],
+    );
+  }
+
+  beforeEach(() => {
+    process.env.LOOP_LORE_STATE_DIR = mkdtempSync(join(tmpdir(), "ll-tui-first-run-",),);
+    process.env.LOOP_LORE_INSTANCE = "first-run-test";
+  },);
+
+  afterEach(() => {
+    if (savedStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+    else { process.env.LOOP_LORE_STATE_DIR = savedStateDir; }
+    if (savedInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+    else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
+  },);
+
+  it("keeps the ready hint visible in an 80-column bar", () => {
+    const ready = firstRunStatus(true, "ready",);
+    expect(ready.length,).toBeLessThanOrEqual(80,);
+    expect(ready,).toContain("F7 settings",);
+    expect(ready,).toContain("F8 admin",);
+  });
+
+  it("tells a fresh instance how to sign in", async () => {
+    stubHealth("empty",);
+    const app = trackApp(createTUIApp(),);
+    expect(statusOf(app,),).toBe(NOT_SIGNED_IN_STATUS,);
+    await until(() => statusOf(app,) === NOT_SIGNED_IN_STATUS);
+  }, 15000,);
+
+  it("names the next fix for an unreachable server and for no providers", async () => {
+    writeSessionToken("jwt-first-run",);
+
+    stubHealth("offline",);
+    const offline = trackApp(createTUIApp(),);
+    await until(() => statusOf(offline,) === SERVER_UNREACHABLE_STATUS);
+
+    stubHealth("empty",);
+    const empty = trackApp(createTUIApp(),);
+    await until(() => statusOf(empty,) === NO_PROVIDERS_STATUS);
   }, 15000,);
 });
 

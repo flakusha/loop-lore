@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Read-only admin dashboard. Six independent GETs, each degraded to its own
- * line: a non-admin sees "admin only" instead of a wall of HTTP errors. Only
- * counts, states and names are rendered — no config values, tokens or secrets.
+ * Admin dashboard: six independent GETs plus one confirmed cron run. Each
+ * section degrades to its own line: a non-admin sees "admin only" instead of a
+ * wall of HTTP errors. Only counts, states and names are rendered — no config
+ * values, tokens or secrets. Stale loads are dropped before any repaint.
  */
 
 import {
@@ -15,8 +16,10 @@ import {
   loadHealth,
   loadTelemetryAux,
   loadWatchdogEvents,
+  runCronJob,
 } from "./admin-status-api";
 import { tagsToAnsi, } from "./ansi";
+import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
 import { loadUsage, } from "./harness/api";
 import { formatUsage, } from "./harness/display";
@@ -32,6 +35,9 @@ export interface AdminStatusOverlayOptions {
 
 /** Repaint no-op when the host supplies no hook. */
 const noop = (): undefined => undefined;
+
+/** Key hints restored after a load or a cancelled confirmation. */
+const DEFAULT_STATUS = "r: refresh | 1-9: run cron | Esc: close";
 
 /** @param T - payload type */
 function text<T,>(result: AdminResult<T>, render: (data: T,) => string,): string {
@@ -50,13 +56,16 @@ function safe(value: string | null | undefined,): string {
   return escapeMarkup(value ?? "—",);
 }
 
-/** Full-screen read-only overview. */
+/** Full-screen overview with one confirmed cron write. */
 export class AdminStatusOverlay implements Component {
   focused = false;
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private lines: string[] = [];
-  private status = "r: refresh | Esc: close";
+  private status = DEFAULT_STATUS;
+  private refreshSeq = 0;
+  private cronJobNames: string[] = [];
+  private pendingCronJob: string | null = null;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
 
@@ -78,25 +87,53 @@ export class AdminStatusOverlay implements Component {
     const body = this.lines.slice(0, bodyHeight,);
     while (body.length < bodyHeight) { body.push("",); }
     return [
-      ...renderFramed({ title: "Admin dashboard (read-only)", rows: body, width, },),
+      ...renderFramed({ title: "Admin dashboard", rows: body, width, },),
       ` ${tagsToAnsi(this.status,)}`,
+      ` Admin: ${safe(`${API_BASE}/admin`,)}`,
     ];
   }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
-    if (this.visibleFlag && matchesKey(data, "r",)) { void this.refresh(); }
+    if (!this.visibleFlag) { return; }
+    if (this.pendingCronJob !== null) {
+      if (matchesKey(data, "y",)) {
+        const name = this.pendingCronJob;
+        this.pendingCronJob = null;
+        void this.triggerCronJob(name,);
+      } else if (matchesKey(data, "n",)) {
+        this.pendingCronJob = null;
+        this.status = DEFAULT_STATUS;
+        this.requestRender();
+      }
+
+      return;
+    }
+    if (matchesKey(data, "r",)) {
+      void this.refresh();
+      return;
+    }
+    if (/^[1-9]$/.test(data,)) {
+      const name = this.cronJobNames[Number(data,) - 1];
+      if (name !== undefined) {
+        this.pendingCronJob = name;
+        this.status = `Run cron ${safe(name,)}? y: confirm | n: cancel`;
+        this.requestRender();
+      }
+    }
   }
 
   /** Show the frame and load all sections. */
   show(): void {
     this.visibleFlag = true;
+    this.pendingCronJob = null;
     void this.refresh();
   }
 
   /** Hide the frame. */
   hide(): void {
     this.visibleFlag = false;
+    this.pendingCronJob = null;
     this.requestRender();
   }
 
@@ -112,10 +149,12 @@ export class AdminStatusOverlay implements Component {
     return this.visibleFlag;
   }
 
-  /** Reload every section independently. */
+  /** Reload every section independently; older results never repaint. */
   async refresh(): Promise<void> {
+    const seq = ++this.refreshSeq;
     this.status = "loading…";
     this.lines = [];
+    this.pendingCronJob = null;
     this.requestRender();
 
     const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled,] = await Promise
@@ -127,6 +166,8 @@ export class AdminStatusOverlay implements Component {
         loadTelemetryAux(this.sessionToken,),
         loadUsage(this.sessionToken,),
       ],);
+
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
     // A rejected fetch is one degraded section, never a rejected refresh.
     const stats = unwrap(statsSettled,);
@@ -140,6 +181,7 @@ export class AdminStatusOverlay implements Component {
       !result.ok && (result.status === 403 || result.error === ADMIN_ONLY)
     );
 
+    this.cronJobNames = denied ? [] : cron.ok ? cron.data.slice(0, 9,).map((job,) => job.name) : [];
     this.lines = denied ? [ADMIN_ONLY,] : [
       `Overview: ${
         text(stats, (data,) =>
@@ -160,8 +202,8 @@ export class AdminStatusOverlay implements Component {
       `Cron: ${
         text(cron, (data,) =>
           `${data.length} jobs | ${
-            data.slice(0, 3,).map((job,) =>
-              `${safe(job.name,)}:${job.enabled ? "on" : "off"}`
+            data.slice(0, 9,).map((job, index,) =>
+              `${index + 1}.${safe(job.name,)}:${job.enabled ? "on" : "off"}`
             ).join(" ",)
           }`,)
       }`,
@@ -176,7 +218,21 @@ export class AdminStatusOverlay implements Component {
       ...text(usage, (data,) => formatUsage(data.items,),).split("\n",),
     ];
 
-    this.status = "r: refresh | Esc: close";
+    this.status = DEFAULT_STATUS;
+    this.requestRender();
+  }
+
+  /** POST one named cron job after the y-confirmation in handleInput. */
+  private async triggerCronJob(name: string,): Promise<void> {
+    const seq = this.refreshSeq;
+    this.status = `Running cron ${safe(name,)}…`;
+    this.requestRender();
+    const result = await runCronJob(this.sessionToken, name,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    // Never render the job's result payload — it can carry server details.
+    this.status = result.ok
+      ? `Cron ${safe(name,)}: triggered`
+      : `Cron ${safe(name,)}: ${safe(result.error,)}`;
     this.requestRender();
   }
 }

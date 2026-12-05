@@ -263,6 +263,39 @@ describe("handleSend", () => {
     expect(host.showErrorMessages,).toEqual(["ECONNREFUSED",],);
     expect(host.isSending,).toBe(false,);
   });
+
+  it("drops a send whose chat was switched while the POST was in flight", async () => {
+    const gate = Promise.withResolvers<Response>();
+    setFetch(async (url: string | URL | Request, init?: RequestInit,) => {
+      recordRequest(url, init,);
+      return gate.promise;
+    },);
+
+    const host = makeHost({ sessionToken: "tok", },);
+    const pending = handleSend(host, "old turn",);
+
+    // Let the POST start, then switch chats the way F1 does mid-generation.
+    await new Promise((resolve,) => setImmediate(resolve,));
+    host.chatId = "chat-2";
+    gate.resolve(
+      new Response(
+        JSON.stringify({
+          id: "msg-old",
+          assistantMessage: { id: "reply-old", content: "old chat reply", },
+        },),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json", },
+        },
+      ),
+    );
+    await pending;
+
+    expect(getCaptured().url,).toContain("/chats/chat-1/messages",);
+    expect(host.addedMessages,).toEqual([],);
+    expect(host.rendered,).toEqual([],);
+    expect(host.showErrorMessages,).toEqual([],);
+  });
 });
 
 describe("loadMessages", () => {

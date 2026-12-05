@@ -137,11 +137,6 @@ export class HarnessView implements Component, Focusable {
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
 
-    if (data === APPROVE_KEY || data === DENY_KEY) {
-      void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
-      return;
-    }
-
     if (data === "\t" || matchesKey(data, "tab",)) {
       this.pendingFocus = !this.pendingFocus;
       this.requestRender();
@@ -149,6 +144,11 @@ export class HarnessView implements Component, Focusable {
     }
 
     if (this.pendingFocus && this.pending.hasItems()) {
+      if (data === APPROVE_KEY || data === DENY_KEY) {
+        void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
+        return;
+      }
+
       this.pending.handleInput(data,);
     } else {
       this.menu.handleInput(data,);

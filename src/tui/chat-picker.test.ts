@@ -161,6 +161,18 @@ describe("ChatPicker", () => {
     expect(picker.isPromptOpen(),).toBe(false,);
   });
 
+  it("F7/F8 stay with the shell while the create prompt is open", async () => {
+    stubChats(CHATS,);
+    const picker = build();
+    picker.show();
+    await tick(2,);
+
+    picker.handleInput("c",);
+    expect(picker.isPromptOpen(),).toBe(true,);
+    expect(picker.capturesInput("\x1b[18~",),).toBe(false,); // F7
+    expect(picker.capturesInput("\x1b[19~",),).toBe(false,); // F8
+  });
+
   it("Esc inside the prompt cancels it without closing the overlay", async () => {
     stubChats(CHATS,);
     const picker = build();

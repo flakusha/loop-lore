@@ -29,12 +29,19 @@ export function validateConfig(config: Config,): void {
   validate(config,);
 }
 
+/** Read-only options for {@link loadConfig}. */
+export interface LoadConfigOptions {
+  /** Skip first-boot secret promotion and promotion-file upgrades. Default false. */
+  skipFirstBootPromotion?: boolean;
+}
+
 /**
- * @param cwd
+ * @param cwd - project root to search for config files
+ * @param options - read-only callers can suppress promotion writes
  * @returns void
  * @throws {Error} If any config file (default/main/local/env) fails to parse or validation fails.
  */
-export function loadConfig(cwd?: string,): Config {
+export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
   const mainRoot = findMainRepoRoot(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
@@ -162,10 +169,13 @@ export function loadConfig(cwd?: string,): Config {
   validateConfig(config,);
   validateDatabaseSafety(config,);
   validateAuthSafety(config,);
-  config = ensureFirstBootPiiSecrets(directory, config,);
-  const upgraded = upgradePromotedConfig({ directory, inMemoryConfig: config, },);
-  if (upgraded.addedKeys.length > 0) {
-    config = applyConfigUpgrade({ config, upgraded, },);
+  // Read-only callers (token lookup) must not create or rewrite local secrets.
+  if (!options.skipFirstBootPromotion) {
+    config = ensureFirstBootPiiSecrets(directory, config,);
+    const upgraded = upgradePromotedConfig({ directory, inMemoryConfig: config, },);
+    if (upgraded.addedKeys.length > 0) {
+      config = applyConfigUpgrade({ config, upgraded, },);
+    }
   }
   validatePiiSafety(config,);
   return config;

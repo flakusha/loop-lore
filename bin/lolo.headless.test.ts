@@ -9,6 +9,8 @@
  */
 
 import { beforeEach, describe, expect, test, } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { join, } from "node:path";
 import {
   headlessAssetUpload,
   headlessCharacterCreate,
@@ -143,9 +145,41 @@ describe("headless HTTP layer", () => {
   });
 });
 
-describe("bin/lolo.ts dispatch", () => {
-  const BIN = new URL("./lolo.ts", import.meta.url,).pathname;
+const BIN = new URL("./lolo.ts", import.meta.url,).pathname;
 
+/** Async CLI runner: lets a local stub server answer while the child runs. */
+async function runAsync(
+  args: string[],
+  options: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string } = {},
+) {
+  const proc = Bun.spawn(["bun", BIN, ...args,], {
+    cwd: options.cwd,
+    env: options.env,
+    stdin: options.stdin === undefined ? "ignore" : "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  },);
+  if (options.stdin !== undefined) {
+    proc.stdin?.write(options.stdin,);
+    proc.stdin?.end();
+  }
+
+  const [stdout, stderr, exitCode,] = await Promise.all([
+    new Response(proc.stdout,).text(),
+    new Response(proc.stderr,).text(),
+    proc.exited,
+  ],);
+  return { exitCode, stdout, stderr, };
+}
+
+/** Gitignored scratch dir: keeps temp state inside the worktree. */
+function scratchDir(prefix: string,) {
+  const root = join(process.cwd(), ".tmp",);
+  mkdirSync(root, { recursive: true, },);
+  return mkdtempSync(join(root, prefix,),);
+}
+
+describe("bin/lolo.ts dispatch", () => {
   function run(...args: string[]) {
     const proc = Bun.spawnSync(["bun", BIN, ...args,],);
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), };
@@ -184,5 +218,168 @@ describe("bin/lolo.ts dispatch", () => {
     const parsed = safeJsonParse<{ error?: string }>(result.stdout.toString(),);
     expect(parsed.ok,).toBe(true,);
     if (parsed.ok) { expect(parsed.value,).toHaveProperty("error",); }
+  });
+  test("unknown command without flags exits 2 with a help hint", () => {
+    const result = run("chatt",);
+    expect(result.exitCode,).toBe(2,);
+    expect(result.stderr,).toContain("unknown command: chatt",);
+    expect(result.stderr,).toContain("--help",);
+  });
+
+  test("per-command help exits 0 with that command usage", () => {
+    const commands = [
+      "chat",
+      "generate",
+      "assets",
+      "characters",
+      "login",
+      "logout",
+      "whoami",
+      "byok",
+      "uninstall",
+      "backends",
+    ];
+    for (const command of commands) {
+      const result = run(command, "--help",);
+      expect(result.exitCode,).toBe(0,);
+      expect(result.stdout,).toContain(`  ${command} `,);
+    }
+
+    expect(run("chat", "--help",).stdout,).toContain("chat send <chatId>",);
+  });
+
+  test("--version and -v print the package version", () => {
+    const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url,), "utf8",),).version as string;
+    for (const flag of ["--version", "-v",]) {
+      const result = run(flag,);
+      expect(result.exitCode,).toBe(0,);
+      expect(result.stdout.trim(),).toBe(`lolo ${version}`,);
+    }
+  });
+
+  test("unknown flag exits 2 without consuming its value", () => {
+    const result = run("chat", "send", "chat-1", "--bogus", "victim", "-m", "hi",);
+    expect(result.exitCode,).toBe(2,);
+    expect(result.stderr,).toContain("unknown flag: --bogus",);
+    expect(result.stderr,).not.toContain("usage: lolo chat send",);
+  });
+
+  test("backends --json emits a JSON report", () => {
+    const result = run("backends", "--json",);
+    expect(result.exitCode,).toBe(0,);
+    const parsed = safeJsonParse<{ backends?: unknown }>(result.stdout,);
+    expect(parsed.ok,).toBe(true,);
+    if (parsed.ok) { expect(Array.isArray(parsed.value.backends,),).toBe(true,); }
+  });
+
+  test("config server port reaches the session token path", async () => {
+    const dir = scratchDir("lolo-port-",);
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request,) {
+        return Response.json({
+          id: "u-1",
+          username: "alice",
+          role: "user",
+          authorization: request.headers.get("authorization",),
+        },);
+      },
+    },);
+
+    try {
+      mkdirSync(join(dir, "port-43210",), { recursive: true, },);
+      writeFileSync(join(dir, "port-43210", "session.token",), "tok-from-port\n",);
+      writeFileSync(join(dir, "config.toml",), "[server]\nport = 43210\n",);
+      const env: Record<string, string | undefined> = {
+        ...process.env,
+        LOOP_LORE_STATE_DIR: dir,
+        LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
+      };
+      delete env.LOOP_LORE_INSTANCE;
+      delete env.PORT;
+      delete env.HOST;
+      delete env.XDG_STATE_HOME;
+
+      const result = await runAsync(["whoami", "--json",], { cwd: dir, env, },);
+      expect(result.exitCode,).toBe(0,);
+      const parsed = safeJsonParse<{ data?: { authorization?: string } }>(result.stdout,);
+      expect(parsed.ok && parsed.value.data?.authorization,).toBe("Bearer tok-from-port",);
+    } finally {
+      server.stop(true,);
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("login and byok add prompt for secrets and warn on argv secrets", async () => {
+    const dir = scratchDir("lolo-secret-",);
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      LOOP_LORE_STATE_DIR: dir,
+      LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
+    };
+    delete env.LOOP_LORE_INSTANCE;
+    try {
+      const loginPrompt = await runAsync(["login", "--username", "alice", "--json",], { env, stdin: "from-stdin\n", },);
+      expect(loginPrompt.stdout,).toContain("Password: ",);
+      expect(loginPrompt.stderr,).not.toContain("warning:",);
+
+      const loginArgv = await runAsync(
+        ["login", "--username", "alice", "--password", "on-argv", "--json",],
+        { env, },
+      );
+      expect(loginArgv.stderr,).toContain("warning: --password",);
+
+      const byokPrompt = await runAsync(["byok", "add", "--provider", "openai", "--json",], {
+        env,
+        stdin: "sk-from-stdin\n",
+      },);
+      expect(byokPrompt.stdout,).toContain("Password: ",);
+      expect(byokPrompt.stderr,).not.toContain("needs --key",);
+
+      const byokArgv = await runAsync(["byok", "add", "--provider", "openai", "--key", "sk-on-argv", "--json",], {
+        env,
+      },);
+      expect(byokArgv.stderr,).toContain("warning: --key",);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("--instance and --token values are consumed, not treated as commands", () => {
+    for (
+      const args of [
+        ["whoami", "--instance", "cli-test", "--json",],
+        ["whoami", "--token", "cli-token", "--json",],
+      ]
+    ) {
+      const result = run(...args,);
+      expect(result.exitCode,).toBe(1,);
+      expect(result.stderr,).not.toContain("unknown",);
+    }
+  });
+
+  test("broken config falls back to env paths instead of aborting dispatch", async () => {
+    const dir = scratchDir("lolo-bad-config-",);
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      NODE_ENV: "production",
+      LOOP_LORE_STATE_DIR: dir,
+      LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
+    };
+    delete env.NSFW_FLAG_REPORTER_HASH_SECRET;
+    delete env.LOOP_LORE_INSTANCE;
+    delete env.PORT;
+    delete env.HOST;
+    writeFileSync(join(dir, "config.toml",), "",);
+
+    try {
+      const result = await runAsync(["uninstall", "--dry-run",], { cwd: dir, env, },);
+      expect(result.exitCode,).toBe(0,);
+      expect(result.stdout,).toContain("uninstall plan:",);
+      expect(result.stderr,).toContain("could not load config;",);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
   });
 });
