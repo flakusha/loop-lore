@@ -172,6 +172,48 @@ describe("batch chat operations", () => {
   });
 });
 
+describe("batchDeleteChats — 500-id chunk boundary", () => {
+  test("deletes >500 owned chats with a bounded query count", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const ownerId = crypto.randomUUID();
+      await insertUsers(db, `chunk-owner-${ownerId}`, "Chunk Owner", { id: ownerId, } as never,);
+      const ids = Array.from({ length: 501, }, () => crypto.randomUUID(),);
+      await db
+        .insertInto("chats",)
+        .values(ids.map((id,) => ({ id, name: "chunked", created_by: ownerId, })),)
+        .execute();
+
+      await db
+        .insertInto("chat_owners",)
+        .values(ids.map((id,) => ({ id: crypto.randomUUID(), chat_id: id, user_id: ownerId, })),)
+        .execute();
+
+      let queryCount = 0;
+      const counted = db.withPlugin({
+        transformQuery: (args,) => {
+          queryCount++;
+          return args.node;
+        },
+        transformResult: async (args,) => args.result,
+      },);
+
+      expect(await batchDeleteChats(counted, ids, ownerId,),).toBe(501,);
+      expect(queryCount,).toBeLessThanOrEqual(20,);
+
+      const remaining = await db
+        .selectFrom("chats",)
+        .select("id",)
+        .where("id", "in", ids,)
+        .execute();
+
+      expect(remaining,).toEqual([],);
+    } finally {
+      sqlite.close();
+    }
+  });
+});
+
 /**
  * @param db
  * @param chatId
