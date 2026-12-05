@@ -16,10 +16,9 @@
  * (EADDRINUSE / port-conflict message) instead of silently taking another
  * address of the same host name.
  *
- * Usage:
- *   bun scripts/dev/two-instance-harness.ts --slug alpha --slug beta
- *   bun scripts/dev/two-instance-harness.ts --slug a --slug b --slug c
- *   bun scripts/dev/two-instance-harness.ts --boot --port 4310
+ * Run `bun scripts/dev/two-instance-harness.ts --help` for flags. Examples:
+ *   --slug alpha --slug beta  (default: alpha, beta)
+ *   --boot --port 4310
  */
 
 import { type ChildProcess, spawn, } from "node:child_process";
@@ -28,6 +27,7 @@ import { connect, } from "node:net";
 import { join, sep, } from "node:path";
 import { resolveDbPath, resolveInstanceDir, resolveInstanceSlug, } from "../../packages/core/src/config/state-dir";
 import { resolveUploadDir, } from "../../src/assets/service/file-system";
+import { flag, integer, multiple, object, option, runScript, string, withDefault, } from "../../src/cli/parser";
 import { ASSETS_DEFAULTS, } from "../../src/config/sections/assets";
 import { getExecLogPath, } from "../../src/harness/exec-log";
 
@@ -55,12 +55,18 @@ interface InstanceLayout {
 /** Parsed CLI options. */
 interface Options {
   /** Instance slugs, in order. */
-  slugs: string[];
+  slugs: readonly string[];
   /** First port; the n-th instance uses port + n. */
   port: number;
   /** Boot the instances and probe the port conflict. */
   boot: boolean;
 }
+
+const parser = object({
+  slugs: withDefault(multiple(option("--slug", string(),),), [],),
+  port: withDefault(option("--port", integer(),), 3000,),
+  boot: withDefault(flag("--boot",), false,),
+},);
 
 /**
  * Parse the CLI args. `--slug` may repeat; without it two default slugs are used.
@@ -68,32 +74,17 @@ interface Options {
  * @returns the parsed options
  */
 function parseArgs(argv: readonly string[],): Options {
-  const slugs: string[] = [];
-  let port = 3000;
-  let boot = false;
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--slug") {
-      const value = argv[i + 1];
-      if (value === undefined) { throw new Error("--slug requires a value",); }
-      slugs.push(value,);
-      i++;
-    } else if (arg === "--port") {
-      const value = Number(argv[i + 1],);
-      if (!Number.isInteger(value,) || value <= 0) { throw new Error("--port requires a positive integer",); }
-      port = value;
-      i++;
-    } else if (arg === "--boot") {
-      boot = true;
-    } else {
-      throw new Error(`unknown argument: ${arg}`,);
-    }
-  }
-
-  if (slugs.length === 0) { slugs.push("alpha", "beta",); }
-
-  return { slugs, port, boot, };
+  const parsed = runScript(parser, {
+    programName: "two-instance-harness",
+    brief: "Verify per-instance state isolation and optionally boot local servers.",
+    help: "option",
+    args: argv,
+  },);
+  return {
+    slugs: parsed.slugs.length > 0 ? parsed.slugs : ["alpha", "beta",],
+    port: parsed.port,
+    boot: parsed.boot,
+  };
 }
 
 /**
@@ -368,6 +359,10 @@ async function bootMode(layouts: readonly InstanceLayout[], scratch: string,): P
  */
 async function main(): Promise<number> {
   const options = parseArgs(process.argv.slice(2,),);
+  if (options.port <= 0) {
+    console.error("--port requires a positive integer",);
+    return 1;
+  }
   // Boot mode writes into a scratch state root under .tmp/, so the printed
   // table and the booted instances describe the same paths.
   const scratch = join(REPO_ROOT, ".tmp", "two-instance-harness", String(Date.now(),),);

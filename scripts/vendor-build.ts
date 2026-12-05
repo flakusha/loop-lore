@@ -13,6 +13,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { choice, flag, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
 import { parseManifest, type VendorSource, } from "./vendor.js";
 
 export type Backend = "vulkan" | "metal" | "cpu";
@@ -192,36 +193,37 @@ export function runBuild(plan: BuildPlan, runner: CommandRunner = defaultRunner,
   return result;
 }
 
+const parser = object({
+  name: optional(option("--name", string(),),),
+  backend: optional(option("--backend", choice(["vulkan", "metal", "cpu",],),),),
+  dryRun: withDefault(flag("--dry-run",), false,),
+  json: withDefault(flag("--json",), false,),
+},);
+
+function parseArgs(argv: readonly string[],) {
+  // Optique reports parse errors on stderr; keep the --json error channel on stdout.
+  if (argv.includes("--json",)) {
+    const exit = process.exit.bind(process,);
+    process.exit = (code?: number,) => {
+      if (code === 2) {
+        process.stdout.write(`${JSON.stringify({ error: "invalid arguments", },)}\n`,);
+      }
+      return exit(code,);
+    };
+  }
+  return runScript(parser, {
+    programName: "vendor-build",
+    brief: "Optional local from-source vendor build (never part of the build or CI).",
+    examples: "bun scripts/vendor-build.ts [--name <name>] [--backend <vulkan|metal|cpu>] [--dry-run] [--json]",
+    errorExitCode: 2,
+    help: "option",
+    args: argv,
+  },);
+}
+
 // Importing this module for its pure helpers must not run the CLI.
 if (import.meta.main) {
-  const argv = Bun.argv.slice(2,);
-  let name: string | undefined;
-  let backend: Backend | undefined;
-  let dryRun = false;
-  let json = false;
-  const usage = (): never => {
-    const text =
-      "usage: bun scripts/vendor-build.ts [--name <name>] [--backend <vulkan|metal|cpu>] [--dry-run] [--json]";
-    if (json) { process.stdout.write(`${JSON.stringify({ error: text, },)}\n`,); }
-    else { process.stderr.write(`${text}\n`,); }
-    process.exit(2,);
-  };
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]!;
-    if (arg === "--dry-run" || arg === "--json") {
-      if (arg === "--dry-run") { dryRun = true; }
-      else { json = true; }
-    } else if (arg === "--name" || arg === "--backend") {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith("--",)) { usage(); }
-      i += 1;
-      if (arg === "--name") { name = value; }
-      else {
-        if (!BACKENDS.includes(value as Backend,)) { usage(); }
-        backend = value as Backend;
-      }
-    } else { usage(); }
-  }
+  const { name, backend, dryRun, json, } = parseArgs(process.argv.slice(2,),);
   try {
     const root = join(import.meta.dir, "..",);
     const manifest = await Bun.file(join(root, "vendor.manifest.toml",),).text();

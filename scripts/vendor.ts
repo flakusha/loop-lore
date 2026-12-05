@@ -11,6 +11,16 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import {
+  argument,
+  choice,
+  flag,
+  object,
+  option,
+  optional,
+  runScript,
+  withDefault,
+} from "../src/cli/parser";
+import {
   BUILT_BACKENDS,
   type BuiltBackend,
   type BuiltSelector,
@@ -290,28 +300,38 @@ export function syncSources(
   };
 }
 
+const parser = object({
+  command: argument(choice(["sync",],),),
+  dryRun: withDefault(flag("--dry-run",), false,),
+  json: withDefault(flag("--json",), false,),
+  backend: optional(option("--backend", choice(BUILT_BACKENDS,),),),
+},);
+
+function parseArgs(argv: readonly string[],) {
+  // Optique reports parse errors on stderr; keep the --json error channel on stdout.
+  if (argv.includes("--json",)) {
+    const exit = process.exit.bind(process,);
+    process.exit = (code?: number,) => {
+      if (code === 2) {
+        process.stdout.write(`${JSON.stringify({ error: "invalid arguments", },)}\n`,);
+      }
+      return exit(code,);
+    };
+  }
+  return runScript(parser, {
+    programName: "vendor",
+    brief: "Converge pinned vendor sources (opt-in).",
+    description: "Syncs vendor/ from vendor.manifest.toml; --dry-run validates without network or mutation.",
+    examples: "bun scripts/vendor.ts sync [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]",
+    errorExitCode: 2,
+    help: "option",
+    args: argv,
+  },);
+}
+
 // Importing this module for its pure helpers must not run the CLI.
 if (import.meta.main) {
-  const argv = Bun.argv.slice(2,);
-  const json = argv.includes("--json",);
-  const dryRun = argv.includes("--dry-run",);
-  const backendAt = argv.indexOf("--backend",);
-  const backendValue = backendAt === -1 ? undefined : argv[backendAt + 1];
-  const backend = backendValue === undefined ? undefined : backendValue as BuiltBackend;
-  const args = argv.filter((arg, index,) => {
-    if (arg === "--json" || arg === "--dry-run") { return false; }
-    return backendAt === -1 || (index !== backendAt && index !== backendAt + 1);
-  },);
-  const usage = (): never => {
-    const text = "usage: bun scripts/vendor.ts sync [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]";
-    if (json) { process.stdout.write(`${JSON.stringify({ error: text, },)}\n`,); }
-    else { process.stderr.write(`${text}\n`,); }
-    process.exit(2,);
-  };
-  const badBackend = backendAt !== -1 &&
-    (backendValue === undefined || !BUILT_BACKENDS.includes(backend as BuiltBackend,));
-  if (args.length !== 1 || args[0] !== "sync" || new Set(argv,).size !== argv.length || badBackend) { usage(); }
-
+  const { dryRun, json, backend, } = parseArgs(process.argv.slice(2,),);
   try {
     const root = join(import.meta.dir, "..",);
     const selector: BuiltSelector | undefined = backend === undefined

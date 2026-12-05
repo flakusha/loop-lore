@@ -15,14 +15,15 @@
  * tree) or the --repo blob view (repo files), so wiki pages never 404 on
  * links the wiki does not carry.
  *
- * Usage: bun run wiki:publish -- --wiki-dir <dir> [--check]
- *   [--repo owner/name] [--ref dev] [--pages-base <url>]
+ * Run `bun run wiki:publish -- --help` for flags.
+ *
  * The CI workflow (.github/workflows/wiki.yml) checks out the `.wiki` repo
  * into --wiki-dir, runs this script, then commits and pushes.
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { dirname, join, posix, resolve, } from "node:path";
+import { flag, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
 
 interface WikiOptions {
   wikiDir: string;
@@ -66,43 +67,29 @@ function defaultPagesBase(repo: string,): string {
   return `https://${repo.slice(0, slash,)}.github.io/${repo.slice(slash + 1,)}/docs`;
 }
 
-function parseOptions(argv: Array<string>,): WikiOptions {
-  const opts: WikiOptions = {
-    check: false,
-    pagesBase: "",
-    ref: "dev",
-    repo: "flakusha/loop-lore",
-    wikiDir: ".tmp/wiki-stage",
+const parser = object({
+  check: withDefault(flag("--check",), false,),
+  wikiDir: withDefault(option("--wiki-dir", string(),), ".tmp/wiki-stage",),
+  repo: withDefault(option("--repo", string(),), "flakusha/loop-lore",),
+  ref: withDefault(option("--ref", string(),), "dev",),
+  pagesBase: optional(option("--pages-base", string(),),),
+},);
+
+function parseOptions(argv: readonly string[],): WikiOptions {
+  const opts = runScript(parser, {
+    programName: "publish-wiki",
+    brief: "Stage the user-facing docs subset for GitHub wiki publishing.",
+    examples: "bun run wiki:publish -- --wiki-dir wiki-stage --check",
+    help: "option",
+    args: argv,
+  },);
+  return {
+    wikiDir: opts.wikiDir,
+    check: opts.check,
+    repo: opts.repo,
+    ref: opts.ref,
+    pagesBase: opts.pagesBase ?? defaultPagesBase(opts.repo,),
   };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] ?? "";
-    const next = argv[i + 1] ?? "";
-    if (arg === "--check") {
-      opts.check = true;
-    } else if (arg === "--wiki-dir" || arg === "--repo" || arg === "--ref" || arg === "--pages-base") {
-      if (next === "") {
-        console.error(`missing value for ${arg}`,);
-        process.exit(1,);
-      }
-      i++;
-      if (arg === "--wiki-dir") {
-        opts.wikiDir = next;
-      } else if (arg === "--repo") {
-        opts.repo = next;
-      } else if (arg === "--ref") {
-        opts.ref = next;
-      } else {
-        opts.pagesBase = next;
-      }
-    } else {
-      console.error(`unknown argument: ${arg}`,);
-      process.exit(1,);
-    }
-  }
-  if (opts.pagesBase === "") {
-    opts.pagesBase = defaultPagesBase(opts.repo,);
-  }
-  return opts;
 }
 
 /** Repo-relative path for a link target, or null when it escapes the repo. */
