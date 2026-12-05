@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 025_grading_characteristics — additive foundation for shadow grading.
+ * 029_grading_characteristics — additive foundation for shadow grading.
  *
  * `grading_runs` records one idempotent grading pass; `model_characteristics`
  * stores the rolled-up per-(provider, model, profile, ...) verdict for a time
