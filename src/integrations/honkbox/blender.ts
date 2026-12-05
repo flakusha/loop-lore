@@ -195,9 +195,9 @@ export async function submitHonkboxBlenderJob(
   assertBlenderAvailable(opts,);
 
   if (
-    request.manifest !== 1 || !SHA256_RE.test(request.input.asset_id,) ||
-    !SHA256_RE.test(request.input.sha256,) || request.output.format !== "glb" ||
-    request.stages.length === 0
+    request.manifest !== 1 || !SHA256_RE.test(request.input?.asset_id ?? "",) ||
+    !SHA256_RE.test(request.input?.sha256 ?? "",) || request.output?.format !== "glb" ||
+    !Array.isArray(request.stages,) || request.stages.length === 0
   ) {
     throw new HonkboxBlenderUnavailableError("invalid honkbox Blender request",);
   }

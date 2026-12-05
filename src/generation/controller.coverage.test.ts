@@ -40,7 +40,7 @@ const mockConfig: Config = {
 } as unknown as Config;
 
 /** Statuses the plugin is allowed to surface through these routes. */
-const ALLOWED_STATUSES: number[] = [200, 400, 401, 403, 404, 409, 422, 500,];
+const ALLOWED_STATUSES: number[] = [200, 400, 401, 403, 404, 409, 422, 500, 501,];
 
 interface RouteCase {
   name: string;
@@ -72,6 +72,8 @@ const ROUTES: RouteCase[] = [
   { name: "caption", method: "POST", path: "/api/v1/generation/caption", body: {}, expected: 400, },
   { name: "prompt", method: "POST", path: "/api/v1/generation/prompt", body: {}, expected: 400, },
   { name: "test-connection", method: "POST", path: "/api/v1/generation/test-connection", body: {}, expected: 400, },
+  // No honkbox provider in this config → 501 before any dispatch is attempted.
+  { name: "blender", method: "POST", path: "/api/v1/generation/blender", body: {}, expected: 501, },
 ];
 
 /**
@@ -155,6 +157,19 @@ describe("generationRoutes — plugin route mounting", () => {
       expect(res.status,).toBeGreaterThanOrEqual(400,);
     });
   }
+
+  test("blender — unknown chatId is a 403 before any dispatch", async () => {
+    const app = createAuthApp(db, ownerId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/v1/generation/blender", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ chatId: "missing-chat", },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
 
   test("active/me — authenticated caller gets a numeric count", async () => {
     const app = createAuthApp(db, ownerId,);

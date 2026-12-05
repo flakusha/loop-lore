@@ -30,6 +30,7 @@ import type { DB, } from "../db/schema";
 import { getClientIp, } from "../routes/auth/shared";
 import { handleAmbientGeneration, } from "./audio-gen-route";
 import { handleAudioGeneration, } from "./audio-prompt-route";
+import { handleBlenderGeneration, } from "./blender-gen-route";
 import { handleImageCaption, } from "./caption-route";
 import { handleGenerate, } from "./generate-route";
 import {
@@ -167,6 +168,18 @@ export function generationRoutes(
       summary: "Submit a video generation job",
       description: "Starts a background render and returns 202 with the job id. Poll the status route for the " +
         "outcome; on success the clip is persisted as a video asset linked to the chat.",
+      tags: ["Generation",],
+    },
+  },);
+
+  app.post(`${prefix}/generation/blender`, async (ctx,) => {
+    const auth = ctx as unknown as { userId?: string | null; userRole?: string | null };
+    return handleBlenderGeneration(readBody(ctx,), database, auth.userId ?? undefined, auth.userRole,);
+  }, {
+    detail: {
+      summary: "Submit a Blender mesh job",
+      description:
+        "Runs one headless Blender job on honkbox; on success the GLB is persisted as a model asset linked to the chat.",
       tags: ["Generation",],
     },
   },);

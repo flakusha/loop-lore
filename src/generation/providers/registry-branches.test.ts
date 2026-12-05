@@ -58,6 +58,33 @@ import {
  * registry is never polluted for other test files.
  */
 
+import { clearCachedInputTokens, noteCachedInputTokens, } from "../routing/router";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Resolution-branch coverage for the provider registry
+ * (src/generation/providers/registry.ts).
+ *
+ * `callWithFailover` cancellation semantics are covered by
+ * registry.test.ts; here: listProviders, buildFailoverList, the
+ * resolveProvider server-default/BYO paths, and initializeProviders.
+ * All provider names are `sm-cov-*` unique so the shared global
+ * registry is never polluted for other test files.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Resolution-branch coverage for the provider registry
+ * (src/generation/providers/registry.ts).
+ *
+ * `callWithFailover` cancellation semantics are covered by
+ * registry.test.ts; here: listProviders, buildFailoverList, the
+ * resolveProvider server-default/BYO paths, and initializeProviders.
+ * All provider names are `sm-cov-*` unique so the shared global
+ * registry is never polluted for other test files.
+ */
+
 /** Base generation config with no providers and an unresolvable default. */
 function emptyConfig(): Config {
   return {
@@ -206,6 +233,12 @@ afterAll(() => {
       "sm-cov-gt",
       "sm-cov-catalog-a",
       "sm-cov-catalog-b",
+      "sm-cov-cache-a",
+      "sm-cov-cache-b",
+      "sm-cov-nohint-a",
+      "sm-cov-nohint-b",
+      "sm-cov-cap-a",
+      "sm-cov-cap-b",
     ]
   ) { unregisterProvider(name,); }
 
@@ -416,6 +449,63 @@ describe("buildFailoverList", () => {
     } finally {
       setRoutingCatalog([],);
     }
+  });
+
+  /**
+   * BUG: the cache-residency tie-break was unreachable under default routing.
+   * The candidate annotation lived inside the `routingReorders()` gate, so a
+   * recorded hint never moved the hinted fallback first. A positive hint now
+   * consults the router, which under the default policy only applies the
+   * cache tie-break — no strategy reorder.
+   */
+  test("a positive cache hint promotes the hinted fallback under default routing", () => {
+    clearCachedInputTokens();
+    registerMock("sm-cov-cache-a",);
+    registerMock("sm-cov-cache-b",);
+    const config = routingConfig("capability-match", ["sm-cov-cache-b",],);
+    config.generation.defaultModels = { "sm-cov-cache-a": "a-model", "sm-cov-cache-b": "b-model", };
+    noteCachedInputTokens("sm-cov-cache-b", "b-model", 128,);
+    const names = buildFailoverList("sm-cov-cache-a", config, TURN,).map((e,) => e.name);
+    expect(names,).toEqual(["sm-cov-cache-b", "sm-cov-cache-a",],);
+    clearCachedInputTokens();
+  });
+
+  test("zero, non-finite, and missing cache hints leave the config order untouched", () => {
+    clearCachedInputTokens();
+    noteCachedInputTokens("sm-cov-nohint-b", "b-model", 0,);
+    noteCachedInputTokens("sm-cov-nohint-b", "b-model", Number.NaN,);
+    registerMock("sm-cov-nohint-a",);
+    registerMock("sm-cov-nohint-b",);
+    const config = routingConfig("capability-match", ["sm-cov-nohint-b",],);
+    config.generation.defaultModels = { "sm-cov-nohint-a": "a-model", "sm-cov-nohint-b": "b-model", };
+    const names = buildFailoverList("sm-cov-nohint-a", config, TURN,).map((e,) => e.name);
+    expect(names,).toEqual(["sm-cov-nohint-a", "sm-cov-nohint-b",],);
+    clearCachedInputTokens();
+  });
+
+  /**
+   * Narrow-consult mitigation: consulting the router on a positive hint also
+   * applies the eligibility filter, so an explicit `capability:false`
+   * fallback stays excluded instead of leaking back into the chain.
+   */
+  test("capability-false fallbacks stay excluded when a hint triggers consultation", () => {
+    clearCachedInputTokens();
+    const primary = registerMock("sm-cov-cap-a",);
+    const primaryCaps = primary as unknown as { capabilities: ProviderCapabilities };
+    primaryCaps.capabilities = { ...primaryCaps.capabilities, tools: true, };
+    const fallback = registerMock("sm-cov-cap-b",);
+    const noTools = fallback as unknown as { capabilities: ProviderCapabilities };
+    noTools.capabilities = { ...fallback.capabilities, tools: false, };
+    const config = routingConfig("capability-match", ["sm-cov-cap-b",],);
+    config.generation.defaultModels = { "sm-cov-cap-a": "a-model", "sm-cov-cap-b": "b-model", };
+    noteCachedInputTokens("sm-cov-cap-b", "b-model", 512,);
+    const names = buildFailoverList("sm-cov-cap-a", config, {
+      ...TURN,
+      requiresCapabilities: ["tools",],
+    },).map((e,) => e.name);
+
+    expect(names,).toEqual(["sm-cov-cap-a",],);
+    clearCachedInputTokens();
   });
 });
 

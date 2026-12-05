@@ -45,12 +45,12 @@ The worktree-finalization review marked "improves autoroute" as NOT proven becau
 
 **Acceptance Criteria:**
 
-- [ ] With default routing config (undefined/default capability-match, no rules, no fallbacks) and a recorded positive cache hint for a non-primary provider/model, `buildFailoverList` orders that provider first only as a cache tie-break (no other score/strategy reorder).
-- [ ] With no cache hints, order is unchanged under default config.
-- [ ] Missing/zero/non-finite cache hints remain neutral (never demote; never treated as zero preference beyond "no hint").
-- [ ] Existing explicit routing policies (`routingReorders` true) keep current behavior.
-- [ ] Safety/eligibility behavior remains fail-closed: explicit `capability:false` still excluded when router is consulted.
-- [ ] No change to ToS/probe/capability/ledger/breaker/injection/role re-check gates.
+- [x] With default routing config (undefined/default capability-match, no rules, no fallbacks) and a recorded positive cache hint for a non-primary provider/model, `buildFailoverList` orders that provider first only as a cache tie-break (no other score/strategy reorder).
+- [x] With no cache hints, order is unchanged under default config.
+- [x] Missing/zero/non-finite cache hints remain neutral (never demote; never treated as zero preference beyond "no hint").
+- [x] Existing explicit routing policies (`routingReorders` true) keep current behavior.
+- [x] Safety/eligibility behavior remains fail-closed: explicit `capability:false` still excluded when router is consulted.
+- [x] No change to ToS/probe/capability/ledger/breaker/injection/role re-check gates.
 
 **Verification:**
 

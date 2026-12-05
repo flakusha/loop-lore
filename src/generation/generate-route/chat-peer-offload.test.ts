@@ -160,9 +160,11 @@ async function bootPeer(label = "127.0.0.1",): Promise<{ origin: string; db: Db;
     fetch: (request: Request,) => app.handle(request,),
   },);
 
-  process.env.NO_PROXY = process.env.NO_PROXY
-    ? `${process.env.NO_PROXY},127.0.0.1,localhost`
-    : "127.0.0.1,localhost";
+  if (!process.env.NO_PROXY?.includes("127.0.0.1",)) {
+    process.env.NO_PROXY = process.env.NO_PROXY
+      ? `${process.env.NO_PROXY},127.0.0.1,localhost`
+      : "127.0.0.1,localhost";
+  }
 
   const booted = {
     origin: `http://${label}:${server.port}`,
