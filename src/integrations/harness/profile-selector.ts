@@ -35,6 +35,38 @@ import { type HarnessCapability, type HarnessTierId, } from "../../config/schema
 import { rankByCharacteristics, } from "../../generation/routing/characteristics";
 import { recordRoutingDecision, } from "../../generation/routing/decision-record";
 import { emitLimitHit, limitHitReasonFromLedger, } from "../../generation/routing/limit-hit";
+import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
+import { getChildLogger, } from "../../logger";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+import { safeJsonStringify, } from "../../utils";
+import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
+import {
+  type HarnessAcpAdapter,
+  HarnessAcpError,
+  type HarnessAdapterFactory,
+  HarnessAuthRequiredError,
+  type HarnessTurnResult,
+  type HarnessUsageReport,
+  type ThreadSpawnScope,
+} from "./adapter-types";
+import {
+  getHarnessAdminFileConfig,
+  getHarnessAdminSettings,
+  isHarnessAdminSettingsSeeded,
+} from "./admin-settings";
+import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
+import { balanceCandidates, type LoadBalanceCandidate, type LoadBalanceUrgency, } from "./load-balance";
+import { covers, pinnedTo, tosDenied, } from "./profile-admission";
+import { ProfileBreaker, } from "./profile-breaker";
+import { costOf, discoveredCosts, } from "./profile-pricing";
+import { type ProfileRegistry, } from "./profile-registry";
+import { providerTosGated, } from "./provider-tos";
+import { recordHarnessSkipReason, } from "./skip-reason-counters";
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
+import { checkHarnessModelPin, } from "./model-id-gate";
 import { type UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — the selector must work before logger init. */
@@ -46,6 +78,7 @@ function hasProvenSideEffects(error: HarnessAcpError,): boolean {
   return effects !== undefined && (effects.toolCalls > 0 || effects.toolResults > 0);
 }
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
+
 export type HarnessDispatchSkipCode =
   | "tos_unacknowledged"
   | "model_not_allowed"

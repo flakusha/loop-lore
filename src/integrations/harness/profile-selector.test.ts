@@ -75,7 +75,7 @@ import {
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
 import { setLimitHitEventsEnabled, } from "../../generation/routing/limit-hit";
-import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
+import { createLogger, getLogger, type LogEntry, setGlobalLogger, } from "../../logger";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -87,7 +87,22 @@ import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from ".
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
+/** Structured log entries; cleared before each limit-hit case. */
+const logEntries: LogEntry[] = [];
+
+/** Resolves when a limit-hit warn line reaches the capture transport. */
+let nextLimitHit: PromiseWithResolvers<LogEntry> | null = null;
+
 setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "info", },),);
+getLogger().addTransport({
+  name: "limit-hit-test-capture",
+  write: async (entry: LogEntry,) => {
+    logEntries.push(entry,);
+    if (entry.message === "harness limit hit") { nextLimitHit?.resolve(entry,); }
+  },
+  flush: async () => {},
+},);
+
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
@@ -1120,15 +1135,9 @@ describe("ProfileSelector limit-hit skips", () => {
   });
 });
 
-/** Structured log entries; cleared before each limit-hit case. */
-const logEntries: LogEntry[] = [];
-
 /** Await the next limit-hit warn line. */
 function captureLimitHit(): Promise<LogEntry> {
   logEntries.length = 0;
   nextLimitHit = Promise.withResolvers<LogEntry>();
   return nextLimitHit.promise;
 }
-
-/** Resolves when a limit-hit warn line reaches the capture transport. */
-let nextLimitHit: PromiseWithResolvers<LogEntry> | null = null;
