@@ -3,7 +3,7 @@
 
 # TASK: Add a two-instance local federation dev harness and runbook
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** (none — proposed epic never materialized)
@@ -47,3 +47,7 @@ The blockers are enumerated in `docs/review/federation-local-multi-instance-revi
 - Production multi-instance deployment topology (`epic-deployment-topologies.md`)
 - Migration leader election (`epic-multi-instance-reconciliation.md`) — this ticket documents the safe ordering instead
 - TLS between the two local instances
+
+## Resolution
+
+`package.json` wires `dev:two-instance` to `scripts/dev/two-instance-harness.ts --boot`; smoke booted two real servers on 43810/43811 with distinct state/DB/uploads/exec logs and a loud port-conflict failure. `docs/spec/xdg-state-storage.md` records instance-scoped cookies and that `config.local.yaml` stays checkout-shared.

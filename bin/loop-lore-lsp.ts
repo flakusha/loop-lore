@@ -11,6 +11,8 @@
  */
 // --instance must apply before any config module freezes DATA_DIR at import.
 import "../src/config/instance-flag";
+// --feature must apply before any config module reads FEATURES_PROFILE.
+import "../src/config/feature-flag";
 import { main, } from "../src/integrations/lsp/stdio-server";
 
 if (import.meta.main) {

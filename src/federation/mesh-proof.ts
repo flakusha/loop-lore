@@ -50,6 +50,68 @@ export async function meshHmacHex(secret: string, material: string,): Promise<st
   return createHmac("sha256", secret,).update(material,).digest("hex",);
 }
 
+/** Canonical material for the PSK-derived bearer credential. */
+export const MESH_BEARER_MATERIAL = "loop-lore-mesh-bearer-v1";
+
+/**
+ * PSK-derived bearer credential for peer mesh POSTs. A cross-site page
+ * cannot attach a bearer header without a CORS preflight, so CSRF can
+ * exempt a mesh request carrying this proof while still rejecting a
+ * cookie-only caller.
+ * @param secret Shared mesh PSK
+ * @returns `Bearer <hex HMAC>` header value
+ */
+export async function meshBearerAuthorization(secret: string,): Promise<string> {
+  return `Bearer ${await meshHmacHex(secret, MESH_BEARER_MATERIAL,)}`;
+}
+
+/**
+ * Verify the mesh bearer credential in constant time.
+ * @param secret Shared mesh PSK
+ * @param authorization Raw Authorization header, or null
+ * @returns true only for an exact PSK proof
+ */
+export function verifyMeshBearer(
+  secret: string,
+  authorization: string | null,
+): boolean {
+  if (authorization === null || !authorization.startsWith("Bearer ",)) { return false; }
+  const expected = Buffer.from(createHmac("sha256", secret,).update(MESH_BEARER_MATERIAL,).digest("hex",), "hex",);
+  const claimed = Buffer.from(authorization.slice(7,), "hex",);
+  return expected.length === claimed.length && timingSafeEqual(expected, claimed,);
+}
+
+/** Canonical retract material: the content id and origin being retracted. */
+export function retractMaterial(contentId: string, origin: string,): string {
+  const result = safeJsonStringify({ contentId, origin, },);
+  return result.ok ? result.value : "";
+}
+
+/**
+ * Sign a retraction with the mesh PSK, binding the proof to both fields.
+ * @param secret Shared mesh PSK
+ * @param material Canonical retraction material
+ * @returns hex HMAC proof
+ */
+export function meshRetractProof(secret: string, material: string,): Promise<string> {
+  return meshHmacHex(secret, material,);
+}
+
+/**
+ * Verify a retraction proof in constant time.
+ * @param secret Shared mesh PSK
+ * @param material Canonical retraction material
+ * @param proof Claimed hex digest
+ * @returns true only for an exact proof
+ */
+export function verifyMeshRetractProof(
+  secret: string,
+  material: string,
+  proof: unknown,
+): Promise<boolean> {
+  return verifyMeshHmacHex(secret, material, proof,);
+}
+
 /**
  * Constant-time comparison of a hex HMAC proof.
  * @param secret Shared mesh PSK

@@ -18,6 +18,7 @@
  * NEVER serves a tool.
  */
 
+import "../../config/feature-flag";
 import { StdioServerTransport, } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { Transport, } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { Kysely, } from "kysely";

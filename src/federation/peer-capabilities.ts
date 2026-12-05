@@ -14,6 +14,16 @@ import { type Config, } from "../config/schema";
 import { PEER_WORKLOAD_CLASSES, type PeerWorkloadClass, } from "../db/enums";
 import { getChildLogger, } from "../logger";
 
+/**
+ * Whether this node is federation-routing only. Relay nodes advertise and
+ * persist peers but never declare or execute workloads.
+ * @param config Loaded config
+ * @returns true for `federation.nodeRole === "relay"`
+ */
+export function isRelayNode(config: Config,): boolean {
+  return config.federation?.nodeRole === "relay";
+}
+
 /** Narrow an arbitrary wire value to a member of the closed class enum. */
 export function isPeerWorkloadClass(value: unknown,): value is PeerWorkloadClass {
   return typeof value === "string" && (PEER_WORKLOAD_CLASSES as readonly string[]).includes(value,);
@@ -27,6 +37,8 @@ export function isPeerWorkloadClass(value: unknown,): value is PeerWorkloadClass
  * @returns {PeerWorkloadClass[]}
  */
 export function declaredWorkloadClasses(config: Config,): PeerWorkloadClass[] {
+  if (isRelayNode(config,)) { return []; }
+
   const configured = config.federation.workloadOffload?.classes;
   if (!Array.isArray(configured,)) { return []; }
   const seen = new Set<PeerWorkloadClass>();

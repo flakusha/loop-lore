@@ -8,7 +8,7 @@ import type { DB, } from "../../db/schema";
 import { createMeshEncryption, } from "../../federation/encryption";
 import { fanOutContent, } from "../../federation/fan-out";
 import { publicOriginOf, } from "../../federation/gossip";
-import { type PeerPost, postPeerJson, } from "../../federation/peer-fetch";
+import { PEER_FETCH_TIMEOUT_MS, type PeerPost, postPeerJson, } from "../../federation/peer-fetch";
 import { getLogger, } from "../../logger";
 import { handleSceneTransitions, } from "./handle-scene-transitions";
 import { autoRenameChat, type ChatRecord, } from "./transitions";
@@ -79,7 +79,15 @@ function replicateChatMessage(
     trustByOrigin[peer.origin] = peer.trust;
   }
 
-  const post: PeerPost = (url: string, body: unknown,) => postPeerJson(url, body, trustByOrigin[new URL(url,).origin],);
+  const post: PeerPost = (url: string, body: unknown,) =>
+    postPeerJson(
+      url,
+      body,
+      trustByOrigin[new URL(url,).origin],
+      PEER_FETCH_TIMEOUT_MS,
+      config.federation.meshPsk,
+    );
+
   void fanOutContent(
     database,
     post,

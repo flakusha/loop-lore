@@ -148,6 +148,7 @@
   "CRON_ENABLED": "cron.enabled",
   "CRON_GRADING_ENABLED": "cron.grading.enabled",
   "FEDERATION_ENABLED": "federation.enabled",
+  "FEDERATION_NODEROLE": "federation.nodeRole",
   "FEDERATION_SEEDS": "federation.seeds",
   "FEDERATION_PEERS": "federation.peers",
   "FEDERATION_MESHPSK": "federation.meshPsk",

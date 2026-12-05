@@ -6,12 +6,12 @@
  */
 import type { Kysely, } from "kysely";
 import { verifyJwt, } from "../../auth/jwt";
+import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import { loadConfig, } from "../../config/load";
 import type { AuthConfig, } from "../../config/schema/auth";
 import { UserStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger/index";
-import { LL_TOKEN, } from "../../regex/cookies";
 import { parseExpiryMs, } from "../../utils/date";
 import { getOrCreateSoloUserForAuth, } from "./solo-user";
 
@@ -74,8 +74,7 @@ export async function resolveUserIdFromRequest(
   authConfig?: AuthConfig,
 ): Promise<string | null> {
   const cookieHeader = request.headers.get("Cookie",);
-  const match = cookieHeader ? LL_TOKEN.exec(cookieHeader,) : null;
-  const token = match?.[1] ?? null;
+  const token = readNamedCookie(cookieHeader, authCookieName(),);
   const nowMs = Date.now();
 
   // Resolve userId from JWT (preferred) or legacy sha256(token) fallback,

@@ -56,3 +56,24 @@ Uploads move the same way (`uploads/` under the legacy dir to
 Config-file ports without a matching
 `PORT` env or `LOOP_LORE_INSTANCE` share the `default` instance dir — set
 `LOOP_LORE_INSTANCE` for a stable name.
+
+## Session cookies on one host
+
+Cookies are keyed by name, domain and path — **not by port**. A named instance
+(`LOOP_LORE_INSTANCE=<slug>` or `--instance <slug>`) therefore emits its auth
+cookie as `ll_token_<slug>`; the default instance keeps `ll_token`. All read
+paths resolve the same name, so two local servers no longer overwrite each
+other's sessions. CSRF tokens are bound to `<slug>::<session>` for named
+instances (the default keeps its historical binding), so a token minted by one
+instance cannot verify on its sibling even when both share a cookie jar. The
+CSRF cookie keeps its canonical `csrf_token` name, which browser and CLI
+clients already discover; its value is instance-scoped. Use distinct hostnames
+as well when a browser workflow needs two simultaneous sessions.
+
+## `config.local.yaml` is checkout-shared
+
+`config.local.yaml` is read from the checkout root, not from an instance dir.
+Two instances launched from the same checkout share its values (including
+`server.port` and secrets). Keep per-instance values in `PORT`,
+`LOOP_LORE_INSTANCE` and the env secrets instead; use a separate checkout when
+the config files themselves must differ.

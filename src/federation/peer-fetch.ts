@@ -12,6 +12,7 @@
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { getChildLogger, } from "../logger";
 import { safeFetch, } from "../utils/safe-fetch";
+import { meshBearerAuthorization, } from "./mesh-proof";
 
 /** Per-poll fetch timeout for peer advertisements. */
 export const PEER_FETCH_TIMEOUT_MS = 5_000;
@@ -105,6 +106,7 @@ export async function postPeerJson(
   body: unknown,
   trust: FederationPeerTrustConfig | undefined,
   timeoutMs: number = PEER_FETCH_TIMEOUT_MS,
+  meshPsk?: string,
 ): Promise<{ ok: boolean; status: number; body: unknown }> {
   let result;
   try {
@@ -116,6 +118,9 @@ export async function postPeerJson(
       handle401: false,
       redirect: trust?.spkiPins && trust.spkiPins.length > 0 ? "error" : undefined,
       tls: trust?.caBundle ? { ca: [trust.caBundle,], } : undefined,
+      // Peer mesh POSTs carry a PSK-derived bearer: a cookie-only cross-site
+      // request cannot forge this header.
+      headers: meshPsk ? { Authorization: await meshBearerAuthorization(meshPsk,), } : undefined,
     },);
   } catch {
     return { ok: false, status: 0, body: null, };

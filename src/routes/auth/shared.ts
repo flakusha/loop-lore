@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { authCookieName, } from "../../config/instance-cookie";
 import type { Config, } from "../../config/schema";
 import {
   readCookieSecureOverrideFromEnv,
@@ -126,7 +127,7 @@ function setTokenCookie(token: string, maxAgeSecs: number,): string {
   );
 
   const parts = [
-    `${TOKEN_COOKIE}=${token}`,
+    `${authCookieName()}=${token}`,
     `Path=${COOKIE_PATH}`,
     `Max-Age=${maxAgeSecs}`,
     "HttpOnly",
