@@ -6,27 +6,28 @@
 // resolveProvider() handles resolution order: user BYO key → chat → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
-import type { Kysely, } from "kysely";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
+import type { Kysely, } from "kysely";
+import type { LLMProvider, UserApiKeyResolver, } from "./types";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
-import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
+import { circuitBreaker, } from "./circuit-breaker";
+import { getChildLogger, } from "../../logger";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
 
 const registry = new Map<string, LLMProvider>();
-
+const log = getChildLogger("generation.providers.registry",);
 /**
  * @param name
  * @param provider
@@ -213,29 +214,48 @@ export function buildFailoverList(
 
   const routing = config?.generation?.routing;
   let ordered = result;
-  if (signal && routingReorders(routing,)) {
-    const candidates = result.map((entry,) => ({
-      name: entry.name,
-      model: config?.generation?.defaultModels?.[entry.name] ?? "",
-      cachedInputTokens: cachedInputTokensFor(
-        entry.name,
-        config?.generation?.defaultModels?.[entry.name] ?? "",
-      ),
-      capabilities: entry.provider.capabilities,
-      // The router's scoring fields (cost/latency/window) already live on
-      // `capabilities`; restating them per field is a copy that can drift.
-      ...entry.provider.capabilities,
-    }));
+  if (signal) {
+    const candidates = result.map((entry,) => {
+      const model = config?.generation?.defaultModels?.[entry.name] ?? "";
+      return {
+        name: entry.name,
+        model,
+        capabilities: entry.provider.capabilities,
+        // The router's scoring fields (cost/latency/window) already live on
+        // `capabilities`; restating them per field is a copy that can drift.
+        ...entry.provider.capabilities,
+        cachedInputTokens: cachedInputTokensFor(entry.name, model,),
+      };
+    },);
 
-    const routed = sharedRouter(routing,).route(signal, candidates, { catalog: getRoutingCatalog(), },);
-    // The router owns the whole order, primary included: emitting the caller's
-    // primary first AND the router's chain would dispatch one provider twice and
-    // never attempt the one the router actually chose. A null primary means
-    // every candidate was ineligible — keep the config order rather than
-    // dispatch nothing.
-    if (routed.primary !== null) {
-      const byName = new Map(result.map((entry,) => [entry.name, entry,] as const),);
-      ordered = [routed.primary, ...routed.fallbacks,].map((m,) => byName.get(m.name,)).filter((e,) => e !== undefined);
+    // Consult only when policy reorders or a real cache hint can break a tie;
+    // never reorder on missing cache data.
+    const hasCacheHint = candidates.some(
+      (c,) =>
+        typeof c.cachedInputTokens === "number" && Number.isFinite(c.cachedInputTokens,) && c.cachedInputTokens > 0,
+    );
+
+    if (routingReorders(routing,) || hasCacheHint) {
+      const routed = sharedRouter(routing,).route(signal, candidates, { catalog: getRoutingCatalog(), },);
+      // The router owns the whole order, primary included: emitting the caller's
+      // primary first AND the router's chain would dispatch one provider twice and
+      // never attempt the one the router actually chose. A null primary means
+      // every candidate was ineligible — keep the config order rather than
+      // dispatch nothing.
+      if (routed.primary !== null) {
+        const byName = new Map(result.map((entry,) => [entry.name, entry,] as const),);
+        ordered = [routed.primary, ...routed.fallbacks,].map((m,) => byName.get(m.name,)).filter((e,) =>
+          e !== undefined
+        );
+      }
+
+      log?.debug("failover list routed", {
+        taskType: signal?.taskType,
+        consultedBecause: routingReorders(routing,) ? "policy" : "cache_hint",
+        candidateCount: candidates.length,
+        primary: routed.primary?.name ?? null,
+        order: ordered.map((e,) => e.name),
+      },);
     }
   }
 

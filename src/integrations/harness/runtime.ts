@@ -32,11 +32,14 @@
  * HarnessRuntime.acp as the config input.
  */
 
+import type { Kysely, } from "kysely";
 import { open, writeFile, } from "node:fs/promises";
 import { resolve, } from "node:path";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
+import type { DB, } from "../../db/schema";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import { loadGradingBoardScores, } from "../../models/grading-routing";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
@@ -421,6 +424,15 @@ export function getHarnessRuntime(): HarnessRuntime | null {
   return runtime;
 }
 
+/**
+ * Refresh measured grading board scores into the live selector (no-op when
+ * the harness runtime is not initialized).
+ * @param db - read-only query handle
+ */
+export async function refreshHarnessGradingScores(db: Kysely<DB>,): Promise<void> {
+  const scores = await loadGradingBoardScores(db,);
+  runtime?.selector.setBoardScores(scores,);
+}
 /**
  * Close every harness child process. Null-safe: a disabled/unconfigured
  * runtime composes nothing, so there is nothing to close. Sync — safe to
