@@ -164,6 +164,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Assistant-created characters, harness secret files, and honkbox edits respect their trust boundaries** — a `create_character` tool call no longer lands model-authored text in the trusted system channel; config file basenames join the harness fs-bridge secret deny list; and `/api/v1/image-edit/run` resolves the `honkbox` backend through the shipped adapter instead of throwing `Unknown backend`.
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 - **Overlapping map zones are rejected instead of resolving order-dependently** — creating or updating a world-map zone whose rectangle shares a tile with another zone on the same map and layer now fails with a `MapError`; the point lookup still resolves the first match for zones that already overlap in the database.
+- **The `/caption` command no longer trusts an unchecked response-body cast** — the caption route response is parsed with the shared safe JSON helper and narrowed before `error`/`data` are read, so a non-JSON body, a JSON array, or an unexpected object shape fails as a malformed response instead of being read as an empty caption list.
 
 ## [1.0.0] - 2026-11-18
 
