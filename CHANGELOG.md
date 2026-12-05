@@ -107,7 +107,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
-// hint: Structural and logic conflict. Both design and behavior differ.
 - **The admin last-admin guard is atomic** — the admin role change and admin delete now run their count guard and their write inside a single transaction, so two concurrent demotions (or deletes) of the last two admins can no longer both observe two admins and then both remove one; the audit row for a role change is still written outside the transaction, and the refusal status codes are unchanged.
 - **The game-state prompt emits the grid keys the game-state schema accepts** — the prompt section asked the model for `grid: {w, h}` while persistence and the response schema require `{width, height}`, so every spec-compliant block was warned and dropped and no stored grid was ever rendered; the prompt instruction, the stored-payload shape and the readback summary now all use `width`/`height`.
 - **New-message toasts are localized** — the unread-message toast now resolves through `toasts.newMessage` (with `chats.untitledChat` for unnamed chats) instead of hardcoded English, so non-English sessions see the toast in their own catalog language.
