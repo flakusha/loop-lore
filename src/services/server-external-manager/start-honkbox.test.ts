@@ -5,10 +5,11 @@
 // path: binary missing → null; port busy → null; health timeout → kill + null;
 // success pushes the instance with `serve --port --host` argv.
 
-import { beforeEach, expect, mock, test, } from "bun:test";
+import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
 import { readFileSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import * as realExternalServerUtils from "../external-server-utils";
 import { startHonkbox, } from "./start-honkbox";
 import type { HonkboxOptions, ServerExternalHost, } from "./types";
 
@@ -16,6 +17,11 @@ let noBinary = "";
 let portFree = true;
 let healthOk = true;
 const findBinaryCalls: Array<{ type: string; options?: { binaryPath?: string } }> = [];
+
+// Value-snapshot BEFORE mock.module: bun rewrites the namespace's live bindings
+// when a mock registers, so restoring from the bare namespace would hand later
+// files the stub instead of the real module.
+const REAL_EXTERNAL_SERVER_UTILS: Record<string, unknown> = { ...realExternalServerUtils, };
 
 mock.module("../external-server-utils", () => ({
   BINARY_CANDIDATES: {
@@ -33,6 +39,12 @@ mock.module("../external-server-utils", () => ({
   waitForHealth: mock(async (_url: string, _opts: unknown,) => healthOk),
   waitForPort: mock(async (_port: number, _opts: unknown,) => true),
 }),);
+
+// Bun's mock.module is process-global: restore the real module in afterAll so
+// the stub cannot leak into later files in a shared-process run.
+afterAll(() => {
+  mock.module("../external-server-utils", () => ({ ...REAL_EXTERNAL_SERVER_UTILS, }),);
+},);
 
 const warn = mock((..._args: unknown[]) => {},);
 
