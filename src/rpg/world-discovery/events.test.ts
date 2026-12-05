@@ -12,9 +12,11 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { resetCanvasCounters, worldEventSamples, } from "../../observability/canvas-counters";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { installFakeLogger, } from "../../test-utils/fake-logger";
 import { insertUsers, insertWorldEventLog, insertWorlds, } from "../../test-utils/insert-helpers";
-import { pruneWorldEvents, WORLD_EVENT_RETENTION_TICKS, } from "./events";
+import { emitWorldEvent, pruneWorldEvents, WORLD_EVENT_RETENTION_TICKS, } from "./events";
 import { discoveryDb, } from "./types";
 
 let db: Kysely<DB>;
@@ -53,5 +55,46 @@ describe("pruneWorldEvents", () => {
     const survivorIds = remaining.map((row,) => row.id).sort();
     expect(survivorIds,).toEqual([boundary, within, current,].sort(),);
     expect(survivorIds,).not.toContain(stale,);
+  });
+});
+
+describe("emitWorldEvent observability", () => {
+  test("logs only named metadata on a real append and counts a bounded label", async () => {
+    resetCanvasCounters();
+    const install = installFakeLogger();
+    try {
+      const input = {
+        worldId: WORLD,
+        eventType: "location:discovered",
+        subjectId: "subject-observability",
+        actorId: null,
+        tick: CURRENT_TICK,
+        payload: { prompt: "secret prompt", credential: "secret token", },
+        dedupeKey: `observability:${crypto.randomUUID()}`,
+      };
+
+      expect(await emitWorldEvent(discoveryDb(db,), input,),).toBe(true,);
+      expect(await emitWorldEvent(discoveryDb(db,), input,),).toBe(false,);
+
+      const appends = install.calls.filter((call,) => call.message === "world event appended");
+      expect(appends.length,).toBe(1,);
+      expect(appends[0]?.level,).toBe("info",);
+      const meta = appends[0]?.args[0];
+      expect(meta,).toEqual({
+        worldId: WORLD,
+        event_type: "location:discovered",
+        subject_id: "subject-observability",
+        count: 1,
+      },);
+
+      expect(Object.keys(meta as object,).sort(),).toEqual(["count", "event_type", "subject_id", "worldId",],);
+      expect(JSON.stringify(install.calls,),).not.toContain("secret prompt",);
+      expect(JSON.stringify(install.calls,),).not.toContain("secret token",);
+      expect(worldEventSamples(),).toContainEqual(["location:discovered", 1,],);
+      expect(worldEventSamples().find(([label,],) => label === "other")?.[1],).toBe(0,);
+    } finally {
+      install.restore();
+      resetCanvasCounters();
+    }
   });
 });

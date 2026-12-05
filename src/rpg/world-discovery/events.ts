@@ -20,6 +20,8 @@
  *   3. Pruning cuts on the persisted tick cursor, never on wall-clock
  *      time: a replayed tick still names its original tick in the key.
  */
+import { getChildLogger, } from "../../logger";
+import { recordWorldEvent, } from "../../observability/canvas-counters";
 import { jsonStringifyOr, } from "../../utils";
 import type { DiscoveryDb, WorldEventInput, WorldEventListQuery, WorldEventPage, } from "./types";
 
@@ -73,8 +75,20 @@ export async function emitWorldEvent(db: DiscoveryDb, event: WorldEventInput,): 
     .executeTakeFirst();
 
   // SQLite reports 0 affected rows when the conflict clause fires, so this
-  // is the "did I actually write?" signal for a replayed tick.
-  return Number(result?.numInsertedOrUpdatedRows ?? 0n,) === 1;
+  // is the "did I actually write?" signal for a replayed tick. Only a real
+  // append is counted and logged; a replayed key stays silent.
+  const appended = Number(result?.numInsertedOrUpdatedRows ?? 0n,) === 1;
+  if (appended) {
+    recordWorldEvent(event.eventType,);
+    getChildLogger("world-events",)?.info("world event appended", {
+      worldId: event.worldId,
+      event_type: event.eventType,
+      subject_id: event.subjectId,
+      count: 1,
+    },);
+  }
+
+  return appended;
 }
 
 /**

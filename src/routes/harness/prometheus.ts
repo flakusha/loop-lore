@@ -17,6 +17,7 @@
 import { getExecLogCounters, } from "../../harness/exec-log";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { harnessProfileUsage, } from "../../integrations/harness/usage-view";
+import { gameStateBlockSamples, worldEventSamples, } from "../../observability/canvas-counters";
 
 /** Prometheus text exposition content type (the version this repo writes). */
 export const PROM_TEXT_MIME = "text/plain; version=0.0.4; charset=utf-8";
@@ -74,6 +75,28 @@ export function labelledFamily(
  */
 export function labelValue(name: string,): string {
   return name.replace(/[^A-Za-z0-9_.-]/g, "_",);
+}
+
+/**
+ * Render the opt-in canvas/world counters: game-state block outcomes and
+ * world-event appends. Both families reuse the labelled-counter renderer so
+ * their label values stay the fixed allowlist from the counter module.
+ * @returns the exposition block
+ */
+export function canvasMetricsBlock(): string {
+  return labelledFamily(
+    "loop_lore_game_state_blocks_total",
+    "Game-state blocks found in narration, by outcome.",
+    "counter",
+    "result",
+    gameStateBlockSamples(),
+  ) + labelledFamily(
+    "loop_lore_world_events_total",
+    "World events appended, by event type.",
+    "counter",
+    "event_type",
+    worldEventSamples(),
+  );
 }
 
 /**

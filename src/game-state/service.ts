@@ -14,6 +14,7 @@ import { Value, } from "@sinclair/typebox/value";
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
+import { recordGameStateBlock, } from "../observability/canvas-counters";
 import { extractGameStateBlock, } from "../regex/game-state";
 import { scheduleWorldSaveBackup, } from "../resource/backup-scheduler";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
@@ -97,7 +98,10 @@ export async function extractAndStore(
   if (payload === null) { return null; }
 
   const state = safeParse(payload, chatId,);
-  if (!state) { return null; }
+  if (!state) {
+    recordGameStateBlock("dropped",);
+    return null;
+  }
 
   const id = crypto.randomUUID();
   const stored = jsonStringifyOr(state, "{}",);
@@ -111,6 +115,8 @@ export async function extractAndStore(
       state: stored,
     },)
     .execute();
+
+  recordGameStateBlock("stored",);
 
   // Backup scheduling: world-save snapshot after the row commits, keyed on
   // the chat owner. Persists `stored` (the canonical validated snapshot),

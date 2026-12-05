@@ -18,6 +18,11 @@ import {
 import type { GameState, } from "./analyze";
 import { extractAndStore, getGameStateHistory, getLatestGameState, } from "./service";
 
+import { gameStateBlockSamples, resetCanvasCounters, } from "../observability/canvas-counters";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 function block(json: unknown,): string {
   return ["```game-state", JSON.stringify(json,), "```",].join("\n",);
 }
@@ -122,6 +127,34 @@ describe("game-state service", () => {
       },);
 
       expect(id,).toBeNull();
+    });
+
+    it("counts stored and dropped blocks under allowlisted results", async () => {
+      resetCanvasCounters();
+      const dropped = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block({ grid: { width: 0, height: 5, }, entities: [], },),
+      },);
+
+      expect(dropped,).toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 0,], ["dropped", 1,],],);
+
+      const stored = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block(snapshot([entity("hero", 1, 2,),],),),
+      },);
+
+      expect(stored,).not.toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 1,], ["dropped", 1,],],);
+
+      const noBlock = await extractAndStore({ database, chatId, messageId, content: "plain narration", },);
+      expect(noBlock,).toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 1,], ["dropped", 1,],],);
+      resetCanvasCounters();
     });
 
     it("returns null when the payload fails sanity checks", async () => {
