@@ -77,3 +77,17 @@ export async function mountThreadSecrets(input: {
 export function threadSecretMountEnv(mount: ThreadSecretMount,): Record<string, string> {
   return { [HARNESS_SECRET_MOUNT_ENV]: mount.dir, };
 }
+
+/**
+ * Materialize the auth HOME of a thread/profile with 0700 permissions.
+ * Paths only: no credential is read or written here.
+ * @param dir - the contained auth dir from harness-auth-scope.ts
+ * @returns the absolute auth dir
+ * @throws {Error} when the dir cannot be created or tightened
+ */
+export async function mountAuthStoreDir(dir: string,): Promise<string> {
+  await fs.mkdir(dir, { recursive: true, mode: 0o700, },);
+  // mkdir mode does not tighten an already-existing dir.
+  await fs.chmod(dir, 0o700,);
+  return dir;
+}

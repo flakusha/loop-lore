@@ -7,7 +7,8 @@
  * pure admission rules live here, orchestration stays in the selector.
  */
 import type { AcpProfileConfig, HarnessCapability, } from "../../config/schema/harness";
-import type { HarnessAdminSettingsView, } from "./admin-settings";
+import { type HarnessAdminSettingsView, readFreeTierTosAck, } from "./admin-settings";
+import { evaluateFreeTierTos, FREE_TIER_TOS_VERSION, } from "./free-tier-tos";
 import type { ProfileRegistry, } from "./profile-registry";
 import type { TurnRequirement, } from "./profile-selector";
 import { providerTosGated, } from "./provider-tos";
@@ -41,6 +42,22 @@ export function tosDenied(cfg: AcpProfileConfig, effective: HarnessAdminSettings
   const viewProfile = effective?.profiles.find((p,) => p.name === cfg.name);
   const acknowledged = viewProfile?.tosGrayzoneAcknowledged ?? cfg.tosGrayzoneAcknowledged === true;
   return providerTosGated(cfg.harness,) && !acknowledged;
+}
+
+/**
+ * Whether a free id lacks an ack for its exact flavor/model/version. Paid and
+ * unknown ids keep today's behavior; the ack comes from the keyed admin store,
+ * so a wrong-version/flavor/model key reads as missing and fails closed.
+ * @param input - the candidate's flavor, model and live free fact
+ * @returns true when the profile must be denied with `free_tier_unacknowledged`.
+ */
+export function freeTierTosDenied(input: {
+  flavor: string;
+  model: string;
+  free: boolean | null;
+},): boolean {
+  const ack = readFreeTierTosAck({ ...input, version: FREE_TIER_TOS_VERSION, },);
+  return !evaluateFreeTierTos({ ...input, version: FREE_TIER_TOS_VERSION, ack, },).admitted;
 }
 
 /**

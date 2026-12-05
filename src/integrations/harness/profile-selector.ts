@@ -31,7 +31,7 @@
  * ordered candidates and rotates to the next (profile, tier) on failure.
  */
 
-import { type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
+import { type HarnessCapability, type HarnessFlavor, type HarnessTierId, } from "../../config/schema/harness";
 import { rankByCharacteristics, } from "../../generation/routing/characteristics";
 import { recordRoutingDecision, } from "../../generation/routing/decision-record";
 import { emitLimitHit, limitHitReasonFromLedger, } from "../../generation/routing/limit-hit";
@@ -56,7 +56,7 @@ import {
 } from "./admin-settings";
 import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
 import { balanceCandidates, type LoadBalanceCandidate, type LoadBalanceUrgency, } from "./load-balance";
-import { covers, pinnedTo, tosDenied, } from "./profile-admission";
+import { covers, freeTierTosDenied, pinnedTo, tosDenied, } from "./profile-admission";
 import { ProfileBreaker, } from "./profile-breaker";
 import { costOf, discoveredCosts, } from "./profile-pricing";
 import { type ProfileRegistry, } from "./profile-registry";
@@ -65,7 +65,10 @@ import { recordHarnessSkipReason, } from "./skip-reason-counters";
 // NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
 // its provider-registry subtree breaks module linking when pulled into
 // heavily-mocked graphs (server bootstrap tests) at import time.
+import { toDate, } from "../../utils/date";
 import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
+import { type FreeTierObservation, resolveFreeTier, } from "./free-tier";
+import { FREE_TIER_UNACKNOWLEDGED, } from "./free-tier-tos";
 import { checkHarnessModelPin, } from "./model-id-gate";
 import { type UsageLedger, } from "./usage-ledger";
 
@@ -81,6 +84,7 @@ function hasProvenSideEffects(error: HarnessAcpError,): boolean {
 
 export type HarnessDispatchSkipCode =
   | "tos_unacknowledged"
+  | "free_tier_unacknowledged"
   | "model_not_allowed"
   | "quota_exhausted"
   | "rpm_exceeded"
@@ -88,6 +92,9 @@ export type HarnessDispatchSkipCode =
 
 /** The ToS acknowledgement skip code (stable, surfaced in zero-candidate errors). */
 export const HARNESS_TOS_UNACKNOWLEDGED: HarnessDispatchSkipCode = "tos_unacknowledged";
+
+/** The free-tier ToS skip code (same constant the pure gate denies with). */
+export const HARNESS_FREE_TIER_UNACKNOWLEDGED: HarnessDispatchSkipCode = FREE_TIER_UNACKNOWLEDGED;
 
 /** The explicit-model skip code (stable, surfaced in zero-candidate errors). */
 export const HARNESS_MODEL_NOT_ALLOWED: HarnessDispatchSkipCode = "model_not_allowed";
@@ -330,6 +337,7 @@ export class ProfileSelector {
 
     const candidates: TurnCandidate[] = [];
     const skips: DispatchSkip[] = [];
+    const advertisedByProfile = new Map<string, readonly string[]>();
     for (const name of pinnedTo(this.registry, requirement,)) {
       const probe = await this.registry.ensureProbed(name, requirement.worktreeRoot,);
       if (probe.state !== "healthy") {
@@ -337,6 +345,7 @@ export class ProfileSelector {
         continue;
       }
 
+      advertisedByProfile.set(name, probe.models,);
       const cfg = this.registry.config(name,);
       if (!cfg) { continue; }
       // Scope + ack: only subscription-backed flavors are gated; local/api
@@ -359,6 +368,29 @@ export class ProfileSelector {
         if (!tier || !probedTier?.advertised) { continue; }
         if (!covers(tier.capabilities, requirement.needsCapabilities,)) {
           recordHarnessSkipReason("capability",);
+          continue;
+        }
+
+        // Vendor-published zero prices are the client-restricted free ids;
+        // an injected admin cost hint is not a vendor free claim.
+        const flavor = cfg.harness ?? "omp";
+        const free = await this.freeTierFact({
+          profile: name,
+          flavor,
+          model: tier.model,
+          advertised: probe.models,
+          publishedOnly: true,
+        },);
+
+        if (freeTierTosDenied({ flavor, model: tier.model, free, },)) {
+          recordHarnessSkipReason("tos_unacknowledged",);
+          skips.push({ profile: name, code: HARNESS_FREE_TIER_UNACKNOWLEDGED, },);
+          log()?.warn("harness profile denied — free-tier ToS not acknowledged", {
+            profile: name,
+            model: tier.model,
+            code: HARNESS_FREE_TIER_UNACKNOWLEDGED,
+          },);
+
           continue;
         }
 
@@ -490,7 +522,14 @@ export class ProfileSelector {
     if (requirement.prognosis) {
       const byFact = new Map<PrognosisCandidate, TurnCandidate>();
       for (const candidate of ordered) {
-        byFact.set(this.prognosisFacts(candidate, discovered,), candidate,);
+        byFact.set(
+          await this.prognosisFacts({
+            candidate,
+            discovered,
+            advertised: advertisedByProfile.get(candidate.profile,) ?? [],
+          },),
+          candidate,
+        );
       }
 
       const decision = prognose(requirement.prognosis, [...byFact.keys(),],);
@@ -745,22 +784,76 @@ export class ProfileSelector {
    * the discovered price, whether the flavor is subscription-backed, and the
    * tokens left in the profile's daily window. Cache allocation and latency
    * have no source yet, so rules 2 and 4 stay inert at this seam.
-   * @param candidate - the admitted candidate
-   * @param discovered - the prices the discovered candidates carry
+   * @param options - the admitted candidate, discovered prices and live listing
    * @returns the prognosis view of that candidate.
    */
-  private prognosisFacts(candidate: TurnCandidate, discovered: Map<string, number>,): PrognosisCandidate {
+  private async prognosisFacts(options: {
+    candidate: TurnCandidate;
+    discovered: Map<string, number>;
+    advertised: readonly string[];
+  },): Promise<PrognosisCandidate> {
+    const { candidate, discovered, advertised, } = options;
     const cfg = this.registry.config(candidate.profile,);
     const cap = cfg?.limits?.tokensPerDay;
     const used = this.ledger.snapshot().find((row,) => row.profile === candidate.profile)?.tokensInDay ?? 0;
+    const free = await this.freeTierFact({
+      profile: candidate.profile,
+      flavor: cfg?.harness ?? "omp",
+      model: candidate.model,
+      advertised,
+    },);
 
     return {
       profile: candidate.profile,
       tier: candidate.tier,
       model: candidate.model,
       costPer1kTokens: costOf(this.costs, discovered, candidate.model,),
+      free,
       subscription: cfg === undefined ? undefined : providerTosGated(cfg.harness,),
       remainingTokens: cap === undefined ? null : Math.max(0, cap - used,),
     };
+  }
+
+  /**
+   * The same live-advertised + published-cost free fact the prognosis seam
+   * uses, shared with admission so a zero-cost id cannot slip past its ack.
+   * model-discovery stays lazily loaded (see the note at the imports).
+   * @param options - profile, flavor, model, live listing and whether to
+   *   ignore injected cost hints (admission gates vendor facts only)
+   * @returns `true` free, `false` known paid, `null` unknown.
+   */
+  private async freeTierFact(options: {
+    profile: string;
+    flavor: HarnessFlavor;
+    model: string;
+    advertised: readonly string[];
+    publishedOnly?: boolean;
+  },): Promise<boolean | null> {
+    const { profile, flavor, model, advertised, } = options;
+    // Lazy: keeps the provider-registry subtree out of the import-time graph.
+    const { publishedCost, } = await import("./model-discovery");
+    const price = options.publishedOnly === true
+      ? publishedCost(model,)
+      : this.costs.get(model,) ?? publishedCost(model,);
+
+    const now = this.clock();
+    const observation: FreeTierObservation | null = advertised.includes(model,)
+      ? {
+        model,
+        flavor,
+        profile,
+        source: "harness",
+        free: price === undefined ? null : price === 0,
+        observedAt: toDate(now,).toISOString(),
+      }
+      : null;
+
+    return resolveFreeTier({
+      model,
+      flavor,
+      profile,
+      observation,
+      now,
+    },).free;
   }
 }

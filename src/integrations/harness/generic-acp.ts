@@ -94,6 +94,13 @@ export function resolveAdditionalDirectories(dirs: string[] | undefined,): strin
 export interface GenericAcpOptions extends HarnessAdapterCommandOptions {
   /** Spawn argv for the harness's ACP server. */
   command: string[];
+  /**
+   * Opt in to the terminal-auth capability: advertises
+   * `clientCapabilities.auth.terminal`. Off by default; normal auth stays
+   * out-of-band (vendor CLI login), so the handshake stays byte-identical
+   * for every flavor.
+   */
+  terminalAuth?: boolean;
 }
 
 /**
@@ -422,6 +429,26 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   }
 
   /**
+   * Run the vendor's login-only `authenticate` flow. The request carries
+   * only the method id — no credentials are collected or sent. Opt-in only,
+   * so a default profile never advertises or triggers an auth request.
+   * @throws {HarnessAcpError} kind `auth_required` when not opted in or the
+   *   request fails; the error message never echoes wire data.
+   */
+  async authenticate(): Promise<void> {
+    if (!this.opts.terminalAuth) {
+      throw new HarnessAcpError("auth_required", ACP_AUTH_REQUIRED_REASON,);
+    }
+
+    try {
+      await this.ensureTransport();
+      await this.rpc!.request("authenticate", { methodId: "opencode-login", },);
+    } catch (error) {
+      throw toAcpError("auth_required", error,);
+    }
+  }
+
+  /**
    * Run one prompt turn and collect the response.
    * @throws {HarnessAcpError} kind `prompt` on failure
    */
@@ -658,6 +685,7 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
             writeTextFile: this.opts.writeTextFile !== undefined,
           },
           elicitation: { form: {}, },
+          ...(this.opts.terminalAuth ? { auth: { terminal: true, }, } : {}),
         },
       },) as { protocolVersion?: unknown; capabilities?: unknown } | null;
 

@@ -8,7 +8,12 @@
  * every case is order-independent and parallel-safe.
  */
 import { describe, expect, it, } from "bun:test";
-import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
+import {
+  lowPriorityPrognosisFromMessage,
+  prognose,
+  type PrognosisCandidate,
+  type PrognosisTask,
+} from "./budget-prognosis";
 
 /** One candidate, uncapped and unsubscribed unless a case says otherwise. */
 function candidate(overrides: Partial<PrognosisCandidate> = {},): PrognosisCandidate {
@@ -139,9 +144,9 @@ describe("prognose — rule 5 (budget limits)", () => {
 });
 
 describe("prognose — rule 6 (free models)", () => {
-  it("drops a free model unless the turn tolerates delay", () => {
+  it("drops a verified free model unless the turn tolerates delay", () => {
     const candidates = [
-      candidate({ profile: "free", costPer1kTokens: 0, },),
+      candidate({ profile: "free", costPer1kTokens: 0, free: true, },),
       candidate({ profile: "paid", costPer1kTokens: 2, },),
     ];
 
@@ -159,7 +164,7 @@ describe("prognose — verdict", () => {
   it("does not fit when no candidate survives the gates", () => {
     const decision = prognose(
       task({ urgency: "urgent", },),
-      [candidate({ profile: "free", costPer1kTokens: 0, },),],
+      [candidate({ profile: "free", costPer1kTokens: 0, free: true, },),],
     );
 
     expect(decision.fits,).toBe(false,);
@@ -178,5 +183,52 @@ describe("prognose — verdict", () => {
 
     expect(candidates,).toEqual(snapshot,);
     expect(second,).toEqual(first,);
+  });
+});
+
+describe("prognose — free-tier truth gating", () => {
+  it("does not drop a cost-zero candidate whose free fact is unknown", () => {
+    const candidates = [
+      candidate({ profile: "bare-zero", costPer1kTokens: 0, },),
+      candidate({ profile: "unknown", costPer1kTokens: 0, free: null, },),
+    ];
+
+    const decision = prognose(task({ urgency: "normal", },), candidates,);
+    expect(decision.rule,).toBe("none",);
+    expect(decision.order.map((c,) => c.profile),).toEqual(["bare-zero", "unknown",],);
+  });
+
+  it("does not bypass the budget check on a bare cost-zero candidate", () => {
+    const decision = prognose(
+      task({ estimatedTokens: 500, },),
+      [candidate({ profile: "bare-zero", costPer1kTokens: 0, remainingTokens: 10, },),],
+    );
+
+    expect(decision.fits,).toBe(false,);
+    expect(decision.order,).toEqual([],);
+  });
+
+  it("still bypasses the budget check when the free fact is true", () => {
+    const decision = prognose(
+      task({ estimatedTokens: 500, urgency: "delay-tolerant", },),
+      [candidate({ profile: "free", costPer1kTokens: 0, free: true, remainingTokens: 10, },),],
+    );
+
+    expect(decision.order.map((c,) => c.profile),).toEqual(["free",],);
+  });
+});
+
+describe("low-priority prognosis classification stub", () => {
+  it("never classifies a message, so the caller-declared prognosis stays authoritative", () => {
+    const declared = task({ urgency: "urgent", complexity: "judgment", },);
+    const candidates = [candidate({ profile: "p", tier: "good", speedRank: 1, remainingTokens: 1000, },),];
+    const authoritative = prognose(declared, candidates,);
+
+    for (const message of ["urgent, please", "grade this response carefully", "delay is fine",]) {
+      expect(lowPriorityPrognosisFromMessage(message,),).toBeNull();
+    }
+
+    expect(prognose(declared, candidates,),).toEqual(authoritative,);
+    expect(candidates,).toHaveLength(1,);
   });
 });

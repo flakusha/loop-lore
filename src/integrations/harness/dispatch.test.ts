@@ -12,7 +12,7 @@
  * ports, no cross-test state.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";
@@ -28,6 +28,7 @@ import {
 } from "./admin-settings";
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { fakeFactory, } from "./fakes";
+import { resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { createHarnessRuntime, } from "./runtime";
 import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-principal";
 import { HARNESS_SECRET_MOUNT_ENV, threadSecretMountDir, } from "./thread-secret-mount";
@@ -217,6 +218,20 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
     return threadSecretMountDir(threadDirFor(resolveInstanceDir(process.env,), userId, id,),);
   }
 
+  /** Where this turn's private auth HOME is scoped. */
+  function authDirFor(profile: string,): string {
+    const id = harnessThreadId({ userId, chatId, actorId, },);
+    if (id === null) { throw new Error("the fixture's binding must resolve to a thread id",); }
+
+    const scope = resolveHarnessAuthScope(
+      threadDirFor(resolveInstanceDir(process.env,), userId, id,),
+      profile,
+    );
+
+    if (!scope.ok) { throw new Error(`the fixture's auth scope must resolve: ${scope.message}`,); }
+    return scope.home;
+  }
+
   it("writes no secret file when the harness is disabled", async () => {
     await withStateDir(async () => {
       initHarnessAdminSettings({ ...acpConfig(), enabled: false, },);
@@ -363,14 +378,19 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
           actorId,
         },);
 
+        const auth = authDirFor("omp",);
         const expectedId = `${userId}:${chatId}:${actorId}`;
         expect(scope?.threadId,).toBe(expectedId,);
         expect(scope?.userId,).toBe(userId,);
         expect(scope?.env,).toEqual({
           [HARNESS_THREAD_ID_ENV]: expectedId,
           [HARNESS_SECRET_MOUNT_ENV]: mountDirFor(),
+          HOME: auth,
+          XDG_CONFIG_HOME: join(auth, "config",),
+          XDG_DATA_HOME: join(auth, "data",),
         },);
 
+        expect(statSync(auth,).mode & 0o777,).toBe(0o700,);
         expect(JSON.stringify(scope?.env,),).not.toContain(secret,);
         expect(readFileSync(join(mountDirFor(), "zai.key",), "utf8",),).toBe(secret,);
       } finally {
