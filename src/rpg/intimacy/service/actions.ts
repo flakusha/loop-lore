@@ -5,6 +5,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
 import { assertNsfwCapability, } from "../../../nsfw/capability-gate";
+import { LevelServiceError, } from "../../level/types";
 import { getModifier, } from "../../stats/modifiers";
 import { checkThresholds, suggestRelationshipUpgrade, } from "./levels";
 import { getPair, } from "./pairs";
@@ -152,6 +153,25 @@ export async function applyAction(
 
   const upward = newScore > pair.score;
   const feltBy = upward ? [targetActorId,] : [targetActorId, actorId,];
+  const persisted = await persistPairScore({
+    db,
+    pairId: pair.id,
+    score: newScore,
+    history,
+    unlocked: newUnlocked,
+    // Compare-and-swap on the full row: a concurrent action that moved
+    // the pair first surfaces as a loud conflict instead of a silent
+    // score/history overwrite (same-score clamps included).
+    expected: { score: pair.score, history: pair.actionHistory, unlocked: pair.unlockedThresholds, },
+  },);
+
+  if (!persisted) {
+    throw new LevelServiceError(
+      `intimacy pair ${pair.id} changed under a concurrent action`,
+      "concurrent_update",
+    );
+  }
+
   await logLevelChangeMood({
     db,
     log,
@@ -162,8 +182,6 @@ export async function applyAction(
     worldId,
     thresholds: thresholdsReached,
   },);
-
-  await persistPairScore({ db, pairId: pair.id, score: newScore, history, unlocked: newUnlocked, },);
 
   log.info(`Intimacy ${actorId}↔${targetActorId}: ${pair.score}→${newScore} (${action.name})`,);
 
