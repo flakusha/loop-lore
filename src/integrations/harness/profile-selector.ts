@@ -77,6 +77,7 @@ function hasProvenSideEffects(error: HarnessAcpError,): boolean {
   return effects !== undefined && (effects.toolCalls > 0 || effects.toolResults > 0);
 }
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
+
 export type HarnessDispatchSkipCode = "tos_unacknowledged" | "model_not_allowed";
 
 /** The ToS acknowledgement skip code (stable, surfaced in zero-candidate errors). */
