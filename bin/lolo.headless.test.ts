@@ -196,6 +196,7 @@ describe("bin/lolo.ts dispatch", () => {
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), };
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("help exits 0 without network", () => {
     const result = run("--help",);
     expect(result.exitCode,).toBe(0,);
@@ -204,16 +205,18 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stdout,).toContain("bun run init / bun run doctor",);
   });
 
-  test("chat send without message exits 2 with usage", () => {
+  test("chat send without message exits 2 with generated diagnostic", () => {
     const result = run("chat", "send", "chat-1",);
     expect(result.exitCode,).toBe(2,);
-    expect(result.stderr,).toContain("usage: lolo chat send",);
+    expect(result.stderr,).toContain("Missing option",);
+    expect(result.stderr,).toContain("--message",);
   });
 
-  test("generate without required flags exits 2 with usage", () => {
+  test("generate without required flags exits 2 with generated diagnostic", () => {
     const result = run("generate", "--chat-id", "c",);
     expect(result.exitCode,).toBe(2,);
-    expect(result.stderr,).toContain("usage: lolo generate",);
+    expect(result.stderr,).toContain("Missing option",);
+    expect(result.stderr,).toContain("--parent",);
   });
 
   test("unknown subcommand exits 2", () => {
@@ -236,7 +239,7 @@ describe("bin/lolo.ts dispatch", () => {
   test("unknown command without flags exits 2 with a help hint", () => {
     const result = run("chatt",);
     expect(result.exitCode,).toBe(2,);
-    expect(result.stderr,).toContain("unknown command: chatt",);
+    expect(result.stderr,).toContain("Unexpected option or argument",);
     expect(result.stderr,).toContain("--help",);
   });
 
@@ -257,10 +260,13 @@ describe("bin/lolo.ts dispatch", () => {
     for (const command of commands) {
       const result = run(command, "--help",);
       expect(result.exitCode,).toBe(0,);
-      expect(result.stdout,).toContain(`  ${command} `,);
+      expect(result.stdout,).toContain(`Usage: lolo ${command}`,);
     }
 
-    expect(run("chat", "--help",).stdout,).toContain("chat send <chatId>",);
+    const chatHelp = run("chat", "--help",).stdout;
+    expect(chatHelp,).toContain("create",);
+    expect(chatHelp,).toContain("send",);
+    expect(chatHelp,).toContain("history",);
   });
 
   test("help alias prints top-level and per-command usage", () => {
@@ -278,14 +284,14 @@ describe("bin/lolo.ts dispatch", () => {
     for (const flag of ["--version", "-v",]) {
       const result = run(flag,);
       expect(result.exitCode,).toBe(0,);
-      expect(result.stdout.trim(),).toBe(`lolo ${version}`,);
+      expect(result.stdout.trim(),).toBe(version,);
     }
   });
 
   test("unknown flag exits 2 without consuming its value", () => {
     const result = run("chat", "send", "chat-1", "--bogus", "victim", "-m", "hi",);
     expect(result.exitCode,).toBe(2,);
-    expect(result.stderr,).toContain("unknown flag: --bogus",);
+    expect(result.stderr,).toContain("Unexpected option or argument",);
     expect(result.stderr,).not.toContain("usage: lolo chat send",);
   });
 

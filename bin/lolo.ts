@@ -2,21 +2,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-/**
- * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
- *
- * Headless (planned-new per TASK-headless-cli-chat-generate /
- * TASK-headless-cli-assets-characters):
- *   lolo chat create|send|history, lolo generate [--stream],
- *   lolo assets upload|link, lolo characters create|import.
- * No subcommand (or `-h`) keeps the legacy behavior: launch the TUI via
- * {@link createTUIApp}. `--json` prints a parseable `{ data }` / `{ error }`
- * envelope and exits non-zero on API error; without it output is a
- * human-readable table. Auth mirrors the TUI: Bearer `[tui].sessionToken`
- * (via `--token` or `config.tui.sessionToken`), base URL from
- * `LOOP_LORE_API_BASE_URL` (default `http://localhost:3000`).
- */
-
 // --instance must apply before any config module freezes DATA_DIR at import.
 import "../src/config/instance-flag";
 import { randomUUID, } from "node:crypto";
@@ -44,19 +29,36 @@ import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
 import "../src/config/feature-flag";
 
-const COMMANDS: Record<string, true> = {
-  chat: true,
-  generate: true,
-  assets: true,
-  characters: true,
-  login: true,
-  logout: true,
-  whoami: true,
-  byok: true,
-  uninstall: true,
-  backends: true,
-  help: true,
-};
+import {
+  argument,
+  command,
+  constant,
+  flag,
+  multiple,
+  object,
+  option,
+  optional,
+  or,
+  runScript,
+  string,
+  withDefault,
+} from "../src/cli/parser";
+import type { InferValue, } from "../src/cli/parser";
+
+/**
+ * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
+ *
+ * Headless subcommands (chat, generate, assets, characters, auth, BYOK,
+ * uninstall, backends, help) are described by one Optique grammar in this
+ * file; `--help`, `--version`, command lists and parse errors are generated
+ * by `src/cli/parser.ts`. No argv goes through the parser with zero
+ * arguments: that still launches the TUI via {@link createTUIApp}.
+ *
+ * `--json` prints a parseable `{ data }` / `{ error }` envelope and exits
+ * non-zero on API error; without it output is human-readable. Auth mirrors
+ * the TUI: Bearer `[tui].sessionToken` (via `--token` or config fallback),
+ * base URL from `LOOP_LORE_API_BASE_URL` (default `http://localhost:3000`).
+ */
 
 const packageJson = safeJsonParse<{ version: string }>(
   readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
@@ -64,6 +66,54 @@ const packageJson = safeJsonParse<{ version: string }>(
 
 if (!packageJson.ok) { throw new Error("could not read package.json version",); }
 const VERSION = packageJson.value.version;
+
+const DESCRIPTION = `Subcommands: chat, generate, assets, characters, login, logout, whoami,
+byok, uninstall, backends, help. Run <command> --help for its flags and defaults.
+
+Defaults: chat create --name untitled; chat history --page 1 --page-size 20;
+generate mints an idempotency key when --idempotency-key is absent.
+--instance and --feature are applied from argv at import time, before config
+loads; they win over LOOP_LORE_INSTANCE and FEATURES_PROFILE respectively.
+
+TUI (no subcommand):
+  F1            Chat picker
+  F2            Toggle asset sidebar
+  F3            Toggle harness panel
+  F5            Reload / re-render
+  F6            Models overlay
+  F7            Settings overlay
+  F8            Read-only admin dashboard
+  ?             Show the full key map
+  Ctrl+L        Clear screen
+  Esc / q       Dismiss the active overlay first; quit when none is open
+
+Operator:
+  bun run init / bun run doctor   First-run setup and diagnostics (no lolo subcommand)
+
+Environment:
+  LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
+  LOOP_LORE_INSTANCE       State instance dir name
+  FEATURES_PROFILE         Capability profile
+`;
+
+const EXAMPLES = `lolo
+lolo chat create --name N
+lolo chat send <chatId> -m TEXT [--idempotency-key K] [--asset <assetId>]...
+lolo chat history <chatId> [--page N] [--page-size N]
+lolo generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
+lolo generate --chat-id C --parent P --actor A --provider P --model M [--temperature T] [--max-tokens N] [--stream]
+lolo assets upload <file> [--alt-text T]
+lolo assets link <assetId> --chat <chatId>
+lolo characters create --display-name N [--description D] [--personality P] [--appearance A] [--scenario S] [--system-prompt S] [--avatar <assetId]>
+lolo characters import <card.png|json|charx>
+lolo login --username U [--password P]
+lolo logout
+lolo whoami
+lolo byok list | byok add --provider P --key K | byok delete --provider P
+lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
+lolo backends [--strict]
+lolo help [command]
+`;
 
 /** Per-command usage, also composed into the top-level help text. */
 const USAGE: Record<string, string> = {
@@ -95,7 +145,7 @@ const USAGE: Record<string, string> = {
   ].join("\n",),
   uninstall: "  uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]   Print the uninstall plan (no changes)",
   backends: "  backends [--json] [--strict]                 Check backend availability",
-  help: "  help [command]                              Show this help text (or one command's usage)",
+  help: "  help [command]                              Show this help text (or one command usage)",
 };
 
 const HELP_TEXT = `lolo — Loop Lore CLI (headless subcommands + TUI)
@@ -135,62 +185,6 @@ Environment:
   LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
 `;
 
-/** Parsed global flags shared by every subcommand. */
-interface GlobalFlags {
-  help: boolean;
-  json: boolean;
-  version: boolean;
-  token: string | undefined;
-  unknown: string[];
-  rest: string[];
-}
-
-// Flags accepted somewhere in the hand parser. Unknown ones are collected,
-// never silently dropped together with the value that follows them.
-const VALUE_FLAGS: Record<string, true> = {
-  "--token": true,
-  "--instance": true,
-  "--name": true,
-  "-n": true,
-  "--message": true,
-  "-m": true,
-  "--idempotency-key": true,
-  "--asset": true,
-  "--page": true,
-  "--page-size": true,
-  "--chat-id": true,
-  "--parent": true,
-  "--actor": true,
-  "--prompt": true,
-  "-p": true,
-  "--provider": true,
-  "--model": true,
-  "--temperature": true,
-  "--max-tokens": true,
-  "--alt-text": true,
-  "--chat": true,
-  "--display-name": true,
-  "--description": true,
-  "--personality": true,
-  "--appearance": true,
-  "--scenario": true,
-  "--system-prompt": true,
-  "--avatar": true,
-  "--username": true,
-  "-u": true,
-  "--password": true,
-  "--key": true,
-};
-
-const BOOL_FLAGS: Record<string, true> = {
-  "--stream": true,
-  "--purge": true,
-  "--keep-data": true,
-  "--backup-first": true,
-  "--dry-run": true,
-  "--strict": true,
-};
-
 /** Flags consumed only by the non-streaming generate path. */
 const STREAM_IGNORED_FLAGS = [
   "--prompt",
@@ -202,117 +196,188 @@ const STREAM_IGNORED_FLAGS = [
   "--max-tokens",
 ] as const;
 
-function parseGlobal(argv: string[],): GlobalFlags {
-  const flags: GlobalFlags = { help: false, json: false, version: false, token: undefined, unknown: [], rest: [], };
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    const eq = arg.indexOf("=",);
-    const name = eq >= 0 ? arg.slice(0, eq,) : arg;
-    // --instance was applied to the env at import; strip both spellings so it
-    // never masquerades as a subcommand.
-    if (name === "--instance") {
-      if (eq < 0) { i++; }
-      continue;
-    }
+const loloParser = object({
+  json: withDefault(flag("--json",), false,),
+  token: optional(option("--token", string(),),),
+  instance: optional(option("--instance", string(),),),
+  feature: withDefault(multiple(option("--feature", string(),),), [],),
+  command: or(
+    command(
+      "chat",
+      object({
+        action: constant("chat",),
+        sub: or(
+          command(
+            "create",
+            object({
+              action: constant("create",),
+              name: withDefault(option("--name", "-n", string(),), "untitled",),
+            },),
+          ),
+          command(
+            "send",
+            object({
+              action: constant("send",),
+              chatId: argument(string(),),
+              message: option("-m", "--message", string(),),
+              idempotencyKey: optional(option("--idempotency-key", string(),),),
+              assets: withDefault(multiple(option("--asset", string(),),), [],),
+            },),
+          ),
+          command(
+            "history",
+            object({
+              action: constant("history",),
+              chatId: argument(string(),),
+              page: withDefault(option("--page", string(),), "1",),
+              pageSize: withDefault(option("--page-size", string(),), "20",),
+            },),
+          ),
+        ),
+      },),
+    ),
+    command(
+      "generate",
+      object({
+        action: constant("generate",),
+        chatId: option("--chat-id", string(),),
+        parent: option("--parent", string(),),
+        actor: option("--actor", string(),),
+        stream: withDefault(flag("--stream",), false,),
+        prompt: optional(option("--prompt", "-p", string(),),),
+        idempotencyKey: optional(option("--idempotency-key", string(),),),
+        provider: optional(option("--provider", string(),),),
+        model: optional(option("--model", string(),),),
+        temperature: optional(option("--temperature", string(),),),
+        maxTokens: optional(option("--max-tokens", string(),),),
+      },),
+    ),
+    command(
+      "assets",
+      object({
+        action: constant("assets",),
+        sub: or(
+          command(
+            "upload",
+            object({
+              action: constant("upload",),
+              file: argument(string(),),
+              altText: optional(option("--alt-text", string(),),),
+            },),
+          ),
+          command(
+            "link",
+            object({
+              action: constant("link",),
+              assetId: argument(string(),),
+              chatId: option("--chat", string(),),
+            },),
+          ),
+        ),
+      },),
+    ),
+    command(
+      "characters",
+      object({
+        action: constant("characters",),
+        sub: or(
+          command(
+            "create",
+            object({
+              action: constant("create",),
+              displayName: option("--display-name", string(),),
+              description: optional(option("--description", string(),),),
+              personality: optional(option("--personality", string(),),),
+              appearance: optional(option("--appearance", string(),),),
+              scenario: optional(option("--scenario", string(),),),
+              systemPrompt: optional(option("--system-prompt", string(),),),
+              avatar: optional(option("--avatar", string(),),),
+            },),
+          ),
+          command(
+            "import",
+            object({
+              action: constant("import",),
+              file: argument(string(),),
+            },),
+          ),
+        ),
+      },),
+    ),
+    command(
+      "login",
+      object({
+        action: constant("login",),
+        username: option("-u", "--username", string(),),
+        password: optional(option("-p", "--password", string(),),),
+      },),
+    ),
+    command("logout", object({ action: constant("logout",), },),),
+    command("whoami", object({ action: constant("whoami",), },),),
+    command(
+      "byok",
+      object({
+        action: constant("byok",),
+        sub: optional(or(
+          command("list", object({ action: constant("list",), },),),
+          command(
+            "add",
+            object({
+              action: constant("add",),
+              provider: option("--provider", string(),),
+              key: optional(option("--key", string(),),),
+            },),
+          ),
+          command(
+            "delete",
+            object({
+              action: constant("delete",),
+              provider: option("--provider", string(),),
+            },),
+          ),
+        ),),
+      },),
+    ),
+    command(
+      "uninstall",
+      object({
+        action: constant("uninstall",),
+        purge: withDefault(flag("--purge",), false,),
+        keepData: withDefault(flag("--keep-data",), false,),
+        backupFirst: withDefault(flag("--backup-first",), false,),
+        dryRun: withDefault(flag("--dry-run",), false,),
+      },),
+    ),
+    command(
+      "backends",
+      object({
+        action: constant("backends",),
+        strict: withDefault(flag("--strict",), false,),
+      },),
+    ),
+    command(
+      "help",
+      object({
+        action: constant("help",),
+        target: optional(argument(string(),),),
+      },),
+    ),
+  ),
+},);
 
-    if (name === "--token") {
-      flags.token = eq >= 0 ? arg.slice(eq + 1,) : argv[i + 1];
-      if (eq < 0) { i++; }
-      continue;
-    }
-
-    if (arg === "--help" || arg === "-h") {
-      flags.help = true;
-      continue;
-    }
-
-    if (arg === "--json") {
-      flags.json = true;
-      continue;
-    }
-
-    if (arg === "--version" || arg === "-v") {
-      flags.version = true;
-      continue;
-    }
-
-    if (VALUE_FLAGS[name]) {
-      flags.rest.push(arg,);
-      if (eq < 0) {
-        const value = argv[i + 1];
-        if (value !== undefined) {
-          flags.rest.push(value,);
-          i++;
-        }
-      }
-
-      continue;
-    }
-
-    if (BOOL_FLAGS[name] && eq < 0) {
-      flags.rest.push(arg,);
-      continue;
-    }
-
-    if (arg.startsWith("-",)) {
-      flags.unknown.push(arg,);
-      continue;
-    }
-
-    flags.rest.push(arg,);
-  }
-
-  return flags;
-}
+type LoloCommand = InferValue<typeof loloParser>["command"];
+type ChatSub = Extract<LoloCommand, { action: "chat" }>["sub"];
+type AssetsSub = Extract<LoloCommand, { action: "assets" }>["sub"];
+type CharactersSub = Extract<LoloCommand, { action: "characters" }>["sub"];
+type ByokSub = Extract<LoloCommand, { action: "byok" }>["sub"];
+type GenerateCommand = Extract<LoloCommand, { action: "generate" }>;
+type UninstallCommand = Extract<LoloCommand, { action: "uninstall" }>;
+type BackendsCommand = Extract<LoloCommand, { action: "backends" }>;
+type LoginCommand = Extract<LoloCommand, { action: "login" }>;
+type HelpCommand = Extract<LoloCommand, { action: "help" }>;
 
 function resolveToken(cliToken: string | undefined,): string | undefined {
   return cliToken ?? readSessionToken();
-}
-
-function takeValue(args: string[], ...names: string[]): string | undefined {
-  for (const name of names) {
-    const eq = args.find((a,) => a.startsWith(`${name}=`,));
-    if (eq) { return eq.slice(name.length + 1,); }
-    const idx = args.indexOf(name,);
-    if (idx >= 0 && idx + 1 < args.length) { return args[idx + 1]; }
-  }
-
-  return undefined;
-}
-
-function takeAll(args: string[], ...names: string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    const eqName = names.find((n,) => arg.startsWith(`${n}=`,));
-    if (eqName) {
-      out.push(arg.slice(eqName.length + 1,),);
-      continue;
-    }
-
-    if (names.includes(arg,) && i + 1 < args.length) {
-      out.push(args[i + 1]!,);
-      i++;
-    }
-  }
-
-  return out;
-}
-
-function positional(args: string[],): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg.startsWith("-",)) {
-      if (arg.includes("=",)) { continue; }
-      i++;
-      continue;
-    }
-
-    out.push(arg,);
-  }
-
-  return out;
 }
 
 function emit(json: boolean, result: HeadlessResult<unknown>,): void {
@@ -345,69 +410,53 @@ function formatHuman(data: unknown,): string {
   return jsonStringifyOr(data, "null",);
 }
 
-async function runChat(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  const [sub, ...restArgs] = args;
-  if (sub === "create") {
-    const name = takeValue(restArgs, "--name", "-n",) ?? "untitled";
-    return emit(flags.json, await headlessChatCreate(name, token,),);
-  }
-
-  if (sub === "send") {
-    const [chatId,] = positional(restArgs,);
-    const content = takeValue(restArgs, "--message", "-m",);
-    if (!chatId || !content) {
-      process.stderr.write("usage: lolo chat send <chatId> -m TEXT\n",);
-      process.exit(2,);
-    }
-
-    const idempotencyKey = takeValue(restArgs, "--idempotency-key",);
-    const assetIds = takeAll(restArgs, "--asset",);
+async function runChat(
+  sub: ChatSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  if (sub.action === "create") {
+    return emit(json, await headlessChatCreate(sub.name, token,),);
+  } else if (sub.action === "send") {
     return emit(
-      flags.json,
-      await headlessChatSend(chatId, content, token, {
-        ...(idempotencyKey ? { idempotencyKey, } : {}),
-        ...(assetIds.length > 0 ? { attachments: assetIds.map((assetId,) => ({ assetId, })), } : {}),
+      json,
+      await headlessChatSend(sub.chatId, sub.message, token, {
+        ...(sub.idempotencyKey === undefined ? {} : { idempotencyKey: sub.idempotencyKey, }),
+        ...(sub.assets.length > 0
+          ? { attachments: sub.assets.map((assetId,) => ({ assetId, })), }
+          : {}),
       },),
     );
+  } else {
+    return emit(
+      json,
+      await headlessChatHistory(
+        sub.chatId,
+        token,
+        Number(sub.page,),
+        Number(sub.pageSize,),
+      ),
+    );
   }
-
-  if (sub === "history") {
-    const [chatId,] = positional(restArgs,);
-    if (!chatId) {
-      process.stderr.write("usage: lolo chat history <chatId>\n",);
-      process.exit(2,);
-    }
-
-    const page = Number(takeValue(restArgs, "--page",) ?? "1",);
-    const pageSize = Number(takeValue(restArgs, "--page-size",) ?? "20",);
-    return emit(flags.json, await headlessChatHistory(chatId, token, page, pageSize,),);
-  }
-
-  process.stderr.write("usage: lolo chat create|send|history\n",);
-  process.exit(2,);
 }
 
-async function runGenerate(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  const chatId = takeValue(args, "--chat-id",);
-  const parent = takeValue(args, "--parent",);
-  const actor = takeValue(args, "--actor",);
-  if (!chatId || !parent || !actor) {
-    process.stderr.write("usage: lolo generate --chat-id C --parent P --actor A\n",);
-    process.exit(2,);
-  }
-
-  if (args.includes("--stream",)) {
+async function runGenerate(
+  parsed: GenerateCommand,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  if (parsed.stream) {
     const ignored = STREAM_IGNORED_FLAGS.filter((flag,) =>
-      args.some((arg,) => arg === flag || arg.startsWith(`${flag}=`,))
+      process.argv.slice(2,).some((arg,) => arg === flag || arg.startsWith(`${flag}=`,)),
     );
 
     if (ignored.length > 0) {
       process.stderr.write(`warning: --stream ignores ${ignored.join(", ",)}\n`,);
     }
 
-    const result = await headlessGenerateStream(chatId, token,);
-    if (!result.ok) { return emit(flags.json, result,); }
-    if (flags.json) {
+    const result = await headlessGenerateStream(parsed.chatId, token,);
+    if (!result.ok) { return emit(json, result,); }
+    if (json) {
       process.stdout.write(`${jsonStringifyOr({ data: result.data, },)}\n`,);
     } else {
       process.stdout.write(`${result.data.text}\n`,);
@@ -417,120 +466,81 @@ async function runGenerate(args: string[], flags: GlobalFlags, token: string | u
     return;
   }
 
-  const prompt = takeValue(args, "--prompt", "-p",);
-  const idempotencyKey = takeValue(args, "--idempotency-key",) ?? randomUUID();
-  const provider = takeValue(args, "--provider",);
-  const modelId = takeValue(args, "--model",);
-  const temperatureRaw = takeValue(args, "--temperature",);
-  const maxTokensRaw = takeValue(args, "--max-tokens",);
   return emit(
-    flags.json,
+    json,
     await headlessGenerate({
-      chatId,
-      parentMessageId: parent,
-      actorId: actor,
-      idempotencyKey,
+      chatId: parsed.chatId,
+      parentMessageId: parsed.parent,
+      actorId: parsed.actor,
+      idempotencyKey: parsed.idempotencyKey ?? randomUUID(),
       stream: false,
-      ...(prompt ? { prompt: [{ role: "user" as const, content: prompt, },], } : {}),
-      ...(provider ? { provider, } : {}),
-      ...(modelId ? { modelId, } : {}),
-      ...(temperatureRaw !== undefined ? { temperature: Number(temperatureRaw,), } : {}),
-      ...(maxTokensRaw !== undefined ? { maxTokens: Number(maxTokensRaw,), } : {}),
+      ...(parsed.prompt === undefined
+        ? {}
+        : { prompt: [{ role: "user" as const, content: parsed.prompt, },], }),
+      ...(parsed.provider === undefined ? {} : { provider: parsed.provider, }),
+      ...(parsed.model === undefined ? {} : { modelId: parsed.model, }),
+      ...(parsed.temperature === undefined ? {} : { temperature: Number(parsed.temperature,), }),
+      ...(parsed.maxTokens === undefined ? {} : { maxTokens: Number(parsed.maxTokens,), }),
     }, token,),
   );
 }
 
-async function runAssets(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  const [sub, ...restArgs] = args;
-  if (sub === "upload") {
-    const [file,] = positional(restArgs,);
-    if (!file) {
-      process.stderr.write("usage: lolo assets upload <file>\n",);
-      process.exit(2,);
-    }
-
-    const altText = takeValue(restArgs, "--alt-text",);
-    return emit(flags.json, await headlessAssetUpload(file, token, altText,),);
+async function runAssets(
+  sub: AssetsSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  if (sub.action === "upload") {
+    return emit(json, await headlessAssetUpload(sub.file, token, sub.altText,),);
+  } else {
+    return emit(json, await headlessAssetLink(sub.assetId, sub.chatId, token,),);
   }
-
-  if (sub === "link") {
-    const [assetId,] = positional(restArgs,);
-    const chatId = takeValue(restArgs, "--chat",);
-    if (!assetId || !chatId) {
-      process.stderr.write("usage: lolo assets link <assetId> --chat <chatId>\n",);
-      process.exit(2,);
-    }
-
-    return emit(flags.json, await headlessAssetLink(assetId, chatId, token,),);
-  }
-
-  process.stderr.write("usage: lolo assets upload|link\n",);
-  process.exit(2,);
 }
 
-function fieldOpts(args: string[],): Record<string, string> {
-  const out: Record<string, string> = {};
-  const pairs: [string, string,][] = [
-    ["--description", "description",],
-    ["--personality", "personality",],
-    ["--appearance", "appearance",],
-    ["--scenario", "scenario",],
-    ["--system-prompt", "systemPrompt",],
-    ["--avatar", "assetId",],
-  ];
-
-  for (const [flagName, key,] of pairs) {
-    const value = takeValue(args, flagName,);
-    if (value !== undefined) { out[key] = value; }
-  }
-
-  return out;
-}
-
-async function runCharacters(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  const [sub, ...restArgs] = args;
-  if (sub === "create") {
-    const displayName = takeValue(restArgs, "--display-name",);
-    if (!displayName) {
-      process.stderr.write("usage: lolo characters create --display-name N\n",);
-      process.exit(2,);
+async function runCharacters(
+  sub: CharactersSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  if (sub.action === "create") {
+    const fields: Record<string, string> = {};
+    for (
+      const key of [
+        "description",
+        "personality",
+        "appearance",
+        "scenario",
+        "systemPrompt",
+        "avatar",
+      ] as const
+    ) {
+      const value = sub[key];
+      if (value !== undefined) { fields[key === "avatar" ? "assetId" : key] = value; }
     }
 
     return emit(
-      flags.json,
+      json,
       await headlessCharacterCreate({
-        displayName,
-        ...fieldOpts(restArgs,),
+        displayName: sub.displayName,
+        ...fields,
       }, token,),
     );
+  } else {
+    return emit(json, await headlessCharacterImport(sub.file, token,),);
   }
-
-  if (sub === "import") {
-    const [file,] = positional(restArgs,);
-    if (!file) {
-      process.stderr.write("usage: lolo characters import <card.png|json|charx>\n",);
-      process.exit(2,);
-    }
-
-    return emit(flags.json, await headlessCharacterImport(file, token,),);
-  }
-
-  process.stderr.write("usage: lolo characters create|import\n",);
-  process.exit(2,);
 }
 
-async function runUninstall(args: string[],): Promise<void> {
-  const purge = args.includes("--purge",);
-  const keepData = args.includes("--keep-data",);
-  const backupFirst = args.includes("--backup-first",);
-  const dryRun = args.includes("--dry-run",);
+async function runUninstall(parsed: UninstallCommand,): Promise<void> {
   const plan = [
-    keepData ? "build outputs (.tmp, dist, node_modules)" : "app + build + data",
-    purge ? "PURGE: data root removed" : "data preserved",
+    parsed.keepData ? "build outputs (.tmp, dist, node_modules)" : "app + build + data",
+    parsed.purge ? "PURGE: data root removed" : "data preserved",
   ];
 
   process.stdout.write(`uninstall plan: ${plan.join("; ",)}\n`,);
-  process.stdout.write(`backup-first: ${backupFirst}; dry-run: ${dryRun}\n`,);
+  process.stdout.write(
+    `backup-first: ${parsed.backupFirst}; dry-run: ${parsed.dryRun}\n`,
+  );
+
   process.stdout.write(
     "operator-owned leftovers (NOT deleted): external binaries, ComfyUI, systemd units, Docker volumes, PATH symlinks\n",
   );
@@ -540,11 +550,10 @@ async function runUninstall(args: string[],): Promise<void> {
   process.exitCode = 2;
 }
 
-async function runBackends(args: string[], flags: GlobalFlags,): Promise<void> {
+async function runBackends(json: boolean, parsed: BackendsCommand,): Promise<void> {
   const { preflight, } = await import("../src/services/backends");
-  const strict = args.includes("--strict",);
   const report = preflight();
-  if (flags.json) {
+  if (json) {
     process.stdout.write(jsonStringifyOr({ backends: report, },) + "\n",);
   } else {
     for (const r of report) {
@@ -552,7 +561,7 @@ async function runBackends(args: string[], flags: GlobalFlags,): Promise<void> {
     }
   }
 
-  if (strict && report.some((r,) => r.status === "missing")) {
+  if (parsed.strict && report.some((r,) => r.status === "missing")) {
     process.exitCode = 1;
     return;
   }
@@ -560,92 +569,64 @@ async function runBackends(args: string[], flags: GlobalFlags,): Promise<void> {
   process.exitCode = 0;
 }
 
-async function runLogin(args: string[], flags: GlobalFlags,): Promise<void> {
-  const username = takeValue(args, "--username", "-u",);
-  if (!username) {
-    process.stderr.write("error: --username is required\n",);
-    process.exit(2,);
-  }
-
-  const password = takeValue(args, "--password", "-p",);
-  if (password !== undefined) {
+async function runLogin(
+  parsed: LoginCommand,
+  json: boolean,
+): Promise<void> {
+  if (parsed.password !== undefined) {
     process.stderr.write("warning: --password is visible in process listings; omit it to use the prompt\n",);
   }
 
-  return emit(flags.json, await login({ username, ...(password !== undefined ? { password, } : {}), },),);
+  return emit(json, await login({ username: parsed.username, password: parsed.password, },),);
 }
 
-async function runLogout(flags: GlobalFlags,): Promise<void> {
-  return emit(flags.json, await logout(),);
+async function runLogout(json: boolean,): Promise<void> {
+  return emit(json, await logout(),);
 }
 
-async function runWhoami(flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  return emit(flags.json, await whoami({ token, },),);
+async function runWhoami(json: boolean, token: string | undefined,): Promise<void> {
+  return emit(json, await whoami({ token, },),);
 }
 
-async function runByok(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
-  const [sub, ...rest] = args;
-  if (sub === "add") {
-    const provider = takeValue(rest, "--provider",);
-    if (!provider) {
-      process.stderr.write("error: byok add needs --provider\n",);
-      process.exit(2,);
-    }
-
-    const keyArg = takeValue(rest, "--key",);
-    if (keyArg !== undefined) {
+async function runByok(
+  sub: ByokSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  if (sub === undefined || sub.action === "list") {
+    return emit(json, await listByokKeys({ token, },),);
+  } else if (sub.action === "add") {
+    if (sub.key !== undefined) {
       process.stderr.write("warning: --key is visible in process listings; omit it to use the prompt\n",);
     }
 
-    const key = keyArg ?? await promptPassword();
+    const key = sub.key ?? await promptPassword();
     if (key.trim() === "") {
       process.stderr.write("error: byok add needs a non-empty API key\n",);
       process.exit(2,);
     }
 
-    return emit(flags.json, await addByokKey({ provider, key, token, },),);
+    return emit(json, await addByokKey({ provider: sub.provider, key, token, },),);
+  } else {
+    return emit(json, await deleteByokKey({ provider: sub.provider, token, },),);
+  }
+}
+
+function runHelp(target: string | undefined,): void {
+  if (target && USAGE[target]) {
+    process.stdout.write(`${USAGE[target]}\nRun \`lolo --help\` for all commands.\n`,);
+  } else {
+    process.stdout.write(HELP_TEXT,);
   }
 
-  if (sub === "delete") {
-    const provider = takeValue(rest, "--provider",);
-    if (!provider) {
-      process.stderr.write("error: byok delete needs --provider\n",);
-      process.exit(2,);
-    }
-
-    return emit(flags.json, await deleteByokKey({ provider, token, },),);
-  }
-
-  if (sub && sub !== "list") {
-    process.stderr.write(`error: unknown byok action: ${sub}\n`,);
-    process.exit(2,);
-  }
-
-  return emit(flags.json, await listByokKeys({ token, },),);
+  process.exitCode = 0;
 }
 
 async function main(): Promise<void> {
-  const flags = parseGlobal(Bun.argv.slice(2,),);
-  if (flags.unknown.length > 0) {
-    process.stderr.write(`unknown flag: ${flags.unknown.join(", ",)}\nRun \`lolo --help\` for usage.\n`,);
-    process.exit(2,);
-  }
-
-  if (flags.version) {
-    process.stdout.write(`lolo ${VERSION}\n`,);
-    process.exitCode = 0;
-    return;
-  }
-
-  if (flags.help) {
-    const command = flags.rest[0];
-    if (command && USAGE[command]) {
-      process.stdout.write(`${USAGE[command]}\nRun \`lolo --help\` for all commands.\n`,);
-    } else {
-      process.stdout.write(HELP_TEXT,);
-    }
-
-    process.exitCode = 0;
+  // Zero argv keeps the legacy TUI launch. Any argv goes through the grammar,
+  // so an unknown command is a parse error instead of an accidental TUI boot.
+  if (process.argv.length <= 2) {
+    createTUIApp();
     return;
   }
 
@@ -659,41 +640,30 @@ async function main(): Promise<void> {
     process.stderr.write("warning: could not load config; using env/PORT-derived instance paths\n",);
   }
 
-  const [command, ...rest] = flags.rest;
-  if (command === "help") {
-    const requested = rest[0];
-    if (requested && USAGE[requested]) {
-      process.stdout.write(`${USAGE[requested]}\nRun \`lolo --help\` for all commands.\n`,);
-    } else {
-      process.stdout.write(HELP_TEXT,);
-    }
+  const parsed = runScript(loloParser, {
+    programName: "lolo",
+    brief: "Loop Lore CLI — headless subcommands and TUI fallback.",
+    description: DESCRIPTION,
+    examples: EXAMPLES,
+    version: { value: VERSION, option: { names: ["-v", "--version",], }, },
+    help: { option: { names: ["-h", "--help",], }, },
+    showDefault: true,
+    errorExitCode: 2,
+  },);
 
-    process.exitCode = 0;
-    return;
-  }
-
-  if (!command || !COMMANDS[command]) {
-    if (command) {
-      process.stderr.write(`unknown command: ${command}\nRun \`lolo --help\` for usage.\n`,);
-      process.exit(2,);
-    }
-
-    // Legacy behavior: no subcommand boots the terminal UI.
-    createTUIApp();
-    return;
-  }
-
-  const token = resolveToken(flags.token,);
-  if (command === "chat") { await runChat(rest, flags, token,); }
-  else if (command === "generate") { await runGenerate(rest, flags, token,); }
-  else if (command === "assets") { await runAssets(rest, flags, token,); }
-  else if (command === "login") { await runLogin(rest, flags,); }
-  else if (command === "logout") { await runLogout(flags,); }
-  else if (command === "whoami") { await runWhoami(flags, token,); }
-  else if (command === "byok") { await runByok(rest, flags, token,); }
-  else if (command === "uninstall") { await runUninstall(rest,); }
-  else if (command === "backends") { await runBackends(rest, flags,); }
-  else { await runCharacters(rest, flags, token,); }
+  const token = resolveToken(parsed.token,);
+  const command = parsed.command;
+  if (command.action === "chat") { await runChat(command.sub, parsed.json, token,); }
+  else if (command.action === "generate") { await runGenerate(command, parsed.json, token,); }
+  else if (command.action === "assets") { await runAssets(command.sub, parsed.json, token,); }
+  else if (command.action === "login") { await runLogin(command, parsed.json,); }
+  else if (command.action === "logout") { await runLogout(parsed.json,); }
+  else if (command.action === "whoami") { await runWhoami(parsed.json, token,); }
+  else if (command.action === "byok") { await runByok(command.sub, parsed.json, token,); }
+  else if (command.action === "uninstall") { await runUninstall(command,); }
+  else if (command.action === "characters") { await runCharacters(command.sub, parsed.json, token,); }
+  else if (command.action === "help") { runHelp(command.target,); }
+  else if (command.action === "backends") { await runBackends(parsed.json, command,); }
 }
 
 // Entry-point guard — inert on import; subcommand dispatch and TUI boot
