@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1081 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1084 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -214,6 +214,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/admin/federation/peers/{origin} | — |
 | PATCH | /api/v1/admin/federation/peers/{origin}/workload | — |
 | GET | /api/v1/admin/federation/usage | — |
+| GET | /api/v1/admin/grading/characteristics | Get shadow-grading characteristics |
+| GET | /api/v1/admin/grading/decisions | Get grading decisions |
+| GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
 | GET | /api/v1/admin/honkbox/status | Read honkbox capability and queue status |
 | POST | /api/v1/admin/instances/sweep-owner | Fail the in-flight rows of one retired instance |
 | GET | /api/v1/admin/integration-tokens | — |

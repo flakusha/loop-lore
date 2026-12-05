@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { adminAnalytics, } from "./admin-analytics";
+import { adminAnalytics, type LlmUsageRollupRow, renderGradingAnalyticsPanel, } from "./admin-analytics";
 
 const globalState = globalThis as unknown as {
   apiFetch?: (url: string, opts?: RequestInit,) => Promise<Response>;
@@ -339,5 +339,94 @@ describe("adminAnalytics.purgeAnalytics", () => {
     await state.purgeAnalytics();
     expect(toasts,).toEqual([{ type: "error", message: "nope", },],);
     expect(state.purgingAnalytics,).toBe(false,);
+  });
+});
+
+describe("adminAnalytics grading panel", () => {
+  /** Minimal usage row for the LLM usage part of the panel. */
+  function usage(overrides: Partial<LlmUsageRollupRow> = {},): LlmUsageRollupRow {
+    return {
+      model: "m",
+      provider: "p",
+      calls: 3,
+      successes: 3,
+      failures: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      cachedInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      tokenEvents: 0,
+      avgLatencyMs: 100,
+      latencyEvents: 1,
+      costStatus: "missing",
+      ...overrides,
+    };
+  }
+
+  test("escapes injected DB strings in decisions and LLM usage rows", () => {
+    const html = renderGradingAnalyticsPanel({
+      characteristics: [{ provider: "p", model: "m", verdict: "good", confidence: 0.8, },],
+      decisions: [{
+        provider: 'p" onmouseover="alert(1)"',
+        model: "<img src=x onerror=alert(1)>",
+        decision: "good",
+        characteristics: 2,
+        avgConfidence: 0.8,
+        sampleCount: 10,
+      },],
+      llmUsage: [usage({ model: "<script>alert(1)</script>", },),],
+      truncated: false,
+    },);
+
+    expect(html,).not.toContain("<img src=x",);
+    expect(html,).not.toContain("<script>",);
+    expect(html,).toContain("&lt;img src=x onerror=alert(1)&gt;",);
+    expect(html,).toContain("&lt;script&gt;alert(1)&lt;/script&gt;",);
+    expect(html,).toContain("onmouseover=&quot;alert(1)&quot;",);
+    expect(html,).toContain('data-testid="analytics-grading-decisions"',);
+    expect(html,).toContain('data-testid="analytics-llm-usage-grading"',);
+  });
+
+  test("renders unknown instead of zero for missing confidence, samples and latency", () => {
+    const html = renderGradingAnalyticsPanel({
+      characteristics: [],
+      decisions: [{
+        provider: "p",
+        model: "m",
+        decision: "unknown",
+        characteristics: 1,
+        avgConfidence: null,
+        sampleCount: null,
+      },],
+      llmUsage: [usage({ avgLatencyMs: 0, latencyEvents: 0, },),],
+      truncated: false,
+    },);
+
+    expect(html,).toContain("<td>unknown</td>",);
+    expect(html,).not.toContain("<td>0</td>",);
+  });
+
+  test("loadAnalytics populates grading state from the admin endpoints", async () => {
+    routeResponses();
+    const previous = handler;
+    handler = async (url,) => {
+      if (url.startsWith("/api/v1/admin/grading/characteristics",)) {
+        return Response.json({ rows: [{ model: "m", verdict: "good", confidence: 0.8, },], truncated: true, },);
+      }
+
+      if (url.startsWith("/api/v1/admin/grading/decisions",)) {
+        return Response.json({ rows: [{ model: "m", decision: "good", avgConfidence: 0.8, sampleCount: 10, },], },);
+      }
+
+      return previous(url,);
+    };
+
+    const state = makeState();
+    await state.loadAnalytics();
+    expect(state.gradingCharacteristics.length,).toBe(1,);
+    expect(state.gradingTruncated,).toBe(true,);
+    expect(state.gradingDecisions.length,).toBe(1,);
+    expect(toasts.length,).toBe(0,);
   });
 });
