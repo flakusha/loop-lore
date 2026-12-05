@@ -5,7 +5,6 @@
  * Game state persistence service.
  *
  * Extracts fenced game-state blocks from assistant narration, validates
-// hint: Logic changed on both sides. Requires understanding intent of each change.
  * them, and stores snapshots per chat and location. Read APIs return the
  * latest snapshot with its diff against the previous one.
  * @module game-state/service
@@ -66,7 +65,6 @@ export interface GameStateHistoryRow {
 }
 
 /**
-// hint: All three dimensions conflict. Manual review required.
  * Extract the first fenced game-state block from `content`, validate it,
  * and persist it for the chat.
  *
@@ -201,7 +199,6 @@ export async function getGameStateHistory(
 }
 
 /**
-// hint: Structural and logic conflict. Both design and behavior differ.
  * JSON.parse with structural validation: grid dimensions are positive
  * integers, every entity matches `GameStateEntitySchema`, and optional
  * items match `GameStateItemSchema`. Failures log a warn and return null.
