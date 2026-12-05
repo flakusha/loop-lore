@@ -19,11 +19,17 @@ import { panelsSection, } from "./character-panels-section";
 import { journalKeyphraseSection, } from "./journal-keyphrase-section";
 import { escapeHtml, } from "./layout";
 
-/** Stricter escape for values interpolated inside single- or double-quoted attributes
- * and JavaScript string literals (e.g. `onclick='...'`).
+/** HTML-attribute escaper for double-quoted attribute values (e.g. `value="..."`).
  * Delegates to the canonical `escapeHtml` (`Bun.escapeHTML` since the adoption):
  * the runtime already encodes `'` (`&#x27;`), so the old local `&#39;` append is
  * gone — same decoded value, one escape table.
+ *
+ * NOT sufficient for single-quoted JS string bodies inside Alpine `x-data` /
+ * `x-on` or inline `<script>` (entities decode before the JS runs, so `&#x27;`
+ * becomes a live quote): those slots need `escapeHtmlAndJsString`
+ * (see `./escape-html`). Current characterId inputs are server-generated UUIDs,
+ * so the dual-context call sites below are not attacker-reachable; switch them
+ * to the dual escaper if ids ever become user-settable.
  * @param str - raw string
  * @returns attribute-escaped string */
 function escapeAttr(str: string,): string {
@@ -160,9 +166,11 @@ ${avatarFocusSection(v,)}
   }</textarea></div>
         <div class="form-group"><label class="form-label" for="voice-input">Voice Sample</label>
           <input type="hidden" id="char-voice-id" value="${escapeAttr(v.voiceSampleAssetId,)}" />
+          <input type="hidden" id="char-voice-remove" value="" />
           <label class="btn btn-secondary" style="cursor:pointer"><span>Upload Voice Sample</span>
             <input type="file" accept="audio/*" style="display:none" id="voice-input" x-on:change="window.uploadVoiceSample($event.target)" />
           </label>
+          <button type="button" class="btn btn-ghost btn-sm" x-on:click="window.clearVoiceSample()">Remove</button>
           ${
     v.voiceSampleAssetId
       ? `<p class="form-hint">Current sample: ${escapeHtml(v.voiceSampleFilename ?? v.voiceSampleAssetId,)} (${
