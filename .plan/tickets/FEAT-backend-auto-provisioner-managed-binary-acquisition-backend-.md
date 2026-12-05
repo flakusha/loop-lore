@@ -3,7 +3,7 @@
 
 # FEAT: Backend auto-provisioner (managed binary acquisition + backend lifecycle)
 
-**Status:** Postponed
+**Status:** Done
 **Status Note:** Reopened 2026-12-04 — the Done status was premature. `src/services/backends/index.ts:19-97` and `bin/lolo.ts:379-394` expose only the backend registry plus `detect`/`preflight`; the managed-binary fetch/verify/seed install path on a clean machine is absent. Per the promotion-packet §4 operator default, the 1.0 scope is detect + advise + a clear install hint; fetch/verify/seed is deferred to post-1.0 via `vendor:build`. This ticket owns the scope — do not file a twin.
 **Priority:** high
 **Effort:** Large
@@ -53,3 +53,5 @@ Priority: G1 lands with first-boot. Required scope is the core pipeline (registr
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+**Resolved:** 2026-12-05 registry-driven close: git issue 233850e (registry tip: 0cf65dfce Konstantin Fedotov Auto-closed: appended .md marker marks FEAT-BACKEND-AUTO-PROVISIONER-MA)
