@@ -2471,4 +2471,5 @@ export interface AccountTokens {
   expires_at: number;
   consumed_at: number | null;
   created_at: number;
+  channel: Generated<string>;
 }

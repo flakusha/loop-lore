@@ -2,19 +2,25 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Public account-code routes: email verification + password reset.
- * Split from index.ts to keep the size gate green; behavior unchanged.
+ * Public account-code routes: verification + password reset over any channel.
+ * Split from index.ts to keep the size gate green; the email default path is
+ * behavior-identical to before.
  */
 import { Elysia, t, } from "elysia";
 import type { TranslatorFn, } from "../../i18n/types";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { handleAccountCodeRequest, handlePasswordReset, handleVerifyEmail, } from "./account-email";
-import { AccountTokenPurpose, } from "./account-tokens";
+import { AccountChannel, AccountTokenPurpose, } from "./account-tokens";
 import { accountMailLimiter, accountTokenLimiter, getClientIp, } from "./shared";
 import type { HandleOpts, } from "./types";
 
 /** Request body for the public account-code endpoints. */
-const AccountEmailBody = t.Object({ email: t.String({ minLength: 3, maxLength: 320, },), },);
+const AccountEmailBody = t.Object({
+  email: t.String({ minLength: 3, maxLength: 320, },),
+  channel: t.Optional(t.Enum(AccountChannel,),),
+  destination: t.Optional(t.String({ minLength: 1, maxLength: 320, },),),
+},);
+
 /** Request body for consuming an account verification code. */
 const AccountTokenBody = t.Object({ token: t.String({ minLength: 64, maxLength: 64, },), },);
 /** Request body for a self-service password reset. */
@@ -41,6 +47,8 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
           database,
           bridge,
           email: body.email,
+          channel: body.channel,
+          destination: body.destination,
           ip: getClientIp(request, config, server?.requestIP(request,)?.address ?? null,),
           limiter: limiters?.accountMailLimiter ?? accountMailLimiter,
           purpose: AccountTokenPurpose.VerifyEmail,
@@ -50,8 +58,9 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         body: AccountEmailBody,
         response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, 503: ErrorResponse, },
         detail: {
-          summary: "Request email verification code",
-          description: "Deliver a verification code if the address belongs to an account; always answers 200.",
+          summary: "Request account verification code",
+          description:
+            "Deliver a verification code over the requested channel if the address belongs to an account; always answers 200.",
           tags: ["Auth",],
         },
       },
@@ -85,6 +94,8 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
           database,
           bridge,
           email: body.email,
+          channel: body.channel,
+          destination: body.destination,
           ip: getClientIp(request, config, server?.requestIP(request,)?.address ?? null,),
           limiter: limiters?.accountMailLimiter ?? accountMailLimiter,
           purpose: AccountTokenPurpose.ResetPassword,
@@ -95,7 +106,8 @@ export function accountCodeRoutes({ database, config, bridge, limiters, }: Handl
         response: { 200: SuccessResponse, 400: ErrorResponse, 429: ErrorResponse, 503: ErrorResponse, },
         detail: {
           summary: "Request password reset",
-          description: "Deliver a reset code if the address belongs to an account; always answers 200.",
+          description:
+            "Deliver a reset code over the requested channel if the address belongs to an account; always answers 200.",
           tags: ["Auth",],
         },
       },

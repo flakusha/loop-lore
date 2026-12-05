@@ -345,7 +345,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/assets/preferences | — |
 | PUT | /api/v1/assets/preferences | — |
 | POST | /api/v1/auth/email/verify | Verify account email |
-| POST | /api/v1/auth/email/verify/request | Request email verification code |
+| POST | /api/v1/auth/email/verify/request | Request account verification code |
 | POST | /api/v1/auth/factors | Enroll MFA factor |
 | POST | /api/v1/auth/factors/challenge | Issue MFA challenge |
 | POST | /api/v1/auth/factors/verify | Verify MFA factor |

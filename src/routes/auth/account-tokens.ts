@@ -17,6 +17,24 @@ export const AccountTokenPurpose = {
 } as const;
 export type AccountTokenPurpose = (typeof AccountTokenPurpose)[keyof typeof AccountTokenPurpose];
 
+/** Delivery channel an account token travels over. Email is the default that preserves existing rows. */
+export const AccountChannel = {
+  Email: "email",
+  Matrix: "matrix",
+  Telegram: "telegram",
+  Other: "other",
+} as const;
+export type AccountChannel = (typeof AccountChannel)[keyof typeof AccountChannel];
+
+/**
+ * @param value - raw channel from a request. @returns The channel, or null when unknown.
+ */
+export function normalizeAccountChannel(value: unknown,): AccountChannel | null {
+  return typeof value === "string" && (Object.values(AccountChannel,) as string[]).includes(value,)
+    ? value as AccountChannel
+    : null;
+}
+
 /** Token lifetime — 30 minutes. */
 export const ACCOUNT_TOKEN_TTL_MS = 30 * 60 * 1000;
 
@@ -38,18 +56,23 @@ export interface IssueAccountTokenOptions {
   database: Kysely<DB>;
   userId: string;
   purpose: AccountTokenPurpose;
+  channel?: AccountChannel;
   ttlMs?: number;
   now?: () => number;
 }
 
 /**
- * Supersede any open token for the same (user, purpose) and issue a new one.
+ * Supersede any open token for the same (user, purpose, channel) and issue a
+ * new one. Channels are scoped independently so a code sent over one channel
+ * never burns a still-valid code sent over another.
  * @throws {Error} When the token insert fails.
- * @param options Database, binding, lifetime and clock.
+ * @param options Database, binding, channel, lifetime and clock.
  * @returns The plaintext token, shown once.
  */
 export async function issueAccountToken(options: IssueAccountTokenOptions,): Promise<string> {
-  const { database, userId, purpose, ttlMs = ACCOUNT_TOKEN_TTL_MS, now = Date.now, } = options;
+  const { database, userId, purpose, channel = AccountChannel.Email, ttlMs = ACCOUNT_TOKEN_TTL_MS, now = Date.now, } =
+    options;
+
   const token = randomBytes(32,).toString("hex",);
   const at = now();
 
@@ -59,6 +82,7 @@ export async function issueAccountToken(options: IssueAccountTokenOptions,): Pro
       .set({ consumed_at: at, },)
       .where("user_id", "=", userId,)
       .where("purpose", "=", purpose,)
+      .where("channel", "=", channel,)
       .where("consumed_at", "is", null,)
       .execute();
 
@@ -68,6 +92,7 @@ export async function issueAccountToken(options: IssueAccountTokenOptions,): Pro
         id: uid(),
         user_id: userId,
         purpose,
+        channel,
         token_hash: hashAccountToken(token,),
         expires_at: at + ttlMs,
         consumed_at: null,
@@ -86,27 +111,35 @@ export interface AccountTokenMatch {
 }
 
 /**
- * Look up a token without consuming it.
- * @param options Database, token, purpose and clock.
+ * Look up a token without consuming it. Consumption is channel-agnostic on
+ * purpose: a code verifies no matter which bound channel delivered it, so the
+ * channel filter is opt-in (pass it only to pin a lookup to one channel).
+ * @param options Database, token, purpose, optional channel and clock.
  * @returns The owning user and row id, or null when the token is unusable.
  */
 export async function findAccountToken(options: {
   database: Kysely<DB>;
   token: string;
   purpose: AccountTokenPurpose;
+  channel?: AccountChannel;
   now?: () => number;
 },): Promise<AccountTokenMatch | null> {
-  const { database, token, purpose, now = Date.now, } = options;
+  const { database, token, purpose, channel, now = Date.now, } = options;
   if (!isAccountToken(token,)) { return null; }
 
-  return await database
+  let query = database
     .selectFrom("account_tokens",)
     .select(["id", "user_id",],)
     .where("token_hash", "=", hashAccountToken(token,),)
     .where("purpose", "=", purpose,)
     .where("consumed_at", "is", null,)
-    .where("expires_at", ">", now(),)
-    .executeTakeFirst() ?? null;
+    .where("expires_at", ">", now(),);
+
+  if (channel !== undefined) {
+    query = query.where("channel", "=", channel,);
+  }
+
+  return await query.executeTakeFirst() ?? null;
 }
 
 /**

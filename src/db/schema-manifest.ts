@@ -168,6 +168,7 @@ export const SCHEMA = new SchemaManifest()
     expires_at: col("integer", { notNull: true, },),
     consumed_at: col("integer",),
     created_at: col("integer", { notNull: true, },),
+    channel: col("text", { notNull: true, hasDefault: true, },),
   },)
   .table("achievements", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
