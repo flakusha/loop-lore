@@ -39,9 +39,9 @@ import {
   resolveChatScopeContext,
 } from "./memories-helpers";
 import {
-  applyKeyphraseRecalls,
   collectKeyphraseHits,
   fitKeyphraseHitsToBudget,
+  submitKeyphraseRecalls,
 } from "./memories-keyphrase";
 
 export const memorySection: SectionBuilder = {
@@ -241,31 +241,15 @@ export const memorySection: SectionBuilder = {
     );
 
     const keyphraseCtx = { ...ctx, turnNumber, };
-    const injected = await applyKeyphraseRecalls(
+    // Submit selected + forced hits through the assembly gate first: a
+    // forced hit dropped by cross-system dedup must never start a recall
+    // cooldown or write a keyphrase audit row.
+    const finalInjected = await submitKeyphraseRecalls(
       keyphraseCtx,
       injectionResult.selected,
       budgeted.filter((m,) => forcedIds.has(m.id,)),
     );
 
-    if (injected.length === 0) { return []; }
-
-    // Single-assembly gate (epic-hidden-carriage-context): submit candidate
-    // entries so `{ system, visibility }` filtering + content-hash dedup run
-    // server-side; a fact another system already submitted drops here and is
-    // never touched, audited, or rendered. Entry `content` is the plain fact
-    // text — the cross-system dedup key; rendering stays on the memory
-    // objects below. Without the gate every provisioned memory passes
-    // through unchanged (byte-identical baseline).
-    const candidates = injected.map((m,) => ({
-      system: "memory",
-      id: m.id,
-      content: m.content,
-      visibility: "player" as const,
-    }));
-
-    const kept = ctx.injectables ? ctx.injectables.submit(candidates,) : candidates;
-    const keptIds = new Set(kept.map((e,) => e.id),);
-    const finalInjected = injected.filter((m,) => keptIds.has(m.id,));
     if (finalInjected.length === 0) { return []; }
 
     // Touch last_accessed on every injected memory (BUG-TOUCHMEMORY). Prompt
