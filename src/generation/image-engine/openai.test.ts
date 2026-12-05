@@ -62,6 +62,21 @@ describe("generateOpenAI", () => {
     }
   });
 
+  it("returns a 502 failure when the response has no data array", async () => {
+    stubFetchJson({},);
+    const outcome = await generateOpenAI(CONFIG, {
+      prompt: "a castle",
+      n: 1,
+      outputFormat: "png",
+    },);
+
+    expect(outcome.ok,).toBe(false,);
+    if (!outcome.ok) {
+      expect(outcome.status,).toBe(502,);
+      expect(outcome.error,).toContain("expected data array",);
+    }
+  });
+
   it("decodes base64 images and reports image/png for the default format", async () => {
     stubFetchJson({ data: [{ b64_json: B64, },], },);
     const outcome = await generateOpenAI(CONFIG, {

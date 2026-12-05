@@ -35,7 +35,7 @@ export async function generateSDAPI(
   },);
 
   // Base64 image payloads can exceed safeFetch's default size cap.
-  const result = await safeFetch<{ images: string[] }>(url, {
+  const result = await safeFetch<unknown>(url, {
     method: "POST",
     headers,
     body: sdPayload.ok ? sdPayload.value : "{}",
@@ -48,6 +48,12 @@ export async function generateSDAPI(
     return failure(`Image generation failed: ${result.error.message}`, 502,);
   }
 
-  const sdData = result.data;
-  return decodeImages(sdData.images, "image/png",);
+  const payload: unknown = result.data;
+  const images = typeof payload === "object" && payload !== null && !Array.isArray(payload,) && "images" in payload
+    ? payload.images
+    : undefined;
+  if (!Array.isArray(images,) || !images.every((img,): img is string => typeof img === "string")) {
+    return failure("Image generation failed: expected images array of strings", 502,);
+  }
+  return decodeImages(images, "image/png",);
 }

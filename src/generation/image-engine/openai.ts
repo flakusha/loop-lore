@@ -104,7 +104,7 @@ export async function generateOpenAI(
   },);
 
   // Base64 image payloads can exceed safeFetch's default size cap.
-  const result = await safeFetch<{ data: { b64_json: string }[] }>(url, {
+  const result = await safeFetch<unknown>(url, {
     method: "POST",
     headers,
     body: payload.ok ? payload.value : "{}",
@@ -117,9 +117,18 @@ export async function generateOpenAI(
     return failure(`Image generation failed: ${result.error.message}`, 502,);
   }
 
-  const data = result.data;
-  return decodeImages(
-    data.data.map((d,) => d.b64_json),
-    OPENAI_OUTPUT_MIME[outputFormat] ?? "image/png",
-  );
+  const raw: unknown = result.data;
+  const data = typeof raw === "object" && raw !== null && !Array.isArray(raw,) && "data" in raw
+    ? raw.data
+    : undefined;
+  if (
+    !Array.isArray(data,) ||
+    !data.every((item,): item is { b64_json: string } =>
+      typeof item === "object" && item !== null && !Array.isArray(item,) &&
+      "b64_json" in item && typeof item.b64_json === "string"
+    )
+  ) {
+    return failure("Image generation failed: expected data array of b64_json objects", 502,);
+  }
+  return decodeImages(data.map((item,) => item.b64_json), OPENAI_OUTPUT_MIME[outputFormat] ?? "image/png",);
 }
