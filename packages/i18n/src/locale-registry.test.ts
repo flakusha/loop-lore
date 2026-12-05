@@ -27,7 +27,7 @@ describe("isLocale", () => {
 describe("getLocaleInfo", () => {
   test("returns metadata for every registered locale", () => {
     for (const locale of getSupportedLocales()) {
-      expect(getLocaleInfo(locale,).id,).toBe(locale,);
+      expect(getLocaleInfo(locale,)!.id,).toBe(locale,);
     }
   });
 

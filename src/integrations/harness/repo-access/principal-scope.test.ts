@@ -16,6 +16,7 @@ import { principalKind, } from "../../../middleware/principal-kind";
 import { appTmpRoot, } from "../../../test-utils/tmp-root";
 import {
   assertParamsWithinPrincipalScope,
+  isTurnWorktreeRef,
   type RepoAccessPrincipal,
   resolveScopeRoot,
   resolveTurnWorktreeRoot,
@@ -336,5 +337,17 @@ describe("assertParamsWithinPrincipalScope — trust boundary", () => {
       expect(result.ok,).toBe(false,);
       expect(result.ok === false && result.code,).toBe("repo_root_unresolved",);
     });
+  });
+});
+
+describe("isTurnWorktreeRef", () => {
+  it("accepts bare single-segment refs and rejects paths and non-strings", () => {
+    expect(isTurnWorktreeRef("turn-ok",),).toBe(true,);
+    expect(isTurnWorktreeRef("agent-1",),).toBe(true,);
+    expect(isTurnWorktreeRef("tree/agent-1",),).toBe(false,);
+    expect(isTurnWorktreeRef("../escape",),).toBe(false,);
+    expect(isTurnWorktreeRef("",),).toBe(false,);
+    expect(isTurnWorktreeRef(null,),).toBe(false,);
+    expect(isTurnWorktreeRef(42,),).toBe(false,);
   });
 });

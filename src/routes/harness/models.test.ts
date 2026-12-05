@@ -103,7 +103,14 @@ describe("harnessModelRoutes", () => {
     expect(res.status,).toBe(200,);
     const body = await res.json() as { items: Array<Record<string, unknown>> };
     expect(body.items,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        capabilities: null,
+        discoveredAt: expect.any(Number,),
+      },
       {
         source: "static",
         profile: "q",

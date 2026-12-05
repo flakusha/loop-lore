@@ -105,6 +105,13 @@ const BASELINE = [
   "src/generation/workflow-library/seed.ts",
   "src/generation/workflow-loader/loader.ts",
   "src/harness/query.ts",
+  // ast-grep root canonicalizer: its realpath must observe the REAL
+  // filesystem (same deliberate interception-proof form as
+  // worktree-scope.ts below) — the default is injectable for tests.
+  "src/harness/ast-grep-cli.ts",
+  // Instance-registry root canonicalizer: same REAL-filesystem realpath
+  // rationale as ast-grep-cli.ts above; the default is injectable for tests.
+  "src/harness/instance-registry.ts",
   // Containment guard: its realpath must observe the REAL filesystem even
   // inside an active sandbox scope — a policed realpath would make the guard
   // judge the sandbox allowlist (and recurse through the interceptor) instead

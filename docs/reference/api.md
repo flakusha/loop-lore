@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1084 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1087 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -288,6 +288,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/admin/templates/{id} | — |
 | PUT | /api/v1/admin/templates/{id}/defaults | — |
 | GET | /api/v1/admin/templates/registry | — |
+| POST | /api/v1/admin/user-worktree-grants | Grant a user one harness worktree |
+| GET | /api/v1/admin/user-worktree-grants/{userId} | List a user's worktree grants |
+| DELETE | /api/v1/admin/user-worktree-grants/{userId}/{worktreeRef} | Revoke a user's active worktree grant |
 | GET | /api/v1/admin/users | List users |
 | DELETE | /api/v1/admin/users/{id} | — |
 | GET | /api/v1/admin/users/{id} | Get user |

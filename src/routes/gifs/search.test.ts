@@ -149,6 +149,7 @@ describe("gifSearchRoutes — GET /api/gifs/search", () => {
       { results: "nope", },
       { results: [{ id: "x", media_formats: { gif: { url: { href: "bad", }, }, }, },], },
     ];
+
     for (const body of malformed) {
       const app = makeApp({
         userId: "u1",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 320
+// size-allow: 322
 
 import { safeResponseJson, } from "../../../utils";
 import { parseIntOr, } from "../../../utils/parse-number";

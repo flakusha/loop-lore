@@ -117,6 +117,7 @@ describe("MusicLinkService", () => {
       const originalFetch = globalThis.fetch;
       globalThis.fetch =
         (async () => new Response(JSON.stringify(["bad",],), { status: 200, },)) as unknown as typeof fetch;
+
       try {
         const html = await service.getEmbedHtml("https://open.spotify.com/track/abc123", "spotify",);
         expect(html,).toContain("<iframe",);

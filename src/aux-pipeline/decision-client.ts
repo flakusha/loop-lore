@@ -217,6 +217,7 @@ export async function callDecisionModel(
       getChildLogger("aux-pipeline",)?.debug("Decision endpoint returned invalid JSON", { model, },);
       return null;
     }
+
     return validateDecisionResponse(parsed.value, questions,);
   } catch {
     return null;

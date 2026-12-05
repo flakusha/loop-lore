@@ -28,6 +28,7 @@ describe("user config-menu registry contract", () => {
     expect(USER_FIELD_TYPES,).toEqual(
       Object.fromEntries(USER_SETTINGS.map((d,) => [d.key, d.type,]),),
     );
+
     expect(USER_FIELD_OPTIONS,).toEqual(
       Object.fromEntries(
         USER_SETTINGS.filter((d,) => d.options !== undefined)

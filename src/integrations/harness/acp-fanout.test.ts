@@ -8,7 +8,7 @@ import { describe, expect, test, } from "bun:test";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import type { PeerWorkTransport, } from "../../federation/peer-work-client";
 import { PEER_ORIGIN_HEADER, PEER_WORK_RUN_PATH, } from "../../federation/peer-work-wire";
-import { type AcpRuntimeProvider, createAcpFanout, } from "./acp-fanout";
+import { type AcpRuntimeProvider, createAcpFanout, DEFAULT_ACP_FANOUT_CAPS, } from "./acp-fanout";
 import type { HarnessAcpAdapter, HarnessTurnResult, } from "./adapter-types";
 import type { HarnessRuntime, } from "./runtime";
 
@@ -304,6 +304,49 @@ describe("outbound ACP fan-out (injected runtime)", () => {
       error: "cancelled",
       message: "peer workload cancelled",
     },);
+
+    expect(fanout.inFlight,).toBe(0,);
+  });
+});
+
+describe("default fan-out caps", () => {
+  test("a default-constructed fan-out enforces DEFAULT_ACP_FANOUT_CAPS", async () => {
+    expect(DEFAULT_ACP_FANOUT_CAPS,).toEqual({ maxInFlight: 4, },);
+
+    const gate = deferred<void>();
+    const pending = deferred<HarnessTurnResult>();
+    const adapters = new Map<string, HarnessAcpAdapter>([
+      [
+        "p1",
+        fakeAdapter(() => {
+          gate.resolve();
+          return pending.promise;
+        },),
+      ],
+    ],);
+
+    const fanout = createAcpFanout(() => fakeRuntime(adapters, [],));
+
+    const sends = [0, 1, 2, 3,].map((index,) =>
+      fanout.send({ correlationId: `dflt-${index}`, profile: "p1", prompt: "x", },)
+    );
+
+    await gate.promise;
+    expect(fanout.inFlight,).toBe(DEFAULT_ACP_FANOUT_CAPS.maxInFlight,);
+
+    const capped = await fanout.send({ correlationId: "dflt-over", profile: "p1", prompt: "y", },);
+    expect(capped,).toEqual({
+      ok: false,
+      status: 429,
+      error: "fanout_cap_exceeded",
+      message: "global ACP fan-out cap reached",
+    },);
+
+    pending.resolve(turnResult("done",),);
+    for (const send of sends) {
+      const result = await send;
+      expect(result.ok,).toBe(true,);
+    }
 
     expect(fanout.inFlight,).toBe(0,);
   });

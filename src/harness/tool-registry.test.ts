@@ -15,6 +15,8 @@ import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import {
   catalogLines,
   filterRegistry,
+  registryEntryFor,
+  roleRank,
   schemaFor,
   subagentSubset,
   TOOL_REGISTRY,
@@ -255,5 +257,22 @@ describe("discover_tools chat surface (/tools)", () => {
     const vendored = TOOL_REGISTRY.filter((entry,) => entry.vendor !== null);
     expect(vendored.map((entry,) => entry.vendor?.command),).toEqual(["rtk", "lean-ctx", "ast-grep", "ast-grep",],);
     for (const entry of vendored) { expect(entry.vendor?.level,).toBe("VENDOR",); }
+  });
+});
+
+describe("role ranking and entry lookup", () => {
+  test("roleRank orders guest below owner and sinks unknowns", () => {
+    expect(roleRank("guest",),).toBe(0,);
+    expect(roleRank("owner",),).toBe(4,);
+    expect(roleRank("owner",),).toBeGreaterThan(roleRank("member",),);
+    expect(roleRank(null,),).toBe(roleRank("guest",),);
+    expect(roleRank(undefined,),).toBe(roleRank("guest",),);
+    expect(roleRank("nobody",),).toBe(roleRank("guest",),);
+  });
+
+  test("registryEntryFor resolves known tools and misses unknown ones", () => {
+    expect(registryEntryFor("rtk_run",)?.domain,).toBe("source-code",);
+    expect(registryEntryFor("ctx_call",)?.sideEffects,).toBe("write",);
+    expect(registryEntryFor("nope",),).toBeUndefined();
   });
 });

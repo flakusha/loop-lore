@@ -16,7 +16,7 @@ import { Value, } from "@sinclair/typebox/value";
 import { t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Stats, } from "node:fs";
-import { lstat, mkdir, readdir, readFile, unlink, writeFile, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { dirname, join, resolve, } from "node:path";
 import { chatPolicy, } from "../../../api-governance/rate-limiting/policies";
 import type { Config, } from "../../../config/schema";
@@ -99,7 +99,7 @@ function markerBody(claim: LaneClaim,): string {
 async function readMarker(file: string,): Promise<LaneMarker | null> {
   let text: string;
   try {
-    text = await readFile(file, "utf8",);
+    text = await fs.readFile(file, "utf8",);
   } catch (error) {
     if (errorCode(error,) === "ENOENT") { return null; }
     throw error;
@@ -160,9 +160,9 @@ async function claimLane(opts: {
 
   if (!marker) {
     try {
-      await mkdir(dirname(file,), { recursive: true, },);
+      await fs.mkdir(dirname(file,), { recursive: true, },);
       // wx: never overwrite a marker another process created in the gap.
-      await writeFile(file, markerBody(claim,), { encoding: "utf8", flag: "wx", },);
+      await fs.writeFile(file, markerBody(claim,), { encoding: "utf8", flag: "wx", },);
     } catch (error) {
       if (errorCode(error,) === "EEXIST") {
         return reject(409, "lane_claimed", `lane "${name}" is held by another owner`,);
@@ -213,7 +213,7 @@ async function releaseLane(opts: {
   let markerDeleted = false;
   if (marker) {
     try {
-      await unlink(file,);
+      await fs.unlink(file,);
       markerDeleted = true;
     } catch (error) {
       if (errorCode(error,) !== "ENOENT") { throw error; }
@@ -235,14 +235,14 @@ async function releaseLane(opts: {
 async function* walkFiles(absDir: string, relDir: string,): AsyncGenerator<{ abs: string; rel: string }> {
   let stat: Stats;
   try {
-    stat = await lstat(absDir,);
+    stat = await fs.lstat(absDir,);
   } catch (error) {
     if (errorCode(error,) === "ENOENT") { return; }
     throw error;
   }
 
   if (!stat.isDirectory()) { return; }
-  for (const entry of await readdir(absDir, { withFileTypes: true, },)) {
+  for (const entry of await fs.readdir(absDir, { withFileTypes: true, },)) {
     if (entry.isSymbolicLink()) { continue; }
     const abs = join(absDir, entry.name,);
     const rel = `${relDir}/${entry.name}`;
@@ -273,9 +273,9 @@ async function discover(opts: {
     for await (const file of walkFiles(join(root, dir,), dir,)) {
       if (scanned >= MAX_SCAN_FILES) { break scan; }
       scanned += 1;
-      const stat = await lstat(file.abs,);
+      const stat = await fs.lstat(file.abs,);
       if (stat.size > MAX_SCAN_BYTES) { continue; }
-      const content = await readFile(file.abs, "utf8",);
+      const content = await fs.readFile(file.abs, "utf8",);
       const at = content.toLowerCase().indexOf(needle,);
       if (at >= 0) {
         matches.push({ path: file.rel, line: content.slice(0, at,).split("\n",).length, },);
@@ -322,7 +322,7 @@ export function registerIntercomLanesOps(
       scope: "chat-write",
       ratePolicy: chatPolicy,
       bodySchema: LaneBody,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false, },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, },
       handler: async (ctx: FacadeContext, body: unknown,): Promise<FacadeResult> => {
         if (!Value.Check(LaneBody, body,)) { return badBodyResult(INTERCOM_OPS.claimLane,); }
         return claimLane({ ctx, name: (body as Static<typeof LaneBody>).name, root, },);

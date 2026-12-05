@@ -121,6 +121,7 @@ export async function generateOpenAI(
   const data = typeof raw === "object" && raw !== null && !Array.isArray(raw,) && "data" in raw
     ? raw.data
     : undefined;
+
   if (
     !Array.isArray(data,) ||
     !data.every((item,): item is { b64_json: string } =>
@@ -130,5 +131,6 @@ export async function generateOpenAI(
   ) {
     return failure("Image generation failed: expected data array of b64_json objects", 502,);
   }
+
   return decodeImages(data.map((item,) => item.b64_json), OPENAI_OUTPUT_MIME[outputFormat] ?? "image/png",);
 }

@@ -238,6 +238,9 @@
     // same class as the standalone gate CLIs listed further down.
     "tests/benchmarks/blake3.bench.ts",
     "tests/benchmarks/zstd.bench.ts",
+    "tests/benchmarks/smoke-chat-memory.bench.ts",
+    "tests/benchmarks/smoke-i18n-lookup.bench.ts",
+    "tests/benchmarks/smoke-workflow-substitution.bench.ts",
 
     // EXPORTS ANALYSIS RE-ENABLED (2026-08-21)
     // False positives: symbol IS used but knip can't trace usage due to
