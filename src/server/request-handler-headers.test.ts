@@ -158,6 +158,7 @@ describe("createRequestHandler — API JSON responses", () => {
         },
       },),
     },);
+
     const handle = createRequestHandler(app, handlerConfig(headersConfig(),), logger,);
     const out = await handle(new Request("https://localhost/api/v1/ping",),);
     expect(out.headers.get("Cache-Control",),).toBe("no-store",);
@@ -182,14 +183,17 @@ describe("createRequestHandler — API JSON responses", () => {
         headers: { "content-type": "application/json", },
       },),
     },);
+
     const handle = createRequestHandler(
       app,
       handlerConfig(headersConfig(), { enabled: true, compress: true, },),
       logger,
     );
+
     const out = await handle(
       new Request("https://localhost/api/v1/ping", { headers: { "accept-encoding": "br", }, },),
     );
+
     expect(out.headers.get("content-encoding",),).toBe("br",);
     expect(out.headers.get("vary",),).toContain("Accept-Encoding",);
     await out.body?.cancel();

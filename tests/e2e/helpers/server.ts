@@ -481,6 +481,7 @@ export async function createTestServer(
     } else {
       process.env.NO_PROXY = previousNoProxy;
     }
+
     throw err;
   }
 }
