@@ -16,6 +16,8 @@ import { registerChatOps, } from "./ops/chat";
 import { registerDelegateTaskOps, } from "./ops/delegation";
 import { registerExternalToolOps, } from "./ops/external-tools";
 import { registerGenerationOps, } from "./ops/generation";
+import { registerIntercomLanesOps, } from "./ops/intercom-lanes";
+import { registerIntercomMessagingOps, } from "./ops/intercom-messaging";
 import { registerMemoryOps, } from "./ops/memory";
 import { registerRepoAccessOps, } from "./ops/repo-access";
 import { registerRpgOps, } from "./ops/rpg";
@@ -60,6 +62,8 @@ export function getFacadeRegistry(deps: FacadeRegistryDeps,): FacadeRegistry {
     registerAssetsOps(registry, deps,);
     registerCharactersOps(registry, deps,);
     registerDelegateTaskOps(registry, deps,);
+    registerIntercomLanesOps(registry, deps,);
+    registerIntercomMessagingOps(registry, deps,);
     registerMemoryOps(registry, deps,);
     registerRpgOps(registry, deps,);
     singleton = registry;
