@@ -74,6 +74,7 @@ function summarize(state: GameState, analysis: GameStateAnalysis,): string[] {
 }
 
 export const gameStateSection: SectionBuilder = {
+  name: "gameState",
   enabled: () => true,
 
   build: async (ctx,) => {

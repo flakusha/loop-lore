@@ -24,9 +24,15 @@ import { assertWorldOwner, } from "../rpg/crafting-station-instances";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
-import { emitWorldEvent, } from "../../rpg/world-discovery/events";
-import { discoveryDb, } from "../../rpg/world-discovery/types";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 270
@@ -306,4 +312,3 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
       },
     );
 }
-const VALID_ROLL_ID = /^[A-Za-z0-9_-]{1,128}$/;
