@@ -17,12 +17,13 @@ import type { CronFactory, CronJobDef, JobContext, JobStatusEntry, Scheduler, Sc
  */
 const defaultCron: CronFactory = (expression, callback, opts,) => Bun.cron(expression, callback, opts,);
 
-/** The four model grading jobs governed by `config.cron.grading.enabled`. */
+/** The five model grading jobs governed by `config.cron.grading.enabled`. */
 const GRADING_JOBS = new Set<string>([
   "models.rankings-prune",
   "models.news-poll",
   "models.reaction-grade",
   "models.global-import",
+  "models.shadow-grade",
 ],);
 
 interface LiveJob {

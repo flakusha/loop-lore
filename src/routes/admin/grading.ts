@@ -17,6 +17,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { type AliasEntry, approveAlias, identityKey, } from "../../models/free-to-paid-alias";
 import { jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
@@ -34,12 +35,43 @@ const MAX_LIMIT = 100;
 const SCAN_CAP = 5000;
 const MAX_DECISIONS = 100;
 
+const ALIAS_FIELD = "^[A-Za-z0-9._:/@-]{1,128}$";
+const AliasIdentityBody = t.Object({
+  provider: t.String({ pattern: ALIAS_FIELD, },),
+  model: t.String({ pattern: ALIAS_FIELD, },),
+  flavor: t.String({ pattern: ALIAS_FIELD, },),
+  profile: t.String({ pattern: ALIAS_FIELD, },),
+},);
+
+const AliasApprovalBody = t.Object({
+  from: AliasIdentityBody,
+  to: AliasIdentityBody,
+  targetCost: t.Literal("paid",),
+  evidenceUrl: t.String({
+    maxLength: 512,
+    pattern: "^https:\\/\\/[A-Za-z0-9.-]+(?::\\d{2,5})?(?:\\/[^\\s]*)?$",
+  },),
+  observedAt: t.String({ format: "date-time", },),
+  optIn: t.Literal("opted-in",),
+  tosAck: t.Literal("acknowledged",),
+  cap: t.Object({
+    kind: t.Literal("bounded",),
+    limitUsd: t.Number({ minimum: 0.01, },),
+    spentUsd: t.Number({ minimum: 0, },),
+  },),
+},);
+
 /** Request surface read by the handlers (no `any`). */
 interface GradingCtx {
   userId?: string | null;
   userRole?: string | null;
   t?: { (key: string,): string };
   query?: { since?: string; limit?: string };
+}
+
+/** Approval POST adds the typed body to the standard admin request surface. */
+interface GradingAliasCtx extends GradingCtx {
+  body: AliasEntry;
 }
 
 /** Counts parsed from `grading_runs.stats_json`; absent counts stay null. */
@@ -383,6 +415,38 @@ export function gradingRoutes(
         summary: "Get grading decisions",
         description:
           "Verdict counts derived from model_characteristics. Missing confidence is unknown, never zero. Admin only.",
+        tags: ["Admin", "Grading",],
+      },
+    },)
+    .post(`${prefix}/admin/grading/aliases`, async (ctx: GradingAliasCtx,) => {
+      const userId = requirePermissionUserId(ctx, "admin.system",);
+      if (typeof userId !== "string") { return userId; }
+
+      try {
+        await approveAlias(opts.database, { entry: ctx.body, approvedBy: userId, },);
+      } catch (error) {
+        if ((error as Error).message !== "Invalid alias approval") { throw error; }
+        return jsonError({
+          message: "Invalid alias approval",
+          status: HttpStatus.BadRequest,
+          code: ErrorCode.BadRequest,
+        },);
+      }
+
+      // Only the stable source identity key goes back — never the entry body.
+      return jsonResponse({ identityKey: identityKey(ctx.body.from,), },);
+    }, {
+      body: AliasApprovalBody,
+      response: {
+        200: SuccessResponse,
+        400: ErrorResponse,
+        401: ErrorResponse,
+        403: ErrorResponse,
+      },
+      detail: {
+        summary: "Approve a free-to-paid model alias",
+        description:
+          "Stores one admin-approved alias and appends its audit record atomically. Admin only; no credentials are echoed.",
         tags: ["Admin", "Grading",],
       },
     },);

@@ -155,8 +155,17 @@ const GOOD_TIER_TASK_TYPES = new Set(["planning", "design", "review",],);
  * connection of the registry.
  */
 export type RunTurnOptions =
-  | { connection: "shared" }
-  | { connection: "thread"; scope: ThreadSpawnScope };
+  | {
+    connection: "shared";
+    /** Pre-execution candidate admission; a denial propagates unchanged. */
+    authorizeCandidate?: (candidate: TurnCandidate,) => Promise<void> | void;
+  }
+  | {
+    connection: "thread";
+    scope: ThreadSpawnScope;
+    /** Pre-execution candidate admission; a denial propagates unchanged. */
+    authorizeCandidate?: (candidate: TurnCandidate,) => Promise<void> | void;
+  };
 /** What the caller asks for. */
 export interface TurnRequirement {
   /** Task type; defaults the tier when no explicit tier is given. */
@@ -724,6 +733,8 @@ export class ProfileSelector {
 
     let lastError: HarnessAcpError | null = null;
     for (const candidate of candidates) {
+      if (options.authorizeCandidate) { await options.authorizeCandidate(candidate,); }
+
       // A THREAD runs its OWN child process: the shared per-profile
       // connection is never reused across threads (it would share a process,
       // a cwd and a mount between principals).

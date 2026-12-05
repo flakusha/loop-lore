@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, test, } from "bun:test";
+import { describe, expect, mock, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { configSchema, } from "../config/schema-class";
 import { TravelRouteService, } from "../locations/routes";
@@ -51,6 +51,7 @@ describe("cron default jobs", () => {
       "models.news-poll",
       "models.reaction-grade",
       "models.global-import",
+      "models.shadow-grade",
       "rsi.failure-cluster-mining",
     ],);
 
@@ -59,13 +60,14 @@ describe("cron default jobs", () => {
     }
   });
 
-  test("grading kill-switch skips the four model grading jobs when disabled,", async () => {
+  test("grading kill-switch skips the five model grading jobs when disabled,", async () => {
     const { db, sqlite, } = await createTestDb();
     const gradingNames = [
       "models.rankings-prune",
       "models.news-poll",
       "models.reaction-grade",
       "models.global-import",
+      "models.shadow-grade",
     ];
 
     const start = (gradingEnabled: boolean | undefined,) => {
@@ -95,11 +97,17 @@ describe("cron default jobs", () => {
       // Default and explicit-on both keep today's behavior.
       const on = start(undefined,);
       try {
-        expect(on.scheduler.getStatus().filter((s,) => gradingNames.includes(s.name,)).every((s,) => s.enabled),).toBe(
+        const statuses = on.scheduler.getStatus();
+        expect(
+          statuses.filter((s,) => gradingNames.includes(s.name,) && s.name !== "models.shadow-grade")
+            .every((s,) => s.enabled),
+        ).toBe(true,);
+
+        expect(statuses.filter((s,) => s.name === "models.shadow-grade").every((s,) => !s.enabled),).toBe(
           true,
         );
 
-        expect(on.getScheduled(),).toBe(defaultJobs().length,);
+        expect(on.getScheduled(),).toBe(defaultJobs().length - 1,);
       } finally {
         on.scheduler.stop();
       }
@@ -112,11 +120,90 @@ describe("cron default jobs", () => {
           statuses.filter((s,) => !gradingNames.includes(s.name,)).every((s,) => s.enabled),
         ).toBe(true,);
 
-        expect(off.getScheduled(),).toBe(defaultJobs().length - 4,);
+        expect(off.getScheduled(),).toBe(defaultJobs().length - 5,);
       } finally {
         off.scheduler.stop();
       }
     } finally {
+      sqlite.close();
+    }
+  });
+
+  test("shadow grading needs both gates and returns count-only stats", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const shadowJob = defaultJobs().find((job,) => job.name === "models.shadow-grade");
+    expect(shadowJob,).toBeDefined();
+    expect(shadowJob?.schedule,).toBe("0 * * * *",);
+    expect(shadowJob?.enabled,).toBe(false,);
+    if (!shadowJob) { return; }
+
+    const realShadow = await import("../models/grading-shadow");
+    // Value-snapshot before mock.module: Bun rewrites the namespace live bindings.
+    const realSnapshot: Record<string, unknown> = { ...realShadow, };
+    const stats = { observations: 3, skipped: 1, groups: 2, characteristics: 2, };
+    const calls: Array<{ database: unknown; options: unknown }> = [];
+    const runShadow = mock(async (database: unknown, options: unknown,) => {
+      calls.push({ database, options, },);
+      return { runId: "run-1", created: true, stats, };
+    },);
+
+    mock.module("../models/grading-shadow", () => ({
+      ...realSnapshot,
+      runShadowGradingFromAttempts: runShadow,
+    }),);
+
+    const configFor = (gradingEnabled: boolean, jobEnabled: boolean,) => ({
+      ...configSchema.defaults,
+      cron: {
+        ...configSchema.defaults.cron,
+        grading: { enabled: gradingEnabled, },
+        jobs: { "models.shadow-grade": { enabled: jobEnabled, }, },
+      },
+    });
+
+    let scheduled = 0;
+    const cronImpl = () => {
+      scheduled++;
+      return stubFactory();
+    };
+
+    try {
+      const blocked = startScheduler({
+        database: db,
+        config: configFor(false, true,),
+        logger: createLogger({ level: "fatal", },),
+        jobs: [shadowJob,],
+        cronImpl,
+      },);
+
+      try {
+        expect(blocked.getStatus()[0]?.enabled,).toBe(false,);
+        expect(scheduled,).toBe(0,);
+      } finally {
+        blocked.stop();
+      }
+
+      const enabled = startScheduler({
+        database: db,
+        config: configFor(true, true,),
+        logger: createLogger({ level: "fatal", },),
+        jobs: [shadowJob,],
+        cronImpl,
+      },);
+
+      try {
+        expect(enabled.getStatus()[0]?.enabled,).toBe(true,);
+        expect(scheduled,).toBe(1,);
+        const result = await enabled.runOnce("models.shadow-grade",);
+        expect(result,).toEqual({ created: true, stats, },);
+        expect(calls.length,).toBe(1,);
+        expect(calls[0]?.database,).toBe(db,);
+        expect(calls[0]?.options,).toEqual({ rubricVersion: "cron-shadow-v1", },);
+      } finally {
+        enabled.stop();
+      }
+    } finally {
+      mock.module("../models/grading-shadow", () => realSnapshot,);
       sqlite.close();
     }
   });

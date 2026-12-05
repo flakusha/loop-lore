@@ -381,6 +381,30 @@ export function defaultJobs(): CronJobDef[] {
       },
     },),
     defineJob({
+      name: "models.shadow-grade",
+      // Hourly cadence matches the other grading jobs. Default-off: the
+      // grading kill-switch AND this job override must both opt in.
+      schedule: "0 * * * *",
+      enabled: false,
+      run: async ({ database, logger, },) => {
+        const { runShadowGradingFromAttempts, } = await import("../models/grading-shadow");
+        const { created, stats, } = await runShadowGradingFromAttempts(database, {
+          rubricVersion: "cron-shadow-v1",
+        },);
+
+        logger.info("shadow grading complete", {
+          module: "cron",
+          created,
+          observations: stats.observations,
+          skipped: stats.skipped,
+          groups: stats.groups,
+          characteristics: stats.characteristics,
+        },);
+
+        return { created, stats, };
+      },
+    },),
+    defineJob({
       name: "rsi.failure-cluster-mining",
       schedule: "0 4 * * 0",
       enabled: true,
