@@ -14,7 +14,7 @@ import type { SectionBuilder, } from "../types";
 
 /** Shape of the JSON stored in `game_states.state` (best-effort parse). */
 interface GameStatePayload {
-  grid?: { w?: number; h?: number };
+  grid?: { width?: number; height?: number };
   entities?: Array<{
     id?: string;
     name?: string;
@@ -30,15 +30,15 @@ const INSTRUCTION = `# Game state emission
 Whenever the scene's spatial layout changes (things move, appear, disappear, or the grid itself changes), emit the CURRENT full layout in a fenced \`\`\`game-state JSON block:
 
 \`\`\`game-state
-{"grid":{"w":10,"h":8},"entities":[{"id":"pc","name":"Aria","kind":"pc","x":2,"y":3},{"id":"gob1","name":"Goblin","kind":"enemy","x":7,"y":5}],"items":[{"id":"key","name":"Brass key","x":4,"y":1}],"caption":"Goblin blocks the east corridor"}
+{"grid":{"width":10,"height":8},"entities":[{"id":"pc","name":"Aria","kind":"pc","x":2,"y":3},{"id":"gob1","name":"Goblin","kind":"enemy","x":7,"y":5}],"items":[{"id":"key","name":"Brass key","x":4,"y":1}],"caption":"Goblin blocks the east corridor"}
 \`\`\`
 
-Schema: \`grid\` is \`{w, h}\`; \`entities\` is a list of \`{id, name, kind, x, y}\` where kind is one of \`pc|npc|enemy|object\`; \`items\` and \`caption\` are optional. Emit the block at most once per reply, as the last content.`;
+Schema: \`grid\` is \`{width, height}\`; \`entities\` is a list of \`{id, name, kind, x, y}\` where kind is one of \`pc|npc|enemy|object\`; \`items\` and \`caption\` are optional. Emit the block at most once per reply, as the last content.`;
 
 function summarize(state: GameStatePayload,): string[] {
   const parts: string[] = [];
-  if (state.grid?.w != null && state.grid?.h != null) {
-    parts.push(`Grid: ${state.grid.w}x${state.grid.h}.`,);
+  if (state.grid?.width != null && state.grid?.height != null) {
+    parts.push(`Grid: ${state.grid.width}x${state.grid.height}.`,);
   }
 
   if (state.entities?.length) {
