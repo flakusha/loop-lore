@@ -162,12 +162,12 @@
       "resignSubmit": "تنحِّ نفسك",
       "resignSubmitting": "جارٍ التنحي…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "الرسائل المثبّتة",
+    "sections": "الأقسام",
+    "location": "الموقع",
+    "music": "الموسيقى",
+    "background": "الخلفية",
+    "characterInfo": "معلومات الشخصية"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
-    "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generatingProgress": "جارٍ التوليد{elapsed}{chars}",
+    "generationElapsed": " ({seconds} ثانية)",
+    "generationChars": " · {count} حرف"
   },
   "commands": {
     "timeline": "إدارة فروع الخط الزمني للعالم (list/fork/switch)",

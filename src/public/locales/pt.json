@@ -162,12 +162,12 @@
       "resignSubmit": "Renunciar",
       "resignSubmitting": "Renunciando…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "Mensagens fixadas",
+    "sections": "Seções",
+    "location": "Localização",
+    "music": "Música",
+    "background": "Fundo",
+    "characterInfo": "Informações do personagem"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
+    "generatingProgress": "Gerando{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generationChars": " · {count} caracteres"
   },
   "commands": {
     "timeline": "Gerencia os ramos de linha do tempo do mundo (list/fork/switch)",

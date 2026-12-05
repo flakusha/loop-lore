@@ -162,12 +162,12 @@
       "resignSubmit": "사임",
       "resignSubmitting": "사임 중…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "고정한 메시지",
+    "sections": "섹션",
+    "location": "위치",
+    "music": "음악",
+    "background": "배경",
+    "characterInfo": "캐릭터 정보"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
-    "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generatingProgress": "생성 중{elapsed}{chars}",
+    "generationElapsed": " ({seconds}초)",
+    "generationChars": " · {count}자"
   },
   "commands": {
     "timeline": "월드 타임라인 브랜치 관리 (list/fork/switch)",

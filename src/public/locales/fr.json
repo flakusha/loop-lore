@@ -162,12 +162,12 @@
       "resignSubmit": "Démissionner",
       "resignSubmitting": "Démission en cours…"
     },
-    "pinnedMessages": "Pinned Messages",
+    "pinnedMessages": "Messages épinglés",
     "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "location": "Emplacement",
+    "music": "Musique",
+    "background": "Arrière-plan",
+    "characterInfo": "Infos du personnage"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
+    "generatingProgress": "Génération{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generationChars": " · {count} caractères"
   },
   "commands": {
     "timeline": "Gère les branches de chronologie du monde (list/fork/switch)",

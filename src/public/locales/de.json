@@ -162,12 +162,12 @@
       "resignSubmit": "Zurücktreten",
       "resignSubmitting": "Wird zurückgetreten …"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "Angeheftete Nachrichten",
+    "sections": "Bereiche",
+    "location": "Ort",
+    "music": "Musik",
+    "background": "Hintergrund",
+    "characterInfo": "Charakterinfo"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
+    "generatingProgress": "Wird generiert{elapsed}{chars}",
     "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generationChars": " · {count} Zeichen"
   },
   "commands": {
     "timeline": "Zeitlinienzweige der Welt verwalten (list/fork/switch)",

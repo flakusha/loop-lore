@@ -162,12 +162,12 @@
       "resignSubmit": "辞退",
       "resignSubmitting": "辞退中…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "固定メッセージ",
+    "sections": "セクション",
+    "location": "場所",
+    "music": "音楽",
+    "background": "背景",
+    "characterInfo": "キャラクター情報"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
-    "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generatingProgress": "生成中{elapsed}{chars}",
+    "generationElapsed": "（{seconds}秒）",
+    "generationChars": " · {count}文字"
   },
   "commands": {
     "timeline": "ワールドのタイムラインブランチを管理 (list/fork/switch)",
