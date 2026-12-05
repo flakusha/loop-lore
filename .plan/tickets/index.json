@@ -40241,6 +40241,19 @@
     "title": "Define BooleanState state machine for single-boolean fields",
     "type": "TASK"
   },
+  "TASK-DEFINE-GRADING-CHARACTERISTIC-CATALOG-AND-ANTI-SIGNAL-POLICY": {
+    "hash": "pending",
+    "extid": "TASK-DEFINE-GRADING-CHARACTERISTIC-CATALOG-AND-ANTI-SIGNAL-POLICY",
+    "type": "TASK",
+    "title": "Define grading characteristic catalog and anti-signal policy",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-define-grading-characteristic-catalog-and-anti-signal-policy.md",
+    "status": "open"
+  },
   "TASK-DEFINE-SHARED-NAV-STATE-CONTRACT-BETWEEN-CLIENT-SIDE-ROUTING": {
     "hash": "02d5d23",
     "git_issue": "02d5d23",
@@ -47821,6 +47834,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-harness-reusable-chat-route-files-from-the-generate-route-pa.md",
     "status": "Not Started"
+  },
+  "TASK-HARNESS-ROUTING-SKIP-REASON-COUNTERS": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-ROUTING-SKIP-REASON-COUNTERS",
+    "type": "TASK",
+    "title": "Harness routing skip-reason counters (admin diagnostics)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-routing-skip-reason-counters.md",
+    "status": "open"
   },
   "TASK-HARNESS-SANDBOX-ROOT-KNOB-CONFIGURABLE-CWD": {
     "hash": "c895790",
@@ -62354,6 +62380,58 @@
     "source": ".plan/tickets/TASK-route-text-moderation-and-prompt-injection-verdicts-through-.md",
     "status": "done"
   },
+  "TASK-ROUTING-DECISION-OBSERVABILITY": {
+    "hash": "pending",
+    "extid": "TASK-ROUTING-DECISION-OBSERVABILITY",
+    "type": "TASK",
+    "title": "Routing decision observability (metadata-only)",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-routing-decision-observability.md",
+    "status": "open"
+  },
+  "TASK-ROUTING-OPERATIONAL-METRICS-FEED": {
+    "hash": "pending",
+    "extid": "TASK-ROUTING-OPERATIONAL-METRICS-FEED",
+    "type": "TASK",
+    "title": "Routing operational metrics feed (rolling, unknown-safe)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-routing-operational-metrics-feed.md",
+    "status": "open"
+  },
+  "TASK-ROUTING-POLICY-SHADOW-EVAL": {
+    "hash": "pending",
+    "extid": "TASK-ROUTING-POLICY-SHADOW-EVAL",
+    "type": "TASK",
+    "title": "Routing policy shadow evaluation (no behavior change)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-routing-policy-shadow-eval.md",
+    "status": "open"
+  },
+  "TASK-ROUTING-REQUEST-CONSTRAINTS": {
+    "hash": "pending",
+    "extid": "TASK-ROUTING-REQUEST-CONSTRAINTS",
+    "type": "TASK",
+    "title": "Routing request constraints (cost/provider allow-deny)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-routing-request-constraints.md",
+    "status": "open"
+  },
   "TASK-RPG-ACTOR-RESOLVED-SKILL-CHECKS-FROM-CHARACTER-SHEETS": {
     "epic": "epic-rpg-mechanics",
     "extid": "TASK-RPG-ACTOR-RESOLVED-SKILL-CHECKS-FROM-CHARACTER-SHEETS",
@@ -63937,6 +64015,19 @@
     "tags": [],
     "source": ".plan/tickets/TASK-services-actor-items-ts-vs-services-actor-items-name-collisi.md",
     "status": "Not Started"
+  },
+  "TASK-SESSION-STICKY-PROVIDER-AFFINITY": {
+    "hash": "pending",
+    "extid": "TASK-SESSION-STICKY-PROVIDER-AFFINITY",
+    "type": "TASK",
+    "title": "Session-sticky provider affinity (safe fallback)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-session-sticky-provider-affinity.md",
+    "status": "open"
   },
   "TASK-SESSIONS-API-ROUTES": {
     "epic": "epic-multi-session",
