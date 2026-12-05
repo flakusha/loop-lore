@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { VnCastEntry, } from "../../../chat/vn-cast-projection";
 import type { ToolCall, } from "../../../generation/providers/types";
 
 /** */
@@ -80,6 +81,8 @@ export interface Message {
   emotion?: string;
   /** Server-resolved, outfit-aware avatar asset (message read path). */
   avatar_asset_id?: string;
+  /** Server-projected VN cast; absent leaves the client's single-speaker fallback. */
+  cast?: VnCastEntry[];
   reactions?: { emoji: string; count: number; userReacted: boolean }[];
   /** Poll attached to this message (loaded separately from the poll API). */
   poll?: MessagePoll;
