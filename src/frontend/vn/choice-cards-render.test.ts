@@ -9,7 +9,7 @@
  */
 import { afterAll, describe, expect, test, } from "bun:test";
 import { t, } from "../alpine/i18n";
-import { announceChoice, renderChoiceCards, } from "./choice-cards-render";
+import { announceChoice, focusInsideContainer, renderChoiceCards, restoreCardFocus, } from "./choice-cards-render";
 
 // ── Fake DOM ────────────────────────────────────────────────────────────────
 
@@ -322,5 +322,68 @@ describe("renderChoiceCards", () => {
 
     expect(typed,).toBe("<script>alert(1)</script>",);
     expect(container.children.map((c,) => c.tagName),).not.toContain("SCRIPT",);
+  });
+});
+
+describe("focusInsideContainer", () => {
+  test("returns the focused element when it is inside the container", () => {
+    const container = makeEl("div",);
+    const card = makeEl("button",);
+    container.append(card,);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = card;
+    try {
+      expect(focusInsideContainer(container as unknown as HTMLElement,),).toBe(card as unknown as HTMLElement,);
+    } finally {
+      delete doc.activeElement;
+    }
+  });
+
+  test("returns null when focus is outside the container", () => {
+    const container = makeEl("div",);
+    const doc = document as unknown as { activeElement?: FakeEl };
+    doc.activeElement = makeEl("button",);
+    try {
+      expect(focusInsideContainer(container as unknown as HTMLElement,),).toBeNull();
+    } finally {
+      delete doc.activeElement;
+    }
+  });
+
+  test("returns null when the DOM omits activeElement", () => {
+    const container = makeEl("div",);
+    expect(focusInsideContainer(container as unknown as HTMLElement,),).toBeNull();
+  });
+});
+
+describe("restoreCardFocus", () => {
+  test("no previous focus is a no-op", () => {
+    const container = makeEl("div",);
+    const first = makeEl("button",);
+    restoreCardFocus(container as unknown as HTMLElement, null, first as unknown as HTMLElement,);
+    expect(first.focusCalls,).toBe(0,);
+    expect(container.focusCalls,).toBe(0,);
+  });
+
+  test("focuses the first enabled card when one remains", () => {
+    const container = makeEl("div",);
+    const previous = makeEl("button",);
+    const first = makeEl("button",);
+    restoreCardFocus(
+      container as unknown as HTMLElement,
+      previous as unknown as HTMLElement,
+      first as unknown as HTMLElement,
+    );
+
+    expect(first.focusCalls,).toBe(1,);
+    expect(container.focusCalls,).toBe(0,);
+  });
+
+  test("focuses the container when no card remains", () => {
+    const container = makeEl("div",);
+    const previous = makeEl("button",);
+    restoreCardFocus(container as unknown as HTMLElement, previous as unknown as HTMLElement, null,);
+    expect(container.tabIndex,).toBe(-1,);
+    expect(container.focusCalls,).toBe(1,);
   });
 });

@@ -100,11 +100,13 @@ const SETTINGS_FIXTURE: HarnessAcpConfig = {
     {
       name: "omp-main",
       command: [MISSING_BINARY, "acp",],
+      fs: false,
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },
     {
       name: "codex-sub",
       command: [MISSING_BINARY, "--acp",],
+      fs: false,
       harness: "codex",
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },

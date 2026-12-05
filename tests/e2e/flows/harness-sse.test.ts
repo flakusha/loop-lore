@@ -151,6 +151,7 @@ describe("Harness turn e2e — chat SSE stream", () => {
       profiles: [{
         name: PROFILE,
         command: fixture.server.argv,
+        fs: false,
         tiers: { fast: { model: MODEL, capabilities: ["tools",], }, },
         tosGrayzoneAcknowledged: true,
       },],

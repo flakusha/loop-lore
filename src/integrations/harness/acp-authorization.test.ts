@@ -68,6 +68,7 @@ function acpConfig(command: string[],): HarnessAcpConfig {
       {
         name: PROFILE,
         command,
+        fs: false,
         tiers: { fast: { model: MODEL, capabilities: ["tools",], }, },
         tosGrayzoneAcknowledged: true,
       },

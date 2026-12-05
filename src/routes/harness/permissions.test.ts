@@ -49,6 +49,7 @@ function hit(role: string | null, method: string, path: string, userId: string |
 const PROFILE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "p/fast", capabilities: ["tools",], }, },
   tosGrayzoneAcknowledged: true,
 };

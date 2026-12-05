@@ -45,6 +45,7 @@ function hit(role: string | null, path: string,): Promise<Response> {
 const LIVE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "zai/glm-4.6", capabilities: ["tools",], }, },
 };
 

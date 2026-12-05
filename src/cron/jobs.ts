@@ -276,6 +276,7 @@ export function defaultJobs(): CronJobDef[] {
           .select("tick_count",)
           .orderBy("tick_count", "desc",)
           .executeTakeFirst();
+
         const pruned = await pruneWorldEvents(discoveryDb(database,), cursor?.tick_count ?? 0,);
         if (pruned > 0) {
           logger.info("world event prune complete", { module: "cron", pruned, },);

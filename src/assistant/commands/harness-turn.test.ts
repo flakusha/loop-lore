@@ -37,6 +37,7 @@ function acpConfig(): HarnessAcpConfig {
     profiles: [{
       name: "omp",
       command: ["omp",],
+      fs: false,
       tiers: { fast: { model: "zai/flash", capabilities: ["tools",], }, },
       tosGrayzoneAcknowledged: true,
     },],
