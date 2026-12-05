@@ -17,14 +17,14 @@
  * author/committer in the range, the canonical `user.email`, or an
  * `ALLOWED_TRAILERS` consent from .credentials.env (giwt's rule).
  *
- * Usage: `bun run scripts/check/co-author-trailers.mjs [--range [<range>]]`,
- * commit message on stdin. Mode is explicit — `--range` audits commit messages
+ * Mode is explicit — `--range` audits commit messages
  * (no value: this branch's unmerged range, what pre-commit wants); bare stdin
  * audits that one message (what prepare-commit-msg wants). Exit codes: 0
  * clean, 1 offending trailers found, 2 tooling failure.
  */
 import { existsSync, readFileSync, } from "node:fs";
 import path from "node:path";
+import { object, option, optional, runScript, string, } from "../../src/cli/parser";
 
 const PROJECT_ROOT = path.resolve(import.meta.dir, "..", "..",);
 
@@ -243,10 +243,28 @@ function main() {
   // Mode is explicit, never inferred from stdin: pre-commit runs with empty
   // stdin, and inferring "message mode" from that made it audit nothing while
   // reporting success.
-  const rangeArg = process.argv.indexOf("--range",);
-  const range = rangeArg !== -1
-    ? (process.argv[rangeArg + 1] ?? defaultRange())
-    : defaultRange();
+  const argv = process.argv.slice(2,);
+  // Optique's `--range` takes a required value; pre-commit invokes it bare.
+  // Supply the default BEFORE parsing so a value-bearing option stays simple.
+  const rangeIndex = argv.indexOf("--range",);
+  if (
+    rangeIndex !== -1 &&
+    (argv[rangeIndex + 1] === undefined || argv[rangeIndex + 1].startsWith("-",))
+  ) {
+    argv.splice(rangeIndex + 1, 0, defaultRange(),);
+  }
+  const rangeMode = rangeIndex !== -1;
+  const { range: rangeOpt, } = runScript(
+    object({ range: optional(option("--range", string(),),), },),
+    {
+      args: argv,
+      programName: "co-author-trailers",
+      brief: "Refuse Co-Authored-By trailers naming identities absent from the audited commits.",
+      help: "option",
+      errorExitCode: 2, // 1 means offending trailers; parse errors are tooling failures
+    },
+  );
+  const range = rangeOpt ?? defaultRange();
   const commits = collectCommits(range,);
 
   // POPULATION (who may be claimed) and AUDITED SET (which messages are
@@ -259,9 +277,9 @@ function main() {
     : collectCommits(range.endsWith("..HEAD",) ? `${range.split("..",)[0]}~150` : "HEAD~150",);
   const population = buildPopulation(populationCommits,);
 
-  const audited = rangeArg === -1
-    ? [{ sha: "HEAD", ident: "", committer: "", message: readFileSync(0, "utf8",), },]
-    : commits;
+  const audited = rangeMode
+    ? commits
+    : [{ sha: "HEAD", ident: "", committer: "", message: readFileSync(0, "utf8",), },];
 
   const findings = auditCommits(audited, population,);
   if (findings.length === 0) {
