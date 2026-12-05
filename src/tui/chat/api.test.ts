@@ -253,6 +253,48 @@ describe("handleSend", () => {
     expect(host.addedMessages,).toEqual([],);
   });
 
+  it("shows a fixed VN choice label for a typed free-send 409 without echoing the body", async () => {
+    const secret = "hidden prompt text token=abc123";
+    stubFetchJson(409, {
+      error: secret,
+      code: "CONFLICT",
+      data: { reason: "pending_choice", decisionId: "c2", },
+    },);
+
+    const host = makeHost({ sessionToken: "tok", },);
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages,).toEqual(["VN choice pending",],);
+    expect(host.showErrorMessages[0],).not.toContain("CONFLICT",);
+    expect(host.showErrorMessages[0],).not.toContain(secret,);
+    expect(host.isSending,).toBe(false,);
+  });
+
+  it("shows a fixed VN question label for a string-body typed 409", async () => {
+    setFetch(async () =>
+      new Response(
+        JSON.stringify({
+          error: "hidden prompt token=abc123",
+          code: "CONFLICT",
+          data: { reason: "pending_question", },
+        },),
+        { status: 409, headers: { "Content-Type": "text/plain", }, },
+      )
+    );
+
+    const host = makeHost();
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages,).toEqual(["VN question pending",],);
+  });
+
+  it("keeps the generic conflict label for a 409 without a typed VN reason", async () => {
+    stubFetchJson(409, { error: "busy", code: "CONFLICT", data: { reason: "chat_paused", }, },);
+    const host = makeHost();
+    await handleSend(host, "hi",);
+    expect(host.showErrorMessages.length,).toBe(1,);
+    expect(host.showErrorMessages[0],).toContain("HTTP 409",);
+    expect(host.showErrorMessages[0],).toContain("CONFLICT",);
+  });
+
   it("routes a network throw to showError and resets isSending", async () => {
     setFetch(async () => {
       throw new Error("ECONNREFUSED",);

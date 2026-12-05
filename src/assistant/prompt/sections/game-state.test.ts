@@ -8,7 +8,13 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
 import { createTestDb, resetTestDb, } from "../../../test-utils/create-test-db";
-import { insertChats, insertGameStates, insertUsers, } from "../../../test-utils/insert-helpers";
+import {
+  insertChats,
+  insertGameStates,
+  insertLocations,
+  insertUsers,
+  insertWorlds,
+} from "../../../test-utils/insert-helpers";
 import type { AssembleContext, } from "../types";
 import { gameStateSection, } from "./game-state";
 
@@ -30,6 +36,9 @@ afterAll(async () => {
 beforeEach(async () => {
   resetTestDb(sqlite,);
   await insertUsers(db, "owner", "Owner", { id: "user-owner", },);
+  await insertWorlds(db, "user-owner", "game-state-prompt-world", { id: "gs-prompt-world", },);
+  await insertLocations(db, "gs-prompt-world", "loc-a", { id: "loc-a", },);
+  await insertLocations(db, "gs-prompt-world", "loc-b", { id: "loc-b", },);
   // game_states.chat_id → chats.id (FK enforced), so seed chat-1 first.
   await insertChats(db, "Chat", "user-owner", { id: "chat-1", },);
 },);
@@ -70,6 +79,7 @@ describe("gameStateSection", () => {
   test("includes latest snapshot summary when rows exist", async () => {
     await insertGameStates(db, "chat-1", {
       id: "gs-old",
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       state: JSON.stringify({ grid: { width: 5, height: 5, }, entities: [], },),
       created_at: "2026-01-01T00:00:00Z",
     },);
