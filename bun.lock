@@ -1401,7 +1401,7 @@
 
     "get-tsconfig": ["get-tsconfig@4.14.3", "", { "dependencies": { "resolve-pkg-maps": "^1.0.0" } }, "sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA=="],
 
-    "giwt": ["giwt@github:flakusha/giwt#bdf8cda", { "dependencies": { "@optique/core": "^1.2.6", "@optique/run": "^1.2.6", "@xmldom/xmldom": "^0.9.12", "parse5": "^8.1.1", "yaml": "^2.9.1" }, "hasInstallScript": true, "bin": { "giwt": "src/cli.ts" } }, "flakusha-giwt-bdf8cda", "sha512-LvLyAX2snQHsjOC5ACeqP0NM1Tq+xlGe2voqExF4Yn/ZoymsbE24EVV4Vx81F+Arv5druhe8j74T54qOpgYNXw=="],
+    "giwt": ["giwt@github:flakusha/giwt#277c2d9", { "dependencies": { "@optique/core": "^1.2.6", "@optique/run": "^1.2.6", "@xmldom/xmldom": "^0.9.12", "parse5": "^8.1.1", "yaml": "^2.9.1" }, "hasInstallScript": true, "bin": { "giwt": "src/cli.ts" } }, "flakusha-giwt-277c2d9", "sha512-IswZ2A1UPhGkZ7qp+Mi9YTtiZLgBkwvkTBHfmbBJxCg9yPwLNflXWOpbyehUUUClZMh+Lf9Cu56FirSzQSMCiw=="],
 
     "glob": ["glob@14.0.6", "", { "dependencies": { "minimatch": "^11.0.5", "minipass": "^7.1.3", "path-scurry": "^3.0.0" } }, "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw=="],
 
