@@ -7,30 +7,30 @@
  * execution, system-message persistence, unhandled passthrough) plus the
  * shared chat-context helpers used by both the slash and GM tool paths.
  */
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
-import type { HarnessAcpConfig, } from "../../config/schema/harness";
-import type { Kysely, } from "kysely";
-import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
-import { MessageRole, } from "../../db/enums";
-import { __unregisterCommandForTests, registerCommand, } from "../../assistant/commands/registry";
 import { afterAll, afterEach, beforeAll, describe, expect, it, } from "bun:test";
-import { appTmpRoot, } from "../../test-utils/tmp-root";
-import { commandActiveChat, fetchChatAndRole, } from "./command-context";
-import { createLogger, } from "../../logger";
-import { createTestDb, } from "../../test-utils/create-test-db";
-import { dispatchCommand, } from "./command";
-import { fakeFactory, } from "../../integrations/harness/fakes";
-import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
-import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
-import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
-import { join, } from "node:path";
+import type { Kysely, } from "kysely";
 import { mkdtempSync, rmSync, } from "node:fs";
+import { join, } from "node:path";
 import { parseCommand, } from "../../assistant/command-parser";
-import { principalKind, } from "../../middleware/principal-kind";
+import { __unregisterCommandForTests, registerCommand, } from "../../assistant/commands/registry";
+import type { Config, } from "../../config/schema";
+import type { HarnessAcpConfig, } from "../../config/schema/harness";
+import { MessageRole, } from "../../db/enums";
+import type { DB, } from "../../db/schema";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "../../integrations/harness/adapter-types";
+import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import { fakeFactory, } from "../../integrations/harness/fakes";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
+import { initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
+import { createLogger, } from "../../logger";
+import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
+import { principalKind, } from "../../middleware/principal-kind";
+import { createTestDb, } from "../../test-utils/create-test-db";
+import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
+import { appTmpRoot, } from "../../test-utils/tmp-root";
+import { dispatchCommand, } from "./command";
+import { commandActiveChat, fetchChatAndRole, } from "./command-context";
 
 beforeAll(() => {
   createLogger({ level: "error", },);

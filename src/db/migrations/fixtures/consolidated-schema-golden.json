@@ -69,7 +69,6 @@
     },
     {
       "type": "index",
-// hint: Logic changed on both sides. Requires understanding intent of each change.
       "name": "idx_account_tokens_lookup",
       "tbl_name": "account_tokens",
       "sql": "CREATE INDEX idx_account_tokens_lookup ON account_tokens (token_hash, purpose, consumed_at)"
@@ -2050,6 +2049,12 @@
     },
     {
       "type": "index",
+      "name": "idx_user_worktree_grants_active",
+      "tbl_name": "user_worktree_grants",
+      "sql": "CREATE UNIQUE INDEX idx_user_worktree_grants_active ON user_worktree_grants (user_id) WHERE revoked_at IS NULL"
+    },
+    {
+      "type": "index",
       "name": "idx_users_created_at",
       "tbl_name": "users",
       "sql": "CREATE INDEX idx_users_created_at on users (created_at)"
@@ -3928,6 +3933,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_user_worktree_grants_1",
+      "tbl_name": "user_worktree_grants",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_users_1",
       "tbl_name": "users",
       "sql": ""
@@ -5046,7 +5057,7 @@
       "type": "table",
       "name": "harness_queue_turns",
       "tbl_name": "harness_queue_turns",
-      "sql": "CREATE TABLE harness_queue_turns (id text primary key, batch_id text not null, profile text not null, prompt text not null, status text default 'queued' not null, chat_id text not null references chats (id) on delete cascade, actor_id text not null references actors (id) on delete cascade, requested_by text not null references users (id) on delete cascade, requested_role text, turn_key text, attempts integer default 0 not null, result_message_id text, error_code text, error_message text, created_at text default (datetime('now')) not null, started_at text, finished_at text, owner_slug text, requested_model text, priority integer default 0 not null, deadline_at text)"
+      "sql": "CREATE TABLE harness_queue_turns (id text primary key, batch_id text not null, profile text not null, prompt text not null, status text default 'queued' not null, chat_id text not null references chats (id) on delete cascade, actor_id text not null references actors (id) on delete cascade, requested_by text not null references users (id) on delete cascade, requested_role text, turn_key text, attempts integer default 0 not null, result_message_id text, error_code text, error_message text, created_at text default (datetime('now')) not null, started_at text, finished_at text, owner_slug text, requested_model text, priority integer default 0 not null, deadline_at text, worktree_ref text)"
     },
     {
       "type": "table",
@@ -5764,6 +5775,12 @@
     },
     {
       "type": "table",
+      "name": "user_worktree_grants",
+      "tbl_name": "user_worktree_grants",
+      "sql": "CREATE TABLE user_worktree_grants (id text not null primary key, user_id text not null references users (id) on delete cascade, worktree_ref text not null, granted_by text not null references users (id) on delete restrict, granted_at text default (datetime('now')) not null, expires_at text, revoked_at text, revoked_by text references users (id) on delete restrict)"
+    },
+    {
+      "type": "table",
       "name": "users",
       "tbl_name": "users",
       "sql": "CREATE TABLE users (id text primary key, username text not null unique, display_name text not null, secret_hash text, role text default 'user' not null, status text default 'active' not null, settings text default '{}' not null, birth_date text, age_gate_accepted_at text, row_version integer default 0 not null, created_at text default (datetime('now')) not null, last_seen_at text, encryption_secret text, email text, email_verified_at integer, constraint ck_users_role check (role IN ('admin','moderator','user','creator','player','viewer','guest','bot','tester','custom','solo')))"
@@ -6082,6 +6099,86 @@
     }
   ],
   "tables": {
+    "account_tokens": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "purpose",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "token_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "expires_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "consumed_at",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "channel",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'email'",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "users",
+          "from": "user_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
     "achievements": {
       "info": [
         {
@@ -18976,7 +19073,6 @@
         },
         {
           "cid": 18,
-// hint: Logic changed on both sides. Requires understanding intent of each change.
           "name": "requested_model",
           "type": "TEXT",
           "notnull": 0,
@@ -18994,6 +19090,14 @@
         {
           "cid": 20,
           "name": "deadline_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 21,
+          "name": "worktree_ref",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
@@ -30622,6 +30726,106 @@
         }
       ]
     },
+    "user_worktree_grants": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "worktree_ref",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "granted_by",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "granted_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "expires_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "revoked_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "revoked_by",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "users",
+          "from": "revoked_by",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
+          "seq": 0,
+          "table": "users",
+          "from": "granted_by",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT",
+          "match": "NONE"
+        },
+        {
+          "id": 2,
+          "seq": 0,
+          "table": "users",
+          "from": "user_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
     "users": {
       "info": [
         {
@@ -33666,86 +33870,6 @@
         }
       ],
       "foreignKeys": []
-    },
-    "account_tokens": {
-      "info": [
-        {
-          "cid": 0,
-          "name": "id",
-          "type": "TEXT",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 1
-        },
-        {
-          "cid": 1,
-          "name": "user_id",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 2,
-          "name": "purpose",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 3,
-          "name": "token_hash",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 4,
-          "name": "expires_at",
-          "type": "INTEGER",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 5,
-          "name": "consumed_at",
-          "type": "INTEGER",
-          "notnull": 0,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 6,
-          "name": "created_at",
-          "type": "INTEGER",
-          "notnull": 1,
-          "dflt_value": null,
-          "pk": 0
-        },
-        {
-          "cid": 7,
-          "name": "channel",
-          "type": "TEXT",
-          "notnull": 1,
-          "dflt_value": "'email'",
-          "pk": 0
-        }
-      ],
-      "foreignKeys": [
-        {
-          "id": 0,
-          "seq": 0,
-          "table": "users",
-          "from": "user_id",
-          "to": "id",
-          "on_update": "NO ACTION",
-          "on_delete": "CASCADE",
-          "match": "NONE"
-        }
-      ]
     }
   }
 }

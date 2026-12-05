@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 360
+// size-allow: 379
 // Cohesive turn queue: enqueue, claim, dispatch, recover, cancel.
 
 /**
@@ -114,12 +114,19 @@ export type HarnessQueueDispatch = (
 /** Options for createHarnessTurnQueue. */
 export interface CreateHarnessTurnQueueOptions {
   /** The database the queue's rows land in. */
+  database: Kysely<DB>;
   /** The composed runtime getter; null while the integration is disabled. */
+  runtime: () => HarnessRuntime | null;
   /** Dispatch seam override; tests inject a stub, production the real path. */
+  dispatch?: HarnessQueueDispatch;
   /** Whole-queue in-flight cap; default {@link DEFAULT_MAX_CONCURRENT}. */
+  maxConcurrent?: number;
   /** Instance slug tagged on claims; resolved from the environment by default. */
+  instanceSlug?: string;
   /** Shared admission ceiling; defaults to the process-wide budget. */
+  budget?: SharedAdmissionBudget;
   /** Canonical repo root for worktree resolution; the server cwd by default. */
+  repoRoot?: string;
 }
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */

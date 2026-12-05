@@ -7066,6 +7066,31 @@ export async function insertBackgroundJobs(
   } as any,).execute();
   return id;
 }
+
+/** Insert a account_tokens row. */
+export async function insertAccountTokens(
+  db: Db,
+  user_id: string,
+  purpose: string,
+  token_hash: string,
+  expires_at: number,
+  created_at: number,
+  opts?: { id?: string; consumed_at?: number | null; channel?: string },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("account_tokens",).values({
+    id,
+    user_id,
+    purpose,
+    token_hash,
+    expires_at,
+    created_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
 /** Insert a user_worktree_grants row. */
 export async function insertUserWorktreeGrants(
   db: Db,
@@ -7087,29 +7112,6 @@ export async function insertUserWorktreeGrants(
     user_id,
     worktree_ref,
     granted_by,
-    ...restOpts,
-  } as any,).execute();
-  return id;
-}
-/** Insert a account_tokens row. */
-export async function insertAccountTokens(
-  db: Db,
-  user_id: string,
-  purpose: string,
-  token_hash: string,
-  expires_at: number,
-  created_at: number,
-  opts?: { id?: string; consumed_at?: number | null; channel?: string },
-): Promise<string> {
-  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
-  const id = providedId ?? crypto.randomUUID();
-  await db.insertInto("account_tokens",).values({
-    id,
-    user_id,
-    purpose,
-    token_hash,
-    expires_at,
-    created_at,
     ...restOpts,
   } as any,).execute();
   return id;

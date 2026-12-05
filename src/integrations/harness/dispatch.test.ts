@@ -12,6 +12,7 @@
  * ports, no cross-test state.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";

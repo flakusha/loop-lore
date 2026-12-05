@@ -4,8 +4,8 @@
 import { describe, expect, test, } from "bun:test";
 import { mkdir, mkdtemp, rm, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
-import { join, } from "node:path";
-import { createRtkRunTool, } from "../../harness/external-tools";
+import { join, resolve, } from "node:path";
+import { createRtkRunTool, CTX_CALL, RTK_RUN, } from "../../harness/external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "../../harness/external-tools";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { createExternalToolCommands, } from "./external-tools";
@@ -189,6 +189,7 @@ const assignedPrincipal: RepoAccessPrincipal = {
   userId: "u-1",
   agentWorktree: "/repo/tree/agent-1",
 };
+
 const resolvedRoot = "/repo/tree/agent-1";
 
 function stubTool(name: string,): ToolDefinition {
@@ -250,6 +251,7 @@ const flaggedCtx = {
   positionalArgs: ["status",],
   principal: assignedPrincipal,
 };
+
 const depsOnlyCtx = { ...flaggedCtx, principal: undefined, };
 describe("worktree-scoped external tool commands", () => {
   test("--worktree without a server-issued principal refuses and runs no tool", async () => {
@@ -386,6 +388,7 @@ const grantedResolution: UserWorktreeGrantResolution = {
 function refused(code: "no_active_grant" | "worktree_ref_invalid" | "worktree_mismatch",): UserWorktreeGrantResolution {
   return { ok: false, code, message: `grant ${code}`, };
 }
+
 const grantPrincipal: RepoAccessPrincipal = { kind: principalKind("user",), userId: "u-1", };
 
 interface GrantSeen {

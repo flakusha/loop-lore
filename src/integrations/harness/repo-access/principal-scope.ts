@@ -1,4 +1,4 @@
-// size-allow: 251
+// size-allow: 253
 // The shared ref guard adds one code line; splitting the security resolver is out of scope.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
