@@ -268,9 +268,20 @@ export async function handleImageGeneration(
   // participant may generate images for it — otherwise a user could
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
-  if (req.chatId) {
-    const db = database ?? getDatabase();
-    const access = await checkChatAccess(db, req.chatId, userId, userRole,);
+  const db = database ?? getDatabase();
+  let resolvedChatId = req.chatId;
+  if (req.messageId) {
+    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
+    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
+    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
+      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
+    }
+
+    resolvedChatId = resolvedChatId ?? msg.chat_id;
+  }
+
+  if (resolvedChatId) {
+    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
   }
 
@@ -284,8 +295,6 @@ export async function handleImageGeneration(
   }
 
   const discard = registerDiscardOnCancel(req.chatId, "image-queue",);
-
-  const db = database ?? getDatabase();
 
   // FEAT-065-IMG: a user template renders the final prompt from {{variables}}
   // when provided; the raw `prompt` field is then optional.
