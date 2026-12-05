@@ -40,6 +40,21 @@ import { setTurnWorktreeListerForTests, } from "./repo-access/principal-scope";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Dispatch tests (TASK-harness-production-dispatch-path-runturn-caller-tasktype-mem):
+ * the production caller of the outbound ACP stack.
+ *
+ * Resource contract: ONE in-memory migrated DB per test (its own
+ * user/actor/chat ids), the process-shared admin-settings store (seeded and
+ * reset around every test), in-memory fake adapters, and one exec-log file in
+ * a temp dir (reset to the repo default afterwards). No child process, no
+ * ports, no cross-test state.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
  * Dispatch tests (TASK-harness-production-dispatch-path-runturn-caller-tasktype-mem):
  * the production caller of the outbound ACP stack.
