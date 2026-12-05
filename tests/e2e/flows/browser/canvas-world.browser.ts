@@ -151,6 +151,7 @@ async function openChat(page: Page, chatId: string,): Promise<void> {
     waitUntil: "domcontentloaded",
     timeout: 30_000,
   },);
+
   await page.locator("[data-testid='chat-header']",).waitFor({ state: "attached", timeout: 30_000, },);
   await waitForAlpineReady(page, 15_000,);
 }
@@ -171,6 +172,7 @@ async function openChatSettingsModal(page: Page,): Promise<void> {
       // listener not wired yet — click again
     }
   }
+
   throw new Error("chat-settings modal never opened",);
 }
 
@@ -312,6 +314,7 @@ describe("Canvas and VN write-back", () => {
 
           return seen.size;
         },);
+
         expect(distinctColours,).toBeGreaterThan(1,);
 
         // Click the token centre using the component's own cell size (the hit test
@@ -376,6 +379,7 @@ describe("Canvas and VN write-back", () => {
           .select(["status", "selected_at",],)
           .where("id", "=", choiceId,)
           .executeTakeFirst();
+
         expect(choice?.status,).toBe("selected",);
         expect(choice?.selected_at,).not.toBeNull();
       } finally {
@@ -420,6 +424,7 @@ describe("Canvas and VN write-back", () => {
           .select("current_location_id",)
           .where("id", "=", chatId,)
           .executeTakeFirst();
+
         expect(chat?.current_location_id,).not.toBe(fromLocationId,);
         expect(chat?.current_location_id,).toBe(toLocationId,);
       } finally {
@@ -437,6 +442,7 @@ describe("Canvas and VN write-back", () => {
       const chatId = await seedChat("Gate E2E", {
         gm_config: JSON.stringify({ vnChoicesEnabled: true, },),
       },);
+
       await seedMessage(chatId, `gated scene ${runTag}`,);
 
       // A real, unresolved card: the server gate reads this row, nothing is stubbed.
@@ -470,6 +476,7 @@ describe("Canvas and VN write-back", () => {
             response.url().endsWith(`/api/v1/chats/${chatId}/messages`,),
           { timeout: 20_000, },
         );
+
         await page.click("[data-testid='send-button']",);
 
         const response = await sendResponse;
@@ -485,6 +492,7 @@ describe("Canvas and VN write-back", () => {
           .where("chat_id", "=", chatId,)
           .where("content", "=", content,)
           .executeTakeFirst();
+
         expect(stored,).toBeUndefined();
       } finally {
         errors.assert();
@@ -505,6 +513,7 @@ describe("Canvas and VN write-back", () => {
       const chatId = await seedChat("Gate recovery E2E", {
         gm_config: JSON.stringify({ vnChoicesEnabled: true, },),
       },);
+
       await seedMessage(chatId, `gated scene ${runTag}`,);
 
       const pendingSceneIndex = 3;
@@ -548,6 +557,7 @@ describe("Canvas and VN write-back", () => {
             response.url().endsWith(`/api/v1/chats/${chatId}/messages`,),
           { timeout: 20_000, },
         );
+
         await page.click("[data-testid='send-button']",);
         expect((await sendResponse).status(),).toBe(409,);
 
@@ -644,6 +654,7 @@ describe("Canvas and VN write-back", () => {
             response.url().includes(`/items/${characterItemId}/equip`,),
           { timeout: 20_000, },
         );
+
         await page
           .locator("[data-testid='chat-inventory-panel'] button",)
           .filter({ hasText: "Equip", },)
@@ -657,6 +668,7 @@ describe("Canvas and VN write-back", () => {
           .select("equipped",)
           .where("id", "=", characterItemId,)
           .executeTakeFirst();
+
         expect(equipped?.equipped,).toBe("equipped",);
 
         // ── Battle panel ───────────────────────────────────────────────────
@@ -667,6 +679,7 @@ describe("Canvas and VN write-back", () => {
             response.url().endsWith(`/api/v1/chats/${chatId}/messages`,),
           { timeout: 30_000, },
         );
+
         await page.click("[data-testid='send-button']",);
         expect((await startResponse).status(),).toBe(200,);
 
@@ -679,6 +692,7 @@ describe("Canvas and VN write-back", () => {
             response.url().endsWith(`/api/v1/chats/${chatId}/messages`,),
           { timeout: 30_000, },
         );
+
         await page.locator("[data-battle-action='end']",).click();
         expect((await endResponse).status(),).toBe(200,);
 
@@ -688,6 +702,7 @@ describe("Canvas and VN write-back", () => {
           .where("chat_id", "=", chatId,)
           .orderBy("created_at", "desc",)
           .executeTakeFirst();
+
         expect(battle?.status,).toBe("abandoned",);
       } finally {
         errors.assert();
