@@ -42,57 +42,6 @@ export interface GameCanvasComponent {
   _cellSize(canvas: HTMLCanvasElement,): number;
 }
 
-  /** Current device pixel ratio (1 when the browser reports none). */
-  const currentDpr = (): number => {
-    const dpr = globalThis.devicePixelRatio;
-    return typeof dpr === "number" && dpr > 0 ? dpr : 1;
-  };
-
-  /** Border widths of the canvas (zero outside a browser). */
-  const canvasBorders = (canvas: HTMLCanvasElement,): { left: number; right: number; top: number } => {
-    const computed = globalThis.getComputedStyle?.(canvas,);
-    if (!computed) { return { left: 0, right: 0, top: 0, }; }
-    return {
-      left: Number.parseFloat(computed.borderLeftWidth,) || 0,
-      right: Number.parseFloat(computed.borderRightWidth,) || 0,
-      top: Number.parseFloat(computed.borderTopWidth,) || 0,
-    };
-  };
-
-  /**
-   * CSS width the grid may occupy: the chat column minus the canvas border
-   * (the canvas is content-box sized, so the border sits outside the grid).
-   */
-  const containerWidth = (canvas: HTMLCanvasElement,): number => {
-    const parentWidth = canvas.parentElement?.clientWidth;
-    const rootWidth = root?.clientWidth;
-    const available = typeof parentWidth === "number" && parentWidth > 0
-      ? parentWidth
-      : typeof rootWidth === "number" && rootWidth > 0
-      ? rootWidth
-      : canvas.clientWidth;
-
-    const borders = canvasBorders(canvas,);
-    return Math.max(1, available - borders.left - borders.right,);
-  };
-
-  /** Redraw when the container size changes (viewport resize). */
-  const observeResize = (target: Element,): void => {
-    if (observedTarget === target && resizeObserver) { return; }
-    resizeObserver?.disconnect();
-    observedTarget = target;
-    // Absent in non-browser runtimes - the component still draws, just
-    // without resize-triggered redraws.
-    const Observer = globalThis.ResizeObserver;
-    if (!Observer) { return; }
-    resizeObserver = new Observer(() => {
-      if (destroyed) { return; }
-      component._draw();
-    },);
-
-    resizeObserver.observe(target,);
-  };
-
 (globalThis as unknown as Record<string, unknown>).gameCanvas = function(): GameCanvasComponent {
   // Interval + visibilitychange listener handles, closed over so destroy()
   // can tear both down deterministically.
@@ -106,6 +55,55 @@ export interface GameCanvasComponent {
   // would draw into a swapped-in canvas.
   let root: HTMLElement | null = null;
   let destroyed = false;
+  // One observer at a time: the container is replaced on htmx swaps, so
+  // re-observing swaps the target instead of stacking observers.
+  let resizeObserver: ResizeObserver | null = null;
+  let observedTarget: Element | null = null;
+  /** Current device pixel ratio (1 when the browser reports none). */
+  const currentDpr = (): number => {
+    const dpr = globalThis.devicePixelRatio;
+    return typeof dpr === "number" && dpr > 0 ? dpr : 1;
+  };
+  /** Border widths of the canvas (zero outside a browser). */
+  const canvasBorders = (canvas: HTMLCanvasElement,): { left: number; right: number; top: number } => {
+    const computed = globalThis.getComputedStyle?.(canvas,);
+    if (!computed) { return { left: 0, right: 0, top: 0, }; }
+    return {
+      left: Number.parseFloat(computed.borderLeftWidth,) || 0,
+      right: Number.parseFloat(computed.borderRightWidth,) || 0,
+      top: Number.parseFloat(computed.borderTopWidth,) || 0,
+    };
+  };
+  /**
+   * CSS width the grid may occupy: the chat column minus the canvas border
+   * (the canvas is content-box sized, so the border sits outside the grid).
+   */
+  const containerWidth = (canvas: HTMLCanvasElement,): number => {
+    const parentWidth = canvas.parentElement?.clientWidth;
+    const rootWidth = root?.clientWidth;
+    const available = typeof parentWidth === "number" && parentWidth > 0
+      ? parentWidth
+      : typeof rootWidth === "number" && rootWidth > 0
+      ? rootWidth
+      : canvas.clientWidth;
+    const borders = canvasBorders(canvas,);
+    return Math.max(1, available - borders.left - borders.right,);
+  };
+  /** Redraw when the container size changes (viewport resize). */
+  const observeResize = (target: Element,): void => {
+    if (observedTarget === target && resizeObserver) { return; }
+    resizeObserver?.disconnect();
+    observedTarget = target;
+    // Absent in non-browser runtimes - the component still draws, just
+    // without resize-triggered redraws.
+    const Observer = globalThis.ResizeObserver;
+    if (!Observer) { return; }
+    resizeObserver = new Observer(() => {
+      if (destroyed) { return; }
+      component._draw();
+    },);
+    resizeObserver.observe(target,);
+  };
 
   const component: GameCanvasComponent = {
     chatId: null,
