@@ -41,6 +41,7 @@ import {
 import { principalKind, } from "../../middleware/principal-kind";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
+import { HarnessAuthRequiredError, } from "./adapter-types";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
@@ -66,6 +67,7 @@ export type HarnessDispatchCode =
   | "role_denied"
   | "profile_unknown"
   | "prompt_injection_blocked"
+  | "auth_required"
   | "turn_failed";
 
 /** A refused dispatch. */
@@ -82,6 +84,19 @@ export class HarnessDispatchError extends Error {
     this.name = "HarnessDispatchError";
     this.code = code;
   }
+}
+
+/**
+ * Map a turn failure onto the API-facing dispatch refusal. An ACP auth
+ * refusal keeps its code and fixed, credential-free message; everything else
+ * stays a generic turn failure.
+ * @param error - caught turn error
+ * @returns the typed dispatch refusal.
+ */
+export function toHarnessDispatchError(error: unknown,): HarnessDispatchError {
+  return error instanceof HarnessAuthRequiredError
+    ? new HarnessDispatchError("auth_required", error.message,)
+    : new HarnessDispatchError("turn_failed", (error as Error).message,);
 }
 
 /** Options for one dispatch. */
@@ -306,6 +321,7 @@ export async function dispatchHarnessTurn(
         : { connection: "shared", },
     );
   } catch (error) {
+    const failure = toHarnessDispatchError(error,);
     recordExecRun({
       ...run,
       // No selector resolution on failure: never stamp the caller's alias.
@@ -313,10 +329,10 @@ export async function dispatchHarnessTurn(
       model: "",
       runMs: Date.now() - startedAt,
       result: "error",
-      error: (error as Error).message,
+      error: failure.message,
     },);
 
-    throw new HarnessDispatchError("turn_failed", (error as Error).message,);
+    throw failure;
   }
 
   // Exec-log attribution: the profile the selector resolved, never the

@@ -43,6 +43,7 @@ import {
   type HarnessAcpAdapter,
   HarnessAcpError,
   type HarnessAdapterFactory,
+  HarnessAuthRequiredError,
   type HarnessTurnResult,
   type HarnessUsageReport,
   type ThreadSpawnScope,
@@ -63,6 +64,8 @@ import { recordHarnessSkipReason, } from "./skip-reason-counters";
 // NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
 // its provider-registry subtree breaks module linking when pulled into
 // heavily-mocked graphs (server bootstrap tests) at import time.
+import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
+import { checkHarnessModelPin, } from "./model-id-gate";
 import { type UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — the selector must work before logger init. */
@@ -83,6 +86,8 @@ export interface DispatchSkip {
   profile: string;
   /** Machine-readable denial reason (distinct from capability/limit/breaker skips). */
   code: HarnessDispatchSkipCode;
+  /** Actionable detail for an explicit-model denial, when one exists. */
+  reason?: string;
 }
 
 /** Task types that default to the `good` tier; everything else goes `fast`. */
@@ -341,10 +346,36 @@ export class ProfileSelector {
           recordHarnessSkipReason("capability",);
           continue;
         }
-        if (requirement.model !== undefined && requirement.model !== tier.model) {
-          recordHarnessSkipReason("model_not_allowed",);
-          skips.push({ profile: name, code: HARNESS_MODEL_NOT_ALLOWED, },);
-          continue;
+        if (requirement.model !== undefined) {
+          if (requirement.model !== tier.model) {
+            recordHarnessSkipReason("model_not_allowed",);
+            skips.push({ profile: name, code: HARNESS_MODEL_NOT_ALLOWED, },);
+            continue;
+          }
+
+          const verdict = checkHarnessModelPin({
+            model: requirement.model,
+            flavor: cfg.harness ?? "omp",
+            advertisedModelIds: probe.models,
+          },);
+
+          if (!verdict.ok) {
+            recordHarnessSkipReason("model_not_allowed",);
+            skips.push({
+              profile: name,
+              code: HARNESS_MODEL_NOT_ALLOWED,
+              reason: `${verdict.code}: ${verdict.reason}`,
+            },);
+
+            log()?.warn("harness explicit model refused", {
+              profile: name,
+              flavor: cfg.harness ?? "omp",
+              code: verdict.code,
+              reason: verdict.reason,
+            },);
+
+            continue;
+          }
         }
 
         // single TTL-governed quota poll path; do not add pre-loop unconditional applyUsageReports (BUG 11)
@@ -539,8 +570,9 @@ export class ProfileSelector {
    * @param prompt - the prompt text
    * @param factory - adapter factory for candidates not yet connected
    * @returns the attributed turn result.
+   * @throws {HarnessAuthRequiredError} when an agent reports `auth_required`
    * @throws {HarnessAcpError} kind `prompt` when every candidate failed; the
-   * message names `tos_unacknowledged` / `model_not_allowed` when a denial emptied the list.
+   *   message names `tos_unacknowledged` / `model_not_allowed` when a denial emptied the list.
    */
   async runTurn(
     requirement: TurnRequirement,
@@ -562,7 +594,10 @@ export class ProfileSelector {
 
     if (candidates.length === 0) {
       const shown = safeJsonStringify(requirement,);
-      const reasons = [...new Set(skips.map((skip,) => `${skip.code}:${skip.profile}`),),];
+      const reasons = [
+        ...new Set(skips.map((skip,) => `${skip.code}:${skip.profile}${skip.reason ? ` (${skip.reason})` : ""}`),),
+      ];
+
       const skipNote = reasons.length > 0 ? ` [${reasons.join(", ",)}]` : "";
 
       recordRoutingDecision({
@@ -630,6 +665,14 @@ export class ProfileSelector {
 
         return { result, profile: candidate.profile, tier: candidate.tier, model: candidate.model, };
       } catch (error) {
+        if (error instanceof HarnessAcpError && error.kind === "auth_required") {
+          throw new HarnessAuthRequiredError({
+            profile: candidate.profile,
+            flavor: this.registry.config(candidate.profile,)?.harness ?? "omp",
+            reason: ACP_AUTH_REQUIRED_REASON,
+          },);
+        }
+
         lastError = error instanceof HarnessAcpError
           ? error
           : new HarnessAcpError("prompt", (error as Error).message, { cause: error, },);
