@@ -79,6 +79,7 @@ describe("session token state file", () => {
       "NSFW_MODERATION_HMAC_SECRET",
       "TELEMETRY_PII_SECRET",
     ];
+
     const saved = names.map((name,) => process.env[name]);
     for (const name of names) { delete process.env[name]; }
     delete process.env.NODE_ENV;
@@ -90,6 +91,7 @@ describe("session token state file", () => {
       process.chdir(cwd,);
       if (nodeEnv === undefined) { delete process.env.NODE_ENV; }
       else { process.env.NODE_ENV = nodeEnv; }
+
       for (const [index, name,] of names.entries()) {
         const value = saved[index];
         if (value === undefined) { delete process.env[name]; }

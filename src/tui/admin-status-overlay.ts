@@ -109,10 +109,12 @@ export class AdminStatusOverlay implements Component {
 
       return;
     }
+
     if (matchesKey(data, "r",)) {
       void this.refresh();
       return;
     }
+
     if (/^[1-9]$/.test(data,)) {
       const name = this.cronJobNames[Number(data,) - 1];
       if (name !== undefined) {
@@ -233,6 +235,7 @@ export class AdminStatusOverlay implements Component {
     this.status = result.ok
       ? `Cron ${safe(name,)}: triggered`
       : `Cron ${safe(name,)}: ${safe(result.error,)}`;
+
     this.requestRender();
   }
 }
