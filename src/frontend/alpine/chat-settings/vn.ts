@@ -23,12 +23,19 @@ import type { GmConfig, Message, } from "../types";
 export function toVnMessage(m: Message,): VnMessage {
   const role = m.role as VnMessage["role"];
   const isVnRole = ["assistant", "user", "system",].includes(role,);
+  const speakerId = m.actor_id;
   return {
     id: m.id,
     role: isVnRole ? role : "narration",
     name: m.actor_name,
     content: m.content,
     thinking: m.thinking,
+    avatar_asset_id: m.avatar_asset_id,
+    emotion: m.emotion,
+    speakerId,
+    cast: speakerId
+      ? [{ characterId: speakerId, name: m.actor_name ?? "", avatarAssetId: m.avatar_asset_id, },]
+      : undefined,
     attachments: m.attachments as VnMessage["attachments"],
   };
 }
