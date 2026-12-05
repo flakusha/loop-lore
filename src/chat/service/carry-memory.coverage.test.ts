@@ -115,4 +115,78 @@ describe("carryMemory", () => {
 
     expect(still,).toHaveLength(2,);
   });
+
+  test("carries pin, privacy, scope and recall metadata unchanged", async () => {
+    const secretId = crypto.randomUUID();
+    await insertActorMemories(db, actorId, "private dragon memory", {
+      id: secretId,
+      source_chat_id: sourceChatId,
+      pinned: "pinned",
+      privacy: "private",
+      scope: "timeline",
+      confidence: 0.4,
+      keywords: '["dragon"]',
+      shareability: JSON.stringify({ shareProbability: 0.25, trustedActorIds: [actorId,], blockedActorIds: [], },),
+      review_status: "pending",
+      timeline_id: "prime",
+      extraction_kind: "carry_forward",
+      strength: 0.6,
+      decay_rate: 0.1,
+      expires_at: "2099-01-01T00:00:00Z",
+      source_message_ids: '["msg-1"]',
+      source_chat_ids: '["chat-a"]',
+      context_window_start: "day-1",
+      context_window_end: "day-2",
+    } as never,);
+
+    const original = await db
+      .selectFrom("actor_memories",)
+      .selectAll()
+      .where("id", "=", secretId,)
+      .executeTakeFirstOrThrow();
+
+    await carryMemory(db, sourceChatId, targetChatId,);
+    const carried = await db
+      .selectFrom("actor_memories",)
+      .selectAll()
+      .where("content", "=", "private dragon memory",)
+      .where("source_chat_id", "=", targetChatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(carried.id,).not.toBe(original.id,);
+    expect(carried.confidence,).toBe(0.4,);
+    expect(carried.keywords,).toBe('["dragon"]',);
+    const columns = [
+      "actor_id",
+      "content",
+      "memory_type",
+      "confidence",
+      "importance",
+      "keywords",
+      "created_at",
+      "updated_at",
+      "expires_at",
+      "decay_rate",
+      "strength",
+      "last_accessed_at",
+      "source_message_id",
+      "context",
+      "world_id",
+      "user_id",
+      "scope",
+      "pinned",
+      "privacy",
+      "review_status",
+      "shareability",
+      "source_message_ids",
+      "source_chat_ids",
+      "extraction_kind",
+      "context_window_start",
+      "context_window_end",
+      "emotion_impact",
+      "timeline_id",
+    ] as const;
+
+    for (const column of columns) { expect(carried[column],).toEqual(original[column],); }
+  });
 });

@@ -24,8 +24,9 @@
 | `world` | Visible in every chat of the same world (`world_id` match). |
 | `party` | Visible only in chats of the memory's **party lineage**: its `source_chat_id` + that chat's ancestor chain via `chats.parent_chat_id` (party-split branches inherit; branch-formed memories do not flow back up until a merge). Rejection reason `scope:party_mismatch`. |
 | `timeline` | Visible only in chats of the memory's bound timeline. Rejection reason `scope:timeline_mismatch`. |
+| `harness` | Visible only in the same harness session/chat (`source_chat_id` === consuming chat id); never leaks into unrelated chats. Rejection reason `scope:harness_mismatch`. |
 
-Secret memories (`privacy: secret`) evaluate shareability FIRST and skip the scope check entirely — a trusted viewer receives a secret regardless of party/timeline scope (pre-existing semantic, now covering the new scopes too).
+Secret memories (`privacy: secret`) use shareability to override privacy (a trusted viewer receives a secret), but scope still gates injection: world/party/timeline/harness rows never cross their chat, world, timeline or session boundary even when trusted.
 
 **Timeline binding**: `actor_memories.timeline_id` (migration `085_actor_memories_timeline_id`; plain slug, no FK). NULL = timeline-AGNOSTIC — visible in every timeline. It is both the backfilled state of all pre-085 rows (existing visibility unchanged) and the explicit cross-timeline sharing exception ("GM-created lore or rare events seed knowledge across timelines"). New rows are bound at extraction: `storeMemories` copies the source chat's `chats.timeline_id` (NOT NULL DEFAULT 'prime', migration `048_chats_timeline_id`); an unresolvable chat row stores NULL.
 
