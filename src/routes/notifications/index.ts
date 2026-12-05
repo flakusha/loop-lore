@@ -14,7 +14,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { NotificationService, } from "../../notifications/service";
 import { ErrorResponse, Id, NotificationPreferencesBody, SuccessResponse, } from "../../validation/schemas";
-import { jsonResponse, withUserAuth, } from "../http-utils";
+import { jsonResponse, notFoundResponse, withUserAuth, } from "../http-utils";
 import { NotificationStreamer, } from "./stream";
 
 export { NotificationStreamer, } from "./stream";
@@ -69,7 +69,10 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
       (ctx: any,) =>
         withUserAuth(ctx, async (userId,) => {
           if (ctx.body.read === true) {
-            await new NotificationService(database,).markRead(ctx.params.id, userId,);
+            // One ownership-scoped write, so a missing or foreign id affects no
+            // row and answers 404 instead of a fake success.
+            const updated = await new NotificationService(database,).markRead(ctx.params.id, userId,);
+            if (!updated) { return notFoundResponse("Notification not found",); }
           }
 
           return jsonResponse({ ok: true, },);
@@ -80,6 +83,7 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
         response: {
           200: SuccessResponse,
           401: ErrorResponse,
+          404: ErrorResponse,
         },
         detail: {
           summary: "Mark notification read",
@@ -105,13 +109,15 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
     },)
     .delete(`${prefix}/notifications/:id`, (ctx: any,) =>
       withUserAuth(ctx, async (userId,) => {
-        await new NotificationService(database,).delete(ctx.params.id, userId,);
+        const deleted = await new NotificationService(database,).delete(ctx.params.id, userId,);
+        if (!deleted) { return notFoundResponse("Notification not found",); }
         return jsonResponse({ ok: true, },);
       },), {
       params: t.Object({ id: Id, },),
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
+        404: ErrorResponse,
       },
       detail: {
         summary: "Delete notification",
