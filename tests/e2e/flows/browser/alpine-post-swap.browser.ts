@@ -144,4 +144,54 @@ describe("Post-swap Alpine hydration E2E", () => {
       await ctx.closeAllPages();
     }
   }, 60_000,);
+
+  test("after:swap hydrates ctx.target when the trigger stays connected", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: RESOURCE_NOISE, },);
+    try {
+      await page.goto(`${ctx.url}/views/chat`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
+      await page.waitForFunction(() => (globalThis as Record<string, unknown>).htmx !== undefined, {
+        timeout: 15_000,
+      },);
+
+      // htmx 2 puts the swapped node in detail.ctx.target while e.target stays
+      // the still-connected trigger. A detached target proves the handler used
+      // ctx.target instead of scanning only the trigger subtree.
+      const result = await page.evaluate(() => {
+        const iso = "2020-01-02T03:04:05Z";
+        const trigger = document.createElement("button",);
+        document.body.append(trigger,);
+        const swapped = document.createElement("div",);
+        const time = document.createElement("time",);
+        time.setAttribute("datetime", iso,);
+        time.setAttribute("data-client-date", "date",);
+        time.textContent = iso;
+        swapped.append(time,);
+        trigger.dispatchEvent(
+          new CustomEvent("htmx:after:swap", {
+            bubbles: true,
+            detail: { ctx: { target: swapped, }, },
+          },),
+        );
+
+        const hydrated = {
+          triggerConnected: trigger.isConnected,
+          raw: iso,
+          text: time.textContent,
+          expected: new Date(iso,).toLocaleDateString(),
+        };
+
+        trigger.remove();
+        return hydrated;
+      },);
+
+      expect(result.triggerConnected,).toBe(true,);
+      expect(result.text,).toBe(result.expected,);
+      expect(result.text,).not.toBe(result.raw,);
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 60_000,);
 });

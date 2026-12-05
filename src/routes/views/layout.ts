@@ -152,7 +152,13 @@ function wrapWithLayout(
   const safeLocale = locale && isLocale(locale,) ? locale : "en";
   layout = layout.replace("{{locale}}", () => safeLocale,);
   layout = layout.replace("{{localeDir}}", () => LOCALE_REGISTRY[safeLocale].direction,);
-  if (title) { layout = layout.replace(/<title>.*?<\/title>/, () => `<title>${title} — Loop Lore</title>`,); }
+  if (title) {
+    layout = layout.replace(
+      /<title>.*?<\/title>/,
+      () => `<title>${escapeHtml(title,)} — Loop Lore</title>`,
+    );
+  }
+
   layout = layout.replace(
     "{{demoLoginLink}}",
     () => (layoutConfig().authRequired ? "" : DEMO_LOGIN_LINK_HTML),
