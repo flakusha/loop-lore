@@ -13,10 +13,10 @@
 
 ## Summary
 
-Epic epic-2d-sprite-world assumes map_zones rects exist but no UI authors them. epic-world-management-ui covers location CRUD, not zone rects (x,y,w,h,z_layer,parallax). Add zone-rect editing to world-management UI (canvas-backed editor reusing the view-only canvas component from FEAT-2d-world-view-only-canvas-map). Blocks seeded population UX; unblocks procgen stub-then-populate review.
+2026-12-05 correction: `map_zones` and `world_maps` already ship (`src/db/migrations/002_worlds.ts:313-325`, `src/worlds/maps.ts:52-187`), and `upsertZone` has an update branch, but the route layer exposes only POST/GET with no `zoneId`, PUT or DELETE (`src/routes/worlds/map-zone-routes.ts:77-87,106-212`). The writer API must land first: `.plan/tickets/TASK-expose-zone-update-and-delete-routes.md`. Then add the rect editor to world management, reusing the read-only canvas pattern from `src/frontend/alpine/world-map.ts:99-171`. No new table.
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] Zone update/delete routes exist before the editor calls them.
+- [ ] Rect edits (x, y, w, h, z_layer, parallax) round-trip through the zone API with world/owner scoping.
+- [ ] The editor reuses the canvas drawing helpers; targeted world-management tests pass.

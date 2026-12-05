@@ -10,14 +10,14 @@
 
 **Summary:**
 
-Three mulberry32 implementations exist (src/autonomy/rng.ts:23 canonical, src/rpg/bestiary.ts:208, src/worlds/resource-core.ts:80) while src/chat/random-events.ts still uses Math.random twice (:125,:192). Consolidate callers onto src/autonomy/rng.ts (mulberry32/hashSeed/deriveTickRng) so the seeded-procgen ticket (FEAT-2d-world-seeded-procgen) gets deterministic demo data. Research: .tmp/research/2d-canvas-3d-world/README.md sections 3 and 5. Acceptance: single mulberry32 source; random-events.ts deterministic under seed; existing consumers (conditions, encounters, anomalies, resources, tick) unchanged in behavior. Caveats: seed changes alter world content — keep seed derivation stable; no behavior change to live encounter tables in the same commit, migration-only.
+2026-12-05 re-verification: `src/autonomy/rng.ts:23-32,68-73` already ships the canonical `mulberry32`/`hashSeed`/`deriveTickRng`, and `src/worlds/resource-core.ts:80` still carries a duplicate. `src/chat/random-events.ts:125,192` uses `Math.random`; shipped presets default `seed: null` (`src/autonomy/config/presets.ts:31,38,45,55`), so determinism is opt-in. Consolidate callers onto the shared util, inject `deriveTickRng` into random-events, and add opt-in seeded presets so `FEAT-2d-world-seeded-procgen-stub-then-populate-location-sync` gets reproducible demo data without changing live default behaviour. Evidence: `.tmp/research/inchat-canvas-worldgen-nav-2026-12-05.md` §1, §5.5.
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+Keep the canonical util in `src/autonomy/rng.ts`; remove the duplicate in `src/worlds/resource-core.ts` and check `src/rpg/bestiary.ts` before deleting any further copy. Seed derivation must stay stable — a changed seed silently rewrites world content. The older unbound ticket `TASK-2d-world-review-shared-seeded-rng-util-for-deterministic-pro.md` is corrected to point here as the canonical slice.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] A single `mulberry32` implementation remains in `src/`; resource-core imports the shared helper.
+- [ ] `random-events.ts` accepts an injected RNG and reproduces a run from the same seed.
+- [ ] At least one opt-in seeded preset produces the same skeleton twice; default `seed: null` behaviour is unchanged.
