@@ -372,6 +372,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
   },);
 
   registry = composed;
+
   const ledger = new UsageLedger();
   const breaker = new ProfileBreaker((profile,) => composed.healthThresholds(profile,));
   const selector = new ProfileSelector({ registry: composed, ledger, breaker, }, {

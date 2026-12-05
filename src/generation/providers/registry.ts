@@ -6,21 +6,21 @@
 // resolveProvider() handles resolution order: user BYO key → chat → server default.
 // See .plan/epics/epic-provider-plugin-ecosystem.md.
 // size-allow: 275
+import type { Kysely, } from "kysely";
+import { getUnhealthyProviders, } from "../../admin/provider-health";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import type { Kysely, } from "kysely";
-import type { LLMProvider, UserApiKeyResolver, } from "./types";
+import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
+import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
 import type { TaskSignal, } from "../routing/task-signal";
 import { AnthropicProvider, } from "./anthropic";
+import { circuitBreaker, } from "./circuit-breaker";
 import { DeepLProvider, } from "./deepl";
 import { GoogleTranslateProvider, } from "./google-translate";
 import { LibreTranslateProvider, } from "./libretranslate";
 import { OllamaNativeProvider, } from "./ollama-native";
 import { OpenAiCompatibleProvider, } from "./openai-compatible";
-import { cachedInputTokensFor, routingReorders, sharedRouter, } from "../routing/router";
-import { circuitBreaker, } from "./circuit-breaker";
-import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
-import { getUnhealthyProviders, } from "../../admin/provider-health";
+import type { LLMProvider, UserApiKeyResolver, } from "./types";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
