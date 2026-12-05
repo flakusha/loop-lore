@@ -46924,6 +46924,20 @@
     "status": "open",
     "git_issue": "ee4cc8f"
   },
+  "TASK-HARNESS-AUTO-ALLOW-SECRET-RESOLVED-PATH-RECHECK": {
+    "hash": "85f5d7e",
+    "git_issue": "85f5d7e",
+    "extid": "TASK-HARNESS-AUTO-ALLOW-SECRET-RESOLVED-PATH-RECHECK",
+    "type": "TASK",
+    "title": "Harness auto-allow secret resolved-path recheck",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-auto-allow-secret-resolved-path-recheck.md",
+    "status": "in_progress"
+  },
   "TASK-HARNESS-BACKLOG-JIRA": {
     "hash": "7ab14da",
     "extid": "TASK-HARNESS-BACKLOG-JIRA",
