@@ -11,6 +11,7 @@
  *                 with "1", so startup never recurses.
  */
 import { join, resolve, } from "node:path";
+import { loadConfig, } from "../../config/load";
 import { getDatabase, } from "../../db";
 import { createLogger, } from "../../logger";
 import { notifyOnCrashThreshold, } from "./notify";
@@ -35,6 +36,20 @@ export function watchdogBootMode(
 }
 
 /**
+ * The child inherits env + config files, so loadConfig on its cwd is the one
+ * source of truth for the bind port. WATCHDOG_HEALTH_URL is the manual override.
+ * @param configPort - effective server.port the child binds
+ * @param env - supervisor environment
+ * @returns the URL the supervisor must probe
+ */
+export function resolveWatchdogHealthUrl(
+  configPort: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  return env.WATCHDOG_HEALTH_URL ?? `http://127.0.0.1:${configPort}/health/live`;
+}
+
+/**
  * Run the supervisor in this process until it stops; the caller owns the exit.
  * @throws When the logger or database handle cannot be initialised.
  */
@@ -44,8 +59,10 @@ export async function runWatchdogSupervisor(): Promise<number> {
   // owns the first-boot contention exit code). The ticket original path is stale.
   // ponytail: env-only opt-in; add a config-schema field when operators need file-based enablement.
   const startPath = join(rootDir, "src/server/index.ts",);
-  const port = process.env.PORT ?? "3000";
-  const healthUrl = process.env.WATCHDOG_HEALTH_URL ?? `http://127.0.0.1:${port}/health/live`;
+  // The child spawns with cwd=rootDir: config (including PORT overrides) is
+  // its effective port. Probing PORT ?? 3000 caused a permanent kill loop.
+  const configPort = loadConfig(rootDir,).server.port;
+  const healthUrl = resolveWatchdogHealthUrl(configPort,);
 
   const logger = createLogger();
   const writer = createTransitionWriter(getDatabase(), logger,);

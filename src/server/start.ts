@@ -26,7 +26,6 @@ import { setVideoBackendInstances, } from "../generation/video-backend-instances
 import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
 import { applyStoredInboundSettings, initInboundSettings, } from "../integrations/inbound/settings";
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
-import { runBootIntegrityGate, } from "../integrity/boot";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
@@ -66,6 +65,19 @@ import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } f
 
 import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { setStartupReady, } from "./startup-checks";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 350
@@ -233,7 +245,16 @@ export async function start() {
     server?: Bun.Server<TerminalSocketData>,
   ): Promise<Response | undefined> => {
     if (!ready) {
-      return new Response("Server is starting", { status: 503, headers: { "Retry-After": "1", }, },);
+      // Health probes must answer while boot continues: 503/pending from the
+      // readiness route, 200 from liveness. Everything else stays gated.
+      const path = new URL(request.url,).pathname;
+      const health = config.observability?.health;
+      if (
+        !((health?.liveness && path === "/health/live") ||
+          (health?.readiness && path === "/health/ready"))
+      ) {
+        return new Response("Server is starting", { status: 503, headers: { "Retry-After": "1", }, },);
+      }
     }
 
     if (server && isTerminalUpgradeRequest(request,)) {
@@ -266,7 +287,7 @@ export async function start() {
   // Unclean-shutdown detection + startup integrity gate. On a fail verdict
   // this enters safe mode; the central request gate rejects writes.
   // Best-effort fs + a bounded PRAGMA quick_check; never blocks boot.
-  runBootIntegrityGate(serverLogger,);
+  checkBootIntegrityGate(serverLogger,);
 
   // Startup health check — scan after the schema exists so the boot scan
   // populates model_capabilities before the first request.
@@ -365,7 +386,8 @@ export async function start() {
   // ── HTTPS server (TLS certs configured or auto-generated) ─
   let httpsServer: ReturnType<typeof serve> | undefined;
   if (tlsFiles) {
-    const httpsPort = config.server.port + 443;
+    // No +443 heuristic: a port-0 boot must never bind privileged 443.
+    const httpsPort = config.server.httpsPort ?? 0;
     httpsServer = serve({
       port: httpsPort,
       hostname: bindAddress,
@@ -483,10 +505,18 @@ export async function start() {
   }
 
   // ── Pre-compress static assets + hash-inject HTML ──────
-  await initAssetCompression(logger,);
+  // Backgrounded: the build is async and would otherwise hold the listener
+  // after it opened. /health/ready reports frontend.build pending until done.
+  void initAssetCompression(logger,).catch((error: unknown,) => {
+    logger.error("asset compression failed", error instanceof Error ? error : undefined, {
+      module: "server",
+    },);
+  },);
 
-  // Plugins, seeds and assets are ready — open the traffic gate.
+  // Plugins and seeds are ready — open the traffic gate.
   ready = true;
+  markBootRunning();
+  setStartupReady();
 
   // ── stdio-proxy listener (Design B) ──────────────────────────
   // Local-only relay target for `--proxy` stdio shims (see

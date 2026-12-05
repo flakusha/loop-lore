@@ -143,6 +143,20 @@ export function getSqliteDatabase(): Database | null {
 }
 
 /**
+ * A legacy DB is only worth mentioning when the operator has not chosen an
+ * explicit path — an explicit `LOOP_LORE_DB_PATH` is already an intentional move.
+ * @param dbOverride - explicit DB path from env, if any
+ * @param legacyDb - discovered legacy file, if any
+ * @returns the path to warn about, or null when no warning is warranted
+ */
+export function legacyWarningTarget(
+  dbOverride: string | undefined,
+  legacyDb: string | null,
+): string | null {
+  return dbOverride || legacyDb === null ? null : legacyDb;
+}
+
+/**
  * Point the operator at a legacy repo-local database once per process.
  * Docs-only migration: never moves anything, just prints the exact `cp -a`.
  * @param dbPath - the resolved live path about to be opened
@@ -152,11 +166,12 @@ function warnOnLegacyData(dbPath: string,): void {
     return;
   }
 
-  legacyMigrationWarned = true;
-  const legacyDb = findFirstLegacyDb(dbPath,);
+  const legacyDb = legacyWarningTarget(process.env.LOOP_LORE_DB_PATH, findFirstLegacyDb(dbPath,),);
   if (!legacyDb) {
     return;
   }
+
+  legacyMigrationWarned = true;
 
   // console, not the app logger: this fires before logging is initialized
   // (getDatabase runs during boot and in logger-less tests).

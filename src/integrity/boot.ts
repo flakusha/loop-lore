@@ -11,13 +11,24 @@ import {
   clearRunning,
   defaultIntegrityPaths,
   type IntegrityResult,
+  markRunning,
   runStartupIntegrityGate,
 } from "./crash-recovery";
 import { createNodeSentinelFs, } from "./node-fs";
 import { createSqliteIntegrityChecker, } from "./sqlite-check";
 
+/** Detect an unclean shutdown without claiming ownership of the sentinel. */
+export function checkBootIntegrityGate(logger: Logger,): IntegrityResult | null {
+  return runBootIntegrityGate(logger, false,);
+}
+
+/** Claim the sentinel only once boot actually succeeded. */
+export function markBootRunning(): void {
+  markRunning(createNodeSentinelFs(), defaultIntegrityPaths().sentinel,);
+}
+
 /** Run the startup integrity gate against the live DB + instance paths. */
-export function runBootIntegrityGate(logger: Logger,): IntegrityResult | null {
+export function runBootIntegrityGate(logger: Logger, mark = true,): IntegrityResult | null {
   const sqlite = getSqliteDatabase();
   if (!sqlite) {
     logger.warn("integrity gate skipped: no sqlite handle", { module: "integrity", },);
@@ -29,6 +40,7 @@ export function runBootIntegrityGate(logger: Logger,): IntegrityResult | null {
     paths: defaultIntegrityPaths(),
     checker: createSqliteIntegrityChecker(sqlite,),
     logger,
+    mark,
   },);
 }
 

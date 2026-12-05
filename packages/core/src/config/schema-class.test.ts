@@ -48,6 +48,7 @@ describe("ConfigSchema", () => {
     const map = envMap();
     expect(map.TLS_KEY,).toBe("server.tls.key",);
     expect(map.SERVER_PUBLIC_ORIGIN,).toBe("server.publicOrigin",);
+    expect(map.SERVER_HTTPS_PORT,).toBe("server.httpsPort",);
     expect(map.TRANSPORT_COMPRESSION_ENABLED,).toBe("transport.compression.enabled",);
     expect(map.TRANSPORT_MAX_FRAME_SIZE,).toBe("transport.limits.maxFrameSize",);
   });

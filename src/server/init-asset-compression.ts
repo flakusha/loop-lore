@@ -1,44 +1,74 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawnSync, } from "node:child_process";
-import { existsSync, statSync, } from "node:fs";
+import { spawn, } from "node:child_process";
+import { existsSync, readdirSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import { compressAssets, copyDirectory, } from "../content/compress";
-import { injectContentHashes, } from "../content/hash-injection";
+import { HASHED_ASSET_PATTERN, injectContentHashes, } from "../content/hash-injection";
 import type { Logger, } from "../logger/types";
-import { DOCS_PATH, walkDirectorySync, } from "./static-files";
+import { resolveAssetRoots, } from "./asset-roots";
+import { walkDirectorySync, } from "./static-files";
+
+/**
+ * The build emits `alpine-init-<hash>.js`, never `app.js`. A legacy unhashed
+ * build still counts so existing installs do not rebuild on every boot.
+ * @param publicDir - resolved public output dir
+ * @returns true when a usable bundle is present
+ */
+export function frontendBundlePresent(publicDir: string,): boolean {
+  try {
+    if (existsSync(join(publicDir, "app.js",),)) { return true; }
+    return readdirSync(publicDir,).some((file,) => file.endsWith(".js",) && HASHED_ASSET_PATTERN.test(file,));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Async build: a sync spawn would block the listener while probes wait.
+ * @param repoRoot - checkout to run the build script in
+ * @param baseDir - per-instance output dir forwarded to the build script
+ * @returns the build exit code
+ */
+async function buildFrontend(repoRoot: string, baseDir: string,): Promise<number> {
+  return new Promise<number>((resolve,) => {
+    const child = spawn("bun", ["run", "build:frontend",], {
+      cwd: repoRoot,
+      stdio: ["ignore", "inherit", "inherit",],
+      env: { ...process.env, LOOP_LORE_ASSET_OUTPUT_DIR: baseDir, },
+    },);
+
+    child.once("error", () => resolve(1,),);
+    child.once("close", (code,) => resolve(code ?? 1,),);
+  },);
+}
 
 /**
  * Ensure the frontend bundle exists (auto-build if missing), copy source
- * public/views into dist, pre-compress static assets, and inject content-hash
- * references into HTML for immutable-cache support.
- *
- * All paths are resolved relative to this module's location in the built tree.
+ * public/views into the instance output dir, pre-compress static assets, and
+ * inject content-hash references into HTML for immutable-cache support.
  * @param logger
  * @returns {Promise<void>}
  */
 export async function initAssetCompression(logger: Logger,): Promise<void> {
-  const distPublic = join(import.meta.dir, "..", "..", "dist", "public",);
-  const jsTarget = join(distPublic, "app.js",);
+  const roots = resolveAssetRoots();
+  const destinationPublicDirectory = roots.publicDir;
 
   // ── Auto-build frontend JS if missing ────────────────────
-  if (!existsSync(jsTarget,)) {
+  if (!frontendBundlePresent(destinationPublicDirectory,)) {
     logger.info({ message: "Frontend JS not built — auto-building...", },);
-    const result = spawnSync("bun", ["run", "build:frontend",], {
-      stdio: ["ignore", "inherit", "inherit",],
-    },);
+    const status = await buildFrontend(roots.repoRoot, roots.baseDir,);
 
-    if (result.status === 0) {
+    if (status === 0) {
       logger.info({ message: "Frontend build complete", },);
     } else {
       logger.error({ message: "Frontend build failed — some features unavailable", },);
     }
   }
 
-  const sourcePublicDirectory = join(import.meta.dir, "..", "..", "src", "public",);
-  const sourceViewsDirectory = join(import.meta.dir, "..", "..", "src", "views",);
-  const destinationPublicDirectory = join(import.meta.dir, "..", "..", "dist", "public",);
+  const sourcePublicDirectory = join(roots.repoRoot, "src", "public",);
+  const sourceViewsDirectory = join(roots.repoRoot, "src", "views",);
 
   // Helper: check if source is newer than destination
   /**
@@ -80,8 +110,12 @@ export async function initAssetCompression(logger: Logger,): Promise<void> {
     }
   }
 
-  if (existsSync(DOCS_PATH,)) {
-    compressionJobs.push({ label: "docs", src: DOCS_PATH, dest: DOCS_PATH, },);
+  if (existsSync(roots.sourceDocsDir,)) {
+    if (roots.docsDir !== roots.sourceDocsDir) {
+      copyDirectory(roots.sourceDocsDir, roots.docsDir,);
+    }
+
+    compressionJobs.push({ label: "docs", src: roots.sourceDocsDir, dest: roots.docsDir, },);
   }
 
   // Inject content-hashed filenames into HTML (enables immutable cache for hashed assets)
