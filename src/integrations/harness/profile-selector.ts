@@ -48,10 +48,16 @@ import {
   getHarnessAdminSettings,
   isHarnessAdminSettingsSeeded,
 } from "./admin-settings";
+import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
 import { covers, pinnedTo, tosDenied, } from "./profile-admission";
 import { ProfileBreaker, } from "./profile-breaker";
 import { costOf, discoveredCosts, } from "./profile-pricing";
 import { type ProfileRegistry, } from "./profile-registry";
+import { providerTosGated, } from "./provider-tos";
+// NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
+// its provider-registry subtree breaks module linking when pulled into
+// heavily-mocked graphs (server bootstrap tests) at import time.
+import { type UsageLedger, } from "./usage-ledger";
 import { type UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — the selector must work before logger init. */
@@ -104,6 +110,14 @@ export interface TurnRequirement {
   priority?: number;
   /** Explicit `provider/id`; admitted only when configured and advertised for the tier. */
   model?: string;
+  /**
+   * Declared routing-budget prognosis inputs (urgency / capability class /
+   * token estimate). When present, the routing-rule budget of
+   * `TASK-harness-budget-prognosis-and-execution-order` decides whether the
+   * turn fits and in which order the admitted candidates run. Absent = no
+   * prognosis, and the admission order below stands unchanged.
+   */
+  prognosis?: PrognosisTask;
 }
 
 /** One selectable (profile, tier) candidate. */
@@ -179,13 +193,7 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
 
 /** */
 export class ProfileSelector {
-  private readonly options: ProfileSelectorOptions;
 
-  private readonly registry: ProfileRegistry;
-
-  private readonly ledger: UsageLedger;
-
-  private readonly breaker: ProfileBreaker;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
@@ -200,7 +208,6 @@ export class ProfileSelector {
     this.quality = options.qualityByModel ?? new Map();
     this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
     this.clock = options.clock ?? Date.now;
-  }
 
   /**
    * Probe every configured profile and return the ordered candidate list:
@@ -210,7 +217,6 @@ export class ProfileSelector {
    */
   async select(requirement: TurnRequirement,): Promise<TurnCandidate[]> {
     return (await this.walk(requirement,)).candidates;
-  }
 
   /**
    * Walk every configured profile and split admission into survivors and
@@ -235,7 +241,11 @@ export class ProfileSelector {
       ? "good"
       : "fast";
 
-    const tiers: HarnessTierId[] = requirement.preferredTier !== undefined
+    const tiers: HarnessTierId[] = requirement.prognosis !== undefined
+      // A declared prognosis owns the pool decision (rule 3), so both tiers
+      // are admitted and the routing-rule budget picks among them.
+      ? ["good", "fast",]
+      : requirement.preferredTier !== undefined
       ? [wantedTier,]
       : preferredByPriority !== null && preferredByPriority !== wantedTier
       ? [preferredByPriority, wantedTier,]
@@ -302,8 +312,28 @@ export class ProfileSelector {
       compareCandidateQuality(qualityScoreFor(this.quality, a.model,), qualityScoreFor(this.quality, b.model,),)
     );
 
+    // Budget prognosis: the routing-rule budget owns the final admission
+    // verdict — whether the turn fits at all, and the execution order. One
+    // call site, after every existing gate has admitted its candidates.
+    if (requirement.prognosis) {
+      const byFact = new Map<PrognosisCandidate, TurnCandidate>();
+      for (const candidate of candidates) {
+        byFact.set(this.prognosisFacts(candidate, discovered,), candidate,);
+      }
+
+      const decision = prognose(requirement.prognosis, [...byFact.keys(),],);
+      if (!decision.fits) { return { candidates: [], skips, }; }
+
+      const ordered: TurnCandidate[] = [];
+      for (const fact of decision.order) {
+        const candidate = byFact.get(fact,);
+        if (candidate) { ordered.push(candidate,); }
+      }
+
+      return { candidates: ordered, skips, };
+    }
+
     return { candidates, skips, };
-  }
 
   /**
    * Replace the board quality table, called when the ingested rankings load.
@@ -311,7 +341,6 @@ export class ProfileSelector {
    */
   setBoardScores(scores: Map<string, number>,): void {
     this.quality = scores;
-  }
 
   /**
    * Drop candidates whose honkbox catalog entry cannot accept text. One
@@ -348,7 +377,6 @@ export class ProfileSelector {
         candidates.splice(index, 1,);
       }
     }
-  }
 
   /**
    * Poll the live adapter's quota surface before candidate admission: once
@@ -374,7 +402,6 @@ export class ProfileSelector {
     }
 
     this.ledger.applyUsageReports(profile, reports,);
-  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -443,17 +470,28 @@ export class ProfileSelector {
     }
 
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
-  }
 
-  private readonly costs: Map<string, number>;
 
-  private quality: Map<string, number>;
+  /**
+   * The already-available facts prognosis needs about one admitted candidate:
+   * the discovered price, whether the flavor is subscription-backed, and the
+   * tokens left in the profile's daily window. Cache allocation and latency
+   * have no source yet, so rules 2 and 4 stay inert at this seam.
+   * @param candidate - the admitted candidate
+   * @param discovered - the prices the discovered candidates carry
+   * @returns the prognosis view of that candidate.
+   */
+  private prognosisFacts(candidate: TurnCandidate, discovered: Map<string, number>,): PrognosisCandidate {
+    const cfg = this.registry.config(candidate.profile,);
+    const cap = cfg?.limits?.tokensPerDay;
+    const used = this.ledger.snapshot().find((row,) => row.profile === candidate.profile)?.tokensInDay ?? 0;
 
-  private readonly quotaTtlMs: number;
-
-  private readonly clock: () => number;
-
-  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
-
-  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
+    return {
+      profile: candidate.profile,
+      tier: candidate.tier,
+      model: candidate.model,
+      costPer1kTokens: this.costOf(discovered, candidate.model,),
+      subscription: cfg === undefined ? undefined : providerTosGated(cfg.harness,),
+      remainingTokens: cap === undefined ? null : Math.max(0, cap - used,),
+    };
 }
