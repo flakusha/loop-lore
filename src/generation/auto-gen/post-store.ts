@@ -151,8 +151,7 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
     },);
   }
 
-  // Cache residency outlives one generation: the next route uses it as a
-  // soft tie-break, never as an admission gate.
+  // Cache residency is a soft tie-break hint, never an admission gate.
   noteCachedInputTokens(resolvedProviderName, resolvedModel, tokenUsage.cachedInputTokens,);
 
   if (isTelemetryEnabled()) {

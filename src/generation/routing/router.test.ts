@@ -27,6 +27,20 @@ import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
  * unknown-metadata rule, and the config-rule / fallback-cap knobs.
  */
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Router tests: one per strategy, capability filtering, determinism, the
+ * unknown-metadata rule, and the config-rule / fallback-cap knobs.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Router tests: one per strategy, capability filtering, determinism, the
+ * unknown-metadata rule, and the config-rule / fallback-cap knobs.
+ */
+
 /** A candidate with no cost/latency annotations — the common case. */
 function bare(name: string,): RoutableModel {
   return { name, model: `${name}-model`, capabilities: {}, };
