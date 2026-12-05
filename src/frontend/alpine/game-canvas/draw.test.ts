@@ -19,11 +19,13 @@ interface CtxCalls {
   setTransform: number[][];
   clearRect: number[][];
   fillText: unknown[][];
+  fillRect: number[][];
+  arc: number[][];
 }
 
 /** Canvas stub: real width/height attrs plus a CSS-px style box. */
 function stubCanvas() {
-  const calls: CtxCalls = { setTransform: [], clearRect: [], fillText: [], };
+  const calls: CtxCalls = { setTransform: [], clearRect: [], fillText: [], fillRect: [], arc: [], };
   const noop = () => undefined;
   const ctx = {
     canvas: null as unknown as { width: number; height: number; style: Record<string, string> },
@@ -36,6 +38,10 @@ function stubCanvas() {
     fillText: (...args: unknown[]) => {
       calls.fillText.push(args,);
     },
+    fillRect: (...args: number[]) => {
+      calls.fillRect.push(args,);
+    },
+    strokeRect: noop,
     strokeStyle: "",
     lineWidth: 0,
     fillStyle: "",
@@ -47,7 +53,9 @@ function stubCanvas() {
     stroke: noop,
     closePath: noop,
     fill: noop,
-    arc: noop,
+    arc: (...args: number[]) => {
+      calls.arc.push(args,);
+    },
   };
 
   const canvas = {
@@ -104,6 +112,28 @@ describe("drawScene hi-dpi backing store", () => {
   });
 });
 
+describe("drawScene zone layer", () => {
+  test("a zone and an entity at the same world coordinates land in the same cell", () => {
+    const { ctx, calls, } = stubCanvas();
+    const state: GameStateBody["state"] = {
+      grid: { width: 10, height: 8, },
+      entities: [{ id: "e1", name: "Hero", kind: "pc", x: 2, y: 1, },],
+    };
+
+    // origin 0,0 with 2 world tiles per cell: world (4,2) is cell (2,1).
+    const layer = {
+      zones: [{ id: "z1", name: "Gate", x: 4, y: 2, width: 2, height: 2, locationId: "loc-b", },],
+      transform: { originX: 0, originY: 0, cellSize: 2, },
+    };
+
+    drawScene(ctx as unknown as CanvasRenderingContext2D, state, 10, 8, 24, null, 1, layer,);
+
+    // Zone rectangle covers cells [2,3) x [1,2) -> 48,24 for 24x24 px.
+    expect(calls.fillRect[0],).toEqual([48, 24, 24, 24,],);
+    // Token centre of cell (2,1) sits inside that rectangle.
+    expect(calls.arc[0]?.slice(0, 2,),).toEqual([60, 36,],);
+  });
+});
 describe("drawPlaceholder hi-dpi backing store", () => {
   test("scales the raster while keeping the 320x120 CSS box", () => {
     (globalThis as Globals).devicePixelRatio = 2;
