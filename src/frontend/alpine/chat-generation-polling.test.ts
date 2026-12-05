@@ -73,6 +73,7 @@ describeOrSkip("checkGenerationStatus translated label", () => {
         charsReceived: 50,
       },
     };
+
     const h = host();
     await chatGenerationPolling.checkGenerationStatus!.call(h as unknown as ChatState, "chat-1",);
     expect(h.generationLabel,).toBe("Generating (2s) · 50 chars",);
