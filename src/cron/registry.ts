@@ -7,6 +7,7 @@
 // single lifecycle (start/stop), per-run status, and an error wrapper so a
 // failing job is logged + recorded instead of killing the process.
 
+import { featuresForOpts, } from "../features/surface";
 import type { CronFactory, CronJobDef, JobContext, JobStatusEntry, Scheduler, SchedulerDeps, } from "./types";
 
 /**
@@ -84,6 +85,7 @@ function assertValidSchedule(name: string, schedule: string,): string {
  */
 export function startScheduler(deps: SchedulerDeps,): Scheduler {
   const { database, config, logger, } = deps;
+  const features = featuresForOpts({ config, features: deps.features, },);
   const cronImpl: CronFactory = deps.cronImpl ?? defaultCron;
   const defs = deps.jobs ?? [];
   const masterEnabled = config.cron.enabled !== false;
@@ -146,6 +148,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
     const ctx: JobContext = {
       database,
       config,
+      features,
       logger: logger.child({ module: `cron:${def.name}`, },),
     };
 
@@ -195,6 +198,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
       return invoke(job, {
         database,
         config,
+        features,
         logger: logger.child({ module: `cron:${name}`, },),
       },);
     },
