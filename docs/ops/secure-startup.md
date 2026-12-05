@@ -16,11 +16,11 @@ that governs it. This page changes no runtime behavior.
 ## Listener reality — read this first
 
 The app still binds **plaintext HTTP on `PORT`** (default `3000`,
-`src/server/start.ts:289-297`) **and HTTPS on `PORT+443`** (default `3443`, only
-when TLS files exist, `src/server/start.ts:299-312`). The listeners have **not**
-been consolidated. When TLS is configured, certificates are provisioned before
-any listener binds and boot **fails closed** — a provisioning failure throws
-instead of silently downgrading to plaintext (`src/server/start.ts:248-279`).
+`src/server/start.ts:366-370`) **and HTTPS on `server.httpsPort` / `SERVER_HTTPS_PORT`**
+(default `0` = random port; only when TLS files exist, `src/server/start.ts:377-386`).
+The listeners have **not** been consolidated. When TLS is configured, certificates
+are provisioned before any listener binds and boot **fails closed** — a provisioning
+failure throws instead of silently downgrading to plaintext (`src/server/start.ts:330-334`).
 There is no application-level HTTP→HTTPS redirect; the HTTP→HTTPS 301 and HSTS
 remain the **edge proxy's job** (`deploy/Caddyfile:28-43`,
 `docs/ops/bare-metal/network.md:115`) unless app HSTS is explicitly enabled (see
@@ -36,11 +36,11 @@ removed.
       80/443 (`:16-18`) and the app publishes no ports (`:32-34`), terminating
       TLS at `deploy/Caddyfile:18-43`. Direct TLS (no proxy): set `TLS_KEY` /
       `TLS_CERT` to CA-issued PEM (`env-map.ts:129-130`; paths re-anchored per
-      `instance-path.ts:44-51`); HTTPS listens on `PORT+443`
-      (`src/server/start.ts:301-309`) — firewall it and decide explicitly
-      whether plaintext on `PORT` stays reachable (`src/server/start.ts:289-297`);
-      a provisioning failure aborts boot rather than serving plaintext
-      (`src/server/start.ts:248-279`).
+      `instance-path.ts:44-51`); HTTPS listens on `server.httpsPort` /
+      `SERVER_HTTPS_PORT` (default `0` = random port; `src/server/start.ts:377-386`)
+      — firewall it and decide explicitly whether plaintext on `PORT` stays
+      reachable (`src/server/start.ts:366-370`); a provisioning failure aborts boot
+      rather than serving plaintext (`src/server/start.ts:330-334`).
 
 - [ ] **2. JWT secret length and issuer.** Set `AUTH_JWT_SECRET` to at least 32 random
       characters (e.g. `openssl rand -base64 48`); boot throws below that
@@ -125,12 +125,12 @@ removed.
       with an explicit expiry; never expect a NULL expiry to be accepted.
 
 - [ ] **10. Plaintext listener exposure.** The HTTP listener runs on `PORT`
-      unconditionally (`src/server/start.ts:289-297`), including when TLS is
+      unconditionally (`src/server/start.ts:366-370`), including when TLS is
       provisioned, and there is no app-level redirect. TLS provisioning itself
       fails closed rather than falling back to plaintext
-      (`src/server/start.ts:248-279`), but the separate plaintext listener still
-      binds. Do not publish `3000` or `3443` to the Internet; let the edge own
-      80/443 and the 301 (`docs/ops/bare-metal/network.md:115`,
+      (`src/server/start.ts:330-334`), but the separate plaintext listener still
+      binds. Do not publish the plaintext `PORT` or the configured HTTPS port to
+      the Internet; let the edge own 80/443 and the 301 (`docs/ops/bare-metal/network.md:115`,
       `deploy/Caddyfile:39-43`). Re-check the "Listener reality" note above
       before signing off.
 

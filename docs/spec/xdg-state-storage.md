@@ -33,8 +33,9 @@ cycles for a knob that never took effect. Use `LOOP_LORE_DB_PATH`.
 
 Explicit instance selection: `lolo --instance <name> …`,
 `loop-lore-lsp --instance <name> --stdio`, or `bun run src/server/index.ts
---instance <name>` serve `$STATE/<name>/` with byte-identical structure
-(`loop-lore.db`, `uploads/`, `certs/`, `backups/` sibling). The flag wins over
+`--instance <name>` serve `$STATE/<name>/` with byte-identical structure
+(`loop-lore.db`, `uploads/`, `certs/`, `backups/`, per-instance build `assets/` siblings;
+`LOOP_LORE_ASSET_OUTPUT_DIR` overrides the asset output root). The flag wins over
 `LOOP_LORE_INSTANCE` env (explicit > env); with neither, the default chain
 applies (`$LOOP_LORE_INSTANCE`, else `port-$PORT`, else `default`) and paths
 are unchanged. Bad names (`../`, empty, flag-like) fail loud at boot — never
@@ -71,6 +72,14 @@ CSRF cookie keeps its canonical `csrf_token` name, which browser and CLI
 clients already discover; its value is instance-scoped. Use distinct hostnames
 as well when a browser workflow needs two simultaneous sessions.
 
+
+## `config.local.yaml` is checkout-shared
+
+`config.local.yaml` is read from the checkout root, not from an instance dir.
+Two instances launched from the same checkout share its values (including
+`server.port` and secrets). Keep per-instance values in `PORT`,
+`LOOP_LORE_INSTANCE` and the env secrets instead; use a separate checkout when
+the config files themselves must differ.
 ## First-boot secrets are instance-scoped
 
 Generated PII secrets live in `$STATE/<instance>/config.local.yaml` (mode

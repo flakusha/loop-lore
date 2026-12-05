@@ -25,6 +25,7 @@ import type { Config, } from "../config/schema";
 import { getGossipOrigins, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
 import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { type PeerWorkTransport, } from "../federation/peer-work-client";
 import { createLocalPeerWorkExecutor, type PeerWorkExecutor, } from "../federation/peer-work-execute";
 import { createRelayForwarder, } from "../federation/relay-forwarding";
@@ -63,6 +64,7 @@ function coarseState(): CoarseState {
  * @param opts
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 export function federationRoutes(opts: FederationRouteOpts,): Elysia {
   const { config, } = opts;
   const app = new Elysia();

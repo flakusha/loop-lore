@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import type { Kysely, } from "kysely";
-import { titleUntitledChatFromFirstMessage, } from "../../chat/title-suggest";
 import type { Config, FederationPeerTrustConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
-import { featuresForOpts, type FeatureSurface, } from "../../features/surface";
+import type { Kysely, } from "kysely";
+import { PEER_FETCH_TIMEOUT_MS, type PeerPost, postPeerJson, } from "../../federation/peer-fetch";
+import { autoRenameChat, type ChatRecord, } from "./transitions";
 import { createMeshEncryption, } from "../../federation/encryption";
 import { fanOutContent, } from "../../federation/fan-out";
-import { publicOriginOf, } from "../../federation/gossip";
-import { PEER_FETCH_TIMEOUT_MS, type PeerPost, postPeerJson, } from "../../federation/peer-fetch";
+import { featuresForOpts, type FeatureSurface, } from "../../features/surface";
 import { getLogger, } from "../../logger";
 import { handleSceneTransitions, } from "./handle-scene-transitions";
-import { autoRenameChat, type ChatRecord, } from "./transitions";
+import { publicOriginOf, } from "../../federation/gossip";
+import { titleUntitledChatFromFirstMessage, } from "../../chat/title-suggest";
 
 /**
  * Post-insert chat side effects for a new user message: rule-based direct

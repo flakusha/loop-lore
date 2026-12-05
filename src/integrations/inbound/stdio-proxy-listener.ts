@@ -62,7 +62,6 @@ export interface StdioProxyListener {
   readonly port: number;
   close(): Promise<void>;
 }
-
 /** Live listener for the startup check report (undefined while off). */
 let activeListener: StdioProxyListener | undefined;
 /** @returns the running proxy listener, or undefined when not configured */
@@ -187,7 +186,7 @@ export async function startStdioProxyListener(
   const listenHost = info.address === "::" ? STDIO_PROXY_LOOPBACK_DEFAULT : info.address;
   const addr = listenHost.includes(":",) ? `[${listenHost}]:${info.port}` : `${listenHost}:${info.port}`;
   writeProxyAddr(addr, env,);
-  return {
+  const listener: StdioProxyListener = {
     addr,
     host: listenHost,
     port: info.port,
@@ -200,8 +199,13 @@ export async function startStdioProxyListener(
       } catch {
         /* best-effort addr cleanup */
       }
+
+      if (activeListener === listener) { activeListener = undefined; }
     },
   };
+
+  activeListener = listener;
+  return listener;
 }
 
 /**
