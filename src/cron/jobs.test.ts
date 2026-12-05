@@ -49,7 +49,6 @@ describe("cron default jobs", () => {
       "models.reaction-grade",
       "models.global-import",
       "rsi.failure-cluster-mining",
-      "models.shadow-grade",
     ],);
 
     for (const job of jobs) {
@@ -57,7 +56,7 @@ describe("cron default jobs", () => {
     }
   });
 
-  test("grading kill-switch skips the four model grading jobs when disabled (shadow-grade stays opt-in),", async () => {
+  test("grading kill-switch skips the four model grading jobs when disabled,", async () => {
     const { db, sqlite, } = await createTestDb();
     const gradingNames = [
       "models.rankings-prune",
@@ -97,7 +96,7 @@ describe("cron default jobs", () => {
           true,
         );
 
-        expect(on.getScheduled(),).toBe(defaultJobs().length - 1,);
+        expect(on.getScheduled(),).toBe(defaultJobs().length,);
       } finally {
         on.scheduler.stop();
       }
@@ -107,12 +106,10 @@ describe("cron default jobs", () => {
         const statuses = off.scheduler.getStatus();
         expect(statuses.filter((s,) => gradingNames.includes(s.name,)).every((s,) => !s.enabled),).toBe(true,);
         expect(
-          statuses.filter((s,) => !gradingNames.includes(s.name,) && s.name !== "models.shadow-grade").every((s,) =>
-            s.enabled
-          ),
+          statuses.filter((s,) => !gradingNames.includes(s.name,)).every((s,) => s.enabled),
         ).toBe(true,);
 
-        expect(off.getScheduled(),).toBe(defaultJobs().length - 5,);
+        expect(off.getScheduled(),).toBe(defaultJobs().length - 4,);
       } finally {
         off.scheduler.stop();
       }
@@ -126,30 +123,6 @@ describe("cron default jobs", () => {
     expect(job,).toBeDefined();
     expect(job?.schedule,).toBe("0 4 * * 0",);
     expect(job?.enabled,).toBe(true,);
-  });
-
-  test("shadow grading is opt-in and skipped by default", async () => {
-    const job = defaultJobs().find((j,) => j.name === "models.shadow-grade");
-    expect(job,).toBeDefined();
-    expect(job?.enabled,).toBe(false,);
-
-    const { db, } = await createTestDb();
-    const scheduler = startScheduler({
-      database: db,
-      config: configSchema.defaults,
-      logger: createLogger({ level: "fatal", },),
-      jobs: defaultJobs(),
-      cronImpl: () => stubFactory(),
-    },);
-
-    try {
-      expect(await scheduler.runOnce("models.shadow-grade",),).toEqual({ skipped: "disabled", },);
-      const status = scheduler.getStatus().find((s,) => s.name === "models.shadow-grade");
-      expect(status?.enabled,).toBe(false,);
-      expect(status?.runCount,).toBe(1,);
-    } finally {
-      scheduler.stop();
-    }
   });
 
   // Two network-backed jobs (news-poll, global-import) hit live feeds;
