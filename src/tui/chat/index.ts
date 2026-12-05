@@ -372,18 +372,30 @@ export class ChatWidget implements Component, ChatHost {
     const result = await answerVnPromptDispatch({
       chatId,
       sessionToken: this.sessionToken,
+      sceneIndex: this.vnSceneIndex,
       prompt: target.prompt,
       option: target.option,
     },);
 
     if (seq !== this.vnLoadSeq || chatId !== this.chatId) { return; }
     if (!result.ok) {
+      if (result.reason === "pending_choice" || result.reason === "pending_question") {
+        if (result.sceneIndex !== undefined) { this.vnSceneIndex = result.sceneIndex; }
+        if (result.prompts !== undefined) { this.setVnPrompts(result.prompts,); }
+      }
+
       this.showError(result.error,);
       return;
     }
 
+    if (result.sceneIndex !== undefined) { this.vnSceneIndex = result.sceneIndex; }
     this.clearVnPrompts();
     this.addMessage({ id: crypto.randomUUID(), role: "system", content: result.data, },);
+    if (result.prompts !== undefined) {
+      this.setVnPrompts(result.prompts,);
+      return;
+    }
+
     await this.refreshVnPrompts();
   }
 

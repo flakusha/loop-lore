@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 240
+// size-allow: 320
 /**
  * Inline VN choice/question prompts for the TUI transcript.
  *
@@ -10,7 +10,7 @@
  * decision POST. The TUI has no scene renderer, so the caller supplies the
  * scene index (0 by default, like the web card state's initial value).
  */
-import { safeFetch as _realFetch, } from "../../utils";
+import { type FetchFailure, safeFetch as _realFetch, safeJsonParse, } from "../../utils";
 import { escapeMarkup, } from "../markup";
 import { API_BASE, } from "./api";
 
@@ -35,8 +35,23 @@ export interface NumberedVnOption {
   option: VnPromptOption;
 }
 
-/** Result of a VN read or decision call. */
-export type VnPromptResult<T,> = { ok: true; data: T } | { ok: false; error: string };
+/** Machine-readable reasons a pending VN card blocks progress. */
+export type VnDecisionReason = "pending_choice" | "pending_question";
+
+/** Result of a VN read or decision call. A typed 409 carries its scene. */
+export type VnPromptResult<T,> = {
+  ok: true;
+  data: T;
+  locationId?: string;
+  sceneIndex?: number;
+  prompts?: VnPrompt[];
+} | {
+  ok: false;
+  error: string;
+  reason?: VnDecisionReason;
+  sceneIndex?: number;
+  prompts?: VnPrompt[];
+};
 
 let _fetch = _realFetch;
 
@@ -55,6 +70,44 @@ function record(value: unknown,): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value,)
     ? (value as Record<string, unknown>)
     : null;
+}
+
+/** The 409 envelope carries the stable reason and the scene its card sits on. */
+function conflictDetail(error: Error,): { reason: VnDecisionReason; sceneIndex?: number } | null {
+  const failure = error as FetchFailure;
+  const parsed = typeof failure.body === "string" ? safeJsonParse<unknown>(failure.body,) : null;
+  const root = record(parsed?.ok ? parsed.value : failure.body,);
+  if (root === null) { return null; }
+  const detail = record(root.data,) ?? root;
+  const reason = detail.reason;
+  if (reason !== "pending_choice" && reason !== "pending_question") { return null; }
+  const rawIndex = detail.sceneIndex ?? root.sceneIndex;
+  return {
+    reason,
+    sceneIndex: typeof rawIndex === "number" && Number.isInteger(rawIndex,) && rawIndex >= 0
+      ? rawIndex
+      : undefined,
+  };
+}
+
+/** Best-effort location write-back, mirroring the web caller's consequence. */
+async function applyLocation(
+  chatId: string,
+  locationId: string,
+  sessionToken: string | undefined,
+): Promise<boolean> {
+  try {
+    const result = await _fetch<unknown>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chatId,)}/location`, {
+      method: "PUT",
+      auth: sessionToken ? { sessionToken, } : undefined,
+      body: { locationId, },
+      handle401: false,
+    },);
+
+    return result.ok;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -188,6 +241,7 @@ export function formatVnPromptRows(prompts: readonly VnPrompt[],): string[] {
 export async function answerVnPrompt(options: {
   chatId: string;
   sessionToken?: string;
+  sceneIndex?: number;
   prompt: VnPrompt;
   option: VnPromptOption;
 },): Promise<VnPromptResult<string>> {
@@ -196,6 +250,11 @@ export async function answerVnPrompt(options: {
     ? `/api/v1/chats/${id}/vn-choices/${encodeURIComponent(options.prompt.id,)}/select`
     : `/api/v1/chats/${id}/vn-questions/${encodeURIComponent(options.prompt.id,)}/answer`;
 
+  const requestedIndex = options.sceneIndex;
+  const sceneIndex = typeof requestedIndex === "number" && Number.isInteger(requestedIndex,) && requestedIndex >= 0
+    ? requestedIndex
+    : 0;
+
   try {
     const result = await _fetch<unknown>(`${API_BASE}${path}`, {
       method: "POST",
@@ -203,28 +262,72 @@ export async function answerVnPrompt(options: {
       // The answer route needs an optionId; the select route needs no body.
       body: options.prompt.kind === "question" ? { optionId: options.option.id, } : undefined,
       handle401: false,
+      // A pending-card 409 carries a typed reason we surface, so read its body.
+      includeErrorBody: true,
     },);
 
     if (!result.ok) {
-      return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : result.error.message, };
+      const conflict = conflictDetail(result.error,);
+      if (conflict !== null) {
+        const label = conflict.reason === "pending_choice" ? "VN choice pending" : "VN question pending";
+        if (conflict.sceneIndex === undefined) {
+          return { ok: false, error: label, reason: conflict.reason, };
+        }
+
+        return {
+          ok: false,
+          error: `${label} — reopened scene ${conflict.sceneIndex}`,
+          reason: conflict.reason,
+          sceneIndex: conflict.sceneIndex,
+          prompts: await loadVnPrompts({
+            chatId: options.chatId,
+            sessionToken: options.sessionToken,
+            sceneIndex: conflict.sceneIndex,
+          },),
+        };
+      }
+
+      return { ok: false, error: result.status !== undefined ? `HTTP ${result.status}` : "VN decision failed", };
     }
 
     const body = record(result.data,);
     if (body === null) { return { ok: false, error: "Malformed VN decision response", }; }
 
+    let data: string;
     if (options.prompt.kind === "choice") {
       const choice = record(body.choice,);
       if (choice === null) { return { ok: false, error: "Malformed VN decision response", }; }
-      const label = text(choice.label,) ?? options.option.text;
-      return { ok: true, data: `Choice selected: ${label}`, };
+      data = `Choice selected: ${text(choice.label,) ?? options.option.text}`;
+    } else {
+      const question = record(body.question,);
+      if (question === null) { return { ok: false, error: "Malformed VN decision response", }; }
+      const asked = text(question.question_text,) ?? options.prompt.text;
+      const answered = text(record(body.option,)?.text,) ?? options.option.text;
+      data = `Question answered: ${asked} — ${answered}`;
     }
 
-    const question = record(body.question,);
-    if (question === null) { return { ok: false, error: "Malformed VN decision response", }; }
-    const asked = text(question.question_text,) ?? options.prompt.text;
-    const answered = text(record(body.option,)?.text,) ?? options.option.text;
-    return { ok: true, data: `Question answered: ${asked} — ${answered}`, };
-  } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    // The decision persisted already; the location consequence is best-effort
+    // in the web caller too, so a failing PUT never undoes it here.
+    const locationId = text(body.locationId,);
+    if (locationId !== null) {
+      await applyLocation(options.chatId, locationId, options.sessionToken,);
+    }
+
+    // Re-read at the same scene: a location change swaps the pending cards.
+    return locationId === null
+      ? { ok: true, data, }
+      : {
+        ok: true,
+        data,
+        locationId,
+        sceneIndex,
+        prompts: await loadVnPrompts({
+          chatId: options.chatId,
+          sessionToken: options.sessionToken,
+          sceneIndex,
+        },),
+      };
+  } catch {
+    return { ok: false, error: "VN decision failed", };
   }
 }
