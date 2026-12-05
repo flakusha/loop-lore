@@ -16,6 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { Elysia, } from "elysia";
+import { type HarnessQueueOccupancy, } from "../../frontend/alpine/admin-harness-schema";
 import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
 import { type DispatchHarnessTurnOptions, type DispatchHarnessTurnOutcome, } from "../../integrations/harness/dispatch";
 import {
@@ -25,6 +26,10 @@ import {
   resetHarnessTurnQueue,
 } from "../../integrations/harness/queue";
 import { type HarnessRuntime, } from "../../integrations/harness/runtime";
+import {
+  createSharedAdmissionBudget,
+  type SharedAdmissionBudget,
+} from "../../integrations/harness/shared-admission-budget";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { harnessQueueRoutes, } from "./queue";
@@ -92,13 +97,14 @@ function stubDispatch(): {
 }
 
 /** Compose the queue SINGLETON over the fixture with a stubbed dispatch. */
-function composeQueue(dispatch: HarnessQueueDispatch, maxConcurrent?: number,): void {
+function composeQueue(dispatch: HarnessQueueDispatch, maxConcurrent?: number, budget?: SharedAdmissionBudget,): void {
   resetHarnessTurnQueue();
   initHarnessTurnQueue({
     database: fixture.db,
     runtime: () => FAKE_RUNTIME,
     dispatch,
     ...(maxConcurrent === undefined ? {} : { maxConcurrent, }),
+    ...(budget === undefined ? {} : { budget, }),
   },);
 }
 
@@ -277,6 +283,33 @@ describe("harnessQueueRoutes", () => {
       // per-profile lock, not the global cap) — it never dispatches, so only
       // "one" has a gate to settle.
       stub.settle("one", "m1",);
+    });
+  });
+
+  describe("occupancy", () => {
+    it("reports live shared and per-profile facts on GET", async () => {
+      const stub = stubDispatch();
+      const budget = createSharedAdmissionBudget(4,);
+      composeQueue(stub.dispatch, undefined, budget,);
+
+      const enqueued = await hit("admin", "POST", "/api/v1/harness/queue", bodyWith("occupancy",),);
+      expect(enqueued.status,).toBe(200,);
+      await flush();
+
+      const list = await hit("admin", "GET", "/api/v1/harness/queue",);
+      expect(list.status,).toBe(200,);
+      const { items, occupancy, } = await list.json() as {
+        items: { id: string; status: string }[];
+        occupancy: HarnessQueueOccupancy;
+      };
+
+      expect(items,).toHaveLength(1,);
+      expect(items[0]?.status,).toBe("running",);
+      expect(occupancy.shared,).toEqual({ inUse: 1, ceiling: 4, },);
+      expect(occupancy.byProfile,).toEqual([{ profile: "omp", queued: 0, running: 1, },],);
+
+      stub.settle("occupancy", "m-occupancy",);
+      await flush();
     });
   });
 

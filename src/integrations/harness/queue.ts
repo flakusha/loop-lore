@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 379
+// size-allow: 390
 // Cohesive turn queue: enqueue, claim, dispatch, recover, cancel.
 
 /**
@@ -38,6 +38,7 @@ import { randomUUID, } from "node:crypto";
 import { resolveInstanceSlug, } from "../../config/state-dir";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, } from "../../db/schema";
+import { type HarnessQueueOccupancy, } from "../../frontend/alpine/admin-harness-schema";
 import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
 import { principalKind, } from "../../middleware/principal-kind";
@@ -60,6 +61,7 @@ import {
   insertQueuedTurns,
   listQueuedTurns,
   type QueuedTurnRow,
+  queueOccupancy,
   recoverInterruptedTurns,
 } from "./queue-store";
 import { type HarnessQueueTurnView, rowToView, } from "./queue-views";
@@ -154,6 +156,8 @@ export interface HarnessTurnQueue {
   cancel(turnId: string,): Promise<HarnessQueueCancelResult>;
   /** List turns, newest first, optionally scoped to one batch. */
   listTurns(options?: { batchId?: string; limit?: number },): Promise<HarnessQueueTurnView[]>;
+  /** Live read-only occupancy facts; no ceiling policy or scheduling change. */
+  occupancy(): Promise<HarnessQueueOccupancy>;
   /**
    * Boot recovery + resume: fail rows left `running` by THIS instance
    * `interrupted`, then pump so `queued` rows resume. Called by init; safe
@@ -453,6 +457,13 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     async listTurns(listOptions = {},) {
       const rows = await listQueuedTurns(options.database, listOptions,);
       return rows.map(rowToView,);
+    },
+
+    async occupancy() {
+      return {
+        shared: { inUse: budget.inUse, ceiling: budget.ceiling ?? null, },
+        byProfile: await queueOccupancy(options.database,),
+      };
     },
 
     async recoverAndPump() {

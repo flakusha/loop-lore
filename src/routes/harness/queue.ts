@@ -178,7 +178,8 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
               : undefined,
           },);
 
-          return jsonResponse({ items, },);
+          const occupancy = await queue.occupancy();
+          return jsonResponse({ items, occupancy, },);
         }, {
           query: t.Object({
             batchId: t.Optional(t.String({},),),
