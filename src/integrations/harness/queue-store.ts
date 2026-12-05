@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
 
 /**
  * queue-store.ts — DB persistence for the harness turn queue
@@ -386,4 +387,30 @@ export async function listQueuedTurns(
     .orderBy("id", "desc",)
     .limit(limit,)
     .execute();
+}
+
+/**
+ * Live occupancy: queued and running rows only, grouped by profile. Reads
+ * two narrow columns — never prompts, credentials or DB-internal ids.
+ * @param database - queue database
+ * @returns one row per profile with a live turn, sorted by profile.
+ */
+export async function queueOccupancy(
+  database: Kysely<DB>,
+): Promise<Array<{ profile: string; queued: number; running: number }>> {
+  const rows = await database
+    .selectFrom("harness_queue_turns",)
+    .select(["profile", "status",],)
+    .where("status", "in", [HarnessQueueTurnStatus.Queued, HarnessQueueTurnStatus.Running,],)
+    .execute();
+
+  // ponytail: counts live rows in JS; move to grouped DB counts if the live set grows.
+  const byProfile = new Map<string, { profile: string; queued: number; running: number }>();
+  for (const row of rows) {
+    const entry = byProfile.get(row.profile,) ?? { profile: row.profile, queued: 0, running: 0, };
+    entry[row.status === HarnessQueueTurnStatus.Queued ? "queued" : "running"]++;
+    byProfile.set(row.profile, entry,);
+  }
+
+  return [...byProfile.values(),].sort((a, b,) => a.profile < b.profile ? -1 : a.profile > b.profile ? 1 : 0);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
 
 /**
  * Wire shapes for the read-only harness endpoints (`/api/v1/harness/*`).
@@ -380,9 +381,22 @@ export const HarnessQueuedTurnSchema = Type.Union([
   },),
 ],);
 
+/**
+ * Live read-only occupancy: no ceiling policy, no scheduling input. A null
+ * ceiling means the process-wide shared admission budget is disabled.
+ */
+const HarnessQueueOccupancySchema = Type.Object({
+  shared: Type.Object({ inUse: Type.Number(), ceiling: Type.Union([Type.Number(), Type.Null(),],), },),
+  byProfile: Type.Array(Type.Object({ profile: Type.String(), queued: Type.Number(), running: Type.Number(), },),),
+},);
+
+/** Static view of the occupancy signal on `GET /api/v1/harness/queue`. */
+export type HarnessQueueOccupancy = Static<typeof HarnessQueueOccupancySchema>;
+
 /** `GET /api/v1/harness/queue` body (newest first). */
 export const HarnessQueueResponse = Type.Object({
   items: Type.Array(HarnessQueuedTurnSchema,),
+  occupancy: Type.Optional(HarnessQueueOccupancySchema,),
 },);
 
 /** `POST /api/v1/harness/queue` body — the batch was accepted and queued. */

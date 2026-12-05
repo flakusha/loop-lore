@@ -34,6 +34,7 @@ import {
   listQueuedTurns,
   MAX_QUEUE_LIMIT,
   type QueuedTurnRow,
+  queueOccupancy,
   recoverInterruptedTurns,
 } from "./queue-store";
 
@@ -448,6 +449,55 @@ describe("listQueuedTurns", () => {
 
   it("returns an empty list for an empty queue", async () => {
     expect(await listQueuedTurns(db,),).toEqual([],);
+  });
+});
+
+describe("queueOccupancy", () => {
+  /** Move one row off `queued` without running a turn. */
+  async function setStatus(
+    id: string,
+    status: (typeof HarnessQueueTurnStatus)[keyof typeof HarnessQueueTurnStatus],
+  ): Promise<void> {
+    await db.updateTable("harness_queue_turns",).set({ status, },).where("id", "=", id,).execute();
+  }
+
+  it("counts only queued and running rows", async () => {
+    await insertQueuedTurns(db, [
+      turn("live-queued",),
+      turn("live-running",),
+      turn("done",),
+      turn("dead",),
+      turn("gone",),
+    ],);
+
+    await setStatus("live-running", HarnessQueueTurnStatus.Running,);
+    await setStatus("done", HarnessQueueTurnStatus.Completed,);
+    await setStatus("dead", HarnessQueueTurnStatus.Failed,);
+    await setStatus("gone", HarnessQueueTurnStatus.Cancelled,);
+
+    expect(await queueOccupancy(db,),).toEqual([{ profile: "omp", queued: 1, running: 1, },],);
+  });
+
+  it("groups live rows by profile", async () => {
+    await insertQueuedTurns(db, [
+      turn("a",),
+      turn("b",),
+      turn("c", { profile: "codex", },),
+    ],);
+
+    await setStatus("b", HarnessQueueTurnStatus.Running,);
+
+    expect(await queueOccupancy(db,),).toEqual([
+      { profile: "codex", queued: 1, running: 0, },
+      { profile: "omp", queued: 1, running: 1, },
+    ],);
+  });
+
+  it("returns an empty array when nothing is live", async () => {
+    await insertQueuedTurns(db, [turn("done",),],);
+    await setStatus("done", HarnessQueueTurnStatus.Completed,);
+
+    expect(await queueOccupancy(db,),).toEqual([],);
   });
 });
 
