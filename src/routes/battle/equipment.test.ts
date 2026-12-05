@@ -27,7 +27,7 @@ import {
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { claimLootRoll, equipmentRoutes, } from "./equipment";
+import { claimLootRoll, equipmentRoutes, persistRolledLoot, } from "./equipment";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -396,6 +396,7 @@ describe("battle equipmentRoutes /loot auth", () => {
     await expect(claimLootRoll(db, { worldId: otherWorldId, rollId, },),).resolves.toBe(true,);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("unbounded rollId is rejected before any mint", async () => {
     const app = authedApp(userId,);
     const before = await db.selectFrom("world_items",)
@@ -418,5 +419,17 @@ describe("battle equipmentRoutes /loot auth", () => {
       .execute();
 
     expect(after,).toHaveLength(before.length,);
+  test("persistRolledLoot dedupes the service writeback leg by rollId", async () => {
+    const rollId = `battle-${uid()}`;
+    const loot = [{ itemId: itemDefId, quantity: 1, },];
+    const before = await db.selectFrom("world_items",).select("id",).execute();
+
+    const first = await persistRolledLoot(db, { loot, worldId, locationId, rollId, },);
+    expect(first.status,).toBe(200,);
+    const repeat = await persistRolledLoot(db, { loot, worldId, locationId, rollId, },);
+    expect(repeat.status,).toBe(409,);
+
+    const after = await db.selectFrom("world_items",).select("id",).execute();
+    expect(after.length,).toBe(before.length + 1,);
   });
 });

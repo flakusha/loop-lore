@@ -82,6 +82,49 @@ export async function claimLootRoll(
 }
 
 /**
+ * Shared loot-mint leg for the POST route and the battle-end writeback.
+ * Claims the roll key first, then persists through the same ItemsService
+ * sinks, so a replay with the same key cannot double-mint.
+ * @param database db handle
+ * @param params rolled drops, destination world/actor/location and roll key
+ * @returns HTTP response (200 on success, 409 on a repeated key)
+ */
+export async function persistRolledLoot(
+  database: HandlerOpts["database"],
+  params: {
+    loot: ReturnType<typeof generateLoot>;
+    worldId: string;
+    actorId?: string;
+    locationId?: string;
+    rollId?: string;
+  },
+): Promise<Response> {
+  const { loot, worldId, actorId, locationId, rollId, } = params;
+
+  try {
+    if (rollId) {
+      const fresh = await claimLootRoll(database, { worldId, actorId, locationId, rollId, },);
+      if (!fresh) {
+        return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
+      }
+    }
+
+    const items = new ItemsService(database,);
+    const worldItemIds: string[] = [];
+    for (const drop of loot) {
+      const id = actorId
+        ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
+        : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
+
+      worldItemIds.push(id,);
+    }
+
+    return jsonResponse({ loot, worldItemIds, },);
+  } catch (error) {
+    return internalError(log(), "Failed to generate loot", error,);
+  }
+}
+/**
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { battle: { equipment: { ...; }; }; }; } & ... 4 more ... & { ...; }, { ...; }, { ...; }>}
@@ -283,28 +326,13 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             // mismatching the two ids.
           }
 
-          // Idempotency: a repeated POST with the same rollId must not
-          // mint twice — claim the dedupe key before minting; a repeat is
-          // refused instead of double-minted.
-          if (rollId) {
-            const fresh = await claimLootRoll(database, { worldId, actorId, locationId, rollId, },);
-            if (!fresh) {
-              return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
-            }
-          }
-
-          // Persist drops that reference real item definitions.
-          const items = new ItemsService(database,);
-          const worldItemIds: string[] = [];
-          for (const drop of loot) {
-            const id = actorId
-              ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
-              : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
-
-            worldItemIds.push(id,);
-          }
-
-          return jsonResponse({ loot, worldItemIds, },);
+          return await persistRolledLoot(database, {
+            loot,
+            worldId,
+            actorId,
+            locationId,
+            rollId,
+          },);
         } catch (error) {
           return internalError(log(), "Failed to generate loot", error,);
         }

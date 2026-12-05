@@ -12,6 +12,9 @@
  * This barrel re-exports the full public API; importers use
  * `src/rpg/service/battles` unchanged.
  */
+import { generateLoot, type LootTableEntry, } from "../../battle/index.js";
+import { persistRolledLoot, } from "../../routes/battle/equipment.js";
+import { writeChatLocation, } from "../../routes/chats/extras.js";
 import {
   rollInitiative,
   sortByInitiative,
@@ -31,6 +34,18 @@ export * from "./battles/social.js";
 export * from "./battles/summary.js";
 export * from "./battles/triggers.js";
 export * from "./battles/types.js";
+
+/** Optional return-leg payload for a terminal battle. */
+export interface EndBattleWriteback {
+  /** Destination location; defaults to the chat's current location. */
+  locationId?: string;
+  /** Loot table rolled once at battle end. No loot leg when absent. */
+  lootTable?: LootTableEntry[];
+  /** Monster level used for the loot roll. */
+  monsterLevel?: number;
+  /** Dedupe key; defaults to `battle:<battleId>`. */
+  rollId?: string;
+}
 /**
  * @param deps
  * @param params
@@ -114,6 +129,7 @@ export async function endBattle(
   deps: RpgServiceDeps,
   battleId: string,
   status: Exclude<BattleStatus, "active">,
+  writeback: EndBattleWriteback = {},
 ): Promise<void> {
   const battle = await getBattle(deps, battleId,);
   if (!battle) {
@@ -131,4 +147,71 @@ export async function endBattle(
     .execute();
 
   log().debug("Ended battle", { battleId, status, },);
+
+  // Best-effort return leg: bookkeeping failures never fail resolution.
+  await writebackBattleToWorld(deps.database, battle, writeback,);
+}
+
+/**
+ * Reuse the user-facing chat-location transaction and the loot mint leg on
+ * a terminal battle. Skips an unchanged location so a repeated end cannot
+ * duplicate location events; loot dedupes on `battle:<id>`.
+ * @param database db handle
+ * @param battle the just-ended battle
+ * @param writeback optional destination and loot table
+ */
+async function writebackBattleToWorld(
+  database: RpgServiceDeps["database"],
+  battle: BattleWithRoster,
+  writeback: EndBattleWriteback,
+): Promise<void> {
+  try {
+    if (!battle.worldId) { return; }
+
+    const chat = await database
+      .selectFrom("chats",)
+      .select(["world_id", "current_location_id",],)
+      .where("id", "=", battle.chatId,)
+      .executeTakeFirst();
+
+    if (!chat || chat.world_id !== battle.worldId) { return; }
+
+    const locationId = writeback.locationId ?? chat.current_location_id;
+    if (!locationId) { return; }
+
+    if (chat.current_location_id !== locationId) {
+      const res = await writeChatLocation(database, {
+        chatId: battle.chatId,
+        userId: battle.createdBy,
+        userRole: null,
+        locationId,
+        source: "auto",
+      },);
+
+      if (res.status >= 400) {
+        log().warn("Battle location writeback refused", { battleId: battle.id, status: res.status, },);
+        return;
+      }
+    }
+
+    if (!writeback.lootTable?.length) { return; }
+    const loot = generateLoot(writeback.lootTable, writeback.monsterLevel ?? 1,);
+    if (loot.length === 0) { return; }
+
+    const res = await persistRolledLoot(database, {
+      loot,
+      worldId: battle.worldId,
+      locationId,
+      rollId: writeback.rollId ?? `battle:${battle.id}`,
+    },);
+
+    if (res.status >= 400) {
+      log().warn("Battle loot writeback refused", { battleId: battle.id, status: res.status, },);
+    }
+  } catch (cause) {
+    log().warn("Battle writeback skipped", {
+      battleId: battle.id,
+      cause: cause instanceof Error ? cause.message : String(cause,),
+    },);
+  }
 }
