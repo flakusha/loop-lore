@@ -27912,7 +27912,7 @@
     "epic": "(none — proposed epic never materialized)",
     "tags": [],
     "source": ".plan/tickets/TASK-add-a-two-instance-local-federation-dev-harness-and-runbook.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-ADD-ACHIEVEMENTCATEGORY-AND-ACHIEVEMENTTIER-ENUMS-FOR-ACHIEV": {
     "epic": "epic-achievements",
@@ -33342,7 +33342,7 @@
     "epic": "(none — proposed epic never materialized)",
     "tags": [],
     "source": ".plan/tickets/TASK-bootstrap-mesh-peers-from-config-federation-peers-at-boot.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-BOUND-LINKED-TRAVEL-PROMPTS": {
     "epic": "epic-chat-transfer-location",
@@ -50801,7 +50801,7 @@
     "epic": "(none — proposed epic never materialized)",
     "tags": [],
     "source": ".plan/tickets/TASK-isolate-auth-cookies-per-local-instance-so-two-dev-servers-d.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-ISOLATED-PRIVATE-PROJECTS-GIT-JJ-PIJUL-EXPERIMENTAL": {
     "hash": "a4ef99b",
