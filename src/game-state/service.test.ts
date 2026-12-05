@@ -80,7 +80,7 @@ describe("game-state service", () => {
       expect(JSON.parse(row.state,),).toEqual(snapshot([entity("hero", 1, 2,),],),);
     });
 
-    it("stamps snapshots with the chat current location", async () => {
+    it("stamps snapshots with the caller-provided location", async () => {
       const userId = await insertUsers(database, `gs-stamp-${crypto.randomUUID()}`, "Stamp",);
       const locatedChatId = await insertChats(database, `gs-stamp-${crypto.randomUUID()}`, userId, {
         current_location_id: "loc-a",
@@ -91,6 +91,7 @@ describe("game-state service", () => {
         chatId: locatedChatId,
         messageId: null,
         content: block(snapshot([entity("hero", 1, 1,),],),),
+        locationId: "loc-a",
       },);
 
       expect(id,).not.toBeNull();
@@ -251,16 +252,10 @@ describe("game-state service", () => {
         location_id: "loc-a",
       },);
 
-      const before = await getLatestGameState({ database, chatId: locatedChatId, },);
+      const before = await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-a", },);
       expect(before?.state.entities,).toEqual([entity("hero", 1, 1,),],);
 
-      await database
-        .updateTable("chats",)
-        .set({ current_location_id: "loc-b", },)
-        .where("id", "=", locatedChatId,)
-        .execute();
-
-      expect(await getLatestGameState({ database, chatId: locatedChatId, },),).toBeNull();
+      expect(await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-b", },),).toBeNull();
       expect((await getGameStateHistory({ database, chatId: locatedChatId, },)).map((r,) => r.id),).toContain(oldId,);
 
       await insertGameStates(database, locatedChatId, {
@@ -268,7 +263,7 @@ describe("game-state service", () => {
         location_id: "loc-b",
       },);
 
-      const latest = await getLatestGameState({ database, chatId: locatedChatId, },);
+      const latest = await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-b", },);
       expect(latest?.state.entities,).toEqual([entity("hero", 9, 9,),],);
       expect(latest?.analysis?.added,).toEqual(["hero",],);
     });
@@ -283,13 +278,7 @@ describe("game-state service", () => {
       expect((await getLatestGameState({ database, chatId: chatIdLegacy, },))?.state.entities,)
         .toEqual([entity("hero", 4, 4,),],);
 
-      await database
-        .updateTable("chats",)
-        .set({ current_location_id: "loc-a", },)
-        .where("id", "=", chatIdLegacy,)
-        .execute();
-
-      expect(await getLatestGameState({ database, chatId: chatIdLegacy, },),).toBeNull();
+      expect(await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },),).toBeNull();
     });
 
     it("degrades a legacy invalid row to null instead of a 5xx response", async () => {

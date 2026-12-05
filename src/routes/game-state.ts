@@ -67,7 +67,20 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
           const access = await checkChatAccess(database, chatId, userId, ctx.userRole ?? null,);
           if (!access.ok) { return notFound("Chat not found",); }
 
-          const latest = await getLatestGameState({ database, chatId, },);
+          // Scope to the chat current location so a move stops serving the
+          // old grid; a chat without a location falls back to legacy rows.
+          const chat = await database
+            .selectFrom("chats",)
+            .select("current_location_id",)
+            .where("id", "=", chatId,)
+            .executeTakeFirst();
+
+          const latest = await getLatestGameState({
+            database,
+            chatId,
+            locationId: chat?.current_location_id ?? null,
+          },);
+
           if (!latest) { return notFound("Game state not found",); }
 
           return jsonResponse({ data: latest, },);

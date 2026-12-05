@@ -179,7 +179,6 @@ describe("upsertZone / listZones", () => {
       zoneId: zone.id,
     },);
 
-
     expect(updated.id,).toBe(zone.id,);
   });
 
@@ -331,6 +330,7 @@ describe("zone world scoping and deletion", () => {
     await expect(deleteZone(db, zone.id,),).rejects.toBeInstanceOf(MapError,);
   });
 });
+
 describe("anchorZoneToLocation", () => {
   test("the anchor survives re-listing the zones", async () => {
     const locationId = await insertLocations(db, "w1", "Vale Town", { coord_x: 12, coord_y: 21, },);

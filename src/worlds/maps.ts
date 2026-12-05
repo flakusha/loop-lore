@@ -41,19 +41,6 @@ export class MapError extends Error {
   override readonly name = "MapError";
 }
 
-/** The rectangle part of a zone, shared by the geometry checks. */
-type Rect = Pick<Zone, "x" | "y" | "width" | "height" | "z">;
-
-/**
- * True when two inclusive rectangles on the same layer share at least one
- * tile. Rectangles that only touch edge-to-edge (one ends at tile `t`, the
- * other starts at `t+1`) do not intersect.
- */
-function zonesIntersect(a: Rect, b: Rect,): boolean {
-  if (a.z !== b.z) { return false; }
-  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
-    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
-}
 /**
  * Create a map for a world.
  * @param db Kysely handle
