@@ -83,6 +83,7 @@ function sizeBackingStore(
   // never resamples the drawing.
   ctx.setTransform(canvas.width / cssWidth, 0, 0, canvas.height / cssHeight, 0, 0,);
 }
+
 /**
  * Draw the empty/absent-state placeholder (no grid).
  * @param canvas - target canvas element

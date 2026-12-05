@@ -271,6 +271,7 @@ describeOrSkip("chat inventory scope", () => {
       url.endsWith("/equipped",)
         ? Response.json([{ id: "sword", name: "Iron Sword", item_type: "weapon", equipped: "equipped", },],)
         : Response.json({ data: [sword(),], },);
+
     const state = chatInventoryFactory();
     state.toggle();
     await flush();
@@ -317,6 +318,7 @@ describeOrSkip("chat inventory scope", () => {
       seen.push(url,);
       return Response.json({ data: [sword(),], },);
     };
+
     const state = chatInventoryFactory();
     state.toggle();
     await flush();

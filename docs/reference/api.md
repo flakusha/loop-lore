@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1087 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1088 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -99,6 +99,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/actors/{actorId}/items/{itemId}/equip | Equip actor item |
 | POST | /api/v1/actors/{actorId}/items/{itemId}/transfer | Transfer actor item |
 | POST | /api/v1/actors/{actorId}/items/{itemId}/unequip | Unequip actor item |
+| POST | /api/v1/actors/{actorId}/items/{itemId}/use | Use actor item outside battle |
 | GET | /api/v1/actors/{actorId}/items/carry | Actor carry status |
 | GET | /api/v1/actors/{actorId}/items/equipped | List equipped items |
 | DELETE | /api/v1/actors/{actorId}/licensing | Delete character licensing |

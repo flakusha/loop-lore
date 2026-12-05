@@ -55,6 +55,7 @@ const fakeDocument = {
       set = new Set();
       docListeners.set(type, set,);
     }
+
     set.add(fn,);
   },
   removeEventListener(type: string, fn: () => void,) {
@@ -102,15 +103,18 @@ beforeEach(() => {
       destroyedElements.push(el,);
     },
   } as unknown as typeof Alpine;
+
   globalThis.setInterval = ((fn: () => void,) => {
     const id = nextTimerId;
     nextTimerId += 1;
     liveIntervals.set(id, fn,);
     return id;
   }) as unknown as typeof setInterval;
+
   globalThis.clearInterval = ((id: number,) => {
     liveIntervals.delete(id,);
   }) as unknown as typeof clearInterval;
+
   // Union teardown also self-observes for htmx swaps; the stub keeps init
   // total (bun has no native MutationObserver in the isolate env).
   (globalThis as Record<string, unknown>).MutationObserver = class {

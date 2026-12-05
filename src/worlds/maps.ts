@@ -41,19 +41,6 @@ export class MapError extends Error {
   override readonly name = "MapError";
 }
 
-/** The rectangle part of a zone, shared by the geometry checks. */
-type Rect = Pick<Zone, "x" | "y" | "width" | "height" | "z">;
-
-/**
- * True when two inclusive rectangles on the same layer share at least one
- * tile. Rectangles that only touch edge-to-edge (one ends at tile `t`, the
- * other starts at `t+1`) do not intersect.
- */
-function zonesIntersect(a: Rect, b: Rect,): boolean {
-  if (a.z !== b.z) { return false; }
-  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
-    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
-}
 /**
  * Create a map for a world.
  * @param db Kysely handle
@@ -185,6 +172,7 @@ async function assertNoZoneOverlap(
     throw new MapError(`Zone overlaps existing zone "${clash.name}" on layer ${rect.z}`,);
   }
 }
+
 /**
  * Link a zone to the fractal location it stands for.
  * @param db Kysely handle
@@ -240,22 +228,6 @@ export async function resolveZoneAtPoint(
   const zones = await listZones(db, { mapId, },);
   const point = { x, y, z, };
   return zones.find((zone,) => containsPoint(zone, point,)) ?? null;
-}
-
-/**
- * True-overlap test for two same-layer rectangles. Edges are inclusive
- * (matching {@link containsPoint}), so zones sharing at least one tile
- * overlap; zones merely touching at an edge share no tile and do not.
- * @param a first rectangle
- * @param b second rectangle
- * @returns true when the rectangles share at least one tile
- */
-function rectsOverlap(
-  a: { x: number; y: number; width: number; height: number },
-  b: { x: number; y: number; width: number; height: number },
-): boolean {
-  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
-    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
 }
 
 /**

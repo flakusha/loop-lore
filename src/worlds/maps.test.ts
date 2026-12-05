@@ -165,6 +165,7 @@ describe("upsertZone / listZones", () => {
       input: { name: "Vale", ...ZONE, },
       zoneId: zone.id,
     },);
+
     expect(updated.id,).toBe(zone.id,);
   });
 
@@ -243,6 +244,7 @@ describe("upsertZone — overlapping rectangles", () => {
     ).rejects.toBeInstanceOf(MapError,);
   });
 });
+
 describe("anchorZoneToLocation", () => {
   test("the anchor survives re-listing the zones", async () => {
     const locationId = await insertLocations(db, "w1", "Vale Town", { coord_x: 12, coord_y: 21, },);
@@ -365,6 +367,7 @@ describe("resolveZoneAtPoint — inclusive boundaries", () => {
       width: 5,
       height: 4,
     },).execute();
+
     const firstSorting = await db.insertInto("map_zones",).values({
       map_id: mapId,
       location_id: null,

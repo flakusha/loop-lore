@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 265
+// Single-purpose battle/out-of-battle item-use module: heal parsing + consumeInventoryUnit share one flow.
 
 /**
  * Battles item actions: usable battle items + consuming one in combat.
@@ -174,6 +176,7 @@ export async function useConsumableOutsideBattle(
     .select(["hp", "max_hp",],)
     .where("actor_id", "=", params.actorId,)
     .executeTakeFirst();
+
   if (!stats) { return { ok: false, reason: "no-stats", }; }
 
   // healCombatant only reads hp/maxHp; the persistent stats row supplies
@@ -195,6 +198,7 @@ export async function useConsumableOutsideBattle(
         .where("actor_id", "=", params.actorId,)
         .where("hp", "=", stats.hp,)
         .executeTakeFirst();
+
       if (Number(update.numUpdatedRows ?? 0,) === 0) {
         throw new Error("Character stats modified concurrently",);
       }
@@ -206,6 +210,7 @@ export async function useConsumableOutsideBattle(
     ) {
       return { ok: false, reason: "conflict", };
     }
+
     throw error;
   }
 

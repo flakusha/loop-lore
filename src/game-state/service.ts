@@ -20,7 +20,6 @@ import { jsonStringifyOr, safeJsonParse, } from "../utils";
 import { GameStateEntitySchema, GameStateItemSchema, } from "../validation/schemas/world-state";
 import { analyzeGameState, type GameState, type GameStateAnalysis, } from "./analyze";
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**

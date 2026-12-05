@@ -28,7 +28,7 @@
  */
 
 import { dlopen, } from "bun:ffi";
-import { realpath, } from "node:fs/promises";
+import fsPromises from "node:fs/promises";
 import { isAbsolute, relative, sep, } from "node:path";
 
 const O_RDWR = 0o2;
@@ -109,7 +109,7 @@ export async function beneathTarget(
 ): Promise<{ rootReal: string; rel: string } | null> {
   let rootReal: string;
   try {
-    rootReal = await realpath(root,);
+    rootReal = await fsPromises.realpath(root,);
   } catch {
     return null;
   }
