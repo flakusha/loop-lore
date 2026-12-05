@@ -223,6 +223,22 @@ A `translator` naming an unregistered provider is not silently swapped for anoth
 
 The `rerank` role selects the cross-encoder for memory reranking. Only an explicit DB override or config assignment is used; when unset, rerank keeps its `RERANK_MODEL` env fallback and fail-open behaviour. The `general` autoroute scenario never supplies a rerank model.
 
+## Honkbox scoped keys and 403 responses
+
+Honkbox checks scope by route family (its `required_scope` rule): admin families first for every verb, then any non-GET is `write` and GET is `read`. `POST /v1/content-urls` needs both `write` and `read` because it mints a signed read credential. The 403 body names the missing scope (`Missing required scope: <scope>`, code `insufficient_scope`); loop-lore maps it to `HonkboxScopeError` with that name and never interpolates the key (`src/integrations/honkbox/provider.ts`, `blender.ts`, `openscad.ts`). `GET /v1/capabilities` reports whether scoped keys are enabled and which scope consumers exist; that is advertisement, not a grant for this key.
+
+| Loop-lore use | Honkbox route family | Required scope |
+| ------------- | -------------------- | -------------- |
+| Chat / auxiliary calls, embeddings | `POST /v1/chat/completions`, `POST /v1/embeddings` | `write` |
+| Model list, capability probe | `GET /v1/models`, `GET /v1/capabilities` | `read` |
+| Job list, event stream | `GET /v1/jobs*`, `GET /v1/events` | `read` |
+| Image / video / mesh / Blender / OpenSCAD submit, job cancel | non-GET `/v1/images/*`, `/v1/jobs*`, `/v1/mesh/reroute`, `/v1/blender/*`, `/v1/openscad/*` | `write` |
+| Signed content URLs | `POST /v1/content-urls` | `write` + `read` |
+| Config, downloads, external tools, catalog refresh | `/v1/config*`, `/api/config*`, `/v1/downloads*`, `/v1/external-tools*`, `/v1/models/refresh` (any verb) | `admin` |
+| Audio, rerank and every route outside those families | e.g. `/v1/audio/*`, `/v1/rerank` | **unknown** — check the upstream `required_scope` rule and `[[auth.scopes]]` grants |
+
+Unknown rows are deliberate: loop-lore has no mapping for them, so read the 403 body rather than assuming a scope from the OpenAI-compatible path.
+
 ## References
 
 - llama.cpp: https://github.com/ggml-org/llama.cpp

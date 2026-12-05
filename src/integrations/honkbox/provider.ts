@@ -138,7 +138,9 @@ function mapHonkboxDispatchError(error: unknown, status?: number,): unknown {
   }
 
   if (code === 403) {
-    return new HonkboxScopeError(`honkbox scope denied (403 ${message})`,);
+    return new HonkboxScopeError(
+      `honkbox missing scope (403 ${message}) — check the scoped key grants; the key is never logged`,
+    );
   }
 
   return error;
