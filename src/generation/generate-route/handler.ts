@@ -19,7 +19,13 @@ import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
-import { hasInFlightGeneration, IdempotencyKeyConflictError, startGenerationTracking, } from "../cancellation-manager";
+import {
+  completeGeneration,
+  failGeneration,
+  hasInFlightGeneration,
+  IdempotencyKeyConflictError,
+  startGenerationTracking,
+} from "../cancellation-manager";
 import { applyChatFormat, } from "../generate-format";
 import { clampMaxTokens, MAX_OUTPUT_TOKENS_CEILING, } from "../max-tokens";
 import { harnessContext, } from "../providers/harness-context";
@@ -80,6 +86,12 @@ export async function handleGenerate({
   const rejected = await validateGenerateRequest({ input, database, userId, userRole, config: cfg, clientIp, },);
   if (rejected !== null) { return rejected; }
 
+  // Idempotency guard (DB pre-check) runs before BOTH dispatch paths; the
+  // in-memory TOCTOU backstop lives in startGenerationTracking.
+  if (await hasInFlightGeneration(database, input.idempotencyKey,)) {
+    return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+  }
+
   // ── Provisioned-resource path ───────────────────────
   // Quota is enforced pre-provider-call through the resource facade;
   // QuotaExceededError maps to 429 (same shape as other rate limits here).
@@ -90,6 +102,36 @@ export async function handleGenerate({
     const resourceId = input.resourceId;
     const model = input.modelId ?? cfg.generation.defaultModels[cfg.generation.defaultProvider] ??
       cfg.generation.defaultProvider;
+
+    // The normal path claims its slot after prompt assembly (with fully
+    // resolved options); the resource path has no provider resolution, so it
+    // claims here with the request fields the tracker actually consumes.
+    let attemptId: string;
+    try {
+      ({ attemptId, } = await startGenerationTracking({
+        options: {
+          chatId: input.chatId,
+          parentMessageId: input.parentMessageId,
+          actorId: input.actorId,
+          modelId: model,
+          provider: cfg.generation.defaultProvider,
+          prompt: input.prompt ?? [],
+          maxTokens: clampMaxTokens(input.maxTokens, MAX_OUTPUT_TOKENS_CEILING,),
+          stream: false,
+          idempotencyKey: input.idempotencyKey,
+          repetitionDetection: input.repetitionDetection,
+          policyDetection: input.policyDetection,
+          responseLimit: input.responseLimit,
+        },
+        db: database,
+      },));
+    } catch (err) {
+      if (err instanceof IdempotencyKeyConflictError) {
+        return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+      }
+
+      throw err;
+    }
 
     try {
       const provisioned = await callWithResource(
@@ -104,8 +146,28 @@ export async function handleGenerate({
         { db: database, config: cfg, userId, quota: getQuotaEngine(), },
       );
 
+      await completeGeneration({
+        attemptId,
+        result: {
+          content: provisioned.content,
+          tokenUsage: provisioned.usage,
+          generationTimeMs: 0,
+          cancelled: false,
+          finishReason: provisioned.finishReason,
+        },
+        db: database,
+      },);
+
       return jsonResponse({ ok: true, content: provisioned.content, usage: provisioned.usage, },);
     } catch (error) {
+      // Release the in-memory slot and the attempt row on every failure path,
+      // including quota rejection and provider resolution errors.
+      await failGeneration({
+        attemptId,
+        error: error instanceof Error ? error : new Error(String(error,),),
+        db: database,
+      },);
+
       if (error instanceof QuotaExceededError) {
         return jsonError({ message: error.message, status: HttpStatus.TooManyRequests, },);
       }
@@ -198,11 +260,7 @@ export async function handleGenerate({
     systemPrompt,
   },);
 
-  // Idempotency guard (DB pre-check); the in-memory TOCTOU backstop lives in startGenerationTracking.
-  if (await hasInFlightGeneration(database, input.idempotencyKey,)) {
-    return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
-  }
-
+  // In-memory TOCTOU backstop; the DB pre-check ran before either dispatch path.
   let attemptId: string, abortSignal: AbortSignal;
   try {
     ({ attemptId, abortSignal, } = await startGenerationTracking({ options: genOptions, db: database, },));

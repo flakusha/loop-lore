@@ -166,6 +166,12 @@ export async function validateGenerateRequest({
     return jsonError({ message: "resourceId must be a non-empty string", status: 400, },);
   }
 
+  // The provisioned resource owns provider selection: callWithResource ignores
+  // input.provider, so an explicit pin is rejected instead of silently dropped.
+  if (input.resourceId !== undefined && input.provider !== undefined) {
+    return jsonError({ message: "provider cannot be combined with resourceId", status: 400, },);
+  }
+
   // Request-rate budget (opt-in via generation.limits.requestRate, off by
   // default). Runs LAST so consumed budget always corresponds to admitted
   // requests — post-gate skips above never charge the bucket.
