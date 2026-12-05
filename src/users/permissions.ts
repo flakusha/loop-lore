@@ -14,6 +14,16 @@
 // (admin/solo/tester) — they let those roles operate on any user's content
 // (owner check passes first, bypass is the admin override). Editing the matrix
 // per role is how individual gate softening is configured.
+//
+// Resource-scoped caps (*_own / *_any) are enforced together with a resource
+// ownership fact: `can(role, *_any) OR (can(role, *_own) AND ownerId === userId)`.
+// The *_any caps are intentionally NOT granted to `creator` (creator has own-scope
+// content caps only) so a creator cannot act on another user's resources.
+// admin.backup is granted only via "*" (admin/solo/tester) and gates DB backup routes.
+//
+// Caps named in backlog with no distinct live route/flow (no cap added, no route
+// invented): world.browse — covered by world.view (already enforced on world
+// list/read routes); world.moderate — no world-moderation route/flow exists.
 
 import type { UserRole, } from "../db/enums";
 
@@ -30,6 +40,7 @@ export type Permission =
   | "character.delete_any"
   | "world.create"
   | "world.view"
+  | "world.join"
   | "world.edit_own"
   | "world.edit_any"
   | "world.delete_own"
@@ -48,6 +59,7 @@ export type Permission =
   | "admin.chat"
   | "admin.world"
   | "admin.audit.nsfw"
+  | "admin.backup"
   | "export.own"
   | "export.any"
   | "import.own"
@@ -59,33 +71,66 @@ export const DEFAULT_PERMISSIONS: Record<UserRole, readonly string[]> = {
   // admin.model-locale: model-capabilities native-locale edits (the panel
   // PATCH /api/admin/model-capabilities/:provider/:model). Admin/solo/tester
   // hold "*" and inherit it.
-  moderator: ["chat.*", "character.view", "world.view", "moderation.*", "user.view", "user.ban", "admin.model-locale",],
+  moderator: [
+    "chat.*",
+    "character.view",
+    "world.view",
+    "world.join",
+    "moderation.*",
+    "user.view",
+    "user.ban",
+    "admin.model-locale",
+  ],
   user: [
     "chat.create",
     "chat.join",
+    "chat.delete",
     "character.create",
     "character.edit_own",
+    "character.delete_own",
     "world.create",
+    "world.join",
     "world.edit_own",
+    "world.delete_own",
     "export.own",
     "import.own",
   ],
-  creator: ["chat.*", "character.*", "world.*", "export.own", "import.own",],
+  // creator: own-scope content caps only (no *_any) so creator cannot act on
+  // another user's resources. chat.* is safe (chat deletion is ownership-gated).
+  creator: [
+    "chat.*",
+    "character.create",
+    "character.view",
+    "character.edit_own",
+    "character.delete_own",
+    "world.create",
+    "world.view",
+    "world.join",
+    "world.edit_own",
+    "world.delete_own",
+    "export.own",
+    "import.own",
+  ],
   player: [
     "chat.create",
     "chat.join",
+    "chat.delete",
     "character.create",
     "character.edit_own",
+    "character.delete_own",
     "world.create",
+    "world.join",
     "world.edit_own",
+    "world.delete_own",
     "export.own",
     "import.own",
   ],
-  viewer: ["chat.join", "character.view", "world.view",],
-  guest: ["chat.join", "character.view", "world.view",],
-  bot: ["chat.join", "chat.create",],
+  viewer: ["chat.join", "character.view", "world.view", "world.join",],
+  guest: ["chat.join", "character.view", "world.view", "world.join",],
+  bot: ["chat.join", "chat.create", "chat.delete", "world.join",],
   tester: ["*",],
-  custom: [],
+  // custom keeps invite-join parity with prior auth-only behavior.
+  custom: ["world.join",],
   solo: ["*",],
 };
 

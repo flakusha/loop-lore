@@ -167,6 +167,32 @@ describe("hardDeleteChat", () => {
     expect(stillThere?.id,).toBe(otherChat,);
     await isolated.db.destroy();
   });
+
+  test("creator non-owner cannot delete another user's chat (no widening)", async () => {
+    const isolated = await createTestDb();
+    const localDb = isolated.db;
+    const owner = crypto.randomUUID();
+    const creator = crypto.randomUUID();
+    const otherChat = crypto.randomUUID();
+    await insertUsers(localDb, `user-${owner}`, "Owner", { id: owner, } as never,);
+    await insertActors(localDb, "Owner", { id: owner, user_id: owner, owner_id: owner, } as never,);
+    await insertChats(localDb, "Owned Chat", owner, { id: otherChat, } as never,);
+    await insertChatParticipants(localDb, otherChat, owner, { role_in_chat: "owner", },);
+    await insertUsers(localDb, `user-${creator}`, "Creator", { id: creator, } as never,);
+    await insertActors(localDb, "Creator", { id: creator, user_id: creator, owner_id: creator, } as never,);
+
+    const result = await hardDeleteChat(localDb, otherChat, creator, "creator",);
+    expect(result,).toMatchObject({ code: "forbidden", },);
+
+    const stillThere = await localDb
+      .selectFrom("chats",)
+      .select("id",)
+      .where("id", "=", otherChat,)
+      .executeTakeFirst();
+
+    expect(stillThere?.id,).toBe(otherChat,);
+    await isolated.db.destroy();
+  });
 });
 
 /**

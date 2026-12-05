@@ -93,7 +93,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },);
       },)
       .get(`${prefix}/admin/db/backup`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async () => {
+        return withPermissionAuth(ctx, "admin.backup", async () => {
           return jsonResponse({ backups: listDbBackups(dir,), dir, },);
         },);
       }, {
@@ -110,7 +110,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       .post(`${prefix}/admin/db/backup`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async () => {
+        return withPermissionAuth(ctx, "admin.backup", async () => {
           const sqlite = getSqliteDatabase();
           if (!sqlite) {
             return jsonError({
@@ -141,7 +141,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
         },
       },)
       .post(`${prefix}/admin/db/restore`, async (ctx: any,) => {
-        return withPermissionAuth(ctx, "admin.system", async () => {
+        return withPermissionAuth(ctx, "admin.backup", async () => {
           const sqlite = getSqliteDatabase();
           if (!sqlite) {
             return jsonError({
@@ -199,7 +199,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .get(`${prefix}/admin/db/backup/:name`, async (ctx,) => {
         const c = ctx as unknown as BackupParamCtx;
-        return withPermissionAuth(c, "admin.system", async () => {
+        return withPermissionAuth(c, "admin.backup", async () => {
           if (typeof c.params.name !== "string" || !BACKUP_NAME_RE.test(c.params.name,)) {
             return jsonError({
               message: "Invalid database backup name",
@@ -282,7 +282,7 @@ export function dbBackupRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       },)
       .post(`${prefix}/admin/db/backup/upload`, async (ctx,) => {
         const c = ctx as unknown as BackupAuthCtx;
-        return withPermissionAuth(c, "admin.system", async () => {
+        return withPermissionAuth(c, "admin.backup", async () => {
           const maxBytes = opts.config.assets?.maxFileSize ?? ASSETS_DEFAULTS.maxFileSize;
           const contentType = c.request.headers.get("content-type",) ?? "";
           if (!contentType.includes("multipart/form-data",)) {

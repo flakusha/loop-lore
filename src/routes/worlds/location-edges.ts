@@ -94,6 +94,13 @@ interface CreateEdgeBody {
   cost?: unknown;
 }
 
+type WorldPermCheck = (
+  database: HandleOpts["database"],
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+) => Promise<Response | null>;
+
 /**
  * Shared caller resolution + world-permission check.
  * @param database Kysely handle
@@ -104,7 +111,7 @@ interface CreateEdgeBody {
 async function guard(
   database: HandleOpts["database"],
   ctx: any,
-  require: typeof requireWorldOwner,
+  require: WorldPermCheck,
 ): Promise<{ err: Response | null; userId: string | null; userRole: string | null }> {
   const { userId, userRole, } = extract(ctx,);
   const err = await require(database, ctx.params.worldId as string, userId, userRole,);
@@ -120,7 +127,7 @@ async function guard(
  */
 function gate(
   database: HandleOpts["database"],
-  require: typeof requireWorldOwner,
+  require: WorldPermCheck,
 ): (ctx: any,) => Promise<any> {
   return async (ctx: any,) => {
     const { err, } = await guard(database, ctx, require,);

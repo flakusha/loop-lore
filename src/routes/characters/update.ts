@@ -55,7 +55,12 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
-        if (actor.owner_id !== userId && !can(ctx.userRole, "admin.character",)) {
+        const isOwner = actor.owner_id === userId;
+        const canEdit = isOwner
+          ? (can(ctx.userRole, "character.edit_own",) || can(ctx.userRole, "character.edit_any",))
+          : can(ctx.userRole, "character.edit_any",);
+
+        if (!canEdit) {
           return jsonError({ message: ctx.t?.("errors.forbidden",) ?? "Forbidden", status: HttpStatus.Forbidden, },);
         }
 
