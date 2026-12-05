@@ -161,6 +161,7 @@ beforeEach(() => {
     observe() {}
     disconnect() {}
   };
+
   globalThis.document = { addEventListener() {}, removeEventListener() {}, } as unknown as Document;
 },);
 

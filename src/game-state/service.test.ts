@@ -113,10 +113,12 @@ describe("game-state service", () => {
         { grid: { width: 10, height: 10, }, entities: [{ id: "x", name: "X", kind: "wizard", x: 1, y: 2, },], },
         { grid: { width: 10, height: 10, }, entities: [], items: [{ id: "k", name: "Key", },], },
       ];
+
       for (const payload of invalid) {
         const id = await extractAndStore({ database, chatId, messageId, content: block(payload,), },);
         expect(id,).toBeNull();
       }
+
       const after = await getGameStateHistory({ database, chatId, },);
       expect(after.length,).toBe(before.length,);
     });
@@ -215,6 +217,7 @@ describe("game-state service", () => {
       await insertGameStates(database, legacyChatId, {
         state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
       },);
+
       expect(await getLatestGameState({ database, chatId: legacyChatId, },),).toBeNull();
     });
 

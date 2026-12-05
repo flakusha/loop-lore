@@ -177,6 +177,7 @@ function makeApp(db: Db, userId: string | null,): Elysia {
           userId: userId ?? null,
           resolvedPath: new URL(ctx.request.url,).pathname,
         },);
+
         return;
       }
 
@@ -522,6 +523,7 @@ describe("actorItemsGameplayRoutes", () => {
       quantity: 2,
       metadata: HEAL_META,
     },);
+
     const app = makeApp(db, OWNER,);
 
     const res = await app.handle(
@@ -540,11 +542,13 @@ describe("actorItemsGameplayRoutes", () => {
       maxHp: number;
       quantity: number;
     };
+
     expect(body,).toMatchObject({ ok: true, itemId, healed: 6, hp: 10, maxHp: 10, quantity: 1, },);
 
     const item = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
     const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", ACTOR,)
       .executeTakeFirst();
+
     expect(item?.quantity,).toBe(1,);
     expect(stats?.hp,).toBe(10,);
   });
@@ -558,12 +562,14 @@ describe("actorItemsGameplayRoutes", () => {
       quantity: 0,
       metadata: HEAL_META,
     },);
+
     const app = makeApp(db, OWNER,);
 
     const res = await app.handle(new Request(`${BASE}/${itemId}/use`, { method: "POST", },),);
     expect(res.status,).toBe(400,);
     const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", ACTOR,)
       .executeTakeFirst();
+
     expect(stats?.hp,).toBe(4,);
   });
 
@@ -576,6 +582,7 @@ describe("actorItemsGameplayRoutes", () => {
       quantity: 3,
       metadata: HEAL_META,
     },);
+
     const app = makeApp(db, STRANGER,);
 
     const res = await app.handle(new Request(`${BASE}/${itemId}/use`, { method: "POST", },),);
@@ -593,6 +600,7 @@ describe("actorItemsGameplayRoutes", () => {
       quantity: 3,
       metadata: HEAL_META,
     },);
+
     const app = makeApp(db, OWNER,);
     const request = (key: string,) =>
       app.handle(

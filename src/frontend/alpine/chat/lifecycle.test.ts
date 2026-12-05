@@ -17,6 +17,7 @@ if (ISOLATED) {
   mock.module("../game-canvas", () => ({
     destroyGameCanvasRoots: destroyCanvasRootsMock,
   }),);
+
   mock.module("../htmx", () => ({
     apiFetch: async (url: string, opts?: RequestInit,) => {
       fetchCalls.push({ url, opts: opts ?? {}, },);

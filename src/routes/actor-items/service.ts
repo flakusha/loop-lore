@@ -236,6 +236,7 @@ export function actorItemsGameplayRoutes({ database, }: { database: Db }, prefix
             actorId: ctx.params.actorId,
             itemId: ctx.params.itemId,
           },);
+
           if (!res.ok) {
             const conflict = res.reason === "conflict";
             return jsonError(

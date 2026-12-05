@@ -122,6 +122,7 @@ describe("gameStateRoutes", () => {
     await insertGameStates(db, legacyChatId, {
       state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
     },);
+
     const app = createApp(db, userId,);
     const res = await app.handle(new Request(`http://localhost/api/chats/${legacyChatId}/game-state`,),);
     expect(res.status,).toBe(404,);

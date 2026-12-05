@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
+// Single Alpine component (state + poll + teardown); drawing helpers already split into ./draw.
 
 /**
  * 2D Game Canvas — Alpine component rendering the chat's latest extracted
@@ -64,6 +66,7 @@ export interface GameCanvasComponent {
     const dpr = globalThis.devicePixelRatio;
     return typeof dpr === "number" && dpr > 0 ? dpr : 1;
   };
+
   /** Border widths of the canvas (zero outside a browser). */
   const canvasBorders = (canvas: HTMLCanvasElement,): { left: number; right: number; top: number } => {
     const computed = globalThis.getComputedStyle?.(canvas,);
@@ -74,6 +77,7 @@ export interface GameCanvasComponent {
       top: Number.parseFloat(computed.borderTopWidth,) || 0,
     };
   };
+
   /**
    * CSS width the grid may occupy: the chat column minus the canvas border
    * (the canvas is content-box sized, so the border sits outside the grid).
@@ -86,9 +90,11 @@ export interface GameCanvasComponent {
       : typeof rootWidth === "number" && rootWidth > 0
       ? rootWidth
       : canvas.clientWidth;
+
     const borders = canvasBorders(canvas,);
     return Math.max(1, available - borders.left - borders.right,);
   };
+
   /** Redraw when the container size changes (viewport resize). */
   const observeResize = (target: Element,): void => {
     if (observedTarget === target && resizeObserver) { return; }
@@ -102,6 +108,7 @@ export interface GameCanvasComponent {
       if (destroyed) { return; }
       component._draw();
     },);
+
     resizeObserver.observe(target,);
   };
 
