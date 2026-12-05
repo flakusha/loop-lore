@@ -23,6 +23,7 @@ import {
 import {
   anchorZoneToLocation,
   createMap,
+  deleteZone,
   listMaps,
   listZones,
   MapError,
@@ -115,6 +116,18 @@ describe("upsertZone / listZones", () => {
   test("rejects a degenerate zone extent", async () => {
     await expect(
       upsertZone(db, { mapId, input: { name: "Bad", x: 0, y: 0, width: 0, height: 1, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects an anchor location from another world", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreign = await insertLocations(db, "w2", "Elsewhere",);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Foreign", ...ZONE, locationId: foreign, },
+      },),
     ).rejects.toBeInstanceOf(MapError,);
   });
 
@@ -272,10 +285,34 @@ describe("anchorZoneToLocation", () => {
     expect(hit?.id,).toBe(zone.id,);
   });
 
+  test("rejects anchoring to a location in another world", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const foreign = await insertLocations(db, "w2", "Elsewhere",);
+    const zone = await seedZone();
+
+    await expect(
+      anchorZoneToLocation(db, { zoneId: zone.id, locationId: foreign, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
   test("rejects anchoring an unknown zone", async () => {
     await expect(
       anchorZoneToLocation(db, { zoneId: "nope", locationId: "loc-1", },),
     ).rejects.toBeInstanceOf(MapError,);
+  });
+});
+
+describe("deleteZone", () => {
+  test("removes a zone from the map's zone list", async () => {
+    const zone = await seedZone();
+
+    await deleteZone(db, zone.id,);
+
+    expect(await listZones(db, { mapId, },),).toEqual([],);
+  });
+
+  test("rejects deleting an unknown zone", async () => {
+    await expect(deleteZone(db, "nope",),).rejects.toBeInstanceOf(MapError,);
   });
 });
 

@@ -17,12 +17,13 @@ import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   anchorZoneToLocation,
+  deleteZone,
   listZones,
   resolveZoneAtPoint,
   upsertZone,
 } from "../../worlds/maps";
 import type { Zone, ZoneInput, } from "../../worlds/maps";
-import { jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
+import { jsonNoContent, jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import { mapGate, MapSchemas, mapServiceErrorResponse, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
@@ -75,6 +76,7 @@ async function requireZoneInWorld(
 
 /** Body accepted when creating or replacing a zone. */
 const ZoneBody = t.Object({
+  zoneId: t.Optional(t.String(),),
   name: t.String({ minLength: 1, },),
   zoneType: t.Optional(t.UnionEnum(ZONE_TYPES,),),
   x: t.Integer(),
@@ -98,7 +100,7 @@ const PointQuery = t.Object({
 },);
 
 /**
- * Map zone routes: upsert, list, anchor to a location, and point resolve.
+ * Map zone routes: create/update/delete, list, anchor to a location, and point resolve.
  * @param opts handler options carrying the DB handle
  * @param prefix route prefix
  * @returns {Elysia} the map zone routes plugin
@@ -133,6 +135,56 @@ export function mapZoneRoutes(opts: HandleOpts, prefix = "/api",) {
           summary: "Create map zone",
           description:
             "Add a rectangular region to a map. Boundaries are inclusive on all four edges. Owner/admin only.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .put(
+      `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
+      async (ctx: any,) => {
+        const scoped = await requireZoneInWorld(database, ctx.params.worldId as string, ctx.params.zoneId as string,);
+        if (scoped) { return scoped; }
+        try {
+          const zone = await upsertZone(database, {
+            mapId: ctx.params.mapId as string,
+            zoneId: ctx.params.zoneId as string,
+            input: ctx.body as ZoneInput,
+          },);
+
+          return jsonResponse(zone,);
+        } catch (error) {
+          return mapServiceErrorResponse(error,);
+        }
+      },
+      {
+        beforeHandle: [ownerGate,],
+        body: ZoneBody,
+        ...routeSpec({
+          response: { 200: MapSchemas.Zone, 400: ErrorResponse, 403: ErrorResponse, },
+          summary: "Update map zone",
+          description: "Replace a zone's name, type, rectangle and anchor. Owner/admin only.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .delete(
+      `${prefix}/worlds/:worldId/maps/:mapId/zones/:zoneId`,
+      async (ctx: any,) => {
+        const scoped = await requireZoneInWorld(database, ctx.params.worldId as string, ctx.params.zoneId as string,);
+        if (scoped) { return scoped; }
+        try {
+          await deleteZone(database, ctx.params.zoneId as string,);
+          return jsonNoContent();
+        } catch (error) {
+          return mapServiceErrorResponse(error,);
+        }
+      },
+      {
+        beforeHandle: [ownerGate,],
+        ...routeSpec({
+          response: { 204: t.Void(), },
+          summary: "Delete map zone",
+          description: "Remove a zone from a map. Owner/admin only.",
           tags: ["Worlds",],
         },),
       },
