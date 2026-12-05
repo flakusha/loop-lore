@@ -12,6 +12,7 @@ import { analyzeRepetition, } from "./analyze";
  */
 export class StreamingRepetitionDetector {
   private buffer: string[] = [];
+  private tail = "";
   private totalChars = 0;
   private config: RepetitionDetectionConfig;
   private lastCheckLength = 0;
@@ -32,6 +33,11 @@ export class StreamingRepetitionDetector {
   addChunk(chunk: string,): RepetitionAnalysis | null {
     this.buffer.push(chunk,);
     this.totalChars += chunk.length;
+    // ponytail: tail bounded to 2x windowSize — n-gram gaps beyond
+    // windowSize are ignored anyway; counts are window-local, add a
+    // streaming fingerprint ledger if cross-window counts ever matter.
+    const tailLength = Math.max(this.config.minChars, 2 * this.config.windowSize,);
+    this.tail = (this.tail + chunk).slice(-tailLength,);
 
     // Only check after crossing the minChars threshold and then every windowSize chars
     if (this.totalChars < this.config.minChars) { return null; }
@@ -39,8 +45,7 @@ export class StreamingRepetitionDetector {
 
     this.lastCheckLength = this.totalChars;
 
-    const fullText = this.getBufferText();
-    const analysis = analyzeRepetition(fullText, this.config,);
+    const analysis = analyzeRepetition(this.tail, this.config,);
     return analysis.detected ? analysis : null;
   }
 
@@ -66,6 +71,7 @@ export class StreamingRepetitionDetector {
    */
   reset(): void {
     this.buffer = [];
+    this.tail = "";
     this.totalChars = 0;
     this.lastCheckLength = 0;
   }

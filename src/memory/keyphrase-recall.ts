@@ -30,7 +30,7 @@ export interface KeyphraseCandidate {
 
 /** Options for {@link findKeyphraseMatches}. */
 export interface FindKeyphraseMatchesOpts {
-  /** Lower-cased once — the message text to scan. */
+  /** Message text to scan (lower-cased once inside the scan). */
   text: string;
   entries: readonly KeyphraseCandidate[];
   /** Cap on matches for this message. Defaults to 3; <= 0 returns []. */
@@ -64,15 +64,23 @@ function cooldownKey(opts: KeyphraseCooldownOpts,): string {
 }
 
 /**
+ * Needle-only match against text already lower-cased by the caller.
+ * @param lowerText
+ * @param phrase
+ */
+function containsKeyphrase(lowerText: string, phrase: string,): boolean {
+  const needle = phrase.trim().toLowerCase();
+  return needle !== "" && lowerText.includes(needle,);
+}
+
+/**
  * Case-insensitive substring match of one keyphrase in the message text.
  * @param text - raw message text (any case)
  * @param phrase - the keyphrase (trimmed; empty never matches)
  * @returns whether the keyphrase appears in the text
  */
 export function matchesKeyphrase(text: string, phrase: string,): boolean {
-  const needle = phrase.trim().toLowerCase();
-  if (needle === "") { return false; }
-  return text.toLowerCase().includes(needle,);
+  return containsKeyphrase(text.toLowerCase(), phrase,);
 }
 
 /**
@@ -85,9 +93,10 @@ export function findKeyphraseMatches(opts: FindKeyphraseMatchesOpts,): Keyphrase
   const max = opts.maxMatches ?? DEFAULT_MAX_KEYPHRASE_RECALLS;
   if (max <= 0) { return []; }
   const out: KeyphraseCandidate[] = [];
+  const lowerText = opts.text.toLowerCase();
   for (const entry of opts.entries) {
     if (out.length >= max) { break; }
-    if (entry.keywords.some((kw,) => matchesKeyphrase(opts.text, kw,))) {
+    if (entry.keywords.some((kw,) => containsKeyphrase(lowerText, kw,))) {
       out.push(entry,);
     }
   }
