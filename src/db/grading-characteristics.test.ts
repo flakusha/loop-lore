@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Contract test for 025_grading_characteristics. Kept outside the migrations
+ * Contract test for 029_grading_characteristics. Kept outside the migrations
  * directory so migration discovery cannot import it as a migration.
  */
 import { Database, } from "bun:sqlite";
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, } from "kysely";
 
 import { createSqliteDialect, } from "./index";
-import { down, up, } from "./migrations/025_grading_characteristics";
+import { down, up, } from "./migrations/029_grading_characteristics";
 
 interface ColumnInfo {
   name: string;
@@ -87,7 +87,7 @@ function indexNames(sqlite: Database, table: string,): string[] {
   ).all(table,) as { name: string }[]).map((row,) => row.name);
 }
 
-describe("025_grading_characteristics", () => {
+describe("029_grading_characteristics", () => {
   let raw: Database;
   let db: Kysely<unknown>;
 
