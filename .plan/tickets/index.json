@@ -48593,6 +48593,57 @@
     "source": ".plan/tickets/TASK-honkbox-media-editing-offload.md",
     "status": "open"
   },
+  "TASK-HONKBOX-MESH-VS-SOCIAL-FEDERATION-NOTE": {
+    "hash": "7a685bb",
+    "git_issue": "7a685bb",
+    "extid": "TASK-HONKBOX-MESH-VS-SOCIAL-FEDERATION-NOTE",
+    "type": "TASK",
+    "title": "Honkbox mesh vs social federation note",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox",
+      "federation"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-mesh-vs-social-federation-note.md",
+    "status": "open"
+  },
+  "TASK-HONKBOX-MODEL-METADATA-ROLE-HINTS": {
+    "hash": "c3c5516",
+    "git_issue": "c3c5516",
+    "extid": "TASK-HONKBOX-MODEL-METADATA-ROLE-HINTS",
+    "type": "TASK",
+    "title": "Honkbox model metadata role hints",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox",
+      "models"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-model-metadata-role-hints.md",
+    "status": "open"
+  },
+  "TASK-HONKBOX-OPENAI-COMPAT-PARITY-MATRIX": {
+    "hash": "67045ad",
+    "git_issue": "67045ad",
+    "extid": "TASK-HONKBOX-OPENAI-COMPAT-PARITY-MATRIX",
+    "type": "TASK",
+    "title": "Honkbox OpenAI-compat parity matrix",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [
+      "honkbox",
+      "openai-compat"
+    ],
+    "source": ".plan/tickets/TASK-honkbox-openai-compat-parity-matrix.md",
+    "status": "open"
+  },
   "TASK-HONKBOX-PROBE-BRANCH": {
     "hash": "b5905d0",
     "git_issue": "b5905d0",
