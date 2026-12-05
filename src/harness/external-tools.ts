@@ -272,7 +272,10 @@ export function createRtkRunTool(options: ExternalToolOptions = {},): ToolDefini
       }
 
       try {
-        return toResult("rtk", await runExternal([VENDOR_COMMANDS.rtk, ...argv,], scopedSpawnOptions(options, ctx,), ctx?.signal,),);
+        return toResult(
+          "rtk",
+          await runExternal([VENDOR_COMMANDS.rtk, ...argv,], scopedSpawnOptions(options, ctx,), ctx?.signal,),
+        );
       } catch (error) {
         return errorResult(error instanceof Error ? error.message : String(error,),);
       }
