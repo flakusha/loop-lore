@@ -32,8 +32,8 @@ export async function discoveredCosts(
     const cfg = registry.config(profile,);
     if (!cfg) { continue; }
 
-    const entries = listedHarnessModels({ profile: cfg, models: probe.models, },);
-    for (const candidate of toRoutableCandidates(entries,)) {
+    const entries = listedHarnessModels({ profile: cfg, models: probe.models, discoveredAt: probe.probedAt ?? 0, },);
+    for (const candidate of toRoutableCandidates(entries, { now: Date.now(), },)) {
       if (candidate.costPer1kTokens !== undefined) { prices.set(candidate.model, candidate.costPer1kTokens,); }
     }
   }
