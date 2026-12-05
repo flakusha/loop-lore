@@ -6,7 +6,7 @@ import { randomUUID, } from "node:crypto";
 import { createTestDb, resetTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import { TravelRouteService, } from "./routes";
-import { TravelTickEngine, } from "./travel-engine";
+import { nextTravelTickIndex, TravelTickEngine, } from "./travel-engine";
 
 let testDb: TestDb;
 const OWNER = "tick-test-owner";
@@ -384,6 +384,26 @@ describe("TravelTickEngine", () => {
     expect(eventsFor(ship,),).toHaveLength(1,);
     await engine.tick({ elapsedSeconds: 120, tickIndex: 11, },);
     expect(eventsFor(ship,),).toHaveLength(1,);
+  });
+
+  test("bare ticks derive a monotonic tick index from the event log", async () => {
+    const routes = new TravelRouteService(testDb.db,);
+    const engine = new TravelTickEngine(testDb.db,);
+    expect(await nextTravelTickIndex(testDb.db,),).toBe(1,);
+    const worldId = await makeWorld();
+    const routeId = await routes.createRoute({ worldId, name: "Clock", kind: "sea", loop: true, secondsPerUnit: 60, },);
+    await routes.addStop({ routeId, locationId: await makeStop(worldId, "a",), stopOrder: 0, },);
+    await routes.addStop({ routeId, locationId: await makeStop(worldId, "b",), stopOrder: 1, },);
+    const ship = await makeTransportKindLoc(worldId, "free",);
+    await routes.attachTransport(ship, routeId,);
+    for (let i = 0; i < 3; i++) { await engine.tick({ elapsedSeconds: 60, },); }
+    // Tick 1 arrives at b, tick 2 wraps to a, tick 3 arrives at b again:
+    // a reused index would dedupe the repeat arrival away.
+    const arrivals = eventsFor(ship,).filter((e,) => e.event_type === "transport:arrived");
+    expect(arrivals,).toHaveLength(3,);
+    const indexes = arrivals.map((e,) => e.tick_index).sort((a, b,) => a - b);
+    expect(indexes,).toEqual([1, 2, 3,],);
+    expect(await nextTravelTickIndex(testDb.db,),).toBe(4,);
   });
 });
 

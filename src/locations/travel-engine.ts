@@ -25,6 +25,25 @@ import type { DB, } from "../db";
 import { jsonStringifyOr, } from "../utils";
 import { ActorPositionService, } from "./positions";
 
+/**
+ * The next logical tick index for transport events: one past the highest
+ * `tick_index` already recorded for transport arrivals/departures.
+ * Monotonic across restarts (derived from the event log, not the wall
+ * clock), so a retried tick can never reuse a `dedupe_key` and silently
+ * drop its arrival events. Starts at 1 on an empty log.
+ * @param db db handle
+ * @returns max transport tick_index + 1
+ */
+export async function nextTravelTickIndex(db: Kysely<DB>,): Promise<number> {
+  const row = await db
+    .selectFrom("world_event_log",)
+    .select((eb,) => eb.fn.max<number>("tick_index",).as("maxTick",))
+    .where("event_type", "in", ["transport:arrived", "transport:departed",],)
+    .executeTakeFirst();
+
+  return (row?.maxTick ?? 0) + 1;
+}
+
 export interface TickOptions {
   /** Seconds of in-game time advanced this tick. Default 60 (= 1 minute). */
   elapsedSeconds?: number;
@@ -92,7 +111,12 @@ export class TravelTickEngine {
       .limit(cap,)
       .execute();
 
-    const tickIndex = opts.tickIndex ?? 0;
+    // Logical tick counter from the event log (never the wall clock): a
+    // constant or Date.now() default reuses tick_index values, and the
+    // transport:arrived/departed dedupe key includes tick_index, so repeats
+    // silently drop arrivals. Explicit tickIndex values (tests, callers with
+    // their own sequence) still win.
+    const tickIndex = opts.tickIndex ?? await nextTravelTickIndex(this.db,);
     let advanced = 0;
     let arrived = 0;
     let capped = 0;

@@ -47,7 +47,7 @@ const STATE = JSON.stringify({
     { id: "pc", name: "Aria", kind: "pc", x: 2, y: 3, },
     { id: "gob1", name: "Goblin", kind: "enemy", x: 7, y: 5, },
   ],
-  analysis: "moved gob1 from (6,5) to (7,5)",
+  caption: "Goblin blocks the east corridor",
 },);
 
 describe("gameStateSection", () => {
@@ -86,8 +86,38 @@ describe("gameStateSection", () => {
     expect(content,).toContain("Grid: 10x8.",);
     expect(content,).toContain("pc (Aria, pc) at (2,3)",);
     expect(content,).toContain("gob1 (Goblin, enemy) at (7,5)",);
-    expect(content,).toContain("moved gob1 from (6,5) to (7,5)",);
+    // Computed analysis (latest vs previous row): both entities are new,
+    // nothing moved, and the stored caption is surfaced.
+    expect(content,).toContain("Added: gob1, pc.",);
+    expect(content,).toContain("Caption: Goblin blocks the east corridor",);
+    expect(content,).not.toContain("Moved gob1",);
+    expect(content,).not.toContain("moved gob1 from (6,5) to (7,5)",);
     expect(content,).not.toContain("Grid: 5x5.",);
+  });
+
+  test("renders computed movements instead of a stored analysis string", async () => {
+    await insertGameStates(db, "chat-1", {
+      id: "gs-move-old",
+      state: JSON.stringify({
+        grid: { width: 10, height: 8, },
+        entities: [{ id: "gob1", name: "Goblin", kind: "enemy", x: 6, y: 5, },],
+      },),
+      created_at: "2026-01-01T00:00:00Z",
+    },);
+
+    await insertGameStates(db, "chat-1", {
+      id: "gs-move-new",
+      state: JSON.stringify({
+        grid: { width: 10, height: 8, },
+        entities: [{ id: "gob1", name: "Goblin", kind: "enemy", x: 7, y: 5, },],
+      },),
+      created_at: "2026-01-02T00:00:00Z",
+    },);
+
+    const out = await gameStateSection.build(ctx(),);
+    const content = out[0]?.content as string;
+    expect(content,).toContain("gob1 moved from (6,5) to (7,5).",);
+    expect(content,).not.toContain("Added:",);
   });
 
   test("instruction and summary agree on the width/height grid keys", async () => {
@@ -104,11 +134,13 @@ describe("gameStateSection", () => {
     expect(content,).toContain("Grid: 10x8.",);
   });
 
-  test("tolerates malformed stored JSON", async () => {
+  test("omits the snapshot summary when the stored row is malformed", async () => {
     await insertGameStates(db, "chat-1", { id: "gs-bad", state: "{not json", },);
     const out = await gameStateSection.build(ctx(),);
     const content = out[0]?.content as string;
-    expect(content,).toContain("Current tracked state:",);
+    // No readable snapshot exists, so only the emission instruction renders.
+    expect(content,).toContain("game-state",);
+    expect(content,).not.toContain("Current tracked state:",);
     expect(content,).not.toContain("Grid:",);
   });
 });

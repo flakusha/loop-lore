@@ -27,7 +27,7 @@ import {
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { equipmentRoutes, } from "./equipment";
+import { claimLootRoll, equipmentRoutes, } from "./equipment";
 
 describe("battle equipmentRoutes /loot auth", () => {
   let db: Kysely<DB>;
@@ -110,7 +110,7 @@ describe("battle equipmentRoutes /loot auth", () => {
   /**
    * @param destination
    */
-  function bodyFor(destination: { actorId?: string; locationId?: string },): string {
+  function bodyFor(destination: { actorId?: string; locationId?: string }, rollId?: string,): string {
     return JSON.stringify({
       lootTable: [{
         itemId: itemDefId,
@@ -122,6 +122,7 @@ describe("battle equipmentRoutes /loot auth", () => {
       monsterLevel: 5,
       worldId,
       ...destination,
+      ...(rollId ? { rollId, } : {}),
     },);
   }
 
@@ -326,5 +327,57 @@ describe("battle equipmentRoutes /loot auth", () => {
 
     const data = (await json(res,)) as unknown[];
     expect(Array.isArray(data,),).toBe(true,);
+  });
+
+  test("repeat POST with same rollId returns 409 and mints once", async () => {
+    const app = authedApp(userId,);
+    const rollId = `roll-${uid()}`;
+    const url = "http://localhost/api/battle/equipment/loot";
+    const first = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, }, rollId,),
+      },),
+    );
+
+    expect(first.status,).toBe(200,);
+    const data = (await json(first,)) as { loot: unknown[]; worldItemIds: string[] };
+    expect(data.worldItemIds.length,).toBeGreaterThanOrEqual(1,);
+    const before = await db.selectFrom("world_items",).select("id",).execute();
+    const repeat = await app.handle(
+      new Request(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, }, rollId,),
+      },),
+    );
+
+    expect(repeat.status,).toBe(409,);
+    const after = await db.selectFrom("world_items",).select("id",).execute();
+    expect(after.length,).toBe(before.length,);
+  });
+
+  test("fresh rollId mints again", async () => {
+    const app = authedApp(userId,);
+    const url = "http://localhost/api/battle/equipment/loot";
+    for (const rollId of [`roll-${uid()}`, `roll-${uid()}`,]) {
+      const res = await app.handle(
+        new Request(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: bodyFor({ locationId, }, rollId,),
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+    }
+  });
+
+  test("claimLootRoll is scoped by world", async () => {
+    const rollId = `roll-${uid()}`;
+    await expect(claimLootRoll(db, { worldId, actorId, rollId, },),).resolves.toBe(true,);
+    await expect(claimLootRoll(db, { worldId, actorId, rollId, },),).resolves.toBe(false,);
+    await expect(claimLootRoll(db, { worldId: otherWorldId, rollId, },),).resolves.toBe(true,);
   });
 });

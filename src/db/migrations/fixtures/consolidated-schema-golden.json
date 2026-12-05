@@ -879,6 +879,12 @@
     },
     {
       "type": "index",
+      "name": "idx_game_states_chat_location",
+      "tbl_name": "game_states",
+      "sql": "CREATE INDEX idx_game_states_chat_location on game_states (chat_id, location_id)"
+    },
+    {
+      "type": "index",
       "name": "idx_gathering_node_instances_world_location",
       "tbl_name": "gathering_node_instances",
       "sql": "CREATE INDEX idx_gathering_node_instances_world_location on gathering_node_instances (world_id, location_id)"
@@ -5045,7 +5051,7 @@
       "type": "table",
       "name": "game_states",
       "tbl_name": "game_states",
-      "sql": "CREATE TABLE game_states (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null references chats (id), message_id text references messages (id), state text default '{}' not null, created_at text default (datetime('now')) not null)"
+      "sql": "CREATE TABLE game_states (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null references chats (id), message_id text references messages (id), state text default '{}' not null, created_at text default (datetime('now')) not null, location_id text)"
     },
     {
       "type": "table",
@@ -17787,6 +17793,14 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "location_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
