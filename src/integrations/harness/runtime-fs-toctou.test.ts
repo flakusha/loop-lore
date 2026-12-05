@@ -14,6 +14,7 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -139,5 +140,26 @@ describe("fs bridge symlink race (TOCTOU)", () => {
     await expect(readSandboxedText(root, "ghost.txt",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
     await expect(writeSandboxedText(root, "ghost.txt", "x",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
     expect(readdirSync(root,).sort(),).toEqual(["ghost.txt",],);
+  });
+
+  it("refuses a planted link whose live target is a secret file", async () => {
+    const root = sandbox();
+    const secret = join(root, "env.yaml",);
+    writeFileSync(secret, "s3cret",);
+    symlinkSync(secret, join(root, "link",),);
+
+    await expect(readSandboxedText(root, "link",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
+    await expect(writeSandboxedText(root, "link", "agent-text",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
+    expect(readFileSync(secret, "utf8",),).toBe("s3cret",);
+  });
+
+  it("refuses a planted link whose live target escapes the root", async () => {
+    const root = sandbox();
+    const outside = sandbox();
+    const missing = join(outside, "missing.txt",);
+    symlinkSync(missing, join(root, "link",),);
+
+    await expect(writeSandboxedText(root, "link", "agent-text",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
+    expect(existsSync(missing,),).toBe(false,);
   });
 });

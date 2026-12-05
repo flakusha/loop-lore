@@ -3,7 +3,7 @@
 
 # BUG: Harness fs bridge secret recheck TOCTOU
 
-**Status:** In Progress
+**Status:** in_progress
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-security-sandboxing
