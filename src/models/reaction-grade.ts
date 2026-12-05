@@ -19,6 +19,7 @@ import { CancelReason, GenerationStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { HARNESS_RESULTS, } from "../harness/types-wire";
 import { getLogger, } from "../logger";
+import { isLimitLabeledAttempt, } from "./alias-grade-authority";
 import { recordRanking, } from "./rankings";
 import { DEFAULT_POSITIVE_EMOJI, isPositiveReaction, MIN_SAMPLE_FLOOR, reactionScore, } from "./reaction-score";
 
@@ -142,7 +143,7 @@ function addSample(buckets: Map<string, GradeBucket>, key: string, success: bool
 async function recordCompletionGrade(
   db: Kysely<DB>,
   buckets: Map<string, GradeBucket>,
-  opts: { metric: string; scopeKey: string; observedAt: string },
+  opts: { metric: string; scopeKey: string; observedAt: string; limitExcluded?: boolean },
 ): Promise<number> {
   let graded = 0;
   for (const [key, bucket,] of buckets) {
@@ -161,7 +162,8 @@ async function recordCompletionGrade(
         samples: bucket.samples,
         successes: bucket.successes,
         std_error: score.stdError,
-        published: score.published,
+        published: opts.limitExcluded === true ? false : score.published,
+        limit_excluded: opts.limitExcluded === true,
         sample_floor: MIN_SAMPLE_FLOOR,
         method: "beta-binomial",
         prior_alpha: 1,
@@ -195,11 +197,18 @@ export async function gradeModelsFromCompletions(
     .execute();
 
   const completions = new Map<string, GradeBucket>();
+  const limitedCompletions = new Map<string, GradeBucket>();
   for (const row of attempts) {
     if (row.provider == null || row.model_id == null) { continue; }
     if (row.cancel_reason != null && NON_FAULT_CANCELS.has(row.cancel_reason,)) { continue; }
+    const key = `${row.provider}|${row.model_id}`;
+    if (isLimitLabeledAttempt({ errorMessage: row.error_message, },)) {
+      addSample(limitedCompletions, key, false,);
+      continue;
+    }
+
     const success = row.status === GenerationStatus.Completed && row.error_message == null;
-    addSample(completions, `${row.provider}|${row.model_id}`, success,);
+    addSample(completions, key, success,);
   }
 
   const calls = await db
@@ -210,9 +219,15 @@ export async function gradeModelsFromCompletions(
     .execute();
 
   const tools = new Map<string, GradeBucket>();
+  const limitedTools = new Map<string, GradeBucket>();
   for (const row of calls) {
     const model = row.model ?? row.runModel;
     if (model == null) { continue; }
+    if (isLimitLabeledAttempt({ reason: row.errorCategory, },)) {
+      addSample(limitedTools, model, false,);
+      continue;
+    }
+
     addSample(tools, model, row.status === "ok" && row.errorCategory == null,);
   }
 
@@ -228,7 +243,21 @@ export async function gradeModelsFromCompletions(
     observedAt,
   },);
 
-  const graded = completionRows + toolRows;
+  const excludedCompletions = await recordCompletionGrade(db, limitedCompletions, {
+    metric: "completion_rate_limit_excluded",
+    scopeKey: "local",
+    observedAt,
+    limitExcluded: true,
+  },);
+
+  const excludedTools = await recordCompletionGrade(db, limitedTools, {
+    metric: "tool_success_rate_limit_excluded",
+    scopeKey: "harness",
+    observedAt,
+    limitExcluded: true,
+  },);
+
+  const graded = completionRows + toolRows + excludedCompletions + excludedTools;
   getLogger().child({ module: "completion-grade", },).info("completion grading complete", { graded, },);
   return graded;
 }

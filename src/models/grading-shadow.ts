@@ -14,6 +14,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
 import { parseExpiryMs, toDate, } from "../utils/date";
+import { isLimitLabeledAttempt, nextRegradeMarkers, type RegradeMarkers, } from "./alias-grade-authority";
 
 const MAX_ROWS = 500;
 const MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -278,7 +279,16 @@ export async function collectGenerationAttempts(
   const asSqlTime = (iso: string,) => iso.slice(0, 19,).replace("T", " ",);
   const rows = await db
     .selectFrom("generation_attempts",)
-    .select(["provider", "model_id", "status", "generation_time_ms", "prompt_tokens", "completion_tokens",],)
+    .select([
+      "provider",
+      "model_id",
+      "status",
+      "generation_time_ms",
+      "prompt_tokens",
+      "completion_tokens",
+      "error_message",
+      "cancel_reason",
+    ],)
     .where("created_at", ">=", asSqlTime(options.window.from,),)
     .where("created_at", "<=", asSqlTime(options.window.to,),)
     .orderBy("created_at", "desc",)
@@ -296,6 +306,7 @@ export async function collectGenerationAttempts(
   for (const row of rows) {
     const outcome = outcomes[row.status];
     if (!outcome) { continue; }
+    if (isLimitLabeledAttempt({ errorMessage: row.error_message, reason: row.cancel_reason, },)) { continue; }
     observations.push({
       provider: row.provider,
       model: row.model_id,
@@ -315,6 +326,8 @@ export async function collectGenerationAttempts(
 export interface RunGradingOptions extends GradeOptions {
   observations: readonly GradingObservation[];
   idempotencyKey: string;
+  /** Previous row markers: a regrade writes a distinct row, never rewrites. */
+  regradeOf?: RegradeMarkers;
   kind?: string;
   createdBy?: string | null;
 }
@@ -340,12 +353,15 @@ interface ExistingRun {
  */
 export async function runGradingShadow(db: Kysely<DB>, options: RunGradingOptions,): Promise<GradingRunResult> {
   if (text(options.idempotencyKey, MAX_REF_LENGTH,) === null) { throw new Error("Invalid idempotency key",); }
-  const graded = gradeObservations(options.observations, options,);
+  const regraded = options.regradeOf ? nextRegradeMarkers(options.regradeOf,) : null;
+  const rubricVersion = regraded?.rubricVersion ?? options.rubricVersion;
+  const idempotencyKey = regraded?.idempotencyKey ?? options.idempotencyKey;
+  const graded = gradeObservations(options.observations, { ...options, rubricVersion, },);
   const now = options.now ?? new Date().toISOString();
   const typed = db;
   const find = async (): Promise<ExistingRun | undefined> =>
     await typed.selectFrom("grading_runs",).select(["id", "stats_json as stats",],)
-      .where("idempotency_key", "=", options.idempotencyKey,).executeTakeFirst();
+      .where("idempotency_key", "=", idempotencyKey,).executeTakeFirst();
 
   const existing = await find();
   if (existing) {
@@ -362,11 +378,11 @@ export async function runGradingShadow(db: Kysely<DB>, options: RunGradingOption
         id: runId,
         kind: options.kind ?? "shadow",
         status: "completed",
-        rubric_version: options.rubricVersion,
+        rubric_version: rubricVersion,
         filter_json: jsonStringifyOr({ from: options.windowStart, to: options.windowEnd, source: options.source, },),
         source_cursor_from: options.windowStart,
         source_cursor_to: options.windowEnd,
-        idempotency_key: options.idempotencyKey,
+        idempotency_key: idempotencyKey,
         started_at: now,
         finished_at: now,
         stats_json: stats,
