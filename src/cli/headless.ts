@@ -76,6 +76,12 @@ function authHeaders(sessionToken: string | undefined,): Record<string, string> 
   return sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {};
 }
 
+/** Bare network failures get an actionable next step; HTTP errors keep their body. */
+function transportError(error: unknown,): string {
+  const message = error instanceof Error ? error.message : String(error,);
+  return message === "fetch failed" ? `${message} — run bun run doctor` : message;
+}
+
 async function readErrorText(response: Response,): Promise<string> {
   let text: string;
   try {
@@ -136,7 +142,7 @@ async function postJson<T,>(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -150,7 +156,7 @@ async function getJson<T,>(path: string, sessionToken: string | undefined,): Pro
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -250,7 +256,7 @@ export async function headlessGenerateStream(
       },
     );
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (!response.ok || !response.body) {
@@ -331,7 +337,7 @@ export async function headlessAssetUpload(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);
@@ -420,7 +426,7 @@ export async function headlessCharacterImport(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);

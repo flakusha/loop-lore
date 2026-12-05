@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 Chats | F2 Assets | F3 Harness | F6 Modelle | F7 Einstellungen | F8 Verwaltung | ? Hilfe",
+    "notSignedIn": "Nicht angemeldet — F7, dann i (oder: lolo login)",
+    "serverUnreachable": "Server nicht erreichbar — bun run doctor",
+    "noProviders": "keine Anbieter — F7, dann Modelle",
+    "helpMap": "F1 Chats | F2 Assets | F3 Harness | F5 Aktualisieren | F6 Modelle | F7 Einstellungen | F8 Verwaltung | Ctrl+L Leeren | ? Hilfe | Esc/q Schließen oder Beenden",
+    "assetsVisible": "Assets: sichtbar",
+    "assetsHidden": "Assets: ausgeblendet",
+    "harnessVisible": "Harness: sichtbar",
+    "harnessHidden": "Harness: ausgeblendet",
+    "modelsHints": {
+      "roles": "Hoch/Runter: bewegen | Enter: Anbieter wählen | c: Überschreibung löschen | Esc: schließen",
+      "providers": "Hoch/Runter: bewegen | Enter: Modell wählen | p: Test | r: erneut scannen | Esc: schließen",
+      "models": "Hoch/Runter: bewegen | Enter: zuweisen | Esc: schließen"
+    },
+    "userKeysHint": "a: hinzufügen | d: löschen | r: aktualisieren | Enter: auswählen | Esc: schließen",
+    "adminFooter": "Verwaltung: {url}"
+  },

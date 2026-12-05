@@ -15,6 +15,7 @@ import {
 } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { tuiT, } from "./i18n";
 import { escapeMarkup, } from "./markup";
 import { MenuList, } from "./menu";
 import { type Component, type Focusable, matchesKey, PiInput, } from "./pi";
@@ -27,7 +28,7 @@ export interface UserKeysOverlayOptions {
 }
 
 const SHELL_KEYS = ["f1", "f2", "f3", "f5", "f6", "f7", "f8",] as const;
-const HINT = "a: add | d: delete | r: refresh | Enter: pick | Esc: close";
+const HINT = tuiT("tui.userKeysHint",);
 const FORM_HINT = "Tab: switch field | Enter: save | Esc: cancel";
 
 /** Repaint no-op when the host supplies no hook. */

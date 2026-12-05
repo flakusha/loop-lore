@@ -2959,3 +2959,22 @@
     }
   }
 }
+
+  "tui": {
+    "ready": "F1 chats | F2 assets | F3 harness | F6 models | F7 settings | F8 admin | ? help",
+    "notSignedIn": "Not signed in — F7 then i (or: lolo login)",
+    "serverUnreachable": "server unreachable — bun run doctor",
+    "noProviders": "no providers — F7 then models",
+    "helpMap": "F1 chats | F2 assets | F3 harness | F5 refresh | F6 models | F7 settings | F8 admin | Ctrl+L clear | ? help | Esc/q dismiss or quit",
+    "assetsVisible": "Assets: visible",
+    "assetsHidden": "Assets: hidden",
+    "harnessVisible": "Harness: visible",
+    "harnessHidden": "Harness: hidden",
+    "modelsHints": {
+      "roles": "Up/Down: move | Enter: pick provider | c: clear override | Esc: close",
+      "providers": "Up/Down: move | Enter: pick model | p: ping | r: rescan | Esc: close",
+      "models": "Up/Down: move | Enter: assign | Esc: close"
+    },
+    "userKeysHint": "a: add | d: delete | r: refresh | Enter: pick | Esc: close",
+    "adminFooter": "Admin: {url}"
+  },

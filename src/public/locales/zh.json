@@ -2961,3 +2961,22 @@
     "untitledChoice": "Untitled choice"
   }
 }
+
+  "tui": {
+    "ready": "F1 聊天 | F2 资源 | F3 框架 | F6 模型 | F7 设置 | F8 管理 | ? 帮助",
+    "notSignedIn": "未登录 — 按 F7 再按 i（或 lolo login）",
+    "serverUnreachable": "服务器不可达 — bun run doctor",
+    "noProviders": "无提供商 — F7 然后模型",
+    "helpMap": "F1 聊天 | F2 资源 | F3 框架 | F5 刷新 | F6 模型 | F7 设置 | F8 管理 | Ctrl+L 清屏 | ? 帮助 | Esc/q 关闭或退出",
+    "assetsVisible": "资源: 可见",
+    "assetsHidden": "资源: 隐藏",
+    "harnessVisible": "框架: 可见",
+    "harnessHidden": "框架: 隐藏",
+    "modelsHints": {
+      "roles": "上/下: 移动 | Enter: 选择提供商 | c: 清除覆盖 | Esc: 关闭",
+      "providers": "上/下: 移动 | Enter: 选择模型 | p: 测试 | r: 重新扫描 | Esc: 关闭",
+      "models": "上/下: 移动 | Enter: 分配 | Esc: 关闭"
+    },
+    "userKeysHint": "a: 添加 | d: 删除 | r: 刷新 | Enter: 选择 | Esc: 关闭",
+    "adminFooter": "管理: {url}"
+  },

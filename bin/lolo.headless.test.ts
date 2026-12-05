@@ -77,6 +77,18 @@ describe("headless HTTP layer", () => {
     expect(calls.at(-1,)?.auth,).toBe("Bearer tok",);
   });
 
+  test("bare network failures point at doctor", async () => {
+    setHeadlessFetch(
+      (async () => {
+        throw new Error("fetch failed",);
+      }) as unknown as typeof fetch,
+    );
+
+    const result = await headlessChatCreate("x", undefined,);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("bun run doctor",); }
+  });
+
   test("chat send error surfaces message with status", async () => {
     stubRoutes({ "/api/v1/chats/c/messages": { status: 401, body: { error: "unauthorized", }, }, },);
     const result = await headlessChatSend("c", "hi", undefined,);
@@ -188,6 +200,8 @@ describe("bin/lolo.ts dispatch", () => {
     const result = run("--help",);
     expect(result.exitCode,).toBe(0,);
     expect(result.stdout,).toContain("chat create",);
+    expect(result.stdout,).toContain("?             Show the full key map",);
+    expect(result.stdout,).toContain("bun run init / bun run doctor",);
   });
 
   test("chat send without message exits 2 with usage", () => {
@@ -247,6 +261,15 @@ describe("bin/lolo.ts dispatch", () => {
     }
 
     expect(run("chat", "--help",).stdout,).toContain("chat send <chatId>",);
+  });
+
+  test("help alias prints top-level and per-command usage", () => {
+    const top = run("help",);
+    expect(top.exitCode,).toBe(0,);
+    expect(top.stdout,).toContain("Usage: lolo [options] [command]",);
+    const one = run("help", "chat",);
+    expect(one.exitCode,).toBe(0,);
+    expect(one.stdout,).toContain("chat send <chatId>",);
   });
 
   test("--version and -v print the package version", () => {

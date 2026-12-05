@@ -12,6 +12,10 @@ import { stripAnsi, } from "./test-support";
 const UP = "\x1b[A";
 const DOWN = "\x1b[B";
 const ENTER = "\r";
+const HOME = "\x1b[H";
+const END = "\x1b[F";
+const PAGE_UP = "\x1b[5~";
+const PAGE_DOWN = "\x1b[6~";
 
 function build(rows: string[], onSelect: (index: number,) => void = () => {},): MenuList {
   return new MenuList({ rows: () => rows, onSelect, vi: true, },);
@@ -82,5 +86,24 @@ describe("MenuList", () => {
     expect(menu.getCursor(),).toBe(1,);
     menu.resetCursor();
     expect(menu.getCursor(),).toBe(0,);
+  });
+
+  it("Home/End/PageUp/PageDown move the cursor with the viewport", () => {
+    const rows = Array.from({ length: 30, }, (_, i,) => `row-${i}`,);
+    const menu = build(rows,);
+    menu.setHeight(5,);
+    menu.handleInput(END,);
+    expect(menu.getCursor(),).toBe(29,);
+    expect(stripAnsi((menu.render(20,) as string[])[0]!,),).toContain("row-25",);
+    menu.handleInput(HOME,);
+    expect(menu.getCursor(),).toBe(0,);
+    expect(stripAnsi((menu.render(20,) as string[])[0]!,),).toContain("> row-0",);
+    menu.handleInput(PAGE_DOWN,);
+    expect(menu.getCursor(),).toBe(5,);
+    menu.handleInput(PAGE_DOWN,);
+    expect(menu.getCursor(),).toBe(10,);
+    menu.handleInput(PAGE_UP,);
+    expect(menu.getCursor(),).toBe(5,);
+    expect(stripAnsi((menu.render(20,) as string[])[0]!,),).toContain("> row-5",);
   });
 });

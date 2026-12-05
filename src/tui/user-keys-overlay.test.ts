@@ -96,7 +96,7 @@ describe("UserKeysOverlay", () => {
     const rows = overlay.render(70,).join("\n",);
     expect(rows,).not.toContain("sk-topsecret",);
     expect(rows,).toContain("Saved sdcpp",);
-    expect(rows,).toContain("a: add | d: delete",);
+    expect(rows,).toContain("a: add | d: delete | r: refresh | Enter: pick | Esc: close",);
     expect(overlay.isTyping(),).toBe(false,);
   });
 
@@ -146,7 +146,7 @@ describe("UserKeysOverlay", () => {
 
     const rows = overlay.render(70,).join("\n",);
     expect(rows,).toContain("Unknown provider — check F7 → Models for configured names",);
-    expect(rows,).toContain("a: add | d: delete",);
+    expect(rows,).toContain("a: add | d: delete | r: refresh | Enter: pick | Esc: close",);
     expect(rows,).not.toContain("sk-topsecret",);
   });
 });

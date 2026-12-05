@@ -172,6 +172,25 @@ describe("global key router", () => {
     expect(() => host.tui.injectDebugInput("q",)).toThrow("exit",);
   });
 
+  it("? shows the full key map without quitting", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.handleTab(); // transcript focus: `?` is no longer text
+    host.tui.injectDebugInput("?",);
+    expect(log.exits,).toBe(0,);
+    expect(log.status.at(-1,),).toContain("F8 admin",);
+    expect(log.status.at(-1,),).toContain("Ctrl+L",);
+  });
+
+  it("? is ordinary text while an input is focused", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.chat.focusInput();
+    host.tui.injectDebugInput("?",);
+    expect(log.status,).toEqual([],);
+    expect(log.exits,).toBe(0,);
+  });
+
   it("F1 toggles the picker; F3 refreshes the harness on open", async () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
@@ -436,6 +455,7 @@ describe("first-run status", () => {
     expect(ready.length,).toBeLessThanOrEqual(80,);
     expect(ready,).toContain("F7 settings",);
     expect(ready,).toContain("F8 admin",);
+    expect(ready,).toContain("? help",);
   });
 
   it("tells a fresh instance how to sign in", async () => {
