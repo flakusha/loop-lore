@@ -191,12 +191,18 @@ export interface UpdateCharacterStatsParams {
  * @param deps
  * @param statsId
  * @param params
+ * @param expected - optional version the write runs against; when present
+ *   the row only updates while every listed column still matches
+ *   (compare-and-swap). Award callers pass every column they compute from
+ *   the base row so a concurrent HP/ASI write forces a retry instead of a
+ *   silent overwrite; writers that skip `expected` stay last-writer-wins.
  * @returns {Promise<boolean>}
  */
 export async function updateCharacterStats(
   deps: RpgServiceDeps,
   statsId: string,
   params: UpdateCharacterStatsParams,
+  expected?: { xp: number; level: number; hp?: number; maxHp?: number; pendingAsi?: number; xpToNext?: number },
 ): Promise<boolean> {
   const { database, } = deps;
 
@@ -232,11 +238,28 @@ export async function updateCharacterStats(
 
   updates.updated_at = new Date().toISOString();
 
-  const result = await database
+  let sheetUpdate = database
     .updateTable("character_stats",)
     .set(updates,)
-    .where("id", "=", statsId,)
-    .executeTakeFirst();
+    .where("id", "=", statsId,);
+
+  if (expected !== undefined) {
+    sheetUpdate = sheetUpdate
+      .where("xp", "=", expected.xp,)
+      .where("level", "=", expected.level,);
+
+    if (expected.hp !== undefined) { sheetUpdate = sheetUpdate.where("hp", "=", expected.hp,); }
+    if (expected.maxHp !== undefined) { sheetUpdate = sheetUpdate.where("max_hp", "=", expected.maxHp,); }
+    if (expected.pendingAsi !== undefined) {
+      sheetUpdate = sheetUpdate.where("pending_asi", "=", expected.pendingAsi,);
+    }
+
+    if (expected.xpToNext !== undefined) {
+      sheetUpdate = sheetUpdate.where("xp_to_next", "=", expected.xpToNext,);
+    }
+  }
+
+  const result = await sheetUpdate.executeTakeFirst();
 
   const updated = Number(result.numUpdatedRows,) > 0;
   if (updated) {

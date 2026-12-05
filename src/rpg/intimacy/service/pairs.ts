@@ -71,24 +71,41 @@ export async function getPair(
     return rowToPair(row,);
   }
 
-  // Create new pair with score 0
+  // Create new pair with score 0. A concurrent first-touch wins the
+  // (actor, target, world) unique key instead — re-read their row.
   const now = new Date().toISOString();
   const id = uid();
 
-  await db
-    .insertInto("character_intimacy",)
-    .values({
-      id,
-      actor_id: actorId,
-      target_actor_id: targetActorId,
-      world_id: worldId,
-      score: 0,
-      action_history: "[]",
-      unlocked_thresholds: "[]",
-      created_at: now,
-      updated_at: now,
-    },)
-    .execute();
+  try {
+    await db
+      .insertInto("character_intimacy",)
+      .values({
+        id,
+        actor_id: actorId,
+        target_actor_id: targetActorId,
+        world_id: worldId,
+        score: 0,
+        action_history: "[]",
+        unlocked_thresholds: "[]",
+        created_at: now,
+        updated_at: now,
+      },)
+      .execute();
+  } catch (cause) {
+    const code = (cause as { code?: unknown } | null)?.code;
+    const message = cause instanceof Error ? cause.message : String(cause ?? "",);
+    const lostRace = code === "SQLITE_CONSTRAINT_UNIQUE" || /UNIQUE constraint failed/.test(message,);
+    if (!lostRace) { throw cause; }
+    const winner = await db
+      .selectFrom("character_intimacy",)
+      .where("actor_id", "=", actorId,)
+      .where("target_actor_id", "=", targetActorId,)
+      .where("world_id", "is", worldId,)
+      .selectAll()
+      .executeTakeFirst();
+    if (winner) { return rowToPair(winner,); }
+    throw cause;
+  }
 
   return {
     id,

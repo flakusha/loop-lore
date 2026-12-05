@@ -67,22 +67,20 @@ describe("dice/real-computation — edge cases", () => {
     expect(rollMultiple(-5, 6,),).toEqual([],);
   });
 
-  it("rollDie with negative sides returns 1 (Uint32 % -1 === 0 quirk)", () => {
-    expect(rollDie(-1 as unknown as 20,),).toBe(1,);
+  it("rollDie with negative sides throws RangeError", () => {
+    expect(() => rollDie(-1 as unknown as 20,)).toThrow(RangeError,);
   });
 
-  it("rollDie with 0 sides returns NaN", () => {
-    expect(Number.isNaN(rollDie(0 as unknown as 20,),),).toBe(true,);
+  it("rollDie with 0 sides throws RangeError", () => {
+    expect(() => rollDie(0 as unknown as 20,)).toThrow(RangeError,);
   });
 
-  it("rollDie with NaN sides returns NaN", () => {
-    expect(Number.isNaN(rollDie(NaN as unknown as 20,),),).toBe(true,);
+  it("rollDie with NaN sides throws RangeError", () => {
+    expect(() => rollDie(NaN as unknown as 20,)).toThrow(RangeError,);
   });
 
-  it("rollDie with Infinity sides returns a finite integer", () => {
-    const r = rollDie(Infinity as unknown as 20,);
-    expect(Number.isInteger(r,),).toBe(true,);
-    expect(r >= 1,).toBe(true,);
+  it("rollDie with Infinity sides throws RangeError", () => {
+    expect(() => rollDie(Infinity as unknown as 20,)).toThrow(RangeError,);
   });
 
   it("rollD20WithAdvantage('normal').value never produces 0 across 30 iterations", () => {

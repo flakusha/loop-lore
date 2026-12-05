@@ -13,7 +13,9 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertCharacterStats, } from "../../test-utils/insert-helpers";
+import { updateCharacterStats, } from "../service/character-stats.js";
 import { asiRemaining, } from "../xp/levelup.js";
+import { applySheetBenefits, type StatsRow, } from "./award";
 import { awardXpToActor, } from "./index";
 
 let db: Kysely<DB>;
@@ -305,4 +307,91 @@ describe("awardXpToActor input fuzz", () => {
       expect(await ledgerRows(actorId,),).toHaveLength(0,);
     },
   );
+});
+
+describe("awardXpToActor unreferenced concurrency", () => {
+  test("concurrent awards without referenceId both land — no lost update", async () => {
+    await insertCharacterStats(db, actorId, 10, 10, 10, { level: 1, xp: 0, },);
+
+    const [first, second,] = await Promise.all([
+      awardXpToActor(db, { actorId, amount: 100, source: "combat", },),
+      awardXpToActor(db, { actorId, amount: 50, source: "quest", },),
+    ],);
+
+    expect(first.deduped,).toBe(false,);
+    expect(second.deduped,).toBe(false,);
+
+    // Both grants applied: 100 + 50, no level-up at 150 < 300.
+    const row = await statsRow(actorId,);
+    expect(row.xp,).toBe(150,);
+    expect(row.level,).toBe(1,);
+
+    const ledger = await ledgerRows(actorId,);
+    expect(ledger,).toHaveLength(2,);
+    expect(ledger.reduce((sum, entry,) => sum + entry.amount, 0,),).toBe(150,);
+  });
+
+  test("CAS retry reports the winning base level, not the stale entry level", async () => {
+    await insertCharacterStats(db, actorId, 10, 10, 10, { level: 1, xp: 0, },);
+    const snapshot = await statsRow(actorId,);
+    const stale: StatsRow = {
+      id: snapshot.id,
+      actor_id: snapshot.actor_id,
+      level: snapshot.level,
+      hp: snapshot.hp,
+      max_hp: snapshot.max_hp,
+      str: snapshot.str,
+      dex: snapshot.dex,
+      con: snapshot.con,
+      int: snapshot.int,
+      wis: snapshot.wis,
+      cha: snapshot.cha,
+      hit_dice: snapshot.hit_dice,
+      xp: snapshot.xp,
+      xp_to_next: snapshot.xp_to_next,
+      pending_asi: snapshot.pending_asi,
+    };
+
+    // A concurrent grant moves the sheet to level 2 first.
+    await awardXpToActor(db, { actorId, amount: 300, source: "combat", referenceId: "race-winner", },);
+
+    // First CAS misses (xp 0 vs 300); the retry recomputes from level 2.
+    const outcome = await applySheetBenefits(db, stale, { actorId, amount: 50, source: "quest", },);
+
+    expect(outcome.previousLevel,).toBe(2,);
+    expect(outcome.stats.level,).toBe(2,);
+    expect(outcome.stats.xp,).toBe(350,);
+  });
+
+  test("a concurrent HP write between read and award survives the CAS retry", async () => {
+    await insertCharacterStats(db, actorId, 10, 10, 10, { level: 1, xp: 0, },);
+    const snapshot = await statsRow(actorId,);
+    const stale: StatsRow = {
+      id: snapshot.id,
+      actor_id: snapshot.actor_id,
+      level: snapshot.level,
+      hp: snapshot.hp,
+      max_hp: snapshot.max_hp,
+      str: snapshot.str,
+      dex: snapshot.dex,
+      con: snapshot.con,
+      int: snapshot.int,
+      wis: snapshot.wis,
+      cha: snapshot.cha,
+      hit_dice: snapshot.hit_dice,
+      xp: snapshot.xp,
+      xp_to_next: snapshot.xp_to_next,
+      pending_asi: snapshot.pending_asi,
+    };
+
+    // Concurrent damage lands after the read; xp/level are untouched, so an
+    // xp/level-only CAS would succeed and clobber it back to full.
+    await updateCharacterStats({ database: db, }, snapshot.id, { hp: 4, },);
+
+    const outcome = await applySheetBenefits(db, stale, { actorId, amount: 300, source: "combat", },);
+
+    const row = await statsRow(actorId,);
+    expect(row.hp,).toBe(4 + outcome.hpGained,);
+    expect(row.max_hp,).toBe(10 + outcome.hpGained,);
+  });
 });

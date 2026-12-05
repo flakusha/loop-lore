@@ -1,6 +1,32 @@
 import { describe, expect, it, } from "bun:test";
 import { rollDie, } from "./roll";
 
+/**
+ * Stub `crypto.getRandomValues` with a fixed residue sequence.
+ * @param values - residues handed out in call order (last value repeats)
+ * @param run - assertions running under the stub
+ * @returns number of `getRandomValues` calls made
+ */
+const withForcedDieSequence = async (values: number[], run: () => void,): Promise<number> => {
+  const original = crypto.getRandomValues;
+  let calls = 0;
+  Object.defineProperty(crypto, "getRandomValues", {
+    configurable: true,
+    value: (array: Uint32Array,) => {
+      array[0] = values[Math.min(calls, values.length - 1,)]!;
+      calls++;
+      return array;
+    },
+  },);
+
+  try {
+    run();
+  } finally {
+    Object.defineProperty(crypto, "getRandomValues", { configurable: true, value: original, },);
+  }
+
+  return calls;
+};
 describe("rpg/dice/roll (0% → real logic test)", () => {
   it("rollDie(6) returns value between 1 and 6 inclusive", () => {
     for (let i = 0; i < 20; i++) {
@@ -24,40 +50,31 @@ describe("rpg/dice/roll (0% → real logic test)", () => {
 
   // ── Edge cases ──────────────────────────────────────────────
 
-  it("rollDie with negative sides always returns 1 (Uint32 % -1 === 0)", () => {
-    // cryptoRandomInt does `Uint32 % sides`; % -1 in JS yields 0.
-    // The +1 offset therefore always returns 1.
-    for (let i = 0; i < 5; i++) {
-      const r = rollDie(-1 as unknown as 4,);
-      expect(r,).toBe(1,);
-    }
+  it("rollDie with negative sides throws RangeError", () => {
+    expect(() => rollDie(-1 as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie(0) returns NaN because Uint32 % 0 === NaN, +1 === NaN", () => {
-    // Pin the broken behavior so a future guard surfaces as a diff.
-    const r = rollDie(0 as unknown as 4,);
-    expect(Number.isNaN(r,),).toBe(true,);
+  it("rollDie(0) throws RangeError", () => {
+    expect(() => rollDie(0 as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie with string sides coerces via Number (Number('6') === 6)", () => {
-    const r = rollDie("6" as unknown as 4,);
-    expect(r,).toBeGreaterThanOrEqual(1,);
-    expect(r,).toBeLessThanOrEqual(6,);
+  it("rollDie with string sides throws RangeError", () => {
+    expect(() => rollDie("6" as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie with NaN sides returns NaN", () => {
-    const r = rollDie(NaN as unknown as 4,);
-    expect(Number.isNaN(r,),).toBe(true,);
+  it("rollDie with NaN sides throws RangeError", () => {
+    expect(() => rollDie(NaN as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie with Infinity sides returns a value in [1, Infinity) modulo bias", () => {
-    // cryptoRandomInt does Uint32 % Infinity; Infinity coerces Uint32
-    // values to themselves, so the result is `(Uint32 + 1)`, bounded
-    // by 2^32.
-    for (let i = 0; i < 5; i++) {
-      const r = rollDie(Infinity as unknown as 4,);
-      expect(r,).toBeGreaterThanOrEqual(1,);
-      expect(Number.isFinite(r,),).toBe(true,);
-    }
+  it("rollDie with Infinity sides throws RangeError", () => {
+    expect(() => rollDie(Infinity as unknown as 4,)).toThrow(RangeError,);
+  });
+
+  it("rejection sampling retries residues at or above the limit", async () => {
+    // 2^32 % 100 is 96, so 0xffff_ffff is rejected and 41 yields 42.
+    const calls = await withForcedDieSequence([0xffff_ffff, 41,], () => {
+      expect(rollDie(100,),).toBe(42,);
+    },);
+    expect(calls,).toBe(2,);
   });
 });

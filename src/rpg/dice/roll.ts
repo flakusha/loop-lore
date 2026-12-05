@@ -12,12 +12,22 @@ import {
 
 /**
  * Generate a cryptographically secure random integer in [1, max].
- * Uses `crypto.getRandomValues` — unbiased, uniform distribution.
- * @param max
+ * Uses `crypto.getRandomValues` with rejection sampling, so every face
+ * stays equiprobable even when max does not divide 2^32.
+ * @param max - positive integer no larger than 2^32
+ * @throws {RangeError} when max is not a positive integer within range
  */
 function cryptoRandomInt(max: number,): number {
+  if (!Number.isInteger(max,) || max < 1 || max > 0x1_0000_0000) {
+    throw new RangeError(`cryptoRandomInt requires an integer max in [1, 2^32], got ${String(max,)}`,);
+  }
+  const range = 0x1_0000_0000;
+  // Largest multiple of max below 2^32: residues at or above it would bias low faces.
+  const limit = range - (range % max);
   const array = new Uint32Array(1,);
-  crypto.getRandomValues(array,);
+  do {
+    crypto.getRandomValues(array,);
+  } while (array[0]! >= limit);
   return (array[0]! % max) + 1;
 }
 
