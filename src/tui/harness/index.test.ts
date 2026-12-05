@@ -81,6 +81,12 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
 
+/** A fetch result resolved by the test, for deterministic refresh ordering. */
+function gate<T,>(): { promise: Promise<T>; resolve: (value: T,) => void } {
+  const { promise, resolve, } = Promise.withResolvers<T>();
+  return { promise, resolve, };
+}
+
 /** Route every harness endpoint from the fixtures above. */
 function route(runs: HarnessRunSummary[] = RUNS, asks: PendingPermission[] = [],): void {
   setFetch(
@@ -219,6 +225,53 @@ describe("HarnessView", () => {
     view.handleInput("a",);
     await tick();
     expect(posts,).toEqual(["POST",],);
+  });
+
+  it("a stale refresh cannot paint an old run list over fresh detail", async () => {
+    const firstUsage = gate<FetchResult<unknown>>();
+    const firstRuns = gate<FetchResult<unknown>>();
+    let usageLoads = 0;
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        if (url.includes("/permissions",)) { return ok({ items: [], } as T,); }
+        if (url.includes("/usage",)) {
+          usageLoads++;
+          return usageLoads === 1
+            ? firstUsage.promise as unknown as Promise<FetchResult<T>>
+            : ok({ items: [], } as T,);
+        }
+
+        if (url.includes("/runs?",)) {
+          return usageLoads === 1
+            ? firstRuns.promise as unknown as Promise<FetchResult<T>>
+            : ok({ items: [{ ...RUNS[0]!, runId: "fresh-1", task: "fresh run", },], } as T,);
+        }
+
+        if (url.includes("/runs/",)) {
+          return ok({ ...DETAIL, runId: "fresh-1", task: "fresh run", } as T,);
+        }
+
+        return ok({} as T,);
+      },
+    );
+
+    const view = build();
+    view.show();
+    const first = view.refresh();
+    await tick(); // first refresh is parked on usage
+    const second = view.refresh();
+    await second;
+    await tick(2,);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("fresh run",);
+
+    firstUsage.resolve(await ok({ items: [], },),);
+    firstRuns.resolve(await ok({ items: [{ ...RUNS[0]!, runId: "stale-1", task: "stale run", },], },),);
+    await first;
+    await tick(2,);
+
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("fresh run",);
+    expect(rows,).not.toContain("stale run",);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {

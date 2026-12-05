@@ -212,6 +212,16 @@ describe("global key router", () => {
     expect(host.assets.isVisible(),).toBe(false,);
   });
 
+  it("F2 is ignored while a full-screen overlay is open", () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    host.settings.refresh = async () => {};
+    host.settings.show();
+    host.tui.injectDebugInput("\x1bOQ",); // F2
+    expect(host.assets.isVisible(),).toBe(false,);
+    expect(log.status,).toEqual([],);
+  });
+
   it("F7 toggles settings and Esc dismisses it without quitting", () => {
     const { host, log, } = buildHost();
     bindGlobalKeys(host,);
@@ -258,6 +268,27 @@ describe("global key router", () => {
     await new Promise((resolve,) => setImmediate(resolve,));
     expect(log.healthRefreshes,).toBe(1,);
     expect(loads,).toBe(1,);
+  });
+
+  it("F5 is ignored while a full-screen overlay is open", async () => {
+    const { host, log, } = buildHost();
+    bindGlobalKeys(host,);
+    let loads = 0;
+    host.chat.loadMessages = async () => {
+      loads++;
+    };
+
+    host.chat.setChatId("chat-1",);
+    host.settings.refresh = async () => {};
+    host.settings.show();
+
+    host.tui.injectDebugInput("\x1b[15~",); // F5
+    const nextTick = Promise.withResolvers<void>();
+    setImmediate(nextTick.resolve,);
+    await nextTick.promise;
+    expect(log.healthRefreshes,).toBe(0,);
+    expect(loads,).toBe(0,);
+    expect(log.status,).toEqual([],);
   });
 
   it("Ctrl+L clears the message display", () => {

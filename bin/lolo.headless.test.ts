@@ -383,11 +383,103 @@ describe("bin/lolo.ts dispatch", () => {
 
     try {
       const result = await runAsync(["uninstall", "--dry-run",], { cwd: dir, env, },);
-      expect(result.exitCode,).toBe(0,);
+      expect(result.exitCode,).toBe(2,);
       expect(result.stdout,).toContain("uninstall plan:",);
       expect(result.stderr,).toContain("could not load config;",);
+      expect(result.stderr,).toContain("not implemented — see TASK-deinstallation-scenarios-clean-removal",);
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("uninstall prints its plan then exits 2", () => {
+    const result = run("uninstall", "--purge", "--dry-run",);
+    expect(result.exitCode,).toBe(2,);
+    expect(result.stdout,).toContain("uninstall plan:",);
+    expect(result.stderr,).toContain("not implemented — see TASK-deinstallation-scenarios-clean-removal",);
+  });
+
+  test("--stream warns once about the generation flags it ignores", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return new Response(
+          "event: stream-update\ndata: hi\n\nevent: stream-done\ndata: {}\n\n",
+          { status: 200, headers: { "Content-Type": "text/event-stream", }, },
+        );
+      },
+    },);
+
+    try {
+      const result = await runAsync(
+        [
+          "generate",
+          "--chat-id",
+          "c",
+          "--parent",
+          "p",
+          "--actor",
+          "a",
+          "--stream",
+          "--prompt",
+          "hi",
+          "--idempotency-key",
+          "k",
+          "--provider",
+          "openai",
+          "--model",
+          "m",
+          "--temperature",
+          "0",
+          "--max-tokens",
+          "16",
+          "--json",
+        ],
+        { env: { ...process.env, LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`, }, },
+      );
+
+      expect(result.exitCode,).toBe(0,);
+      expect(result.stderr.match(/warning: --stream ignores/g,)?.length,).toBe(1,);
+      for (
+        const flag of [
+          "--prompt",
+          "-p",
+          "--idempotency-key",
+          "--provider",
+          "--model",
+          "--temperature",
+          "--max-tokens",
+        ]
+      ) {
+        expect(result.stderr,).toContain(flag,);
+      }
+    } finally {
+      server.stop(true,);
+    }
+  });
+
+  test("--json writes the whole error payload before exiting 1", async () => {
+    const error = "x".repeat(20_000,);
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        return Response.json({ error, }, { status: 401, },);
+      },
+    },);
+
+    try {
+      const result = await runAsync(["chat", "create", "--name", "x", "--json",], {
+        env: { ...process.env, LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`, },
+      },);
+
+      expect(result.exitCode,).toBe(1,);
+      const parsed = safeJsonParse<{ error?: string }>(result.stdout,);
+      expect(parsed.ok,).toBe(true,);
+      if (parsed.ok) { expect(parsed.value.error,).toBe(error,); }
+    } finally {
+      server.stop(true,);
     }
   });
 });

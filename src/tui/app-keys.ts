@@ -119,6 +119,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
     // F2 - toggle asset sidebar
     if (matchesKey(data, "f2",)) {
+      if (overlayOpen()) { return undefined; }
       assets.toggle();
       host.updateStatus(assets.isVisible() ? "Assets: visible" : "Assets: hidden",);
       return { consume: true, };
@@ -180,6 +181,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
     // F5 - refresh current chat messages + provider health
     if (matchesKey(data, "f5",)) {
+      if (overlayOpen()) { return undefined; }
       // Health is a second, independent thing F5 refreshes; a chat with no id
       // still gets fresh provider state.
       host.refreshProviderHealth();

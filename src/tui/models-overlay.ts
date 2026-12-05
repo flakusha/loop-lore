@@ -334,10 +334,10 @@ export class ModelsOverlay implements Component, Focusable {
   /**
    * Put a one-line outcome in the footer. Every mutating key ends here, so a
    * failed write and a successful one land in the same place.
-   * @param message - text to show in place of the level's key hints
+   * @param message - outcome text shown ahead of the level's key hints
    */
   private showStatus(message: string,): void {
-    this.statusText = message;
+    this.statusText = `${message} | ${HINTS[this.level]}`;
     this.requestRender();
   }
 

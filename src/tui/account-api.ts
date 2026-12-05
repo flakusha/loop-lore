@@ -169,12 +169,12 @@ export async function listUserKeys(
  * Store or replace a provider's encrypted key. The secret goes only in the
  * POST body; success text names the provider, never the key.
  */
-export function addUserKey(options: {
+export async function addUserKey(options: {
   provider: string;
   apiKey: string;
   sessionToken: string | undefined;
 },): Promise<AccountResult<true>> {
-  return call<true>("/user-api-keys", options.sessionToken, {
+  const result = await call<true>("/user-api-keys", options.sessionToken, {
     method: "POST",
     body: {
       name: options.provider,
@@ -183,6 +183,16 @@ export function addUserKey(options: {
     },
     fallback: "Could not save API key",
   },);
+
+  if (!result.ok && result.status === 400) {
+    return {
+      ok: false,
+      error: "Unknown provider — check F7 → Models for configured names",
+      status: 400,
+    };
+  }
+
+  return result;
 }
 
 /** @param options - provider whose key is deleted, plus the bearer token */

@@ -149,4 +149,65 @@ describe("LoginOverlay", () => {
     expect(overlay.dismiss(),).toBe(true,);
     expect(overlay.isVisible(),).toBe(false,);
   });
+
+  it("ignores a second Enter while sign-in is in flight", async () => {
+    const gates = [
+      Promise.withResolvers<FetchResult<unknown>>(),
+      Promise.withResolvers<FetchResult<unknown>>(),
+    ];
+
+    let loginCalls = 0;
+    stub((url,) => {
+      if (url.endsWith("/auth/login",)) {
+        return gates[loginCalls++]!.promise;
+      }
+
+      return Promise.resolve({
+        ok: true,
+        data: { id: "u1", username: "alice", display_name: "Alice", role: "user", },
+        status: 200,
+        headers: new Headers(),
+      },);
+    },);
+
+    const persisted: string[] = [];
+    const overlay = new LoginOverlay({ persistToken: (token,) => persisted.push(token!,), },);
+    overlay.show();
+    type(overlay, "alice",);
+    overlay.handleInput("\t",);
+    type(overlay, "hunter2",);
+    overlay.handleInput("\r",);
+    expect(overlay.render(70,).join("\n",),).toContain("Signing in…",);
+    overlay.handleInput("\r",);
+
+    gates[0]!.resolve({
+      ok: true,
+      data: "OK",
+      status: 200,
+      headers: new Headers({ "Set-Cookie": "ll_token=tok-abc; Path=/", },),
+    },);
+
+    await flush();
+    await flush();
+
+    expect(loginCalls,).toBe(1,);
+    expect(persisted,).toEqual(["tok-abc",],);
+    expect(overlay.render(70,).join("\n",),).toContain("Signed in as Alice",);
+
+    // The guard resets in finally: a later submit goes through and clears the new secret.
+    type(overlay, "hunter2",);
+    overlay.handleInput("\r",);
+    expect(loginCalls,).toBe(2,);
+    expect(overlay.render(70,).join("\n",),).toContain("Signing in…",);
+    gates[1]!.resolve({
+      ok: false,
+      error: new Error("offline",),
+      status: 401,
+      headers: new Headers(),
+    },);
+
+    await flush();
+    await flush();
+    expect(overlay.render(70,).join("\n",),).not.toContain("hunter2",);
+  });
 });

@@ -32,7 +32,7 @@ function report<T,>(host: ChatHost, result: BranchResult<T>, format: (data: T,) 
   host.addMessage({ id: crypto.randomUUID(), role: "system", content: format(result.data,), },);
 }
 
-/** TUI help for the branch verbs; merge/delete stay on the web. */
+/** TUI help for the branch verbs; delete stays on the web. */
 const BRANCH_HELP = [
   "Branch commands:",
   "  /fork <messageId> [name] — create a branch",
@@ -42,7 +42,7 @@ const BRANCH_HELP = [
   "  /reunite <secondaryChatId> — reunite a chat",
   "  /side — list side channels; /side <name> — create one",
   "  /branch help — show this text",
-  "Merge/delete are web-only; the shipped /branch merge alias remains.",
+  "Delete is web-only; /branch merge works here.",
 ].join("\n",);
 
 /**

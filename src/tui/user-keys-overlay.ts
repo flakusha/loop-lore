@@ -77,7 +77,8 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** @param data - raw key data */
   capturesInput(data: string,): boolean {
-    return this.visibleFlag && this.addOpen && !SHELL_KEYS.some((key,) => matchesKey(data, key,));
+    return this.visibleFlag && this.addOpen && !SHELL_KEYS.some((key,) => matchesKey(data, key,)) &&
+      !matchesKey(data, "ctrl+c",);
   }
 
   /** @param width */
@@ -227,7 +228,7 @@ export class UserKeysOverlay implements Component, Focusable {
     const provider = this.provider.getValue().trim();
     const apiKey = this.apiKey.getValue();
     if (!provider || !apiKey) {
-      this.status = "{red-fg}Provider and key are required{/red-fg}";
+      this.status = "{red-fg}Provider and key are required{/red-fg} | " + HINT;
       this.requestRender();
       return;
     }
@@ -237,9 +238,9 @@ export class UserKeysOverlay implements Component, Focusable {
     this.addOpen = false;
     if (result.ok) {
       await this.refresh();
-      this.status = `Saved ${escapeMarkup(provider,)}`;
+      this.status = `Saved ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
-      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg} | ${HINT}`;
     }
 
     this.requestRender();
@@ -252,9 +253,9 @@ export class UserKeysOverlay implements Component, Focusable {
     const result = await deleteUserKey({ provider, sessionToken: this.sessionToken, },);
     if (result.ok) {
       await this.refresh();
-      this.status = `Deleted ${escapeMarkup(provider,)}`;
+      this.status = `Deleted ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
-      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg} | ${HINT}`;
     }
 
     this.requestRender();

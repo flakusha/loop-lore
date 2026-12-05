@@ -16,6 +16,7 @@
  */
 
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
+import { resolveApiBase, } from "../utils/api-base";
 
 export const HEADLESS_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
@@ -50,7 +51,7 @@ function absorbCsrf(response: Response,): void {
 async function ensureCsrf(sessionToken: string | undefined,): Promise<void> {
   if (_csrfToken) { return; }
   try {
-    const response = await _fetch(`${HEADLESS_API_BASE}/api/v1/auth/me`, {
+    const response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/auth/me`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
@@ -122,7 +123,7 @@ async function postJson<T,>(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -144,7 +145,7 @@ async function postJson<T,>(
 async function getJson<T,>(path: string, sessionToken: string | undefined,): Promise<HeadlessResult<T>> {
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
@@ -242,7 +243,7 @@ export async function headlessGenerateStream(
   let response: Response;
   try {
     response = await _fetch(
-      `${HEADLESS_API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
+      `${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
       {
         headers: { Accept: "text/event-stream", ...authHeaders(sessionToken,), },
         signal: AbortSignal.timeout(300_000,),
@@ -318,7 +319,7 @@ export async function headlessAssetUpload(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/assets`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/assets`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),
@@ -407,7 +408,7 @@ export async function headlessCharacterImport(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/actors/import`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/actors/import`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),

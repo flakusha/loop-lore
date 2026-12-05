@@ -123,4 +123,18 @@ describe("headless BYOK", () => {
       expect(result.error,).not.toContain("sk-secret",);
     }
   });
+
+  it("prefers a live env base over an explicit apiBase", async () => {
+    const key = "LOOP_LORE_API_BASE_URL";
+    const original = process.env[key];
+    process.env[key] = "http://env-wins.test";
+    try {
+      stubFetch(() => new Response("[]", { status: 200, },));
+      await listByokKeys({ apiBase: BASE, token: "tok", },);
+      expect(calls[0]?.url.startsWith("http://env-wins.test/",),).toBe(true,);
+    } finally {
+      if (original === undefined) { delete process.env[key]; }
+      else { process.env[key] = original; }
+    }
+  });
 });
