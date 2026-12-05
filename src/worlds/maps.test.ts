@@ -14,7 +14,12 @@ import type { Kysely, } from "kysely";
 import { MapType, ZoneType, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertLocations, insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import {
+  insertLocations,
+  insertMapZones,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import {
   anchorZoneToLocation,
   createMap,
@@ -180,6 +185,64 @@ describe("upsertZone / listZones", () => {
   });
 });
 
+describe("upsertZone — overlapping rectangles", () => {
+  test("rejects a second zone overlapping the first on the same layer", async () => {
+    await seedZone();
+
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Clash", x: 12, y: 21, width: 5, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("allows the same footprint on another layer", async () => {
+    await seedZone();
+
+    const upper = await upsertZone(db, {
+      mapId,
+      input: { name: "Upper", ...ZONE, z: 1, },
+    },);
+
+    expect(upper.z,).toBe(1,);
+  });
+
+  test("lets a zone keep its own rectangle", async () => {
+    const zone = await seedZone();
+
+    const same = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", ...ZONE, },
+      zoneId: zone.id,
+    },);
+
+    expect(same.id,).toBe(zone.id,);
+  });
+
+  test("lets a zone shrink out of a legacy overlap", async () => {
+    const zone = await seedZone();
+    await insertMapZones(db, mapId, "Legacy", 12, 22, 5, 4,);
+
+    const shrunk = await upsertZone(db, {
+      mapId,
+      input: { name: "Vale", x: 0, y: 0, width: 2, height: 2, },
+      zoneId: zone.id,
+    },);
+
+    expect(shrunk.width,).toBe(2,);
+  });
+
+  test("rejects an update that still overlaps another zone", async () => {
+    const zone = await seedZone();
+    await insertMapZones(db, mapId, "Legacy", 12, 22, 5, 4,);
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Vale", x: 12, y: 22, width: 5, height: 4, },
+        zoneId: zone.id,
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+});
 describe("anchorZoneToLocation", () => {
   test("the anchor survives re-listing the zones", async () => {
     const locationId = await insertLocations(db, "w1", "Vale Town", { coord_x: 12, coord_y: 21, },);

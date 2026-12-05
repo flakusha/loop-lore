@@ -93,35 +93,18 @@ export function listMaps(db: Kysely<DB>, worldId: string,): Promise<MapRow[]> {
 
 /**
  * Create a zone, or replace its geometry when `zoneId` is supplied.
- *
- * Boundaries are inclusive, so two zones on the same layer may not share a
- * tile: the rect `[x, x+width-1] x [y, y+height-1]` must not intersect any
- * other zone on that layer. Rectangles that merely touch edge-to-edge (one
- * ends at tile `t`, the next starts at `t+1`) are allowed because no tile is
- * shared. This keeps `resolveZoneAtPoint` unambiguous.
  * @param db Kysely handle
  * @param args.mapId the map the zone belongs to
  * @param args.input name, type, rectangle and layer
  * @param args.zoneId existing zone to update instead of inserting
  * @returns the created or updated zone
- * @throws {MapError} when the rectangle is degenerate, intersects another
- *   zone on the same layer, or the zone is unknown
+ * @throws {MapError} when the rectangle is degenerate, the zone is unknown, or the
+ * rectangle overlaps another zone on the same map and layer
  */
 export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise<Zone> {
   const { mapId, input, zoneId, } = args;
   if (input.width < 1 || input.height < 1) {
     throw new MapError("Zone extent must be at least 1x1",);
-  }
-
-  const z = input.z ?? 0;
-  const rect: Rect = { x: input.x, y: input.y, width: input.width, height: input.height, z, };
-  // ponytail: read-then-write is not atomic; concurrent writers can both pass.
-  // Upgrade to db.transaction() around the check and write when writes contend.
-  const zones = await listZones(db, { mapId, },);
-  for (const zone of zones) {
-    if (zone.id !== zoneId && zonesIntersect(zone, rect,)) {
-      throw new MapError(`Zone intersects "${zone.name}" on layer ${z}`,);
-    }
   }
 
   const values = {
@@ -131,39 +114,25 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
     y: input.y,
     width: input.width,
     height: input.height,
-    z,
+    z: input.z ?? 0,
     location_id: input.locationId ?? null,
     metadata: jsonStringifyOr(input.metadata ?? {},),
   };
 
-  // Reject true overlaps at write time: resolveZoneAtPoint returns the
-  // first covering zone in listing order, which is only deterministic
-  // when same-layer zones never share a tile. Zones on different
-  // layers, and zones merely touching at an edge, stay legal.
-  const existing = await db.selectFrom("map_zones",)
-    .select(["id", "name", "x", "y", "width", "height",],)
-    .where("map_id", "=", mapId,)
-    .where("z", "=", values.z,)
-    .execute();
-
-  const clash = existing.find((zone,) =>
-    zone.id !== zoneId && rectsOverlap(
-      { x: input.x, y: input.y, width: input.width, height: input.height, },
-      zone,
-    )
-  );
-
-  if (clash) {
-    throw new MapError(`Zone overlaps existing zone "${clash.name}" on layer ${values.z}`,);
-  }
-
   if (zoneId === undefined) {
+    await assertNoZoneOverlap(db, mapId, values, undefined,);
     const row = await db.insertInto("map_zones",).values({ map_id: mapId, ...values, },)
       .returningAll().executeTakeFirstOrThrow();
 
     return toZone(row,);
   }
 
+  const current = await db.selectFrom("map_zones",).select("map_id",).where("id", "=", zoneId,)
+    .executeTakeFirst();
+
+  if (!current) { throw new MapError(`Zone not found: ${zoneId}`,); }
+
+  await assertNoZoneOverlap(db, current.map_id, values, zoneId,);
   await db.updateTable("map_zones",).set(values,).where("id", "=", zoneId,).execute();
   const updated = await db.selectFrom("map_zones",).selectAll().where("id", "=", zoneId,)
     .executeTakeFirst();
@@ -172,6 +141,50 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
   return toZone(updated,);
 }
 
+/**
+ * Inclusive rectangle overlap test: do the two rectangles share at least one tile?
+ * Mirrors {@link containsPoint}'s edge arithmetic — a rectangle covers the tiles
+ * [x, x+width-1] x [y, y+height-1]. Zones that merely touch (adjacent edges) do
+ * not overlap; two zones covering the same tile do.
+ * @param a first rectangle
+ * @param b second rectangle
+ * @returns true when the x and y ranges both intersect
+ */
+function rectanglesOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
+    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
+}
+
+/**
+ * Reject a rectangle that overlaps another zone on the same map and layer.
+ * Overlapping zones would resolve order-dependently, so the write is refused
+ * rather than shadowing the other zone.
+ * @param db Kysely handle
+ * @param mapId map the zone belongs to
+ * @param rect the rectangle and layer being written
+ * @param excludeZoneId zone being updated, excluded from its own check
+ * @throws {MapError} when another zone on the same map and layer overlaps
+ */
+async function assertNoZoneOverlap(
+  db: Kysely<DB>,
+  mapId: string,
+  rect: { x: number; y: number; width: number; height: number; z: number },
+  excludeZoneId: string | undefined,
+): Promise<void> {
+  const others = await db.selectFrom("map_zones",)
+    .select(["id", "name", "x", "y", "width", "height",],)
+    .where("map_id", "=", mapId,)
+    .where("z", "=", rect.z,)
+    .execute();
+
+  const clash = others.find((other,) => other.id !== excludeZoneId && rectanglesOverlap(rect, other,));
+  if (clash) {
+    throw new MapError(`Zone overlaps existing zone "${clash.name}" on layer ${rect.z}`,);
+  }
+}
 /**
  * Link a zone to the fractal location it stands for.
  * @param db Kysely handle
