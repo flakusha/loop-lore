@@ -296,8 +296,14 @@ describeOrSkip("exportProgress.startPolling tick", () => {
     const ctx = baseCtx();
     ctx.jobId = "j1";
     ctx.startPolling();
-    await Bun.sleep(20,);
-    expect(ctx.status,).toBe("completed",);
+    // Poll for the terminal snapshot instead of a fixed sleep: under full-suite
+    // load the poll tick can fire well past a fixed 20ms wait (flake).
+    const deadline = Date.now() + 10_000;
+    while (ctx.status !== "completed" && Date.now() < deadline) {
+      await new Promise<void>((resolve,) => setTimeout(resolve, 25,));
+    }
+
+    expect(ctx.status, "status did not reach completed within 10s",).toBe("completed",);
     expect(ctx._pollTimer,).toBeNull();
   });
 
