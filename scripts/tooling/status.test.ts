@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "nod
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { fileURLToPath, } from "node:url";
-import { collectVariants, formatHuman, formatJson, parseArgs, run, type VariantReport, } from "./status";
+import { collectVariants, formatHuman, formatJson, run, type VariantReport, } from "./status";
 
 const SCRIPT = fileURLToPath(new URL("./status.ts", import.meta.url,),);
 
@@ -180,12 +180,20 @@ describe("status fixture tree", () => {
     },);
   });
 
-  test("parseArgs rejects bad invocations", () => {
-    expect(() => parseArgs([],)).toThrow("Missing subcommand",);
-    expect(() => parseArgs(["bogus",],)).toThrow("Unknown subcommand",);
-    expect(() => parseArgs(["status", "--bogus",],)).toThrow("Unknown flag",);
-    expect(() => parseArgs(["status", "--root",],)).toThrow("Missing value for --root",);
-    expect(parseArgs(["status",],),).toEqual({ command: "status", roots: [".",], json: false, },);
+  test("spawned CLI rejects parse errors with exit 2", () => {
+    for (const argv of [[], ["bogus",], ["status", "--bogus",], ["status", "--root",],]) {
+      const result = spawnSync("bun", [SCRIPT, ...argv,], { encoding: "utf8", },);
+      expect(result.status,).toBe(2,);
+      expect(result.stderr,).toContain("Error:",);
+    }
+  });
+
+  test("spawned --help exits 0 and documents both subcommands", () => {
+    const help = spawnSync("bun", [SCRIPT, "--help",], { encoding: "utf8", },);
+    expect(help.status,).toBe(0,);
+    expect(help.stdout,).toContain("status",);
+    expect(help.stdout,).toContain("verify",);
+    expect(help.stdout,).toContain("--root",);
   });
 
   test("cli runs both subcommands as a subprocess", () => {
@@ -197,6 +205,17 @@ describe("status fixture tree", () => {
       expect(verify.status,).toBe(0,);
       const doc = JSON.parse(verify.stdout,) as { variants: VariantReport[] };
       expect(doc.variants,).toHaveLength(4,);
+      const repeated = spawnSync(
+        "bun",
+        [SCRIPT, "status", `--root=${container}`, `--root=${container}`,],
+        { encoding: "utf8", },
+      );
+      expect(repeated.status,).toBe(0,);
+      expect(repeated.stdout,).toContain("llama.cpp @ abc1234",);
+      const json = spawnSync("bun", [SCRIPT, "status", "--json", "--root", container,], { encoding: "utf8", },);
+      expect(json.status,).toBe(0,);
+      const fromJson = JSON.parse(json.stdout,) as { variants: VariantReport[] };
+      expect(fromJson.variants,).toHaveLength(4,);
       const usage = spawnSync("bun", [SCRIPT, "bogus",], { encoding: "utf8", },);
       expect(usage.status,).toBe(2,);
     },);

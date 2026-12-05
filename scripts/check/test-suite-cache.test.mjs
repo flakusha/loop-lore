@@ -167,4 +167,21 @@ describe("test-suite-cache", () => {
     expect(r.exitCode,).toBe(1,);
     expect(r.stdout.toString(),).not.toContain("cache hit",);
   });
+
+  test("generated help exits 0 and usage errors exit 2", () => {
+    const help = Bun.spawnSync(["bun", SCRIPT, "--help",], { stdout: "pipe", stderr: "pipe", },);
+    expect(help.exitCode,).toBe(0,);
+    expect(help.stdout.toString(),).toContain("--suite",);
+    for (
+      const args of [
+        [],
+        ["--suite=src", "--", "bun", "-e", "0",],
+        ["--suite=src", "--coverage-dir=.tmp/x", "--",],
+        ["--suite=src", "--coverage-dir=.tmp/x", "--bogus", "--", "bun", "-e", "0",],
+      ]
+    ) {
+      const r = Bun.spawnSync(["bun", SCRIPT, ...args,], { stdout: "pipe", stderr: "pipe", },);
+      expect(r.exitCode,).toBe(2,);
+    }
+  });
 });
