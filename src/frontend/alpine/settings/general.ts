@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { storageGet, } from "../../storage";
 import { isLocalInferenceOptedIn, } from "../local-inference";
 import { log as rootLog, } from "../logger";
@@ -58,7 +59,8 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/i18n/locales", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.locales = data.locales as LocaleInfoArray;
         }
       } catch (error) {
@@ -86,7 +88,8 @@ export function general(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/settings", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const settings = await res.json() as Record<string, unknown>;
+          const settings = (await safeResponseJson(res,)) as (Record<string, unknown>) | null;
+          if (settings === null) { throw new Error("Malformed JSON response",); }
           const stringKeys = [
             "displayName",
             "birthDate",

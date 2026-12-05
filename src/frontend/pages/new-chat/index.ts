@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── New Chat page: actor search, participant selection, form ──
+import { safeResponseJson, } from "../../../utils";
 import { $, } from "../../dom";
 import { feFetch, } from "../../fe-fetch";
 import { applyEntryVariant, } from "./entry-point";
@@ -55,7 +56,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
 
   try {
     const res = await feFetch("/api/v1/actors?pageSize=200",);
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     ctx.actors = data.data || [];
   } catch {
     /* ignore */
@@ -67,7 +69,9 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
   try {
     const res = await feFetch("/api/v1/chat-setup-templates",);
     if (res.ok) {
-      ctx.templates = (await res.json()) as typeof ctx.templates;
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      ctx.templates = parsed as typeof ctx.templates;
     }
   } catch {
     /* ignore */
@@ -80,7 +84,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
   try {
     const res = await feFetch("/api/v1/worlds?pageSize=100",);
     if (res.ok) {
-      const body = await res.json() as { data?: { id: string; name: string }[] };
+      const body = (await safeResponseJson(res,)) as ({ data?: { id: string; name: string }[] }) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       if (Array.isArray(body.data,)) { worlds = body.data; }
     }
   } catch {
@@ -178,7 +183,8 @@ async function loadNewChatPageInner(form: HTMLFormElement | null,): Promise<void
 
   try {
     const res = await feFetch("/api/v1/personas",);
-    const personas = await res.json();
+    const personas = await safeResponseJson(res,) as any;
+    if (personas === null) { throw new Error("Malformed JSON response",); }
     const personaSelect = $<HTMLSelectElement>("#persona-select",);
     if (personaSelect && Array.isArray(personas,)) {
       for (const p of personas) {

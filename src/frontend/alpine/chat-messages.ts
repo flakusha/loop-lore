@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // size-allow: 283
+import { safeResponseJson, } from "../../utils";
 import { MessageListResponse, } from "../../validation/schemas/responses";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { chatDraftMethods, } from "./chat-drafts";
@@ -56,7 +57,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     this.hasMoreMessages = true;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages?page=1&pageSize=50`,);
-      const page = parseOr(MessageListResponse, await res.json(), EMPTY_MESSAGE_PAGE,);
+      const page = parseOr(MessageListResponse, await safeResponseJson(res,), EMPTY_MESSAGE_PAGE,);
       if (this.activeChat !== chatId) { return; }
       // Wire rows are validated by MessageListResponse; nullable columns decode
       // to `T | null` while the display `Message` type uses optional (`T | undefined`).
@@ -109,7 +110,7 @@ export const chatMessages: Partial<ChatState> & ThisType<ChatState> = {
     const prevScrollHeight = el?.scrollHeight ?? 0;
     try {
       const res = await apiFetch(`/api/v1/chats/${chatId}/messages?page=${nextPage}&pageSize=50`,);
-      const page = parseOr(MessageListResponse, await res.json(), EMPTY_MESSAGE_PAGE,);
+      const page = parseOr(MessageListResponse, await safeResponseJson(res,), EMPTY_MESSAGE_PAGE,);
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
       const older = page.data as unknown as Message[];

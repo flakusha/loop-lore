@@ -10,6 +10,7 @@
  * @module generation/lora/discovery-comfyui
  */
 
+import { safeResponseJson, } from "../../utils";
 import { allocateNodeId, } from "../node-id";
 import { discoveryErrorResult, fetchWithTimeout, } from "./discovery-http";
 import type { LoRADiscoveryResult, LoRAModel, } from "./types";
@@ -76,7 +77,8 @@ export async function discoverComfyUILoras(
       };
     }
 
-    const data: ComfyUIObjectInfo = await response.json() as ComfyUIObjectInfo;
+    const data: ComfyUIObjectInfo = await safeResponseJson(response,) as ComfyUIObjectInfo;
+    if (data === null) { throw new Error("Malformed JSON response",); }
 
     // Extract LoraLoader node info
     const loraLoader = data.LoraLoader;

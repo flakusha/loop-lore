@@ -3,6 +3,7 @@
 
 // ── Knowledge-graph panel (admin analytics tab) — FEA-2026-058 ──
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 
 interface KnowledgeNodeRaw {
@@ -158,7 +159,8 @@ export const adminKnowledgeGraph = {
         return;
       }
 
-      const data = await res.json() as KnowledgeGraphResponse;
+      const data = await safeResponseJson(res,) as KnowledgeGraphResponse;
+      if (data === null) { throw new Error("Malformed JSON response",); }
 
       const { nodes, edges, } = projectKnowledgeGraph(data.nodes ?? [], data.edges ?? [],);
 

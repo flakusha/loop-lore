@@ -27,6 +27,18 @@ import {
   trackTelemetry,
 } from "./telemetry";
 
+import { safeResponseJson, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Chat generation polling logic — recovery status poll and preferred-mode send.
+ *
+ * Extracted from chat-generations.ts; methods are merged into the
+ * chatGenerations object at call time, so `this` still resolves to the
+ * full ChatState.
+ */
+
 const log = rootLog.child({ module: "chat", },);
 
 export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
@@ -45,7 +57,8 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
       // never write another chat's generation state into the new chat.
       if (this.activeChat !== chatId) { return; }
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
 
       // Stale-response guard: generation state is shared across chats, so a
       // poll that lands after the user switched must not write the new chat.

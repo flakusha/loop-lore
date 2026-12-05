@@ -4,6 +4,7 @@
 // ── Partials fetch helper ───────────────────────────────────
 // Partials routes require HX-Request header to prevent direct navigation
 
+import { safeResponseJson, } from "../../utils";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
@@ -128,7 +129,11 @@ export function filterActors(actors: any[], q: string, limit = 20,): any[] {
  */
 export async function getErrorMessage(res: Response, fallback: string,): Promise<string> {
   try {
-    const e = await res.json();
+    const e = await safeResponseJson(res,) as Record<string, any>;
+    if (e === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return e?.message || e?.error || fallback;
   } catch {
     return fallback;
@@ -180,7 +185,12 @@ globalThis.filterBar = function() {
         try {
           const res = await feFetch("/api/v1/tag-autocomplete",);
           if (!res.ok) { return; }
-          const { tags, } = (await res.json()) as { tags: string[] };
+          const body = await safeResponseJson(res,) as Record<string, any>;
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          const { tags, } = body as { tags: string[] };
           (this as unknown as { tagOptions: string[] }).tagOptions = tags;
         } catch {
           // Vocabulary stays empty; the facet still renders with "all".

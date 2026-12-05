@@ -4,6 +4,7 @@
 /**
  * World Timeline Bar — Alpine component for world-detail timeline branch selector.
  */
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
@@ -68,7 +69,8 @@ function worldTimelineBarImpl(
       try {
         const res = await feFetch(`/api/v1/worlds/${this.worldId}/timelines`,);
         if (res.ok) {
-          const data = (await res.json()) as { data: WorldTimeline[] };
+          const data = (await safeResponseJson(res,)) as { data: WorldTimeline[] };
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.timelines = data.data ?? [];
           if (!this.selectedTimeline) {
             const prime = this.timelines.find((t,) => t.is_prime);
@@ -118,7 +120,8 @@ function worldTimelineBarImpl(
         },);
 
         if (res.ok) {
-          const data = (await res.json()) as { data: WorldTimeline };
+          const data = (await safeResponseJson(res,)) as { data: WorldTimeline };
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.timelines.push(data.data,);
           this.selectedTimeline = data.data.id;
           this.showCreate = false;
@@ -126,7 +129,8 @@ function worldTimelineBarImpl(
           this.newDesc = "";
           showToast("success", t("toasts.timelineCreated",),);
         } else {
-          const err = (await res.json()) as { message?: string };
+          const err = (await safeResponseJson(res,)) as { message?: string };
+          if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.message ?? t("toasts.failedCreateTimeline",),);
         }
       } catch {

@@ -7,7 +7,7 @@
 // Auth is a per-request `x-api-key` header (the apiKey is REQUIRED — validated
 // at config load). Tool use requires the `anthropic-beta: tools-2024-04-04` header.
 
-import { safeFetch, safeJsonStringify, } from "../../../utils";
+import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import type { GenerateResponse, } from "../types";
@@ -128,7 +128,15 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, url, body, signal, apiKey, toolCalling,);
-      if (response.ok) { return await response.json(); }
+      if (response.ok) {
+        const json = await safeResponseJson(response,);
+        if (json === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return json;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,

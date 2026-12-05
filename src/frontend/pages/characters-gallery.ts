@@ -10,6 +10,7 @@
  * same tab after an unlink.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 
@@ -24,7 +25,8 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
   if (!container) { return; }
   try {
     const resp = await feFetch(`/api/v1/actors/${id}/avatars`,);
-    const avatars = await resp.json() as Array<{ id: string; assetId: string; label: string }>;
+    const avatars = (await safeResponseJson(resp,)) as (Array<{ id: string; assetId: string; label: string }>) | null;
+    if (avatars === null) { throw new Error("Malformed JSON response",); }
 
     if (!Array.isArray(avatars,) || avatars.length === 0) {
       container.innerHTML = "<div data-field='gallery-empty'>No linked assets.</div>";

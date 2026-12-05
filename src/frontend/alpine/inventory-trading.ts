@@ -14,6 +14,7 @@
 // Selection/pricing reuse src/frontend/inventory/trade-panel.ts.
 // World + NPC ids are set by the host page; lists load on demand and both
 // sides refetch after every confirmed trade instead of holding a stream.
+import { safeResponseJson, } from "../../utils";
 import type { InventoryItem, } from "../inventory/inventory-grid.js";
 import {
   emptyDraft,
@@ -164,9 +165,13 @@ export const stateFromTradeActors = (
         return;
       }
 
+      const parsedJson: unknown = await safeResponseJson(instRes,);
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      const parsedJson2: unknown = await safeResponseJson(defRes,);
+      if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
       this.playerItems = enrichInstances(
-        ownedBy(await instRes.json(), actorId,),
-        rowsFromBody(await defRes.json(),),
+        ownedBy(parsedJson as any, actorId,),
+        rowsFromBody(parsedJson2 as any,),
       );
 
       this.draft = {
@@ -196,9 +201,13 @@ export const stateFromTradeActors = (
         return;
       }
 
+      const parsedJson3: unknown = await safeResponseJson(instRes,);
+      if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
+      const parsedJson4: unknown = await safeResponseJson(defRes,);
+      if (parsedJson4 === null) { throw new Error("Malformed JSON response",); }
       this.npcItems = enrichInstances(
-        ownedBy(await instRes.json(), npcActorId,),
-        rowsFromBody(await defRes.json(),),
+        ownedBy(parsedJson3 as any, npcActorId,),
+        rowsFromBody(parsedJson4 as any,),
       );
 
       this.draft = {
@@ -313,7 +322,7 @@ async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; m
   try {
     const res = await apiFetch(url, init,);
     if (res.ok) { return { ok: true, }; }
-    const reason = routeErrorMessage(await res.json().catch(() => ({})), "",);
+    const reason = routeErrorMessage(await safeResponseJson(res,) ?? ({}), "",);
 
     return { ok: false, message: reason.length > 0 ? reason : undefined, };
   } catch (error) {

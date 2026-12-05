@@ -5,6 +5,7 @@
  * Memory panel load/filter/edit actions. Spread into the memory panel
  * component — methods use `this` as ChatState.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { memoriesForTab, type MemoryApiRow, toMemoryEntry, } from "./memory-panel/transform";
@@ -69,7 +70,10 @@ export const memoryPanelCore: Partial<ChatState> & ThisType<ChatState> = {
 
       const res = await apiFetch(`/api/v1/actors/${actorId}/memories`,);
       if (!res.ok) { return; }
-      const data = await res.json() as { data?: MemoryApiRow[] };
+      const data = await safeResponseJson(res,) as { data?: MemoryApiRow[] };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       const characterMemories: MemoryEntry[] = [];
       const assistantMemories: MemoryEntry[] = [];
@@ -146,7 +150,10 @@ export const memoryPanelCore: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (!res.ok) { return; }
-      const created = await res.json() as MemoryApiRow;
+      const created = await safeResponseJson(res,) as MemoryApiRow;
+      if (created === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       const tab = this.memoryPanel.activeTab === "audit" ? "character" : this.memoryPanel.activeTab;
       const newMemory = toMemoryEntry(created, tab,);

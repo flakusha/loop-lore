@@ -37,11 +37,13 @@ import {
   t,
 } from "./i18n";
 
+import { safeResponseJson, } from "../../utils";
 import {
   trackTelemetry,
 } from "./telemetry";
 
 const log = rootLog.child({ module: "chat", },);
+const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
@@ -207,7 +209,8 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
         ),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
 
       if (response.ok && data.ok) {
         this.$dispatch?.("show-toast", { type: "info", message: t("toasts.generationCancelled",), },);

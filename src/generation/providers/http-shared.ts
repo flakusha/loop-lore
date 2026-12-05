@@ -9,6 +9,7 @@
  * copies (sibling-owned file) and is not migrated.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { ProviderError, } from "./types";
 
 /** Pull the human-readable failure message out of one provider error body. */
@@ -42,7 +43,7 @@ export function makeHandleErrorResponse(opts: HandleErrorResponseOpts,) {
   const handleErrorResponse = async (response: Response,): Promise<never> => {
     let message = `${label} request failed (${response.status})`;
     try {
-      const read = readMessage(await response.json(),);
+      const read = readMessage(await safeResponseJson(response,),);
       if (read) { message = read; }
     } catch {
       /* non-JSON body — use status message */

@@ -6,6 +6,7 @@
 // ── Actor entity CRUD panel state.
 // Generic plugin for `/api/v1/actors/:actorId/{notes,items,lore-entries}`.
 // One factory instance per panel; the kind is bound at construction.
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -171,7 +172,11 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
         return;
       }
 
-      const body = (await res.json()) as { data?: ActorEntityRow[] };
+      const body = (await safeResponseJson(res,)) as { data?: ActorEntityRow[] };
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.rows = Array.isArray(body.data,) ? body.data : [];
     } catch (error) {
       log.error("Failed to load entities", error instanceof Error ? error : undefined, { kind: this._entKind, },);
@@ -204,7 +209,7 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 

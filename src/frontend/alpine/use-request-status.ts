@@ -14,6 +14,7 @@
  * @see epic-middleware-request-lifecycle.md
  */
 
+import { safeResponseJson, } from "../../utils";
 import { feFetch, } from "../fe-fetch";
 
 /** */
@@ -96,7 +97,8 @@ export function useRequestStatus(opts: UseRequestStatusOptions = {},): {
         return;
       }
 
-      const payload = (await res.json()) as RequestStatusPayload;
+      const payload = (await safeResponseJson(res,)) as RequestStatusPayload;
+      if (payload === null) { throw new Error("Malformed JSON response",); }
       opts.onUpdate?.(payload,);
       if (TERMINAL.has(payload.status,)) {
         opts.onTerminal?.(payload,);

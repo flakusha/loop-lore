@@ -21,6 +21,7 @@
  * Display state lives on `$store.ui` because the chat header sits outside
  * the chatState x-data scope — mirrors `chat-side-channels.ts`.
  */
+import { safeResponseJson, } from "../../utils";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { TransitionMode, TransitionPickerState, } from "./chat-types/transition-picker-state";
 import { apiFetch, } from "./htmx";
@@ -138,7 +139,8 @@ export const transitionPicker: Partial<TransitionPickerState> & ThisType<Transit
 
       const detailRes = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
       if (!detailRes.ok) { throw new Error(`chat detail ${String(detailRes.status,)}`,); }
-      const detail = await detailRes.json() as { template_id?: string | null };
+      const detail = (await safeResponseJson(detailRes,)) as ({ template_id?: string | null }) | null;
+      if (detail === null) { throw new Error("Malformed JSON response",); }
       const templateId = detail.template_id ?? null;
       if (!templateId) {
         this.$dispatch?.("show-toast", { type: "error", message: t("toasts.transitionNoTemplate",), },);
@@ -159,7 +161,8 @@ export const transitionPicker: Partial<TransitionPickerState> & ThisType<Transit
         return;
       }
 
-      const created = await migrateRes.json() as { newChatId?: string };
+      const created = (await safeResponseJson(migrateRes,)) as ({ newChatId?: string }) | null;
+      if (created === null) { throw new Error("Malformed JSON response",); }
       const newChatId = created.newChatId ?? "";
       if (!newChatId) {
         failTransition(this,);

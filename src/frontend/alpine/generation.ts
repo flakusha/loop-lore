@@ -5,6 +5,7 @@
  * Cross-client generation busy state, read from the caller-scoped
  * GET /api/v1/generation/active/me route.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 
 /** Busy fields an Alpine root needs to display the shared active count. */
@@ -31,7 +32,8 @@ export const generationBusyState: GenerationBusyState = {
         return;
       }
 
-      const payload = await res.json() as { count?: unknown };
+      const payload = await safeResponseJson(res,) as { count?: unknown };
+      if (payload === null) { throw new Error("Malformed JSON response",); }
       this.activeCount = typeof payload.count === "number" ? payload.count : 0;
       this.activeError = "";
     } catch {

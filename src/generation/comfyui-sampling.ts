@@ -9,6 +9,7 @@
  * Uses the shared generation discovery cache (same five-minute TTL as LoRA).
  * @module generation/comfyui-sampling
  */
+import { safeResponseJson, } from "../utils";
 import { cachedDiscovery, } from "./discovery-cache";
 import { fetchWithTimeout, } from "./lora/discovery-http";
 
@@ -74,7 +75,8 @@ export async function discoverComfyUISampling(
           };
         }
 
-        const data = await response.json() as ObjectInfoSnapshot;
+        const data = (await safeResponseJson(response,)) as (ObjectInfoSnapshot) | null;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         const classes = options?.nodeClass
           ? [options.nodeClass, ...SAMPLER_NODE_CLASSES,]
           : SAMPLER_NODE_CLASSES;

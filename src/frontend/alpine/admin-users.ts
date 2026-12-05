@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminPaginatedEnvelope, AdminUserRow, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -38,7 +39,7 @@ export const adminUsers = {
       if (self.userStatusFilter) { url += `&status=${self.userStatusFilter}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await res.json(), EMPTY_ADMIN_USERS,);
+        const data = parseOr(AdminPaginatedEnvelope(AdminUserRow,), await safeResponseJson(res,), EMPTY_ADMIN_USERS,);
         this.users = data.data;
         this.userTotal = data.total;
       }
@@ -91,7 +92,8 @@ export const adminUsers = {
         this.cancelEditRole();
         await this.loadUsers();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {
@@ -112,7 +114,8 @@ export const adminUsers = {
         await this.loadUsers();
         await (this as any).loadOverview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {

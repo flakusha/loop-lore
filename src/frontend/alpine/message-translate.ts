@@ -11,6 +11,7 @@
  * variant for inline display. Failures degrade to the original message —
  * never blocks rendering.
  */
+import { safeResponseJson, } from "../../utils";
 import { getSavedLocale, } from "../i18n";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -54,7 +55,14 @@ export const messageTranslate: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json() as { skipped?: boolean; reason?: string; locale?: string; content?: string };
+      const data = await safeResponseJson(res,) as {
+        skipped?: boolean;
+        reason?: string;
+        locale?: string;
+        content?: string;
+      };
+
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (data.skipped) {
         showToast("info", t("messages.translateSkipped",),);
         return;

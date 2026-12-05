@@ -11,6 +11,7 @@
  * mutator here could forge the trail. The route accepts the raw bearer token
  * in `?token=` and still returns only its digest prefix.
  */
+import { safeResponseJson, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { formatDisplayDate, } from "./chat-utils/time";
@@ -117,7 +118,8 @@ export function createAdminAgentActions(): AdminAgentActionsState {
           headers: { Accept: "application/json", },
         },);
 
-        const body = await res.json() as { data?: AgentActionRow[] };
+        const body = (await safeResponseJson(res,)) as ({ data?: AgentActionRow[] }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.rows = Array.isArray(body.data,) ? body.data : [];
       } catch (error) {
         this.error = agentActionsErrorMessage(error,);

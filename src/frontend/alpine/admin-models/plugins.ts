@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { log, } from "./shared";
@@ -19,7 +20,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
     this.loadingPlugins = true;
     try {
       const res = await apiFetch("/api/v1/plugins", { headers: { Accept: "application/json", }, },);
-      if (res.ok) { this.pluginList = await res.json(); }
+      if (res.ok) {
+        const parsed2 = await safeResponseJson(res,) as any;
+        if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+        this.pluginList = parsed2;
+      }
     } catch {
       log.warn("Network error loading plugins",);
     } finally {
@@ -39,7 +44,8 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
         showToast("success", t(enable ? "toasts.pluginEnabled" : "toasts.pluginDisabled",),);
         await this.loadPlugins();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {
@@ -53,7 +59,11 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
     this.loadingDiscover = true;
     try {
       const res = await apiFetch("/api/v1/plugins/discover", { headers: { Accept: "application/json", }, },);
-      if (res.ok) { this.discoverList = await res.json(); }
+      if (res.ok) {
+        const parsed = await safeResponseJson(res,) as any;
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        this.discoverList = parsed;
+      }
     } catch {
       log.warn("Network error discovering plugins",);
     } finally {
@@ -73,7 +83,8 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
       },);
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
         return;
       }
@@ -96,7 +107,8 @@ export const pluginState: Partial<ModelsState> & ThisType<ModelsState> = {
     try {
       const res = await apiFetch(`/api/v1/plugins/${name}`, { method: "DELETE", },);
       if (!res.ok) {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
         return;
       }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -140,7 +141,11 @@ export const chatEditing: Partial<ChatState> & ThisType<ChatState> = {
 
       try {
         const res = await apiFetch("/api/v1/assets", { method: "POST", body: formData, },);
-        const asset = await res.json();
+        const asset = await safeResponseJson(res,) as Record<string, any>;
+        if (asset === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.pendingAssets = [...this.pendingAssets, { assetId: asset.id, filename: file.name, },];
         this.$dispatch?.("show-toast", {
           type: "success",

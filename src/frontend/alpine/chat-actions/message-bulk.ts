@@ -7,6 +7,7 @@
  * without Alpine. Network actions mirror the gallery batch pattern: the
  * server re-checks authorization per id and reports partial failures.
  */
+import { safeResponseJson, } from "../../../utils";
 import { showToast, } from "../../ui";
 import type {
   MessageBulkExportFormat,
@@ -118,7 +119,11 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
         body: jsonBody({ ids, hard, },),
       },);
 
-      const result = await res.json() as BulkResult;
+      const result = await safeResponseJson(res,) as BulkResult;
+      if (result === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       // Optimistic UI: drop only ids the server actually removed. Failures
       // stay visible in the timeline so the user can retry them.
       const removed = new Set(result.succeeded,);
@@ -145,7 +150,11 @@ export const messageBulk: Partial<MessageBulkState> & ThisType<MessageBulkCtx> =
         body: jsonBody({ ids, sectionId, },),
       },);
 
-      const result = await res.json() as BulkResult;
+      const result = await safeResponseJson(res,) as BulkResult;
+      if (result === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       reportBulkResult(result, "chats.bulkMoveDone",);
       this.clearMessageSelection();
     } catch {

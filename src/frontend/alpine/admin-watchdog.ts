@@ -12,6 +12,7 @@
  * returns `{ state, events }`; the badge and both filters are derived
  * client-side over the returned rows.
  */
+import { safeResponseJson, } from "../../utils";
 import { sqliteUtcToIso, toDate, } from "../../utils/date";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { formatDisplayDate, } from "./chat-utils/time";
@@ -230,7 +231,11 @@ export function createAdminWatchdog(): AdminWatchdogState {
           headers: { Accept: "application/json", },
         },);
 
-        const body = await res.json() as { events?: WatchdogEventRow[] };
+        const body = await safeResponseJson(res,) as { events?: WatchdogEventRow[] };
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.rows = Array.isArray(body.events,) ? body.events : [];
       } catch (error) {
         this.error = watchdogErrorMessage(error,);

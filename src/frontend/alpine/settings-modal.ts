@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { readLocal, writeLocal, } from "../storage";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, } from "./json";
@@ -34,7 +35,8 @@ settingsModal = function() {
       try {
         const res = await apiFetch("/api/v1/settings", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const s = await res.json();
+          const s = await safeResponseJson(res,) as any;
+          if (s === null) { throw new Error("Malformed JSON response",); }
           if (s.theme) { this.theme = s.theme; }
           if (s.provider) { this.provider = s.provider; }
           if (s.model) { this.model = s.model; }
@@ -59,7 +61,8 @@ settingsModal = function() {
         },);
 
         if (res.ok) {
-          const body = await res.json();
+          const body = await safeResponseJson(res,) as any;
+          if (body === null) { throw new Error("Malformed JSON response",); }
           // provider null = none configured: leave the selector hidden.
           if (body.provider) { this.comfyModels = body; }
         }

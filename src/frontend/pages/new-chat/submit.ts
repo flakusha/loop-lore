@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../../alpine/json";
 import { $, } from "../../dom";
 import { feFetch, } from "../../fe-fetch";
@@ -161,7 +162,8 @@ async function handleCreateSuccess(
   impersonateId: string | undefined,
   gmGuided: boolean,
 ): Promise<void> {
-  const d = await res.json();
+  const d = await safeResponseJson(res,) as any;
+  if (d === null) { throw new Error("Malformed JSON response",); }
   // Attach persona/impersonation BEFORE navigating: a fire-and-forget PUT is
   // cancelled by the redirect's navigation, leaving the new chat without the
   // selected persona. Best-effort — an attach failure must not block opening

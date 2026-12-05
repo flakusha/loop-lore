@@ -8,7 +8,7 @@
 
 // size-allow: 288
 
-import { safeFetch, safeJsonStringify, } from "../../../utils";
+import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
 import { withProviderRetry, } from "../retry";
 import type { GenerateRequest, } from "../types";
@@ -259,7 +259,15 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, url, body, signal, apiKey,);
-      if (response.ok) { return await response.json(); }
+      if (response.ok) {
+        const json = await safeResponseJson(response,);
+        if (json === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return json;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,
@@ -280,7 +288,10 @@ export async function fetchWithRetry(
 export async function handleErrorResponse(response: Response,): Promise<never> {
   let errorBody: { error?: { message?: string; code?: string } } | undefined;
   try {
-    errorBody = (await response.json()) as { error?: { message?: string; code?: string } };
+    const parsed = await safeResponseJson(response,);
+    if (parsed !== null) {
+      errorBody = parsed as { error?: { message?: string; code?: string } };
+    }
   } catch {
     // Unable to parse error body
   }

@@ -15,6 +15,7 @@
  * labels. There is no weather or clock engine in this build, so nothing
  * simulates them — the review step labels them as author-set.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -221,9 +222,14 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
           },),
         },);
 
-        const worldId = res.ok ? readString(await res.json(), "id",) : null;
+        const body = res.ok ? await safeResponseJson(res,) : null;
+        if (res.ok && body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        const worldId = readString(body, "id",);
         if (worldId === null) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
           return;
         }
 
@@ -282,7 +288,7 @@ export function buildWorldCreateWizard(): WorldCreateWizardState {
         },);
 
         if (!res.ok) {
-          this.error = readString(await res.json().catch(() => null), "error",) ?? t("worlds.wizardFailed",);
+          this.error = readString(await safeResponseJson(res,), "error",) ?? t("worlds.wizardFailed",);
         }
       } catch (error) {
         log.warn("wizard world save failed", { error: String(error,), },);

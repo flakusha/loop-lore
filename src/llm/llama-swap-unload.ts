@@ -25,6 +25,7 @@
  */
 
 import { getChildLogger, } from "../logger";
+import { safeResponseJson, } from "../utils";
 
 const log = getChildLogger("llama-swap-unload",);
 
@@ -211,7 +212,9 @@ export async function readRunningModels(
       return { ok: false, ids: [], error: `status ${resp.status}`, };
     }
 
-    data = (await resp.json()) as { running?: unknown };
+    const parsed = await safeResponseJson(resp,);
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    data = parsed as { running?: unknown };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error,);
     log?.warn("llama-swap /running unreachable", { error: message, },);

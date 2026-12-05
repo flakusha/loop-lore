@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Chat pins (pin / unpin / list) — panel ─
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
 import type { ChatPinRow, ChatState, } from "./types";
@@ -32,7 +33,11 @@ export const chatPins: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/pins`,);
       if (res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as Record<string, any>;
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this._pins = (body.data as ChatPinRow[]) ?? [];
       }
     } catch (error) {

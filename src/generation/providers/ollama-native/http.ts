@@ -7,7 +7,7 @@
 // `/api/version`). Auth is optional (Bearer when an apiKey is configured) —
 // local Ollama runs typically need none.
 
-import { proxyForUrl, safeFetch, safeJsonStringify, } from "../../../utils";
+import { proxyForUrl, safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
 import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
@@ -175,7 +175,15 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, url, body, signal, apiKey,);
-      if (response.ok) { return await response.json(); }
+      if (response.ok) {
+        const json = await safeResponseJson(response,);
+        if (json === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        return json;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,

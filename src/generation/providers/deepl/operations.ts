@@ -7,6 +7,7 @@
 // provider's dispatcher structure. The "model catalog" is the DeepL target
 // language catalog (`GET /v2/languages?type=target`).
 
+import { safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { DeepLLanguage, DeepLState, } from "./types";
@@ -24,7 +25,11 @@ export async function listModelsDispatch(state: DeepLState,): Promise<ModelInfo[
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as DeepLLanguage[];
+  const data = (await safeResponseJson(response,)) as DeepLLanguage[];
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
   return Array.isArray(data,)
     ? Array.from(data, (l,) => ({ id: l.language, raw: l, }),)
     : [];

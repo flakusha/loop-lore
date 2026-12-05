@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
@@ -104,7 +105,8 @@ export const chatUtilsGallery: ChatUtilsGallery = {
       const url = `/api/v1/assets?entity_type=chat&entity_id=${activeChat}&pageSize=200&page=1`;
       const res = await apiFetch(url,);
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.galleryAssets = data.data || [];
         this.galleryPage = 1;
         this.galleryTotal = data.pagination?.total ?? this.galleryAssets.length;
@@ -131,7 +133,8 @@ export const chatUtilsGallery: ChatUtilsGallery = {
       const url = `/api/v1/assets?entity_type=chat&entity_id=${activeChat}&pageSize=200&page=${next}`;
       const res = await apiFetch(url,);
       if (!res.ok) { return; }
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       const known = new Set(this.galleryAssets.map((a,) => a.id),);
       const fresh = (data.data || []).filter((a: { id: string },) => !known.has(a.id,));
       this.galleryAssets = [...this.galleryAssets, ...fresh,];
@@ -169,10 +172,12 @@ export const chatUtilsGallery: ChatUtilsGallery = {
           const res = await apiFetch("/api/v1/assets", { method: "POST", body: formData, },);
           let assetId: string | null = null;
           if (res.ok) {
-            const asset = await res.json();
+            const asset = await safeResponseJson(res,) as any;
+            if (asset === null) { throw new Error("Malformed JSON response",); }
             assetId = asset.id;
           } else {
-            const err = await res.json();
+            const err = await safeResponseJson(res,) as any;
+            if (err === null) { throw new Error("Malformed JSON response",); }
             this.$dispatch?.(`show-toast`, {
               type: "error",
               message: err?.error || t("toasts.failedUpload", { filename: file.name, },),
@@ -218,11 +223,14 @@ export const chatUtilsGallery: ChatUtilsGallery = {
     try {
       const res = await apiFetch(`/api/v1/chats/${activeChat}`,);
       if (res.ok) {
-        const chat = await res.json();
+        const chat = await safeResponseJson(res,) as any;
+        if (chat === null) { throw new Error("Malformed JSON response",); }
         if (chat.character_id) {
           const charRes = await apiFetch(`/api/v1/actors/${chat.character_id}`,);
           if (charRes.ok) {
-            this.currentCharacter = await charRes.json();
+            const parsed = await safeResponseJson(charRes,) as any;
+            if (parsed === null) { throw new Error("Malformed JSON response",); }
+            this.currentCharacter = parsed;
           }
         }
       }

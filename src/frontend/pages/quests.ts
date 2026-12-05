@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Quests Page component (quests.html)
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { formatDisplayDate, } from "../alpine/chat-utils/time";
 import { jsonBody, } from "../alpine/json";
@@ -68,7 +69,8 @@ globalThis.questsPage = function() {
       try {
         const res = await feFetch("/api/v1/worlds?pageSize=100", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.worldOptions = data.data || [];
         }
       } catch {
@@ -90,7 +92,8 @@ globalThis.questsPage = function() {
         );
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.quests = data.data || [];
           this.total = data.total || 0;
         }
@@ -101,7 +104,8 @@ globalThis.questsPage = function() {
           },);
 
           if (wRes.ok) {
-            const wData = await wRes.json();
+            const wData = await safeResponseJson(wRes,) as any;
+            if (wData === null) { throw new Error("Malformed JSON response",); }
             this.worldName = wData.name || "";
           }
         }
@@ -228,7 +232,8 @@ globalThis.questsPage = function() {
         },);
 
         if (res.ok) {
-          const entry = await res.json();
+          const entry = await safeResponseJson(res,) as any;
+          if (entry === null) { throw new Error("Malformed JSON response",); }
           const q = this.quests.find((x: QuestRow,) => x.id === questId);
           if (q) { q.progress = entry.progress ?? (q.progress ?? 0) + (Number(this.advanceDelta,) || 1); }
           showToast("success", "Progress advanced",);

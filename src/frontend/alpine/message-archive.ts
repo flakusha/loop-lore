@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Message archive / restore ─
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -75,7 +76,8 @@ export const messageArchive: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/messages/purge`, { method: "POST", },);
       if (res.ok) {
-        const body = await res.json() as { purged?: number };
+        const body = (await safeResponseJson(res,)) as ({ purged?: number }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.(
           "show-toast",
           { type: "success", message: t("toasts.purgedArchivedCount", { count: body.purged ?? 0, },), },

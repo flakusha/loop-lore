@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminAuditRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
@@ -32,7 +33,7 @@ export const adminAudit = {
       if (this.auditSearch) { url += `&q=${encodeURIComponent(this.auditSearch,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await res.json(), EMPTY_ADMIN_AUDIT,);
+        const data = parseOr(AdminPaginatedEnvelope(AdminAuditRow,), await safeResponseJson(res,), EMPTY_ADMIN_AUDIT,);
         this.auditEntries = data.data;
         this.auditTotal = data.total;
       }

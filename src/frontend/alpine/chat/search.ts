@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { getLogger, } from "../logger";
@@ -26,7 +27,9 @@ export const chatSearch: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = (await res.json()) as {
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed as {
         chats?: { chatId: string; chatName: string; characterName: string; characterAvatar: string | null }[];
       };
 
@@ -49,7 +52,8 @@ export const chatSearch: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/chats/joinable",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as any;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       const data = Array.isArray(body,)
         ? body
         : (body as {

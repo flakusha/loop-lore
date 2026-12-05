@@ -9,6 +9,7 @@
  * attachments array with `label: "voice-note"`; the bubble already renders
  * audio attachments with an inline `<audio controls>` player.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, } from "./types";
@@ -90,7 +91,9 @@ export const chatVoiceNoteMethods: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const asset = (await upload.json()) as { id: string };
+      const parsed = await safeResponseJson(upload,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const asset = parsed as { id: string };
 
       const res = await apiFetch(
         `/api/v1/chats/${chatId}/messages`,

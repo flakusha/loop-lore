@@ -19,6 +19,7 @@
  * Bundled into `egui-bridge.js`; imported by `egui-bridge.ts`.
  */
 
+import { safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
 
 /** Global the Rust glue sinks are installed on (by the /egui host page). */
@@ -96,7 +97,8 @@ async function uploadFile(file: File,): Promise<void> {
     },);
 
     if (!response.ok) { throw new Error(`HTTP ${response.status}`,); }
-    const data = await response.json() as { id?: string };
+    const data = await safeResponseJson(response,) as { id?: string };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     gallerySink()?.eguiAssetUploaded(data.id ?? "",);
   } catch {
     gallerySink()?.eguiAssetUploaded("",);

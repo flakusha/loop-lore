@@ -9,7 +9,7 @@
 // and create a new route inline. Read-only on the tree itself — full CRUD on
 // locations lives in the Locations tab.
 
-import { jsonStringifyOr, } from "../../utils";
+import { jsonStringifyOr, safeResponseJson, } from "../../utils";
 import type { TravelRouteStopRow, } from "../../validation/schemas/travel-wire";
 import { type BadgeMeta, renderTreeMarkup, type TreeNode, } from "./fractal-tree-render";
 import { apiFetch, } from "./htmx";
@@ -183,7 +183,8 @@ export function buildFractalState(worldId: string,): FractalState {
         },);
 
         if (!res.ok) { return; }
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.routeDetail = body?.data as RouteDetail;
       } catch (e) {
         log.warn("route detail load failed", { error: String(e,), },);

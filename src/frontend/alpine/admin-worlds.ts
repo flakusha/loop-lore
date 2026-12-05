@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { AdminPaginatedEnvelope, AdminWorldRow, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -52,7 +53,7 @@ export const adminWorlds = {
       if (this.worldSearch) { url += `&q=${encodeURIComponent(this.worldSearch,)}`; }
       const res = await apiFetch(url, { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await res.json(), EMPTY_ADMIN_WORLDS,);
+        const data = parseOr(AdminPaginatedEnvelope(AdminWorldRow,), await safeResponseJson(res,), EMPTY_ADMIN_WORLDS,);
         this.worlds = data.data;
         this.worldTotal = data.total;
       }
@@ -87,7 +88,8 @@ export const adminWorlds = {
         await this.loadWorlds();
         await (this as any).loadOverview();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {
@@ -123,9 +125,12 @@ export const adminWorlds = {
       },);
 
       if (res.ok) {
-        this.worldDetail = await res.json();
+        const parsed = await safeResponseJson(res,) as any;
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        this.worldDetail = parsed;
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
     } catch {
@@ -158,10 +163,12 @@ export const adminWorlds = {
       );
 
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.powerAudit = Array.isArray(data?.items,) ? data.items : [];
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
     } catch {

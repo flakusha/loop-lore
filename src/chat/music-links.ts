@@ -11,8 +11,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { escapeHtml, } from "../routes/views/escape-html";
 import { can, } from "../users/permissions";
-import { uid, } from "../utils";
-import { safeResponseJson, } from "../utils/safe-json";
+import { safeResponseJson, uid, } from "../utils";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { isChatOwner, } from "./service/owners-core";
 

@@ -9,6 +9,7 @@
  * There is no pre-existing video status polling module in src/frontend; this
  * is the smallest caller that exposes cancel and "delay until later".
  */
+import { safeResponseJson, } from "../../utils";
 import { type GenerationBusyState, generationBusyState, } from "./generation";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -54,9 +55,11 @@ export const videoJobControlState: VideoJobControls = {
         return;
       }
 
-      const payload = await res.json() as {
+      const payload = await safeResponseJson(res,) as {
         data?: { jobId?: string; status?: string; scheduledFor?: number | null; error?: string };
       };
+
+      if (payload === null) { throw new Error("Malformed JSON response",); }
 
       this.status = payload.data?.status ?? "";
       this.scheduledFor = payload.data?.scheduledFor ?? null;

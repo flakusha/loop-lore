@@ -8,6 +8,7 @@
  * and keeps only the returned asset id. The server re-proves ownership before
  * generation, so selecting an asset here grants no extra trust.
  */
+import { safeResponseJson, } from "../../utils";
 import type { InitImageState, } from "./chat-types/init-image-state";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -29,13 +30,14 @@ export const chatInitImage: Partial<InitImageState> & ThisType<InitImageState> =
     try {
       const res = await apiFetch("/api/v1/assets", { method: "POST", body: form, },);
       if (!res.ok) {
-        const err = await res.json().catch(() => ({})) as { error?: string };
+        const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
         this._initImage.error = err.error || t("toasts.failedUpload", { filename: file.name, },);
         this._initImage.assetId = null;
         return;
       }
 
-      const asset = await res.json() as { id?: string; filename?: string };
+      const asset = await safeResponseJson(res,) as { id?: string; filename?: string };
+      if (asset === null) { throw new Error("Malformed JSON response",); }
       if (!asset.id) {
         this._initImage.error = t("toasts.failedUpload", { filename: file.name, },);
         return;

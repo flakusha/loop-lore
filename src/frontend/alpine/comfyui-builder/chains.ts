@@ -6,6 +6,7 @@
  * delete one chain. Actions re-read the list rather than patching local
  * state (server reorders by `updated_at`).
  */
+import { safeResponseJson, } from "../../../utils";
 import { BUILDER_PATH, log, TEMPLATES_PATH, } from "./shared";
 import type { BuilderChain, BuilderTemplate, ComfyuiBuilder, } from "./types";
 
@@ -31,7 +32,8 @@ export const builderListState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
       },);
 
       if (res.ok) {
-        const data = await res.json() as { chains?: BuilderChain[] };
+        const data = await safeResponseJson(res,) as { chains?: BuilderChain[] };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.chains = Array.isArray(data.chains,) ? data.chains : [];
         this.chainsError = "";
       } else {
@@ -53,7 +55,8 @@ export const builderListState: Partial<ComfyuiBuilder> & ThisType<ComfyuiBuilder
       },);
 
       if (res.ok) {
-        const data = await res.json() as { data?: BuilderTemplate[] };
+        const data = await safeResponseJson(res,) as { data?: BuilderTemplate[] };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.templates = Array.isArray(data.data,) ? data.data : [];
       }
     } catch {

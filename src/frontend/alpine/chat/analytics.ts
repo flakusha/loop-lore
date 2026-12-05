@@ -6,6 +6,7 @@
 // server-side (401 anonymous / 404 without resource access); this module only
 // renders the result and surfaces those two statuses as messages.
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 
 /** Flattened stats rendered by the character-info panel. */
@@ -120,7 +121,11 @@ export function chatAnalytics() {
 
         if (!res.ok) { throw new Error(`analytics ${res.status}`,); }
 
-        const body = await res.json() as AnalyticsResponse;
+        const body = await safeResponseJson(res,) as AnalyticsResponse;
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         if (request !== this._statsRequest) { return; }
         this.chatStats = mapStats(body,);
       } catch {

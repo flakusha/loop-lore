@@ -14,6 +14,7 @@
  * palette until a FE rebuild. Now the registry drives the list.)
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { log as rootLog, } from "../logger";
@@ -99,10 +100,14 @@ export const commandPalette: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = await res.json() as {
+      const body = await safeResponseJson(res,) as {
         data?: { name: string; descriptionKey: string; requiredRole?: string }[];
         roleInChat?: string;
       };
+
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       const entries = Array.isArray(body.data,) ? body.data : [];
       const roleInChat = typeof body.roleInChat === "string" ? body.roleInChat : undefined;

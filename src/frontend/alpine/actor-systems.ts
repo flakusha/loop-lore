@@ -7,6 +7,7 @@
 //   GET  /api/v1/actors/:actorId/systems/export
 //   POST /api/v1/actors/:actorId/systems/import[/url]
 // Pairs with `src/components/character/systems-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -197,7 +198,7 @@ export const actorSystems: ActorSystemsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -205,7 +206,9 @@ export const actorSystems: ActorSystemsState = {
         return;
       }
 
-      this.importResult = (await res.json()) as ImportResult;
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      this.importResult = parsed2 as ImportResult;
       this.message = t("status.systemsImportComplete",);
     } catch (error) {
       log.error("Failed to import systems", error instanceof Error ? error : undefined, {},);
@@ -235,7 +238,7 @@ export const actorSystems: ActorSystemsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = ((await safeResponseJson(res,)) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 
@@ -243,7 +246,9 @@ export const actorSystems: ActorSystemsState = {
         return;
       }
 
-      this.importResult = (await res.json()) as ImportResult;
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      this.importResult = parsed as ImportResult;
       this.message = t("status.systemsImportComplete",);
     } catch (error) {
       log.error("Failed to import systems from URL", error instanceof Error ? error : undefined, {},);

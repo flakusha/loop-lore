@@ -14,6 +14,7 @@
  * Restore is a two-step action: the operator selects a snapshot and types
  * RESTORE before the destructive request is sent.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
 
@@ -100,7 +101,8 @@ export function createAdminDbBackup(): AdminDbBackupState {
           return;
         }
 
-        const body = await res.json() as { backups?: DbBackupEntry[]; dir?: string };
+        const body = (await safeResponseJson(res,)) as ({ backups?: DbBackupEntry[]; dir?: string }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.backups = Array.isArray(body.backups,) ? body.backups : [];
         this.dir = body.dir ?? "";
       } catch (error) {
@@ -164,7 +166,8 @@ export function createAdminDbBackup(): AdminDbBackupState {
           return;
         }
 
-        const body = await res.json() as { restartRequired?: boolean };
+        const body = (await safeResponseJson(res,)) as ({ restartRequired?: boolean }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.message = body.restartRequired === false
           ? t("admin.dbBackup.restoreDone",)
           : `${t("admin.dbBackup.restoreDone",)} ${t("admin.dbBackup.restartRequired",)}`;

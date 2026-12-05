@@ -6,6 +6,7 @@
 // declared in loaders.d.ts but never implemented. Fields mirror the fields
 // serveCharacterEditForm renders; the PUT contract is ActorUpdateBody.
 
+import { safeResponseJson, } from "../../utils";
 import { avatarFocusPosition, } from "../alpine/avatar-focus";
 import { jsonBody, } from "../alpine/json";
 import { feFetch, } from "../fe-fetch";
@@ -101,7 +102,8 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     } else {
       let message = t("toasts.failedSaveCharacter",);
       try {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         message = data?.message ?? message;
       } catch {
         /* keep default message */
@@ -127,7 +129,8 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
       return;
     }
 
-    const asset = await res.json();
+    const asset = await safeResponseJson(res,) as any;
+    if (asset === null) { throw new Error("Malformed JSON response",); }
     const hidden = document.querySelector<HTMLInputElement>("#char-avatar-id",);
     if (hidden) { hidden.value = asset.id; }
     const preview = document.querySelector("#avatar-preview",);
@@ -161,7 +164,8 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement,) {
       return;
     }
 
-    const asset = await res.json();
+    const asset = await safeResponseJson(res,) as any;
+    if (asset === null) { throw new Error("Malformed JSON response",); }
     const hidden = document.querySelector<HTMLInputElement>("#char-voice-id",);
     if (hidden) { hidden.value = asset.id; }
     showToast("success", "Voice sample uploaded — save to apply",);

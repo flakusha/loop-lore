@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import type { OutputStylePreset, } from "../../chat/output-style";
+import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";
 import { buildGmConfig, readGmSettings, setStoryPaused, } from "./chat-settings/gm-config";
 import { presentationGmConfig, } from "./chat-settings/gm-config-presentation";
@@ -137,7 +138,12 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (res.ok) {
-        this._chatParticipants = await res.json() as { actor_id: string; name: string; display_name?: string }[];
+        const parsed = (await safeResponseJson(res,)) as
+          | ({ actor_id: string; name: string; display_name?: string }[])
+          | null;
+
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        this._chatParticipants = parsed;
       }
     } catch {
       /* ignore */
@@ -226,7 +232,8 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (!res.ok) {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedSaveSettings",), },);
         return;
       }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { AdminTemplateListResponse, } from "../../../validation/schemas/responses";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
@@ -45,7 +46,7 @@ export const profiles = {
       },);
 
       if (res.ok) {
-        const data = parseOr(AdminTemplateListResponse, await res.json(), {
+        const data = parseOr(AdminTemplateListResponse, await safeResponseJson(res,), {
           profiles: [],
           defaultProfileId: "sdxl",
           builtinCount: 0,
@@ -77,7 +78,9 @@ export const profiles = {
       },);
 
       if (res.ok) {
-        this.selectedProfile = await res.json();
+        const parsedJson: unknown = await safeResponseJson(res,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        this.selectedProfile = parsedJson as any;
       }
     } catch {
       log.warn(`Failed to load profile ${id}`,);
@@ -109,7 +112,8 @@ export const profiles = {
         showToast("success", t("toasts.profileDeleted",),);
         await this.loadTemplates();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failedDelete",),);
       }
     } catch {
@@ -157,7 +161,8 @@ export const profiles = {
 
         await this.loadTemplates();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failedCreate",),);
       }
     } catch {

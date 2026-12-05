@@ -3,6 +3,7 @@
 
 // size-allow: 264
 // ── Characters page: search, detail modal, actions ────────────
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { log as rootLog, } from "../alpine/logger";
 import { fetchMood, happinessColor, moodToEmoji, moodToLabel, } from "../alpine/mood-panel";
@@ -129,7 +130,9 @@ export async function selectCharacterCard(id: string,) {
   let char: Record<string, unknown>;
   try {
     const resp = await feFetch(`/api/v1/actors/${id}`,);
-    char = await resp.json();
+    const parsedJson: unknown = await safeResponseJson(resp,);
+    if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+    char = parsedJson as any;
   } catch (error) {
     log.error("Failed to fetch actor", undefined, {
       status: error instanceof Error && "status" in error ? error.status : undefined,
@@ -162,7 +165,8 @@ export async function startChatFromChar(btn: HTMLElement,) {
     },);
 
     if (res.ok) {
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       location.assign(`/views/chat?chatid=${encodeURIComponent(data.id,)}`,);
     } else {
       showToast("error", t("toasts.failedStartChat",),);
@@ -209,7 +213,7 @@ export async function submitSelectedForReview(btn: HTMLElement,) {
       showToast("success", "Character submitted for review",);
       refreshHtmx("#character-grid",);
     } else {
-      const err = await res.json().catch(() => ({}));
+      const err = (await safeResponseJson(res,) ?? ({})) as { message?: string };
       showToast("error", err.message || "Failed to submit for review",);
     }
   } catch {

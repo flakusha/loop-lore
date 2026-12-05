@@ -8,6 +8,7 @@
 // same GET, so "inherited" and "overridden" mean the same thing in
 // either place. Writes go through the existing world/chat PUTs rather
 // than a bespoke save route - the layers are already writable there.
+import { safeResponseJson, } from "../../utils";
 import type { AutonomyLayer, AutonomyOverride, AutonomyPanelState, AutonomyPayload, } from "./autonomy-panel-types";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -83,7 +84,11 @@ const panelState: AutonomyPanelState = {
         readUrl(this._autoWorldId, this._autoChatId, this._autoActorId, this._autoScopeId,),
       );
 
-      const data = (await res.json()) as AutonomyPayload;
+      const data = (await safeResponseJson(res,)) as AutonomyPayload;
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.autoData = data;
       // Editing starts from this layer's own values, not the merged ones:
       // pre-filling with inherited values would turn an inherited field into

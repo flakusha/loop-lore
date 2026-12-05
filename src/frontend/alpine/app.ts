@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { startInputModeTracking, } from "../a11y/responsive";
 import { $, } from "../dom";
 import {
@@ -148,7 +149,8 @@ globalThis.app = function() {
       try {
         const res = await apiFetch(`/locales/${locale}.json`,);
         if (res.ok) {
-          const strings = await res.json() as TranslationMap;
+          const strings = (await safeResponseJson(res,)) as (TranslationMap) | null;
+          if (strings === null) { throw new Error("Malformed JSON response",); }
           this.localeStrings = strings;
           globalThis.__localeStrings = strings as unknown as Record<string, string>;
           applyDirection(locale as Locale,);

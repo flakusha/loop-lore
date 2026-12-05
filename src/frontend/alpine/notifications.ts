@@ -9,6 +9,7 @@
 // SSE connection is repaired by the next poll, a missed poll is covered
 // by the next SSE event. Unseen counts drive sidebar/chat-list badges
 // and a toast when a message lands in a chat the user isn't viewing.
+import { safeResponseJson, } from "../../utils";
 import { ActivitySnapshot, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
@@ -158,7 +159,7 @@ export class NotificationsManager {
     try {
       const res = await apiFetch("/api/v1/chats/activity",);
       if (!res.ok) { return; }
-      const data = parseOr(ActivitySnapshot, await res.json(), { chats: {}, },);
+      const data = parseOr(ActivitySnapshot, await safeResponseJson(res,), { chats: {}, },);
       this.applySnapshot(data.chats,);
     } catch (error) {
       log.warn("Activity poll failed", { error: String(error,), },);

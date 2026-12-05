@@ -11,6 +11,7 @@
  * deterministic rolls the panel previews immediately, from the shipped
  * stateless calculators.
  */
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json.js";
 import { log as rootLog, } from "../alpine/logger.js";
 import { feFetch, } from "../fe-fetch.js";
@@ -91,7 +92,12 @@ export async function fetchAttackRollPreview(
       return null;
     }
 
-    return parseAttackPreview(await res.json(), input.targetAC,);
+    const body = await safeResponseJson(res,);
+    if (body === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
+    return parseAttackPreview(body, input.targetAC,);
   } catch (error) {
     log.warn("Attack preview request errored", { error: String(error,), },);
     return null;

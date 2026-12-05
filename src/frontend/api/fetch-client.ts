@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
+
 /**
  * Frontend API fetch client: decode the canonical error envelope.
  *
@@ -80,11 +82,8 @@ export function decodeApiError(body: unknown, status: number,): ApiError | undef
 
 /** Parse a `Response` body as JSON without throwing; `undefined` on failure. */
 async function tryParseJson(res: Response,): Promise<unknown> {
-  try {
-    return (await res.clone().json()) as unknown;
-  } catch {
-    return undefined;
-  }
+  const parsed = await safeResponseJson(res.clone(),);
+  return parsed ?? undefined;
 }
 
 /**

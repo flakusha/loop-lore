@@ -10,6 +10,7 @@
  * operator left blank so an edit that never touched them keeps what is stored
  * rather than clearing it.
  */
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowDetailResponseSchema, } from "./schema";
@@ -197,7 +198,7 @@ export const workflowFormState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
         return;
       }
 
-      const row = parseOr(WorkflowDetailResponseSchema, await res.json(), null,);
+      const row = parseOr(WorkflowDetailResponseSchema, await safeResponseJson(res,), null,);
       this.workflowForm = row ? formFromRow(row,) : emptyWorkflowForm();
       if (!row) { this.workflowFormErrors = ["Unreadable workflow response",]; }
     } catch {

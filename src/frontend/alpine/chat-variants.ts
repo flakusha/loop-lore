@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { browserRandomUUIDv7, } from "../browser";
 import { requireActiveChat, } from "./chat-guards";
 import { apiFetch, } from "./htmx";
@@ -30,7 +31,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/messages/${messageId}/variants`,);
       if (res.ok) {
-        const data = await res.json() as { id: string; content: string }[];
+        const data = await safeResponseJson(res,) as { id: string; content: string }[];
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this._variants = Array.isArray(data,) ? data : [];
       } else {
         this.$dispatch?.("show-toast", { type: "error", message: t("toasts.failedSwitchVariant",), },);
@@ -76,7 +78,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const selected = await res.json() as { id?: string; content?: string };
+      const selected = await safeResponseJson(res,) as { id?: string; content?: string };
+      if (selected === null) { throw new Error("Malformed JSON response",); }
       const msg = this.messages.find((m,) => m.id === messageId);
       if (msg && typeof selected.content === "string") {
         msg.content = selected.content;
@@ -104,7 +107,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ chatId: this.activeChat, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (response.ok && data.ready) {
         this.$dispatch?.("show-toast", { type: "info", message: t("status.regeneratingResponse",), },);
       }
@@ -173,7 +177,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ messageId, chatId: this.activeChat, actorId, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (!response.ok || !data.ok) {
         this.$dispatch?.("show-toast", {
           type: "error",
@@ -208,7 +213,8 @@ export const chatVariants: Partial<ChatState> & ThisType<ChatState> = {
         body: jsonBody({ chatId: this.activeChat, attemptId, step, },),
       },);
 
-      const data = await response.json();
+      const data = await safeResponseJson(response,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (!response.ok || !data.ok) {
         this.$dispatch?.("show-toast", { type: "error", message: data.error ?? t("toasts.failedRetry",), },);
         return;

@@ -9,6 +9,7 @@
  * Silently skips modals that predate the journey slot.
  */
 
+import { safeResponseJson, } from "../../utils";
 import type { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
 
@@ -33,9 +34,11 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
   if (!container) { return; }
   try {
     const arcRes = await _feFetch(`/api/v1/character-growth/arc?actorId=${encodeURIComponent(id,)}`,);
-    const arc = await arcRes.json() as {
+    const arc = await safeResponseJson(arcRes,) as {
       arc: { currentStage: string; stageDescription: string | null } | null;
     };
+
+    if (arc === null) { throw new Error("Malformed JSON response",); }
 
     if (!arc.arc) {
       container.innerHTML = "<div data-field='journey-empty'>No growth recorded yet.</div>";
@@ -46,9 +49,11 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
       `/api/v1/character-growth/growth-log?actorId=${encodeURIComponent(id,)}&limit=3`,
     );
 
-    const log = await logRes.json() as {
+    const log = await safeResponseJson(logRes,) as {
       entries?: Array<{ axis: string; eventType: string; reason: string | null; recordedAt: string }>;
     };
+
+    if (log === null) { throw new Error("Malformed JSON response",); }
 
     const entries = Array.isArray(log.entries,) ? log.entries : [];
     const items = entries.map((e,) =>

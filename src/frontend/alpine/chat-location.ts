@@ -3,6 +3,7 @@
 
 // ── Chat location panel: change/transfer location, join chats at a location.
 // Drives existing endpoints only; no access-check logic modified.
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -69,7 +70,8 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
 
       const res = await apiFetch(`/api/v1/worlds/${worldId}/location-explorer`,);
       if (res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         const data = (body?.data ?? {}) as { locations?: ChatLocationRow[] };
         this._locations = data.locations ?? [];
         if (!this._selectedLocationId && this._locations.length > 0) {
@@ -105,7 +107,8 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
       if (!res.ok) { return null; }
-      const chat = await res.json();
+      const chat = await safeResponseJson(res,) as any;
+      if (chat === null) { throw new Error("Malformed JSON response",); }
       this._chatWorldId = (chat?.world_id as string | null) ?? null;
       this._chatCurrentLocationId = (chat?.current_location_id as string | null) ?? null;
       return this._chatWorldId;
@@ -213,7 +216,8 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as any;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       const data = Array.isArray(body,)
         ? body
         : (body as {

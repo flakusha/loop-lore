@@ -11,6 +11,7 @@
  * This module is the single home for the harness endpoint constants and the
  * response guard, so the component imports rather than re-declares them.
  */
+import { safeResponseJson, } from "../../utils";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { getErrorMessage, } from "../pages/shared";
 import { buildDetailView, type HarnessDetailView, isStale, } from "./admin-harness-rows";
@@ -157,7 +158,7 @@ export async function loadHarnessDetail(state: HarnessDetailState, runId: string
       return;
     }
 
-    const detail = parseOr(HarnessRunDetailNullable, await res.json(), null, () => {
+    const detail = parseOr(HarnessRunDetailNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

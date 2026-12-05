@@ -9,6 +9,7 @@
  * no decoder; this slice owns the rows and the fetch. A 503 leaves the
  * section empty without blanking the runs table.
  */
+import { safeResponseJson, } from "../../utils";
 import { JSON_HEADERS, } from "./admin-harness-detail";
 import {
   decodeHarnessAdminSignals,
@@ -44,7 +45,7 @@ export const harnessUsage = {
     if (usageRes.status === "fulfilled" && usageRes.value.ok) {
       const data = parseOr(
         HarnessUsageResponse,
-        await usageRes.value.json(),
+        await safeResponseJson(usageRes.value,),
         { items: [] as HarnessUsageRow[], },
         () => {
           showToast("error", t("harness.errorShape",),);
