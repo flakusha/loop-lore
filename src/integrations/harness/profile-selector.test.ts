@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { AcpProfileConfig, } from "../../config/schema/harness";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import {
   harnessAdminSettings,
   initHarnessAdminSettings,
@@ -68,6 +69,9 @@ function makeSelector(
     quality?: Map<string, number>;
     quotaPollTtlMs?: number;
     honkboxModels?: () => Promise<HonkboxModelsResult>;
+    characteristics?: readonly GradingCharacteristicRow[];
+    characteristicTieBreak?: boolean;
+    characteristicNow?: number;
   } = {},
 ): { selector: ProfileSelector; factory: ReturnType<typeof fakeFactory>["factory"] } {
   const { factory, } = fakeFactory(specs,);
@@ -84,6 +88,9 @@ function makeSelector(
       quotaPollTtlMs: opts.quotaPollTtlMs,
       clock: opts.clock,
       honkboxModels: opts.honkboxModels,
+      characteristics: opts.characteristics,
+      characteristicTieBreak: opts.characteristicTieBreak,
+      characteristicNow: opts.characteristicNow,
     },
   );
 
@@ -664,5 +671,111 @@ describe("isConfiguredHarnessModel", () => {
 
   it("is false on the unseeded store", () => {
     expect(isConfiguredHarnessModel("p/good", "p",),).toBe(false,);
+  });
+});
+
+describe("ProfileSelector advisory characteristic tie-break", () => {
+  const NOW = Date.parse("2026-12-05T12:05:00.000Z",);
+
+  function graded(
+    profile: string,
+    model: string,
+    verdict = "good",
+  ): GradingCharacteristicRow {
+    return {
+      provider: "",
+      model,
+      profile,
+      tier: "",
+      task_type: "",
+      surface: "",
+      context_band: "",
+      verdict,
+      confidence: 1,
+      sample_count: 20,
+      use_scenario_tags_json: "[]",
+      pitfall_tags_json: "[]",
+      evidence_refs_json: "[]",
+      quality_score: 1,
+      error_rate: 0,
+      latency_p50_ms: null,
+      latency_p95_ms: null,
+      cost_per_1k_observed: null,
+      window_start: "2026-12-05T11:00:00.000Z",
+      window_end: "2026-12-05T12:00:00.000Z",
+      last_graded_at: "2026-12-05T12:00:00.000Z",
+      rubric_version: "v1",
+      source: "shadow",
+    };
+  }
+
+  function pair() {
+    return [
+      cfg("a", "a/good", "a/fast",),
+      cfg("b", "b/good", "b/fast",),
+    ];
+  }
+
+  function specs() {
+    return {
+      a: { models: ["a/good", "a/fast",], },
+      b: { models: ["b/good", "b/fast",], },
+    };
+  }
+
+  const requirement: TurnRequirement = { taskType: "mechanical", needsCapabilities: ["tools",], };
+
+  it("leaves the order untouched unless the config opts in", async () => {
+    const { selector, } = makeSelector(pair(), specs(), {
+      characteristics: [graded("b", "b/fast",),],
+      characteristicNow: NOW,
+    },);
+
+    const picks = await selector.select(requirement,);
+    expect(picks.map((c,) => c.profile),).toEqual(["a", "b",],);
+  });
+
+  it("applies a stable advisory order when opted in", async () => {
+    const { selector, } = makeSelector(pair(), specs(), {
+      characteristics: [graded("b", "b/fast",),],
+      characteristicTieBreak: true,
+      characteristicNow: NOW,
+    },);
+
+    const first = await selector.select(requirement,);
+    expect(first.map((c,) => c.profile),).toEqual(["b", "a",],);
+    const second = await selector.select(requirement,);
+    expect(second.map((c,) => c.profile),).toEqual(["b", "a",],);
+  });
+
+  it("keeps typed tier precedence above the advisory signal", async () => {
+    const { selector, } = makeSelector(pair(), specs(), {
+      characteristics: [graded("a", "a/fast",), graded("b", "b/good", "poor",),],
+      characteristicTieBreak: true,
+      characteristicNow: NOW,
+    },);
+
+    const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], priority: 1, },);
+    expect(picks.map((c,) => `${c.profile}/${c.tier}`),).toEqual(["a/good", "b/good", "a/fast", "b/fast",],);
+  });
+
+  it("keeps the ToS denial intact with the flag on", async () => {
+    const denied = cfg("denied", "d/good", "d/fast", {
+      harness: "codex",
+      tosGrayzoneAcknowledged: undefined,
+    },);
+
+    const ok = cfg("ok", "o/good", "o/fast",);
+    const { selector, } = makeSelector([denied, ok,], {
+      denied: { models: ["d/good", "d/fast",], },
+      ok: { models: ["o/good", "o/fast",], },
+    }, {
+      characteristics: [graded("denied", "d/fast",),],
+      characteristicTieBreak: true,
+      characteristicNow: NOW,
+    },);
+
+    const picks = await selector.select(requirement,);
+    expect(picks.map((c,) => c.profile),).toEqual(["ok",],);
   });
 });

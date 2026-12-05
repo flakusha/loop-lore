@@ -16,6 +16,8 @@
  * keeps its input order, which is the pre-routing behaviour.
  */
 import { getChildLogger, } from "../../logger";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
+import { rankByCharacteristics, } from "./characteristics";
 import { QUALITY_PRIOR, } from "./quality";
 import type { GenerationRoutingConfig, ModelRoutingStrategy, } from "./routing-config";
 import type { TaskCapability, TaskSignal, } from "./task-signal";
@@ -48,6 +50,13 @@ export interface RouteResult<T extends RoutableModel = RoutableModel,> {
   fallbacks: T[];
 }
 
+/** Per-call injections. The router never fetches a catalog itself. */
+export interface RouteOptions {
+  /** Injected shadow-grading catalog; absent means no advisory influence. */
+  catalog?: readonly GradingCharacteristicRow[];
+  /** Injected clock for catalog staleness; defaults to wall clock. */
+  now?: number;
+}
 /** Strategies, in declaration order. `capability-match` is the no-op default. */
 export const ROUTING_STRATEGIES: ModelRoutingStrategy[] = [
   "capability-match",
@@ -153,9 +162,14 @@ export class ModelRouter {
    * an empty candidate set yields a null primary.
    * @param signal - classified work; a null signal means "no policy, keep input order".
    * @param candidates - models eligible to serve it, most-preferred first.
+   * @param options - injected catalog and clock for the advisory tie-break.
    * @returns Ordered primary + fallbacks.
    */
-  route<T extends RoutableModel,>(signal: TaskSignal | null, candidates: T[],): RouteResult<T> {
+  route<T extends RoutableModel,>(
+    signal: TaskSignal | null,
+    candidates: T[],
+    options: RouteOptions = {},
+  ): RouteResult<T> {
     if (!signal || candidates.length === 0) {
       return { primary: candidates[0] ?? null, fallbacks: candidates.slice(1,), };
     }
@@ -174,20 +188,34 @@ export class ModelRouter {
 
     if (eligible.length === 0) { return { primary: null, fallbacks: [], }; }
 
+    // Tier 6: advisory tie-break after every hard gate, before static policy.
+    // The catalog is injected; no DB or provider call happens in route().
+    const advisory = this.config?.characteristicTieBreak === true
+      ? rankByCharacteristics(eligible, {
+        rows: options.catalog ?? [],
+        now: options.now ?? Date.now(),
+        signal,
+        identity: (model,) => ({ provider: model.name, model: model.model, }),
+      },)
+      : undefined;
+
+    const pool = advisory?.order ?? eligible;
+
     const rule = this.config?.rules?.find((r,) => r.taskType === signal.taskType);
     const strategy = rule?.strategy ?? this.config?.strategy ?? "capability-match";
     let ordered: T[];
     if (strategy === "round-robin") {
-      const offset = this.rrOffset % eligible.length;
+      const offset = this.rrOffset % pool.length;
       // The cursor is the only state `route()` touches, so it advances here
       // and nowhere else: every other strategy must leave it alone.
       this.rrOffset++;
-      ordered = eligible.slice(offset,).concat(eligible.slice(0, offset,),);
+      ordered = pool.slice(offset,).concat(pool.slice(0, offset,),);
     } else {
-      ordered = eligible
+      ordered = pool
         .map((model, index,) => ({
           model,
           index,
+          advisoryScore: advisory?.scores.get(model,) ?? 0,
           // Unknown metadata sorts last among equals.
           score: strategy === "cheapest"
             ? model.costPer1kTokens ?? Number.POSITIVE_INFINITY
@@ -198,6 +226,7 @@ export class ModelRouter {
             : 0,
         }))
         .sort((a, b,) => {
+          if (a.advisoryScore !== b.advisoryScore) { return b.advisoryScore - a.advisoryScore; }
           if (a.score !== b.score) { return a.score - b.score; }
           const aCache = a.model.cachedInputTokens ?? 0;
           const bCache = b.model.cachedInputTokens ?? 0;
@@ -221,7 +250,8 @@ export class ModelRouter {
 export function routingReorders(config?: GenerationRoutingConfig,): boolean {
   if (config === undefined) { return false; }
   return config.strategy !== "capability-match" ||
-    (config.rules?.length ?? 0) > 0 || config.fallbacks !== undefined;
+    (config.rules?.length ?? 0) > 0 || config.fallbacks !== undefined ||
+    config.characteristicTieBreak === true;
 }
 
 // The router every production dispatch shares, keyed on the routing config it
