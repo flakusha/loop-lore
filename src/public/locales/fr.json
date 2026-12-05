@@ -161,7 +161,13 @@
       "resignBody": "Vous abandonnerez la copropriété de cette conversation. Un autre propriétaire pourra vous rajouter plus tard.",
       "resignSubmit": "Démissionner",
       "resignSubmitting": "Démission en cours…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "Un message en file d'attente a été refusé par le serveur (HTTP {status}) et a été supprimé.",
     "outboxMaxAttempts": "Un message en file d'attente a échoué à plusieurs reprises et a été supprimé.",
     "providerDeleted": "Fournisseur supprimé",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "Gère les branches de chronologie du monde (list/fork/switch)",

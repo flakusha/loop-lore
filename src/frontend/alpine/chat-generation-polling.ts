@@ -13,6 +13,8 @@ import type {
   ChatState,
 } from "./types";
 
+import { t, } from "./i18n";
+
 import {
   apiFetch,
 } from "./htmx";
@@ -69,11 +71,24 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
         const detail = this.generationDetail;
 
         if (detail) {
-          const elapsed = detail.elapsedMs ? ` (${Math.round(Number(detail.elapsedMs,) / 1000,)}s)` : "";
+          const elapsed = detail.elapsedMs
+            ? t("status.generationElapsed", {
+              seconds: Math.round(Number(detail.elapsedMs,) / 1000,),
+            },)
+            : "";
 
-          const chars = detail.charsReceived ? ` · ${detail.charsReceived} chars` : "";
+          const chars = detail.charsReceived
+            ? t("status.generationChars", {
+              count: detail.charsReceived,
+            },)
+            : "";
 
-          this.generationLabel = `Generating${elapsed}${chars}`;
+          this.generationLabel = t("status.generatingProgress", {
+            elapsed,
+            chars,
+          },);
+        } else {
+          this.generationLabel = t("status.characterResponding",);
         }
       } else if (hadActiveAttempt) {
         trackTelemetry("generation.completed", {
@@ -86,11 +101,15 @@ export const chatGenerationPolling: Partial<ChatState> & ThisType<ChatState> = {
 
         this.generationDetail = null;
 
+        this.generationLabel = t("status.characterResponding",);
+
         await this.loadMessages();
       } else if (!this.isGenerating) {
         this.activeAttemptId = null;
 
         this.generationDetail = null;
+
+        this.generationLabel = t("status.characterResponding",);
       }
     } catch (error) {
       // Recovery poll is best-effort; surface the reason instead of swallowing it.

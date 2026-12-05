@@ -11,6 +11,7 @@
  * Extraction rule: collect first-argument string literals from t() calls.
  * Reject literals adjacent to '+' (dynamic concatenation) and template
  * literals with ${} (not static). Ternary branches are both static keys.
+ * Reject human-readable first-argument literals: t() takes catalog keys, not prose.
  *
  * Usage: bun run scripts/check/i18n-keys.mjs
  *
@@ -66,6 +67,50 @@ function collectFiles(dir,) {
  * Extract static t() keys from source text.
  * Returns array of { key, file, line }.
  */
+/**
+ * Index of the first top-level comma in a t() argument span, so a params
+ * object cannot be mistaken for keys or literals.
+ * @param span
+ * @returns {number}
+ */
+function firstArgEnd(span,) {
+  let depth = 0;
+  let inStr = false;
+  let strCh = "";
+  for (let i = 0; i < span.length; i++) {
+    const ch = span[i];
+    if (inStr) {
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === strCh) { inStr = false; }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      inStr = true;
+      strCh = ch;
+    } else if (ch === "(" || ch === "[" || ch === "{") {
+      depth++;
+    } else if (ch === ")" || ch === "]" || ch === "}") {
+      depth--;
+    } else if (ch === "," && depth === 0) {
+      return i;
+    }
+  }
+  return span.length;
+}
+
+/** @param key - candidate first-argument literal
+ *  @returns {boolean} whether it reads as human text rather than a key token */
+function isHumanReadable(key,) {
+  return key.length > 0 && (/\s/.test(key,) || /^[A-Z]/.test(key,) || /[.!?:,]/.test(key,));
+}
+
+/**
+ * Extract static t() keys and human-readable literals from source text.
+ * Returns array of { key|literal, file, line }.
+ */
 function extractKeys(text, file,) {
   const results = [];
   const lines = text.split("\n",);
@@ -95,18 +140,24 @@ function extractKeys(text, file,) {
         else if (ch === ")") { depth--; }
       }
       const argSpan = line.slice(cm.index + 2, j - 1,);
-      // Extract all string literals from the argument span
+      const firstArgLimit = firstArgEnd(argSpan,);
+      // Extract all string literals from the first argument span
       const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
       let lm;
       while ((lm = litRe.exec(argSpan,)) !== null) {
+        if (lm.index >= firstArgLimit) { break; }
         const key = lm[2];
         if (key.includes("${",)) { continue; }
         // Check for + concatenation adjacent to this literal
         const before = argSpan.slice(0, lm.index,).trimEnd();
         const after = argSpan.slice(lm.index + lm[0].length,).trimStart();
         if (before.endsWith("+",) || after.startsWith("+",)) { continue; }
-        if (!/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) { continue; }
-        results.push({ key, file: relative(SRC_DIR, file,), line: i + 1, },);
+        const found = { file: relative(SRC_DIR, file,), line: i + 1, };
+        if (/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) {
+          results.push({ key, ...found, },);
+        } else if (isHumanReadable(key,)) {
+          results.push({ literal: key, ...found, },);
+        }
       }
     }
   }
@@ -128,8 +179,17 @@ async function main() {
   }
 
   const missing = [];
+  const literals = [];
   const seen = new Set();
-  for (const { key, file, line, } of allKeys) {
+  for (const entry of allKeys) {
+    if (entry.literal) {
+      const id = `literal:${entry.literal}@${entry.file}:${entry.line}`;
+      if (seen.has(id,)) { continue; }
+      seen.add(id,);
+      literals.push(entry,);
+      continue;
+    }
+    const { key, file, line, } = entry;
     if (seen.has(key,)) { continue; }
     seen.add(key,);
     if (!catalog.has(key,)) {
@@ -156,8 +216,10 @@ async function main() {
     // No registry in this tree — static check only.
   }
 
-  if (missing.length === 0 && unkeyed.length === 0) {
-    console.log(`i18n - keys: all ${seen.size} static t() keys resolve in en.json; all runtime commands keyed`,);
+  if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0) {
+    console.log(
+      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no human-readable t() literals; all runtime commands keyed`,
+    );
     return;
   }
 
@@ -167,13 +229,21 @@ async function main() {
       console.log(`  ${key}  (${file}:${line})`,);
     }
   }
+  if (literals.length > 0) {
+    console.log(`i18n - keys: ${literals.length} human-readable literal(s) passed to t() instead of a catalog key:`,);
+    for (const { literal, file, line, } of literals.sort((a, b,) => a.literal.localeCompare(b.literal,))) {
+      console.log(`  "${literal}"  (${file}:${line})`,);
+    }
+  }
   if (unkeyed.length > 0) {
     console.log(`i18n - keys: ${unkeyed.length} runtime command(s) without a commands.<name> key in en.json:`,);
     for (const name of unkeyed.sort()) {
       console.log(`  commands.${name}`,);
     }
   }
-  console.log("Add the missing keys to en.json and run `bun run i18n:fix` to propagate.",);
+  console.log(
+    "Add missing keys to en.json, replace literals with catalog keys, then run `bun run i18n:fix` to propagate.",
+  );
   process.exit(1,);
 }
 

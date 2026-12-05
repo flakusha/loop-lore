@@ -161,7 +161,13 @@
       "resignBody": "你将放弃此聊天的共同所有权。其他所有者以后可以重新添加你。",
       "resignSubmit": "退出",
       "resignSubmitting": "退出中…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "一条排队消息被服务器拒绝（HTTP {status}）并已丢弃。",
     "outboxMaxAttempts": "一条排队消息多次发送失败，已丢弃。",
     "providerDeleted": "提供商已删除",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "管理世界时间线分支 (list/fork/switch)",

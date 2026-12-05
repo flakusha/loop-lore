@@ -161,7 +161,13 @@
       "resignBody": "Perderás la copropiedad de este chat. Otro propietario puede volver a añadirte más tarde.",
       "resignSubmit": "Renunciar",
       "resignSubmitting": "Renunciando…"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "Un mensaje en cola fue rechazado por el servidor (HTTP {status}) y se descartó.",
     "outboxMaxAttempts": "Un mensaje en cola falló repetidamente y se descartó.",
     "providerDeleted": "Proveedor eliminado",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "Gestiona las ramas de línea temporal del mundo (list/fork/switch)",

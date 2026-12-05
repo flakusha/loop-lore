@@ -37,7 +37,7 @@ export function getLocaleInfo(locale: Locale,): LocaleInfo | undefined {
  * @returns `true` when `value` is a known locale id (TS narrows `value` to `Locale`).
  */
 export function isLocale(value: string,): value is Locale {
-  return value in LOCALE_REGISTRY;
+  return Object.hasOwn(LOCALE_REGISTRY, value,);
 }
 
 /**

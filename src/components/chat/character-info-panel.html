@@ -14,7 +14,7 @@
   class="right-panel"
   :style="{ display: $store?.ui?.showCharacterInfo ? 'flex' : 'none' }"
   x-cloak
-  :aria-label="t('Character Info')"
+  :aria-label="t('chat.characterInfo')"
   data-testid="character-info-panel"
 >
   <button class="btn-icon" @click="$store.ui.showCharacterInfo = false" title="Close" aria-label="Close">&times;</button>

@@ -128,6 +128,19 @@ describe("i18n routes", () => {
     expect((await res.json() as LocaleListBody).error,).toBeDefined();
   });
 
+  test("PATCH /i18n/locale rejects prototype keys", async () => {
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/i18n/locale", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ locale: "constructor", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect((await res.json() as LocaleListBody).error,).toBeDefined();
+  });
+
   test("PATCH /i18n/locale persists locale in user settings", async () => {
     const res = await makeApp(db, "user1",).handle(
       new Request("http://localhost/api/i18n/locale", {

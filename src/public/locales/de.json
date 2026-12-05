@@ -161,7 +161,13 @@
       "resignBody": "Sie geben die Mit-Eigentümerschaft dieses Chats auf. Ein anderer Besitzer kann Sie später wieder hinzufügen.",
       "resignSubmit": "Zurücktreten",
       "resignSubmitting": "Wird zurückgetreten …"
-    }
+    },
+    "pinnedMessages": "Pinned Messages",
+    "sections": "Sections",
+    "location": "Location",
+    "music": "Music",
+    "background": "Background",
+    "characterInfo": "Character Info"
   },
   "settings": {
     "title": "Settings",
@@ -2098,7 +2104,6 @@
     "outboxPoison": "Eine wartende Nachricht wurde vom Server abgelehnt (HTTP {status}) und verworfen.",
     "outboxMaxAttempts": "Eine wartende Nachricht ist wiederholt fehlgeschlagen und wurde verworfen.",
     "providerDeleted": "Provider gelöscht",
-    "newMessage": "New message in {name}",
     "messageArchived": "Message archived",
     "failedArchiveMessage": "Failed to archive message",
     "messageRestored": "Message restored",
@@ -2206,7 +2211,10 @@
     "tradeBalanceFailed": "Failed to load balance.",
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
-    "availabilityDeleteFailed": "Failed to delete availability"
+    "availabilityDeleteFailed": "Failed to delete availability",
+    "generatingProgress": "Generating{elapsed}{chars}",
+    "generationElapsed": " ({seconds}s)",
+    "generationChars": " · {count} chars"
   },
   "commands": {
     "timeline": "Zeitlinienzweige der Welt verwalten (list/fork/switch)",
