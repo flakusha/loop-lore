@@ -5,28 +5,39 @@
 /**
  * Config-surface parity check.
  *
- * Canonical keys come from the shipped config builders: top-level section keys
- * in `buildAdminConfigMenu()` plus the closed user-settings allowlist. Every
- * canonical key must have a committed disposition for web/tui/egui/harness in
- * `config-surface-manifest.json`; manifest rows for keys that no longer exist
- * are stale and fail the same way.
+ * Single source of truth: canonical keys and their dispositions are derived
+ * from the shipped builders at check time — the admin/user config-menu
+ * catalogs, the settings allowlist, the tui/harness schema sections, and the
+ * harness admin-settings key constants. The only hand-written rows are the
+ * two browser-local keys declared below; they are never server config. No
+ * committed per-key snapshot exists to go stale.
  *
  * No values, secrets, or settings payloads are read — only key names.
  */
 
-import { readFileSync, } from "node:fs";
-import { dirname, resolve, } from "node:path";
-import { fileURLToPath, } from "node:url";
-import { buildAdminConfigMenu, } from "../../packages/core/src/config/sections/menu";
+import { harnessMeta, } from "../../packages/core/src/config/sections/harness";
+import {
+  buildAdminConfigMenu,
+  buildUserConfigMenu,
+  type ConfigMenuField,
+  type ConfigMenuSection,
+} from "../../packages/core/src/config/sections/menu";
+import { tuiMeta, } from "../../packages/core/src/config/sections/tui";
+import { LOCAL_INFERENCE_OPTIN_KEY, } from "../../src/frontend/alpine/local-inference";
+import { EGUI_CONTEXT_KEY, } from "../../src/frontend/egui-bridge";
+import {
+  HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_ENABLED_KEY,
+} from "../../src/integrations/harness/admin-settings";
 import { SettingsUpdateAllowedKeys, } from "../../src/validation/schemas/settings";
 
 export const SURFACES = ["web", "tui", "egui", "harness",] as const;
 export type Surface = (typeof SURFACES)[number];
 export type Disposition = "supported" | "read_only" | "local_only" | "not_applicable" | "deferred";
-export type ManifestSource = "schema" | "settings" | "local";
+export type ConfigKeySource = "schema" | "settings" | "local";
 
 export interface SurfaceEntry {
-  source: ManifestSource;
+  source: ConfigKeySource;
   web: Disposition;
   tui: Disposition;
   egui: Disposition;
@@ -35,7 +46,7 @@ export interface SurfaceEntry {
   owner?: string;
 }
 
-export interface ConfigSurfaceManifest {
+export interface ConfigSurfaceTable {
   version: 1;
   keys: Record<string, SurfaceEntry>;
 }
@@ -48,50 +59,224 @@ const DISPOSITIONS = new Set<Disposition>([
   "deferred",
 ],);
 const RATIONALE_REQUIRED = new Set<Disposition>(["not_applicable", "deferred",],);
+const KEY_SOURCES = new Set<ConfigKeySource>(["schema", "settings", "local",],);
 
-/** Canonical keys derived from shipped builders, sorted for stable output. */
+/** Browser-local keys: declared once here, never accepted as server config. */
+interface LocalOnlyKey {
+  key: string;
+  surfaces: readonly Surface[];
+  reason: string;
+  owner: string;
+}
+const LOCAL_ONLY_KEYS: readonly LocalOnlyKey[] = [
+  {
+    key: EGUI_CONTEXT_KEY,
+    surfaces: ["web", "egui",],
+    reason: "browser-local htmx ↔ egui handoff context; never server config",
+    owner: "egui-frontend",
+  },
+  {
+    key: "localInferenceOptIn",
+    surfaces: ["web",],
+    reason: `browser-local inference opt-in (${LOCAL_INFERENCE_OPTIN_KEY}); never a PATCH /api/settings key`,
+    owner: "web-frontend",
+  },
+];
+
+const TUI_PREFIX = "tui.";
+const HARNESS_PREFIX = "harness.";
+/** Admin toggles that do not appear as catalog fields. */
+const HARNESS_ADMIN_KEYS: Record<string, true> = {
+  [HARNESS_SETTINGS_ENABLED_KEY]: true,
+  [HARNESS_SETTINGS_ACKS_KEY]: true,
+  "harness.repoAccess": true,
+};
+
+interface SurfaceSources {
+  sections: ConfigMenuSection[];
+  userFields: ConfigMenuField[];
+  settingsKeys: ReadonlySet<string>;
+  tuiKeys: ReadonlySet<string>;
+  harnessFileKeys: ReadonlySet<string>;
+}
+
+function loadSources(): SurfaceSources {
+  return {
+    sections: buildAdminConfigMenu(),
+    userFields: buildUserConfigMenu()[0]?.fields ?? [],
+    settingsKeys: new Set<string>(SettingsUpdateAllowedKeys,),
+    tuiKeys: new Set(Object.keys(tuiMeta.properties,).map((key,) => `${TUI_PREFIX}${key}`),),
+    harnessFileKeys: new Set(Object.keys(harnessMeta.properties,).map((key,) => `${HARNESS_PREFIX}${key}`),),
+  };
+}
+
+/** Schema fields use their config path; standalone keys use their system_config key. */
+function catalogKey(section: ConfigMenuSection, field: ConfigMenuField,): string {
+  return field.path ?? field.key;
+}
+
+/** Canonical keys: catalog sections/fields, user allowlist, admin override keys, local keys. */
 export function canonicalConfigKeys(): string[] {
+  const { sections, settingsKeys, } = loadSources();
   return [
     ...new Set([
-      ...buildAdminConfigMenu().map((section,) => section.key),
-      ...SettingsUpdateAllowedKeys,
+      ...sections.map((section,) => section.key),
+      ...sections.flatMap((section,) => section.fields.map((field,) => catalogKey(section, field,))),
+      ...settingsKeys,
+      ...Object.keys(HARNESS_ADMIN_KEYS,),
+      ...LOCAL_ONLY_KEYS.map((local,) => local.key),
     ],),
   ].sort();
 }
 
+/** Shared rationale for derived dispositions; no per-key rows. */
+function withRationale(
+  source: ConfigKeySource,
+  web: Disposition,
+  tui: Disposition,
+  egui: Disposition,
+  harness: Disposition,
+): SurfaceEntry {
+  let reason = "derived from shipped config builders";
+  let owner = "config-parity";
+  if (egui === "deferred") {
+    reason = "egui has no settings UI (experimental; parity plan non-goals)";
+    owner = "egui-frontend";
+  } else if (tui === "not_applicable") {
+    reason = `TUI consumes only ${TUI_PREFIX}* at boot`;
+    owner = "tui-frontend";
+  } else if (harness === "not_applicable") {
+    reason = "not a harness admin setting";
+    owner = "harness-frontend";
+  } else if (web === "not_applicable") {
+    reason = "no catalog field for this key";
+    owner = "web-frontend";
+  }
+  return { source, web, tui, egui, harness, reason, owner, };
+}
+
+function tuiDisposition(key: string, sources: SurfaceSources,): Disposition {
+  if (key === "tui" || sources.tuiKeys.has(key,)) { return "supported"; }
+  if (key === "harness" || key.startsWith(HARNESS_PREFIX,)) { return "read_only"; }
+  return "not_applicable";
+}
+
+function harnessDisposition(key: string, sources: SurfaceSources,): Disposition {
+  if (key === "harness" || HARNESS_ADMIN_KEYS[key] === true) { return "supported"; }
+  if (sources.harnessFileKeys.has(key,) || key.startsWith(HARNESS_PREFIX,)) { return "read_only"; }
+  return "not_applicable";
+}
+
 /**
- * @param keys Canonical keys derived from the config builders.
- * @param manifest Committed classification manifest.
- * @returns Actionable problems; empty when the manifest is current.
+ * @param key Canonical key.
+ * @param sources Shipped config catalogs.
+ * @returns Derived entry, or undefined when no source can classify the key.
  */
-export function checkConfigSurface(keys: string[], manifest: ConfigSurfaceManifest,): string[] {
+function deriveEntry(key: string, sources: SurfaceSources,): SurfaceEntry | undefined {
+  const local = LOCAL_ONLY_KEYS.find((entry,) => entry.key === key);
+  if (local) {
+    return {
+      source: "local",
+      web: "local_only",
+      tui: "not_applicable",
+      egui: local.surfaces.includes("egui",) ? "local_only" : "deferred",
+      harness: "not_applicable",
+      reason: local.reason,
+      owner: local.owner,
+    };
+  }
+
+  if (sources.settingsKeys.has(key,)) {
+    const editable = sources.userFields.some((field,) => field.key === key && field.editable);
+    return withRationale(
+      "settings",
+      editable ? "supported" : "not_applicable",
+      tuiDisposition(key, sources,),
+      "deferred",
+      harnessDisposition(key, sources,),
+    );
+  }
+
+  const section = sources.sections.find((entry,) => entry.key === key);
+  if (section) {
+    const web = section.fields.some((field,) => field.editable) ? "supported" : "read_only";
+    return withRationale("schema", web, tuiDisposition(key, sources,), "deferred", harnessDisposition(key, sources,),);
+  }
+
+  for (const candidate of sources.sections) {
+    const field = candidate.fields.find((entry,) => catalogKey(candidate, entry,) === key);
+    if (field) {
+      return withRationale(
+        "schema",
+        field.editable ? "supported" : "read_only",
+        tuiDisposition(key, sources,),
+        "deferred",
+        harnessDisposition(key, sources,),
+      );
+    }
+  }
+
+  if (HARNESS_ADMIN_KEYS[key] === true) {
+    return withRationale("schema", "supported", "read_only", "deferred", "supported",);
+  }
+  return undefined;
+}
+
+/** Derive every table row from the shipped sources; unknown keys stay unclassified. */
+export function deriveConfigSurface(): ConfigSurfaceTable {
+  const sources = loadSources();
+  const keys: Record<string, SurfaceEntry> = {};
+  for (const key of canonicalConfigKeys()) {
+    const entry = deriveEntry(key, sources,);
+    if (entry) { keys[key] = entry; }
+  }
+  return { version: 1, keys, };
+}
+
+/**
+ * @param keys Canonical keys to check.
+ * @param table Derived surface table (or an injected table for fail-closed tests).
+ * @returns Actionable problems; empty when the table is current and complete.
+ */
+export function checkConfigSurface(keys: string[], table: ConfigSurfaceTable,): string[] {
   const problems: string[] = [];
 
-  if (manifest.version !== 1) {
-    problems.push(`manifest version must be 1, got ${String(manifest.version,)}`,);
+  if (table.version !== 1) {
+    problems.push(`table version must be 1, got ${String(table.version,)}`,);
     return problems;
   }
 
   const canonical = new Set(keys,);
   for (const key of keys) {
-    if (!manifest.keys[key]) {
-      problems.push(`unclassified key: ${key} (add a disposition to config-surface-manifest.json)`,);
+    if (!table.keys[key]) {
+      problems.push(`unclassified key: ${key} (no derivation from canonical sources)`,);
     }
   }
 
-  for (const [key, entry,] of Object.entries(manifest.keys,)) {
-    if (entry.source !== "local" && !canonical.has(key,)) {
-      problems.push(`stale manifest entry: ${key} (key no longer exists)`,);
+  const { sections, settingsKeys, } = loadSources();
+  const serverKeys = new Set([
+    ...sections.map((section,) => section.key),
+    ...sections.flatMap((section,) => section.fields.map((field,) => catalogKey(section, field,))),
+    ...settingsKeys,
+    ...Object.keys(HARNESS_ADMIN_KEYS,),
+  ],);
+
+  for (const [key, entry,] of Object.entries(table.keys,)) {
+    if (!canonical.has(key,)) {
+      problems.push(`stale derived entry: ${key} (key has no canonical source)`,);
       continue;
     }
-    if (!["schema", "settings", "local",].includes(entry.source,)) {
+    if (!KEY_SOURCES.has(entry.source,)) {
       problems.push(`${key}: unknown source ${String(entry.source,)}`,);
+    }
+    if (entry.source === "local" && serverKeys.has(key,)) {
+      problems.push(`${key}: local-only key is server config`,);
     }
     for (const surface of SURFACES) {
       const disposition = entry[surface];
       if (!DISPOSITIONS.has(disposition,)) {
         problems.push(`${key}.${surface}: invalid disposition ${String(disposition,)}`,);
-      } else if (RATIONALE_REQUIRED.has(disposition,) && (!entry.reason || !entry.owner)) {
+      } else if (RATIONALE_REQUIRED.has(disposition,) && (!entry.reason?.trim() || !entry.owner?.trim())) {
         problems.push(`${key}.${surface}: ${disposition} requires a reason and owner`,);
       }
     }
@@ -100,19 +285,14 @@ export function checkConfigSurface(keys: string[], manifest: ConfigSurfaceManife
   return problems;
 }
 
-/** Load the committed manifest next to this script. */
-export function loadManifest(): ConfigSurfaceManifest {
-  const here = dirname(fileURLToPath(import.meta.url,),);
-  return JSON.parse(readFileSync(resolve(here, "config-surface-manifest.json",), "utf8",),) as ConfigSurfaceManifest;
-}
-
 if (import.meta.main) {
-  const problems = checkConfigSurface(canonicalConfigKeys(), loadManifest(),);
+  const keys = canonicalConfigKeys();
+  const problems = checkConfigSurface(keys, deriveConfigSurface(),);
   if (problems.length > 0) {
     for (const problem of problems) {
       process.stdout.write(`config-surface: ${problem}\n`,);
     }
     process.exit(1,);
   }
-  process.stdout.write(`config-surface: ${canonicalConfigKeys().length} keys classified\n`,);
+  process.stdout.write(`config-surface: ${keys.length} keys derived\n`,);
 }
