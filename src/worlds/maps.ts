@@ -107,6 +107,10 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
   };
 
   if (zoneId === undefined) {
+    if (input.locationId != null) {
+      await assertLocationInMapWorld(db, mapId, input.locationId,);
+    }
+
     await assertNoZoneOverlap(db, mapId, values, undefined,);
     const row = await db.insertInto("map_zones",).values({ map_id: mapId, ...values, },)
       .returningAll().executeTakeFirstOrThrow();
@@ -118,6 +122,9 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
     .executeTakeFirst();
 
   if (!current) { throw new MapError(`Zone not found: ${zoneId}`,); }
+  if (input.locationId != null) {
+    await assertLocationInMapWorld(db, current.map_id, input.locationId,);
+  }
 
   await assertNoZoneOverlap(db, current.map_id, values, zoneId,);
   await db.updateTable("map_zones",).set(values,).where("id", "=", zoneId,).execute();
@@ -174,17 +181,45 @@ async function assertNoZoneOverlap(
 }
 
 /**
+ * Reject an anchor whose location belongs to another world.
+ * @param db Kysely handle
+ * @param mapId map whose world the zone belongs to
+ * @param locationId location being linked
+ * @throws {MapError} when the location is not in the map world
+ */
+async function assertLocationInMapWorld(
+  db: Kysely<DB>,
+  mapId: string,
+  locationId: string,
+): Promise<void> {
+  const match = await db.selectFrom("world_maps",)
+    .innerJoin("locations", "locations.world_id", "world_maps.world_id",)
+    .select("world_maps.id",)
+    .where("world_maps.id", "=", mapId,)
+    .where("locations.id", "=", locationId,)
+    .executeTakeFirst();
+
+  if (!match) { throw new MapError(`Location ${locationId} is outside the map world`,); }
+}
+
+/**
  * Link a zone to the fractal location it stands for.
  * @param db Kysely handle
  * @param params.zoneId the zone to anchor
  * @param params.locationId the location it anchors to
  * @returns the re-read zone carrying the link
- * @throws {MapError} when the zone is unknown
+ * @throws {MapError} when the zone is unknown or the location is in another world
  */
 export async function anchorZoneToLocation(
   db: Kysely<DB>,
   { zoneId, locationId, }: { zoneId: string; locationId: string },
 ): Promise<Zone> {
+  const zone = await db.selectFrom("map_zones",).select("map_id",).where("id", "=", zoneId,)
+    .executeTakeFirst();
+
+  if (!zone) { throw new MapError(`Zone not found: ${zoneId}`,); }
+  await assertLocationInMapWorld(db, zone.map_id, locationId,);
+
   await db.updateTable("map_zones",).set({ location_id: locationId, },).where("id", "=", zoneId,)
     .execute();
 
@@ -193,6 +228,19 @@ export async function anchorZoneToLocation(
 
   if (!row) { throw new MapError(`Zone not found: ${zoneId}`,); }
   return toZone(row,);
+}
+
+/**
+ * Delete a zone by id.
+ * @param db Kysely handle
+ * @param zoneId the zone to remove
+ * @throws {MapError} when the zone is unknown
+ */
+export async function deleteZone(db: Kysely<DB>, zoneId: string,): Promise<void> {
+  const deleted = await db.deleteFrom("map_zones",).where("id", "=", zoneId,)
+    .executeTakeFirst();
+
+  if (deleted.numDeletedRows === 0n) { throw new MapError(`Zone not found: ${zoneId}`,); }
 }
 
 /**
