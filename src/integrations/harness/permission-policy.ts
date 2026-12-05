@@ -147,6 +147,7 @@ export async function classifyPermission(input: ClassifyPermissionInput,): Promi
       // Never throw: a vanished root or escaping resolution parks the ask.
       return { decision: "require_approval", reason: `path outside sandbox cwd: ${candidate}`, };
     }
+
     if (isSecretBasename(candidate,) || isSecretBasename(resolved,)) {
       return {
         decision: "require_approval",
