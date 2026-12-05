@@ -159,9 +159,7 @@ async function instance(): Promise<Instance> {
     fetch: (request: Request,) => app.handle(request,),
   },);
 
-  // Loopback fetches must not be proxied. The original NO_PROXY is captured
-  // at module scope and restored in afterAll, and suites run isolated, so
-  // this mutation never escapes this file.
+  // Loopback fetches must not be proxied.
   process.env.NO_PROXY = process.env.NO_PROXY
     ? `${process.env.NO_PROXY},127.0.0.1,localhost`
     : "127.0.0.1,localhost";

@@ -19,6 +19,6 @@ src/rpg/seduction/service/skills.ts:85 and src/rpg/skills/service/progression.ts
 
 ## Acceptance Criteria
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated

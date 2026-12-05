@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
-# TASK: RBAC capability matrix not enforced (25 of 30 caps decorative)
+# TASK: RBAC capability matrix not enforced (14 of 33 caps decorative)
 
 **Summary:** Wired the 14 named decorative caps into real enforcement points; matrix is now source-of-truth for those caps. world.browse/moderate have no distinct live route (documented in matrix comment). admin.backup wired on DB backup routes.
 **Context:** (none captured)
@@ -16,6 +16,8 @@
 ## Summary
 
 `src/users/permissions.ts` defined caps that were not checked by routes/services. This lane wired the named caps to matrix+ownership enforcement (no behavior widening). The matrix was also corrected so own-scope roles keep own caps (`chat.delete`, `character.delete_own`, `world.delete_own` for user/player; same for bot chat.delete) and `creator` no longer holds cross-user `*_any` content caps.
+
+Corrected premise (2026-12-05 per NEXT-WAVE-PLAN-1205.md W3.3): of 33 capability strings, 14 never appear in `can()`/`requirePermission` calls; chat.create, character.create, world.create, world.view, export.*, import.own, moderation.*, chat.join ARE enforced and were wrongly listed as decorative.
 
 ## Acceptance Criteria
 

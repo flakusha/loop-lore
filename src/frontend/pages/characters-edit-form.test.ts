@@ -84,9 +84,10 @@ let assignedUrls: string[];
 const page = globalThis as unknown as {
   saveCharacterEdit: (characterId: string,) => Promise<void>;
   uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
-  uploadVoiceSample: (input: HTMLInputElement,) => Promise<void>;
+  uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
   updateAvatarFocusPreview: () => void;
   clearAvatar: () => void;
+  clearVoiceSample: () => void;
 };
 
 const globalsExtra = globalThis as unknown & Record<string, unknown>;
@@ -393,5 +394,53 @@ describeOrSkip("uploadVoiceSample", () => {
 
     expect(els.get("char-voice-id",)!.value,).toBe("v0",);
     expect(toastCalls,).toEqual([{ type: "error", message: "Voice sample upload failed", },],);
+  });
+
+  test("targets another hidden input when given", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "create-voice-id": "", },);
+    feHandler = () => new Response(JSON.stringify({ id: "v9", },), { status: 200, },);
+    const file = new File(["x",], "take.mp3", { type: "audio/mpeg", },);
+
+    await page.uploadVoiceSample({ files: [file,], } as unknown as HTMLInputElement, "create-voice-id",);
+
+    expect(els.get("create-voice-id",)!.value,).toBe("v9",);
+  });
+},);
+
+describeOrSkip("clearVoiceSample", () => {
+  test("clears the id and flags removal", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "char-voice-id": "v0", "char-voice-remove": "", },);
+
+    page.clearVoiceSample();
+
+    expect(els.get("char-voice-id",)!.value,).toBe("",);
+    expect(els.get("char-voice-remove",)!.value,).toBe("1",);
+    expect(toastCalls,).toEqual([{ type: "info", message: "Voice sample removed — save to apply", },],);
+  });
+},);
+
+describeOrSkip("saveCharacterEdit voice removal", () => {
+  test("sends the remove flag when the sample was cleared", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", "char-voice-id": "", "char-voice-remove": "1", },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect(body["removeVoiceSample"],).toBe(true,);
+  });
+
+  test("omits the remove flag when untouched", async () => {
+    await import("./characters-edit-form");
+    seedForm({ "edit-name": "Aria", },);
+    feHandler = () => new Response("{}", { status: 200, },);
+
+    await page.saveCharacterEdit("actor-aria",);
+
+    const body = JSON.parse(fetchCalls[0]!.opts!.body as string,) as Record<string, unknown>;
+    expect("removeVoiceSample" in body,).toBe(false,);
   });
 },);

@@ -73,8 +73,9 @@ declare global {
   var saveJournalKeyphrases: (characterId: string,) => Promise<void>;
   var updateAvatarFocusPreview: () => void;
   var uploadAvatar: (input: HTMLInputElement,) => Promise<void>;
-  var uploadVoiceSample: (input: HTMLInputElement,) => Promise<void>;
+  var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
   var clearAvatar: () => void;
+  var clearVoiceSample: () => void;
   var filterAssets: () => void;
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;
   var copyAssetUrl: typeof import("./asset-preview").copyAssetUrl;

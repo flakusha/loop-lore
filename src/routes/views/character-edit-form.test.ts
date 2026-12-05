@@ -56,6 +56,14 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("keep it short",);
   });
 
+  test("renders voice upload and remove controls", () => {
+    const html = buildEditFormHtml(BASE,);
+    expect(html,).toContain('id="char-voice-id"',);
+    expect(html,).toContain('id="char-voice-remove"',);
+    expect(html,).toContain("clearVoiceSample",);
+    expect(html,).toContain('accept="audio/*"',);
+  });
+
   test("renders content rating selector with current rating selected", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain("edit-content-rating",);

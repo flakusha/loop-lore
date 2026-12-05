@@ -19,7 +19,13 @@ import { createRoutes, } from "./create";
 import { readRoutes, } from "./read";
 import type { HandlerOpts, } from "./types";
 import { updateRoutes, } from "./update";
-import { attachVoiceSample, readVoiceBinding, settingsWithVoiceDescription, VOICE_LINK_LABEL, } from "./voice";
+import {
+  attachVoiceSample,
+  readVoiceBinding,
+  removeVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_LINK_LABEL,
+} from "./voice";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const STRANGER = "22222222-2222-4222-8222-222222222222";
@@ -257,5 +263,80 @@ describe("per-character voice sample", () => {
     );
 
     expect(denied.status,).toBe(403,);
+  });
+
+  test("remove unlinks the sample but keeps the description", async () => {
+    await addActor(fixture.db, ACTOR, OWNER, JSON.stringify({ voiceDescription: "bright", },),);
+    const assetId = await addAsset(fixture.db, OWNER, "audio/mpeg",);
+    const attached = await attachVoiceSample({
+      database: fixture.db,
+      actorId: ACTOR,
+      assetId,
+      userId: OWNER,
+      userRole: "user",
+    },);
+    expect(attached.ok,).toBe(true,);
+
+    const binding = await removeVoiceSample({ database: fixture.db, actorId: ACTOR, },);
+    expect(binding.sampleAssetId,).toBeNull();
+    expect(binding.description,).toBe("bright",);
+
+    const links = await fixture.db
+      .selectFrom("asset_links",)
+      .select("asset_id",)
+      .where("entity_id", "=", ACTOR,)
+      .where("label", "=", VOICE_LINK_LABEL,)
+      .execute();
+    expect(links,).toHaveLength(0,);
+  });
+
+  test("update route removes the sample on an explicit remove flag", async () => {
+    await addActor(fixture.db, ACTOR, OWNER,);
+    const assetId = await addAsset(fixture.db, OWNER, "audio/mpeg",);
+    await attachVoiceSample({
+      database: fixture.db,
+      actorId: ACTOR,
+      assetId,
+      userId: OWNER,
+      userRole: "user",
+    },);
+
+    const app = mount(updateRoutes, fixture.db, OWNER,);
+    const response = await app.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ contentVersion: 0, removeVoiceSample: true, },),
+      },),
+    );
+
+    expect(response.status,).toBe(200,);
+    const binding = await readVoiceBinding({ database: fixture.db, actorId: ACTOR, },);
+    expect(binding.sampleAssetId,).toBeNull();
+  });
+
+  test("update route rejects a stranger remove flag with 403 and keeps the sample", async () => {
+    await addActor(fixture.db, ACTOR, OWNER,);
+    const assetId = await addAsset(fixture.db, OWNER, "audio/mpeg",);
+    await attachVoiceSample({
+      database: fixture.db,
+      actorId: ACTOR,
+      assetId,
+      userId: OWNER,
+      userRole: "user",
+    },);
+
+    const strangerApp = mount(updateRoutes, fixture.db, STRANGER,);
+    const denied = await strangerApp.handle(
+      new Request(`http://localhost/api/actors/${ACTOR}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ contentVersion: 0, removeVoiceSample: true, },),
+      },),
+    );
+
+    expect(denied.status,).toBe(403,);
+    const binding = await readVoiceBinding({ database: fixture.db, actorId: ACTOR, },);
+    expect(binding.sampleAssetId,).toBe(assetId,);
   });
 });

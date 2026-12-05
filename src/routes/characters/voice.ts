@@ -179,3 +179,38 @@ export async function attachVoiceSample(options: AttachVoiceSampleOptions,): Pro
 
   return { ok: true, binding: await readVoiceBinding({ database, actorId, },), };
 }
+
+/** Options for {@link removeVoiceSample}. */
+export interface RemoveVoiceSampleOptions {
+  database: Kysely<DB>;
+  actorId: string;
+}
+
+/**
+ * Remove the actor's voice sample links, if any. The description stored in
+ * settings is untouched - clear it separately with an empty voiceDescription.
+ * @throws {Error} When DB access fails.
+ * @param options Database and actor id.
+ * @returns The voice binding, with null sample fields after removal.
+ */
+export async function removeVoiceSample(options: RemoveVoiceSampleOptions,): Promise<VoiceBinding> {
+  const { database, actorId, } = options;
+  const previous = await database
+    .selectFrom("asset_links",)
+    .select("asset_id",)
+    .where("entity_type", "=", AssetLinkEntity.Actor,)
+    .where("entity_id", "=", actorId,)
+    .where("label", "=", VOICE_LINK_LABEL,)
+    .execute();
+
+  for (const { asset_id, } of previous) {
+    await unlinkAsset({
+      database,
+      assetId: asset_id,
+      entityType: AssetLinkEntity.Actor,
+      entityId: actorId,
+    },);
+  }
+
+  return readVoiceBinding({ database, actorId, },);
+}

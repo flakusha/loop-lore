@@ -35,7 +35,7 @@ Discovery comments and tests encode folder aliases that do not exist on stock Co
 
 git issue: 13d3d27
 
-- [ ] Comments name the live stock folder keys.
-- [ ] GGUF requirements are explicit.
-- [ ] Mocks use a realistic stock `/models` response.
-- [ ] Discovery/model tests pass.
+- [x] Comments name the live stock folder keys.
+- [x] GGUF requirements are explicit.
+- [x] Mocks use a realistic stock `/models` response.
+- [x] Discovery/model tests pass.

@@ -519,6 +519,12 @@
     },
     {
       "type": "index",
+      "name": "uq_intimacy_actor_target_global",
+      "tbl_name": "character_intimacy",
+      "sql": "CREATE UNIQUE INDEX uq_intimacy_actor_target_global on character_intimacy (actor_id, target_actor_id) WHERE world_id IS NULL"
+    },
+    {
+      "type": "index",
       "name": "idx_char_rel_target_world",
       "tbl_name": "character_relationships",
       "sql": "CREATE INDEX idx_char_rel_target_world on character_relationships (target_actor_id, world_id)"
@@ -555,9 +561,9 @@
     },
     {
       "type": "index",
-      "name": "idx_character_stats_actor",
+      "name": "uq_character_stats_actor",
       "tbl_name": "character_stats",
-      "sql": "CREATE INDEX idx_character_stats_actor on character_stats (actor_id)"
+      "sql": "CREATE UNIQUE INDEX uq_character_stats_actor on character_stats (actor_id)"
     },
     {
       "type": "index",
