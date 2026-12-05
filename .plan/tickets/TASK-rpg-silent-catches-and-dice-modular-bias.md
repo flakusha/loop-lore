@@ -24,6 +24,6 @@ Source: .tmp/longcat/review-assets-db-frontend.md N18, N19, N31.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
+- [x] Implementation complete
+- [x] Tests passing
 - [ ] Documentation updated

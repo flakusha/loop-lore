@@ -82,6 +82,19 @@ describe("partials redirect without HX-Request", () => {
     expect(res.status,).toBe(302,);
     expect(res.headers.get("Location",),).toBe("/views/",);
   });
+
+  test("/partials/characters/create-modal carries an inline voice upload", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const res = await app.handle(
+      new Request("http://localhost/partials/characters/create-modal", { headers: { "HX-Request": "true", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).toContain('name="voiceSampleAssetId"',);
+    expect(body,).toContain('type="file"',);
+    expect(body,).toContain('accept="audio/*"',);
+  });
 });
 
 describe("serveStaticPartial worldId escaping", () => {

@@ -73,6 +73,10 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     // Empty hidden input means "keep the current sample"; a non-empty id is
     // attached by the update route after the optimistic-locked write.
     voiceSampleAssetId: editField("char-voice-id",) || null,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
+    // Explicit removal flag; undefined drops out of the JSON so untouched
+    // forms keep the current sample.
+    removeVoiceSample: editField("char-voice-remove",) === "1" || undefined,
     // CHAR-1 optimistic concurrency: version captured when the form loaded.
     contentVersion: editNumberField("char-data-version",),
   },);
@@ -146,7 +150,7 @@ globalThis.uploadAvatar = async function(input: HTMLInputElement,) {
   }
 };
 
-globalThis.uploadVoiceSample = async function(input: HTMLInputElement,) {
+globalThis.uploadVoiceSample = async function(input: HTMLInputElement, targetId = "char-voice-id",) {
   const file = input.files?.[0];
   if (!file) { return; }
   if (file.type && !file.type.startsWith("audio/",)) {
@@ -166,12 +170,24 @@ globalThis.uploadVoiceSample = async function(input: HTMLInputElement,) {
 
     const asset = await safeResponseJson(res,) as any;
     if (asset === null) { throw new Error("Malformed JSON response",); }
-    const hidden = document.querySelector<HTMLInputElement>("#char-voice-id",);
+    const hidden = document.querySelector<HTMLInputElement>(`#${targetId}`,);
     if (hidden) { hidden.value = asset.id; }
+    const removeFlag = document.querySelector<HTMLInputElement>("#char-voice-remove",);
+    if (removeFlag) { removeFlag.value = ""; }
+    const hint = document.querySelector<HTMLElement>(`#${targetId}-hint`,);
+    if (hint) { hint.textContent = `Selected: ${file.name} — attach on save`; }
     showToast("success", "Voice sample uploaded — save to apply",);
   } catch {
     showToast("error", "Voice sample upload failed",);
   }
+};
+
+globalThis.clearVoiceSample = function() {
+  const hidden = document.querySelector<HTMLInputElement>("#char-voice-id",);
+  if (hidden) { hidden.value = ""; }
+  const flag = document.querySelector<HTMLInputElement>("#char-voice-remove",);
+  if (flag) { flag.value = "1"; }
+  showToast("info", "Voice sample removed — save to apply",);
 };
 
 globalThis.clearAvatar = function() {

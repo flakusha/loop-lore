@@ -17,6 +17,7 @@ import type { HandlerOpts, } from "./types";
 import { clampFocusPercent, rejectClearedCharacterFields, } from "./update-helpers";
 import {
   attachVoiceSample,
+  removeVoiceSample,
   settingsWithVoiceDescription,
   VOICE_DESCRIPTION_MAX_CHARS,
   voiceAttachError,
@@ -94,14 +95,16 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           return jsonError({ message: boundary.error.message, status: HttpStatus.UnprocessableEntity, },);
         }
 
-        const { voiceDescription, voiceSampleAssetId, } = ctx.body as {
+        const { voiceDescription, voiceSampleAssetId, removeVoiceSample: removeRequested, } = ctx.body as {
           voiceDescription?: unknown;
           voiceSampleAssetId?: unknown;
+          removeVoiceSample?: unknown;
         };
 
         if (
           (voiceDescription !== undefined && typeof voiceDescription !== "string") ||
-          (voiceSampleAssetId !== undefined && voiceSampleAssetId !== null && typeof voiceSampleAssetId !== "string")
+          (voiceSampleAssetId !== undefined && voiceSampleAssetId !== null && typeof voiceSampleAssetId !== "string") ||
+          (removeRequested !== undefined && typeof removeRequested !== "boolean")
         ) {
           return jsonError({ message: "Invalid voice field", status: HttpStatus.UnprocessableEntity, },);
         }
@@ -173,6 +176,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
 
           if (!attached.ok) { return voiceAttachError(attached.reason,); }
+        } else if (removeRequested === true) {
+          await removeVoiceSample({ database, actorId: ctx.params.actorId, },);
         }
 
         return jsonResponse({ ok: true, contentVersion: actor.row_version + 1, },);
