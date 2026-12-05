@@ -428,10 +428,12 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   async prompt(prompt: string,): Promise<HarnessTurnResult> {
     const dispatched = Promise.withResolvers<void>();
     this.promptDispatched = dispatched.promise;
+    // Reset BEFORE the handshake: a session-setup failure must not inherit
+    // the previous turn's tool counts as proven side effects.
+    this.transcript = new TurnTranscriptCollector();
+    this.turnCostUsd = null;
     try {
       const sessionId = (await this.ensureSession()).sessionId;
-      this.transcript = new TurnTranscriptCollector();
-      this.turnCostUsd = null;
       const requestPromise = this.rpc!.request("session/prompt", {
         sessionId,
         prompt: [{ type: "text", text: prompt, },],
@@ -462,7 +464,15 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       };
     } catch (error) {
       dispatched.resolve();
-      throw toAcpError("prompt", error,);
+      const failure = toAcpError("prompt", error,);
+      const transcript = this.transcript.snapshot();
+      const toolCalls = transcript.toolCalls.length;
+      const toolResults = transcript.toolResults.length;
+      if (toolCalls === 0 && toolResults === 0) { throw failure; }
+      throw new HarnessAcpError(failure.kind, failure.message, {
+        cause: failure,
+        sideEffects: { toolCalls, toolResults, },
+      },);
     }
   }
 

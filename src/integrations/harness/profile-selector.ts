@@ -71,6 +71,11 @@ import { type UsageLedger, } from "./usage-ledger";
 /** Logger; null-safe — the selector must work before logger init. */
 const log = (): ReturnType<typeof getChildLogger> => getChildLogger("harness-acp",);
 
+/** Whether a failure proves tool effects already happened. */
+function hasProvenSideEffects(error: HarnessAcpError,): boolean {
+  const effects = error.sideEffects;
+  return effects !== undefined && (effects.toolCalls > 0 || effects.toolResults > 0);
+}
 /** Skip code for a profile denied because its ToS greyzone acknowledgement is absent. */
 export type HarnessDispatchSkipCode = "tos_unacknowledged" | "model_not_allowed";
 
@@ -680,6 +685,10 @@ export class ProfileSelector {
         lastError = error instanceof HarnessAcpError
           ? error
           : new HarnessAcpError("prompt", (error as Error).message, { cause: error, },);
+
+        // Proven tool effects cannot be replayed by another candidate: stop
+        // the rotation before the breaker or any successor adapter sees it.
+        if (hasProvenSideEffects(lastError,)) { throw lastError; }
 
         this.breaker.onFailure(candidate.profile, threadId,);
       } finally {

@@ -93,16 +93,23 @@ export type HarnessAcpErrorKind =
 export class HarnessAcpError extends Error {
   /** Machine-readable failure class the selector's breaker keys off. */
   readonly kind: HarnessAcpErrorKind;
+  /** Counts only — never tool arguments, wire data or credentials. */
+  readonly sideEffects?: { toolCalls: number; toolResults: number };
 
   /**
    * @param kind - failure class
    * @param message - human-readable detail
-   * @param options - cause chain, when wrapping a lower error
+   * @param options - cause chain and optional side-effect counts
    */
-  constructor(kind: HarnessAcpErrorKind, message: string, options?: { cause?: unknown },) {
+  constructor(
+    kind: HarnessAcpErrorKind,
+    message: string,
+    options?: { cause?: unknown; sideEffects?: { toolCalls: number; toolResults: number } },
+  ) {
     super(message, { cause: options?.cause, },);
     this.name = "HarnessAcpError";
     this.kind = kind;
+    this.sideEffects = options?.sideEffects;
   }
 }
 

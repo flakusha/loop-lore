@@ -24,6 +24,8 @@ export interface FakeAdapterSpec {
   models: string[];
   /** Prompt calls reject with this kind when set. */
   failPrompt?: HarnessAcpError["kind"];
+  /** Prompt rejection carrying proven side effects (idempotency tests). */
+  sideEffectError?: HarnessAcpError;
   /** enumerateModels rejects when set (probe failure). */
   failProbe?: boolean;
   /** Models setModel() rejects with kind `model`. */
@@ -67,6 +69,10 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
       return Promise.resolve();
     },
     prompt: (prompt,) => {
+      if (spec.sideEffectError) {
+        return Promise.reject(spec.sideEffectError,);
+      }
+
       if (spec.failPrompt) {
         return Promise.reject(new HarnessAcpError(spec.failPrompt, `prompt ${spec.failPrompt} boom`,),);
       }

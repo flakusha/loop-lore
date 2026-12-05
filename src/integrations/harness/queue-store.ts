@@ -21,6 +21,25 @@ import { type Generated, type Kysely, sql, } from "kysely";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, type HarnessQueueTurns, } from "../../db/schema";
 
+/** Why the queue refused an operation. Machine-readable, never a thrown string. */
+export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key";
+
+/** A refused queue operation. */
+export class HarnessQueueError extends Error {
+  /** Machine-readable reason. */
+  readonly code: HarnessQueueCode;
+
+  /**
+   * @param code - why the operation was refused
+   * @param message - human-readable detail
+   */
+  constructor(code: HarnessQueueCode, message: string,) {
+    super(message,);
+    this.name = "HarnessQueueError";
+    this.code = code;
+  }
+}
+
 /**
  * The row as the service reads it: the Kysely `Generated<>` wrappers (a
  * column with a DB default) are stripped — the queue never INSERTs a read
@@ -62,31 +81,48 @@ export interface InsertQueuedTurn {
   createdAt: string;
 }
 
-/** Insert a batch's rows, all `queued`. */
+/**
+ * Insert a batch's rows, all `queued`.
+ * @throws {HarnessQueueError} `duplicate_turn_key` when the live-turn index
+ * refuses a profile/turn_key pair already queued or running.
+ */
 export async function insertQueuedTurns(
   database: Kysely<DB>,
   turns: InsertQueuedTurn[],
 ): Promise<void> {
-  await database
-    .insertInto("harness_queue_turns",)
-    .values(turns.map((turn,) => ({
-      id: turn.id,
-      batch_id: turn.batchId,
-      profile: turn.profile,
-      prompt: turn.prompt,
-      status: HarnessQueueTurnStatus.Queued,
-      chat_id: turn.chatId,
-      actor_id: turn.actorId,
-      requested_by: turn.requestedBy,
-      requested_role: turn.requestedRole,
-      turn_key: turn.turnKey ?? null,
-      requested_model: turn.requestedModel ?? null,
-      priority: turn.priority ?? 0,
-      deadline_at: turn.deadlineAt ?? null,
-      worktree_ref: turn.worktreeRef ?? null,
-      created_at: turn.createdAt,
-    })),)
-    .execute();
+  try {
+    await database
+      .insertInto("harness_queue_turns",)
+      .values(turns.map((turn,) => ({
+        id: turn.id,
+        batch_id: turn.batchId,
+        profile: turn.profile,
+        prompt: turn.prompt,
+        status: HarnessQueueTurnStatus.Queued,
+        chat_id: turn.chatId,
+        actor_id: turn.actorId,
+        requested_by: turn.requestedBy,
+        requested_role: turn.requestedRole,
+        turn_key: turn.turnKey ?? null,
+        requested_model: turn.requestedModel ?? null,
+        priority: turn.priority ?? 0,
+        deadline_at: turn.deadlineAt ?? null,
+        worktree_ref: turn.worktreeRef ?? null,
+        created_at: turn.createdAt,
+      })),)
+      .execute();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (
+      message.includes(
+        "UNIQUE constraint failed: harness_queue_turns.profile, harness_queue_turns.turn_key",
+      )
+    ) {
+      throw new HarnessQueueError("duplicate_turn_key", "a live turn already uses this profile and turn_key",);
+    }
+
+    throw error;
+  }
 }
 
 /**

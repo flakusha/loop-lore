@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(29,);
+    expect(migrationNames,).toHaveLength(30,);
   });
 
   test("provider order matches the shared migration comparator", async () => {
@@ -172,6 +172,42 @@ describe("migration roundtrip", () => {
     for (const table of getTableNames(sqlite,)) {
       expect(getColumnNames(sqlite, table,).length, `${table} should have at least one column`,).toBeGreaterThan(0,);
     }
+
+    await db.destroy();
+    sqlite.close();
+  }, 15000,);
+
+  test("030 live-turn index applies, rolls back and reapplies", async () => {
+    const { db, sqlite, } = createFreshDb();
+    sqlite.run(`CREATE TABLE harness_queue_turns (
+      id text primary key,
+      profile text not null,
+      turn_key text,
+      status text not null
+    )`,);
+
+    const migration = await import(path.join(__dirname, "migrations", "030_harness_queue_live_turn_key.ts",));
+    const insert = (id: string, key: string | null, status: string,) =>
+      sqlite.run(
+        `INSERT INTO harness_queue_turns (id, profile, turn_key, status) VALUES ('${id}', 'p', ${
+          key === null ? "NULL" : `'${key}'`
+        }, '${status}')`,
+      );
+
+    await migration.up(db,);
+    insert("live-1", "key-1", "queued",);
+    expect(() => insert("live-2", "key-1", "running",)).toThrow(/UNIQUE constraint failed/,);
+    insert("done-1", "key-1", "completed",);
+    insert("no-key-1", null, "queued",);
+    insert("no-key-2", null, "queued",);
+
+    await migration.down(db,);
+    insert("live-2", "key-1", "running",);
+    sqlite.run("DELETE FROM harness_queue_turns",);
+
+    await migration.up(db,);
+    insert("live-1", "key-1", "queued",);
+    expect(() => insert("live-3", "key-1", "queued",)).toThrow(/UNIQUE constraint failed/,);
 
     await db.destroy();
     sqlite.close();
