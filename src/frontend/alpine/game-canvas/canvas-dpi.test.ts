@@ -125,6 +125,7 @@ class FakeResizeObserver {
 
 const originalDocument = globalThis.document;
 const originalResizeObserver = globalThis.ResizeObserver;
+const originalMutationObserver = (globalThis as Record<string, unknown>).MutationObserver;
 const originalDpr = globalThis.devicePixelRatio;
 
 const PAYLOAD: GameStateBody = {
@@ -154,12 +155,19 @@ async function mountedComponent(root: FakeRoot,): Promise<GameCanvasComponent> {
 beforeEach(() => {
   observers.length = 0;
   globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+  // The merged teardown also self-observes for htmx swaps; stub the observer
+  // (absent in the isolate env) so init reaches the canvas-specific paths.
+  (globalThis as Record<string, unknown>).MutationObserver = class {
+    observe() {}
+    disconnect() {}
+  };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, } as unknown as Document;
 },);
 
 afterEach(() => {
   globalThis.document = originalDocument;
   globalThis.ResizeObserver = originalResizeObserver;
+  (globalThis as Record<string, unknown>).MutationObserver = originalMutationObserver;
   setDpr(originalDpr,);
 },);
 

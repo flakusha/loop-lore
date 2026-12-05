@@ -79,7 +79,7 @@ describe("drawScene hi-dpi backing store", () => {
   test("scales the raster by devicePixelRatio while keeping CSS size", () => {
     (globalThis as Globals).devicePixelRatio = 2;
     const { canvas, ctx, calls, } = stubCanvas();
-    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null, 2,);
     expect(canvas.width,).toBe(480,);
     expect(canvas.height,).toBe(384,);
     expect(canvas.style.width,).toBe("240px",);
@@ -88,10 +88,9 @@ describe("drawScene hi-dpi backing store", () => {
     expect(calls.clearRect[0],).toEqual([0, 0, 240, 192,],);
   });
 
-  test("falls back to a 1:1 store without devicePixelRatio", () => {
-    (globalThis as Globals).devicePixelRatio = undefined;
+  test("renders a 1:1 store at dpr 1", () => {
     const { canvas, ctx, calls, } = stubCanvas();
-    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null, 1,);
     expect(canvas.width,).toBe(240,);
     expect(canvas.height,).toBe(192,);
     expect(calls.setTransform,).toEqual([[1, 0, 0, 1, 0, 0,],],);
@@ -100,7 +99,7 @@ describe("drawScene hi-dpi backing store", () => {
   test("draws the caption in CSS px, not backing-store px", () => {
     (globalThis as Globals).devicePixelRatio = 2;
     const { ctx, calls, } = stubCanvas();
-    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null, 2,);
     expect(calls.fillText.some((args,) => args[0] === "caption" && args[2] === 188),).toBe(true,);
   });
 });
@@ -109,7 +108,7 @@ describe("drawPlaceholder hi-dpi backing store", () => {
   test("scales the raster while keeping the 320x120 CSS box", () => {
     (globalThis as Globals).devicePixelRatio = 2;
     const { canvas, ctx, calls, } = stubCanvas();
-    drawPlaceholder(canvas as unknown as HTMLCanvasElement, ctx as unknown as CanvasRenderingContext2D,);
+    drawPlaceholder(canvas as unknown as HTMLCanvasElement, ctx as unknown as CanvasRenderingContext2D, 2,);
     expect(canvas.width,).toBe(640,);
     expect(canvas.height,).toBe(240,);
     expect(canvas.style.width,).toBe("320px",);
