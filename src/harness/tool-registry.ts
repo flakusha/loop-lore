@@ -151,6 +151,29 @@ export interface RegistryFilter {
 }
 
 /**
+ * Privilege rank of a chat participant role; unknown/missing roles rank lowest.
+ * @param role role name, or null/undefined for an unresolved caller
+ * @returns the rank (guest = 0 … owner = 4)
+ */
+export function roleRank(role: string | null | undefined,): number {
+  return role !== null && role !== undefined && role in ROLE_RANK
+    ? ROLE_RANK[role as ChatParticipantRole]
+    : ROLE_RANK.guest;
+}
+
+/**
+ * The registry row describing one canonical tool name.
+ * @param name canonical tool name
+ * @param registry entries to resolve against (defaults to the full registry)
+ * @returns the row, or undefined for a tool the registry does not describe
+ */
+export function registryEntryFor(
+  name: string,
+  registry: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
+): ToolRegistryEntry | undefined {
+  return registry.find((entry,) => entry.name === name);
+}
+/**
  * Filter the registry by role, task type and write allowance.
  * @param filter see {@link RegistryFilter}
  * @returns the visible entries in registry order
@@ -159,8 +182,7 @@ export function filterRegistry(
   filter: RegistryFilter = {},
   registry: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
 ): readonly ToolRegistryEntry[] {
-  const known = filter.role !== null && filter.role !== undefined && filter.role in ROLE_RANK;
-  const rank = known ? ROLE_RANK[filter.role as ChatParticipantRole] : ROLE_RANK.guest;
+  const rank = roleRank(filter.role,);
   return registry.filter((entry,) =>
     ROLE_RANK[entry.minRole] <= rank &&
     (filter.taskType === undefined || entry.domain === filter.taskType) &&

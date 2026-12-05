@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
+import { ChatParticipantRole, } from "../../db/enums-core/actors";
 import { EXTERNAL_TOOLS_ENV, } from "../../harness/external-tools";
+import type { ToolRegistryEntry, } from "../../harness/tool-registry";
 import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, ToolDefinition, } from "../../plugins/types";
 import { gatePluginToolsByRole, } from "./tool-gate";
@@ -52,15 +54,12 @@ afterAll(() => {
 },);
 
 describe("external tools in gatePluginToolsByRole", () => {
-  test("unassigned persona keeps every tool when the flag is off", () => {
+  test("unassigned persona keeps ordinary tools but no registry row, flag off", () => {
+    // Metadata, not the flag: rtk_run/ctx_call are `requiresExternalTools` rows,
+    // so an unassigned persona never receives them (production does not even
+    // register them with the flag off — this pins the gate itself).
     setFlag(false,);
-    expect(gatePluginToolsByRole(null,).map((t,) => t.name),).toEqual([
-      "rtk_run",
-      "ctx_call",
-      "ordinary",
-      "ast_grep_search",
-      "ast_grep_rewrite",
-    ],);
+    expect(gatePluginToolsByRole(null,).map((t,) => t.name),).toEqual(["ordinary",],);
   });
 
   test("unassigned persona loses external tools when the flag is on", () => {
@@ -79,6 +78,19 @@ describe("external tools in gatePluginToolsByRole", () => {
     },],);
 
     expect(gatePluginToolsByRole("dev-assistant",).map((t,) => t.name),).toEqual(["rtk_run", "ordinary",],);
+  });
+
+  test("an assigned role loses an external tool when the operator flag is off", () => {
+    setFlag(false,);
+    registry.addAgentRoles("tool-gate-test", [{
+      id: "dev-assistant",
+      name: "Dev assistant",
+      description: "explicitly allowed external tools",
+      systemPrompt: "",
+      tools: ["rtk_run", "ordinary",],
+    },],);
+
+    expect(gatePluginToolsByRole("dev-assistant",).map((t,) => t.name),).toEqual(["ordinary",],);
   });
 
   test("rewrite is granted only by exact role.tools membership", () => {
@@ -108,4 +120,101 @@ describe("external tools in gatePluginToolsByRole", () => {
     setFlag(true,);
     expect(gatePluginToolsByRole("missing-role",),).toEqual([],);
   });
+});
+
+/** One synthetic registry row — the metadata the gate must consult. */
+function row(name: string, overrides: Partial<ToolRegistryEntry> = {},): ToolRegistryEntry {
+  return {
+    name,
+    domain: "source-code",
+    cost: "cheap",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+    ...overrides,
+  };
+}
+
+const SYNTHETIC_ROWS: readonly ToolRegistryEntry[] = [
+  row("syn_read_ext", { requiresExternalTools: true, },),
+  row("syn_write_ext", { sideEffects: "write", requiresExternalTools: true, },),
+  row("syn_high_role", { minRole: ChatParticipantRole.Owner, },),
+  row("syn_plain_write", { sideEffects: "write", },),
+];
+const SYNTHETIC_NAMES = ["syn_read_ext", "syn_write_ext", "syn_high_role", "syn_plain_write", "ordinary",];
+
+describe("registry-metadata authorization", () => {
+  beforeEach(() => {
+    registry.unregisterAll();
+    registry.register(plugin,);
+    registry.addTools("tool-gate-test", SYNTHETIC_NAMES.map((name,) => tool(name,)),);
+    registry.addAgentRoles("tool-gate-test", [{
+      id: "syn-role",
+      name: "Synthetic role",
+      description: "names every synthetic tool",
+      systemPrompt: "",
+      tools: SYNTHETIC_NAMES,
+    },],);
+  },);
+
+  const CASES: readonly {
+    name: string;
+    agentRole: string | null;
+    participantRole: string | null;
+    flag: boolean;
+    expected: string[];
+  }[] = [
+    {
+      name: "unassigned + flag on: no external, no write, no high-role row",
+      agentRole: null,
+      participantRole: ChatParticipantRole.Owner,
+      flag: true,
+      expected: ["ordinary",],
+    },
+    {
+      name: "unassigned + flag off: the same denial comes from metadata, not a name list",
+      agentRole: null,
+      participantRole: null,
+      flag: false,
+      expected: ["ordinary",],
+    },
+    {
+      name: "assigned member naming every tool: the owner-only row is denied",
+      agentRole: "syn-role",
+      participantRole: ChatParticipantRole.Member,
+      flag: true,
+      expected: ["syn_read_ext", "syn_write_ext", "syn_plain_write", "ordinary",],
+    },
+    {
+      name: "assigned owner naming every tool: minRole satisfied",
+      agentRole: "syn-role",
+      participantRole: ChatParticipantRole.Owner,
+      flag: true,
+      expected: SYNTHETIC_NAMES,
+    },
+    {
+      name: "assigned with an unresolved participant role ranks lowest",
+      agentRole: "syn-role",
+      participantRole: null,
+      flag: true,
+      expected: ["syn_read_ext", "syn_write_ext", "syn_plain_write", "ordinary",],
+    },
+    {
+      name: "assigned + flag off: requiresExternalTools rows are denied",
+      agentRole: "syn-role",
+      participantRole: ChatParticipantRole.Owner,
+      flag: false,
+      expected: ["syn_high_role", "syn_plain_write", "ordinary",],
+    },
+  ];
+
+  for (const testCase of CASES) {
+    test(testCase.name, () => {
+      setFlag(testCase.flag,);
+      const gated = gatePluginToolsByRole(testCase.agentRole, testCase.participantRole, SYNTHETIC_ROWS,);
+      expect(gated.map((t,) => t.name),).toEqual(testCase.expected,);
+    },);
+  }
 });

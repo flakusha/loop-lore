@@ -56,7 +56,23 @@ export async function buildProviderRequest(opts: {
     lookupFailed = true;
   }
 
-  const pluginTools = lookupFailed ? [] : gatePluginToolsByRole(roleRow?.agent_role ?? null,);
+  // The actor's chat participant role decides `minRole` authorization. A miss or
+  // a failure ranks lowest (guest) — it must never widen the tool surface.
+  let participantRole: string | null = null;
+  try {
+    const participant = await database
+      .selectFrom("chat_participants",)
+      .select(["role_in_chat",],)
+      .where("chat_id", "=", input.chatId,)
+      .where("actor_id", "=", input.actorId,)
+      .executeTakeFirst();
+
+    participantRole = participant?.role_in_chat ?? null;
+  } catch {
+    participantRole = null;
+  }
+
+  const pluginTools = lookupFailed ? [] : gatePluginToolsByRole(roleRow?.agent_role ?? null, participantRole,);
 
   const tools = pluginTools.length > 0
     ? Array.from(pluginTools, (t,) => ({
