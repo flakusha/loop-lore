@@ -90,6 +90,15 @@ describe("ProfileSelector budget prognosis", () => {
 
     const picks = await selector.select({ taskType: "mechanical", needsCapabilities: ["tools",], },);
 
-    expect(picks,).toEqual([{ profile: "p", tier: "fast", model: "p/free", },],);
+    expect(picks,).toEqual([
+      expect.objectContaining({
+        profile: "p",
+        tier: "fast",
+        model: "p/free",
+        cost: 0,
+        headroom: undefined,
+        quality: undefined,
+      },),
+    ],);
   });
 });

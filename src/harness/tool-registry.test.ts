@@ -172,6 +172,7 @@ describe("worktree tool factory", () => {
     expect(fake.calls()?.cwd,).toBe(root,);
   });
 });
+
 describe("discover_tools chat surface (/tools)", () => {
   const deps = {
     enabled: () => true,

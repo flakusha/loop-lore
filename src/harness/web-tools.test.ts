@@ -114,6 +114,7 @@ function handle(m) {
   if (m.id !== undefined) { send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown " + m.method } }); }
 }
 `;
+
 function promptCtx(): AssembleContext {
   return { params: {}, } as unknown as AssembleContext;
 }

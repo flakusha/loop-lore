@@ -62,6 +62,7 @@ function discoverRouteModules(repoRoot: string,): string[] {
         walk(path,);
         continue;
       }
+
       if (!/\.(ts|tsx|mts|js|mjs)$/.test(entry.name,)) { continue; }
       const rel = relative(repoRoot, path,);
       if (rel.startsWith("src/routes/",)) { continue; }
@@ -72,6 +73,7 @@ function discoverRouteModules(repoRoot: string,): string[] {
       found.push(rel,);
     }
   };
+
   for (const dir of ["src", "packages",]) { walk(join(repoRoot, dir,),); }
   return found.sort();
 }
