@@ -37,6 +37,37 @@
           <input class="form-input" style="font-size: 12px" x-model="actorId" data-testid="harness-queue-actor" />
         </label>
       </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-2); margin-top: var(--space-2)">
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.turnKey")}}}</span>
+          <input class="form-input" style="font-size: 12px" x-model="turnKey" data-testid="harness-queue-turn-key" />
+        </label>
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.model")}}}</span>
+          <input class="form-input" style="font-size: 12px" x-model="model" data-testid="harness-queue-model" />
+        </label>
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.priority")}}}</span>
+          <input class="form-input" style="font-size: 12px" x-model="priority" data-testid="harness-queue-priority" />
+        </label>
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.deadline")}}}</span>
+          <input class="form-input" style="font-size: 12px" x-model="deadline" data-testid="harness-queue-deadline" />
+        </label>
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.worktreeRef")}}}</span>
+          <input
+            class="form-input"
+            style="font-size: 12px"
+            x-model="worktreeRef"
+            data-testid="harness-queue-worktree"
+          />
+        </label>
+        <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px">
+          <span>{{{t("harnessQueue.batchId")}}}</span>
+          <input class="form-input" style="font-size: 12px" x-model="batchId" data-testid="harness-queue-batch" />
+        </label>
+      </div>
       <label style="font-size: 12px; display: flex; flex-direction: column; gap: 4px; margin-top: var(--space-2)">
         <span>{{{t("harnessQueue.prompt")}}}</span>
         <textarea

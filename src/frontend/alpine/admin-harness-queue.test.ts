@@ -8,6 +8,7 @@ import "./i18n.test-helper";
 import { expect, test, } from "bun:test";
 import type { ApiFetchMock, } from "../tests/test-types";
 import {
+  buildHarnessQueueEnqueuePayload,
   canCancelHarnessQueueTurn,
   createAdminHarnessQueue,
   harnessQueueErrorMessage,
@@ -53,6 +54,73 @@ function queued(id: string,): HarnessQueueTurn {
     status: "queued",
   };
 }
+
+test("enqueue payload carries every optional field when filled", () => {
+  const result = buildHarnessQueueEnqueuePayload({
+    profile: " omp ",
+    prompt: " hi ",
+    chatId: " chat ",
+    actorId: " actor ",
+    turnKey: " key-1 ",
+    model: " zai/flash ",
+    priority: " 2 ",
+    deadline: "2026-12-05T10:00:00Z",
+    worktreeRef: " queue-optional ",
+    batchId: " batch-1 ",
+  },);
+
+  expect(result.ok,).toBe(true,);
+  if (!result.ok) { return; }
+  expect(result.payload,).toEqual({
+    turns: [{
+      profile: "omp",
+      prompt: "hi",
+      chatId: "chat",
+      actorId: "actor",
+      turnKey: "key-1",
+      model: "zai/flash",
+      priority: 2,
+      deadline: "2026-12-05T10:00:00.000Z",
+      worktreeRef: "queue-optional",
+    },],
+    batchId: "batch-1",
+  },);
+});
+
+test("enqueue payload omits blank optionals and refuses invalid ones", () => {
+  const required = { profile: "omp", prompt: "hi", chatId: "chat", actorId: "actor", };
+  const blank = buildHarnessQueueEnqueuePayload({
+    ...required,
+    turnKey: " ",
+    model: "",
+    priority: "",
+    deadline: "",
+    worktreeRef: "  ",
+    batchId: "",
+  },);
+
+  expect(blank,).toEqual({ ok: true, payload: { turns: [required,], }, },);
+
+  const base = {
+    ...required,
+    turnKey: "",
+    model: "",
+    priority: "",
+    deadline: "",
+    worktreeRef: "",
+    batchId: "",
+  };
+
+  expect(buildHarnessQueueEnqueuePayload({ ...base, priority: "NaN", },),).toEqual({
+    ok: false,
+    reason: "optional",
+  },);
+
+  expect(buildHarnessQueueEnqueuePayload({ ...base, deadline: "2026-12-05", },),).toEqual({
+    ok: false,
+    reason: "optional",
+  },);
+});
 
 test("cancel is offered only for queued turns", () => {
   expect(canCancelHarnessQueueTurn(queued("qf-guard-queued",),),).toBe(true,);
