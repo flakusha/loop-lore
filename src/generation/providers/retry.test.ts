@@ -210,5 +210,34 @@ describe("withProviderRetry", () => {
       expect(calls,).toBe(1,);
       expect(budget.attemptsUsed,).toBe(1,);
     });
+
+    test("a wait-until-available 429 stops retries and carries the reset instant", async () => {
+      const budget = new RerouteBudget({
+        maxAttempts: 4,
+        quotaBlocked: () => "wait-until-available",
+        quotaAvailableAt: () => 1_800_000,
+      },);
+
+      let calls = 0;
+
+      await withProviderRetry(
+        () => {
+          calls++;
+          return Promise.reject(new ProviderError("upstream 429", undefined, 429, true,),);
+        },
+        3,
+        undefined,
+        budget,
+      ).then(
+        () => expect.unreachable(),
+        (error: unknown,) => {
+          expect(error,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+          expect((error as RerouteBudgetExhaustedError).quotaOutcome,).toBe("wait-until-available",);
+          expect((error as RerouteBudgetExhaustedError).availableAtMs,).toBe(1_800_000,);
+        },
+      );
+
+      expect(calls,).toBe(1,);
+    });
   });
 });

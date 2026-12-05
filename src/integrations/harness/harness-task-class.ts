@@ -56,7 +56,7 @@ export function tierVerdictForTaskClass(taskClass: HarnessTaskClass | undefined,
 }
 
 /**
- * Gate a free model out of review/grading work unless the caller supplies
+ * Default OFF: free review/grading is denied unless the caller supplies
  * evidence clearing both floors. Paid models and other classes are unaffected.
  * @param taskClass - declared harness work class, or undefined
  * @param free - the already-resolved free fact (null = unknown)

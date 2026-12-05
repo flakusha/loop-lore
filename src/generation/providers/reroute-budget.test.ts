@@ -19,7 +19,7 @@ describe("RerouteBudget", () => {
   });
 
   test("exhaustion error is named, coded and carries no prompt or credential", () => {
-    const error = new RerouteBudgetExhaustedError("exhausted", 3,);
+    const error = new RerouteBudgetExhaustedError({ reason: "exhausted", maxAttempts: 3, },);
 
     expect(error,).toBeInstanceOf(RerouteBudgetExhaustedError,);
     expect(error.code,).toBe(REROUTE_BUDGET_EXHAUSTED_CODE,);
@@ -37,7 +37,13 @@ describe("RerouteBudget", () => {
 
     expect(budget.tryAttempt().admitted,).toBe(true,);
     quotaReportArrived = true;
-    expect(budget.tryAttempt(),).toEqual({ admitted: false, reason: "quota-blocked", attemptsUsed: 1, },);
+    expect(budget.tryAttempt(),).toEqual({
+      admitted: false,
+      reason: "quota-blocked",
+      attemptsUsed: 1,
+      quotaOutcome: "disable-subagents",
+    },);
+
     expect(budget.attemptsUsed,).toBe(1,);
     expect(budget.exhausted,).toBe(false,);
   });
@@ -54,6 +60,42 @@ describe("RerouteBudget", () => {
 
     expect(budget.tryAttempt().admitted,).toBe(true,);
     expect(calls,).toBe(0,);
+  });
+
+  test("a 429 that disables subagents stops with an explicit outcome", () => {
+    const budget = new RerouteBudget({
+      maxAttempts: 4,
+      quotaBlocked: () => "disable-subagents",
+    },);
+
+    expect(budget.tryAttempt().admitted,).toBe(true,);
+    expect(budget.tryAttempt(),).toEqual({
+      admitted: false,
+      reason: "quota-blocked",
+      attemptsUsed: 1,
+      quotaOutcome: "disable-subagents",
+    },);
+
+    expect(budget.attemptsUsed,).toBe(1,);
+  });
+
+  test("a 429 that waits until available reports the injected reset instant", () => {
+    const budget = new RerouteBudget({
+      maxAttempts: 4,
+      quotaBlocked: () => "wait-until-available",
+      quotaAvailableAt: () => 1_800_000,
+    },);
+
+    expect(budget.tryAttempt().admitted,).toBe(true,);
+    expect(budget.tryAttempt(),).toEqual({
+      admitted: false,
+      reason: "quota-blocked",
+      attemptsUsed: 1,
+      quotaOutcome: "wait-until-available",
+      availableAtMs: 1_800_000,
+    },);
+
+    expect(budget.attemptsUsed,).toBe(1,);
   });
 
   test("zero cap is exhausted from the start", () => {

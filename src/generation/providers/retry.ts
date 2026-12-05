@@ -56,7 +56,14 @@ export async function withProviderRetry<A,>(
     if (budget === undefined) { return run(); }
     const admission = budget.tryAttempt();
     if (!admission.admitted) {
-      return Promise.reject(new RerouteBudgetExhaustedError(admission.reason, budget.maxAttempts,),);
+      return Promise.reject(
+        new RerouteBudgetExhaustedError({
+          reason: admission.reason,
+          maxAttempts: budget.maxAttempts,
+          quotaOutcome: admission.quotaOutcome,
+          availableAtMs: admission.availableAtMs,
+        },),
+      );
     }
 
     return run();
