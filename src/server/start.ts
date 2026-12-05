@@ -60,7 +60,13 @@ import {
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
-import { getHarnessRuntime, initHarnessRuntime, } from "../integrations/harness/runtime";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {
@@ -381,6 +387,7 @@ export async function start() {
   // run time under the enqueueing principal.
   if (harnessAcp.enabled && features.harness) {
     initHarnessTurnQueue({ database, runtime: getHarnessRuntime, },);
+    await refreshHarnessGradingScores(database,);
   }
 
   // Materialize operator-entered provider instances (system_config) into the
