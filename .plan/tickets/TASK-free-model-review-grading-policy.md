@@ -3,7 +3,7 @@
 
 # TASK: Free model review grading policy
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-model-rankings-history
@@ -64,3 +64,9 @@ Scoped boundary: this ticket owns grading rows and the free-source policy flag;
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §6 Q7
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, §4 item 7, §5
+
+## Operator decision (2026-12-05)
+
+- A4: complexity/urgency come from the typed caller field; message classification is a low-priority stub. `// TODO(operator, 2026-12-05): implement message classification; typed caller field is authoritative meanwhile.`
+- A5: keep current grade precedence. `// TODO(operator, 2026-12-05): tune grade precedence, disagreement threshold and window alignment after measurement.`
+- A8: free review/grading is default off with a sample/confidence floor; explicit model pins are never overridden.

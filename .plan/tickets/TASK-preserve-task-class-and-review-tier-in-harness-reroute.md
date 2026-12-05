@@ -3,7 +3,7 @@
 
 # TASK: Preserve task class and review tier in harness reroute
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -63,3 +63,9 @@ Evidence: `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, �
 
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, §4 item 7, §5
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §6 Q7
+
+## Operator decision (2026-12-05)
+
+- A4: a declared class arrives through the typed caller field; message classification is deferred. `// TODO(operator, 2026-12-05): implement message classification; typed caller field is authoritative for class now.`
+- A5: keep current grade precedence. `// TODO(operator, 2026-12-05): tune grade precedence, disagreement threshold and window alignment after measurement.`
+- A8: free review/grading is default off with a sample/confidence floor.

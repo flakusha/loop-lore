@@ -3,7 +3,7 @@
 
 # TASK: Free-to-paid alias meritocracy gate
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Large
 **Epic:** epic-model-rankings-history
@@ -67,3 +67,11 @@ Evidence: `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, �
 
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, §4 item 10, §5
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §6 Q8
+
+## Operator decision (2026-12-05)
+
+- A1: vendor-advertised free is the truth source. `// TODO(operator, 2026-12-05): distinguish advertised-free-but-consuming-subscription-credits from genuinely free before admitting it.`
+- A3: acknowledgement is per model/flavor/version; no implicit alias on discovery change. `// TODO(operator, 2026-12-05): unify acknowledgement only after e2e confirmation.`
+- A5: keep current grade precedence. `// TODO(operator, 2026-12-05): tune grade precedence and disagreement thresholds after measurement.`
+- A6: shared reroute budget with an operator-entered cap. `// TODO(operator, 2026-12-05): set the manual spend-cap amount/window; 429 covers disable-subagents and wait-until-available.`
+- A7: no alias inheritance of retired free grade history. `// TODO(operator, 2026-12-05): merge/migrate free grade history into the nonfree model on promotion; no inheritance now.`

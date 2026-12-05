@@ -3,7 +3,7 @@
 
 # TASK: Model-level free-tier restriction gate
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -62,3 +62,7 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.8, �
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.8, §5, §6 Q5
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 4, §5
+
+## Operator decision (2026-12-05)
+
+- A3: acknowledgement is per model/flavor/version; default deny until the tuple is recorded and audited. `// TODO(operator, 2026-12-05): revisit a unified acknowledgement approach only after e2e confirmation of the per-model/flavor/version flow.`

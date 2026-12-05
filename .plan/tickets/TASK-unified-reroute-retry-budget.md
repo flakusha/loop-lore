@@ -3,7 +3,7 @@
 
 # TASK: Unified reroute retry budget
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -62,3 +62,7 @@ Evidence: `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, �
 
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §2, §4 item 8, §5
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §2 A14
+
+## Operator decision (2026-12-05)
+
+- A6: one shared per-turn budget across HTTP, failover and candidates, with a named exhaustion error; queue failures stay terminal. 429 covers both disable-subagents and wait-until-available. `// TODO(operator, 2026-12-05): apply the manual spend-cap amount/window to alias and reroute; no blind backoff policy.`
