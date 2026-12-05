@@ -118,6 +118,15 @@ export async function renderCurrentScene(
     settings = applyTemplateOverrides(baseSettings, scene, state.currentWorldId,);
   }
 
+  // Location triggers queue one template id. Consume and clear it before the
+  // mount so replaying the event cannot stack a stale override on later renders.
+  const pending = state.pendingTrigger;
+  state.pendingTrigger = null;
+  if (pending && pending.chatId === state.currentChatId) {
+    const triggered = resolveAnyTemplate(pending.templateId, state.currentWorldId,);
+    if (triggered) { settings = applyResolvedTemplate(settings, triggered, scene.templateVars ?? {},); }
+  }
+
   const prevIndex = animate ? state.currentIndex - 1 : -1;
   const outgoing = animate && prevIndex >= 0 ? container.querySelector<HTMLElement>(".vn-scene",) : null;
 
