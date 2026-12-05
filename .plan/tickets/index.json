@@ -355,7 +355,7 @@
       "load-induced"
     ],
     "source": ".plan/tickets/BUG-admin-model-news-weight-change-test-times-out-under-parallel.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-ADMIN-PLUGIN-ENABLE-ROUTE-LEAVES-HALF-REGISTERED-ONLOAD-STAT": {
     "hash": "c4dd53c",
@@ -1067,7 +1067,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-assistant-personality-character-voice-ownership.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-ASYNC-ORPHAN-SPILL-RETENTION-SWEEP-SILENTLY-DELETED-BY-WORKT": {
     "hash": "91b384a",
@@ -1277,7 +1277,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-auto-started-servers-block-on-a-full-stdout-stderr-pipe-nobo.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-AUX-PIPELINE-PROMPT-REEXPORT-ASYMMETRY": {
     "epic": "epic-aux-enrichment-pipeline",
@@ -2049,7 +2049,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-cache-residency-tiebreak-unreachable-default-routing.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-CALLAUX-GRACEFUL-FAILURE-THROWS-ON-EMPTY-CONFIG": {
     "epic": "",
@@ -2336,7 +2336,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-character-list-and-detail-expose-nsfw-rated-characters-to-ga.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-CHARACTER-SEED-DEDUPES-ON-DISPLAY-NAME": {
     "hash": "b49e30e",
@@ -2493,7 +2493,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-chat-creation-swallows-unknown-participant-fk-and-is-not-ato.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-CHAT-FORMAT-WRAPPER-CORRUPTS-CONTENT-VIA-STRING-REPLACE-REPL": {
     "hash": "a58851b",
@@ -3266,7 +3266,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-CONSUMEQUOTA-ACCEPTS-NEGATIVE-COSTS-RAISING-REMAINING-ABOVE-.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-CONTENT-HASH-NAMING-FOR-GENERATED-ASSETS": {
     "hash": "f7527f0",
@@ -3628,7 +3628,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-delegate-spawn-chatid-ownership-not-checked.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-DELETE-ALL-DATA-CALLS-NONEXISTENT-DELETE-USERS-ME-ROUTE": {
     "hash": "8d44816",
@@ -4399,7 +4399,7 @@
       "export"
     ],
     "source": ".plan/tickets/BUG-export-zips-asset-storage-path-rows-without-storage-root-con.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-EXTRACTJSONOBJECT-SLICES-AN-UNBOUNDED-LLM-RESPONSE-BEFORE-JS": {
     "hash": "cb56562",
@@ -4988,7 +4988,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-free-model-id-pinned-into-wrong-flavor.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-FRONTEND-CHAT-SEEN-STATE-BROKEN-NULL-ACTORID-DEAD-POPOVER-PO": {
     "epic": "",
@@ -5212,7 +5212,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-game-state-prompt-grid-keys-reject-valid-blocks.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-GAME-STATE-PROMPT-READBACK-USES-WRONG-GRID-KEYS": {
     "hash": "c047b89",
@@ -6025,7 +6025,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-harness-profile-selector-quota-double-fetch-ttl-bypass.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-HARNESS-QUEUE-BOOT-RECOVERY-FAILS-OTHER-INSTANCES-INFLIGHT-T": {
     "hash": "6887ad6",
@@ -6154,7 +6154,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-honkbox-upload-drops-artifact-mime-metadata.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-HOT-RELOAD-TEST-TS-ASSERTS-TRIVIALLY-TRUE-ON-EMFILE-ENOENT-C": {
     "epic": "",
@@ -6246,7 +6246,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-i-o-heavy-db-test-files-exceed-bun-s-5s-default-per-test-tim.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-I18N-TEST-RESTORE-GUARD-LEAKS-STUBBED-LOCALE-STRINGS-ACROSS-": {
     "hash": "bb51e44",
@@ -9220,7 +9220,7 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/BUG-RECEIPT-CARRY-SILENTLY-DELETES-JOB-ENTRIES-WHOSE-FIRST-KEY-I.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-RECORDSECRETFOUND-READ-MODIFY-WRITE-LOSES-CONCURRENT-SECRETS": {
     "hash": "b9235db",
@@ -9418,7 +9418,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-reroute-tool-side-effect-idempotency.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-RESOLVEFLAGBODY-SCHEMA-ALLOWS-UPHELD-BUT-SERVICE-TYPE-EXPECT": {
     "epic": "epic-nsfw-moderation-priority",
@@ -9458,7 +9458,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-ROLLLOOTTABLE-YIELDS-QUANTITY-BELOW-MIN-QUANTITY-WHEN-MAX-QU.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-ROTATEKEYONLEAVE-PARTIAL-FAILURE-LEAVES-MIXED-KEY-STATE-NON-": {
     "epic": "",
@@ -9621,7 +9621,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-runexternal-timeout-drops-partial-stdout.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-RUNOFFLOADPASS-PHASE1-SPILL-AND-DB-UPDATE-NOT-ATOMIC": {
     "epic": "",
@@ -10336,7 +10336,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-stale-free-model-survives-listing-failure.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-STALE-HASHED-BUNDLES-IN-DIST-PUBLIC-MAKE-THE-SERVED-PAGE-RUN": {
     "hash": "f233522",
@@ -11931,7 +11931,7 @@
       "host"
     ],
     "source": ".plan/tickets/BUG-xdg-instance-slug-collides-on-same-port-different-host.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "2f43dc0"
   },
   "BUG-XDG-INSTANCE-SLUG-NOT-DERIVED-FROM-CONFIGURED-PORT": {
@@ -11952,7 +11952,7 @@
       "data-loss"
     ],
     "source": ".plan/tickets/BUG-xdg-instance-slug-not-derived-from-configured-port.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "9572396"
   },
   "BUG-XDG-LEGACY-DB-DETECTION-POINTS-AT-NON-LEGACY-PATH": {
@@ -11972,7 +11972,7 @@
       "warning"
     ],
     "source": ".plan/tickets/BUG-xdg-legacy-db-detection-points-at-non-legacy-path.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "7c111dd"
   },
   "BUG-XSS-FAIL-OPEN-WHEN-DOMPURIFY-MISSING": {
