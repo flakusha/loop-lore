@@ -2918,6 +2918,13 @@
     "colChat": "Chat",
     "colActor": "Actor",
     "colCreated": "Created",
-    "colActions": "Actions"
+    "colActions": "Actions",
+    "turnKey": "Turn key",
+    "model": "Model",
+    "priority": "Priority",
+    "deadline": "Deadline (ISO 8601)",
+    "worktreeRef": "Worktree ref",
+    "batchId": "Batch ID",
+    "invalidOptional": "Priority must be a number and deadline an ISO date-time."
   }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 290
+
 /**
  * Admin harness turn-queue panel state.
  *
@@ -14,6 +16,7 @@
  * never sends that request. 401/403 are ordinary states on this admin page and
  * render as messages rather than crashing the panel.
  */
+import { toDate, } from "../../utils/date";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -40,6 +43,90 @@ export interface HarnessQueueTurn {
  */
 export function canCancelHarnessQueueTurn(row: HarnessQueueTurn,): boolean {
   return row.status === "queued";
+}
+
+/** The enqueue form, bound field-for-field by the panel partial. */
+export interface HarnessQueueEnqueueForm {
+  profile: string;
+  prompt: string;
+  chatId: string;
+  actorId: string;
+  turnKey: string;
+  model: string;
+  priority: string;
+  deadline: string;
+  worktreeRef: string;
+  batchId: string;
+}
+
+/** POST body for /harness/queue; blank optionals are absent, not empty. */
+export interface HarnessQueueEnqueuePayload {
+  turns: {
+    profile: string;
+    prompt: string;
+    chatId: string;
+    actorId: string;
+    turnKey?: string;
+    model?: string;
+    priority?: number;
+    deadline?: string;
+    worktreeRef?: string;
+  }[];
+  batchId?: string;
+}
+
+/** `optional` marks a non-finite priority or a non-date-time deadline. */
+export type HarnessQueuePayloadResult =
+  | { ok: true; payload: HarnessQueueEnqueuePayload }
+  | { ok: false; reason: "required" | "optional" };
+
+/** The route date-time format needs a time component, not a bare date. */
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/**
+ * Build the enqueue body from the form, mirroring the route contract:
+ * non-empty strings, finite priority, ISO date-time; blank optionals omitted.
+ * `worktreeRef` passes through untouched — the route resolves it against the
+ * request principal and the server cwd, so the client cannot preempt it.
+ * @param form - the panel form state
+ * @returns the payload or the first validation failure
+ */
+export function buildHarnessQueueEnqueuePayload(form: HarnessQueueEnqueueForm,): HarnessQueuePayloadResult {
+  const profile = form.profile.trim();
+  const prompt = form.prompt.trim();
+  const chatId = form.chatId.trim();
+  const actorId = form.actorId.trim();
+  if (!profile || !prompt || !chatId || !actorId) { return { ok: false, reason: "required", }; }
+
+  const turn: HarnessQueueEnqueuePayload["turns"][number] = { profile, prompt, chatId, actorId, };
+  const turnKey = form.turnKey.trim();
+  if (turnKey) { turn.turnKey = turnKey; }
+  const model = form.model.trim();
+  if (model) { turn.model = model; }
+  const worktreeRef = form.worktreeRef.trim();
+  if (worktreeRef) { turn.worktreeRef = worktreeRef; }
+
+  const priorityRaw = form.priority.trim();
+  if (priorityRaw) {
+    const priority = Number(priorityRaw,);
+    if (!Number.isFinite(priority,)) { return { ok: false, reason: "optional", }; }
+    turn.priority = priority;
+  }
+
+  const deadlineRaw = form.deadline.trim();
+  if (deadlineRaw) {
+    const parsed = toDate(deadlineRaw,);
+    if (!DATE_TIME.test(deadlineRaw,) || Number.isNaN(parsed.getTime(),)) {
+      return { ok: false, reason: "optional", };
+    }
+
+    turn.deadline = parsed.toISOString();
+  }
+
+  const payload: HarnessQueueEnqueuePayload = { turns: [turn,], };
+  const batchId = form.batchId.trim();
+  if (batchId) { payload.batchId = batchId; }
+  return { ok: true, payload, };
 }
 
 /**
@@ -74,6 +161,12 @@ export interface AdminHarnessQueueState {
   prompt: string;
   chatId: string;
   actorId: string;
+  turnKey: string;
+  model: string;
+  priority: string;
+  deadline: string;
+  worktreeRef: string;
+  batchId: string;
   /** Load the queue (the panel's x-init calls this). */
   init(): Promise<void>;
   /** Reload the queue. */
@@ -103,6 +196,12 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     prompt: "",
     chatId: "",
     actorId: "",
+    turnKey: "",
+    model: "",
+    priority: "",
+    deadline: "",
+    worktreeRef: "",
+    batchId: "",
 
     async init() {
       await this.load();
@@ -129,12 +228,14 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
 
     async enqueue() {
       if (this.submitting) { return; }
-      const profile = this.profile.trim();
-      const prompt = this.prompt.trim();
-      const chatId = this.chatId.trim();
-      const actorId = this.actorId.trim();
-      if (!profile || !prompt || !chatId || !actorId) {
-        this.error = t("harnessQueue.formRequired",);
+      const result = buildHarnessQueueEnqueuePayload(this,);
+      if (!result.ok) {
+        this.error = t(
+          result.reason === "required"
+            ? "harnessQueue.formRequired"
+            : "harnessQueue.invalidOptional",
+        );
+
         return;
       }
 
@@ -145,9 +246,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
         await apiFetch("/api/v1/harness/queue", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json", },
-          body: jsonBody({
-            turns: [{ profile, prompt, chatId, actorId, },],
-          },),
+          body: jsonBody(result.payload,),
         },);
 
         this.message = t("harnessQueue.enqueued",);
