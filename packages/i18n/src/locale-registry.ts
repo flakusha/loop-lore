@@ -28,7 +28,9 @@ export const LOCALE_REGISTRY: Record<Locale, LocaleInfo> = {
  * @returns `LocaleInfo` for the locale, or `undefined` for unknown ids.
  */
 export function getLocaleInfo(locale: Locale,): LocaleInfo | undefined {
-  return LOCALE_REGISTRY[locale];
+  // Own-property lookup only: an inherited key (`constructor`, `toString`, …)
+  // must resolve to `undefined`, not to the prototype member.
+  return Object.hasOwn(LOCALE_REGISTRY, locale,) ? LOCALE_REGISTRY[locale] : undefined;
 }
 
 /**
