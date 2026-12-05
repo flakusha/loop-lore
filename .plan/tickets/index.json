@@ -5159,6 +5159,20 @@
     "source": ".plan/tickets/BUG-gallery-search-401s-anonymous-users-while-grid-serves-them.md",
     "status": "done"
   },
+  "BUG-GAME-CANVAS-LEAKS-POLL-AFTER-HTMX-SWAP": {
+    "hash": "8f9f49e",
+    "git_issue": "8f9f49e",
+    "extid": "BUG-GAME-CANVAS-LEAKS-POLL-AFTER-HTMX-SWAP",
+    "type": "BUG",
+    "title": "Game canvas leaks poll after htmx swap",
+    "label": "bug",
+    "priority": "high",
+    "epic": ".plan/epics/epic-2d-sprite-world.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-game-canvas-leaks-poll-after-htmx-swap.md",
+    "status": "open"
+  },
   "BUG-GAME-STATE-BLOCK-REGEX-TRUNCATES-PAYLOADS-CONTAINING-AN-INNE": {
     "hash": "1071224",
     "git_issue": "1071224",
@@ -5171,6 +5185,62 @@
     "tags": [],
     "source": ".plan/tickets/BUG-game-state-block-regex-truncates-payloads-containing-an-inne.md",
     "status": "done"
+  },
+  "BUG-GAME-STATE-PROMPT-GRID-KEYS-REJECT-VALID-BLOCKS": {
+    "hash": "9a864e2",
+    "git_issue": "9a864e2",
+    "extid": "BUG-GAME-STATE-PROMPT-GRID-KEYS-REJECT-VALID-BLOCKS",
+    "type": "BUG",
+    "title": "Game-state prompt grid keys reject valid blocks",
+    "label": "bug",
+    "priority": "critical",
+    "epic": ".plan/epics/epic-2d-sprite-world.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-game-state-prompt-grid-keys-reject-valid-blocks.md",
+    "status": "open"
+  },
+  "BUG-GAME-STATE-PROMPT-READBACK-USES-WRONG-GRID-KEYS": {
+    "hash": "c047b89",
+    "git_issue": "c047b89",
+    "extid": "BUG-GAME-STATE-PROMPT-READBACK-USES-WRONG-GRID-KEYS",
+    "type": "BUG",
+    "title": "Game-state prompt readback uses wrong grid keys",
+    "label": "bug",
+    "priority": "high",
+    "epic": ".plan/epics/epic-2d-sprite-world.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-game-state-prompt-readback-uses-wrong-grid-keys.md",
+    "status": "open"
+  },
+  "BUG-GAME-STATE-SAFEPARSE-ACCEPTS-INVALID-ENTITIES": {
+    "hash": "13a90ed",
+    "git_issue": "13a90ed",
+    "extid": "BUG-GAME-STATE-SAFEPARSE-ACCEPTS-INVALID-ENTITIES",
+    "type": "BUG",
+    "title": "Game-state safeParse accepts invalid entities",
+    "label": "bug",
+    "priority": "high",
+    "epic": ".plan/epics/epic-2d-sprite-world.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-game-state-safeparse-accepts-invalid-entities.md",
+    "status": "open"
+  },
+  "BUG-GAME-STATE-STAYS-STALE-AFTER-LOCATION-CHANGE": {
+    "hash": "c30ffc4",
+    "git_issue": "c30ffc4",
+    "extid": "BUG-GAME-STATE-STAYS-STALE-AFTER-LOCATION-CHANGE",
+    "type": "BUG",
+    "title": "Game state stays stale after location change",
+    "label": "bug",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-worlds-extension.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-game-state-stays-stale-after-location-change.md",
+    "status": "open"
   },
   "BUG-GATES-CSV-EQUALS-FORM-IS-SILENTLY-IGNORED-ONLY-THE-SPACE-SEP": {
     "hash": "fcbfd8f",
@@ -6042,6 +6112,20 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/BUG-HELP.md",
+    "status": "open"
+  },
+  "BUG-HI-DPI-RESIZE-BREAKS-CANVAS-HIT-TESTING": {
+    "hash": "62ac21a",
+    "git_issue": "62ac21a",
+    "extid": "BUG-HI-DPI-RESIZE-BREAKS-CANVAS-HIT-TESTING",
+    "type": "BUG",
+    "title": "Hi-DPI resize breaks canvas hit-testing",
+    "label": "bug",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-game-frontend-scenes.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-hi-dpi-resize-breaks-canvas-hit-testing.md",
     "status": "open"
   },
   "BUG-HONKBOX-UPLOAD-DROPS-ARTIFACT-MIME-METADATA": {
@@ -6956,6 +7040,20 @@
     "tags": [],
     "title": "Logout deletes session without signature or ownership check",
     "type": "BUG"
+  },
+  "BUG-LOOT-POST-RE-MINTS-WITHOUT-IDEMPOTENCY-KEY": {
+    "hash": "001f615",
+    "git_issue": "001f615",
+    "extid": "BUG-LOOT-POST-RE-MINTS-WITHOUT-IDEMPOTENCY-KEY",
+    "type": "BUG",
+    "title": "Loot POST re-mints without idempotency key",
+    "label": "bug",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-battle-action-systems.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-loot-post-re-mints-without-idempotency-key.md",
+    "status": "open"
   },
   "BUG-LORA-DISCOVER-MANAGE-ROUTES-LACK-ADMIN-GUARD": {
     "hash": "9310882",
@@ -8343,6 +8441,20 @@
     "tags": [],
     "source": ".plan/tickets/BUG-overlapping-federation-outbox-drain-passes-re-push-the-same-.md",
     "status": "done"
+  },
+  "BUG-OVERLAPPING-MAP-ZONES-RESOLVE-BY-FIRST-MATCH": {
+    "hash": "dacd4e3",
+    "git_issue": "dacd4e3",
+    "extid": "BUG-OVERLAPPING-MAP-ZONES-RESOLVE-BY-FIRST-MATCH",
+    "type": "BUG",
+    "title": "Overlapping map zones resolve by first match",
+    "label": "bug",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-worlds-extension.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-overlapping-map-zones-resolve-by-first-match.md",
+    "status": "open"
   },
   "BUG-OWNERSHIP-TRANSFER-BUTTON-IS-SHOWN-TO-EVERY-NON-OWNER-WHO-TH": {
     "hash": "ca3a02b",
@@ -10913,6 +11025,20 @@
     "tags": [],
     "title": "transport: strictUint8 applied to gzip path but not zstd/brotli",
     "type": "BUG"
+  },
+  "BUG-TRAVEL-DEDUPE-KEY-USES-WALL-CLOCK-MS": {
+    "hash": "35e7912",
+    "git_issue": "35e7912",
+    "extid": "BUG-TRAVEL-DEDUPE-KEY-USES-WALL-CLOCK-MS",
+    "type": "BUG",
+    "title": "Travel dedupe key uses wall-clock ms",
+    "label": "bug",
+    "priority": "high",
+    "epic": ".plan/epics/epic-fractal-locations.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-travel-dedupe-key-uses-wall-clock-ms.md",
+    "status": "open"
   },
   "BUG-TRAVEL-ROUTE-STOP-DELETE-IGNORES-ROUTEID-CROSS-WORLD-IDOR": {
     "epic": "epic-world-travel-time",
@@ -30033,6 +30159,20 @@
     "source": ".plan/tickets/TASK-asset-provenance-ledger-for-generated-assets.md",
     "status": "Not Started"
   },
+  "TASK-ASSET-PROVENANCE-UI-FOR-CANVAS-ASSETS": {
+    "hash": "bc65ead",
+    "git_issue": "bc65ead",
+    "extid": "TASK-ASSET-PROVENANCE-UI-FOR-CANVAS-ASSETS",
+    "type": "TASK",
+    "title": "Asset provenance UI for canvas assets",
+    "label": "task",
+    "priority": "low",
+    "epic": ".plan/epics/epic-asset-platform-capabilities.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-asset-provenance-ui-for-canvas-assets.md",
+    "status": "Postponed"
+  },
   "TASK-ASSET-RAG-CAPTION-FRESHNESS-AND-STRIP-BEFORE-INDEX-PRIVACY": {
     "epic": "epic-chat-privacy",
     "extid": "TASK-ASSET-RAG-CAPTION-FRESHNESS-AND-STRIP-BEFORE-INDEX-PRIVACY",
@@ -32859,6 +32999,20 @@
     "source": ".plan/tickets/TASK-bevy-export-profile.md",
     "status": "Not Started"
   },
+  "TASK-BIND-CHAT-CANVAS-TO-WORLD-MAP-ZONES": {
+    "hash": "d765703",
+    "git_issue": "d765703",
+    "extid": "TASK-BIND-CHAT-CANVAS-TO-WORLD-MAP-ZONES",
+    "type": "TASK",
+    "title": "Bind chat canvas to world map zones",
+    "label": "task",
+    "priority": "high",
+    "epic": ".plan/epics/epic-2d-sprite-world.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md",
+    "status": "open"
+  },
   "TASK-BKP-001-SQLITE-AUTOMATED-BACKUP": {
     "epic": "epic-database-backup-recovery",
     "extid": "TASK-BKP-001-SQLITE-AUTOMATED-BACKUP",
@@ -33154,6 +33308,20 @@
     "title": "Bound/Linked Travel Prompts (User + LLM Migration Suggestion)",
     "type": "TASK"
   },
+  "TASK-BOUND-WORLD-EVENT-LOG-GROWTH-WITH-PRUNE-JOB": {
+    "hash": "b79045f",
+    "git_issue": "b79045f",
+    "extid": "TASK-BOUND-WORLD-EVENT-LOG-GROWTH-WITH-PRUNE-JOB",
+    "type": "TASK",
+    "title": "Bound world_event_log growth with prune job",
+    "label": "task",
+    "priority": "high",
+    "epic": ".plan/epics/epic-exploration-discovery.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-bound-world-event-log-growth-with-prune-job.md",
+    "status": "open"
+  },
   "TASK-BOUNDED-ANONYMIZED-GRADING-REPORT-EXPORT": {
     "hash": "pending",
     "extid": "TASK-BOUNDED-ANONYMIZED-GRADING-REPORT-EXPORT",
@@ -33399,6 +33567,20 @@
     ],
     "title": "Browser console/page-error assertion",
     "type": "TASK"
+  },
+  "TASK-BROWSER-COVERAGE-FOR-CANVAS-AND-VN-WRITEBACK": {
+    "hash": "d4043c6",
+    "git_issue": "d4043c6",
+    "extid": "TASK-BROWSER-COVERAGE-FOR-CANVAS-AND-VN-WRITEBACK",
+    "type": "TASK",
+    "title": "Browser coverage for canvas and VN writeback",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-e2e-integration-testing.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-browser-coverage-for-canvas-and-vn-writeback.md",
+    "status": "open"
   },
   "TASK-BROWSER-E2E-COVERAGE-EXPANSION-PLAYWRIGHT-INTEGRATION": {
     "epic": "epic-testing-qa",
@@ -33790,6 +33972,20 @@
     "tags": [],
     "title": "Caddy TLS termination with automatic HTTPS",
     "type": "TASK"
+  },
+  "TASK-CANVAS-WORLD-METRICS-AND-AUDIT": {
+    "hash": "c65c338",
+    "git_issue": "c65c338",
+    "extid": "TASK-CANVAS-WORLD-METRICS-AND-AUDIT",
+    "type": "TASK",
+    "title": "Canvas world metrics and audit",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-analytics-observability.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-canvas-world-metrics-and-audit.md",
+    "status": "open"
   },
   "TASK-CAP-SEMANTIC-RECALL-TOPK-AND-PRE-BUDGET-COST-ACROSS-MEMORY-O": {
     "hash": "8eee692",
@@ -38379,6 +38575,20 @@
     "source": ".plan/tickets/TASK-consume-side-mcp-comfyui-local-blender-mcp-nodes-as-tools.md",
     "status": "open"
   },
+  "TASK-CONSUME-VN-TRIGGER-TEMPLATE-ON-SCENE-RENDER": {
+    "hash": "4d1a0f8",
+    "git_issue": "4d1a0f8",
+    "extid": "TASK-CONSUME-VN-TRIGGER-TEMPLATE-ON-SCENE-RENDER",
+    "type": "TASK",
+    "title": "Consume VN trigger template on scene render",
+    "label": "task",
+    "priority": "high",
+    "epic": ".plan/epics/epic-visual-novel-mode.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-consume-vn-trigger-template-on-scene-render.md",
+    "status": "open"
+  },
   "TASK-CONTENT-COMPRESSION-ZSTD-STREAMING": {
     "epic": "(none — proposed epic never materialized)",
     "extid": "TASK-CONTENT-COMPRESSION-ZSTD-STREAMING",
@@ -41859,6 +42069,20 @@
     "source": ".plan/tickets/TASK-egui-to-wasm-experimental-frontend-crate-json-client.md",
     "status": "done"
   },
+  "TASK-EGUI-TUI-WORLD-MAP-INVENTORY-READ-VIEWS": {
+    "hash": "a6e0c05",
+    "git_issue": "a6e0c05",
+    "extid": "TASK-EGUI-TUI-WORLD-MAP-INVENTORY-READ-VIEWS",
+    "type": "TASK",
+    "title": "egui TUI world map inventory read views",
+    "label": "task",
+    "priority": "low",
+    "epic": ".plan/epics/epic-experimental-egui-frontend.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-egui-tui-world-map-inventory-read-views.md",
+    "status": "Postponed"
+  },
   "TASK-EGUI-WASM-EMBED-SPIKE": {
     "hash": "pending",
     "extid": "TASK-EGUI-WASM-EMBED-SPIKE",
@@ -43124,6 +43348,20 @@
     "status": "open",
     "git_issue": "2722132"
   },
+  "TASK-EXPOSE-CANVAS-AND-VN-CONFIG-KNOBS": {
+    "hash": "c544814",
+    "git_issue": "c544814",
+    "extid": "TASK-EXPOSE-CANVAS-AND-VN-CONFIG-KNOBS",
+    "type": "TASK",
+    "title": "Expose canvas and VN config knobs",
+    "label": "task",
+    "priority": "low",
+    "epic": ".plan/epics/epic-config-extensions.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-expose-canvas-and-vn-config-knobs.md",
+    "status": "open"
+  },
   "TASK-EXPOSE-DEK-EXPORT-AND-IMPORT-OVER-THE-FEDERATION-WIRE-ROUTES": {
     "hash": "742e1ef",
     "git_issue": "742e1ef",
@@ -43150,6 +43388,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-expose-validation-harness-name.md",
     "status": "done"
+  },
+  "TASK-EXPOSE-ZONE-UPDATE-AND-DELETE-ROUTES": {
+    "hash": "8b72cc1",
+    "git_issue": "8b72cc1",
+    "extid": "TASK-EXPOSE-ZONE-UPDATE-AND-DELETE-ROUTES",
+    "type": "TASK",
+    "title": "Expose zone update and delete routes",
+    "label": "task",
+    "priority": "high",
+    "epic": ".plan/epics/epic-worlds-extension.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-expose-zone-update-and-delete-routes.md",
+    "status": "open"
   },
   "TASK-EXTEND-FE-BE-HARMONIZATION-GATE-TO-COVER-EXTERNAL-NON-HTMX-A": {
     "hash": "229d7a3",
@@ -46167,6 +46419,20 @@
     "tags": [],
     "title": "Generic /gen command for prompt-to-text",
     "type": "TASK"
+  },
+  "TASK-GENERIC-ITEM-USE-ROUTE-OUTSIDE-BATTLE": {
+    "hash": "a618bc6",
+    "git_issue": "a618bc6",
+    "extid": "TASK-GENERIC-ITEM-USE-ROUTE-OUTSIDE-BATTLE",
+    "type": "TASK",
+    "title": "Generic item-use route outside battle",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-inventory-ui.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-generic-item-use-route-outside-battle.md",
+    "status": "open"
   },
   "TASK-GENERIC-REBASE-GUARD-CHECKLIST": {
     "hash": "008b785",
@@ -49811,6 +50077,20 @@
     "title": "In-chat asset edit flow",
     "type": "TASK"
   },
+  "TASK-IN-CHAT-INVENTORY-PANEL-REUSING-INVENTORYFACTORY": {
+    "hash": "5d84c90",
+    "git_issue": "5d84c90",
+    "extid": "TASK-IN-CHAT-INVENTORY-PANEL-REUSING-INVENTORYFACTORY",
+    "type": "TASK",
+    "title": "In-chat inventory panel reusing inventoryFactory",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-inventory-ui.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-in-chat-inventory-panel-reusing-inventoryfactory.md",
+    "status": "open"
+  },
   "TASK-IN-COMFYUI-TRAINER-EVALUATION": {
     "hash": "9b554fe",
     "git_issue": "9b554fe",
@@ -51087,6 +51367,20 @@
     "source": ".plan/tickets/TASK-keep-vs-regenerate-grading-and-dedup-verdict-at-image-persis.md",
     "status": "Not Started"
   },
+  "TASK-KEYBOARD-AND-SCREEN-READER-CANVAS-TOKENS": {
+    "hash": "ecc6272",
+    "git_issue": "ecc6272",
+    "extid": "TASK-KEYBOARD-AND-SCREEN-READER-CANVAS-TOKENS",
+    "type": "TASK",
+    "title": "Keyboard and screen-reader canvas tokens",
+    "label": "task",
+    "priority": "high",
+    "epic": ".plan/epics/epic-accessibility-input.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-keyboard-and-screen-reader-canvas-tokens.md",
+    "status": "open"
+  },
   "TASK-KEYBOARD-NAVIGATION": {
     "epic": "epic-accessibility-input",
     "extid": "TASK-KEYBOARD-NAVIGATION",
@@ -51918,6 +52212,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-locale-variant-aware-eager-translation-comparator-en-vs-en-u.md",
     "status": "Not Started"
+  },
+  "TASK-LOCALIZE-CANVAS-VN-CHOICE-AND-MOOD-STRINGS": {
+    "hash": "bf9d0b0",
+    "git_issue": "bf9d0b0",
+    "extid": "TASK-LOCALIZE-CANVAS-VN-CHOICE-AND-MOOD-STRINGS",
+    "type": "TASK",
+    "title": "Localize canvas, VN choice and mood strings",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-i18n.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-localize-canvas-vn-choice-and-mood-strings.md",
+    "status": "open"
   },
   "TASK-LOCALIZE-SERVER-SIDE-BATTLE-SUMMARY-LINES": {
     "hash": "b91ed6f",
@@ -69037,6 +69345,20 @@
     "tags": [],
     "title": "VN: character sprite roster per chat",
     "type": "TASK"
+  },
+  "TASK-VN-CHOICE-FOCUS-AND-LIVE-STATE-AFTER-SELECT": {
+    "hash": "5c13f89",
+    "git_issue": "5c13f89",
+    "extid": "TASK-VN-CHOICE-FOCUS-AND-LIVE-STATE-AFTER-SELECT",
+    "type": "TASK",
+    "title": "VN choice focus and live state after select",
+    "label": "task",
+    "priority": "medium",
+    "epic": ".plan/epics/epic-accessibility-input.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-vn-choice-focus-and-live-state-after-select.md",
+    "status": "open"
   },
   "TASK-VN-CHOICE-OPT-IN": {
     "epic": "epic-visual-novel-mode",
