@@ -395,6 +395,7 @@ describe("first-run status", () => {
   afterEach(() => {
     if (savedStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
     else { process.env.LOOP_LORE_STATE_DIR = savedStateDir; }
+
     if (savedInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
     else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
   },);

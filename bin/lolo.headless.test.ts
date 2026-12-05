@@ -21,7 +21,7 @@ import {
   resetHeadlessCsrf,
   setHeadlessFetch,
 } from "../src/cli/headless";
-import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
+import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
 beforeEach(() => {
   resetHeadlessCsrf();
@@ -159,16 +159,15 @@ async function runAsync(
     stdout: "pipe",
     stderr: "pipe",
   },);
+
   if (options.stdin !== undefined) {
     proc.stdin?.write(options.stdin,);
     proc.stdin?.end();
   }
 
-  const [stdout, stderr, exitCode,] = await Promise.all([
-    new Response(proc.stdout,).text(),
-    new Response(proc.stderr,).text(),
-    proc.exited,
-  ],);
+  const stdout = await new Response(proc.stdout,).text();
+  const stderr = await new Response(proc.stderr,).text();
+  const exitCode = await proc.exited;
   return { exitCode, stdout, stderr, };
 }
 
@@ -219,6 +218,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(parsed.ok,).toBe(true,);
     if (parsed.ok) { expect(parsed.value,).toHaveProperty("error",); }
   });
+
   test("unknown command without flags exits 2 with a help hint", () => {
     const result = run("chatt",);
     expect(result.exitCode,).toBe(2,);
@@ -239,6 +239,7 @@ describe("bin/lolo.ts dispatch", () => {
       "uninstall",
       "backends",
     ];
+
     for (const command of commands) {
       const result = run(command, "--help",);
       expect(result.exitCode,).toBe(0,);
@@ -249,7 +250,8 @@ describe("bin/lolo.ts dispatch", () => {
   });
 
   test("--version and -v print the package version", () => {
-    const version = JSON.parse(readFileSync(new URL("../package.json", import.meta.url,), "utf8",),).version as string;
+    const pkgRaw = readFileSync(new URL("../package.json", import.meta.url,), "utf8",);
+    const version = jsonParseOr<{ version: string }>(pkgRaw, { version: "", },).version;
     for (const flag of ["--version", "-v",]) {
       const result = run(flag,);
       expect(result.exitCode,).toBe(0,);
@@ -296,6 +298,7 @@ describe("bin/lolo.ts dispatch", () => {
         LOOP_LORE_STATE_DIR: dir,
         LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
       };
+
       delete env.LOOP_LORE_INSTANCE;
       delete env.PORT;
       delete env.HOST;
@@ -318,6 +321,7 @@ describe("bin/lolo.ts dispatch", () => {
       LOOP_LORE_STATE_DIR: dir,
       LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
     };
+
     delete env.LOOP_LORE_INSTANCE;
     try {
       const loginPrompt = await runAsync(["login", "--username", "alice", "--json",], { env, stdin: "from-stdin\n", },);
@@ -328,18 +332,21 @@ describe("bin/lolo.ts dispatch", () => {
         ["login", "--username", "alice", "--password", "on-argv", "--json",],
         { env, },
       );
+
       expect(loginArgv.stderr,).toContain("warning: --password",);
 
       const byokPrompt = await runAsync(["byok", "add", "--provider", "openai", "--json",], {
         env,
         stdin: "sk-from-stdin\n",
       },);
+
       expect(byokPrompt.stdout,).toContain("Password: ",);
       expect(byokPrompt.stderr,).not.toContain("needs --key",);
 
       const byokArgv = await runAsync(["byok", "add", "--provider", "openai", "--key", "sk-on-argv", "--json",], {
         env,
       },);
+
       expect(byokArgv.stderr,).toContain("warning: --key",);
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
@@ -367,6 +374,7 @@ describe("bin/lolo.ts dispatch", () => {
       LOOP_LORE_STATE_DIR: dir,
       LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
     };
+
     delete env.NSFW_FLAG_REPORTER_HASH_SECRET;
     delete env.LOOP_LORE_INSTANCE;
     delete env.PORT;

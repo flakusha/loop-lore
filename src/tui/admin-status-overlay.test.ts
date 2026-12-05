@@ -60,11 +60,13 @@ function overviewFor(url: string, users: number,): Promise<FetchResult<unknown>>
   if (url.includes("/admin/stats",)) {
     return ok({ users, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },);
   }
+
   if (url.endsWith("/api/health",)) { return ok({ status: "ok", uptime: 42, providers: [], },); }
   if (url.includes("/watchdog/events",)) { return ok({ state: "idle", events: [], },); }
   if (url.includes("/cron/jobs",)) {
     return ok([{ name: "cleanup", schedule: "* * * * *", enabled: true, runCount: 2, },],);
   }
+
   return ok({ total: 1, aggregates: [], },);
 }
 
@@ -174,6 +176,7 @@ describe("AdminStatusOverlay", () => {
 
       return overviewFor(url, 2,);
     },);
+
     stubUsage();
     const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
     overlay.show();
@@ -200,6 +203,7 @@ describe("AdminStatusOverlay", () => {
       if (options?.method === "POST") { runCalls.push(url,); }
       return overviewFor(url, 2,);
     },);
+
     stubUsage();
     const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
     overlay.show();
@@ -218,6 +222,7 @@ describe("AdminStatusOverlay", () => {
     stubAdmin((url,) =>
       url.includes("/admin/stats",) ? gates[Math.min(statsCall++, 1,)]!.promise : overviewFor(url, 0,)
     );
+
     stubUsage();
     const overlay = new AdminStatusOverlay();
     overlay.show();
@@ -241,6 +246,7 @@ describe("AdminStatusOverlay", () => {
         repaints++;
       },
     },);
+
     hidden.show();
     const beforeResolve = repaints;
     hidden.hide();

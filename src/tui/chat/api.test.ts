@@ -289,6 +289,7 @@ describe("handleSend", () => {
         },
       ),
     );
+
     await pending;
 
     expect(getCaptured().url,).toContain("/chats/chat-1/messages",);

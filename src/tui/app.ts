@@ -433,6 +433,7 @@ export class TUIApp {
         : providers.length === 0
         ? "no-providers"
         : "ready";
+
       const next = result.ok ? formatProviderHealth(providers,) : HEALTH_UNAVAILABLE;
 
       // The first verdict is the operator's first-run guidance; later user

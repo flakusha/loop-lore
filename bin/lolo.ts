@@ -58,6 +58,7 @@ const COMMANDS: Record<string, true> = {
 const packageJson = safeJsonParse<{ version: string }>(
   readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
 );
+
 if (!packageJson.ok) { throw new Error("could not read package.json version",); }
 const VERSION = packageJson.value.version;
 
@@ -172,6 +173,7 @@ const VALUE_FLAGS: Record<string, true> = {
   "--password": true,
   "--key": true,
 };
+
 const BOOL_FLAGS: Record<string, true> = {
   "--stream": true,
   "--purge": true,
@@ -204,14 +206,17 @@ function parseGlobal(argv: string[],): GlobalFlags {
       flags.help = true;
       continue;
     }
+
     if (arg === "--json") {
       flags.json = true;
       continue;
     }
+
     if (arg === "--version" || arg === "-v") {
       flags.version = true;
       continue;
     }
+
     if (VALUE_FLAGS[name]) {
       flags.rest.push(arg,);
       if (eq < 0) {
@@ -229,10 +234,12 @@ function parseGlobal(argv: string[],): GlobalFlags {
       flags.rest.push(arg,);
       continue;
     }
+
     if (arg.startsWith("-",)) {
       flags.unknown.push(arg,);
       continue;
     }
+
     flags.rest.push(arg,);
   }
 
