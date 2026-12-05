@@ -11,6 +11,8 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
+import { emitWorldEvent, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertWorldConditions, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
@@ -20,7 +22,9 @@ import {
   CONDITIONS_KEEPALIVE_MS,
   CONDITIONS_POLL_INTERVAL_MS,
   FORECAST_DAYS,
+  loadArrivalDeltas,
   loadWorldConditions,
+  WORLD_ARRIVAL_EVENT,
   WorldConditionsStreamer,
   worldStreamRoutes,
 } from "./world-stream";
@@ -53,14 +57,19 @@ function parseFrames(chunk: string,): Array<{ event: string; data: string }> {
  * @param response
  * @param count
  */
-async function readFramesUntil(response: Response, count: number,): Promise<Array<{ event: string; data: string }>> {
+async function readFramesUntil(
+  response: Response,
+  count: number,
+  timeoutMs = 2_000,
+): Promise<Array<{ event: string; data: string }>> {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let buf = "";
   const { promise: done, resolve: finish, } = Promise.withResolvers<void>();
+  const deadline = Date.now() + timeoutMs;
 
   const pump = (async () => {
-    while (true) {
+    while (Date.now() < deadline) {
       const { value, done: rd, } = await reader.read();
       if (rd) {
         finish();
@@ -75,9 +84,9 @@ async function readFramesUntil(response: Response, count: number,): Promise<Arra
     }
   })();
 
-  await done;
-  await pump.catch(() => {},);
+  await Promise.race([done, Bun.sleep(timeoutMs + 100,),],);
   await reader.cancel().catch(() => {},);
+  await pump.catch(() => {},);
   return parseFrames(buf,);
 }
 
@@ -161,6 +170,72 @@ describe("WorldConditionsStreamer", () => {
     expect(frames[0]?.event,).toBe("conditions",);
     const payload = JSON.parse(frames[0]?.data ?? "{}",) as { timeOfDay: string | null };
     expect(payload.timeOfDay,).toBe("night",);
+  });
+
+  test("carries a transport:arrived delta on the conditions beat", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Arrival World", { id: arrivalWorldId, } as never,);
+    const transportId = uid();
+    const appended = await emitWorldEvent(discoveryDb(db,), {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: transportId,
+      actorId: null,
+      tick: 7,
+      payload: { routeId: "route-1", stopId: "stop-1", coords: { x: 1, y: 2, z: 3, }, },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${transportId}:stop-1:7`,
+    },);
+
+    expect(appended,).toBe(true,);
+
+    const res = new WorldConditionsStreamer(db, arrivalWorldId, 25,).open();
+    const frames = await readFramesUntil(res, 2,);
+    expect(frames.map((frame,) => frame.event),).toEqual(["conditions", WORLD_ARRIVAL_EVENT,],);
+    const conditions = JSON.parse(frames[0]?.data ?? "{}",) as Record<string, unknown>;
+    expect(Object.keys(conditions,).sort(),).toEqual([
+      "day",
+      "forecast",
+      "season",
+      "temperature",
+      "timeOfDay",
+      "weather",
+    ],);
+
+    const delta = JSON.parse(frames[1]?.data ?? "{}",) as {
+      id: string;
+      subjectId: string;
+      tickIndex: number;
+      payload: string;
+    };
+
+    expect(delta.id,).toBeString();
+    expect(delta.subjectId,).toBe(transportId,);
+    expect(delta.tickIndex,).toBe(7,);
+    expect(JSON.parse(delta.payload,),).toMatchObject({ stopId: "stop-1", },);
+  });
+
+  test("replayed ticks do not duplicate arrival deltas", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Replay World", { id: arrivalWorldId, } as never,);
+    const transportId = uid();
+    const event = {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: transportId,
+      actorId: null,
+      tick: 9,
+      payload: { stopId: "stop-2", },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${transportId}:stop-2:9`,
+    };
+
+    expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(true,);
+    const seen = new Set<string>();
+    const first = await loadArrivalDeltas(db, arrivalWorldId, seen,);
+    expect(first,).toHaveLength(1,);
+    for (const delta of first) { seen.add(delta.id,); }
+
+    expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(false,);
+    expect(await loadArrivalDeltas(db, arrivalWorldId, seen,),).toEqual([],);
   });
 
   test("emits again only when conditions change", async () => {

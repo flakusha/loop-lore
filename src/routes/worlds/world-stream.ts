@@ -21,6 +21,8 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { listWorldEvents, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
 import { ConditionsError, getConditions, } from "../../worlds/conditions";
 import {
   MINUTES_PER_DAY,
@@ -31,7 +33,7 @@ import {
   weatherAt,
 } from "../../worlds/conditions-rules";
 import { extractAuth, routeSpec, } from "../http-utils";
-import { sseStream, } from "../sse-stream";
+import { type SseSend, sseStream, } from "../sse-stream";
 import { requireWorldAccess, } from "./access";
 import type { HandleOpts, } from "./types";
 
@@ -42,6 +44,52 @@ export const CONDITIONS_KEEPALIVE_MS = 8_000;
 
 /** How many world-days ahead the forecast reaches. */
 export const FORECAST_DAYS = 3;
+
+/** Arrival event type, published as its own SSE frame on the conditions beat. */
+export const WORLD_ARRIVAL_EVENT = "transport:arrived";
+
+/** One un-emitted arrival row from the world event log. */
+export interface WorldArrivalDelta {
+  readonly id: string;
+  readonly subjectId: string | null;
+  readonly tickIndex: number;
+  readonly payload: string;
+}
+
+const ARRIVAL_PAGE_SIZE = 200;
+
+/**
+ * Read arrival rows this connection has not emitted yet, reusing the
+ * shared listing helper. Ids are random text, so a per-connection set
+ * is the cursor instead of a numeric one.
+ * ponytail: one 200-row page per beat; a world bursting past that needs a
+ * windowed cursor before this scales.
+ * @param database
+ * @param worldId
+ * @param seen ids already sent on this connection
+ * @returns the new arrival deltas, newest tick first
+ */
+export async function loadArrivalDeltas(
+  database: Kysely<DB>,
+  worldId: string,
+  seen: ReadonlySet<string>,
+): Promise<WorldArrivalDelta[]> {
+  const { data, } = await listWorldEvents(discoveryDb(database,), {
+    worldId,
+    eventType: WORLD_ARRIVAL_EVENT,
+    page: 1,
+    pageSize: ARRIVAL_PAGE_SIZE,
+  },);
+
+  return data
+    .filter((row,) => !seen.has(row.id,))
+    .map((row,) => ({
+      id: row.id,
+      subjectId: row.subject_id,
+      tickIndex: row.tick_index,
+      payload: row.payload,
+    }));
+}
 
 /** One forecast day as pushed over SSE. */
 export interface WorldConditionsForecastEntry {
@@ -145,8 +193,9 @@ export class WorldConditionsStreamer {
    */
   open(): Response {
     let lastFingerprint = "";
+    const seenArrivals = new Set<string>();
 
-    return sseStream(async (send,) => {
+    const beat = async (send: SseSend,) => {
       // loadWorldConditions never rejects for query failures; a transient DB
       // error skips the beat silently and the client keeps its stale snapshot.
       try {
@@ -159,7 +208,20 @@ export class WorldConditionsStreamer {
       } catch {
         // transient DB error — skip this tick, keep stream alive
       }
-    }, {
+
+      // Same beat as conditions: no second timer, no per-client poll loop.
+      try {
+        const arrivals = await loadArrivalDeltas(this.database, this.worldId, seenArrivals,);
+        for (const arrival of arrivals) {
+          seenArrivals.add(arrival.id,);
+          send(WORLD_ARRIVAL_EVENT, arrival,);
+        }
+      } catch {
+        // transient DB error — skip the arrival leg, keep stream alive
+      }
+    };
+
+    return sseStream(beat, {
       intervalMs: this.intervalMs,
       keepaliveMs: CONDITIONS_KEEPALIVE_MS,
     },);
