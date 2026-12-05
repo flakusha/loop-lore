@@ -3,7 +3,7 @@
 
 # BUG: Auto-started servers block on a full stdout/stderr pipe nobody reads
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -21,3 +21,4 @@ start-llama.ts:160, start-honkbox.ts:77-81 and start-sd.ts:147 spawn llama-serve
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+**Resolution:** Already fixed on dev by landing 687241c58.

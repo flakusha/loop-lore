@@ -3,7 +3,7 @@
 
 # BUG: Delegated spawn accepts a chat the caller cannot write
 
-**Status:** Not Started
+**Status:** Done
 
 **Priority:** High
 
@@ -35,4 +35,5 @@ git issue: e6b9ee9
 - `src/integrations/loop-lore-facade/ops/delegation.ts` (`handleSpawn` guard)
 - `src/routes/actor-access.ts` (`resolveActorAccess` precedent), `src/integrations/loop-lore-facade/ops/shared.ts` (`callerOwnsActor`)
 
+**Resolution:** Already fixed on dev by landing 078993a4c.
 **Related:** `.tmp/research/harness-app-integration-2026-12-03-lolo-only.md` (§1), `epic-harness-integration.md`

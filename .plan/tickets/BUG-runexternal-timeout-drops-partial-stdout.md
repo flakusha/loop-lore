@@ -3,7 +3,7 @@
 
 # BUG: External tool timeout discards already-read stdout
 
-**Status:** Not Started
+**Status:** Done
 
 **Priority:** Medium
 
@@ -35,4 +35,5 @@ git issue: d202b7a
 - `src/harness/external-tools.ts` (`runExternal`, `toResult`, `readCapped`)
 - `src/assistant/commands/external-tools.ts` (chat render cap)
 
+**Resolution:** Already fixed on dev by landings df2eaf88d, ff07e8148.
 **Related:** `.tmp/research/harness-call-queue-timeouts-cancel-2026-12-03-lolo-only.md` (§6–7), `epic-harness-integration.md`

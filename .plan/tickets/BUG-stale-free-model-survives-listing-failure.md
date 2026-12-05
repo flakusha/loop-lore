@@ -3,7 +3,7 @@
 
 # BUG: Stale free model survives listing failure
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -61,3 +61,4 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.4-3.
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.4-3.5, §6 Q4
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §3a
+**Resolution:** Already fixed on dev by landings dd5d1bf26, d8fe9d18f.

@@ -3,7 +3,7 @@
 
 # BUG: I/O-heavy DB test files exceed Bun's 5s default per-test timeout under finalize load
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -34,3 +34,4 @@ to hook budgets.
 - [x] No per-test timeout used as a substitute for the hook budget
 - [x] Runner-level --timeout=15000 behaviour unchanged for every other test file
 - [ ] Fix landed on dev and one full finalize run completes with these 6 files green
+**Resolution:** Already fixed on dev by landing 1c86ce265.

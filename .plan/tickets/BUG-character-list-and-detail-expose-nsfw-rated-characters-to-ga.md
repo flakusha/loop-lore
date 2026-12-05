@@ -3,7 +3,7 @@
 
 # BUG: Character list and detail expose NSFW-rated characters to gated principals
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 
@@ -38,3 +38,4 @@ Expected: gated principals get NSFW-rated characters (explicit content_rating ns
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+**Resolution:** Already fixed on dev by landings 77b77dbe1, 3c3b5bce5, f3e087b23.

@@ -3,7 +3,7 @@
 
 # BUG: Free model id pinned into wrong flavor
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-external-harness-acp
@@ -63,3 +63,4 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.7-3.
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.7-3.8, §5, §6 Q2
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 2
+**Resolution:** Already fixed on dev by landings d8fe9d18f, dd5d1bf26.

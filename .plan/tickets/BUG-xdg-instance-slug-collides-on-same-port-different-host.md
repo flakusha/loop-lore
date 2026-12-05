@@ -3,7 +3,7 @@
 
 # BUG: XDG instance slug collides on the same port with a different host, and on port 0
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-multi-instance-reconciliation
@@ -41,3 +41,4 @@ Related: `BUG-xdg-instance-slug-not-derived-from-configured-port` (the port must
 - [ ] Two instances that bind the same port on the same host still collide loudly rather than silently (port-conflict path).
 - [ ] The changelog states the new slug format and names the old one.
 - [ ] Tests passing, documentation updated.
+**Resolution:** Already fixed on dev by landings b143e1481, d6f0847af, dd83968e5.

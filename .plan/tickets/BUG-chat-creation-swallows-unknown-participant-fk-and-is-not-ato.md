@@ -3,7 +3,7 @@
 
 # BUG: chat creation swallows unknown participant FK and is not atomic
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** Medium
 **Effort:** Medium
 **git issue:** 6719ea5
@@ -121,3 +121,4 @@ Fixed on branch `fix/chat-create-participant-fk` (worktree
 - [x] Implementation complete
 - [x] Tests passing
 - [x] Documentation updated
+**Resolution:** Already fixed on dev by landing bbc376419.

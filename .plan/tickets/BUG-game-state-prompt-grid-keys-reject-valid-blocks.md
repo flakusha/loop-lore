@@ -3,7 +3,7 @@
 
 # BUG: Game-state prompt grid keys reject valid blocks
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** critical
 **Effort:** Medium
 
@@ -26,3 +26,4 @@ The extractor, store hook, service, GET route and canvas all ship; only the prom
 **Related:** .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md, .plan/tickets/FEAT-2d-interactive-game-canvas-for-chat-scenes.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. Prompt and parser must change atomically; a split rollout drops blocks again.
 **Evidence:** src/assistant/prompt/sections/game-state.ts:33,36; src/game-state/service.ts:212-219; src/validation/schemas/world-state.ts:73-81; docs/spec/game-canvas.md:37,85; .tmp/research/inchat-canvas-worldgen-nav-2026-12-05.md §2.
+**Resolution:** Already fixed on dev by landing cd8503552.

@@ -3,7 +3,7 @@
 
 # BUG: Harness profile selector fetches quota reports twice and bypasses TTL
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-external-harness-acp.md
@@ -76,3 +76,4 @@ No new quota polling service/scheduler, no background refresh.
 
 - `.tmp/research/ticket-drafts-model-grading-gap2-and-fixups-2026-12-05.md` (5)
 - `.tmp/research/model-grading-worktree-finalization-review-2026-12-05.md`
+**Resolution:** Already fixed on dev by landing f51d08834.

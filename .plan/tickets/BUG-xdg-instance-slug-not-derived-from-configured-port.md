@@ -3,7 +3,7 @@
 
 # BUG: XDG instance slug is not derived from the effective configured port
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-multi-instance-reconciliation
@@ -54,3 +54,4 @@ Related: `BUG-xdg-instance-slug-collides-on-same-port-different-host` (the host 
 - [ ] The port-conflict message mentions `LOOP_LORE_INSTANCE` and states that each instance has its own database.
 - [ ] The changelog states that the default instance directory name changes for config-file-driven instances and names the old and new locations.
 - [ ] Tests passing, documentation updated.
+**Resolution:** Already fixed on dev by landing b143e1481.
