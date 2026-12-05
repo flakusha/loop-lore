@@ -14,42 +14,19 @@
  */
 
 import { t, } from "elysia";
+import { USER_SETTINGS, type UserSettingDescriptor, } from "../../../packages/core/src/config/sections/user-settings";
 import { ComfyUIModelSelectionSchema, } from "./comfyui-models";
 
 // ── Settings update keys (closed allowlist) ─────────────────
 
 /**
- * Frozen set of keys the PATCH /api/settings handler accepts. Add new
- * user-facing settings here, then describe the value in
- * `SettingsUpdateBody` below.
+ * Closed PATCH /api/settings allowlist, derived from the user-settings
+ * registry. The runtime key check remains authoritative; this list just
+ * exposes the same canonical keys to the route layer.
  */
-export const SettingsUpdateAllowedKeys = [
-  "theme",
-  "fontSize",
-  "locale",
-  "provider",
-  "apiEndpoint",
-  "apiKey",
-  "model",
-  "temperature",
-  "maxTokens",
-  "detailLevel",
-  "auto_rename_enabled",
-  "displayName",
-  "birthDate",
-  "customInstructions",
-  "notifications",
-  "backupEnabled",
-  "backupTypes",
-  "comfyUiModels",
-  // Keys the shipped settings UI already writes through
-  // PATCH /users/me/settings — the allowlist must not reject its own client.
-  "contentLocale",
-  "workflowSelections",
-  "enterToSend",
-  "autoScroll",
-  "inlinePreview",
-] as const;
+export const SettingsUpdateAllowedKeys: readonly string[] = USER_SETTINGS.map(
+  (descriptor,) => descriptor.key,
+);
 
 /** */
 export type SettingsUpdateKey = (typeof SettingsUpdateAllowedKeys)[number];
@@ -89,37 +66,34 @@ export function settingsKeysRejectedResponse(rejectedKeys: string[],): Response 
  * cannot wire this in as its body schema because TypeBox's
  * `additionalProperties: false` strips unknown keys silently rather than
  * rejecting them; the runtime allowlist check in `handleUpdateSettings`
- * must see every key the client sent. Use this schema to document the
- * expected value shape and constraints for each allowed key — when adding
- * a new key, add it to `SettingsUpdateAllowedKeys` first, then mirror it
- * here.
+ * must see every key the client sent. Shape and constraints come from the
+ * same registry as the allowlist.
+ * @param descriptor - registry entry describing one user setting
+ * @returns TypeBox schema for that setting's value
  */
+function valueSchema(descriptor: UserSettingDescriptor,) {
+  switch (descriptor.type) {
+    case "boolean": return t.Boolean();
+    case "number": return descriptor.integer
+      ? t.Integer({ maximum: descriptor.maximum, minimum: descriptor.minimum, },)
+      : t.Number({ maximum: descriptor.maximum, minimum: descriptor.minimum, },);
+    case "enum": return t.UnionEnum([...(descriptor.options ?? []),] as [string, ...string[]],);
+    case "string": return descriptor.nullable
+      ? t.Union([t.String({ maxLength: descriptor.maxLength, },), t.Null(),],)
+      : t.String({ maxLength: descriptor.maxLength, },);
+    case "object":
+      if (descriptor.recordValue === "boolean") { return t.Record(t.String(), t.Boolean(),); }
+      if (descriptor.recordValue === "comfyUiModel") {
+        return t.Record(t.String(), ComfyUIModelSelectionSchema,);
+      }
+      if (descriptor.recordValue === "string") { return t.Record(t.String(), t.String(),); }
+      return t.Record(t.String(), t.Unknown(),);
+  }
+}
+
 export const SettingsUpdateBody = t.Object(
-  {
-    theme: t.Optional(t.String({ maxLength: 128, },),),
-    fontSize: t.Optional(t.Number({ minimum: 1, maximum: 1000, },),),
-    locale: t.Optional(t.String({ maxLength: 32, },),),
-    provider: t.Optional(t.String({ maxLength: 64, },),),
-    apiEndpoint: t.Optional(t.String({ maxLength: 2048, },),),
-    apiKey: t.Optional(t.String({ maxLength: 4096, },),),
-    model: t.Optional(t.String({ maxLength: 256, },),),
-    temperature: t.Optional(t.Number({ minimum: 0, maximum: 2, },),),
-    maxTokens: t.Optional(t.Integer({ minimum: 1, maximum: 1_000_000, },),),
-    detailLevel: t.Optional(
-      t.UnionEnum(["Immersion", "Basic", "Detailed",],),
-    ),
-    auto_rename_enabled: t.Optional(t.Boolean(),),
-    displayName: t.Optional(t.String({ maxLength: 128, },),),
-    birthDate: t.Optional(t.String({ maxLength: 32, },),),
-    customInstructions: t.Optional(
-      t.Union([t.String({ maxLength: 5000, },), t.Null(),],),
-    ),
-    notifications: t.Optional(t.Record(t.String(), t.Unknown(),),),
-    backupEnabled: t.Optional(t.Boolean(),),
-    backupTypes: t.Optional(t.Record(t.String(), t.Boolean(),),),
-    comfyUiModels: t.Optional(
-      t.Record(t.String(), ComfyUIModelSelectionSchema,),
-    ),
-  },
+  Object.fromEntries(
+    USER_SETTINGS.map((descriptor,) => [descriptor.key, t.Optional(valueSchema(descriptor),),],),
+  ),
   { additionalProperties: false, },
 );

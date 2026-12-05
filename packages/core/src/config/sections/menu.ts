@@ -29,6 +29,11 @@ import {
   USER_FIELD_OPTIONS,
   USER_FIELD_TYPES,
 } from "./menu-data";
+import { USER_SETTINGS, } from "./user-settings";
+
+const USER_SECRET_KEYS = new Set(
+  USER_SETTINGS.filter((descriptor,) => descriptor.secret).map((descriptor,) => descriptor.key),
+);
 
 export type ConfigMenuScope = "admin" | "user";
 
@@ -171,7 +176,7 @@ function buildUserSections(): ConfigMenuSection[] {
     label: humanize(key,),
     type: USER_FIELD_TYPES[key] ?? "string",
     required: false,
-    secret: key === "apiKey",
+    secret: USER_SECRET_KEYS.has(key,),
     restart: false,
     perChat: false,
     editable: true,

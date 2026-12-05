@@ -7,6 +7,7 @@
  * system_config keys that map to config section fields (camelCase → snake).
  */
 import type { ConfigMenuField, } from "./menu";
+import { USER_SETTINGS, } from "./user-settings";
 
 /** Flat system_config keys for the four admin-editable config fields. */
 export const EDITABLE_SYSTEM_CONFIG_KEYS = {
@@ -147,26 +148,10 @@ export const SECTION_GROUPS: Record<string, string> = {
   web: "Platform",
 };
 
-/** User settings field types. */
-export const USER_FIELD_TYPES: Record<string, ConfigMenuField["type"]> = {
-  theme: "string",
-  fontSize: "number",
-  locale: "string",
-  provider: "string",
-  apiEndpoint: "string",
-  apiKey: "string",
-  model: "string",
-  temperature: "number",
-  maxTokens: "number",
-  detailLevel: "enum",
-  auto_rename_enabled: "boolean",
-  displayName: "string",
-  birthDate: "string",
-  customInstructions: "string",
-  notifications: "object",
-  backupEnabled: "boolean",
-  backupTypes: "object",
-};
+/** User settings field types, derived from the canonical registry. */
+export const USER_FIELD_TYPES: Record<string, ConfigMenuField["type"]> = Object.fromEntries(
+  USER_SETTINGS.map((descriptor,) => [descriptor.key, descriptor.type,]),
+);
 
 export function humanize(key: string,): string {
   return key
@@ -187,7 +172,8 @@ export function enumOptions(values: unknown[] | undefined,): string[] | undefine
   return values.filter((v,): v is string => typeof v === "string");
 }
 
-/** Allowed values for user-settings enums keyed by setting name. */
-export const USER_FIELD_OPTIONS: Record<string, string[]> = {
-  detailLevel: ["Immersion", "Basic", "Detailed",],
-};
+/** Allowed values for user-settings enums, derived from the registry. */
+export const USER_FIELD_OPTIONS: Record<string, string[]> = Object.fromEntries(
+  USER_SETTINGS.filter((descriptor,) => descriptor.options !== undefined)
+    .map((descriptor,) => [descriptor.key, [...descriptor.options ?? [],],]),
+);
