@@ -570,6 +570,7 @@ describe("IntimacyService", () => {
       targetActorId: "actor-2",
       action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
     },);
+
     const loser = service.applyAction({
       database: db,
       actorId: "actor-1",
@@ -609,6 +610,7 @@ describe("IntimacyService", () => {
       worldId: "world-1",
       action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
     },);
+
     const loser = service.applyAction({
       database: db,
       actorId: "actor-1",

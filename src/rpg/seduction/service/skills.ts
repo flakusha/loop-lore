@@ -85,6 +85,7 @@ export async function getSkill(
       .where("skill_name", "=", name,)
       .selectAll()
       .executeTakeFirst();
+
     if (winner) { return rowToSkill(winner,); }
     throw cause;
   }
@@ -141,6 +142,7 @@ export async function awardXp(
       if (Number(written.numUpdatedRows,) > 0) {
         return { leveled: false, newLevel: skill.level, };
       }
+
       continue;
     }
 

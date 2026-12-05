@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Final-schema behavior for the 025 character_stats uniqueness key.
+ * Final-schema behavior for the 031 character_stats uniqueness key.
  *
  * Concurrent first-ever ensureCharacterStats calls could both pass the
- * read-none check and insert; 025 replaces the non-unique
+ * read-none check and insert; 031 replaces the non-unique
  * idx_character_stats_actor with uq_character_stats_actor and dedupes
  * pre-existing split-brain rows (earliest survives).
  */
@@ -19,16 +19,16 @@ import { createSqliteDialect, } from "./index";
 import { getMigrationFiles, } from "./migrate";
 import type { DB, } from "./schema";
 
-/** Apply migrations 001–024 only, so 025 backfill runs against pre-fix data. */
-async function applyThrough024(database: Kysely<unknown>,): Promise<void> {
+/** Apply migrations 001–030 only, so 031 backfill runs against pre-fix data. */
+async function applyThrough030(database: Kysely<unknown>,): Promise<void> {
   const files = await getMigrationFiles();
   for (const [name, migration,] of Object.entries(files,)) {
-    if (name >= "025_character_stats_actor_unique") { break; }
+    if (name >= "031_character_stats_actor_unique") { break; }
     await migration.up(database,);
   }
 }
 
-describe("025 character_stats actor unique (final schema)", () => {
+describe("031 character_stats actor unique (final schema)", () => {
   let raw: Database;
   let db: Kysely<DB>;
 
@@ -61,8 +61,8 @@ describe("025 character_stats actor unique (final schema)", () => {
   });
 
   test("second stats row for the same actor is rejected", async () => {
-    await applyThrough024(db as unknown as Kysely<unknown>,);
-    const { up, } = await import("./migrations/025_character_stats_actor_unique");
+    await applyThrough030(db as unknown as Kysely<unknown>,);
+    const { up, } = await import("./migrations/031_character_stats_actor_unique");
     await up(db as unknown as Kysely<unknown>,);
 
     await db.insertInto("character_stats",).values({
@@ -89,7 +89,7 @@ describe("025 character_stats actor unique (final schema)", () => {
   });
 
   test("backfill keeps the earliest row and drops extras", async () => {
-    await applyThrough024(db as unknown as Kysely<unknown>,);
+    await applyThrough030(db as unknown as Kysely<unknown>,);
 
     await db.insertInto("character_stats",).values({
       id: "s-early",
@@ -106,7 +106,7 @@ describe("025 character_stats actor unique (final schema)", () => {
       ac: 12,
     },).execute();
 
-    const { up, } = await import("./migrations/025_character_stats_actor_unique");
+    const { up, } = await import("./migrations/031_character_stats_actor_unique");
     await up(db as unknown as Kysely<unknown>,);
 
     expect(

@@ -92,6 +92,7 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
       await migratedDb(),
       "test-user",
     );
+
     expect(res.status,).toBe(200,);
     expect(dispatchCalls,).toHaveLength(1,);
     expect(dispatchCalls[0]!["idempotencyKey"],).toBe("key-1",);
@@ -112,6 +113,7 @@ describeOrSkip("handleBlenderGeneration — idempotencyKey and status mapping", 
         await migratedDb(),
         "test-user",
       );
+
       expect(res.status,).toBe(400,);
       expect(dispatchCalls,).toHaveLength(0,);
     }
@@ -154,24 +156,29 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         settings: "{}",
       },).execute();
     }
+
     await insertChats(db, "Own chat", "owner-user", { id: "own-chat", } as never,);
     await insertActors(db, "Owner", {
       id: "owner-actor",
       user_id: "owner-user",
       owner_id: "owner-user",
     } as never,);
+
     await insertMessages(db, "own-chat", "owner-actor", MessageRole.Assistant, "hello", {
       id: "own-msg",
     },);
+
     await insertChats(db, "Other chat", "other-user", { id: "other-chat", } as never,);
     await insertActors(db, "Other", {
       id: "other-actor",
       user_id: "other-user",
       owner_id: "other-user",
     } as never,);
+
     await insertMessages(db, "other-chat", "other-actor", MessageRole.Assistant, "private", {
       id: "other-msg",
     },);
+
     return db;
   }
 
@@ -183,6 +190,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         db,
         "owner-user",
       );
+
       expect(res.status,).toBe(403,);
       expect(dispatchCalls,).toHaveLength(0,);
     } finally {
@@ -198,6 +206,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         db,
         "owner-user",
       );
+
       expect(res.status,).toBe(404,);
       expect(dispatchCalls,).toHaveLength(0,);
     } finally {
@@ -213,6 +222,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         db,
         "owner-user",
       );
+
       expect(res.status,).toBe(400,);
       expect(dispatchCalls,).toHaveLength(0,);
     } finally {
@@ -228,6 +238,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         db,
         "owner-user",
       );
+
       expect(res.status,).toBe(200,);
       expect(dispatchCalls,).toHaveLength(1,);
       expect(dispatchCalls[0]!["links"],).toContainEqual({
@@ -235,6 +246,7 @@ describeOrSkip("handleBlenderGeneration — messageId ownership", () => {
         entityId: "own-msg",
         label: "generated",
       },);
+
       expect(dispatchCalls[0]!["links"],).toContainEqual({
         entityType: "chat",
         entityId: "own-chat",
