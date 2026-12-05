@@ -8,14 +8,12 @@
  * archive is explicitly stale) into a ranked, timestamp-free target list.
  * Queue integration is deliberately out of scope: this script writes only
  * scratch files under `.tmp/rsi/` and never files or mutates tickets.
- *
- * Usage:
- *   bun scripts/rsi-target-miner.ts [outputDir]
  */
 import { mkdirSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
 import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
 import type { IndexEntry, } from "../node_modules/giwt/src/tickets/sync-ticket-types";
+import { argument, object, runScript, string, withDefault, } from "../src/cli/parser";
 
 const ROOT = import.meta.dir + "/..";
 const INDEX_PATH = join(ROOT, ".plan", "tickets", "index.json",);
@@ -122,7 +120,15 @@ export function renderMarkdown(result: MinerResult,): string {
 }
 
 function main(): void {
-  const outDir = process.argv[2] ?? DEFAULT_OUT_DIR;
+  const { outDir, } = runScript(
+    object({ outDir: withDefault(argument(string(),), DEFAULT_OUT_DIR,), },),
+    {
+      programName: "rsi-target-miner",
+      brief: "Rank open backlog tickets as read-only RSI targets.",
+      help: "option",
+      errorExitCode: 1,
+    },
+  );
   const result = rankTargets(readTicketIndex(INDEX_PATH,),);
   const day = new Date().toISOString().slice(0, 10,);
   mkdirSync(outDir, { recursive: true, },);

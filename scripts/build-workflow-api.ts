@@ -15,6 +15,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { object, option, runScript, string, withDefault, } from "../src/cli/parser";
 import {
   type ApiGraph,
   convertWorkflow,
@@ -221,37 +222,21 @@ export function buildAll(options: BuildOptions,): BuildResult {
   return { built, excluded, };
 }
 
-interface CliArgs {
-  readonly outDir: string;
-  readonly overlayPath: string;
-}
-
-/** Parse the two build-time knobs; both default to repo paths. */
-function parseArgs(argv: readonly string[],): CliArgs {
-  let outDir = DEFAULT_OUT_DIR;
-  let overlayPath = DEFAULT_OVERLAY;
-  for (let index = 0; index < argv.length; index += 1) {
-    const flag = argv[index];
-    if (flag === "--out" || flag === "--snapshot") {
-      const value = argv[index + 1];
-      if (value === undefined || value.startsWith("--",)) {
-        throw new Error(`${flag} requires a directory/path`,);
-      }
-      if (flag === "--out") { outDir = value; }
-      else { overlayPath = value; }
-      index += 1;
-      continue;
-    }
-
-    throw new Error(`unknown argument: ${flag}`,);
-  }
-
-  return { outDir, overlayPath, };
-}
-
-/** CLI entry point. */
+/** CLI entry point; `argv` override keeps the helper tests off runner argv. */
 export function main(argv: readonly string[] = process.argv.slice(2,),): void {
-  const { outDir, overlayPath, } = parseArgs(argv,);
+  const { outDir, overlayPath, } = runScript(
+    object({
+      outDir: withDefault(option("--out", string(),), DEFAULT_OUT_DIR,),
+      overlayPath: withDefault(option("--snapshot", string(),), DEFAULT_OVERLAY,),
+    },),
+    {
+      programName: "build-workflow-api",
+      brief: "Build shipped API-format workflow graphs from operator UI saves.",
+      help: "option",
+      errorExitCode: 1,
+      args: argv,
+    },
+  );
   const result = buildAll({
     originalsDir: ORIGINALS_DIR,
     outDir,

@@ -8,10 +8,9 @@
  * and fails when any generated file drifts from its sources. Faster than
  * re-reading every artifact here, and it cannot disagree with the
  * per-artifact gates: it literally runs them.
- *
- * Usage:
- *   bun run scripts/check-plan-artifacts.ts --check   # fail on drift
  */
+
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 
 export interface Artifact {
   /** Human name, used in report lines. */
@@ -74,7 +73,15 @@ function bunRunner(check: string[],): { exit: number; detail: string } {
 }
 
 function main(): void {
-  const check = process.argv.includes("--check",);
+  const { check, } = runScript(
+    object({ check: withDefault(flag("--check",), false,), },),
+    {
+      programName: "check-plan-artifacts",
+      brief: "Verify every generated .plan artifact declared in artifact-spec.md is fresh.",
+      help: "option",
+      errorExitCode: 1,
+    },
+  );
   const report = verdict(checkAll(ARTIFACTS, bunRunner,),);
   for (const line of report.lines) {
     if (line.startsWith("ok ",)) { console.log(line,); }

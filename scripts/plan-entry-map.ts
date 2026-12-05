@@ -14,10 +14,6 @@
  * Unresolvable lane claims are WARNINGS (many lanes are historical), while
  * filename-slug vs H1 vs index-title drift on lane-scoped tickets is an
  * ERROR — the map records both, the exit code only fails on drift.
- *
- * Usage:
- *   bun run plan:entry-map          # regenerate .plan/entry-map.md
- *   bun run plan:entry-map --check  # verify the committed copy is fresh
  */
 
 import { existsSync, readdirSync, readFileSync, writeFileSync, } from "node:fs";
@@ -26,6 +22,7 @@ import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
 import { collectEpics, } from "../node_modules/giwt/src/plan/gen-docs";
 import { linesOutsideFences, } from "../node_modules/giwt/src/plan/status-vocab";
 import { generatedHeader, } from "../node_modules/giwt/src/utils/reuse-toml";
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 
 const ROOT = import.meta.dir + "/..";
 const TICKETS_DIR = join(ROOT, ".plan", "tickets",);
@@ -260,7 +257,15 @@ export function currentOutput(): string {
 }
 
 function main(): void {
-  const check = process.argv.includes("--check",);
+  const { check, } = runScript(
+    object({ check: withDefault(flag("--check",), false,), },),
+    {
+      programName: "plan-entry-map",
+      brief: "Regenerate or verify the generated .plan/entry-map.md view.",
+      help: "option",
+      errorExitCode: 1,
+    },
+  );
   const fresh = currentOutput();
   const report = linkageReport(TICKETS_DIR, LANES_DIR, INDEX_PATH,);
   for (const warn of report.warnings) { console.error(`warning: ${warn}`,); }

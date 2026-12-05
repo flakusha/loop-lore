@@ -21,14 +21,11 @@
  * Like `generateMatrixMarkdown`, rendering is pure and timestamp-free:
  * byte-identical output for identical inputs, so `--check` is exact
  * string equality (epics-doc gate precedent).
- *
- * Usage:
- *   bun run plan:priority          # regenerate .plan/priority-matrix.md
- *   bun run plan:priority --check  # verify the committed copy is fresh
  */
 
 import { existsSync, readFileSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { flag, object, runScript, withDefault, } from "../src/cli/parser";
 // Deep-path imports of the pinned giwt (idiom: scripts/check/parallel/gpg.mjs).
 import { readTicketIndex, } from "../node_modules/giwt/src/plan/feature-matrix";
 import { collectEpics, } from "../node_modules/giwt/src/plan/gen-docs";
@@ -204,21 +201,33 @@ function currentOutput(): string {
   return render(ticketRows, epicRows, Object.keys(entries,).length,);
 }
 
-const check = process.argv.includes("--check",);
-const fresh = currentOutput();
+function main(): void {
+  const { check, } = runScript(
+    object({ check: withDefault(flag("--check",), false,), },),
+    {
+      programName: "plan-priority",
+      brief: "Regenerate or verify the generated .plan/priority-matrix.md view.",
+      help: "option",
+      errorExitCode: 1,
+    },
+  );
+  const fresh = currentOutput();
 
-if (check) {
-  if (!existsSync(OUT_PATH,)) {
-    console.error(".plan/priority-matrix.md is missing — run `bun run plan:priority` to generate",);
-    process.exit(1,);
+  if (check) {
+    if (!existsSync(OUT_PATH,)) {
+      console.error(".plan/priority-matrix.md is missing — run `bun run plan:priority` to generate",);
+      process.exit(1,);
+    }
+    const committed = readFileSync(OUT_PATH, "utf8",);
+    if (committed !== fresh) {
+      console.error(".plan/priority-matrix.md is stale — run `bun run plan:priority` to regenerate",);
+      process.exit(1,);
+    }
+    console.log("ok .plan/priority-matrix.md is fresh",);
+  } else {
+    writeFileSync(OUT_PATH, fresh,);
+    console.log("wrote .plan/priority-matrix.md",);
   }
-  const committed = readFileSync(OUT_PATH, "utf8",);
-  if (committed !== fresh) {
-    console.error(".plan/priority-matrix.md is stale — run `bun run plan:priority` to regenerate",);
-    process.exit(1,);
-  }
-  console.log("ok .plan/priority-matrix.md is fresh",);
-} else {
-  writeFileSync(OUT_PATH, fresh,);
-  console.log("wrote .plan/priority-matrix.md",);
 }
+
+if (import.meta.main) { main(); }
