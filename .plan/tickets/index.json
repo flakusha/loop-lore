@@ -32941,6 +32941,20 @@
     "source": ".plan/tickets/TASK-blender-binary-discovery-and-admin-capability-probe.md",
     "status": "done"
   },
+  "TASK-BLENDER-GEN-ROUTE-MESSAGEID-LINK-LACKS-OWNERSHIP-CHECK": {
+    "hash": "d2b6b99",
+    "git_issue": "d2b6b99",
+    "extid": "TASK-BLENDER-GEN-ROUTE-MESSAGEID-LINK-LACKS-OWNERSHIP-CHECK",
+    "type": "TASK",
+    "title": "Blender gen route messageId link lacks ownership check",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-creative-tool-bridge",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-blender-gen-route-messageid-link-lacks-ownership-check.md",
+    "status": "open"
+  },
   "TASK-BLENDER-HEADLESS-NODE-BRIDGE": {
     "hash": "ec74d7a",
     "git_issue": "ec74d7a",
@@ -66853,6 +66867,20 @@
     ],
     "title": "Touch gestures (mobile interaction surface)",
     "type": "TASK"
+  },
+  "TASK-TRACK-RACE-HARDENING-MIGRATIONS-025-AND-026": {
+    "hash": "e8ff9e2",
+    "git_issue": "e8ff9e2",
+    "extid": "TASK-TRACK-RACE-HARDENING-MIGRATIONS-025-AND-026",
+    "type": "TASK",
+    "title": "Track race-hardening migrations 025 and 026",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-rpg-mechanics",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-track-race-hardening-migrations-025-and-026.md",
+    "status": "open"
   },
   "TASK-TRACK-UPSTREAM-COMFYUI-MEMORY-LEAK-ISSUES-FIXES": {
     "hash": "7b130ad",
