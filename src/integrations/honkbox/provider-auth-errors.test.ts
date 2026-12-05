@@ -109,6 +109,54 @@ describe("honkbox 401/403 mapping", () => {
     }
   });
 
+  test("403 names the missing scope distinctly from 401 and unreachable", async () => {
+    const prior = globalThis.fetch;
+    const failureFor = async (status: number, body: string, probe?: HonkboxProbeResult,) => {
+      globalThis.fetch = (async () =>
+        new Response(body, {
+          status,
+          headers: { "Content-Type": "application/json", },
+        },)) as unknown as typeof fetch;
+
+      return runHonkboxChatTurn(
+        { config: config(), ...(probe ? { probe, } : {}), },
+        request(),
+      ).then(
+        () => {
+          throw new Error("expected rejection",);
+        },
+        (error: unknown,) => error as Error,
+      );
+    };
+
+    try {
+      const scope = await failureFor(
+        403,
+        JSON.stringify({ error: { message: "Missing required scope: jobs", code: "insufficient_scope", }, },),
+        liveProbe(),
+      );
+
+      const auth = await failureFor(
+        401,
+        JSON.stringify({ error: { message: "invalid_api_key", code: "invalid_api_key", }, },),
+        liveProbe(),
+      );
+
+      const unreachable = await failureFor(500, "boom",);
+
+      expect(scope,).toBeInstanceOf(HonkboxScopeError,);
+      expect(scope.message,).toContain("missing scope",);
+      expect(scope.message,).toContain("jobs",);
+      expect(scope.message,).not.toContain(SECRET,);
+      expect(auth,).toBeInstanceOf(HonkboxAuthError,);
+      expect(auth.message,).toContain("401",);
+      expect(unreachable.message,).toContain("unavailable",);
+      expect(new Set([scope.message, auth.message, unreachable.message,],).size,).toBe(3,);
+    } finally {
+      globalThis.fetch = prior;
+    }
+  });
+
   test("jobs 401 surfaces HonkboxAuthError without the key", async () => {
     const prior = globalThis.fetch;
     globalThis.fetch = (async () =>

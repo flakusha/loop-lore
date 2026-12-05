@@ -367,7 +367,9 @@ function throwSubmitError(
   }
 
   if (result.status === 403) {
-    throw new HonkboxScopeError(`honkbox scope denied (403 ${reason})`,);
+    throw new HonkboxScopeError(
+      `honkbox missing scope (403 ${reason}) — check the scoped key grants; the key is never logged`,
+    );
   }
 
   if (result.status === 409) {
