@@ -15,7 +15,6 @@ import { execFileSync, } from "node:child_process";
 import { readdirSync, statSync, } from "node:fs";
 // oxlint-disable-next-line import/no-nodejs-modules
 import path from "node:path";
-import { parseGateFlags, } from "./gate-flags.mjs";
 
 // ── Diff-scoped mode ────────────────────────────────────────────
 export const DIFF_ROOT = path.resolve(import.meta.dir, "../../..",);
@@ -24,26 +23,37 @@ export const DIFF_ROOT = path.resolve(import.meta.dir, "../../..",);
 // touched by the diff, and the browser baseline narrows to the specs the diff
 // edited. Static/whole-project gates (typecheck, db schema, dead:code, …) are
 // unchanged — they are cheap or inherently project-wide.
-function parseDiffBase() {
-  const idx = process.argv.indexOf("--diff-base",);
-  if (idx !== -1 && idx + 1 < process.argv.length) {
-    return process.argv[idx + 1];
+// argv-derived values are parsed once by check-parallel.mjs (runScript plus
+// the pure gate-flags helper) and applied by configureContext() before the
+// gate table is built. Live bindings keep every importer's name and shape;
+// no argv is read at module init.
+export let DIFF_BASE = null;
+export let GATES_FILTER = null;
+export let SKIP_GATES_FILTER = null;
+
+/**
+ * Apply the entry point's parsed values, recomputing the diff-scoped
+ * derivatives the gate table bakes in at its own module init.
+ */
+export function configureContext(
+  { diffBase, gatesFilter, skipGatesFilter, profile, },
+) {
+  DIFF_BASE = diffBase ?? null;
+  GATES_FILTER = gatesFilter ?? null;
+  SKIP_GATES_FILTER = skipGatesFilter ?? null;
+  PROFILE = profile ?? "full";
+  try {
+    CHANGED_FILES = changedFiles(DIFF_BASE,);
+  } catch (error) {
+    // Same shape as the old module-init guard: one complete one-liner, no
+    // raw stack trace escaping the entry's .catch.
+    console.error(`error: ${String(error?.message ?? error,).split("\n",)[0]}`,);
+    process.exit(2,);
   }
-  return null;
+  SCOPED_COVERAGE_PATHS = scopedCoveragePaths(CHANGED_FILES,);
+  SCOPED_DIFF_SRC_FILES = (DIFF_BASE ? CHANGED_FILES : [])
+    .filter(isScopedDiffSrcFile,);
 }
-
-export const DIFF_BASE = parseDiffBase();
-
-// ── Selective gate filter ──────────────────────────────────────
-// CLI flags are parsed in gate-flags.mjs (pure, unit-tested): --gates is a
-// whitelist, --skip-gates an inverse filter, and CHECK_DEFAULT_SKIP_GATES is
-// the fallback skip for package.json's `check` when neither flag is present.
-const parsed = parseGateFlags(process.argv, process.env, (msg,) => {
-  console.error(msg,);
-  process.exit(2,);
-},);
-export const GATES_FILTER = parsed.gates;
-export const SKIP_GATES_FILTER = parsed.skipGates;
 
 // ── Feature profile selector ────────────────────────────────────
 // `--profile=<name>` / `--profile <name>` labels the gate run for provenance.
@@ -62,34 +72,7 @@ export const FEATURE_PROFILES = [
   "relay-only",
 ];
 
-function profileUsage(detail,) {
-  console.error(`error: ${detail}`,);
-  console.error(`valid profiles: ${FEATURE_PROFILES.join(", ",)}`,);
-  process.exit(2,);
-}
-
-function parseProfile() {
-  const spaceIdx = process.argv.indexOf("--profile",);
-  const eqIdx = process.argv.findIndex((a,) => a.startsWith("--profile=",));
-  if (spaceIdx === -1 && eqIdx === -1) { return "full"; }
-  if (GATES_FILTER) {
-    profileUsage("--gates and --profile are mutually exclusive",);
-  }
-  const raw = spaceIdx !== -1
-    ? process.argv[spaceIdx + 1]
-    : process.argv[eqIdx].slice("--profile=".length,);
-  // A following flag is not a profile name: consuming it would hide the typo
-  // and leave the real flag unparsed.
-  if (raw === undefined || raw.startsWith("--",) || raw.trim() === "") {
-    profileUsage("--profile requires a profile name",);
-  }
-  const name = raw.trim();
-  if (!FEATURE_PROFILES.includes(name,)) {
-    profileUsage(`unknown profile ${JSON.stringify(name,)}`,);
-  }
-  return name;
-}
-export const PROFILE = parseProfile();
+export let PROFILE = "full";
 
 /**
  * Files `git diff --name-only base HEAD` reports, plus uncommitted
@@ -224,26 +207,11 @@ export function scopedCoveragePaths(files,) {
     },);
 }
 
-// Exported for the browser-scope builder in gates.mjs, which maps the diff
-// onto browser specs by a rule of its own (the SCOPED_* exports below are
-// coverage-shaped and cannot express it).
-//
-// The IIFE is not ceremony: this call runs at module init, ahead of main(),
-// so the entry's `.catch` never sees a throw from here — a bad `--diff-base`
-// would escape as a raw Bun stack trace. Catch it at the one call site that can
-// fail on a bad flag, print `message` (already a complete one-liner, see
-// changedFiles) and exit non-zero, the same shape as the mutually-exclusive-
-// flags exit above. `changedFiles` keeps throwing, so its own contract — and
-// the test pinning it — is unchanged.
-export const CHANGED_FILES = (() => {
-  try {
-    return changedFiles(DIFF_BASE,);
-  } catch (error) {
-    console.error(`error: ${String(error?.message ?? error,).split("\n",)[0]}`,);
-    process.exit(2,);
-  }
-})();
-export const SCOPED_COVERAGE_PATHS = scopedCoveragePaths(CHANGED_FILES,);
+// CHANGED_FILES and its derivatives are computed by configureContext() after
+// the entry has parsed argv; at import they are inert (roots.test.ts relies
+// on importing this module being side-effect free).
+export let CHANGED_FILES = [];
+export let SCOPED_COVERAGE_PATHS = [];
 // BUG-37a3763: floor diff-touched FILES, not whole modules — a scoped lcov
 // only contains files the scoped tests loaded, so module aggregates are
 // structurally unpassable. Test files and non-(src|core) trees are excluded
@@ -253,8 +221,7 @@ export function isScopedDiffSrcFile(f,) {
   return (f.startsWith("src/",) || /^packages\/[^/]+\/src\//.test(f,)) &&
     f.endsWith(".ts",) && !f.endsWith(".test.ts",);
 }
-export const SCOPED_DIFF_SRC_FILES = (DIFF_BASE ? CHANGED_FILES : [])
-  .filter(isScopedDiffSrcFile,);
+export let SCOPED_DIFF_SRC_FILES = [];
 export const NOOP_OK = "true # diff-scope: no matching files";
 
 // Prefix every skip marker shares. A gate that could not be EVALUATED — no
