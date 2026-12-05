@@ -511,6 +511,9 @@ describe("discoverHarnessModels free-tier facts", () => {
       evidenceUrl: "https://opencode.ai/docs/zen",
     },);
 
+    // Drop the probed connection so the defaults half exercises the
+    // no-live-connection path instead of re-listing the still-open probe.
+    getHarnessRuntime()?.registry.closeAll();
     const plain = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
     expect(plain[0]?.models[0],).toMatchObject({
       free: null,
