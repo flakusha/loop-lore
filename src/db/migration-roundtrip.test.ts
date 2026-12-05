@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(30,);
+    expect(migrationNames,).toHaveLength(31,);
   });
 
   test("provider order matches the shared migration comparator", async () => {

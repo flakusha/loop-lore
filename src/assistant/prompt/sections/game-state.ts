@@ -8,22 +8,41 @@
  *
  * Absent state → renders the emission instruction only.
  */
-import { jsonParseOr, } from "../../../utils";
+import { type GameState, type GameStateAnalysis, getLatestGameState, } from "../../../game-state";
 import { wrapSection, } from "../../xml-utils";
 import type { SectionBuilder, } from "../types";
 
-/** Shape of the JSON stored in `game_states.state` (best-effort parse). */
-interface GameStatePayload {
-  grid?: { width?: number; height?: number };
-  entities?: Array<{
-    id?: string;
-    name?: string;
-    kind?: string;
-    x?: number;
-    y?: number;
-  }>;
-  analysis?: string | null;
-  caption?: string | null;
+/**
+ * Render one snapshot's computed diff as prompt lines: entity movements,
+ * additions, removals, and the stored caption. The analysis comes from
+ * {@link getLatestGameState} (latest vs previous row), never from a
+ * hand-written field in the stored JSON.
+ * @param analysis - diff of the latest snapshot against its predecessor
+ * @returns prompt lines (empty when the diff carries no information)
+ */
+function describeAnalysis(analysis: GameStateAnalysis,): string[] {
+  const lines: string[] = [];
+  if (analysis.movements.length > 0) {
+    const moves = analysis.movements
+      .map((m,) => `${m.entityId} moved from (${m.from.x},${m.from.y}) to (${m.to.x},${m.to.y})`)
+      .join("; ",);
+
+    lines.push(`Movements: ${moves}.`,);
+  }
+
+  if (analysis.added.length > 0) {
+    lines.push(`Added: ${[...analysis.added,].sort().join(", ",)}.`,);
+  }
+
+  if (analysis.removed.length > 0) {
+    lines.push(`Removed: ${[...analysis.removed,].sort().join(", ",)}.`,);
+  }
+
+  if (analysis.caption != null) {
+    lines.push(`Caption: ${analysis.caption}`,);
+  }
+
+  return lines;
 }
 
 const INSTRUCTION = `# Game state emission
@@ -35,7 +54,7 @@ Whenever the scene's spatial layout changes (things move, appear, disappear, or 
 
 Schema: \`grid\` is \`{width, height}\`; \`entities\` is a list of \`{id, name, kind, x, y}\` where kind is one of \`pc|npc|enemy|object\`; \`items\` and \`caption\` are optional. Emit the block at most once per reply, as the last content.`;
 
-function summarize(state: GameStatePayload,): string[] {
+function summarize(state: GameState, analysis: GameStateAnalysis,): string[] {
   const parts: string[] = [];
   if (state.grid?.width != null && state.grid?.height != null) {
     parts.push(`Grid: ${state.grid.width}x${state.grid.height}.`,);
@@ -43,17 +62,13 @@ function summarize(state: GameStatePayload,): string[] {
 
   if (state.entities?.length) {
     const ents = state.entities
-      .map((e,) => `${e.id ?? "?"} (${e.name ?? "?"}, ${e.kind ?? "object"}) at (${e.x ?? "?"},${e.y ?? "?"})`)
+      .map((e,) => `${e.id} (${e.name}, ${e.kind}) at (${e.x},${e.y})`)
       .join("; ",);
 
     parts.push(`Entities: ${ents}.`,);
   }
 
-  if (state.analysis) {
-    parts.push(`Last analysis: ${state.analysis}`,);
-  } else if (state.caption) {
-    parts.push(`Caption: ${state.caption}`,);
-  }
+  parts.push(...describeAnalysis(analysis,),);
 
   return parts;
 }
@@ -63,23 +78,25 @@ export const gameStateSection: SectionBuilder = {
   enabled: () => true,
 
   build: async (ctx,) => {
-    const row = await ctx.db
-      .selectFrom("game_states",)
-      .select(["state",],)
-      .where("chat_id", "=", ctx.chat.id,)
-      .orderBy("created_at", "desc",)
-      .executeTakeFirst();
+    const latest = await getLatestGameState({
+      database: ctx.db,
+      chatId: ctx.chat.id,
+      locationId: ctx.chat.current_location_id ?? null,
+    },);
 
-    if (!row) {
+    if (!latest) {
       return [{
         role: "system",
         content: wrapSection("game_state", INSTRUCTION,),
       },];
     }
 
-    const payload = jsonParseOr<GameStatePayload>(row.state, {},);
+    const parts = [
+      INSTRUCTION,
+      "Current tracked state:",
+      ...summarize(latest.state, latest.analysis ?? { movements: [], added: [], removed: [], },),
+    ];
 
-    const parts = [INSTRUCTION, "Current tracked state:", ...summarize(payload,),];
     return [{
       role: "system",
       content: wrapSection("game_state", parts.join("\n",),),

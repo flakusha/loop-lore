@@ -596,6 +596,7 @@ export const SCHEMA = new SchemaManifest()
     id: col("text", { primaryKey: true, hasDefault: true, },),
     chat_id: col("text", { notNull: true, },),
     message_id: col("text",),
+    location_id: col("text",),
     state: col("text", { notNull: true, hasDefault: true, },),
     created_at: col("text", { notNull: true, hasDefault: true, },),
   },)

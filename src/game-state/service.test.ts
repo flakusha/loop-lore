@@ -105,6 +105,61 @@ describe("game-state service", () => {
         await extractAndStore({ database, chatId, messageId, content: block({},), },),
       ).toBeNull();
     });
+
+    it("returns null when an entity fails schema validation", async () => {
+      const before = await getGameStateHistory({ database, chatId, },);
+      const badKind = {
+        grid: { width: 10, height: 10, },
+        entities: [{ id: "hero", name: "entity-hero", kind: "dragon", x: 1, y: 1, },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badKind,), },),
+      ).toBeNull();
+
+      const badCoords = {
+        grid: { width: 10, height: 10, },
+        entities: [{ id: "hero", name: "entity-hero", kind: "npc", x: 1.5, y: 1, },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badCoords,), },),
+      ).toBeNull();
+
+      const after = await getGameStateHistory({ database, chatId, },);
+      expect(after.length,).toBe(before.length,);
+    });
+
+    it("returns null when an item fails schema validation", async () => {
+      const badItem = {
+        grid: { width: 10, height: 10, },
+        entities: [entity("hero", 1, 1,),],
+        items: [{ id: "key", },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badItem,), },),
+      ).toBeNull();
+    });
+
+    it("persists valid items alongside entities", async () => {
+      const item = { id: "key", name: "Brass key", x: 4, y: 1, };
+      const id = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block({ ...snapshot([entity("hero", 1, 1,),],), items: [item,], },),
+      },);
+
+      expect(id,).not.toBeNull();
+      const row = await database
+        .selectFrom("game_states",)
+        .select("state",)
+        .where("id", "=", id as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(JSON.parse(row.state,),).toEqual({ ...snapshot([entity("hero", 1, 1,),],), items: [item,], },);
+    });
   });
 
   describe("getLatestGameState", () => {
@@ -197,6 +252,52 @@ describe("game-state service", () => {
         expect(typeof row.createdAt,).toBe("string",);
         expect(row.messageId,).toBeNull();
       }
+    });
+  });
+
+  describe("location scoping", () => {
+    it("stores location_id and scopes the latest-row lookup by location", async () => {
+      const userId = await insertUsers(database, `gs-loc-${crypto.randomUUID()}`, "Loc",);
+      const locChatId = await insertChats(database, `gs-loc-${crypto.randomUUID()}`, userId,);
+
+      const chatWide = await extractAndStore({
+        database,
+        chatId: locChatId,
+        messageId: null,
+        content: block(snapshot([entity("hero", 0, 0,),],),),
+      },);
+
+      expect(chatWide,).not.toBeNull();
+
+      const scoped = await extractAndStore({
+        database,
+        chatId: locChatId,
+        messageId: null,
+        locationId: "loc-a",
+        content: block(snapshot([entity("hero", 9, 9,),],),),
+      },);
+
+      expect(scoped,).not.toBeNull();
+
+      const stored = await database
+        .selectFrom("game_states",)
+        .select("location_id",)
+        .where("id", "=", scoped as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(stored.location_id,).toBe("loc-a",);
+
+      // Unscoped lookup stays chat-wide: the newest row overall wins.
+      const latest = await getLatestGameState({ database, chatId: locChatId, },);
+      expect(JSON.parse(JSON.stringify(latest?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
+
+      // Scoped lookup sees only its own location rows.
+      const atA = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-a", },);
+      expect(JSON.parse(JSON.stringify(atA?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
+
+      // Rows from other locations (and legacy chat-wide rows) never leak in.
+      const atB = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-b", },);
+      expect(atB,).toBeNull();
     });
   });
 });

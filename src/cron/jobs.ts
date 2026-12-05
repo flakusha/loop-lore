@@ -277,9 +277,12 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "*/2 * * * *",
       enabled: true,
       run: async ({ database, logger, },) => {
-        const { TravelTickEngine, } = await import("../locations/travel-engine");
+        const { TravelTickEngine, nextTravelTickIndex, } = await import("../locations/travel-engine");
         const engine = new TravelTickEngine(database,);
-        const summary = await engine.tick({ elapsedSeconds: 120, tickIndex: Date.now(), },);
+        // Logical tick counter from the event log — never the wall clock:
+        // Date.now() keys collide across retries and restarts, and a
+        // reused dedupe_key silently drops arrival events.
+        const summary = await engine.tick({ elapsedSeconds: 120, tickIndex: await nextTravelTickIndex(database,), },);
         logger.info("travel tick complete", { module: "cron", ...summary, },);
         return summary;
       },

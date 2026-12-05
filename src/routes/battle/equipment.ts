@@ -14,7 +14,7 @@ import {
   toEquipmentItem,
 } from "../../battle";
 import { ItemsService, } from "../../story/items";
-import { jsonParseOr, } from "../../utils";
+import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { SuccessResponse, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
@@ -22,6 +22,39 @@ import { HttpStatus, } from "../http-utils/status";
 import { assertWorldOwner, } from "../rpg/crafting-station-instances";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
+
+/**
+ * Claim a loot-roll dedupe key before minting (duplicate_turn_key
+ * precedent in the harness queue). The claim lives in world_event_log
+ * under a `loot:<world>:<roll>` key with a unique constraint, so a
+ * crash between claim and mint stays claimed and the retry is refused
+ * instead of double-minting.
+ * @param database db handle
+ * @param roll world, destination, and client-supplied roll id
+ * @returns true when this call claimed the key, false on repeat
+ */
+export async function claimLootRoll(
+  database: HandlerOpts["database"],
+  roll: { worldId: string; actorId?: string; locationId?: string; rollId: string },
+): Promise<boolean> {
+  const payloadResult = safeJsonStringify({ rollId: roll.rollId, },);
+  const claimed = await database
+    .insertInto("world_event_log",)
+    .values({
+      world_id: roll.worldId,
+      event_type: "loot:rolled",
+      subject_id: roll.actorId ?? roll.locationId ?? null,
+      actor_id: roll.actorId ?? null,
+      tick_index: 0,
+      payload: payloadResult.ok ? payloadResult.value : "{}",
+      dedupe_key: `loot:${roll.worldId}:${roll.rollId}`,
+    },)
+    .onConflict((oc,) => oc.column("dedupe_key",).doNothing())
+    .returning("id",)
+    .executeTakeFirst();
+
+  return claimed !== undefined;
+}
 
 /**
  * @param opts
@@ -182,9 +215,10 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             worldId: string;
             actorId?: string;
             locationId?: string;
+            rollId?: string;
           };
 
-          const { lootTable, monsterLevel, worldId, actorId, locationId, } = body;
+          const { lootTable, monsterLevel, worldId, actorId, locationId, rollId, } = body;
           const loot = generateLoot(lootTable, monsterLevel,);
           // Persistence path requires authentication and ownership proofs.
           // The non-persistence branch (no worldId, or no destination) needs
@@ -220,6 +254,16 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             // mismatching the two ids.
           }
 
+          // Idempotency: a repeated POST with the same rollId must not
+          // mint twice — claim the dedupe key before minting; a repeat is
+          // refused instead of double-minted.
+          if (rollId) {
+            const fresh = await claimLootRoll(database, { worldId, actorId, locationId, rollId, },);
+            if (!fresh) {
+              return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
+            }
+          }
+
           // Persist drops that reference real item definitions.
           const items = new ItemsService(database,);
           const worldItemIds: string[] = [];
@@ -243,11 +287,12 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           401: SuccessResponse,
           403: SuccessResponse,
           404: SuccessResponse,
+          409: SuccessResponse,
         },
         detail: {
           summary: "Generate loot from table",
           description:
-            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given.",
+            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given. Pass rollId to make repeat posts idempotent.",
           tags: ["Battle",],
         },
       },

@@ -230,3 +230,46 @@ describe("resolveZoneAtPoint — inclusive boundaries", () => {
     expect(await resolveZoneAtPoint(db, { mapId: tower.id, x: 12, y: 21, z: 1, },),).toBeNull();
   });
 });
+
+describe("upsertZone - same-layer overlap rejection", () => {
+  test("rejects an insert overlapping an existing zone on the same layer", async () => {
+    await seedZone();
+    await expect(
+      upsertZone(db, { mapId, input: { name: "Overlap", x: 12, y: 21, width: 4, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+  });
+
+  test("rejects a move that would overlap a sibling zone", async () => {
+    const first = await seedZone();
+    const second = await upsertZone(db, { mapId, input: { name: "East", x: 20, y: 20, width: 4, height: 4, }, },);
+    await expect(
+      upsertZone(db, { mapId, zoneId: second.id, input: { name: "East", x: 12, y: 21, width: 4, height: 4, }, },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await resolveZoneAtPoint(db, { mapId, x: 21, y: 21, z: 0, },))?.id,).toBe(second.id,);
+    expect(first.id,).not.toBe(second.id,);
+  });
+
+  test("allows edge-touching zones, other layers, and self-updates", async () => {
+    const zone = await seedZone();
+    const neighbor = await upsertZone(db, { mapId, input: { name: "East", x: 15, y: 20, width: 4, height: 4, }, },);
+    expect(neighbor.id,).toBeDefined();
+    const above = await upsertZone(db, { mapId, input: { name: "Above", ...ZONE, z: 2, }, },);
+    expect(above.id,).toBeDefined();
+    const same = await upsertZone(db, {
+      mapId,
+      zoneId: zone.id,
+      input: { name: "Vale", ...ZONE, zoneType: ZoneType.Region, },
+    },);
+
+    expect(same.id,).toBe(zone.id,);
+    expect((await listZones(db, { mapId, },)).length,).toBe(3,);
+  });
+
+  test("points in disjoint zones resolve to their own zone regardless of write order", async () => {
+    const east = await upsertZone(db, { mapId, input: { name: "East", x: 15, y: 20, width: 4, height: 4, }, },);
+    const vale = await seedZone();
+    expect((await resolveZoneAtPoint(db, { mapId, x: 12, y: 21, z: 0, },))?.id,).toBe(vale.id,);
+    expect((await resolveZoneAtPoint(db, { mapId, x: 16, y: 21, z: 0, },))?.id,).toBe(east.id,);
+  });
+});

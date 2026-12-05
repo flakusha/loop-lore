@@ -105,6 +105,27 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
     metadata: jsonStringifyOr(input.metadata ?? {},),
   };
 
+  // Reject true overlaps at write time: resolveZoneAtPoint returns the
+  // first covering zone in listing order, which is only deterministic
+  // when same-layer zones never share a tile. Zones on different
+  // layers, and zones merely touching at an edge, stay legal.
+  const existing = await db.selectFrom("map_zones",)
+    .select(["id", "name", "x", "y", "width", "height",],)
+    .where("map_id", "=", mapId,)
+    .where("z", "=", values.z,)
+    .execute();
+
+  const clash = existing.find((zone,) =>
+    zone.id !== zoneId && rectsOverlap(
+      { x: input.x, y: input.y, width: input.width, height: input.height, },
+      zone,
+    )
+  );
+
+  if (clash) {
+    throw new MapError(`Zone overlaps existing zone "${clash.name}" on layer ${values.z}`,);
+  }
+
   if (zoneId === undefined) {
     const row = await db.insertInto("map_zones",).values({ map_id: mapId, ...values, },)
       .returningAll().executeTakeFirstOrThrow();
@@ -158,6 +179,9 @@ export async function listZones(db: Kysely<DB>, { mapId, }: { mapId: string },):
 /**
  * Find the zone covering a point. Boundaries are INCLUSIVE on all four edges,
  * so a point exactly on x0, x0+width-1, y0 or y0+height-1 hits the zone.
+ * Priority is deterministic: writes reject same-layer overlaps (see
+ * {@link upsertZone}), so at most one zone per layer covers a point and
+ * the first hit in z,y,x listing order wins.
  * @param db Kysely handle
  * @param params.mapId the map to search
  * @param params.x tile column
@@ -172,6 +196,22 @@ export async function resolveZoneAtPoint(
   const zones = await listZones(db, { mapId, },);
   const point = { x, y, z, };
   return zones.find((zone,) => containsPoint(zone, point,)) ?? null;
+}
+
+/**
+ * True-overlap test for two same-layer rectangles. Edges are inclusive
+ * (matching {@link containsPoint}), so zones sharing at least one tile
+ * overlap; zones merely touching at an edge share no tile and do not.
+ * @param a first rectangle
+ * @param b second rectangle
+ * @returns true when the rectangles share at least one tile
+ */
+function rectsOverlap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x <= b.x + b.width - 1 && b.x <= a.x + a.width - 1 &&
+    a.y <= b.y + b.height - 1 && b.y <= a.y + a.height - 1;
 }
 
 /**

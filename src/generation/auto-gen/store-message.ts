@@ -221,7 +221,22 @@ export async function storeMessage(opts: StoreMessageOpts,): Promise<StoreMessag
   // ```game-state block. Strictly non-fatal — extraction failures must never
   // break message storage.
   try {
-    await extractAndStore({ database, chatId, messageId, content: storedText, },);
+    // Scope the snapshot to the chat's current location so the latest-row
+    // lookup stops leaking snapshots across location changes. One indexed
+    // PK read; a miss falls back to a legacy chat-wide row.
+    const chat = await database
+      .selectFrom("chats",)
+      .select("current_location_id",)
+      .where("id", "=", chatId,)
+      .executeTakeFirst();
+
+    await extractAndStore({
+      database,
+      chatId,
+      messageId,
+      content: storedText,
+      locationId: chat?.current_location_id ?? null,
+    },);
   } catch (error) {
     getLogger().warn("game-state: extraction failed after message store", {
       chatId,
