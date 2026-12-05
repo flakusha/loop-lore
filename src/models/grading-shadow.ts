@@ -414,10 +414,28 @@ export async function runGradingShadow(db: Kysely<DB>, options: RunGradingOption
  * @param options - rubric version plus optional clock, window and row cap
  * @returns run result, or the existing run on a deterministic rerun
  */
+/**
+ * Convenience path for the disabled-by-default cron job. With `previous`
+ * markers it appends a distinct regrade run/shadow instead of touching the
+ * earlier one.
+ * @param db
+ * @param options - rubric version, optional clock, window, cap and regrade markers
+ * @returns run result, or the existing run on a deterministic rerun
+ */
 export async function runShadowGradingFromAttempts(
   db: Kysely<DB>,
-  options: { rubricVersion: string; source?: string; now?: string; windowMs?: number; maxRows?: number },
+  options: {
+    rubricVersion: string;
+    source?: string;
+    now?: string;
+    windowMs?: number;
+    maxRows?: number;
+    previous?: RegradeMarkers;
+    generation?: number;
+  },
 ): Promise<GradingRunResult> {
+  const markers = options.previous ? nextRegradeMarkers(options.previous, options.generation,) : null;
+  const rubricVersion = markers?.rubricVersion ?? options.rubricVersion;
   const source = options.source ?? "generation_attempts";
   const window = shadowWindow({ now: options.now, windowMs: options.windowMs, },);
   const observations = await collectGenerationAttempts(db, { window, maxRows: options.maxRows, },);
@@ -425,9 +443,9 @@ export async function runShadowGradingFromAttempts(
     observations,
     windowStart: window.from,
     windowEnd: window.to,
-    rubricVersion: options.rubricVersion,
+    rubricVersion,
     source,
     now: options.now,
-    idempotencyKey: `shadow:${window.from}:${window.to}:${source}:${options.rubricVersion}`,
+    idempotencyKey: `shadow:${window.from}:${window.to}:${source}:${rubricVersion}`,
   },);
 }

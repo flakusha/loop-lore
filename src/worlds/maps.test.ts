@@ -258,6 +258,79 @@ describe("upsertZone — overlapping rectangles", () => {
   });
 });
 
+describe("zone world scoping and deletion", () => {
+  async function seedOtherWorld() {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const otherMap = await createMap(db, "w2", { name: "Elsewhere", width: 20, height: 20, },);
+    const otherLoc = await insertLocations(db, "w2", "Outsider",);
+    const otherZone = await upsertZone(db, {
+      mapId: otherMap.id,
+      input: { name: "Foreign Zone", x: 0, y: 0, width: 2, height: 2, locationId: otherLoc, },
+    },);
+
+    return { otherMap, otherLoc, otherZone, };
+  }
+
+  test("rejects updating a zone that belongs to another world's map", async () => {
+    const { otherZone, } = await seedOtherWorld();
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        zoneId: otherZone.id,
+        input: { name: "Hijack", x: 0, y: 0, width: 2, height: 2, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId: otherZone.mapId, },))[0]?.name,).toBe("Foreign Zone",);
+  });
+
+  test("rejects an upsert anchor located outside the map's world", async () => {
+    const { otherLoc, } = await seedOtherWorld();
+
+    await expect(
+      upsertZone(db, {
+        mapId,
+        input: { name: "Bad", x: 0, y: 0, width: 2, height: 2, locationId: otherLoc, },
+      },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId, },)).length,).toBe(0,);
+  });
+
+  test("accepts an upsert anchor inside the map's world", async () => {
+    const locationId = await insertLocations(db, "w1", "Home",);
+    const zone = await upsertZone(db, {
+      mapId,
+      input: { name: "Home", x: 0, y: 0, width: 2, height: 2, locationId, },
+    },);
+
+    expect(zone.locationId,).toBe(locationId,);
+  });
+
+  test("rejects a cross-world anchor without changing the existing link", async () => {
+    const { otherLoc, } = await seedOtherWorld();
+    const zone = await seedZone();
+
+    await expect(
+      anchorZoneToLocation(db, { zoneId: zone.id, locationId: otherLoc, },),
+    ).rejects.toBeInstanceOf(MapError,);
+
+    expect((await listZones(db, { mapId, },))[0]?.locationId,).toBeNull();
+  });
+
+  test("deleteZone removes only the named map's zone", async () => {
+    const zone = await seedZone();
+    const { otherZone, } = await seedOtherWorld();
+
+    await deleteZone(db, { mapId, zoneId: zone.id, },);
+    expect((await listZones(db, { mapId, },)).length,).toBe(0,);
+    expect((await listZones(db, { mapId: otherZone.mapId, },)).length,).toBe(1,);
+
+    await expect(deleteZone(db, { mapId, zoneId: zone.id, },),).rejects.toBeInstanceOf(MapError,);
+    await expect(deleteZone(db, { mapId, zoneId: otherZone.id, },),).rejects.toBeInstanceOf(MapError,);
+  });
+});
 describe("anchorZoneToLocation", () => {
   test("the anchor survives re-listing the zones", async () => {
     const locationId = await insertLocations(db, "w1", "Vale Town", { coord_x: 12, coord_y: 21, },);

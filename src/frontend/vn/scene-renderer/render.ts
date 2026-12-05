@@ -13,6 +13,10 @@ import { evaluateTriggers, type VnTriggerContext, } from "../templates/transitio
 import { state, } from "./state";
 import type { VnMessage, VnScene, } from "./types";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 /**
  * Resolve every cast sprite URL for a scene (emotion variant via the
  * roster when registered, else the scene-carried base asset) so the
@@ -31,7 +35,6 @@ function spriteUrlsForScene(s: VnScene,): string[] | undefined {
 
   return urls.size > 0 ? [...urls,] : undefined;
 }
-
 /**
  * @param msg
  * @returns {VnScene}

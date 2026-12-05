@@ -330,7 +330,8 @@ export async function dispatchHarnessTurn(
 
   // The thread's spawn scope: the thread dir (the child's cwd and the FS
   // bridge root), the mount and auth PATHS, and the thread's subject. A secret
-  // VALUE never rides it.
+  // VALUE never rides it. `jsonrpc-process.ts` merges this env ON TOP of
+  // minimalChildEnv()'s inherited HOME, so the host account is replaced.
   const scope = gate.thread && mount
     ? {
       threadId: gate.thread.principal.id,

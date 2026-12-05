@@ -94,6 +94,10 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
     throw new MapError("Zone extent must be at least 1x1",);
   }
 
+  if (input.locationId != null) {
+    await assertLocationInMapWorld(db, mapId, input.locationId,);
+  }
+
   const values = {
     name: input.name,
     zone_type: input.zoneType ?? ZoneType.Region,
@@ -107,10 +111,6 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
   };
 
   if (zoneId === undefined) {
-    if (input.locationId != null) {
-      await assertLocationInMapWorld(db, mapId, input.locationId,);
-    }
-
     await assertNoZoneOverlap(db, mapId, values, undefined,);
     const row = await db.insertInto("map_zones",).values({ map_id: mapId, ...values, },)
       .returningAll().executeTakeFirstOrThrow();
@@ -121,10 +121,7 @@ export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise
   const current = await db.selectFrom("map_zones",).select("map_id",).where("id", "=", zoneId,)
     .executeTakeFirst();
 
-  if (!current) { throw new MapError(`Zone not found: ${zoneId}`,); }
-  if (input.locationId != null) {
-    await assertLocationInMapWorld(db, current.map_id, input.locationId,);
-  }
+  if (!current || current.map_id !== mapId) { throw new MapError(`Zone not found: ${zoneId}`,); }
 
   await assertNoZoneOverlap(db, current.map_id, values, zoneId,);
   await db.updateTable("map_zones",).set(values,).where("id", "=", zoneId,).execute();
@@ -219,7 +216,6 @@ export async function anchorZoneToLocation(
 
   if (!zone) { throw new MapError(`Zone not found: ${zoneId}`,); }
   await assertLocationInMapWorld(db, zone.map_id, locationId,);
-
   await db.updateTable("map_zones",).set({ location_id: locationId, },).where("id", "=", zoneId,)
     .execute();
 
