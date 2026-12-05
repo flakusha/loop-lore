@@ -52,6 +52,8 @@ function makeStorage(): Storage {
   };
 }
 
+/** Fixed clock: the TTL boundary assertions must not depend on wall time. */
+const FIXED_NOW = 1_700_000_000_000;
 describe("decodeStoredDraft", () => {
   test("returns null for empty input", () => {
     expect(decodeStoredDraft(null,),).toBeNull();
@@ -67,16 +69,15 @@ describe("decodeStoredDraft", () => {
   });
 
   test("returns null when the draft has expired", () => {
-    const old = { chatId: "c", text: "hi", savedAt: Date.now() - DRAFT_TTL_MS - 1, };
-    expect(decodeStoredDraft(JSON.stringify(old,),),).toBeNull();
+    const old = { chatId: "c", text: "hi", savedAt: FIXED_NOW - DRAFT_TTL_MS - 1, };
+    expect(decodeStoredDraft(JSON.stringify(old,), () => FIXED_NOW,),).toBeNull();
   });
 
   test("returns the parsed entry for a fresh, well-formed payload", () => {
-    const now = Date.now();
-    const raw = JSON.stringify({ chatId: "c", text: "hi", savedAt: now, },);
-    const out = decodeStoredDraft(raw,);
+    const raw = JSON.stringify({ chatId: "c", text: "hi", savedAt: FIXED_NOW, },);
+    const out = decodeStoredDraft(raw, () => FIXED_NOW,);
     expect(out,).not.toBeNull();
-    expect(out,).toEqual({ chatId: "c", text: "hi", savedAt: now, },);
+    expect(out,).toEqual({ chatId: "c", text: "hi", savedAt: FIXED_NOW, },);
   });
 });
 

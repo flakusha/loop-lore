@@ -55,6 +55,40 @@ interface TenorSearchBody {
 }
 
 /**
+ * Validate the Tenor fields the normalizer actually reads before trusting them.
+ * @param value - raw upstream JSON.
+ * @returns true when the payload has the expected shape.
+ */
+function isTenorSearchBody(value: unknown,): value is TenorSearchBody {
+  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return false; }
+  const { results, } = value as Record<string, unknown>;
+  if (results === undefined) { return true; }
+  if (!Array.isArray(results,)) { return false; }
+  return results.every((item: unknown,) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item,)) { return false; }
+    const { id, title, media_formats, } = item as Record<string, unknown>;
+    if (typeof id !== "string" && typeof id !== "number") { return false; }
+    if (title !== undefined && typeof title !== "string") { return false; }
+    if (media_formats === undefined) { return true; }
+    if (typeof media_formats !== "object" || media_formats === null || Array.isArray(media_formats,)) {
+      return false;
+    }
+    const formats = media_formats as Record<string, unknown>;
+    for (const key of ["gif", "tinygif",] as const) {
+      const format = formats[key];
+      if (format === undefined) { continue; }
+      if (typeof format !== "object" || format === null || Array.isArray(format,)) { return false; }
+      const { url, dims, } = format as Record<string, unknown>;
+      if (url !== undefined && typeof url !== "string") { return false; }
+      if (dims !== undefined && (!Array.isArray(dims,) || !dims.every((d: unknown,) => typeof d === "number"))) {
+        return false;
+      }
+    }
+    return true;
+  },);
+}
+
+/**
  * Resolve the Tenor key: explicit opt first, then the integrations config
  * (integrations.gifs.apiKey), then the environment.
  * @param opts - Route opts carrying the optional explicit key and app config.
@@ -162,8 +196,11 @@ export function gifSearchRoutes(opts: GifSearchOpts, prefix = "/api",) {
           return jsonError({ message: "GIF search failed", status: 502, },);
         }
 
-        const body = await res.json() as TenorSearchBody;
-        return jsonResponse({ data: normalizeGifResults(body, limit,), },);
+        const raw: unknown = await res.json().catch(() => null);
+        if (!isTenorSearchBody(raw,)) {
+          return jsonError({ message: "GIF search failed", status: 502, },);
+        }
+        return jsonResponse({ data: normalizeGifResults(raw, limit,), },);
       },
       { query: GifSearchQuery, },
     )
