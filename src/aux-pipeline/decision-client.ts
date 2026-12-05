@@ -14,7 +14,7 @@
  * generative auxiliary path.
  */
 import { getChildLogger, } from "../logger";
-import { safeJsonStringify, } from "../utils";
+import { safeJsonParse, safeJsonStringify, } from "../utils";
 
 /** One typed question in a decision request. */
 export type DecisionQuestion =
@@ -211,8 +211,13 @@ export async function callDecisionModel(
       return null;
     }
 
-    const body: unknown = await res.json();
-    return validateDecisionResponse(body, questions,);
+    const text = await res.text();
+    const parsed = safeJsonParse<unknown>(text,);
+    if (!parsed.ok) {
+      getChildLogger("aux-pipeline",)?.debug("Decision endpoint returned invalid JSON", { model, },);
+      return null;
+    }
+    return validateDecisionResponse(parsed.value, questions,);
   } catch {
     return null;
   } finally {
