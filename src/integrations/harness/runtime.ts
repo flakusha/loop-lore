@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 // size-allow: 428
 
 /**
@@ -118,6 +119,7 @@ const MAX_READ_BYTES = 1024 * 1024;
  * `resolveWithinScope` still races a symlink swap AT the open call, but
  * `/proc/self/fd/<fd>` names the file the descriptor ACTUALLY opened, so a
  * swap that lands outside `root` (or on a secret file) fails closed here
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * instead of being served or written. Without /proc (non-Linux) the
  * pre-open path is re-resolved instead — narrower than a pre-open-only
  * check, but not descriptor-bound — and every failure refuses.
@@ -223,6 +225,7 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
     );
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
   // itself, so an escaping swap at the open call fails closed in the kernel.
   // Anything the hardened path cannot serve falls through to the legacy path
@@ -306,6 +309,7 @@ export async function writeSandboxedText(root: string, path: string, content: st
     );
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
   // itself, so an escaping swap at the open call fails closed in the kernel.
   // Anything the hardened path cannot serve falls through to the legacy path
