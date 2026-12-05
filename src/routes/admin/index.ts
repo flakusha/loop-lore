@@ -13,6 +13,7 @@ import { comfyUIStatusRoutes, } from "./comfyui-status";
 import { cronRoutes, } from "./cron";
 import { dangerZoneRoutes, } from "./danger-zone";
 import { dbBackupRoutes, } from "./db-backup";
+import { dbBrowserRoutes, } from "./db-browser";
 import { effectiveConfigRoutes, } from "./effective-config";
 import { federationAdminRoutes, } from "./federation";
 import { gradingRoutes, } from "./grading";
@@ -48,6 +49,7 @@ import { worldsRoutes, } from "./worlds";
  *   PATCH /api/admin/users/:id/role  — update user role
  *   DELETE /api/admin/users/:id    — delete user (admin only)
  *   GET  /api/admin/stats          — system statistics
+ *   GET  /api/admin/db-browser/rows?table=… — allowlisted read-only table rows
  *   GET  /api/admin/providers      — list providers with health status
  *   GET  /api/admin/providers/:name/models — list models for a provider
  *   POST /api/admin/providers/rescan — trigger provider re-scan
@@ -126,6 +128,7 @@ export function adminRoutes(opts: { database: Db; config: Config }, prefix = "/a
     .use(mfaConfigRoutes(opts, prefix,),);
 
   return routes
+    .use(dbBrowserRoutes(opts, prefix,),)
     .use(watchdogRoutes(opts, prefix,),)
     .use(integrityRoutes(opts, prefix,),)
     .use(gradingRoutes(opts, prefix,),);
