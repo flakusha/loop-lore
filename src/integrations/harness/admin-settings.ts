@@ -36,8 +36,8 @@ export const HARNESS_SETTINGS_ENABLED_KEY = "harness.acp.enabled";
 
 /**
  * system_config key holding the per-profile ToS greyzone acknowledgements
- * as a JSON object: `{ "<profile name>": true }`. Only `true` is meaningful;
- * anything else reads as "not acknowledged".
+ * as a JSON object: `{ "<profile name>": boolean }`. An explicit value
+ * wins: `false` revokes a file-level ack; absent keys fall back to it.
  */
 export const HARNESS_SETTINGS_ACKS_KEY = "harness.acp.tos_acknowledgements";
 
@@ -113,13 +113,13 @@ class HarnessAdminSettingsStore {
     };
   }
 
-  /** A profile is acknowledged when the file flag OR the override says so. */
+  /** An explicit override wins; otherwise the file flag decides. */
   private profileView(p: AcpProfileConfig,): HarnessProfileSettingsView {
     return {
       name: p.name,
       flavor: p.harness ?? "omp",
       transport: p.transport ?? "acp",
-      tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged === true || this.state.acks[p.name] === true,
+      tosGrayzoneAcknowledged: this.state.acks[p.name] ?? (p.tosGrayzoneAcknowledged === true),
     };
   }
 }
