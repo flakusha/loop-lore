@@ -56531,6 +56531,20 @@
     "source": ".plan/tickets/TASK-output-style-and-nsfwpolicy-sections-lack-priority-budget-en.md",
     "status": "Not Started"
   },
+  "TASK-OWNER-SCOPED-HARNESS-PERMISSION-DECIDE-AND-LIST-SURFACE": {
+    "hash": "2276832",
+    "git_issue": "2276832",
+    "extid": "TASK-OWNER-SCOPED-HARNESS-PERMISSION-DECIDE-AND-LIST-SURFACE",
+    "type": "TASK",
+    "title": "Owner-scoped harness permission decide and list surface",
+    "label": "task",
+    "priority": "high",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-owner-scoped-harness-permission-decide-and-list-surface.md",
+    "status": "in_progress"
+  },
   "TASK-OWNERSHIP-ACCESS-CONTROL-REFACTOR": {
     "epic": "",
     "extid": "TASK-OWNERSHIP-ACCESS-CONTROL-REFACTOR",
