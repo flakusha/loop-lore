@@ -37,4 +37,93 @@ describe("manageRoutes last-admin guard", () => {
       await destroyTestDb(fixture,);
     }
   });
+
+  test("parallel deletes of two admins leave exactly one admin", async () => {
+    const adminA = crypto.randomUUID();
+    const adminB = crypto.randomUUID();
+    const admins: Set<string> = new Set([adminA, adminB,],);
+
+    // Force both unguarded callers past the count check before either delete.
+    // Transactions run serially on the real DB; the fake models that ordering.
+    let waiting = 0;
+    let release: (() => void) | null = null;
+    const gate = async () => {
+      waiting += 1;
+      if (waiting === 2) {
+        waiting = 0;
+        const notify = release!;
+        release = null;
+        notify();
+        return;
+      }
+
+      await new Promise<void>((resolve,) => {
+        release = resolve;
+      },);
+    };
+
+    interface Query {
+      select(selection: unknown,): Query;
+      where(column: string, op: string, value: unknown,): Query;
+      executeTakeFirst(): Promise<{ role?: string; count?: number } | undefined>;
+    }
+    let queue = Promise.resolve();
+    const makeDb = (gated: boolean,): object => {
+      const query = (): Query => {
+        let selection: unknown;
+        let targetId: string | undefined;
+        const q: Query = {
+          select(value,) {
+            selection = value;
+            return q;
+          },
+          where(_column, _op, value,) {
+            targetId = value as string;
+            return q;
+          },
+          async executeTakeFirst() {
+            if (gated) { await gate(); }
+            if (selection === "role") {
+              return targetId && admins.has(targetId,) ? { role: "admin", } : undefined;
+            }
+
+            const excluded = targetId && admins.has(targetId,) ? 1 : 0;
+            return { count: admins.size - excluded, };
+          },
+        };
+
+        return q;
+      };
+
+      return {
+        fn: {
+          count: (column: string,) => ({ as: (_alias: string,) => ({ count: column, }), }),
+        },
+        selectFrom: () => query(),
+        deleteFrom: () => ({
+          where: (_column: string, _op: string, value: unknown,) => ({
+            execute: async () => {
+              admins.delete(value as string,);
+            },
+          }),
+        }),
+        transaction: () => ({
+          execute: <T,>(fn: (trx: object,) => Promise<T>,): Promise<T> => {
+            const run = queue.then(() => fn(makeDb(false,),));
+            queue = run.then(() => undefined, () => undefined,);
+            return run;
+          },
+        }),
+      };
+    };
+
+    const app = makeApp(makeDb(true,) as unknown as Kysely<DB>,);
+    const [first, second,] = await Promise.all([
+      app.handle(new Request(`http://localhost/api/users/${adminA}`, { method: "DELETE", },),),
+      app.handle(new Request(`http://localhost/api/users/${adminB}`, { method: "DELETE", },),),
+    ],);
+
+    expect([first.status, second.status,].sort(),).toEqual([204, 400,],);
+    expect(admins.size,).toBe(1,);
+  });
 });

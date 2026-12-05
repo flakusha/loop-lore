@@ -217,14 +217,21 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             return forbidden();
           }
 
-          if (await wouldRemoveLastAdmin(opts.database, targetId,)) {
+          // Keep the count guard and the delete in one transaction: SQLite
+          // serializes writers, so two concurrent deletes cannot both observe
+          // two admins and then both remove one.
+          const refused = await opts.database.transaction().execute(async (trx,) => {
+            if (await wouldRemoveLastAdmin(trx, targetId,)) { return true; }
+            await trx.deleteFrom("users",).where("id", "=", targetId,).execute();
+            return false;
+          },);
+
+          if (refused) {
             return jsonError({
               message: "Cannot delete the last admin account",
               status: HttpStatus.BadRequest,
             },);
           }
-
-          await opts.database.deleteFrom("users",).where("id", "=", targetId,).execute();
 
           return jsonNoContent();
         },
