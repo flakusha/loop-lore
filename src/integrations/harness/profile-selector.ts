@@ -194,7 +194,13 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
 
 /** */
 export class ProfileSelector {
+  private readonly options: ProfileSelectorOptions;
 
+  private readonly registry: ProfileRegistry;
+
+  private readonly ledger: UsageLedger;
+
+  private readonly breaker: ProfileBreaker;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
@@ -209,6 +215,7 @@ export class ProfileSelector {
     this.quality = options.qualityByModel ?? new Map();
     this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
     this.clock = options.clock ?? Date.now;
+  }
 
   /**
    * Probe every configured profile and return the ordered candidate list:
@@ -218,6 +225,7 @@ export class ProfileSelector {
    */
   async select(requirement: TurnRequirement,): Promise<TurnCandidate[]> {
     return (await this.walk(requirement,)).candidates;
+  }
 
   /**
    * Walk every configured profile and split admission into survivors and
@@ -363,6 +371,7 @@ export class ProfileSelector {
     }
 
     return { candidates: ordered, skips, };
+  }
 
   /**
    * Replace the board quality table, called when the ingested rankings load.
@@ -370,6 +379,7 @@ export class ProfileSelector {
    */
   setBoardScores(scores: Map<string, number>,): void {
     this.quality = scores;
+  }
 
   /**
    * Drop candidates whose honkbox catalog entry cannot accept text. One
@@ -406,6 +416,7 @@ export class ProfileSelector {
         candidates.splice(index, 1,);
       }
     }
+  }
 
   /**
    * Poll the live adapter's quota surface before candidate admission: once
@@ -431,6 +442,7 @@ export class ProfileSelector {
     }
 
     this.ledger.applyUsageReports(profile, reports,);
+  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -499,6 +511,7 @@ export class ProfileSelector {
     }
 
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
+  }
 
   /**
    * The already-available facts prognosis needs about one admitted candidate:
@@ -522,6 +535,17 @@ export class ProfileSelector {
       subscription: cfg === undefined ? undefined : providerTosGated(cfg.harness,),
       remainingTokens: cap === undefined ? null : Math.max(0, cap - used,),
     };
+  }
 
+  private readonly costs: Map<string, number>;
 
+  private quality: Map<string, number>;
+
+  private readonly quotaTtlMs: number;
+
+  private readonly clock: () => number;
+
+  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
+
+  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
 }
