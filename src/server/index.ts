@@ -6,6 +6,7 @@
 import "../config/instance-flag";
 // --feature must apply before any config module reads FEATURES_PROFILE.
 import "../config/feature-flag";
+import { object, option, optional, runScript, string, } from "../cli/parser";
 import { FirstBootContentionError, } from "../config/load";
 import { portConflictMessage, } from "./port-conflict";
 import { start, } from "./start";
@@ -35,6 +36,23 @@ export function startupExitCode(error: unknown,): number {
 
 const isMainModule = typeof Bun !== "undefined" && (Bun as { main?: string }).main === import.meta.path;
 if (isMainModule) {
+  // `--instance` / `--feature` are peeked at import time above, before config
+  // freezes. Declare them here so Optique accepts them in any order; their
+  // values are still applied by those modules, not by this grammar.
+  const parser = object({
+    instance: optional(option("--instance", string(),),),
+    feature: optional(option("--feature", string(),),),
+  },);
+
+  runScript(parser, {
+    programName: "server",
+    brief: "Start the Loop Lore server (bun run start / bun run dev).",
+    description: "--instance <name> selects the state dir (env: LOOP_LORE_INSTANCE); " +
+      "--feature <profile> selects the capability profile (env: FEATURES_PROFILE). " +
+      "Both are applied before config loads.",
+    help: "option",
+  },);
+
   start().catch((error: unknown,) => {
     const conflict = portConflictMessage(error,);
     if (conflict !== null) {
