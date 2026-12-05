@@ -4344,4 +4344,5 @@ export const AccountTokensSchema = t.Object({
   expires_at: t.Number(),
   created_at: t.Number(),
   consumed_at: t.Optional(t.Number(),),
+  channel: t.Optional(t.String(),),
 },);

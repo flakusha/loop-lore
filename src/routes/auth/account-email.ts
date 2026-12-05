@@ -13,14 +13,17 @@ import type { TranslatorFn, } from "../../i18n/types";
 import type { MessageBridge, } from "../../integrations/bridge";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-import { sendAccountMail, } from "./account-mail";
+import { deliverAccountCode, } from "./account-delivery";
 import {
+  type AccountChannel,
+  AccountChannel as Channels,
   type AccountTokenPurpose,
   AccountTokenPurpose as Purposes,
   consumeAccountToken,
   findAccountToken,
   isAccountToken,
   issueAccountToken,
+  normalizeAccountChannel,
 } from "./account-tokens";
 import { rateLimitResponse, } from "./shared";
 
@@ -38,6 +41,8 @@ export interface AccountCodeRequestOptions {
   database: Kysely<DB>;
   bridge: MessageBridge | undefined;
   email: string;
+  channel?: AccountChannel;
+  destination?: string;
   ip: string;
   limiter: RateLimiter;
   purpose: AccountTokenPurpose;
@@ -46,10 +51,13 @@ export interface AccountCodeRequestOptions {
 }
 
 /**
- * Issue and deliver a verification/reset token. The response never depends on
- * whether the address exists; delivery failures fail closed with a generic 503.
+ * Issue and deliver a verification/reset token over any channel. The account
+ * is identified by its email, but the code travels over the requested
+ * channel; consuming a code never requires the email, so recovery works over
+ * any bound channel. The response never depends on whether the address
+ * exists; delivery failures fail closed with a generic 503.
  * @throws {Error} When the token insert or delivery lookup fails.
- * @param options Request, database, bridge, address, limiter, purpose and clock.
+ * @param options Request, database, bridge, address, channel, limiter, purpose and clock.
  * @returns 200 for every accepted request, 400/429/503 for malformed/throttled/failed ones.
  */
 export async function handleAccountCodeRequest(options: AccountCodeRequestOptions,): Promise<Response> {
@@ -58,6 +66,22 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
   if (!email) {
     limiter.refund(ip,);
     return jsonError({ message: "Enter a valid email address", status: HttpStatus.BadRequest, t, },);
+  }
+
+  const channel = options.channel ?? Channels.Email;
+  if (normalizeAccountChannel(channel,) === null) {
+    limiter.refund(ip,);
+    return jsonError({ message: "Unknown delivery channel", status: HttpStatus.BadRequest, t, },);
+  }
+
+  const destination = channel === Channels.Email ? email : (options.destination ?? "").trim();
+  if (channel !== Channels.Email && (destination.length === 0 || destination.length > 320)) {
+    limiter.refund(ip,);
+    return jsonError({
+      message: `Enter a destination handle for ${channel} delivery`,
+      status: HttpStatus.BadRequest,
+      t,
+    },);
   }
 
   const limit = limiter.peek(ip,);
@@ -69,7 +93,7 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
 
   if (!bridge) {
     limiter.refund(ip,);
-    return jsonError({ message: "Email delivery is not configured", status: HttpStatus.ServiceUnavailable, t, },);
+    return jsonError({ message: "Code delivery is not configured", status: HttpStatus.ServiceUnavailable, t, },);
   }
 
   const user = await database
@@ -79,15 +103,16 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
     .executeTakeFirst();
 
   if (user) {
-    const token = await issueAccountToken({ database, userId: user.id, purpose, now, },);
+    const token = await issueAccountToken({ database, userId: user.id, purpose, channel, now, },);
     const subject = purpose === Purposes.VerifyEmail
       ? "Verify your loop-lore email"
       : "Reset your loop-lore password";
 
-    const sent = await sendAccountMail({
+    const sent = await deliverAccountCode({
       database,
       bridge,
-      to: email,
+      channel,
+      to: destination,
       subject,
       body: `${subject}: ${token}\nThis code expires in 30 minutes. If you did not request it, ignore this message.`,
       now,
@@ -96,7 +121,7 @@ export async function handleAccountCodeRequest(options: AccountCodeRequestOption
     if (!sent.ok) {
       limiter.refund(ip,);
       return jsonError({
-        message: "Email delivery failed — try again shortly",
+        message: "Code delivery failed — try again shortly",
         status: HttpStatus.ServiceUnavailable,
         t,
       },);
