@@ -125,7 +125,7 @@ On violation: `429 Too Many Requests` with `ErrorCode.TOO_MANY_REQUESTS`.
 - Remote HTTPS via reverse proxy (recommended) or bun's TLS options
 - Config: `TLS_KEY` / `SERVER_TLS_KEY`, `TLS_CERT` / `SERVER_TLS_CERT` env vars or `server.tls.key`/`server.tls.cert` in config file
 - Auto-generation runs when cert files are missing and OpenSSL is available
-- HTTPS port: HTTP port + 443 (e.g., HTTP on 3000, HTTPS on 3443)
+- HTTPS port: explicit `server.httpsPort` / `SERVER_HTTPS_PORT` (default `0` = random port when TLS is configured; never derived from the HTTP port)
 
 ## Multi-User Setup (Distributed)
 

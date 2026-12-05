@@ -27,7 +27,6 @@ import { setVideoBackendInstances, } from "../generation/video-backend-instances
 import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
 import { applyStoredInboundSettings, initInboundSettings, } from "../integrations/inbound/settings";
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
-import { runBootIntegrityGate, } from "../integrity/boot";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
@@ -75,6 +74,29 @@ import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
 
 import { setStartupReady, } from "./startup-checks";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 375
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 370
@@ -289,6 +311,7 @@ export async function start() {
   // Unclean-shutdown detection + startup integrity gate. On a fail verdict
   // this enters safe mode; the central request gate rejects writes.
   // Best-effort fs + a bounded PRAGMA quick_check; never blocks boot.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   runBootIntegrityGate(serverLogger,);
 
   // Startup health check — scan after the schema exists so the boot scan

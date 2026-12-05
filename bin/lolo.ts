@@ -44,6 +44,26 @@ import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
 import "../src/config/feature-flag";
 
+
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
+ *
+ * Headless (planned-new per TASK-headless-cli-chat-generate /
+ * TASK-headless-cli-assets-characters):
+ *   lolo assets upload|link, lolo characters create|import.
+ * No subcommand (or `-h`) keeps the legacy behavior: launch the TUI via
+ * {@link createTUIApp}. `--json` prints a parseable `{ data }` / `{ error }`
+ * envelope and exits non-zero on API error; without it output is a
+ * human-readable table. Auth mirrors the TUI: Bearer `[tui].sessionToken`
+ * (via `--token` or `config.tui.sessionToken`), base URL from
+ * `LOOP_LORE_API_BASE_URL` (default `http://localhost:3000`).
+ */
+// --instance must apply before any config module freezes DATA_DIR at import.
+// --feature must apply before any config module reads FEATURES_PROFILE.
+
 const COMMANDS: Record<string, true> = {
   chat: true,
   generate: true,
