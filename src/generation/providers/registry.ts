@@ -165,6 +165,7 @@ export async function resolveProvider({
  * from config that differ from the primary. Does NOT include all
  * registered providers — only those explicitly configured.
  *
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * With a `signal` AND a routing policy that can reorder, the router owns the
  * whole order — primary included. Otherwise the list is exactly the
  * pre-routing config order.

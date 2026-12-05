@@ -218,6 +218,9 @@ describe("honkbox Blender job gate and submit", () => {
       { ...request, input: { ...request.input, sha256: "not-a-digest", }, },
       { ...request, output: { ...request.output, format: "obj", }, },
       { ...request, stages: [], },
+      { ...request, input: undefined, },
+      { ...request, output: undefined, },
+      { ...request, stages: undefined, },
     ];
 
     const port = nextPort();
