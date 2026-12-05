@@ -74,6 +74,7 @@ const originalDocument = globalThis.document;
 const originalAlpine = globalThis.Alpine;
 const originalSetInterval = globalThis.setInterval;
 const originalClearInterval = globalThis.clearInterval;
+const originalMutationObserver = (globalThis as Record<string, unknown>).MutationObserver;
 
 function makeComponent(root: FakeRoot,): GameCanvasComponent {
   const component = factory.gameCanvas();
@@ -110,6 +111,12 @@ beforeEach(() => {
   globalThis.clearInterval = ((id: number,) => {
     liveIntervals.delete(id,);
   }) as unknown as typeof clearInterval;
+  // Union teardown also self-observes for htmx swaps; the stub keeps init
+  // total (bun has no native MutationObserver in the isolate env).
+  (globalThis as Record<string, unknown>).MutationObserver = class {
+    observe() {}
+    disconnect() {}
+  };
 },);
 
 afterEach(() => {
@@ -117,6 +124,7 @@ afterEach(() => {
   globalThis.Alpine = originalAlpine;
   globalThis.setInterval = originalSetInterval;
   globalThis.clearInterval = originalClearInterval;
+  (globalThis as Record<string, unknown>).MutationObserver = originalMutationObserver;
 },);
 
 test("a swap leaves one visibility listener and one interval, scoped to the new canvas", async () => {

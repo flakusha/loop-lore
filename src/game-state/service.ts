@@ -157,12 +157,12 @@ export async function getLatestGameState(
   const latest = rows[0];
   if (!latest) { return null; }
   const previous = rows[1] ?? null;
-  const state = safeParse(latest.state, args.chatId, "persisted state",);
+  const state = safeParse(latest.state, args.chatId,);
   if (!state) { return null; }
 
   let priorState: GameState | null = null;
   if (previous) {
-    priorState = safeParse(previous.state, args.chatId, "previous persisted state",);
+    priorState = safeParse(previous.state, args.chatId,);
     if (!priorState) { return null; }
   }
 

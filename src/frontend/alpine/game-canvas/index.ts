@@ -242,6 +242,10 @@ export interface GameCanvasComponent {
       const rows = Math.min(payload.state.grid.height, MAX_RENDER_CELLS,);
       drawScene(ctx, payload.state, cols, rows, component._cellSize(canvas,), component.selected?.id ?? null,);
     },
+  };
+
+  return component;
+};
 
 /**
  * Destroy gameCanvas components inside a departing subtree. Only canvas roots

@@ -26,6 +26,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
+import { uid, } from "../../utils";
 import { claimLootRoll, equipmentRoutes, } from "./equipment";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
