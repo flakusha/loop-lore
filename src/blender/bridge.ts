@@ -9,6 +9,9 @@
  * links `bpy`, and leaves generated output ownership with the operator.
  */
 
+// TODO(operator, 2026-12-05): honkbox owns Blender render submissions (/v1/jobs/blender).
+// This module is probe/validation only: no local submission fallback, no duplicate route.
+
 import { spawn, } from "bun";
 import { createHash, } from "node:crypto";
 import fs from "node:fs";

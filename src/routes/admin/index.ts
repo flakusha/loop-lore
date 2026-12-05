@@ -77,6 +77,10 @@ import { worldsRoutes, } from "./worlds";
  *   POST /api/admin/resources/storage/:id/test — dry-run probe (no call-out)
  *   POST /api/admin/resources/backups   — write a hash-checked backup
  *   POST /api/admin/resources/backups/:id/verify — integrity check one backup
+ * TODO(operator, 2026-12-05): DB browser is deliberately absent. Contract when built:
+ * `admin.system` gate via requirePermissionUserId; typed `readonly (keyof DB)[]` table allowlist;
+ * column list from SCHEMA.columnsOf(table); read-only by construction; default page 50, hard cap 200;
+ * no export in v1 — backup snapshots cover bulk export.
  * @param opts
  * @param opts.database
  * @param opts.config
