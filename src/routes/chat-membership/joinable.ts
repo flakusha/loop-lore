@@ -1,13 +1,37 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { type Context, Elysia, } from "elysia";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import { can, } from "../../users/permissions";
-import { jsonPaginated, requireUserId, } from "../http-utils";
+import { jsonError, jsonPaginated, requireUserId, } from "../http-utils";
 import { log, } from "./log";
-import { type HandlerOpts, JoinableQuery, } from "./types";
+import { type HandlerOpts, JoinableQuery, NearbyQuery, } from "./types";
+
+type Ctx = Context & { userId: string | null; userRole: string | null };
+
+type Database = HandlerOpts["database"];
+
+/** Worlds the caller may browse: owned, public, or joined; admins see all. */
+function accessibleWorlds(database: Database, userId: string,) {
+  return database
+    .selectFrom("worlds",)
+    .select("worlds.id",)
+    .where((eb,) =>
+      eb.or([
+        eb("worlds.owner_id", "=", userId,),
+        eb("worlds.visibility", "=", WorldVisibility.Public,),
+        eb.exists(
+          eb
+            .selectFrom("world_members",)
+            .select("world_members.world_id",)
+            .whereRef("world_members.world_id", "=", "worlds.id",)
+            .where("world_members.actor_id", "=", userId,),
+        ),
+      ],)
+    );
+}
 
 /**
  * @param opts
@@ -73,24 +97,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           // every world. Mirrors the world-access check in `join.ts`.
           const userRole = ctx.userRole as string | null;
           if (!can(userRole, "admin.chat",)) {
-            const accessibleWorlds = database
-              .selectFrom("worlds",)
-              .select("worlds.id",)
-              .where((eb,) =>
-                eb.or([
-                  eb("worlds.owner_id", "=", userId,),
-                  eb("worlds.visibility", "=", WorldVisibility.Public,),
-                  eb.exists(
-                    eb
-                      .selectFrom("world_members",)
-                      .select("world_members.world_id",)
-                      .whereRef("world_members.world_id", "=", "worlds.id",)
-                      .where("world_members.actor_id", "=", userId,),
-                  ),
-                ],)
-              );
-
-            qb = qb.where("chats.world_id", "in", accessibleWorlds,);
+            qb = qb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
           }
 
           const results = await qb
@@ -109,6 +116,133 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         },
         { query: JoinableQuery, },
+      )
+      // ── Discover nearby actors with joinable chats ──────────
+      .get(
+        `${prefix}/chats/joinable/nearby`,
+        async (ctx,) => {
+          const auth = ctx as unknown as Ctx;
+          const userId = requireUserId(auth,);
+          if (typeof userId !== "string") { return userId; }
+
+          const query = ctx.query as typeof NearbyQuery.static;
+          const radius = query.radius ?? 10;
+          const limit = query.limit ?? 20;
+          const offset = query.offset ?? 0;
+
+          const anchor = await database
+            .selectFrom("locations",)
+            .select(["id", "world_id", "coord_x", "coord_y", "coord_z",],)
+            .where("id", "=", query.location,)
+            .executeTakeFirst();
+
+          if (!anchor) {
+            return jsonError({ message: "Location not found", status: 404, },);
+          }
+
+          // Locations without world coordinates only match actors at that same location.
+          const hasCoords = anchor.coord_x !== null && anchor.coord_y !== null && anchor.coord_z !== null;
+          let candidatesQb = database
+            .selectFrom("actor_locations",)
+            .innerJoin("locations", "locations.id", "actor_locations.spatial_location_id",)
+            .select([
+              "actor_locations.actor_id as actorId",
+              "actor_locations.spatial_location_id as locationId",
+              "locations.coord_x as coordX",
+              "locations.coord_y as coordY",
+              "locations.coord_z as coordZ",
+            ],)
+            .where("actor_locations.actor_id", "!=", userId,)
+            .where("locations.world_id", "=", anchor.world_id,);
+
+          if (hasCoords) {
+            candidatesQb = candidatesQb
+              .where("locations.coord_x", "is not", null,)
+              .where("locations.coord_y", "is not", null,)
+              .where("locations.coord_z", "is not", null,);
+          } else {
+            candidatesQb = candidatesQb.where("actor_locations.spatial_location_id", "=", anchor.id,);
+          }
+
+          const candidates = await candidatesQb.execute();
+          const nearby = candidates
+            .map((row,) => ({
+              actorId: row.actorId,
+              locationId: row.locationId,
+              distance: hasCoords
+                ? Math.hypot(
+                  (row.coordX as number) - (anchor.coord_x as number),
+                  (row.coordY as number) - (anchor.coord_y as number),
+                  (row.coordZ as number) - (anchor.coord_z as number),
+                )
+                : 0,
+            }))
+            .filter((row,) => row.distance <= radius)
+            .sort((a, b,) => a.distance - b.distance || a.actorId.localeCompare(b.actorId,));
+
+          if (nearby.length === 0) {
+            return jsonPaginated({ data: [], total: 0, page: Math.floor(offset / limit,) + 1, pageSize: limit, },);
+          }
+
+          // Keep the exact-location route's public-chat and world-access gates.
+          const userChatIds = database
+            .selectFrom("chat_participants",)
+            .select("chat_id",)
+            .where("actor_id", "=", userId,);
+
+          let chatQb = database
+            .selectFrom("chat_participants",)
+            .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
+            .select([
+              "chat_participants.actor_id as actorId",
+              "chats.id as chatId",
+              "chats.name as chatName",
+              "chats.updated_at as lastActiveAt",
+            ],)
+            .where("chat_participants.actor_id", "in", nearby.map((n,) => n.actorId),)
+            .where("chats.world_id", "=", anchor.world_id,)
+            .where("chats.visibility", "=", ChatVisibility.Public,)
+            .where("chats.id", "not in", userChatIds,);
+
+          if (!can(auth.userRole, "admin.chat",)) {
+            chatQb = chatQb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
+          }
+
+          const chatsByActor = new Map<
+            string,
+            Array<{ chatId: string; chatName: string; lastActiveAt: string }>
+          >();
+
+          for (const row of await chatQb.execute()) {
+            const chats = chatsByActor.get(row.actorId,) ?? [];
+            chats.push({
+              chatId: row.chatId,
+              chatName: row.chatName,
+              lastActiveAt: row.lastActiveAt,
+            },);
+
+            chatsByActor.set(row.actorId, chats,);
+          }
+
+          const results = nearby
+            .filter((row,) => chatsByActor.has(row.actorId,))
+            .slice(offset, offset + limit,)
+            .map((row,) => ({
+              actorId: row.actorId,
+              locationId: row.locationId,
+              distance: Math.round(row.distance * 100,) / 100,
+              chats: chatsByActor.get(row.actorId,)!,
+            }));
+
+          log().info("Nearby joinable actors", { location: query.location, radius, resultCount: results.length, },);
+          return jsonPaginated({
+            data: results,
+            total: results.length,
+            page: Math.floor(offset / limit,) + 1,
+            pageSize: limit,
+          },);
+        },
+        { query: NearbyQuery, },
       )
   );
 }

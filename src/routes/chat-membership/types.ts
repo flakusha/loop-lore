@@ -20,3 +20,11 @@ export const JoinableQuery = t.Object({
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50, default: 20, },),),
   offset: t.Optional(t.Numeric({ minimum: 0, default: 0, },),),
 },);
+
+/** Proximity lookup around a world location. */
+export const NearbyQuery = t.Object({
+  location: t.String({ format: "uuid", },),
+  radius: t.Optional(t.Numeric({ minimum: 1, maximum: 10000, default: 10, },),),
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50, default: 20, },),),
+  offset: t.Optional(t.Numeric({ minimum: 0, default: 0, },),),
+},);
