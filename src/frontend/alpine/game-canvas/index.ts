@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 // size-allow: 432
 // Single Alpine component closure: poll/lifecycle, click+keyboard input and
 // the zone-aware writeback share closed-over root/timer/observer/selection
@@ -138,6 +139,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
     resizeObserver.observe(target,);
   };
 
+// hint: Structural and logic conflict. Both design and behavior differ.
   // Rebound to the Alpine reactive proxy in init(): methods close over this
   // binding, so their writes notify x-show/x-text instead of mutating the raw
   // object behind the proxy.
@@ -319,6 +321,10 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       const px = (event.clientX - rect.left - borders.left) * scaleX;
       const py = (event.clientY - rect.top - borders.top) * scaleY;
       component.selectAt(px, py,);
+      // Selection stays local; the server owns both writes and rejects bad hops.
+      if (component.selected) {
+        writeSelection(component.selected, component.chatId ?? activeChatId(),);
+      }
     },
 
     /**

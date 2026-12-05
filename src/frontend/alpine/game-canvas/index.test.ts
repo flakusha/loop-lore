@@ -30,7 +30,7 @@ class FakeCanvas {
   clientWidth = 640;
   clientHeight = 320;
   getBoundingClientRect() {
-    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, };
+    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, } as DOMRect;
   }
   getContextCalls = 0;
   getContext(kind: string,) {
@@ -203,7 +203,6 @@ test("teardown touches canvas roots only, including the root itself", () => {
   expect(unrelatedDestroy,).toHaveBeenCalledTimes(0,);
   expect(destroyedElements,).toEqual([canvasRoot,],);
 });
-
 const SCENE: GameStateBody = {
   messageId: "m1",
   createdAt: "2026-12-05T00:00:00Z",
@@ -343,6 +342,7 @@ test("the refresh button has a 44px touch target", () => {
 });
 
 async function makeTokenComponent(x: number,): Promise<GameCanvasComponent> {
+// hint: Structural and logic conflict. Both design and behavior differ.
   const root = new FakeRoot();
   const component = makeComponent(root,);
   // init() captures $el; without it _canvas() is null and clicks cannot hit.
