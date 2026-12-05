@@ -125,6 +125,7 @@
     "backfill:messages:search-tokens:dry": "bun run src/scripts/backfill-message-tokens.ts --dry-run",
     "schemas:check": "bun run scripts/check-schemas.ts",
     "schemas:check:fix": "bun run scripts/fix-schemas.ts",
+    "check:config-surface": "bun run scripts/check/config-surface.ts",
     "openapi": "NODE_ENV=development bun run scripts/generate-openapi.ts",
     "openapi:md": "bun run scripts/generate-api-md.ts",
     "check:templates": "bun run scripts/check-frontend-templates.ts",

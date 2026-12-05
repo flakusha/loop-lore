@@ -147,6 +147,10 @@ export const checks = {
   // Generated JSON/env schema freshness (`schemas:check:fix` regenerates).
   // BLOCKING: the pre-commit hook alone let stale schemas land via CI.
   "schemas - check": "bun run schemas:check",
+  // Config-surface manifest: every canonical config key must have a declared
+  // web/tui/egui/harness disposition. Advisory until the hand-maintained
+  // manifest has proven stable across concurrent dev merges.
+  "config - surface manifest": "bun run check:config-surface",
 
   // Migration ordering: numeric-prefix uniqueness + localeCompare-free sort.
   // BUG-migration-ordering-ambiguous-via-localecompare-duplicate-num.
@@ -309,6 +313,9 @@ export const ADVISORY_GATES = new Set([
   "jscpd ratchet",
   // Branch audit: verdicts drift as dev lands branch work — see the gate entry.
   "branches - audit",
+  // Config-surface manifest is hand-maintained and drifts when dev merges
+  // config keys concurrently; failures are reported but never block finalize.
+  "config - surface manifest",
   // e2e - browser (qa subset) is BLOCKING (see its entry in `checks`).
 ],);
 
