@@ -18,6 +18,7 @@ import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import { getDatabase, } from "../../db/index";
 import { createLogger, getLogger, } from "../../logger";
+import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../../models/grading-characteristics-catalog";
 import { safeJsonStringify, } from "../../utils";
 import {
   applyStoredHarnessSettings,
@@ -39,9 +40,12 @@ export async function main(): Promise<void> {
   const config: Config = loadConfig();
   const harnessAcp = config.harness?.acp ?? { enabled: false, profiles: [], };
   initHarnessAdminSettings(harnessAcp,);
-  initHarnessRuntime(harnessAcp,);
 
   const database = getDatabase();
+  const characteristicTieBreak = config.generation?.routing?.characteristicTieBreak === true;
+  const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
+  setRoutingCatalog(characteristics,);
+  initHarnessRuntime(harnessAcp, undefined, { characteristics, characteristicTieBreak, },);
   await applyStoredHarnessSettings(database,);
 
   const runtime = getHarnessRuntime();

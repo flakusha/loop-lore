@@ -14,6 +14,7 @@ import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
+import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import type { HarnessAcpError, HarnessAdapterCommandOptions, HarnessAdapterFactory, } from "./adapter-types";
 import {
   harnessAdminSettings,
@@ -226,6 +227,80 @@ describe("initHarnessRuntime", () => {
   it("a disabled config composes nothing", () => {
     initHarnessRuntime({ enabled: false, profiles: [], },);
     expect(getHarnessRuntime(),).toBeNull();
+  });
+});
+
+describe("runtime characteristic catalog wiring", () => {
+  const acp: HarnessAcpConfig = {
+    enabled: true,
+    profiles: ["a", "b",].map((name,) => ({
+      name,
+      command: ["fake", name,],
+      tiers: { fast: { model: `${name}/fast`, capabilities: ["tools",], }, },
+    })),
+  };
+
+  function favorableRow(): GradingCharacteristicRow {
+    const end = new Date(Date.now() - 60_000,);
+    return {
+      provider: "fake",
+      model: "b/fast",
+      profile: "b",
+      tier: "fast",
+      task_type: "",
+      surface: "",
+      context_band: "",
+      verdict: "good",
+      confidence: 0.9,
+      sample_count: 10,
+      use_scenario_tags_json: "[]",
+      pitfall_tags_json: "[]",
+      evidence_refs_json: "[]",
+      quality_score: null,
+      error_rate: 0,
+      latency_p50_ms: null,
+      latency_p95_ms: null,
+      cost_per_1k_observed: null,
+      window_start: new Date(end.getTime() - 60_000,).toISOString(),
+      window_end: end.toISOString(),
+      last_graded_at: end.toISOString(),
+      rubric_version: "v1",
+      source: "test",
+    };
+  }
+
+  function fakeForBoth() {
+    return fakeFactory({
+      a: { models: ["a/fast",], },
+      b: { models: ["b/fast",], },
+    },);
+  }
+
+  it("flag on applies the injected catalog rows after the hard gates", async () => {
+    const { factory, } = fakeForBoth();
+    initHarnessRuntime(acp, factory, {
+      characteristics: [favorableRow(),],
+      characteristicTieBreak: true,
+    },);
+
+    const picks = await getHarnessRuntime()?.selector.select({
+      taskType: "chat",
+      needsCapabilities: [],
+    },);
+
+    expect(picks?.map((pick,) => pick.profile),).toEqual(["b", "a",],);
+  });
+
+  it("flag off passes no catalog influence even when rows are supplied", async () => {
+    const { factory, } = fakeForBoth();
+    initHarnessRuntime(acp, factory, { characteristics: [favorableRow(),], },);
+
+    const picks = await getHarnessRuntime()?.selector.select({
+      taskType: "chat",
+      needsCapabilities: [],
+    },);
+
+    expect(picks?.map((pick,) => pick.profile),).toEqual(["a", "b",],);
   });
 });
 

@@ -26,6 +26,7 @@ import { applyStoredInboundSettings, initInboundSettings, } from "../integration
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
 import { runBootIntegrityGate, } from "../integrity/boot";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
+import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
 import { loadAllPlugins, } from "../plugins";
 import { configureDocsNav, } from "../routes/views/layout";
@@ -100,13 +101,12 @@ export async function start() {
   initNsfwRuntimeConfig(config.nsfw,);
   // `loadConfig` omits the harness section entirely when unconfigured (the
   // schema default does not materialize it) — seed an empty section so the
-  // admin settings store still reads as "disabled, no profiles", and compose
-  // the outbound ACP runtime from the same snapshot (a disabled config
-  // composes nothing; both take effect on restart).
+  // admin settings store still reads as "disabled, no profiles". The ACP
+  // runtime is composed after migrations with the boot-time catalog (both
+  // take effect on restart).
   const harnessAcp = config.harness?.acp ?? { enabled: false, profiles: [], };
   if (features.harness) {
     initHarnessAdminSettings(harnessAcp,);
-    initHarnessRuntime(harnessAcp,);
   }
 
   // Inbound MCP/ACP studio servers (§3.3): seed the effective-settings store
@@ -231,6 +231,16 @@ export async function start() {
 
   await runMigrations(database,); // ensure DB schema ready before serving
   await runDataMigrations(database,); // row-level, after schema is final, before seeding
+
+  // One boot-time catalog load, after the schema exists. The holder feeds
+  // generation callers; the same rows feed the harness advisory tie-break.
+  const characteristicTieBreak = config.generation?.routing?.characteristicTieBreak === true;
+  const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
+  setRoutingCatalog(characteristics,);
+  if (features.harness) {
+    initHarnessRuntime(harnessAcp, undefined, { characteristics, characteristicTieBreak, },);
+  }
+
   // Unclean-shutdown detection + startup integrity gate. On a fail verdict
   // this enters safe mode; the central request gate then rejects writes.
   // Best-effort fs + a bounded PRAGMA quick_check; never blocks boot.
