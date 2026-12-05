@@ -21,10 +21,17 @@ import { createConfigSchema, } from "../config/schema-class";
 // (no realDb import: ../db/index is intentionally unstubbed; see NOTE above)
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
-import { AssetType, CancelReason, CancelSource, GenerationStatus, type TemplateModality, } from "../db/enums";
+import {
+  AssetType,
+  CancelReason,
+  CancelSource,
+  GenerationStatus,
+  MessageRole,
+  type TemplateModality,
+} from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertAssets, insertChats, } from "../test-utils/insert-helpers";
+import { insertActors, insertAssets, insertChats, insertMessages, } from "../test-utils/insert-helpers";
 import { cancelGeneration, } from "./cancellation-actions/cancel";
 import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
@@ -686,6 +693,16 @@ describeOrSkip("handleImageGeneration — LoRA opt-in / opt-out", () => {
       },).execute();
 
       await insertChats(db, "Linked chat", "test-user", { id: "chat-1", } as never,);
+      await insertActors(db, "Linked User", {
+        id: "linked-actor",
+        user_id: "test-user",
+        owner_id: "test-user",
+      } as never,);
+
+      await insertMessages(db, "chat-1", "linked-actor", MessageRole.Assistant, "hello", {
+        id: "msg-1",
+      },);
+
       const res = await handleImageGeneration(
         makeBody({ prompt: "linked", messageId: "msg-1", chatId: "chat-1", },),
         db,
@@ -1326,5 +1343,44 @@ describeOrSkip("handleImageGeneration — honkbox job dispatch", () => {
     expect(persistGeneratedCalls,).toHaveLength(0,);
     const body = (await res.json()) as { data: Array<{ id: string }> };
     expect(body.data[0]?.id,).toBe("asset-1",);
+  });
+
+  it("refuses a foreign messageId without chatId before any dispatch", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await db.insertInto("users",).values({
+        id: "foreign-user",
+        username: "foreign-user",
+        display_name: "Foreign User",
+        role: "solo",
+        status: "active",
+        settings: "{}",
+      },).execute();
+
+      await insertActors(db, "Foreign User", {
+        id: "foreign-actor",
+        user_id: "foreign-user",
+        owner_id: "foreign-user",
+      } as never,);
+
+      await insertChats(db, "Foreign chat", "foreign-user", { id: "foreign-chat", } as never,);
+      await insertMessages(db, "foreign-chat", "foreign-actor", MessageRole.Assistant, "private", {
+        id: "foreign-msg",
+      },);
+
+      const res = await handleImageGeneration(
+        makeBody({ messageId: "foreign-msg", },),
+        db,
+        "test-user",
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(400,);
+      expect(res.status,).toBeLessThan(500,);
+      expect(honkboxCalls,).toHaveLength(0,);
+      expect(generateImagesCalls,).toHaveLength(0,);
+      expect(persistGeneratedCalls,).toHaveLength(0,);
+    } finally {
+      await db.destroy();
+    }
   });
 },);

@@ -273,6 +273,7 @@ async function* readHonkboxFrames(response: Response,): AsyncGenerator<SseEnvelo
       }
     }
   } finally {
+    await reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

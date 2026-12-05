@@ -54,6 +54,19 @@ const PROBE: HonkboxProbeResult = {
   latencyMs: 1,
 };
 
+/** Probe carrying a live GPU ledger, shared by the admission cases. */
+function gpuLedgerProbe(): HonkboxProbeResult {
+  const parsed = parseHonkboxCapabilities({
+    api_version: "v1",
+    features: { jobs: true, events: true, artifact_delivery: true, },
+    storage: { data_dir_present: true, },
+    queue: { gpu_slots: 1, },
+  },);
+
+  if (!parsed.ok) { throw new Error("gpu ledger fixture rejected",); }
+  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 1, };
+}
+
 const originalFetch = globalThis.fetch;
 let fixture: TestDb;
 let uploadDir: string;
@@ -294,20 +307,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
 
   test("a live GPU ledger denies a dispatch that already holds a local slot", async () => {
     const ownerId = await owner("hb-dispatch-double-admit",);
-    const gpuParsed = parseHonkboxCapabilities({
-      api_version: "v1",
-      features: { jobs: true, events: true, artifact_delivery: true, },
-      storage: { data_dir_present: true, },
-      queue: { gpu_slots: 1, },
-    },);
-
-    if (!gpuParsed.ok) { throw new Error("gpu ledger fixture rejected",); }
-    const gpuProbe: HonkboxProbeResult = {
-      ok: true,
-      capabilities: gpuParsed.capabilities,
-      supported: true,
-      latencyMs: 1,
-    };
+    const gpuProbe = gpuLedgerProbe();
 
     runImpl = async (opts: realProvider.HonkboxDispatchOptions,) =>
       await realRunFn(
@@ -325,6 +325,7 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
       uploadDir,
       ownerId,
       links: [],
+      localAdmission: true,
     },);
 
     expect(run,).rejects.toBeInstanceOf(HonkboxAdmissionError,);
@@ -332,5 +333,30 @@ describeOrSkip("dispatchHonkboxImageJob", () => {
     expect(ingestCalls.length,).toBe(0,);
     const after = await fixture.db.selectFrom("assets",).select("id",).where("owner_id", "=", ownerId,).execute();
     expect(after.length,).toBe(0,);
+  });
+
+  test("a live GPU ledger with no local slot submits once", async () => {
+    const ownerId = await owner("hb-dispatch-honkbox-admitted",);
+    runImpl = async (opts: realProvider.HonkboxDispatchOptions,) => {
+      expect(opts.localAdmission,).toBe(false,);
+      return runOutcome;
+    };
+
+    await withBytes(async () => {
+      const outcome = await dispatch.dispatchHonkboxImageJob({
+        endpoint: { baseUrl: BASE, },
+        probe: gpuLedgerProbe(),
+        prompt: "a portrait",
+        outputFormat: "png",
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+      },);
+
+      expect(outcome.ok,).toBe(true,);
+      expect(runCalls.length,).toBe(1,);
+      expect(ingestCalls.length,).toBe(1,);
+    },);
   });
 },);

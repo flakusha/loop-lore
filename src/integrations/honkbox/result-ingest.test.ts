@@ -550,4 +550,74 @@ describe("ingestHonkboxJobResult with artifact kinds", () => {
       expect(rows.length,).toBe(0,);
     },);
   });
+
+  /** @param text - SSE frames to stream
+   * @returns a live response plus a counter of underlying reader cancellations
+   */
+  function trackedEvents(text: string,): { events: Response; cancellations: () => number } {
+    let cancellations = 0;
+    const events = new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller,) {
+          controller.enqueue(new TextEncoder().encode(text,),);
+        },
+        cancel() {
+          cancellations += 1;
+        },
+      },),
+    );
+
+    return { events, cancellations: () => cancellations, };
+  }
+
+  test("cancels the live event stream after a job_finished frame", async () => {
+    await insertUsers(fixture.db, "hb-kind-cancel-success", "Honkbox Kind Cancel Success",);
+    const ownerId = await ownerIdFor(fixture.db, "hb-kind-cancel-success",);
+    const jobId = "job-kind-cancel-success";
+    const { ids, stream, fetchFor, } = imageJobFixture(jobId,);
+    const { events, cancellations, } = trackedEvents(stream,);
+
+    await withMockFetch(fetchFor, async () => {
+      const outcome = await ingestHonkboxJobResult({
+        baseUrl: "http://127.0.0.1:9010/v1",
+        probe: deliveryProbe(),
+        events,
+        jobId,
+        database: fixture.db,
+        uploadDir,
+        ownerId,
+        links: [],
+        listJobs: async () => [],
+      },);
+
+      expect(outcome.ok,).toBe(true,);
+      if (!outcome.ok) { return; }
+      expect(outcome.artifactId,).toBe(ids[0]!,);
+      expect(cancellations(),).toBe(1,);
+    },);
+  });
+
+  test("cancels the live event stream on an early job_cancelled return", async () => {
+    const jobId = "job-kind-cancel-early";
+    const { events, cancellations, } = trackedEvents(
+      `event: job_cancelled\ndata: ${JSON.stringify({ id: jobId, cancelled: true, },)}\n\n`,
+    );
+
+    const outcome = await ingestHonkboxJobResult({
+      baseUrl: "http://127.0.0.1:9010/v1",
+      probe: deliveryProbe(),
+      events,
+      jobId,
+      database: fixture.db,
+      uploadDir,
+      ownerId: "hb-kind-cancel-early",
+      links: [],
+      listJobs: async () => [],
+    },);
+
+    expect(outcome.ok,).toBe(false,);
+    if (outcome.ok) { return; }
+    expect(outcome.reason,).toBe("cancelled",);
+    expect(cancellations(),).toBe(1,);
+  });
 });

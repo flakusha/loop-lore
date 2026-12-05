@@ -53,7 +53,7 @@ export interface DispatchHonkboxImageOptions extends HonkboxImageTarget {
   readonly ownerId: string;
   readonly links: readonly AssetLinkInput[];
   /** True when the calling route already holds a loop-lore scheduler slot.
-   * Defaults to true: the production image route acquires one before dispatch. */
+   * Defaults to false: honkbox owns GPU admission on its own ledger. */
   readonly localAdmission?: boolean;
   /** Snapshot override for dropped-frame reconciliation. */
   readonly listJobs?: () => Promise<unknown>;
@@ -97,7 +97,7 @@ export async function dispatchHonkboxImageJob(
   }
 
   const config = honkboxCustomProviderConfig({ ...opts.endpoint, model: "default", },);
-  const dispatchOpts = { config, probe: opts.probe, localAdmission: opts.localAdmission ?? true, };
+  const dispatchOpts = { config, probe: opts.probe, localAdmission: opts.localAdmission ?? false, };
   // ponytail: one artifact per dispatch; add multi-artifact ingest when the
   // route carries an explicit artifact-selection contract.
   const submitted = await runHonkboxImageJob(dispatchOpts, {
