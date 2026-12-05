@@ -61,12 +61,14 @@ afterEach(() => {
 const LIVE: AcpProfileConfig = {
   name: "p",
   command: ["fake", "p",],
+  fs: false,
   tiers: { fast: { model: "zai/glm-4.6", capabilities: ["tools",], }, },
 };
 
 const IDLE: AcpProfileConfig = {
   name: "q",
   command: ["fake", "q",],
+  fs: false,
   harness: "opencode",
   tiers: {
     good: { model: "q/good", capabilities: ["thinking",], },
@@ -77,6 +79,7 @@ const IDLE: AcpProfileConfig = {
 const BROKEN: AcpProfileConfig = {
   name: "r",
   command: ["fake", "r",],
+  fs: false,
   tiers: { fast: { model: "r/fast", capabilities: ["tools",], }, },
 };
 

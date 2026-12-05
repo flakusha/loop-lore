@@ -147,6 +147,7 @@ const route = (path: string, handlerName: string): RouteDefinition => ({
   method: "GET",
   path,
   handler: async () => new Response(handlerName),
+  requiresAuth: false,
 });
 
 describe("routes extension-point override precedence", () => {

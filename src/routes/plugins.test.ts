@@ -221,6 +221,7 @@ describe("POST /api/plugins/:name/enable — deferred onLoad", () => {
             method: "GET",
             path: "/deferred/dynamic",
             handler: async () => new Response("dynamic",),
+            requiresAuth: false,
           },);
         },
       },

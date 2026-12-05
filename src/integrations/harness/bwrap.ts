@@ -12,7 +12,7 @@
 // host account/permission provisioning. Both are unimplemented here — bwrap
 // is the recommended opt-in seam until either gets an operator-owned host.
  */
-import { accessSync, constants, } from "node:fs";
+import fs from "node:fs";
 
 /** Configured bubblewrap binary is not executable — the child must not start. */
 export class BubblewrapUnavailableError extends Error {
@@ -49,7 +49,7 @@ export interface BwrapArgvInput {
  */
 export function assertBubblewrapAvailable(bwrapPath: string,): void {
   try {
-    accessSync(bwrapPath, constants.X_OK,);
+    fs.accessSync(bwrapPath, fs.constants.X_OK,);
   } catch {
     throw new BubblewrapUnavailableError(bwrapPath,);
   }

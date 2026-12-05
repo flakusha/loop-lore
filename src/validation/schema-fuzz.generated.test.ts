@@ -3144,4 +3144,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 500 schemas discovered across 603 module(s).
+// 500 schemas discovered across 604 module(s).
