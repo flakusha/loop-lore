@@ -157,6 +157,11 @@
       admin/watchdog-panel.html }} {{> admin/agent-actions-panel.html }}
     </div>
 
+    <!-- Shadow grading: escaped panels inside the existing Analytics/Harness tabs -->
+    <div x-show="activeTab === 'analytics'" x-html="gradingAnalyticsMarkup()" data-testid="analytics-grading-panel">
+    </div>
+    <div x-show="activeTab === 'harness'" x-html="harnessGradingMarkup()" data-testid="harness-grading-panel"></div>
+
     <!-- Harness Tab (TASK-harness-frontend-consolidation) -->
     <div x-show="activeTab === 'harness'">
       {{> harness/admin-harness-panel.html }}

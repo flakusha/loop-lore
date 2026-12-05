@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { adminHarness, } from "./admin-harness";
+import { adminHarness, renderHarnessGradingPanel, } from "./admin-harness";
 import { buildStatCards, EMPTY_STATS, } from "./admin-harness-rows";
 import { harnessUsage, } from "./admin-harness-usage";
 
@@ -72,6 +72,7 @@ function route(opts: {
   modelsStatus?: number;
   detail?: unknown;
   detailStatus?: number;
+  grading?: unknown;
 },): void {
   handler = async (url,) => {
     if (url.startsWith("/api/v1/harness/runs/",)) {
@@ -95,6 +96,10 @@ function route(opts: {
     }
 
     if (url.startsWith("/api/v1/harness/models",)) { return modelsResponse(opts,); }
+
+    if (url.startsWith("/api/v1/admin/grading/runs",)) {
+      return Response.json(opts.grading ?? { rows: [], truncated: false, },);
+    }
 
     if (url.startsWith("/api/v1/harness/usage",)) {
       return Response.json({
@@ -136,6 +141,7 @@ describe("adminHarness.loadHarness", () => {
     expect(state.harnessRunsEmpty(),).toBe(false,);
     expect(state.harnessUsageRows[0]?.breakerOpen,).toBe(true,);
     expect(calls.sort(),).toEqual([
+      "/api/v1/admin/grading/runs?limit=50",
       "/api/v1/harness/escalations",
       "/api/v1/harness/metrics",
       "/api/v1/harness/models",
@@ -396,5 +402,52 @@ describe("adminHarness.loadHarnessUsage", () => {
       'loop_lore_harness_dispatch_total{task_type="harnessCode"} 4',
       'loop_lore_harness_profile_available{profile="omp"} 1',
     ],);
+  });
+});
+
+describe("adminHarness grading panel", () => {
+  test("escapes injected run labels and renders unknown stats", () => {
+    const html = renderHarnessGradingPanel({
+      runs: [{
+        kind: "<img src=x onerror=alert(1)>",
+        status: "completed",
+        rubricVersion: 'v1" onload="bad()"',
+        windowStart: "2026-12-05T00:00:00.000Z",
+        windowEnd: "2026-12-05T01:00:00.000Z",
+        startedAt: "2026-12-05T01:00:00.000Z",
+        finishedAt: "2026-12-05T01:00:01.000Z",
+        stats: { observations: null, skipped: null, groups: null, characteristics: null, },
+      },],
+      truncated: false,
+    },);
+
+    expect(html,).not.toContain("<img src=x",);
+    expect(html,).toContain("&lt;img src=x onerror=alert(1)&gt;",);
+    expect(html,).toContain("onload=&quot;bad()&quot;",);
+    expect(html,).toContain("<td>unknown</td>",);
+    expect(html,).toContain('data-testid="harness-grading-runs"',);
+  });
+
+  test("loadHarness fills grading runs from the admin endpoint", async () => {
+    route({
+      grading: {
+        rows: [{
+          kind: "shadow",
+          status: "completed",
+          rubricVersion: "v1",
+          windowStart: "2026-12-05T00:00:00.000Z",
+          windowEnd: "2026-12-05T01:00:00.000Z",
+          startedAt: "2026-12-05T01:00:00.000Z",
+          finishedAt: "2026-12-05T01:00:01.000Z",
+          stats: { observations: 4, skipped: null, groups: 1, characteristics: 2, },
+        },],
+        truncated: true,
+      },
+    },);
+
+    const state = freshState();
+    await state.loadHarness();
+    expect(state.harnessGradingRuns.length,).toBe(1,);
+    expect(state.harnessGradingTruncated,).toBe(true,);
   });
 });

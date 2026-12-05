@@ -15,6 +15,7 @@ import { dangerZoneRoutes, } from "./danger-zone";
 import { dbBackupRoutes, } from "./db-backup";
 import { effectiveConfigRoutes, } from "./effective-config";
 import { federationAdminRoutes, } from "./federation";
+import { gradingRoutes, } from "./grading";
 import { integrationTokenRoutes, } from "./integration-tokens";
 import { integrityRoutes, } from "./integrity";
 import { itemPowerRoutes, } from "./item-power";
@@ -122,5 +123,6 @@ export function adminRoutes(opts: { database: Db; config: Config }, prefix = "/a
 
   return routes
     .use(watchdogRoutes(opts, prefix,),)
-    .use(integrityRoutes(opts, prefix,),);
+    .use(integrityRoutes(opts, prefix,),)
+    .use(gradingRoutes(opts, prefix,),);
 }

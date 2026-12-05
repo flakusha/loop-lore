@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
 
 // ── Admin analytics tab (admin.html) — FEAT-059 dashboard charts ──
 
+import { escapeHtml, } from "../html-escape";
 import {
   projectFinishReasons,
   projectQualityModels,
@@ -59,6 +61,88 @@ export interface LlmUsageRollupRow {
   costStatus: "missing";
 }
 
+/** Aggregate characteristic row consumed by the grading panel. */
+interface GradingCharacteristicRow {
+  provider: string;
+  model: string;
+  verdict: string;
+  confidence: number | null;
+}
+
+/** Aggregate decision row derived from the catalog verdict/confidence. */
+interface GradingDecisionRow {
+  provider: string;
+  model: string;
+  decision: string;
+  characteristics: number;
+  avgConfidence: number | null;
+  sampleCount: number | null;
+}
+
+/** Rendered cell: missing values are "unknown", never zero. */
+function cell(value: string | number | null,): string {
+  return escapeHtml(value === null || value === "" ? "unknown" : String(value,),);
+}
+
+/**
+ * Escape-safe grading + LLM usage markup for the existing Analytics tab.
+ * @param opts - current aggregate state
+ * @returns HTML using the repo's admin stat-card/admin-table classes
+ */
+export function renderGradingAnalyticsPanel(opts: {
+  characteristics: GradingCharacteristicRow[];
+  decisions: GradingDecisionRow[];
+  llmUsage: LlmUsageRollupRow[];
+  truncated: boolean;
+},): string {
+  const good = opts.characteristics.filter((r,) => r.verdict === "good").length;
+  const unknown = opts.characteristics.filter((r,) => r.confidence === null).length;
+  const calls = opts.llmUsage.reduce((sum, r,) => sum + r.calls, 0,);
+  const cards = `
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    cell(good,)
+  }</div><div class="admin-stat-label">Good verdicts</div></div>
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    cell(unknown,)
+  }</div><div class="admin-stat-label">Unknown confidence</div></div>
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    cell(calls,)
+  }</div><div class="admin-stat-label">LLM calls</div></div>`;
+
+  const decisions = opts.decisions.length === 0
+    ? '<div class="empty-state">No grading decisions recorded</div>'
+    : `<table class="admin-table" data-testid="analytics-grading-decisions">
+        <thead><tr><th>Model</th><th>Provider</th><th>Decision</th><th>Rows</th><th>Confidence</th><th>Samples</th></tr></thead>
+        <tbody>${
+      opts.decisions.slice(0, 20,).map((r,) =>
+        `<tr><td>${cell(r.model,)}</td><td>${cell(r.provider,)}</td><td>${cell(r.decision,)}</td>` +
+        `<td>${cell(r.characteristics,)}</td><td>${cell(r.avgConfidence,)}</td>` +
+        `<td>${cell(r.sampleCount,)}</td></tr>`
+      ).join("",)
+    }</tbody></table>`;
+
+  const usage = opts.llmUsage.length === 0
+    ? '<div class="empty-state">No LLM usage recorded</div>'
+    : `<table class="admin-table" data-testid="analytics-llm-usage-grading">
+        <thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Avg ms</th><th>Cost</th></tr></thead>
+        <tbody>${
+      opts.llmUsage.slice(0, 10,).map((r,) =>
+        `<tr><td>${cell(r.model,)}</td><td>${cell(r.provider,)}</td><td>${cell(r.calls,)}</td>` +
+        `<td>${r.latencyEvents > 0 ? cell(r.avgLatencyMs,) : "unknown"}</td>` +
+        `<td>${cell(r.costStatus,)}</td></tr>`
+      ).join("",)
+    }</tbody></table>`;
+
+  const partial = opts.truncated ? '<p style="font-size: 12px">(partial: scan cap reached)</p>' : "";
+  return `<div style="padding: var(--space-6)">
+    <h3 style="font-size: 16px; font-weight: 600">Shadow grading</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6)">${cards}</div>
+    ${partial}${decisions}
+    <h3 style="font-size: 14px; font-weight: 600; margin-top: var(--space-6)">LLM usage by model × provider</h3>
+    ${usage}
+  </div>`;
+}
+
 const ROLE_COLORS = { user: "#4f46e5", assistant: "#059669", system: "#d97706", } as const;
 
 /** Analytics state + loaders for the admin page. */
@@ -89,6 +173,9 @@ export const adminAnalytics = {
   analyticsQualityFinishReasons: [] as { reason: string; count: number; pct: number }[],
   analyticsLlmUsage: [] as LlmUsageRollupRow[],
   analyticsLlmUsageTruncated: false,
+  gradingCharacteristics: [] as GradingCharacteristicRow[],
+  gradingDecisions: [] as GradingDecisionRow[],
+  gradingTruncated: false,
   loadingAnalytics: false,
   purgingAnalytics: false,
 
@@ -210,11 +297,63 @@ export const adminAnalytics = {
           // Malformed body — leave the widget empty instead of toasting.
         }
       }
+
+      await this.loadGrading();
     } catch {
       showToast("error", t("toasts.failedLoadAnalytics",),);
     } finally {
       this.loadingAnalytics = false;
     }
+  },
+
+  /**
+   * Load the two aggregate grading cuts. Each failure leaves its own panel
+   * empty; a failed refresh never leaves stale rows on screen.
+   * @returns {Promise<void>}
+   */
+  async loadGrading() {
+    this.gradingCharacteristics = [];
+    this.gradingDecisions = [];
+    this.gradingTruncated = false;
+    const paths = ["/api/v1/admin/grading/characteristics", "/api/v1/admin/grading/decisions",];
+    const responses = await Promise.allSettled(
+      paths.map((path,) => apiFetch(path, { headers: { Accept: "application/json", }, },)),
+    );
+
+    const characteristics = responses[0];
+    if (characteristics?.status === "fulfilled" && characteristics.value.ok) {
+      try {
+        const body = await characteristics.value.json() as {
+          rows?: GradingCharacteristicRow[];
+          truncated?: boolean;
+        };
+
+        this.gradingCharacteristics = Array.isArray(body?.rows,) ? body.rows : [];
+        this.gradingTruncated = body?.truncated === true;
+      } catch {
+        // Malformed body — leave the panel empty instead of toasting.
+      }
+    }
+
+    const decisions = responses[1];
+    if (decisions?.status === "fulfilled" && decisions.value.ok) {
+      try {
+        const body = await decisions.value.json() as { rows?: GradingDecisionRow[] };
+        this.gradingDecisions = Array.isArray(body?.rows,) ? body.rows : [];
+      } catch {
+        // Malformed body — leave the panel empty instead of toasting.
+      }
+    }
+  },
+
+  /** @returns {string} escaped markup for the Analytics grading panel */
+  gradingAnalyticsMarkup(): string {
+    return renderGradingAnalyticsPanel({
+      characteristics: this.gradingCharacteristics,
+      decisions: this.gradingDecisions,
+      llmUsage: this.analyticsLlmUsage,
+      truncated: this.gradingTruncated,
+    },);
   },
 
   async purgeAnalytics() {
