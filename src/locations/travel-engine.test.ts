@@ -417,7 +417,6 @@ describe("TravelTickEngine", () => {
       loop: true,
       secondsPerUnit: 60,
     },);
-
     const a = await makeStop(worldId, "a",);
     const b = await makeStop(worldId, "b",);
     await routes.addStop({ routeId, locationId: a, stopOrder: 0, },);

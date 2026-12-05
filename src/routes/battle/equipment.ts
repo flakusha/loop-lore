@@ -35,6 +35,22 @@ import type { HandlerOpts, } from "./types";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 270
 
+import { emitWorldEvent, } from "../../rpg/world-discovery/events";
+import { discoveryDb, } from "../../rpg/world-discovery/types";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+
 /**
  * Claim a loot-roll dedupe key before minting (duplicate_turn_key
  * precedent in the harness queue). The claim lives in world_event_log
@@ -240,6 +256,9 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonResponse(loot,);
           }
 
+          if (rollId !== undefined && (typeof rollId !== "string" || !VALID_ROLL_ID.test(rollId,))) {
+            return jsonError("rollId must be 1-128 alphanumerics, - or _", HttpStatus.BadRequest,);
+          }
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const deny = await assertWorldOwner(database, userId, worldId,);
@@ -305,8 +324,11 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           summary: "Generate loot from table",
           description:
             "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given. Pass rollId to make repeat posts idempotent.",
+
           tags: ["Battle",],
         },
       },
     );
 }
+
+const VALID_ROLL_ID = /^[A-Za-z0-9_-]{1,128}$/;
