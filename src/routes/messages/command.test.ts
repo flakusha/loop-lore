@@ -196,6 +196,7 @@ describe("dispatchCommand", () => {
         tosGrayzoneAcknowledged: true,
       },],
     };
+
     initHarnessAdminSettings(acp,);
     const { factory: base, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
     let scope: ThreadSpawnScope | undefined;
@@ -203,6 +204,7 @@ describe("dispatchCommand", () => {
       if (options?.thread) { scope = options.thread; }
       return base(profile, command, options,);
     };
+
     initHarnessRuntime(acp, factory,);
 
     // A non-admin's thread dir lives under the instance dir; keep it in the
@@ -219,6 +221,7 @@ describe("dispatchCommand", () => {
       assets: { uploadDir: dir, },
       logging: { jsonlPath: join(dir, "guard.jsonl",), },
     } as unknown as Config;
+
     setExecLogPath(join(dir, "executions.jsonl",),);
 
     try {
@@ -234,16 +237,19 @@ describe("dispatchCommand", () => {
         .select(["role", "actor_id",],)
         .where("chat_id", "=", chatId,)
         .execute();
+
       expect(rows.some((row,) => row.role === MessageRole.Assistant && row.actor_id === charId),).toBe(true,);
     } finally {
       if (previousState === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
       else {
         process.env.LOOP_LORE_STATE_DIR = previousState;
       }
+
       if (previousInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
       else {
         process.env.LOOP_LORE_INSTANCE = previousInstance;
       }
+
       resetExecLogPath();
       rmSync(dir, { recursive: true, force: true, },);
     }

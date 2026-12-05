@@ -82,6 +82,7 @@ async function parkAsk(ownerUserId: string,): Promise<string> {
     sandboxRoot: dir,
     ownerUserId,
   },);
+
   if (parked.decision !== "pending") { throw new Error("expected the ask to park",); }
   return parked.id;
 }
