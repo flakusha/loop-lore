@@ -1690,9 +1690,9 @@ export interface GameStates {
   id: Generated<string>;
   chat_id: string;
   message_id: string | null;
-  location_id: string | null;
   state: Generated<string>;
   created_at: Generated<string>;
+  location_id: string | null;
 }
 
 // ── carriage_records ────────────────────────────────────────────
