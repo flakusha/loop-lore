@@ -13,7 +13,8 @@
  *    Referrer-Policy, Permissions-Policy;
  *  - API JSON: NO CSP (scope is HTML), `Cache-Control: no-store` default so
  *    authenticated responses are never cacheable, nosniff, X-Request-Id echo;
- *  - static bytes: Content-Type preserved verbatim + nosniff;
+ *  - static bytes: Content-Type preserved verbatim + nosniff, 404s carry the set;
+ *  - dynamic JSON: br compression when the client advertises it;
  *  - HSTS: present when the config enables it, absent when it does not.
  */
 import { describe, expect, test, } from "bun:test";
@@ -62,7 +63,10 @@ function headersConfig(overrides: Partial<HeadersConfig> = {},): HeadersConfig {
 }
 
 /** Minimal loadConfig-shaped config: only the fields the handler reads. */
-function handlerConfig(headers: HeadersConfig,): Config {
+function handlerConfig(
+  headers: HeadersConfig,
+  dynamicResponse: Record<string, boolean | string | number> = {},
+): Config {
   return {
     headers,
     server: { trustProxy: false, },
@@ -73,6 +77,7 @@ function handlerConfig(headers: HeadersConfig,): Config {
       compress: false,
       compressAlgorithm: "auto",
       compressThreshold: 512,
+      ...dynamicResponse,
     },
   } as unknown as Config;
 }
@@ -170,6 +175,25 @@ describe("createRequestHandler — API JSON responses", () => {
     expect(id.length,).toBeGreaterThan(0,);
     expect(id,).not.toBe("caller-id-123",);
   });
+
+  test("JSON bodies are compressed when client advertises br", async () => {
+    const app = stubApp({
+      "/api/v1/ping": new Response(".".repeat(2048,), {
+        headers: { "content-type": "application/json", },
+      },),
+    },);
+    const handle = createRequestHandler(
+      app,
+      handlerConfig(headersConfig(), { enabled: true, compress: true, },),
+      logger,
+    );
+    const out = await handle(
+      new Request("https://localhost/api/v1/ping", { headers: { "accept-encoding": "br", }, },),
+    );
+    expect(out.headers.get("content-encoding",),).toBe("br",);
+    expect(out.headers.get("vary",),).toContain("Accept-Encoding",);
+    await out.body?.cancel();
+  });
 });
 
 describe("createRequestHandler — static bytes", () => {
@@ -178,6 +202,16 @@ describe("createRequestHandler — static bytes", () => {
     const out = await handle(new Request("https://localhost/media/logo.png",),);
     expect(out.headers.get("Content-Type",),).toBe("image/png",);
     expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    await out.body?.cancel();
+  });
+
+  test("unknown paths still carry security headers on the 404", async () => {
+    const handle = handlerWith(headersConfig(),);
+    const out = await handle(new Request("https://localhost/no-such-route",),);
+    expect(out.status,).toBe(404,);
+    expect(out.headers.get("X-Frame-Options",),).toBe("DENY",);
+    expect(out.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(out.headers.get("Referrer-Policy",),).toBe("strict-origin-when-cross-origin",);
     await out.body?.cancel();
   });
 });
