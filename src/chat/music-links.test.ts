@@ -2,8 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import fc from "fast-check";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { createMusicLinkService, } from "./music-links";
+import { extractTrackId, toEmbedSrc, } from "./music-links/url";
 
 // Mock DB — typed as `unknown`; the service is invoked via `as never` so only
 // the methods we actually call need to exist on the object.
@@ -183,6 +185,68 @@ describe("MusicLinkService", () => {
 
       expect(row.nsfw_hidden,).toBe(0,);
       expect(row.explicit,).toBe(1,);
+    });
+  });
+
+  describe("properties", () => {
+    const services = ["spotify", "youtube_music", "soundcloud", "apple_music", "bandcamp",] as const;
+    const allowed = new Set<string>(services,);
+
+    test("validateUrl (detectProvider) never throws and returns allowed service or null", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          const result = service.validateUrl(url,);
+          expect(result === null || allowed.has(result,),).toBe(true,);
+        },),
+      );
+    });
+
+    test("isMusicLink (validateUrl !== null) never throws and returns boolean", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          expect(typeof (service.validateUrl(url,) !== null),).toBe("boolean",);
+        },),
+      );
+    });
+
+    test("when validateUrl detects a service, isMusicLink is true and service is allowed", () => {
+      fc.assert(
+        fc.property(fc.string(), (url,) => {
+          const detected = service.validateUrl(url,);
+          if (detected !== null) {
+            expect(service.validateUrl(url,) !== null,).toBe(true,);
+            expect(allowed.has(detected,),).toBe(true,);
+          }
+        },),
+      );
+    });
+
+    test("extractTrackId never throws on arbitrary strings and returns a string", () => {
+      fc.assert(
+        fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
+          const result = extractTrackId(url, svc,);
+          expect(typeof result,).toBe("string",);
+        },),
+      );
+    });
+
+    test("toEmbedSrc (buildEmbed source) never throws for arbitrary strings and returns a string", () => {
+      fc.assert(
+        fc.property(fc.string(), fc.constantFrom(...services,), (url, svc,) => {
+          const result = toEmbedSrc(url, svc,);
+          expect(typeof result,).toBe("string",);
+        },),
+      );
+    });
+
+    test("getEmbedHtml never throws for arbitrary strings on no-oembed services and returns a string", async () => {
+      const noOembed = ["youtube_music", "apple_music", "bandcamp",] as const;
+      await fc.assert(
+        fc.asyncProperty(fc.string(), fc.constantFrom(...noOembed,), async (url, svc,) => {
+          const html = await service.getEmbedHtml(url, svc,);
+          expect(typeof html,).toBe("string",);
+        },),
+      );
     });
   });
 });
