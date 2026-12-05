@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, afterAll } from "bun:test";
 import { registry } from "./registry";
+import { PluginTrustRefusal, } from "./registry-policy";
 import type { LoadedPlugin, RouteDefinition, ToolDefinition } from "./types";
 
 /**
@@ -7,7 +8,7 @@ import type { LoadedPlugin, RouteDefinition, ToolDefinition } from "./types";
  * @param name
  * @param origin
  */
-function makePlugin(name: string, origin: "core" | "community" | "local" = "community"): LoadedPlugin {
+function makePlugin(name: string, origin: "core" | "community" | "local" = "local"): LoadedPlugin {
   return {
     manifest: {
       name,
@@ -18,6 +19,17 @@ function makePlugin(name: string, origin: "core" | "community" | "local" = "comm
     origin,
     directory: `/tmp/plugins/${name}`,
   };
+}
+
+/** Capture a typed refusal so its reason and carried identifiers can be asserted. */
+function refusalOf(run: () => void,): PluginTrustRefusal {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof PluginTrustRefusal) { return error; }
+    throw error;
+  }
+  throw new Error("expected PluginTrustRefusal",);
 }
 
 afterAll(() => {
@@ -74,6 +86,39 @@ describe("Plugin Registry", () => {
       registry.register(makePlugin("local", "local"));
       registry.addMigrations("local", [migration]);
       expect(registry.getAllMigrations()).toEqual([migration]);
+    });
+
+    test("community migrations get a typed refusal with identifiers only", () => {
+      registry.register(makePlugin("community", "community",));
+      const refusal = refusalOf(() => registry.addMigrations("community", [{ version: 1, name: "test", up: async () => {} }]),);
+
+      expect(refusal.reason,).toBe("capability",);
+      expect(refusal.capability,).toBe("migrations",);
+      expect(refusal.pluginName,).toBe("community",);
+      expect(refusal.origin,).toBe("community",);
+      expect(refusal.message,).toBe('Plugin "community" (community) cannot register migrations',);
+      expect(refusal.message,).not.toContain("prompt",);
+    });
+
+    test("a community route without access fields is refused; gated routes register", () => {
+      registry.register(makePlugin("community", "community",));
+      const secret = "operator-secret-never-in-errors";
+      const open: RouteDefinition = {
+        method: "POST",
+        path: "/api/v1/community/open",
+        handler: async () => new Response(secret,),
+      };
+      const refusal = refusalOf(() => registry.addRoutes("community", [open,],),);
+
+      expect(refusal.reason,).toBe("public-route",);
+      expect(refusal.route,).toBe("POST /api/v1/community/open",);
+      expect(refusal.message,).not.toContain(secret,);
+
+      registry.addRoutes("community", [
+        { method: "GET", path: "/api/v1/community/auth", handler: async () => new Response("ok",), requiresAuth: true, },
+        { method: "GET", path: "/api/v1/community/perm", handler: async () => new Response("ok",), permissions: ["chat.send",], },
+      ],);
+      expect(registry.getPluginRoutes("community",),).toHaveLength(2,);
     });
   });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { LoadedPlugin, PluginCapability, PluginOrigin } from "./types";
+import type { LoadedPlugin, PluginCapability, PluginOrigin, RouteDefinition, } from "./types";
 
 /** Extension points allowed for each plugin provenance. */
 export const PLUGIN_ORIGIN_CAPABILITIES = {
@@ -9,6 +9,63 @@ export const PLUGIN_ORIGIN_CAPABILITIES = {
   community: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers"],
   local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations"],
 } as const satisfies Record<PluginOrigin, readonly PluginCapability[]>;
+
+/** Why a plugin registration was refused by its origin policy. */
+export type PluginTrustRefusalReason = "capability" | "public-route";
+
+/** Identifiers carried by a {@link PluginTrustRefusal}; never bodies, prompts or credentials. */
+export interface PluginTrustRefusalOpts {
+  readonly reason: PluginTrustRefusalReason;
+  readonly pluginName: string;
+  readonly origin: PluginOrigin;
+  readonly capability?: PluginCapability;
+  readonly route?: string;
+}
+
+/** A community plugin attempted a registration its origin does not grant. */
+export class PluginTrustRefusal extends Error {
+  readonly reason: PluginTrustRefusalReason;
+  readonly pluginName: string;
+  readonly origin: PluginOrigin;
+  readonly capability?: PluginCapability;
+  readonly route?: string;
+
+  /** @param opts - refusal reason and identifiers only */
+  constructor(opts: PluginTrustRefusalOpts,) {
+    super(opts.reason === "capability"
+      ? `Plugin "${opts.pluginName}" (${opts.origin}) cannot register ${opts.capability}`
+      : `Plugin "${opts.pluginName}" (${opts.origin}) route ${opts.route} must declare requiresAuth or permissions`);
+    this.name = "PluginTrustRefusal";
+    this.reason = opts.reason;
+    this.pluginName = opts.pluginName;
+    this.origin = opts.origin;
+    this.capability = opts.capability;
+    this.route = opts.route;
+  }
+}
+
+/** Refuse a community route that declares neither `requiresAuth` nor `permissions`; core and
+ * local keep their existing public-by-default behaviour.
+ * @param plugins - loaded plugins keyed by manifest name
+ * @param pluginName - registering plugin
+ * @param defs - route definitions about to be registered
+ */
+export function assertCommunityRouteAccess(
+  plugins: ReadonlyMap<string, LoadedPlugin>,
+  pluginName: string,
+  defs: readonly RouteDefinition[],
+): void {
+  const plugin = plugins.get(pluginName);
+  if (plugin?.origin !== "community") { return; }
+  const open = defs.find((def,) => def.requiresAuth === undefined && !def.permissions?.length,);
+  if (!open) { return; }
+  throw new PluginTrustRefusal({
+    reason: "public-route",
+    pluginName,
+    origin: plugin.origin,
+    route: `${open.method} ${normalizePluginRoutePath(open.path,)}`,
+  });
+}
 
 /**
  * Normalize a plugin route path for registration and dispatch: collapse a
@@ -65,6 +122,6 @@ export function assertPluginCanRegister(
 
   const origin = plugin?.origin ?? "core";
   if (!PLUGIN_ORIGIN_CAPABILITIES[origin].some((allowed) => allowed === capability)) {
-    throw new Error(`Plugin "${pluginName}" (${origin}) cannot register ${capability}`);
+    throw new PluginTrustRefusal({ reason: "capability", pluginName, origin, capability, });
   }
 }

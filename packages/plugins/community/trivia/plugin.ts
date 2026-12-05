@@ -30,6 +30,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/trivia/start",
       handler: handleStart,
       description: "Start a trivia session",
+      requiresAuth: true,
     });
 
     context.registerApiRoute({
@@ -37,6 +38,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/trivia/answer",
       handler: handleAnswer,
       description: "Answer a trivia question",
+      requiresAuth: true,
     });
 
     context.registerApiRoute({
@@ -44,6 +46,7 @@ export const plugin: PluginManifest = {
       path: "/api/v1/trivia/categories",
       handler: handleCategories,
       description: "List trivia categories and difficulties",
+      requiresAuth: true,
     });
 
     // Register AI tool for chat-based trivia
