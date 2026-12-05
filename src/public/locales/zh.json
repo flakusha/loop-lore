@@ -162,12 +162,12 @@
       "resignSubmit": "退出",
       "resignSubmitting": "退出中…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "已固定消息",
+    "sections": "分区",
+    "location": "位置",
+    "music": "音乐",
+    "background": "背景",
+    "characterInfo": "角色信息"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
-    "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generatingProgress": "生成中{elapsed}{chars}",
+    "generationElapsed": "（{seconds}秒）",
+    "generationChars": " · {count} 字"
   },
   "commands": {
     "timeline": "管理世界时间线分支 (list/fork/switch)",

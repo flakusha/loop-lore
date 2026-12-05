@@ -12,6 +12,10 @@
  * Reject literals adjacent to '+' (dynamic concatenation) and template
  * literals with ${} (not static). Ternary branches are both static keys.
  * Reject human-readable first-argument literals: t() takes catalog keys, not prose.
+ * Reject any other sole first-argument literal too (e.g. t("pinnedMessages")):
+ * a bare token is not a catalog key and would render raw. Comment bodies are
+ * blanked before extraction, so a placeholder literal inside a comment is
+ * not reported.
  *
  * Usage: bun run scripts/check/i18n-keys.mjs
  *
@@ -108,12 +112,77 @@ function isHumanReadable(key,) {
 }
 
 /**
+ * Blank out comment bodies so a t() call inside a comment is not a call
+ * site. Offsets and newlines are preserved, so line numbers stay accurate.
+ * HTML files use HTML comments; TS/JS files use line and block comments,
+ * and string literals are skipped so a comment marker inside a string stays
+ * untouched.
+ * @param text - source text
+ * @param isHtml - whether the file is HTML
+ * @returns {string}
+ */
+function maskComments(text, isHtml,) {
+  const chars = text.split("",);
+  const blank = (from, to,) => {
+    for (let k = from; k < to && k < chars.length; k++) {
+      if (chars[k] !== "\n") { chars[k] = " "; }
+    }
+  };
+  let i = 0;
+  while (i < chars.length) {
+    const ch = chars[i];
+    if (isHtml && text.startsWith("<!--", i,)) {
+      const end = text.indexOf("-->", i + 4,);
+      const stop = end === -1 ? chars.length : end + 3;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (!isHtml && ch === "/" && chars[i + 1] === "/") {
+      const end = text.indexOf("\n", i,);
+      const stop = end === -1 ? chars.length : end;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (!isHtml && ch === "/" && chars[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2,);
+      const stop = end === -1 ? chars.length : end + 2;
+      blank(i, stop,);
+      i = stop;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      // Skip the string literal so a comment marker inside it is not a comment.
+      const quote = ch;
+      i++;
+      while (i < chars.length) {
+        if (chars[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (chars[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    i++;
+  }
+  return chars.join("",);
+}
+
+/**
  * Extract static t() keys and human-readable literals from source text.
  * Returns array of { key|literal, file, line }.
  */
 function extractKeys(text, file,) {
   const results = [];
-  const lines = text.split("\n",);
+  // Comment bodies are blanked first: a t() call inside a doc comment is
+  // not a call site, and its placeholder literal must not be reported.
+  const lines = maskComments(text, file.endsWith(".html",),).split("\n",);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     // Find all t( occurrences
@@ -141,6 +210,9 @@ function extractKeys(text, file,) {
       }
       const argSpan = line.slice(cm.index + 2, j - 1,);
       const firstArgLimit = firstArgEnd(argSpan,);
+      // The whole first argument, verbatim: a single literal here is a bare
+      // token that is not a dot-namespaced catalog key.
+      const firstArgText = argSpan.slice(0, firstArgLimit,).trim();
       // Extract all string literals from the first argument span
       const litRe = /(['"])((?:\\.|(?!\1).)*)\1/g;
       let lm;
@@ -156,6 +228,10 @@ function extractKeys(text, file,) {
         if (/^[a-zA-Z][\w]*(\.[\w]+)+$/.test(key,)) {
           results.push({ key, ...found, },);
         } else if (isHumanReadable(key,)) {
+          results.push({ literal: key, ...found, },);
+        } else if (firstArgText === lm[0]) {
+          // The entire first argument is one literal that is not a
+          // dot-namespaced catalog key, so t() renders it raw.
           results.push({ literal: key, ...found, },);
         }
       }
@@ -218,7 +294,7 @@ async function main() {
 
   if (missing.length === 0 && unkeyed.length === 0 && literals.length === 0) {
     console.log(
-      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no human-readable t() literals; all runtime commands keyed`,
+      `i18n - keys: all ${seen.size} static t() keys resolve in en.json; no bare or human-readable t() literals; all runtime commands keyed`,
     );
     return;
   }
@@ -230,7 +306,7 @@ async function main() {
     }
   }
   if (literals.length > 0) {
-    console.log(`i18n - keys: ${literals.length} human-readable literal(s) passed to t() instead of a catalog key:`,);
+    console.log(`i18n - keys: ${literals.length} literal(s) passed to t() instead of a catalog key:`,);
     for (const { literal, file, line, } of literals.sort((a, b,) => a.literal.localeCompare(b.literal,))) {
       console.log(`  "${literal}"  (${file}:${line})`,);
     }

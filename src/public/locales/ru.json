@@ -162,12 +162,12 @@
       "resignSubmit": "Отказаться",
       "resignSubmitting": "Отказ…"
     },
-    "pinnedMessages": "Pinned Messages",
-    "sections": "Sections",
-    "location": "Location",
-    "music": "Music",
-    "background": "Background",
-    "characterInfo": "Character Info"
+    "pinnedMessages": "Закреплённые сообщения",
+    "sections": "Разделы",
+    "location": "Местоположение",
+    "music": "Музыка",
+    "background": "Фон",
+    "characterInfo": "Информация о персонаже"
   },
   "settings": {
     "title": "Settings",
@@ -2212,9 +2212,9 @@
     "availabilityLoadFailed": "Failed to load availability",
     "availabilitySaveFailed": "Failed to save availability",
     "availabilityDeleteFailed": "Failed to delete availability",
-    "generatingProgress": "Generating{elapsed}{chars}",
-    "generationElapsed": " ({seconds}s)",
-    "generationChars": " · {count} chars"
+    "generatingProgress": "Генерация{elapsed}{chars}",
+    "generationElapsed": " ({seconds}с)",
+    "generationChars": " · {count} симв."
   },
   "commands": {
     "timeline": "Управление ветками мировой хронологии (list/fork/switch)",
