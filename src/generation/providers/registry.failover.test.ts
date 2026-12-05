@@ -168,6 +168,7 @@ describeReal("buildFailoverList — cache-aware routing (BUG 10)", () => {
       ...AUTO_GEN,
       requiresCapabilities: ["tools",] as import("../routing/task-signal").TaskCapability[],
     };
+
     const result = buildFailoverList("no-tools", config, signal,);
     expect(names(result,),).toEqual(["has-tools",],);
   });
