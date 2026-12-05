@@ -226,7 +226,7 @@ describeOrSkip("loadChoices", () => {
     const selectedCard = cards[2]!;
     expect(selectedCard.className,).toBe("vn-choice-card vn-choice-card--selected",);
     expect(selectedCard.disabled,).toBe(true,);
-    expect(selectedCard.attrs["aria-selected"],).toBe("true",);
+    expect(selectedCard.attrs["aria-pressed"],).toBe("true",);
   });
 
   test("accepts the {data: [...]} response shape", async () => {
