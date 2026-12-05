@@ -10,6 +10,9 @@
  * existing serialization and per-domain caps behave exactly as before.
  */
 
+// TODO(operator, 2026-12-05): sd.cpp/ComfyUI membership needs an authoritative GPU
+// ledger; queue.kinds still has no live occupancy signal, so no per-kind ceiling is added.
+
 /** Operator env knob; absent or non-positive disables the shared ceiling. */
 export const SHARED_ADMISSION_CEILING_ENV = "LOOP_LORE_SHARED_ADMISSION_CEILING";
 
