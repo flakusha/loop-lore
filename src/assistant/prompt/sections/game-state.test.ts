@@ -70,7 +70,6 @@ describe("gameStateSection", () => {
   test("includes latest snapshot summary when rows exist", async () => {
     await insertGameStates(db, "chat-1", {
       id: "gs-old",
-// hint: Logic changed on both sides. Requires understanding intent of each change.
       state: JSON.stringify({ grid: { width: 5, height: 5, }, entities: [], },),
       created_at: "2026-01-01T00:00:00Z",
     },);

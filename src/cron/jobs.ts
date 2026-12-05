@@ -277,7 +277,6 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "*/2 * * * *",
       enabled: true,
       run: async ({ database, logger, },) => {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
         const { TravelTickEngine, nextTravelTickIndex, } = await import("../locations/travel-engine");
         const engine = new TravelTickEngine(database,);
         // Logical tick counter from the event log — never the wall clock:

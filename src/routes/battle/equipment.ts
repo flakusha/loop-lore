@@ -236,7 +236,6 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
             return jsonResponse(loot,);
           }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
           const deny = await assertWorldOwner(database, userId, worldId,);

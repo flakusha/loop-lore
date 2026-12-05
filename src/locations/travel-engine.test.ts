@@ -386,7 +386,6 @@ describe("TravelTickEngine", () => {
     expect(eventsFor(ship,),).toHaveLength(1,);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("bare ticks derive a monotonic tick index from the event log", async () => {
     const routes = new TravelRouteService(testDb.db,);
     const engine = new TravelTickEngine(testDb.db,);
@@ -405,6 +404,8 @@ describe("TravelTickEngine", () => {
     const indexes = arrivals.map((e,) => e.tick_index).sort((a, b,) => a - b);
     expect(indexes,).toEqual([1, 2, 3,],);
     expect(await nextTravelTickIndex(testDb.db,),).toBe(4,);
+  });
+
   test("a replayed loop tick reuses its fixed tick index", async () => {
     const routes = new TravelRouteService(testDb.db,);
     const engine = new TravelTickEngine(testDb.db,);
@@ -416,6 +417,7 @@ describe("TravelTickEngine", () => {
       loop: true,
       secondsPerUnit: 60,
     },);
+
     const a = await makeStop(worldId, "a",);
     const b = await makeStop(worldId, "b",);
     await routes.addStop({ routeId, locationId: a, stopOrder: 0, },);
