@@ -3,7 +3,7 @@
 
 # TASK: Harness auth-store isolation for free profiles
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** high
 **Effort:** Large
 **Epic:** epic-external-harness-acp
@@ -60,3 +60,8 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.10, 
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.10, §5, §6 Q6
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 5, §5
+
+## Operator decision (2026-12-05)
+
+- A2: isolated auth store per profile/thread; two threads cannot silently use different free accounts or a shared account unless explicitly configured.
+- B7: ACP profile credentials are file-only with a redacted view and no DB overrides; no credential in env, argv or audit rows.

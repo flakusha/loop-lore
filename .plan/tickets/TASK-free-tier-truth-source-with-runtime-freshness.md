@@ -3,7 +3,7 @@
 
 # TASK: Free-tier truth source with runtime freshness
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -72,3 +72,8 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.1-3.
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.1-3.3, §5, §6 Q1
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 1, §5
+
+## Operator decision (2026-12-05)
+
+- A1: "free" is vendor-advertised; unknown is never free and no hardcoded ids or static source enter free admission. `// TODO(operator, 2026-12-05): distinguish advertised-free-but-consuming-subscription-credits from genuinely free before admitting it; needs a consumption signal.`
+- A6: the shared reroute budget is accepted; the spend cap itself remains operator-entered later. `// TODO(operator, 2026-12-05): set the manual spend-cap amount/window for alias and reroute; 429 covers disable-subagents and wait-until-available.`

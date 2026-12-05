@@ -3,7 +3,7 @@
 
 # TASK: ACP authenticate auth_required handling
 
-**Status:** Blocked
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -64,3 +64,9 @@ Evidence: `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.9, �
 
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §3.9, §5, §6 Q3
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 3, §5
+
+## Operator decision (2026-12-05)
+
+- A2: harness auth store is isolated; no shared-account fallback.
+- A4: typed caller field is authoritative for the typed `auth_required` error; message classification is a low-priority stub. `// TODO(operator, 2026-12-05): implement message classification for auth_required wire text; typed caller field carries the error meanwhile.`
+- B7: ACP profile credentials are file-only with a redacted view and no DB overrides; no credential in env, argv, logs or audit rows.
