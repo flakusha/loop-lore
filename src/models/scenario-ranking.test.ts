@@ -43,6 +43,7 @@ describe("recommendScenarioModel", () => {
 
       expect(result,).toEqual({
         modelId: "model-a",
+        provider: null,
         metric: "quality_score",
         value: null,
         source: "override",
@@ -95,6 +96,96 @@ describe("recommendScenarioModel", () => {
       const result = await recommendScenarioModel(db, "general", ["Qwen/Qwen3-4B",],);
       expect(result?.modelId,).toBe("Qwen/Qwen3-4B",);
       expect(result?.value,).toBe(0.8,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("ignores unpublished reaction grades and keeps the ranked provider", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(
+        db,
+        row({
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "provider-a|model-a",
+          metric: "reaction_rate",
+          value: 0.9,
+          meta: { published: false, std_error: 0.01, },
+        },),
+      );
+
+      await recordRanking(
+        db,
+        row({
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "provider-b|model-b",
+          metric: "reaction_rate",
+          value: 0.7,
+          meta: { published: true, std_error: 0.01, },
+        },),
+      );
+
+      const result = await recommendScenarioModel(db, "observed", ["model-a", "model-b",],);
+      expect(result?.modelId,).toBe("model-b",);
+      expect(result?.provider,).toBe("provider-b",);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("returns null when every reaction grade is unpublished", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(
+        db,
+        row({
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "provider-a|model-a",
+          metric: "reaction_rate",
+          value: 0.95,
+          meta: { published: false, std_error: 0.01, },
+        },),
+      );
+
+      expect(await recommendScenarioModel(db, "observed", ["model-a",],),).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("does not replace a rank with a statistically inseparable higher score", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(
+        db,
+        row({
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "provider-a|model-a",
+          metric: "reaction_rate",
+          value: 0.5,
+          meta: { published: true, std_error: 0.2, },
+        },),
+      );
+
+      await recordRanking(
+        db,
+        row({
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "provider-b|model-b",
+          metric: "reaction_rate",
+          value: 0.51,
+          meta: { published: true, std_error: 0.2, },
+        },),
+      );
+
+      const result = await recommendScenarioModel(db, "observed", ["model-a", "model-b",],);
+      expect(result?.modelId,).toBe("model-a",);
     } finally {
       sqlite.close();
     }

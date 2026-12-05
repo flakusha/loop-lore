@@ -99,8 +99,19 @@ async function scenarioDefault(
 
     if (recommended === null) { return null; }
 
-    const provider = entries.find(([, model,],) => model === recommended.modelId)?.[0] ?? "";
-    return { provider, model: recommended.modelId, };
+    // A ranked row may name its provider (reaction grades key on provider|model).
+    // Without that identity, a model id shared by two providers is ambiguous.
+    if (recommended.provider !== null) {
+      const match = entries.find(([provider, model,],) =>
+        provider === recommended.provider && model === recommended.modelId
+      );
+
+      return match ? { provider: match[0], model: recommended.modelId, } : null;
+    }
+
+    const matches = entries.filter(([, model,],) => model === recommended.modelId);
+    if (matches.length !== 1) { return null; }
+    return { provider: matches[0]![0], model: recommended.modelId, };
   } catch (error) {
     getChildLogger("model-roles",)?.warn("Failed to read scenario ranking", {
       role,
