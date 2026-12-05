@@ -19,6 +19,7 @@ export {
   parseJsonList,
   safeJsonParse,
   safeJsonStringify,
+  safeResponseJson,
 } from "./utils/safe-json";
 
 // ── Safe Fetch ──────────────────────────────────────────────

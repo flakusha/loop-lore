@@ -8,6 +8,7 @@
 //   GET  /api/v1/export/status/:jobId (polled snapshot)
 //   GET  /api/v1/export/download/:jobId (final download)
 // Pairs with `src/components/export/export-progress-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { safeJsonParse, } from "./json";
@@ -249,7 +250,8 @@ export const exportProgress: ExportProgressState = {
         // A new export may have started while this poll was in flight;
         // drop the stale response so it cannot overwrite the new job.
         if (this.jobId !== jobId) { return; }
-        const snapshot = (await res.json()) as JobStatusSnapshot;
+        const snapshot = (await safeResponseJson(res,)) as JobStatusSnapshot;
+        if (snapshot === null) { throw new Error("Malformed JSON response",); }
         // Stale-response guard: B started while A's status was in flight.
         if (this.jobId !== jobId) { return; }
         const terminal = this.applySnapshot(snapshot,);

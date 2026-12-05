@@ -17,6 +17,7 @@
  * render as messages rather than crashing the panel.
  */
 import { toDate, } from "../../utils/date";
+import { safeResponseJson, } from "../../utils";
 import { getThrownErrorMessage, } from "../fe-fetch";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -216,7 +217,11 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
           headers: { Accept: "application/json", },
         },);
 
-        const body = await res.json() as { items?: HarnessQueueTurn[] };
+        const body = await safeResponseJson(res,) as { items?: HarnessQueueTurn[] };
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.rows = Array.isArray(body.items,) ? body.items : [];
       } catch (error) {
         this.error = harnessQueueErrorMessage(error, "harnessQueue.loadFailed",);

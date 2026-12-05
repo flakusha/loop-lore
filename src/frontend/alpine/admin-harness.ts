@@ -62,6 +62,22 @@ import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
 
+import { safeResponseJson, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ */
+
 const STATS_URL = "/api/v1/harness/stats";
 /** Page size requested from `/runs`; the endpoint applies its own cap. */
 const RUNS_LIMIT = 50;
@@ -278,9 +294,14 @@ export const adminHarness = {
       return;
     }
 
-    const data = parseOr(HarnessRunsResponse, await res.json(), { items: [] as HarnessRunSummary[], }, () => {
-      showToast("error", t("harness.errorShape",),);
-    },);
+    const data = parseOr(
+      HarnessRunsResponse,
+      await safeResponseJson(res,),
+      { items: [] as HarnessRunSummary[], },
+      () => {
+        showToast("error", t("harness.errorShape",),);
+      },
+    );
 
     this.harnessRunRows = buildRunRows(data.items,);
   },
@@ -297,7 +318,7 @@ export const adminHarness = {
       return;
     }
 
-    const data = parseOr(HarnessStatsSchema, await res.json(), EMPTY_STATS, () => {
+    const data = parseOr(HarnessStatsSchema, await safeResponseJson(res,), EMPTY_STATS, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

@@ -11,6 +11,7 @@
  * the panel shows a distinct "scheduler not running" notice instead of the
  * generic error path.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
 
@@ -57,7 +58,8 @@ export const adminCron = {
         return;
       }
 
-      const jobs = await res.json();
+      const jobs = await safeResponseJson(res,) as any;
+      if (jobs === null) { throw new Error("Malformed JSON response",); }
       this.cronJobs = Array.isArray(jobs,) ? jobs : [];
     } catch {
       log.warn("Network error loading cron jobs",);
@@ -90,7 +92,8 @@ export const adminCron = {
         showToast("success", `Job "${name}" triggered`,);
         await this.loadCronJobs();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || err.message || t("toasts.failed",),);
       }
     } catch {

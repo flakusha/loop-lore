@@ -11,6 +11,7 @@
  */
 
 import { handleImageCaption, } from "../../generation/caption-route";
+import { safeResponseJson, } from "../../utils";
 import { type CommandResult, registerCommand, } from "./registry";
 
 registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
@@ -83,10 +84,14 @@ registerCommand("caption", async (args, ctx,): Promise<CommandResult> => {
       ctx.userId,
     );
 
-    const data = await response.json() as {
+    const data = await safeResponseJson(response,) as {
       data?: { assetId: string; caption: string }[];
       error?: string;
     };
+
+    if (data === null) {
+      throw new Error("Malformed JSON response",);
+    }
 
     if (!response.ok || data.error) {
       return {

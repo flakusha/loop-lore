@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../../alpine/json";
 import { feFetch, } from "../../fe-fetch";
 import { estimateTokens, } from "./helpers";
@@ -16,7 +17,7 @@ export async function loadMemoriesForActor(ctx: NewChatCtx, actorId: string,): P
   try {
     const res = await feFetch(`/api/v1/actors/${actorId}/memories`,);
     if (!res.ok) { return; }
-    const data = await res.json() as {
+    const data = await safeResponseJson(res,) as {
       items: Array<{
         id: string;
         content: string;
@@ -25,6 +26,10 @@ export async function loadMemoriesForActor(ctx: NewChatCtx, actorId: string,): P
         pinned?: boolean;
       }>;
     };
+
+    if (data === null) {
+      throw new Error("Malformed JSON response",);
+    }
 
     ctx.characterMemories = Array.from(data.items ?? [], (m,) => ({
       id: m.id,

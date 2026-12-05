@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { requireActiveChat, } from "../chat-guards";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
@@ -36,7 +37,8 @@ export const messageTools: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
-        const body = await res.json() as { droppedAttachments?: number };
+        const body = await safeResponseJson(res,) as { droppedAttachments?: number };
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", {
           type: "success",
           message: (body.droppedAttachments ?? 0) > 0
@@ -46,7 +48,7 @@ export const messageTools: Partial<ChatState> & ThisType<ChatState> = {
       } else if (res.status === 400) {
         this.$dispatch?.("show-toast", { type: "warning", message: t("toasts.messageForwardEmpty",), },);
       } else {
-        const err = await res.json().catch(() => ({} as { message?: string })) as { message?: string };
+        const err = (await safeResponseJson(res,) ?? ({} as { message?: string })) as { message?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err.message ?? t("toasts.failedForwardMessage",),
@@ -79,7 +81,8 @@ export const messageTools: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
-        const body = await res.json() as { result?: string };
+        const body = await safeResponseJson(res,) as { result?: string };
+        if (body === null) { throw new Error("Malformed JSON response",); }
         const result = (body.result ?? "").slice(0, 300,);
         await navigator.clipboard?.writeText(body.result ?? "",).catch(() => undefined);
         this.$dispatch?.("show-toast", {

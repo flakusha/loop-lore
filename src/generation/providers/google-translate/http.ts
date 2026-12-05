@@ -7,7 +7,7 @@
 // `GET /language/translate/v2/languages`). Auth is the `key` query parameter
 // (API-key model). Mirrors the anthropic/ http module.
 
-import { safeFetch, safeJsonStringify, } from "../../../utils";
+import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import { combineAbortSignals, makeHandleErrorResponse, } from "../http-shared";
 import { withProviderRetry, } from "../retry";
 import { ProviderError, } from "../types";
@@ -121,7 +121,9 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, pathAndQuery, body, signal, apiKey,);
-      if (response.ok) { return await response.json(); }
+      const parsedJson: unknown = await safeResponseJson(response,);
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      if (response.ok) { return (parsedJson as any); }
       return await handleErrorResponse(response,);
     },
     state.retries,

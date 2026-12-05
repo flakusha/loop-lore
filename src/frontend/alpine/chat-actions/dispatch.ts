@@ -3,6 +3,7 @@
 
 // size-allow: 270
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -218,7 +219,8 @@ const actionHandlers: Record<string, ActionHandler> = {
       },);
 
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       const target = participants.find(
         (p: { display_name?: string; actor_type?: string },) =>
           p.actor_type === "character" &&
@@ -248,7 +250,8 @@ const actionHandlers: Record<string, ActionHandler> = {
           message: t("toasts.playingAs", { name: target.display_name || characterName, },),
         },);
       } else {
-        const err = await putRes.json();
+        const err = await safeResponseJson(putRes,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         ctx.$dispatch?.("show-toast", {
           type: "error",
           message: err.error || t("toasts.failedStartImpersonation",),
@@ -279,7 +282,7 @@ const actionHandlers: Record<string, ActionHandler> = {
 
       let failed = !res.ok;
       if (res.ok) {
-        const body = (await res.json().catch(() => null)) as { ok?: boolean } | null;
+        const body = (await safeResponseJson(res,) ?? null) as { ok?: boolean } | null;
         failed = body?.ok === false;
       }
 

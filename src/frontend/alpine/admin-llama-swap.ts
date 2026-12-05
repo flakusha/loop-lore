@@ -11,6 +11,7 @@
  * unavailable the server returns false plus a note. We display both verbatim
  * and never infer a running state from the configuration.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
 
@@ -103,7 +104,9 @@ export function createAdminLlamaSwap(): AdminLlamaSwapState {
           return;
         }
 
-        this.status = normalizeStatus(await res.json() as Partial<LlamaSwapStatus>,);
+        const parsed3 = (await safeResponseJson(res,)) as (Partial<LlamaSwapStatus>) | null;
+        if (parsed3 === null) { throw new Error("Malformed JSON response",); }
+        this.status = normalizeStatus(parsed3,);
         this.form = {
           autoStartEnabled: this.status.autoStartEnabled,
           listenPort: this.status.listenPort === null ? "" : String(this.status.listenPort,),
@@ -151,7 +154,9 @@ export function createAdminLlamaSwap(): AdminLlamaSwapState {
           return;
         }
 
-        this.status = normalizeStatus(await res.json() as Partial<LlamaSwapStatus>,);
+        const parsed2 = (await safeResponseJson(res,)) as (Partial<LlamaSwapStatus>) | null;
+        if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+        this.status = normalizeStatus(parsed2,);
         this.form = {
           autoStartEnabled: this.status.autoStartEnabled,
           listenPort: this.status.listenPort === null ? "" : String(this.status.listenPort,),

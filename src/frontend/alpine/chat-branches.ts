@@ -10,6 +10,7 @@
  * branch action treats "did not throw" as success and funnels failures into
  * one `show-toast` error dispatch.
  */
+import { safeResponseJson, } from "../../utils";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { ChatBranchesState, ChatBranchRow, } from "./chat-types/branches-state";
 import { apiFetch, } from "./htmx";
@@ -86,7 +87,8 @@ export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {
       // ponytail: hard ceiling at MAX_PAGE_SIZE (100) branches/chat; add cursor
       // paging to the panel when a chat actually exceeds that.
       const res = await apiFetch(`/api/v1/chats/${chatId}/branches?limit=100`,);
-      const body = await res.json() as BranchEnvelope<{ branches?: ChatBranchRow[] }>;
+      const body = (await safeResponseJson(res,)) as (BranchEnvelope<{ branches?: ChatBranchRow[] }>) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
       const store = uiStore();

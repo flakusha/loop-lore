@@ -10,6 +10,7 @@
  * live in ./draw (pure functions over a 2D context).
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { activeChatId, } from "../story-state/derived";
 import { drawPlaceholder, drawScene, type GameCanvasEntity, type GameStateBody, } from "./draw";
@@ -110,7 +111,11 @@ export interface GameCanvasComponent {
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
-          const payload = await res.json() as GameStateBody;
+          const payload = await safeResponseJson(res,) as GameStateBody;
+          if (payload === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           component.gameState = payload;
           component.analysis = payload.analysis ?? null;
           // Drop a stale selection if the entity vanished from the new state.

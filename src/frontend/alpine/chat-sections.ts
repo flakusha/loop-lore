@@ -7,6 +7,7 @@
 // ordered groups (optionally bound to a location). The panel lists sections,
 // lets the user create/delete/reorder them, picks the "active" section, and
 // assigns/clears that section on individual messages.
+import { safeResponseJson, } from "../../utils";
 import { formatDisplayDate, } from "./chat-utils/time";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -51,7 +52,8 @@ export const chatSections: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/sections`,);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as any;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._sections = (body.data as ChatSectionRow[]) || [];
       // Keep active section valid.
       if (!this._activeSectionId || this._sections.every((s,) => s.id !== this._activeSectionId)) {

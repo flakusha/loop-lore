@@ -7,6 +7,7 @@
 // src/routes/invites.ts: POST/GET /api/v1/chats/:id/invites,
 // DELETE /api/v1/chats/:id/invites/:inviteId, POST /api/v1/invites/:code/join.
 // Owner-gated server-side (isChatOwner); 404 on non-owned chats.
+import { safeResponseJson, } from "../../utils";
 import type { ChatInviteRow, } from "./chat-types/world-channels";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -29,7 +30,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/invites`,);
       if (!res.ok) { return; }
-      const body = await res.json() as { data?: ChatInviteRow[] };
+      const body = (await safeResponseJson(res,)) as ({ data?: ChatInviteRow[] }) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._chatInvites = body.data ?? [];
       this._chatInvitesLoaded = true;
     } finally {
@@ -57,7 +59,9 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (res.ok) {
-        const invite = (await res.json()) as ChatInviteRow;
+        const parsed = await safeResponseJson(res,) as any;
+        if (parsed === null) { throw new Error("Malformed JSON response",); }
+        const invite = parsed as ChatInviteRow;
         this._chatInvites = [invite, ...this._chatInvites,];
         this._newChatInviteMaxUses = "";
         this._showChatInviteForm = false;
@@ -67,7 +71,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
           message: t("toasts.inviteCreatedAndCopied", { code: invite.code, },),
         },);
       } else {
-        const err = await res.json() as { error?: string };
+        const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedCreateInvite",), },);
       }
     } catch {
@@ -104,7 +109,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
         this._chatInvites = this._chatInvites.filter((row,) => row.id !== inviteId);
         this.$dispatch?.("show-toast", { type: "success", message: t("toasts.inviteRevoked",), },);
       } else {
-        const err = await res.json() as { error?: string };
+        const err = (await safeResponseJson(res,)) as ({ error?: string }) | null;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", { type: "error", message: err.error ?? t("toasts.failedRevokeInvite",), },);
       }
     } catch {
@@ -128,7 +134,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (!res.ok) {
-        const body = await res.json() as { message?: string; error?: string };
+        const body = (await safeResponseJson(res,)) as ({ message?: string; error?: string }) | null;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this.$dispatch?.("show-toast", {
           type: "error",
           message: body.message ?? body.error ?? t("toasts.couldNotJoinChat",),
@@ -137,7 +144,8 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const outcome = await res.json() as { chatId?: string; alreadyMember?: boolean };
+      const outcome = (await safeResponseJson(res,)) as ({ chatId?: string; alreadyMember?: boolean }) | null;
+      if (outcome === null) { throw new Error("Malformed JSON response",); }
       this._chatJoinCode = "";
       this.$dispatch?.("show-toast", {
         type: "success",

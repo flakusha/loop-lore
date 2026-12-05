@@ -13,6 +13,7 @@
  * The actual preview rendering lives in the chat view HTML template.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -112,7 +113,11 @@ export const creationWizard: Partial<ChatState> & ThisType<ChatState> = {
       } else {
         let errorMsg = t("toasts.failedCreateEntity",);
         try {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           if (err.error) { errorMsg = err.error; }
         } catch {
           // Use default error message

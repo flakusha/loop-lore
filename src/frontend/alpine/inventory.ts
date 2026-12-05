@@ -14,6 +14,7 @@
 // No SSE for item lists exists in the codebase (hx-sse ext is loaded but no
 // list subscribes to one), so the panel refreshes by re-fetching after
 // mutations instead of holding a stream.
+import { safeResponseJson, } from "../../utils";
 import {
   filterItems,
   type InventoryFilter,
@@ -117,7 +118,7 @@ async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; m
   try {
     const res = await apiFetch(url, init,);
     if (res.ok) { return { ok: true, }; }
-    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    const body = ((await safeResponseJson(res,)) ?? ({})) as { message?: string };
     return { ok: false, message: body.message, };
   } catch (error) {
     log.error("Inventory mutation failed", error instanceof Error ? error : undefined, { url, },);
@@ -214,7 +215,9 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         return;
       }
 
-      this.items = rowsFromBody(await res.json(),);
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      this.items = rowsFromBody(parsed2,);
       if (this.selectedId && !this.items.some((item,) => item.id === this.selectedId)) {
         this.selectedId = null;
       }
@@ -274,7 +277,9 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         return;
       }
 
-      this.equipped = normalizeEquipped(await res.json(),);
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      this.equipped = normalizeEquipped(parsed,);
     } catch (error) {
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
       this.equippedError = t("status.inventoryEquippedFailed",);

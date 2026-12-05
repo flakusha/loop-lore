@@ -9,6 +9,7 @@
  * so the GM panel keeps its previous content on a failed refresh.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import type { WorldStateCreateInput, WorldStateSnapshot, } from "./types";
@@ -31,7 +32,8 @@ export async function fetchWorldStates(
     );
 
     if (!res.ok) { return { data: [], total: 0, }; }
-    const body = await res.json() as { data?: WorldStateSnapshot[]; total?: number };
+    const body = await safeResponseJson(res,) as { data?: WorldStateSnapshot[]; total?: number };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     return { data: body.data ?? [], total: body.total ?? 0, };
   } catch {
     return { data: [], total: 0, };
@@ -56,7 +58,8 @@ export async function createWorldState(
     },);
 
     if (!res.ok) { return null; }
-    const body = await res.json() as { id?: string };
+    const body = await safeResponseJson(res,) as { id?: string };
+    if (body === null) { throw new Error("Malformed JSON response",); }
     return body.id ?? null;
   } catch {
     return null;

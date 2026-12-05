@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { ChatListResponse, } from "../../../validation/schemas/responses";
 import { readLocal, } from "../../storage";
 import { destroyVnRenderer, } from "../../vn";
@@ -207,7 +208,8 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/auth/me",);
       if (res.ok) {
-        const user = await res.json();
+        const user = await safeResponseJson(res,) as any;
+        if (user === null) { throw new Error("Malformed JSON response",); }
         this.userDisplayName = user.display_name || user.username || t("common.user",);
         this.userRole = user.role || "solo";
         // Sync role to UI store so cross-component consumers (e.g. command
@@ -230,7 +232,7 @@ export const chatLifecycle: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const page = parseOr(ChatListResponse, await res.json(), EMPTY_CHAT_PAGE,);
+      const page = parseOr(ChatListResponse, await safeResponseJson(res,), EMPTY_CHAT_PAGE,);
       this.chats = page.data;
     } catch {
       this.$dispatch("show-toast", { type: "error", message: t("toasts.failedLoadChats",), },);

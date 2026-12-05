@@ -9,6 +9,7 @@
 //
 // Reuses the existing global `showToast` (declared on Window) for push toasts.
 
+import { safeResponseJson, } from "../../utils";
 import { NotificationsEvent, NotificationsRefresh, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -60,7 +61,7 @@ globalThis.notificationsBell = function(): NotificationBellState {
       try {
         const res = await apiFetch("/api/v1/notifications?unread=true",);
         if (!res.ok) { return; }
-        const data = parseOr(NotificationsRefresh, await res.json(), { items: [], },);
+        const data = parseOr(NotificationsRefresh, await safeResponseJson(res,), { items: [], },);
         this.items = data.items;
         let unread = 0;
         for (const i of this.items) { if (!i.read) { unread += 1; } }
@@ -188,10 +189,14 @@ globalThis.notificationPrefs = function(): NotificationPrefsState {
       try {
         const res = await apiFetch("/api/v1/notifications/preferences",);
         if (!res.ok) { return; }
-        const data = (await res.json()) as {
+        const data = (await safeResponseJson(res,)) as {
           enabled: Record<string, boolean>;
           mutedWorlds: string[];
         };
+
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
 
         this.enabled = data.enabled ?? {};
         this.mutedWorlds = data.mutedWorlds ?? [];

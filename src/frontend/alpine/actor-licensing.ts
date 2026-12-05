@@ -5,6 +5,7 @@
 // Drives `/api/v1/actors/:actorId/licensing` (GET / POST / DELETE). Pairs with
 // `src/components/character/licensing-panel.html`. Domain model (types, labels,
 // dropdown options) lives in `./actor-licensing-model`.
+import { safeResponseJson, } from "../../utils";
 import {
   type ActorLicensingState,
   type CharacterLicensing,
@@ -77,7 +78,8 @@ export const actorLicensing: ActorLicensingState = {
         return;
       }
 
-      const row = (await res.json()) as CharacterLicensing;
+      const row = (await safeResponseJson(res,)) as CharacterLicensing;
+      if (row === null) { throw new Error("Malformed JSON response",); }
       this.license = row;
       this.licenseForm = {
         license_type: row.license_type,
@@ -113,7 +115,9 @@ export const actorLicensing: ActorLicensingState = {
         return;
       }
 
-      this.licenseHistory = (await res.json()) as LicenseHistoryEntry[];
+      const parsedJson: unknown = await safeResponseJson(res,);
+      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+      this.licenseHistory = parsedJson as LicenseHistoryEntry[];
     } catch (error) {
       log.error("Failed to load license history", error instanceof Error ? error : undefined, {},);
       this.licenseHistory = [];
@@ -146,7 +150,7 @@ export const actorLicensing: ActorLicensingState = {
       },);
 
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const errBody = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 

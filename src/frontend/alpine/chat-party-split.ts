@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { ChatPartySplitState, SplitBranchDraft, } from "./chat-types/party-split-state";
 import { apiFetch, } from "./htmx";
@@ -102,7 +103,7 @@ export const chatPartySplit: Partial<ChatPartySplitState> & ThisType<ChatState> 
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => null) as { message?: string } | null;
+        const body = await safeResponseJson(res,) as { message?: string } | null;
         this.splitError = body?.message ?? t("partySplit.failed",);
         return;
       }
@@ -133,7 +134,7 @@ export const chatPartySplit: Partial<ChatPartySplitState> & ThisType<ChatState> 
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => null) as { message?: string } | null;
+        const body = await safeResponseJson(res,) as { message?: string } | null;
         this.reuniteError = body?.message ?? t("partySplit.failedReunite",);
         return;
       }

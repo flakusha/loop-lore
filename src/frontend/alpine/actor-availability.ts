@@ -6,6 +6,7 @@
 // shipped character-availability routes). Pairs with
 // `src/components/character/availability-panel.html`. Mirrors the
 // actor-licensing plugin shape (setActorId / load / save / remove).
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -133,7 +134,8 @@ export const actorAvailability: ActorAvailabilityState = {
         return;
       }
 
-      const row = (await res.json()) as CharacterAvailability;
+      const row = (await safeResponseJson(res,)) as CharacterAvailability;
+      if (row === null) { throw new Error("Malformed JSON response",); }
       this.availability = row;
       this.availabilityForm = {
         status: row.status,
@@ -184,7 +186,7 @@ export const actorAvailability: ActorAvailabilityState = {
       },);
 
       if (!res.ok) {
-        const errBody = await res.json().catch(() => ({}) as Record<string, unknown>) as {
+        const errBody = (await safeResponseJson(res,) ?? ({}) as Record<string, unknown>) as {
           message?: string;
         };
 

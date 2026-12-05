@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Chat music links (list / add / delete) — panel ─
+import { safeResponseJson, } from "../../utils";
 import type { ChatMusicLinksState, MusicLinkRow, } from "./chat-types/music-links-state";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -48,7 +49,8 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/music-links`,);
       if (res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this._musicLinks = (body.data as MusicLinkRow[]) ?? [];
       }
     } catch (error) {
@@ -76,7 +78,7 @@ export const chatMusicLinks: Partial<ChatState & ChatMusicLinksState> & ThisType
         this._musicLinkUrl = "";
         await this.loadMusicLinks();
       } else {
-        const err = await res.json().catch(() => ({ error: "Failed to add music link", })) as { error?: string };
+        const err = ((await safeResponseJson(res,)) ?? ({ error: "Failed to add music link", })) as { error?: string };
         this._musicLinkError = err.error ?? "Failed to add music link";
       }
     } catch (error) {

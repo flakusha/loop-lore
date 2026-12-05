@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -24,7 +25,11 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
     try {
       const res = await apiFetch(`/api/v1/worlds/${this.worldId}/invites`,);
       if (res.ok) {
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as Record<string, any>;
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const rows = (body.data || []) as WorldInviteRow[];
         this.invites = rows;
         this.invitesLoaded = true;
@@ -56,14 +61,22 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
       },);
 
       if (res.ok) {
-        const invite = (await res.json()) as WorldInviteRow;
+        const invite = (await safeResponseJson(res,)) as WorldInviteRow;
+        if (invite === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.invites = [invite, ...this.invites,];
         this.newInviteMaxUses = "";
         this.showInviteForm = false;
         await this.copyInviteCode(invite.code,);
         showToast("success", t("toasts.inviteCreatedAndCopied", { code: invite.code, },),);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         showToast("error", err.error || t("toasts.failedCreateInvite",),);
       }
     } catch {
@@ -107,7 +120,11 @@ export const worldInvites: Partial<WorldEditState> & ThisType<WorldEditState> = 
         this.invites = remaining;
         showToast("success", t("toasts.inviteRevoked",),);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         showToast("error", err.error || t("toasts.failedRevokeInvite",),);
       }
     } catch {

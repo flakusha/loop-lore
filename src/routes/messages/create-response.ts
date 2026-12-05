@@ -8,6 +8,7 @@
  * once the row is persisted and the auto-reply has been attempted, so how
  * that attempt becomes an HTTP response is its own concern.
  */
+import { safeResponseJson, } from "../../utils";
 import { jsonCreated, } from "../http-utils";
 
 /** The auto-reply attempt, as returned by `maybeAutoReply`. */
@@ -33,7 +34,10 @@ export async function createResponse(
   if (reply.replied) {
     const generation = reply.response;
     if (generation && (generation.status < 200 || generation.status >= 300)) {
-      const errorBody = (await generation.json()) as Record<string, unknown>;
+      const errorBody = (await safeResponseJson(generation,)) as Record<string, unknown>;
+      if (errorBody === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       return Response.json(
         { ...errorBody, id, context, },
@@ -41,7 +45,16 @@ export async function createResponse(
       );
     }
 
-    return jsonCreated({ ...(await generation?.json?.()), context, },);
+    if (generation) {
+      const body = await safeResponseJson(generation,);
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return jsonCreated({ ...(body as Record<string, unknown>), context, },);
+    }
+
+    return jsonCreated({ context, },);
   }
 
   return jsonCreated({ id, context, },);

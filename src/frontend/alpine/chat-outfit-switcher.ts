@@ -14,6 +14,7 @@
  *   GET  /api/v1/chats/:chatId/wardrobe-override/:actorId
  *   PUT  /api/v1/chats/:chatId/wardrobe-override
  */
+import { safeResponseJson, } from "../../utils";
 import { awaitChatStateAction, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -87,13 +88,31 @@ interface SwitcherOutfit {
         // Rejections keep the old Promise.all semantics: surface error.
         if (itemsRes.status === "rejected") { throw itemsRes.reason; }
         if (overrideRes.status === "rejected") { throw overrideRes.reason; }
-        this.outfits = itemsRes.value.ok
-          ? ((await itemsRes.value.json()) as SwitcherOutfit[]).map((o,) => ({ id: o.id, name: o.name, }))
-          : [];
+        if (itemsRes.value.ok) {
+          const outfits = await safeResponseJson(itemsRes.value,);
+          if (outfits === null) {
+            throw new Error("Malformed JSON response",);
+          }
 
-        this.overrideId = overrideRes.value.ok
-          ? ((await overrideRes.value.json()) as { outfit_id: string | null }).outfit_id
-          : null;
+          // Existing route contract: the wardrobe response is an outfit array.
+          const outfitList = outfits as SwitcherOutfit[];
+          this.outfits = outfitList.map((o,) => ({ id: o.id, name: o.name, }));
+        } else {
+          this.outfits = [];
+        }
+
+        if (overrideRes.value.ok) {
+          const override = await safeResponseJson(overrideRes.value,);
+          if (override === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          // Existing route contract: outfit_id is nullable.
+          const overrideRow = override as { outfit_id: string | null };
+          this.overrideId = overrideRow.outfit_id;
+        } else {
+          this.overrideId = null;
+        }
       } catch (error) {
         log.error("Failed to load outfit switcher", error instanceof Error ? error : undefined, {},);
         this.error = t("status.wardrobeLoadFailed",);
@@ -119,7 +138,7 @@ interface SwitcherOutfit {
         },);
 
         if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { message?: string };
+          const body = (await safeResponseJson(res,) ?? ({})) as { message?: string };
           this.error = body.message ?? t("status.wardrobeSaveFailed",);
           return;
         }

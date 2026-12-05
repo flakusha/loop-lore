@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { filterActorsByKind, } from "../actor-kind";
 import type {
   AvailableActor,
@@ -62,7 +63,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = (await res.json()) as ChatParticipant[];
+      const participants = (await safeResponseJson(res,)) as ChatParticipant[];
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       this._participants = participants;
       // Keep @mention autocomplete source in sync (subset shape).
       this._chatParticipants = Array.from(participants, (p: ChatParticipant,) => {
@@ -86,7 +88,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/turn-order`,);
       if (!res.ok) { return; }
-      const body = (await res.json()) as { turnOrder: GroupTurnOrder | null };
+      const body = (await safeResponseJson(res,)) as { turnOrder: GroupTurnOrder | null };
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._turnOrder = body.turnOrder;
     } catch {
       /* ignore */
@@ -102,7 +105,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
       const res = await apiFetch("/api/v1/actors",);
       if (!res.ok) { return; }
       // GET /api/v1/actors answers with a { data: [...] } envelope.
-      const body = (await res.json()) as { data?: AvailableActor[] };
+      const body = (await safeResponseJson(res,)) as { data?: AvailableActor[] };
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._availableActors = body.data ?? [];
     } catch {
       /* ignore */
@@ -132,7 +136,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
       } else {
         let errorMessage: string | undefined;
         try {
-          const body = (await res.json()) as { error?: string };
+          const body = (await safeResponseJson(res,)) as { error?: string };
+          if (body === null) { throw new Error("Malformed JSON response",); }
           errorMessage = body.error;
         } catch { /* non-JSON error body */ }
 

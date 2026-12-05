@@ -10,6 +10,7 @@
 
 import { isPluralNode, pluralRuleFor, selectVariant, } from "../i18n/plurals";
 import type { Locale, LocaleInfo, TranslationMap, } from "../i18n/types";
+import { safeResponseJson, } from "../utils";
 import { TranslationMapSchema, } from "../validation/schemas/responses";
 import { parseOr, } from "./alpine/validation";
 import { feFetch, } from "./fe-fetch";
@@ -162,7 +163,8 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
   try {
     const res = await feFetch(`/locales/${locale}.json`,);
     if (res.ok) {
-      const raw = await res.json();
+      const raw = await safeResponseJson(res,) as any;
+      if (raw === null) { throw new Error("Malformed JSON response",); }
       return parseOr(TranslationMapSchema, raw, null as unknown as TranslationMap,) as TranslationMap | null;
     }
   } catch {

@@ -6,6 +6,7 @@
 // Threaded with an explicit `state` handle, mirroring the openai-compatible
 // Provider's dispatcher structure.
 
+import { safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { OllamaEmbedResponse, OllamaNativeState, OllamaTagsResponse, OllamaVersionResponse, } from "./types";
@@ -22,7 +23,8 @@ export async function listModelsDispatch(state: OllamaNativeState,): Promise<Mod
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as OllamaTagsResponse;
+  const data = (await safeResponseJson(response,)) as OllamaTagsResponse;
+  if (data === null) { throw new Error("Malformed JSON response",); }
   return data.models
     ? Array.from(data.models, (m,) => ({
       id: m.name ?? m.model ?? "",
@@ -51,7 +53,8 @@ export async function healthCheckDispatch(state: OllamaNativeState,): Promise<{
       await handleErrorResponse(response,);
     }
 
-    const data = (await response.json()) as OllamaVersionResponse;
+    const data = (await safeResponseJson(response,)) as OllamaVersionResponse;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const latencyMs = Date.now() - start;
 
     let models: ModelInfo[] = [];
@@ -97,7 +100,8 @@ export async function embedDispatch(
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as OllamaEmbedResponse;
+  const data = (await safeResponseJson(response,)) as OllamaEmbedResponse;
+  if (data === null) { throw new Error("Malformed JSON response",); }
   const embeddings = data.embeddings ?? [];
   return Array.isArray(input,) ? embeddings : (embeddings[0] ? [embeddings[0],] : []);
 }

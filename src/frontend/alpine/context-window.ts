@@ -7,6 +7,7 @@
  * Alpine.js component for displaying real-time token usage
  * in the chat header with color-coded thresholds.
  */
+import { safeResponseJson, } from "../../utils";
 import { chatStateData, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 
@@ -147,7 +148,8 @@ interface ContextWindowState {
         },);
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.currentTokens = data.currentTokens ?? this.currentTokens;
           this.maxTokens = data.maxTokens ?? this.maxTokens;
           this.available = data.available ?? Math.max(0, this.maxTokens - this.currentTokens,);

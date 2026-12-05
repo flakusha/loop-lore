@@ -13,7 +13,7 @@
 import { Type, } from "@sinclair/typebox";
 import { parseRevealCondition, } from "../../assistant/lore/reveal-condition";
 import { ItemRarity, } from "../../db/enums-story/items";
-import { jsonStringifyOr, parseJsonList, } from "../../utils";
+import { jsonStringifyOr, parseJsonList, safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { parseOr, } from "./validation";
 import { fetchWorldJson, } from "./world-fetch";
@@ -224,7 +224,7 @@ export const worldLore: Partial<WorldPageState> & ThisType<WorldPageState> = {
         this.cancelLoreForm();
         await this.loadLore();
       } else {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        const err = (await safeResponseJson(res,) ?? ({})) as { error?: string };
         this.loreMessage = err.error ?? "Save failed";
       }
     } catch {

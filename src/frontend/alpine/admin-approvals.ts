@@ -3,6 +3,7 @@
 
 // ── Admin Approvals tab (admin.html) — character approval queue ──
 
+import { safeResponseJson, } from "../../utils";
 import { showToast, } from "../ui";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -31,7 +32,8 @@ export const adminApprovals = {
       },);
 
       if (res.ok) {
-        const d = await res.json();
+        const d = await safeResponseJson(res,) as any;
+        if (d === null) { throw new Error("Malformed JSON response",); }
         this.pendingReviews = d.data || [];
       }
     } catch {
@@ -58,7 +60,8 @@ export const adminApprovals = {
         this.rejectionReasons[actorId] = "";
         this.loadApprovals();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || "Failed to approve",);
       }
     } catch {
@@ -84,7 +87,8 @@ export const adminApprovals = {
         this.rejectionReasons[actorId] = "";
         this.loadApprovals();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || "Failed to reject",);
       }
     } catch {

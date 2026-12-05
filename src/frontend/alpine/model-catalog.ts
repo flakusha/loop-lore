@@ -17,6 +17,7 @@
  *
  * @module alpine/model-catalog
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 
 /** One downloadable model file as served by GET /api/v1/local-inference/manifest. */
@@ -53,7 +54,8 @@ export async function fetchCatalog(
 ): Promise<CatalogModel[]> {
   const res = await fetchImpl("/api/v1/local-inference/manifest",);
   if (!res.ok) { throw new Error(`Manifest request failed (${res.status})`,); }
-  const payload: unknown = await res.json();
+  const payload: unknown = await safeResponseJson(res,);
+  if (payload === null) { throw new Error("Malformed JSON response",); }
   if (payload && typeof payload === "object" && "models" in payload) {
     const models: unknown = payload.models;
     if (Array.isArray(models,) && models.every(isCatalogModel,)) {
@@ -78,7 +80,8 @@ export async function fetchCapability(
   try {
     const res = await fetchImpl("/api/v1/local-inference/capability",);
     if (!res.ok) { return { downloadsAllowed: true, }; }
-    const payload: unknown = await res.json();
+    const payload: unknown = await safeResponseJson(res,);
+    if (payload === null) { throw new Error("Malformed JSON response",); }
     if (payload && typeof payload === "object" && "downloadsAllowed" in payload) {
       return { downloadsAllowed: payload.downloadsAllowed !== false, };
     }

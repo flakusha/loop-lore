@@ -11,7 +11,7 @@
  * re-define these globals elsewhere.
  */
 
-import { safeFetch, } from "../utils";
+import { safeFetch, safeResponseJson, } from "../utils";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { renderTagsPanel, } from "./asset-preview-tags";
 import { feFetch, } from "./fe-fetch";
@@ -73,7 +73,8 @@ async function requestSignedUrl(assetId: string, action: string,): Promise<strin
   try {
     const res = await feFetch(`/api/v1/assets/${assetId}/signed-url/${action}`, { method: "POST", },);
     if (!res.ok) { return null; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     return typeof data?.url === "string" ? `${location.origin}${data.url}` : null;
   } catch {
     return null;
@@ -134,7 +135,9 @@ export async function openAssetPreview(id: string,): Promise<void> {
   try {
     const res = await feFetch(`/api/v1/assets/${id}`,);
     if (!res.ok) { return; }
-    const a = (await res.json()) as PreviewAsset;
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const a = parsed as PreviewAsset;
     globalThis.__previewAsset = a;
     const modal = await ensurePreviewModal();
     if (!modal) { return; }

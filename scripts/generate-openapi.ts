@@ -39,6 +39,7 @@ import type { DB, } from "../src/db/schema";
 import { createLogger, } from "../src/logger";
 import { v1Routes, } from "../src/routes/v1/index";
 import { createTestDb, } from "../src/test-utils/create-test-db";
+import { safeResponseJson, } from "../src/utils";
 
 const OUT_PATH = new URL("../docs/reference/openapi.json", import.meta.url,);
 
@@ -74,7 +75,8 @@ try {
   if (!response.ok) {
     throw new Error(`spec endpoint returned ${response.status}`,);
   }
-  const spec = await response.json();
+  const spec = await safeResponseJson(response,) as any;
+  if (spec === null) { throw new Error("Malformed JSON response",); }
   await Bun.write(OUT_PATH, `${JSON.stringify(spec, null, 2,)}\n`,);
   const paths = Object.keys(spec.paths ?? {},).length;
   summary = `wrote docs/reference/openapi.json (${paths} paths)\n`;

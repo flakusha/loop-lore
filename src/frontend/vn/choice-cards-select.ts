@@ -10,6 +10,7 @@
  * trigger. Owns the re-render bridge so the resolution path never reaches
  * back into the hydration module (`choice-cards.ts`).
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "../alpine/htmx";
 import { t, } from "../alpine/i18n";
 import { jsonBody, } from "../alpine/json";
@@ -146,7 +147,8 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
       return null;
     }
 
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const { choice: returned, locationId, } = (data.choice ?? data.data) as { choice: VnChoice; locationId?: string };
     const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
 
@@ -212,7 +214,8 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
       return false;
     }
 
-    const data = await res.json() as { choice?: VnChoice; locationId?: string };
+    const data = await safeResponseJson(res,) as { choice?: VnChoice; locationId?: string };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const returned = data.choice;
     if (!returned) { return false; }
 

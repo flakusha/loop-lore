@@ -12,6 +12,7 @@
  * submissions keep the answer pending so the Retry button can re-send it.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx.js";
 import { jsonBody, } from "./json.js";
 import type {
@@ -55,7 +56,8 @@ export const rpgQuestions: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this.rpgQuestions = (data.questions ?? []).map((q: Record<string, unknown>,) => ({
         id: String(q.id ?? "",),
         type: String(q.type ?? "custom",),

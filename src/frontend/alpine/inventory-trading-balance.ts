@@ -10,6 +10,7 @@
  * with `this` bound to the merged scope and reach the sibling trade state
  * through the `TradingBalanceHost` interface below.
  */
+import { safeResponseJson, } from "../../utils";
 import type { TradeDraft, TradeSummary, } from "../inventory/trade-panel.js";
 import { emptyDraft, tradeLines, } from "../inventory/trade-panel.js";
 import { apiFetch, } from "./htmx.js";
@@ -47,7 +48,7 @@ async function mutate(url: string, init: RequestInit,): Promise<{ ok: boolean; m
   try {
     const res = await apiFetch(url, init,);
     if (res.ok) { return { ok: true, }; }
-    const body = await res.json().catch(() => ({})) as { error?: unknown; message?: unknown };
+    const body = (await safeResponseJson(res,) ?? ({})) as { error?: unknown; message?: unknown };
     const reason = typeof body.error === "string"
       ? body.error
       : typeof body.message === "string"
@@ -83,7 +84,7 @@ export const tradingBalanceSlice = {
         return;
       }
 
-      const body = await res.json().catch(() => ({})) as { balance?: unknown };
+      const body = (await safeResponseJson(res,) ?? ({})) as { balance?: unknown };
       if (typeof body.balance !== "number") {
         this.balanceError = t("status.tradeBalanceFailed",);
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { getLogger, } from "../logger";
@@ -20,7 +21,11 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch("/api/v1/worlds?pageSize=50",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       const rows = (body.data || []) as { id: string; name: string; kind?: string }[];
       const worlds: { id: string; name: string }[] = [];
       for (const w of rows) {
@@ -48,7 +53,11 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/chats`,);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._worldChats = { ...this._worldChats, [worldId]: body.data || [], };
     } catch {
       this._worldChats = { ...this._worldChats, [worldId]: [], };

@@ -3,6 +3,7 @@
 
 /** World Items mixin — item CRUD for a world's edit page, mirroring the
  * `worldLocations` mixin. CRUDs /api/v1/worlds/:worldId/items. */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -49,7 +50,8 @@ export const worldItems: Partial<WorldEditState> & ThisType<WorldEditState> = {
       },);
 
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.items = Array.from(data.data || [], (it: Record<string, unknown>,) => ({
           id: it.id as string,
           name: it.name as string,
@@ -98,7 +100,8 @@ export const worldItems: Partial<WorldEditState> & ThisType<WorldEditState> = {
         showToast("success", t("toasts.itemCreated",),);
         await this.loadItems();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || err.message || t("toasts.failedCreateItem",),);
       }
     } catch {
@@ -144,7 +147,8 @@ export const worldItems: Partial<WorldEditState> & ThisType<WorldEditState> = {
         this.expandedItem = "";
         showToast("success", t("toasts.itemUpdated",),);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.message || err.error || t("toasts.failedUpdateItem",),);
       }
     } catch {
@@ -177,7 +181,8 @@ export const worldItems: Partial<WorldEditState> & ThisType<WorldEditState> = {
       },);
 
       if (res.ok) {
-        const raw: unknown = await res.json();
+        const raw: unknown = await safeResponseJson(res,) as any;
+        if (raw === null) { throw new Error("Malformed JSON response",); }
         let rows: unknown[] = [];
         if (Array.isArray(raw,)) {
           rows = raw;
@@ -228,7 +233,8 @@ export const worldItems: Partial<WorldEditState> & ThisType<WorldEditState> = {
         showToast("success", t("toasts.itemPlaced",),);
         await this.loadInstances(itemId,);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || err.message || t("toasts.failedPlaceItem",),);
       }
     } catch {

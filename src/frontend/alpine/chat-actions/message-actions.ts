@@ -12,6 +12,7 @@
  * asset picker, POSTs the chosen asset to `/messages/:id/attachments`, then
  * refetches that single message to refresh its enriched attachment rows.
  */
+import { safeResponseJson, } from "../../../utils";
 import type { GalleryAsset, MessageActionsState, } from "../chat-types/message-actions-state";
 import type { Message, } from "../chat-types/messages";
 import { apiFetch, } from "../htmx";
@@ -145,7 +146,8 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       );
 
       if (!res.ok) { throw new Error(`gallery fetch ${String(res.status,)}`,); }
-      const data = await res.json();
+      const data = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       const rows: GalleryAsset[] = Array.isArray(data?.data,) ? data.data : [];
       this._assetPickerAssets = filterPickerAssets(rows,);
     } catch (err) {
@@ -183,7 +185,7 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
       );
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: undefined, }));
+        const err = ((await safeResponseJson(res,)) ?? ({ message: undefined, })) as { message?: string };
         this.$dispatch?.("show-toast", {
           type: "error",
           message: err?.message ?? t("toasts.assetAttachFailed",),
@@ -194,7 +196,8 @@ export const messageActions: Partial<MessageActionsState> & ThisType<MessageActi
 
       const refreshed = await apiFetch(`/api/v1/messages/${messageId}`,);
       if (refreshed.ok) {
-        const body = await refreshed.json();
+        const body = await safeResponseJson(refreshed,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         const target = this.messages.find((m,) => m.id === messageId);
         if (target && Array.isArray(body?.attachments,)) {
           target.attachments = body.attachments as Message["attachments"];

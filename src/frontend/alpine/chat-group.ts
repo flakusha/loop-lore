@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+import { safeResponseJson, } from "../../utils";
 import { recallComposerHistory, } from "./composer-history";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -74,7 +75,11 @@ export const chatGroup: Partial<ChatState> & ThisType<ChatState> = {
           message: t(newPaused ? "toasts.aiPaused" : "toasts.aiResumed",),
         },);
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as Record<string, any>;
+        if (err === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.failedTogglePause",), },);
       }
     } catch {

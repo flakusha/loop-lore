@@ -10,6 +10,7 @@
  * is process-lifetime (single page session) and exportable for tests.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import type { StoryTurnDetail, } from "./types";
 
@@ -45,7 +46,11 @@ export async function fetchStoryTurnById(
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}/story-turns/${turnId}`,);
     if (!res.ok) { return null; }
-    const turn = await res.json() as StoryTurnDetail;
+    const turn = await safeResponseJson(res,) as StoryTurnDetail;
+    if (turn === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     turnCache.set(key, turn,);
     // Map preserves insertion order; the first key is the oldest entry.
     while (turnCache.size > MAX_CACHED_TURNS) {

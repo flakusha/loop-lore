@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
 import { log, } from "./shared";
@@ -21,7 +22,8 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
     try {
       const res = await apiFetch("/api/v1/admin/model-roles", { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data: ModelRolesResponse = await res.json();
+        const data: ModelRolesResponse = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.overrides = data.overrides || {};
         // Build a stable, fully-populated list so every role has a
         // reactive target for x-model (avoids selects losing/resetting state).
@@ -80,7 +82,8 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
         showToast("success", t("toasts.roleUpdatedFor", { role, },),);
         await this.loadModelRoles();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {
@@ -98,7 +101,8 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
         showToast("success", t("toasts.roleClearedFor", { role, },),);
         await this.loadModelRoles();
       } else {
-        const err = await res.json();
+        const err = await safeResponseJson(res,) as any;
+        if (err === null) { throw new Error("Malformed JSON response",); }
         showToast("error", err.error || t("toasts.failed",),);
       }
     } catch {

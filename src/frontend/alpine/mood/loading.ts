@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "./../htmx";
 import { jsonBody, } from "./../json";
 import { log as rootLog, } from "./../logger";
@@ -20,7 +21,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       // Get the character (NPC) in this chat
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       const npc = Array.isArray(participants,)
         ? participants.find((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : null;
@@ -33,7 +35,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       try {
         const chatRes = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
         if (chatRes.ok) {
-          const activeChat = await chatRes.json();
+          const activeChat = await safeResponseJson(chatRes,) as any;
+          if (activeChat === null) { throw new Error("Malformed JSON response",); }
           this._activeChatWorldId = activeChat.world_id ?? null;
         }
       } catch { /* keep null */ }
@@ -49,7 +52,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       if (moodRes?.ok) {
-        const mood = await moodRes.json();
+        const mood = await safeResponseJson(moodRes,) as any;
+        if (mood === null) { throw new Error("Malformed JSON response",); }
         this._mood = {
           happiness: mood.happiness ?? 50,
           currentMood: mood.current_mood ?? "neutral",
@@ -87,7 +91,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       // Get the character (NPC) in this chat
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       const npc = Array.isArray(participants,)
         ? participants.find((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : null;
@@ -121,7 +126,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = await res.json();
+      const participants = await safeResponseJson(res,) as any;
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       const npc = Array.isArray(participants,)
         ? participants.find((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : null;
@@ -138,7 +144,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       },);
 
       if (moodRes.ok) {
-        const mood = await moodRes.json();
+        const mood = await safeResponseJson(moodRes,) as any;
+        if (mood === null) { throw new Error("Malformed JSON response",); }
         if (this._mood) {
           this._mood.happiness = mood.happiness;
           this._mood.currentMood = mood.current_mood;

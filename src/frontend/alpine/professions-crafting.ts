@@ -11,6 +11,7 @@
  * Bonus numbers come from the progression mirror
  * (`./professions-progression`), never reimplemented here.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
 import { professionBonuses, } from "./professions-progression";
@@ -66,7 +67,8 @@ export async function loadStationProfession(
     );
 
     if (!res.ok) { return null; }
-    const data = await res.json() as { professions?: ProfessionView[] };
+    const data = await safeResponseJson(res,) as { professions?: ProfessionView[] };
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const rows = Array.isArray(data.professions,) ? data.professions : [];
     return rows.find((p,) => p.discipline === discipline) ?? null;
   } catch (error) {

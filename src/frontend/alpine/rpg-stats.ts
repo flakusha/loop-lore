@@ -8,6 +8,7 @@
  * Falls back to defaults if no stats exist yet.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx.js";
 import { jsonBody, } from "./json.js";
 import {
@@ -49,7 +50,8 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const chat = await chatRes.json();
+      const chat = await safeResponseJson(chatRes,) as any;
+      if (chat === null) { throw new Error("Malformed JSON response",); }
       const actorId = chat.character_id;
       if (!actorId) {
         this.rpgStats = null;
@@ -62,7 +64,8 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
       const statsRes = await apiFetch(`/api/v1/rpg/stats/${encodeURIComponent(actorId,)}`,);
       this._rpgActorId = actorId;
       if (statsRes.ok) {
-        const data = await statsRes.json();
+        const data = await safeResponseJson(statsRes,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.rpgStats = {
           level: data.level ?? 1,
           hp: data.hp ?? 0,

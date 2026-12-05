@@ -8,6 +8,7 @@
  * create / edit / delete, JSON payload preview, and pack import/export via
  * POST /api/v1/templates/import and GET /api/v1/templates/export.
  */
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, safeJsonParse, safeJsonStringify, } from "./json";
 
@@ -46,7 +47,11 @@ interface TemplateDetail extends TemplateSummary {
         const q = this.modality ? `?modality=${encodeURIComponent(this.modality,)}` : "";
         const res = await apiFetch(`/api/v1/templates${q}`,);
         if (res.ok) {
-          const body = await res.json();
+          const body = await safeResponseJson(res,) as Record<string, any>;
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.templates = body.templates ?? [];
         } else {
           this.error = "Failed to load templates";
@@ -78,7 +83,11 @@ interface TemplateDetail extends TemplateSummary {
           return;
         }
 
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as Record<string, any>;
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const t = body.template as TemplateDetail;
         this.editingId = t.isPreset ? "" : t.id;
         const payloadResult = safeJsonStringify(t.payload, 2,);
@@ -139,7 +148,7 @@ interface TemplateDetail extends TemplateSummary {
           },);
 
         if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { message?: unknown };
+          const body = (await safeResponseJson(res,) ?? ({})) as { message?: unknown };
           this.error = typeof body.message === "string" ? body.message : "Save failed";
           return;
         }
@@ -177,7 +186,12 @@ interface TemplateDetail extends TemplateSummary {
           return;
         }
 
-        const packResult = safeJsonStringify(await res.json(), 2,);
+        const body = await safeResponseJson(res,) as Record<string, any>;
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        const packResult = safeJsonStringify(body, 2,);
         if (!packResult.ok) {
           this.error = "Export failed";
           return;

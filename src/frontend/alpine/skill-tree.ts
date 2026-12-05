@@ -13,6 +13,7 @@
  * Pairs with `src/components/character/skills-panel.html`; state merges into
  * ChatState like `rpgStats` (see `chat/inline-state.ts`).
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -66,7 +67,8 @@ export const skillTree: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json() as { skills?: SkillView[] };
+      const data = await safeResponseJson(res,) as { skills?: SkillView[] };
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this.skills = Array.isArray(data.skills,) ? data.skills : [];
     } catch (error) {
       log.error("Failed to load skills", error instanceof Error ? error : undefined,);
@@ -130,7 +132,8 @@ export const skillTree: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const data = await res.json() as { leveledUp?: boolean; xpGained?: number; newProficiency?: string };
+      const data = await safeResponseJson(res,) as { leveledUp?: boolean; xpGained?: number; newProficiency?: string };
+      if (data === null) { throw new Error("Malformed JSON response",); }
       if (data.leveledUp) {
         this.skillFeedback = {
           skillId,

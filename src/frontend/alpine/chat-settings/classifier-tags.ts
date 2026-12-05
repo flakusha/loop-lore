@@ -9,6 +9,7 @@
  * `PUT /api/v1/chats/:id/classifier-tags` (server-side enforces vocabulary
  * membership). Follows the quick-replies dirty-flag save pattern.
  */
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -31,7 +32,11 @@ export const classifierTagsActions: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/classifier-tags`,);
       if (res.ok) {
-        const data = await res.json() as { vocabulary?: string[]; active?: string[] };
+        const data = await safeResponseJson(res,) as { vocabulary?: string[]; active?: string[] };
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this._classifierVocabulary = data.vocabulary ?? [];
         this._classifierActive = data.active ?? [];
       }

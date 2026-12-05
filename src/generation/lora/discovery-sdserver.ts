@@ -10,6 +10,7 @@
  * @module generation/lora/discovery-sdserver
  */
 
+import { safeResponseJson, } from "../../utils";
 import { discoveryErrorResult, fetchWithTimeout, } from "./discovery-http";
 import type { LoRADiscoveryResult, LoRAModel, } from "./types";
 import { extractLoRAName, isLoRAFilename, } from "./validation";
@@ -70,7 +71,8 @@ export async function discoverSdCppLoras(
       };
     }
 
-    const data: SdCppModelsResponse = await response.json() as SdCppModelsResponse;
+    const data = (await safeResponseJson(response,)) as SdCppModelsResponse | null;
+    if (data === null) { throw new Error("Malformed JSON response",); }
 
     // Filter for LoRA files
     const loraModels: LoRAModel[] = [];

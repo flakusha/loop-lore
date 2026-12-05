@@ -16,6 +16,13 @@ import {
 } from "./admin-analytics-quality";
 import { t, } from "./i18n";
 
+import { safeResponseJson, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 370
+// ── Admin analytics tab (admin.html) — FEAT-059 dashboard charts ──
+
 interface ConversationOverview {
   totalMessages: number;
   totalTokens: number;
@@ -202,19 +209,39 @@ export const adminAnalytics = {
         throw new Error("analytics load failed",);
       }
 
-      if (summaryRes.value.ok) { this.analyticsSummary = await summaryRes.value.json(); }
+      if (summaryRes.value.ok) {
+        const summary = await safeResponseJson(summaryRes.value,);
+        if (summary === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        this.analyticsSummary = summary as { total: number; distinct_sessions: number; distinct_users: number };
+      }
+
       if (dailyRes.value.ok) {
-        const daily = await dailyRes.value.json();
+        const daily = await safeResponseJson(dailyRes.value,);
+        if (daily === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.dailyStats = Array.isArray(daily,) ? daily : [];
       }
 
       if (errorsRes.value.ok) {
-        const errors = await errorsRes.value.json();
+        const errors = await safeResponseJson(errorsRes.value,);
+        if (errors === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.errorEvents = Array.isArray(errors,) ? errors : [];
       }
 
       if (conversationRes.value.ok) {
-        const overview = await conversationRes.value.json() as ConversationOverview;
+        const overview = await safeResponseJson(conversationRes.value,) as ConversationOverview;
+        if (overview === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.conversationOverview = overview;
         const roles = {
           user: overview.tokensByRole?.user ?? 0,
@@ -251,7 +278,11 @@ export const adminAnalytics = {
       }
 
       if (charactersRes.value.ok) {
-        const chars = await charactersRes.value.json() as { characters?: CharacterStat[] };
+        const chars = await safeResponseJson(charactersRes.value,) as { characters?: CharacterStat[] };
+        if (chars === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.analyticsCharacters = Array.isArray(chars?.characters,) ? chars.characters : [];
       }
 
@@ -263,7 +294,11 @@ export const adminAnalytics = {
       this.analyticsQualityFinishReasons = [];
       if (qualityRes.status === "fulfilled" && qualityRes.value.ok) {
         try {
-          const quality = await qualityRes.value.json() as QualityResponse;
+          const quality = await safeResponseJson(qualityRes.value,) as QualityResponse;
+          if (quality === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.analyticsQualityTotals = quality?.totals ?? null;
           this.analyticsQualityTrend = projectQualityTrend(quality?.trend,);
           this.analyticsQualityModels = projectQualityModels(quality?.byModel,);
@@ -277,7 +312,11 @@ export const adminAnalytics = {
       this.analyticsModelEvents = [];
       if (modelsRes.status === "fulfilled" && modelsRes.value.ok) {
         try {
-          const rows = await modelsRes.value.json();
+          const rows = await safeResponseJson(modelsRes.value,);
+          if (rows === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.analyticsModelEvents = Array.isArray(rows,) ? rows : [];
         } catch {
           // Malformed body — leave the panel empty instead of toasting.
@@ -290,7 +329,15 @@ export const adminAnalytics = {
       this.analyticsLlmUsageTruncated = false;
       if (llmUsageRes.status === "fulfilled" && llmUsageRes.value.ok) {
         try {
-          const body = await llmUsageRes.value.json() as { rollups?: LlmUsageRollupRow[]; truncated?: boolean };
+          const body = await safeResponseJson(llmUsageRes.value,) as {
+            rollups?: LlmUsageRollupRow[];
+            truncated?: boolean;
+          };
+
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.analyticsLlmUsage = Array.isArray(body?.rollups,) ? body.rollups : [];
           this.analyticsLlmUsageTruncated = body?.truncated === true;
         } catch {
@@ -365,7 +412,7 @@ export const adminAnalytics = {
         showToast("success", t("toasts.telemetryPurged",),);
         await this.loadAnalytics();
       } else {
-        const err = await res.json().catch(() => ({}));
+        const err = await safeResponseJson(res,) ?? ({});
         showToast("error", (err as { message?: string })?.message || t("toasts.failed",),);
       }
     } catch {

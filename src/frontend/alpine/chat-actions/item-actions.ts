@@ -15,6 +15,7 @@
  * stays under 250L.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -51,7 +52,10 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
       // fails (e.g. the source row vanished between preview and confirm).
       let body: unknown = null;
       try {
-        body = await res.json();
+        body = await safeResponseJson(res,);
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
       } catch { /* non-JSON 2xx counts as success */ }
 
       const failed = !res.ok ||
@@ -88,7 +92,10 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
 
       let body: unknown = null;
       try {
-        body = await res.json();
+        body = await safeResponseJson(res,);
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
       } catch { /* non-JSON 2xx counts as success */ }
 
       const failed = !res.ok ||
@@ -125,7 +132,10 @@ export const itemActionHandlers: Record<string, ActionHandler> = {
 
       let body: unknown = null;
       try {
-        body = await res.json();
+        body = await safeResponseJson(res,);
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
       } catch { /* non-JSON 2xx counts as success */ }
 
       const failed = !res.ok ||

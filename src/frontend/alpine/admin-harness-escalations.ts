@@ -17,6 +17,7 @@
  * the queue.
  */
 import { type Static, } from "@sinclair/typebox";
+import { safeResponseJson, } from "../../utils";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { formatRunTs, textOrDash, } from "./admin-harness-format";
@@ -193,7 +194,7 @@ export async function loadHarnessEscalations(state: HarnessEscalationsState,): P
 
     const data = parseOr(
       HarnessEscalationsResponse,
-      await res.json(),
+      await safeResponseJson(res,),
       { items: [] as PendingEscalation[], },
       () => {
         showToast("error", t("harness.errorShape",),);

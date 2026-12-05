@@ -10,7 +10,7 @@
  * Split from `asset-preview.ts` to keep the preview bundle under the file-size
  * gate; `renderTagsPanel` is the entry point called from `openAssetPreview`.
  */
-import { jsonStringifyOr, } from "../utils";
+import { jsonStringifyOr, safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
 import { escapeHtml, } from "./html-escape";
 
@@ -37,12 +37,16 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   const tagsRes = await feFetch(`/api/v1/assets/${assetId}/tags`,).catch(() => null);
   const propRes = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`,).catch(() => null);
 
+  const tagsPayload = tagsRes?.ok ? await safeResponseJson(tagsRes,) : undefined;
+  if (tagsRes?.ok && tagsPayload === null) { throw new Error("Malformed JSON response",); }
   const tags: PreviewTag[] = tagsRes?.ok
-    ? ((await tagsRes.json()).tags as PreviewTag[] | undefined) ?? []
+    ? ((tagsPayload as any).tags as PreviewTag[] | undefined) ?? []
     : [];
 
+  const propositionsPayload = propRes?.ok ? await safeResponseJson(propRes,) : undefined;
+  if (propRes?.ok && propositionsPayload === null) { throw new Error("Malformed JSON response",); }
   const propositions: TagProposition[] = propRes?.ok
-    ? ((await propRes.json()).propositions as TagProposition[] | undefined) ?? []
+    ? ((propositionsPayload as any).propositions as TagProposition[] | undefined) ?? []
     : [];
 
   panel.innerHTML = `<div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);">
@@ -169,7 +173,9 @@ async function renderAutocomplete(
     const res = await feFetch(`/api/v1/tag-autocomplete?q=${encodeURIComponent(q,)}`,);
     if (seq !== request.seq) { return; }
     if (!res.ok) { return; }
-    const { tags, } = (await res.json()) as { tags: string[] };
+    const parsedJson3: unknown = await safeResponseJson(res,);
+    if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
+    const { tags, } = parsedJson3 as { tags: string[] };
     if (seq !== request.seq) { return; }
     container.innerHTML = tags
       .slice(0, 8,)

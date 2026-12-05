@@ -9,6 +9,7 @@
  * their consequences) lives in `choice-cards-select.ts`; the shared state
  * both sides read through accessors lives in `choice-cards-state.ts`.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "../alpine/htmx";
 import { renderChoices, } from "./choice-cards-select";
 import {
@@ -53,7 +54,8 @@ export async function loadChoices(): Promise<void> {
   try {
     const res = await apiFetch(`/api/v1/chats/${chatId}/vn-choices?sceneIndex=${getSceneIndex()}`,);
     if (!res.ok) { return; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     const raw: VnChoice[] = data.choices ?? data.data ?? [];
     const hydrated: VnChoice[] = [];
     for (const c of raw) {

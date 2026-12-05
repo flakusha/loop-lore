@@ -14,6 +14,7 @@
  * sends `allow_once` and deny sends `reject_once`; there is no grant
  * persistence, so nothing is remembered beyond the single decision.
  */
+import { safeResponseJson, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, } from "./admin-harness-detail";
 import { formatRunTs, textOrDash, } from "./admin-harness-format";
@@ -173,7 +174,7 @@ export async function loadHarnessPermissions(state: HarnessPermissionsState,): P
 
     const data = parseOr(
       HarnessPermissionsResponse,
-      await res.json(),
+      await safeResponseJson(res,),
       { items: [] as HarnessPendingPermission[], },
       () => {
         showToast("error", t("harness.errorShape",),);

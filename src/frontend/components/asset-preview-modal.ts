@@ -7,6 +7,7 @@
  * capture/restore, body-scroll lock, avatar centering via CSS transform.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { feFetch, } from "../fe-fetch";
 
 export interface PreviewAssetLike {
@@ -156,7 +157,12 @@ export async function openAssetPreviewById(id: string,): Promise<void> {
     // those as a toast instead of leaking an unhandled rejection
     // from the tile's click handler.
     const res = await feFetch(`/api/v1/assets/${id}`,);
-    asset = (await res.json()) as PreviewAssetLike;
+    const parsed = await safeResponseJson(res,);
+    if (parsed === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
+    asset = parsed as PreviewAssetLike;
   } catch {
     if (seq !== previewSeq) { return; }
     showToast("error", t("gallery.previewFailed",),);

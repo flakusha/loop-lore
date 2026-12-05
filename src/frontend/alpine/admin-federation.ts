@@ -15,6 +15,7 @@
  * it is never read back from a response because no response carries one.
  */
 
+import { safeResponseJson, } from "../../utils";
 import {
   AdminFederationMatrix,
   type AdminFederationPeer,
@@ -124,7 +125,7 @@ export const adminFederation = {
 
       this.fedForbidden = false;
       this.fedError = "";
-      this.fedUsage = parseOr(AdminFederationUsage, await res.json(), EMPTY_USAGE,);
+      this.fedUsage = parseOr(AdminFederationUsage, await safeResponseJson(res,), EMPTY_USAGE,);
       this.fedPeers = this.fedUsage.peers as AdminFederationPeer[];
     } catch (error) {
       this.fedError = "usage_network";
@@ -161,7 +162,7 @@ export const adminFederation = {
     try {
       const res = await apiFetch(`${FEDERATION_API}/matrix`, { headers: { Accept: "application/json", }, },);
       if (!res.ok) { return; }
-      const parsed = parseOr(AdminFederationMatrix, await res.json(), EMPTY_MATRIX,);
+      const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
       log.warn("federation matrix load failed", { error: String(error,), },);
@@ -185,7 +186,7 @@ export const adminFederation = {
         return;
       }
 
-      const parsed = parseOr(AdminFederationMatrix, await res.json(), EMPTY_MATRIX,);
+      const parsed = parseOr(AdminFederationMatrix, await safeResponseJson(res,), EMPTY_MATRIX,);
       this.fedMatrix = { ...parsed.matrix.preferences, };
     } catch (error) {
       this.fedError = "matrix_network";
@@ -225,7 +226,7 @@ export const adminFederation = {
         return;
       }
 
-      const parsed = parseOr(AdminFederationPeerSave, await res.json(), EMPTY_PEER_SAVE,);
+      const parsed = parseOr(AdminFederationPeerSave, await safeResponseJson(res,), EMPTY_PEER_SAVE,);
       this.fedProbeOutcome = parsed.probe.outcome;
       this.fedProbeReason = parsed.probe.reason;
       this.fedPeerDraft.origin = "";

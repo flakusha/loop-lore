@@ -11,6 +11,7 @@
 //
 // Message bubbles carry `data-message-id` (see components/chat/message-list.html);
 // highlights are applied by toggling CSS classes on those elements.
+import { safeResponseJson, } from "../../utils";
 import { callChatStateAction, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
@@ -92,9 +93,13 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = (await res.json()) as {
+      const body = (await safeResponseJson(res,)) as {
         messages?: { messageId: string }[];
       };
+
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
 
       this._msgSearchMatches = Array.from(body.messages ?? [], (r,) => r.messageId,);
       this._msgSearchTotal = this._msgSearchMatches.length;

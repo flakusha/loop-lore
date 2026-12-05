@@ -9,6 +9,7 @@
  * apart from `dispatch.ts` (the action router) so each file stays < 250L.
  */
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { t, } from "../i18n";
 import { jsonBody, } from "../json";
@@ -58,7 +59,11 @@ export async function dispatchGenerationAction(
       // Give the video status panel the job id so its cancel/delay controls
       // can act on this render without a full page reload.
       if (endpoint === "/api/v1/generation/video") {
-        const submitted = await res.json() as { data?: { jobId?: string } };
+        const submitted = await safeResponseJson(res,) as { data?: { jobId?: string } };
+        if (submitted === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         if (submitted.data?.jobId) {
           ctx.$dispatch?.("video-job-created", { jobId: submitted.data.jobId, },);
         }
@@ -81,7 +86,11 @@ export async function dispatchGenerationAction(
 
       return false;
     } else {
-      const err = await res.json();
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       ctx.$dispatch?.("show-toast", {
         type: "error",
         message: err.error || t("toasts.actionFailed", { action: label.toLowerCase(), },),
@@ -120,7 +129,11 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
       return;
     }
 
-    const chat = await chatRes.json();
+    const chat = await safeResponseJson(chatRes,) as Record<string, any>;
+    if (chat === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     const worldId = chat.world_id;
     if (!worldId) {
       ctx.$dispatch?.("show-toast", {
@@ -141,7 +154,11 @@ export async function dispatchQuestAction(ctx: DispatchCtx, description: string,
     if (res.ok) {
       ctx.$dispatch?.("show-toast", { type: "info", message: t("toasts.questCreated",), },);
     } else {
-      const err = await res.json();
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       ctx.$dispatch?.("show-toast", {
         type: "error",
         message: err.error || t("toasts.failedCreateQuest",),

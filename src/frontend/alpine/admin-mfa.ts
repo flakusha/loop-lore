@@ -10,6 +10,7 @@
  * The bot token is write-only: it is sent on save, never stored in panel
  * state and never rendered. The response only carries tokenConfigured.
  */
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
 
@@ -128,7 +129,9 @@ export function createAdminMfa(): AdminMfaState {
           return;
         }
 
-        this.config = normalizeConfig(await res.json() as Partial<MfaConfig>,);
+        const parsedJson: unknown = await safeResponseJson(res,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        this.config = normalizeConfig(parsedJson as Partial<MfaConfig>,);
         this.form = {
           email: {
             sender: this.config.email.sender,
@@ -181,7 +184,9 @@ export function createAdminMfa(): AdminMfaState {
           return;
         }
 
-        this.config = normalizeConfig(await res.json() as Partial<MfaConfig>,);
+        const parsedJson2: unknown = await safeResponseJson(res,);
+        if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
+        this.config = normalizeConfig(parsedJson2 as Partial<MfaConfig>,);
         this.form.email.sender = this.config.email.sender;
         this.form.email.windowMs = String(this.config.email.windowMs,);
         this.form.messenger.sender = this.config.messenger.sender;

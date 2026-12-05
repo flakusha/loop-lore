@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // ── Worlds page: search, create ──────────────────────────────
+import { safeResponseJson, } from "../../utils";
 import { jsonBody, } from "../alpine/json";
 import { locationEditActions, } from "../alpine/location-edit-actions";
 import { log as rootLog, } from "../alpine/logger";
@@ -39,12 +40,20 @@ globalThis.createWorld = async function(event: Event,) {
 
     pageLog.debug("createWorld response", { status: res.status, },);
     if (res.ok) {
-      const responseData = await res.json();
+      const responseData = await safeResponseJson(res,) as Record<string, any>;
+      if (responseData === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       document.querySelector("#create-world-modal",)?.classList.remove("open",);
       showToast("success", "World created",);
       location.assign(`/worlds/${encodeURIComponent(responseData.id,)}/edit`,);
     } else {
-      const err = await res.json();
+      const err = await safeResponseJson(res,) as Record<string, any>;
+      if (err === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       showToast("error", err.error || "Failed to create world",);
     }
   } catch {
@@ -81,7 +90,11 @@ globalThis.worldDetail = function(initial: {
         try {
           const res = await feFetch("/api/v1/chat-setup-templates",);
           if (res.ok) {
-            const list = (await res.json()) as ChatTemplateMeta[];
+            const list = (await safeResponseJson(res,)) as ChatTemplateMeta[];
+            if (list === null) {
+              throw new Error("Malformed JSON response",);
+            }
+
             if (Array.isArray(list,)) { this.templates = list; }
           }
         } catch {
@@ -127,7 +140,11 @@ globalThis.worldDetail = function(initial: {
         },);
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.locations.push({
             id: data.id,
             name: this.newLocationName.trim(),
@@ -140,7 +157,11 @@ globalThis.worldDetail = function(initial: {
           this.newLocationDesc = "";
           showToast("success", "Location created",);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           showToast("error", err.message || "Failed to create location",);
         }
       } catch {
@@ -164,7 +185,11 @@ globalThis.worldDetail = function(initial: {
           this.locations = remaining;
           showToast("success", "Location deleted",);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           showToast("error", err.message || "Failed",);
         }
       } catch {
@@ -179,7 +204,11 @@ globalThis.worldDetail = function(initial: {
       try {
         const res = await feFetch(`/api/v1/worlds/${this.worldId}/initialize-states`, { method: "POST", },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           showToast(
             "success",
             `Initialized ${data.locations_initialized} locations, ${data.npcs_initialized} NPCs`,

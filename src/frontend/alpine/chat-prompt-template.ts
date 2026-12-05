@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import type { ChatState, PromptTemplateInfo, } from "./types";
@@ -31,7 +32,11 @@ export const chatPromptTemplate: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/prompt-template`,);
       if (res.ok) {
-        const info = (await res.json()) as PromptTemplateInfo;
+        const info = (await safeResponseJson(res,)) as PromptTemplateInfo;
+        if (info === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this._promptTemplate = info;
         this._promptOverrideDraft = info.override ?? "";
       }

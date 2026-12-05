@@ -7,6 +7,7 @@
 // background catalog. The backend auto-syncs the background whenever the
 // chat's `current_location_id` changes (location→background resolution), so
 // calling loadBackground() after a location change reflects the switch.
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -83,7 +84,8 @@ export const chatBackgrounds:
       try {
         const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`,);
         if (!res.ok) { return; }
-        const body = await res.json();
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
         this._background = (body.data as ChatBackgroundRow | null) ?? null;
       } catch (error) {
         log.warn("loadBackground failed", { error: String(error,), },);
@@ -101,7 +103,8 @@ export const chatBackgrounds:
         if (res.ok) {
           // Load the chat's assignment as well so a stale cached background is
           // refreshed (important after a location change auto-sync).
-          const body = await res.json();
+          const body = await safeResponseJson(res,) as any;
+          if (body === null) { throw new Error("Malformed JSON response",); }
           this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
         }
 
@@ -127,7 +130,8 @@ export const chatBackgrounds:
         },);
 
         if (res.ok) {
-          const body = await res.json();
+          const body = await safeResponseJson(res,) as any;
+          if (body === null) { throw new Error("Malformed JSON response",); }
           this._background = (body.data as ChatBackgroundRow | null) ?? null;
         }
       } catch (error) {

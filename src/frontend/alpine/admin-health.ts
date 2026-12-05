@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -64,7 +65,8 @@ export function healthPanelMethods() {
       try {
         const res = await apiFetch("/api/v1/health", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.healthStatus = data.status || "unknown";
           this.healthUptime = data.uptime || 0;
           this.healthTimestamp = data.timestamp || "";
@@ -77,7 +79,8 @@ export function healthPanelMethods() {
               },);
 
               if (modelsRes.ok) {
-                const modelsData = await modelsRes.json();
+                const modelsData = await safeResponseJson(modelsRes,) as any;
+                if (modelsData === null) { throw new Error("Malformed JSON response",); }
                 p.models = modelsData.models || [];
               }
             } catch {
@@ -122,7 +125,8 @@ export function healthPanelMethods() {
         },);
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as any;
+          if (data === null) { throw new Error("Malformed JSON response",); }
           this.auxAggregates = data.aggregates || [];
           this.auxEvents = data.events || [];
           this.auxTotal = data.total || 0;
@@ -157,7 +161,9 @@ export function healthPanelMethods() {
       try {
         const res = await apiFetch("/api/v1/admin/nsfw", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          this.nsfwConfig = await res.json();
+          const parsedJson: unknown = await safeResponseJson(res,);
+          if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+          this.nsfwConfig = parsedJson as any;
         }
       } catch {
         log.warn("Failed to load NSFW config",);
@@ -180,7 +186,8 @@ export function healthPanelMethods() {
         if (res.ok) {
           showToast("success", t("toasts.nsfwPolicySaved",),);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           showToast("error", err.message || t("toasts.failed",),);
         }
       } catch {

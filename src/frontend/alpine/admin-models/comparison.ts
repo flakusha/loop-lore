@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 
@@ -93,7 +94,11 @@ export const comparisonState: ComparisonState = {
       },);
 
       if (!res.ok) { return; }
-      const data = await res.json() as { id: string; results: ComparisonResult[] };
+      const data = await safeResponseJson(res,) as { id: string; results: ComparisonResult[] };
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.comparisonResults = data.results.map((result,) => ({
         ...result,
         id: data.id,
@@ -110,7 +115,14 @@ export const comparisonState: ComparisonState = {
    */
   async loadComparisonHistory() {
     const res = await apiFetch("/api/v1/comparisons?limit=20", { headers: { Accept: "application/json", }, },);
-    if (res.ok) { this.comparisonHistory = (await res.json()).comparisons; }
+    if (res.ok) {
+      const body = await safeResponseJson(res,) as { comparisons: ComparisonState["comparisonHistory"] };
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      this.comparisonHistory = body.comparisons;
+    }
   },
   /**
    * @param {number} resultIndex

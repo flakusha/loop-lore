@@ -15,6 +15,7 @@
  *   app.use(gifSearchRoutes(handleOpts,),);
  */
 import { Elysia, t, } from "elysia";
+import { safeResponseJson, } from "../../utils";
 import type { HandlerOpts, } from "../chat-membership/types";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
 
@@ -73,6 +74,7 @@ function isTenorSearchBody(value: unknown,): value is TenorSearchBody {
     if (typeof media_formats !== "object" || media_formats === null || Array.isArray(media_formats,)) {
       return false;
     }
+
     const formats = media_formats as Record<string, unknown>;
     for (const key of ["gif", "tinygif",] as const) {
       const format = formats[key];
@@ -84,6 +86,7 @@ function isTenorSearchBody(value: unknown,): value is TenorSearchBody {
         return false;
       }
     }
+
     return true;
   },);
 }
@@ -196,10 +199,11 @@ export function gifSearchRoutes(opts: GifSearchOpts, prefix = "/api",) {
           return jsonError({ message: "GIF search failed", status: 502, },);
         }
 
-        const raw: unknown = await res.json().catch(() => null);
+        const raw: unknown = await safeResponseJson(res,);
         if (!isTenorSearchBody(raw,)) {
           return jsonError({ message: "GIF search failed", status: 502, },);
         }
+
         return jsonResponse({ data: normalizeGifResults(raw, limit,), },);
       },
       { query: GifSearchQuery, },

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 320
 
+import { safeResponseJson, } from "../../../utils";
 import { parseIntOr, } from "../../../utils/parse-number";
 import { t, } from "../i18n";
 import { jsonBody, jsonParseOr, } from "../json";
@@ -153,7 +154,8 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
     try {
       const res = await apiFetch("/api/v1/admin/sd-status", { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const data = await res.json();
+        const data = await safeResponseJson(res,) as any;
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.sdStatus = data.status;
         this.sdPort = data.port;
         this.sdLatencyMs = data.latencyMs;
@@ -170,7 +172,8 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
     try {
       const res = await apiFetch("/api/v1/admin/system-config", { headers: { Accept: "application/json", }, },);
       if (res.ok) {
-        const entries = await res.json();
+        const entries = await safeResponseJson(res,) as any;
+        if (entries === null) { throw new Error("Malformed JSON response",); }
         for (const e of entries) {
           applySdConfigEntry(this, e.key, e.value,);
         }
@@ -223,7 +226,8 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
         return;
       }
 
-      const body = await res.json() as { probedAt?: string; providers?: SdCppDiscoveryEntry[] };
+      const body = (await safeResponseJson(res,)) as ({ probedAt?: string; providers?: SdCppDiscoveryEntry[] }) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this.sdcppProviders = Array.isArray(body.providers,) ? body.providers : [];
       this.sdcppProbedAt = body.probedAt ?? null;
     } catch (error) {
@@ -248,7 +252,8 @@ export const sdState: Partial<LocalModelsState> & ThisType<LocalModelsState> = {
         return;
       }
 
-      const body = await res.json() as { probedAt?: string; providers?: ComfyDiscoveryEntry[] };
+      const body = (await safeResponseJson(res,)) as ({ probedAt?: string; providers?: ComfyDiscoveryEntry[] }) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this.comfyProviders = Array.isArray(body.providers,) ? body.providers : [];
       this.comfyProbedAt = body.probedAt ?? null;
     } catch (error) {

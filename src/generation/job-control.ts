@@ -17,6 +17,7 @@ import type { Kysely, } from "kysely";
 import { getStore, } from "../async/store-registry";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
+import { safeResponseJson, } from "../utils";
 import {
   cancelVideoJob,
   deferVideoJob,
@@ -194,7 +195,11 @@ export async function handleJobRetry(
 
   if (!submitted.ok) { return submitted; }
 
-  const payload = await submitted.json() as { data?: { jobId?: string } };
+  const payload = await safeResponseJson(submitted,) as { data?: { jobId?: string } };
+  if (payload === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
   const newJobId = payload.data?.jobId;
   if (!newJobId) {
     return Response.json({ error: "Retry did not return a job id", status: 502, }, { status: 502, },);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, WorkflowCatalogEntry, } from "./types";
 
@@ -29,7 +30,11 @@ export function workflows(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/workflow-selections", { headers: { Accept: "application/json", }, },);
         if (!res.ok) { return; }
-        const data = await res.json() as { useCases?: WorkflowCatalogEntry[] };
+        const data = await safeResponseJson(res,) as { useCases?: WorkflowCatalogEntry[] };
+        if (data === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         this.workflowUseCases = data.useCases ?? [];
         const selections: Record<string, string> = {};
         for (const entry of this.workflowUseCases) {

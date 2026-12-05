@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
@@ -77,7 +78,11 @@ globalThis.personasPage = function() {
         },);
 
         if (!modelsRes.ok) { return; }
-        const modelsData = await modelsRes.json();
+        const modelsData = await safeResponseJson(modelsRes,) as Record<string, any>;
+        if (modelsData === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const discovered = modelsData.models || [];
         for (const m of discovered) {
           if (!models.includes(m.id,)) { models.push(m.id,); }
@@ -95,7 +100,11 @@ globalThis.personasPage = function() {
       try {
         const res = await apiFetch("/api/v1/personas", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const data = await res.json();
+          const data = await safeResponseJson(res,) as Record<string, any>;
+          if (data === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.personas = Array.isArray(data,) ? data : [];
           this.filterList();
         }

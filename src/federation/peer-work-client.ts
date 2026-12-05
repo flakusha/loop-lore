@@ -25,8 +25,8 @@
 import { type FederationPeerTrustConfig, } from "../config/schema";
 import { type ChunkEvent, type GenerateResponse, } from "../generation/providers/types";
 import { MAX_JSONRPC_LINE_BYTES, } from "../integrations/harness/jsonrpc-process";
+import { safeJsonParse, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
-import { safeJsonParse, } from "../utils/safe-json";
 import {
   assemblePeerWorkChunks,
   parsePeerWorkChunkLine,

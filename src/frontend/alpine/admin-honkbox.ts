@@ -10,6 +10,7 @@
  * state; this module only projects the contracted fields. An error stays in
  * the section's own channel so the rest of the Local Models tab remains usable.
  */
+import { safeResponseJson, } from "../../utils";
 import { jsonParseOr, } from "./json";
 
 /** `GET /api/v1/admin/honkbox/status`. */
@@ -236,7 +237,9 @@ export function createAdminHonkbox(): AdminHonkboxState {
           return;
         }
 
-        this.status = normalizeStatus(await res.json() as Partial<HonkboxStatus>,);
+        const parsed2 = (await safeResponseJson(res,)) as (Partial<HonkboxStatus>) | null;
+        if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+        this.status = normalizeStatus(parsed2,);
       } catch (error) {
         this.error = error instanceof Error ? error.message : "Could not load honkbox status";
       } finally {

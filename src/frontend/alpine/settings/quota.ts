@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
@@ -59,7 +60,8 @@ export function quota(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/generation/quota-state", { headers: { Accept: "application/json", }, },);
         if (!res.ok) { return; }
-        const data = await res.json() as { resources?: QuotaGaugeResource[]; isAdmin?: boolean };
+        const data = await safeResponseJson(res,) as { resources?: QuotaGaugeResource[]; isAdmin?: boolean };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.quotaResources = data.resources ?? [];
         this.quotaIsAdmin = data.isAdmin === true;
         this.quotaNotice = this.quotaResources.some((r,) => r.overQuota)
