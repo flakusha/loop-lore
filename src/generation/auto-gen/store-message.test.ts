@@ -22,6 +22,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { TOOL_CATALOG_HASH, TOOL_CATALOG_VERSION, } from "../../harness/tool-catalog";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -131,12 +132,17 @@ describe("storeMessage", () => {
     // ... and the quality blob lands under `metadata.quality`.
     const metadata = JSON.parse(row.metadata ?? "{}",) as {
       quality?: { repetitionRate?: number; finishReason?: string };
+      tool_catalog?: { tool_catalog_hash?: string; tool_catalog_version?: string };
     };
 
     expect(metadata,).toEqual({
       quality: {
         repetitionRate: repetitionRate(content,),
         finishReason: "stop",
+      },
+      tool_catalog: {
+        tool_catalog_hash: TOOL_CATALOG_HASH,
+        tool_catalog_version: TOOL_CATALOG_VERSION,
       },
     },);
   });

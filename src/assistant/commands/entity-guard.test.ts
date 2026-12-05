@@ -51,9 +51,9 @@ describe("requireOwnedWorldEntity", () => {
   test("owner loads each kind with its world scope", async () => {
     await seed();
     try {
-      const world = await requireOwnedWorldEntity(db, "world", worldId, ownerId, null,);
-      const location = await requireOwnedWorldEntity(db, "location", locationId, ownerId, null,);
-      const item = await requireOwnedWorldEntity(db, "item", itemId, ownerId, null,);
+      const world = await requireOwnedWorldEntity(db, "world", worldId, ownerId, "user",);
+      const location = await requireOwnedWorldEntity(db, "location", locationId, ownerId, "user",);
+      const item = await requireOwnedWorldEntity(db, "item", itemId, ownerId, "user",);
 
       for (const result of [world, location, item,]) {
         expect(result.ok,).toBe(true,);
@@ -93,8 +93,8 @@ describe("requireOwnedWorld", () => {
   test("owner passes both kinds; stranger fails both", async () => {
     await seed();
     try {
-      expect((await requireOwnedWorld(db, worldId, "location", ownerId, null,)).ok,).toBe(true,);
-      expect((await requireOwnedWorld(db, worldId, "item", ownerId, null,)).ok,).toBe(true,);
+      expect((await requireOwnedWorld(db, worldId, "location", ownerId, "user",)).ok,).toBe(true,);
+      expect((await requireOwnedWorld(db, worldId, "item", ownerId, "user",)).ok,).toBe(true,);
       expect((await requireOwnedWorld(db, worldId, "location", strangerId, null,)).ok,).toBe(false,);
       expect((await requireOwnedWorld(db, worldId, "item", strangerId, null,)).ok,).toBe(false,);
       expect((await requireOwnedWorld(db, "no-such-world", "item", ownerId, null,)).ok,).toBe(false,);
@@ -108,7 +108,7 @@ describe("requireOwnedCharacter", () => {
   test("owner loads the character fields", async () => {
     await seed();
     try {
-      const result = await requireOwnedCharacter(db, actorId, ownerId, null,);
+      const result = await requireOwnedCharacter(db, actorId, ownerId, "user",);
       expect(result.ok,).toBe(true,);
       if (!result.ok) { throw new Error("owner should be allowed",); }
       expect(result.character.name,).toBe("Guard Hero",);

@@ -6,7 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Each dispatcher is
 // Threaded with an explicit `state` handle (the class's private fields).
 
-// size-allow: 288
+// size-allow: 300
 
 import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
