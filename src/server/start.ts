@@ -62,12 +62,6 @@ import {
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
 import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } from "../integrations/harness/runtime";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 350
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {
   if (config.byoKey?.enabled && !config.byoKey.encryptionKey) {
@@ -248,7 +242,7 @@ export async function start() {
   }
 
   // Unclean-shutdown detection + startup integrity gate. On a fail verdict
-  // this enters safe mode; the central request gate then rejects writes.
+  // this enters safe mode; the central request gate rejects writes.
   // Best-effort fs + a bounded PRAGMA quick_check; never blocks boot.
   runBootIntegrityGate(serverLogger,);
 
@@ -328,7 +322,7 @@ export async function start() {
     throw new Error("TLS certificates could not be provisioned — refusing to start without HTTPS",);
   }
 
-  // ── Bind address (one family, pinned) ───────────────────────
+  // ── Bind address (one family, pinned) ──────────────────────
   // Bun resolves the host name itself and binds the FIRST address it gets:
   // a second instance on the same port then binds the NEXT address of the
   // same name instead of failing — a silent split across address families.
@@ -389,12 +383,6 @@ export async function start() {
     initHarnessTurnQueue({ database, runtime: getHarnessRuntime, },);
     await refreshHarnessGradingScores(database,);
   }
-
-  // Materialize operator-entered provider instances (system_config) into the
-  // registry so a wizard-created provider exists before `ready = true` and
-  // survives a restart.
-  const { materializeServerProviders, } = await import("../generation/providers/server-provider-store");
-  await materializeServerProviders(database, config,);
 
   // Stored/wizard-created providers only enter the registry at materialize
   // time, so rescan now to give them a boot health verdict and populate
