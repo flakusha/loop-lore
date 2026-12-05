@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// size-allow: 310
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 420
 
 /**
  * ProfileSelector — ordered candidate selection over probed profiles.
@@ -9,7 +9,8 @@
  *   1. capability match — tier capabilities ⊇ task requirement
  *   2. limit budget — instance-owned UsageLedger (rpm / tokensPerDay / quota)
  *   3. health — instance-owned ProfileBreaker skips open profiles
- *   4. cost — cheapest `costPer1kTokens` first among the survivors
+ *   4. cost — cheapest `costPer1kTokens` first, then a soft quality/headroom
+ *      tie-break; hard admission above is never reordered by it
  *
  * Rule 4's price rides the DISCOVERED candidate: the model the harness
  * advertised, priced from the provider registry
@@ -31,7 +32,7 @@
  */
 
 import { type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
-import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
+import { qualityScoreFor, } from "../../generation/routing/quality";
 import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { type HonkboxModelRecord, type HonkboxModelsResult, } from "../honkbox/models";
@@ -49,6 +50,7 @@ import {
   isHarnessAdminSettingsSeeded,
 } from "./admin-settings";
 import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
+import { balanceCandidates, type LoadBalanceCandidate, type LoadBalanceUrgency, } from "./load-balance";
 import { covers, pinnedTo, tosDenied, } from "./profile-admission";
 import { ProfileBreaker, } from "./profile-breaker";
 import { costOf, discoveredCosts, } from "./profile-pricing";
@@ -192,13 +194,7 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
 
 /** */
 export class ProfileSelector {
-  private readonly options: ProfileSelectorOptions;
 
-  private readonly registry: ProfileRegistry;
-
-  private readonly ledger: UsageLedger;
-
-  private readonly breaker: ProfileBreaker;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
@@ -213,7 +209,6 @@ export class ProfileSelector {
     this.quality = options.qualityByModel ?? new Map();
     this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
     this.clock = options.clock ?? Date.now;
-  }
 
   /**
    * Probe every configured profile and return the ordered candidate list:
@@ -223,7 +218,6 @@ export class ProfileSelector {
    */
   async select(requirement: TurnRequirement,): Promise<TurnCandidate[]> {
     return (await this.walk(requirement,)).candidates;
-  }
 
   /**
    * Walk every configured profile and split admission into survivors and
@@ -313,35 +307,62 @@ export class ProfileSelector {
     // The price rides the DISCOVERED candidate: the harness advertised the
     // model, and the provider publishing it names a price.
     const discovered = await discoveredCosts(this.registry, candidates,);
-    candidates.sort((a, b,) =>
-      (tiers.indexOf(a.tier,) - tiers.indexOf(b.tier,)) ||
-      compareCandidateCost(costOf(this.costs, discovered, a.model,), costOf(this.costs, discovered, b.model,),) ||
-      compareCandidateQuality(qualityScoreFor(this.quality, a.model,), qualityScoreFor(this.quality, b.model,),)
+    // Soft tie-break only: quality/headroom order admitted candidates, never
+    // gate them. Grading-derived signals from the ongoing grading research are
+    // deliberately not consumed here.
+    const usageByProfile = new Map(
+      this.ledger.snapshot().map((snapshot,) => [snapshot.profile, snapshot.tokensInDay,] as const),
     );
+
+    const balanceInput: LoadBalanceCandidate[] = candidates.map((candidate,) => {
+      const limit = this.registry.config(candidate.profile,)?.limits?.tokensPerDay;
+      const used = usageByProfile.get(candidate.profile,);
+      return {
+        profile: candidate.profile,
+        tier: candidate.tier,
+        model: candidate.model,
+        cost: costOf(this.costs, discovered, candidate.model,),
+        quality: qualityScoreFor(this.quality, candidate.model,),
+        headroom: limit !== undefined && limit > 0 && Number.isFinite(limit,) && used !== undefined
+          ? Math.max(0, Math.min(1, (limit - used) / limit,),)
+          : undefined,
+      };
+    },);
+
+    const urgency: LoadBalanceUrgency = requirement.priority === undefined
+      ? "normal"
+      : requirement.priority > 0
+      ? "high"
+      : "low";
+
+    const ordered = balanceCandidates(balanceInput, {
+      urgency,
+      tierOrder: tiers,
+      explicitModel: requirement.model,
+    },);
 
     // Budget prognosis: the routing-rule budget owns the final admission
     // verdict — whether the turn fits at all, and the execution order. One
     // call site, after every existing gate has admitted its candidates.
     if (requirement.prognosis) {
       const byFact = new Map<PrognosisCandidate, TurnCandidate>();
-      for (const candidate of candidates) {
+      for (const candidate of ordered) {
         byFact.set(this.prognosisFacts(candidate, discovered,), candidate,);
       }
 
       const decision = prognose(requirement.prognosis, [...byFact.keys(),],);
       if (!decision.fits) { return { candidates: [], skips, }; }
 
-      const ordered: TurnCandidate[] = [];
+      const prognosisOrdered: TurnCandidate[] = [];
       for (const fact of decision.order) {
         const candidate = byFact.get(fact,);
-        if (candidate) { ordered.push(candidate,); }
+        if (candidate) { prognosisOrdered.push(candidate,); }
       }
 
-      return { candidates: ordered, skips, };
+      return { candidates: prognosisOrdered, skips, };
     }
 
-    return { candidates, skips, };
-  }
+    return { candidates: ordered, skips, };
 
   /**
    * Replace the board quality table, called when the ingested rankings load.
@@ -349,7 +370,6 @@ export class ProfileSelector {
    */
   setBoardScores(scores: Map<string, number>,): void {
     this.quality = scores;
-  }
 
   /**
    * Drop candidates whose honkbox catalog entry cannot accept text. One
@@ -386,7 +406,6 @@ export class ProfileSelector {
         candidates.splice(index, 1,);
       }
     }
-  }
 
   /**
    * Poll the live adapter's quota surface before candidate admission: once
@@ -412,7 +431,6 @@ export class ProfileSelector {
     }
 
     this.ledger.applyUsageReports(profile, reports,);
-  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -481,7 +499,6 @@ export class ProfileSelector {
     }
 
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
-  }
 
   /**
    * The already-available facts prognosis needs about one admitted candidate:
@@ -505,17 +522,6 @@ export class ProfileSelector {
       subscription: cfg === undefined ? undefined : providerTosGated(cfg.harness,),
       remainingTokens: cap === undefined ? null : Math.max(0, cap - used,),
     };
-  }
 
-  private readonly costs: Map<string, number>;
 
-  private quality: Map<string, number>;
-
-  private readonly quotaTtlMs: number;
-
-  private readonly clock: () => number;
-
-  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
-
-  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
 }
