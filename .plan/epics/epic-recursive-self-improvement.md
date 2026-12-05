@@ -155,7 +155,7 @@ Per the user's global-target clause, the agent API MUST be sandboxed:
 
 ### Agent Development Loop
 
-- [ ] `POST /api/v1/agent/tasks` — submit a task (patch, check, commit, finalize)
+- [ ] `POST /api/v1/agent/tasks` — submit a task (patch, check, commit, finalize) — no unified `/agent/tasks` route exists; the shipped equivalents are `/agent/worktrees` (`src/agent/api/worktree.ts:219`), `/agent/check` (`src/agent/api/check.ts:202`) and `/agent/tickets/{open,close,comment}` (`src/agent/api/tickets.ts:52,111,201`)
 - [x] `POST /api/v1/agent/worktrees` — spawn a worktree (TTY-free path via `scripts/worktree/`)
 - [x] `POST /api/v1/agent/check` — run gates; stream progress over SSE
 - [ ] `POST /api/v1/agent/commit` — GPG-signed commit (delegated to agent)
@@ -169,20 +169,20 @@ Per the user's global-target clause, the agent API MUST be sandboxed:
 - [x] `bun run smoke` script — fast gate (target <=60s) — landed on dev `29812b82b`
 - [x] `.github/workflows/smoke.yml` — every commit to `dev`/PR; 60s timeout — landed on dev `29812b82b`
 - [x] `.github/workflows/nightly.yml` — full `bun run check` + e2e + browser + perf-regression
-- [ ] `.github/workflows/watchdog-gate.yml` — triggered by webhook from the watchdog on threshold breach
-- [ ] Promote `size:strict` to blocking (lands `TASK-promote-size-check-to-ci`)
+- [x] `.github/workflows/watchdog-gate.yml` — triggered by webhook from the watchdog on threshold breach — shipped: `.github/workflows/watchdog-gate.yml:4-6`, `src/server/watchdog/notify.ts:36-42`, `src/server/watchdog/boot.ts:57-60`
+- [x] Promote `size:strict` to blocking (lands `TASK-promote-size-check-to-ci`) — shipped: `scripts/check/parallel/gate-table.mjs:199`, `scripts/check/parallel/gates.mjs:429` (registered blocking; absent from `ADVISORY_GATES` at `gate-table.mjs:283-313`)
 
 ### Observability
 
-- [x] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table (shipped — see line 144 above; the "no telemetry sink" premise was stale, corrected 2026-12-04)
-- [ ] Agent actions -> existing `src/notifications/` + new `agent_actions` table
-- [ ] Health probe -> existing `src/admin/provider-health.ts` (extend)
+- [x] Watchdog events -> existing `src/telemetry/` + new `watchdog_events` table — shipped: `src/server/watchdog/transition-writer.ts:14,56-69` (telemetry `record()` mirror + `watchdog_events` insert), table `src/db/migrations/001_core.ts:420-432`
+- [ ] Agent actions -> existing `src/notifications/` + new `agent_actions` table — partial: `agent_actions` table + audit trail ship (`src/db/migrations/010_agent.ts:48`, `src/agent/audit.ts:50-79`), but no agent-action notification trigger exists in `src/notifications/service/triggers.ts`
+- [x] Health probe -> existing `src/admin/provider-health.ts` (extend) — shipped: `src/admin/provider-health.ts:242-257` (`getWatchdogHealth` over `watchdog_events`), wired `src/routes/admin/providers.ts:67,82`
 
 ### Documentation
 
-- [ ] `docs/ops/watchdog.md` — operations runbook
-- [ ] `docs/ops/agent-api.md` — API reference + auth model
-- [ ] `docs/ops/ci-cd-loop.md` — gate matrix + failure handling
+- [x] `docs/ops/watchdog.md` — operations runbook — shipped: `docs/ops/watchdog.md:1-76` (exec-log query, threshold dispatch, weekly cluster-mining cron)
+- [x] `docs/ops/agent-api.md` — API reference + auth model — shipped: `docs/ops/agent-api.md:13-45` (auth model), `:47-56` (shipped routes), `:114-118` (intentionally absent routes)
+- [x] `docs/ops/ci-cd-loop.md` — gate matrix + failure handling — shipped: `docs/ops/ci-cd-loop.md:12-38` (gate matrix), `:40-58` (workflow triggers), `:116-129` (failure handling)
 
 ## Tasks (27)
 
