@@ -70,6 +70,7 @@ async function expectPathnameStable(page: Page, expected: string, windowMs: numb
     setTimeout(resolve, 100,);
     await promise;
   }
+
   expect(new URL(page.url(),).pathname,).toBe(expected,);
 }
 

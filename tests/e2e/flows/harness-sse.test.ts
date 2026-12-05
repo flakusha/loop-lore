@@ -125,6 +125,7 @@ async function readUntil(res: Response, marker: string, timeoutMs = 15_000,): Pr
       ),
     );
   }, timeoutMs,);
+
   try {
     while (!text.includes(marker,)) {
       const chunk = await Promise.race([reader.read(), deadline,],);
