@@ -21,9 +21,9 @@ import {
   anchorZoneToLocation,
   deleteZone,
   listZones,
+  MapError,
   resolveZoneAtPoint,
   upsertZone,
-  MapError,
 } from "../../worlds/maps";
 import type { Zone, ZoneInput, } from "../../worlds/maps";
 import { jsonNoContent, jsonResponse, routeAuthError, routeDetail, routeSpec, } from "../http-utils";
@@ -79,9 +79,16 @@ async function requireZoneInWorld(
 
 /** Body accepted when creating or replacing a zone. */
 const ZoneBody = t.Object({
-  metadata: t.Optional(t.Record(t.String(), t.Any(),),),
+  zoneId: t.Optional(t.String(),),
   name: t.String({ minLength: 1, },),
+  zoneType: t.Optional(t.UnionEnum(ZONE_TYPES,),),
+  x: t.Integer(),
+  y: t.Integer(),
+  width: t.Integer({ minimum: 1, },),
   height: t.Integer({ minimum: 1, },),
+  z: t.Optional(t.Integer(),),
+  locationId: t.Optional(t.Union([t.String(), t.Null(),],),),
+  metadata: t.Optional(t.Record(t.String(), t.Any(),),),
 },);
 
 /**

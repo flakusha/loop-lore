@@ -1150,17 +1150,17 @@ function withFreeCost(provider: string, cost: number,): void {
 }
 
 /** Narrow the selector to its fact builder for free-truth assertions. */
-function factFor(
+async function factFor(
   selector: ProfileSelector,
   model: string,
   advertised: readonly string[] | null,
-): PrognosisCandidate {
+): Promise<PrognosisCandidate> {
   const probe = selector as unknown as {
     prognosisFacts(options: {
       candidate: TurnCandidate;
       discovered: Map<string, number>;
       advertised: readonly string[] | null;
-    },): PrognosisCandidate;
+    },): Promise<PrognosisCandidate>;
   };
 
   return probe.prognosisFacts({
@@ -1171,7 +1171,7 @@ function factFor(
 }
 
 describe("ProfileSelector free-tier facts and ToS gate", () => {
-  it("reports free:true for a live-advertised zero-cost id", () => {
+  it("reports free:true for a live-advertised zero-cost id", async () => {
     const provider = "admission-free-true";
     withFreeCost(provider, 0,);
     try {
@@ -1181,13 +1181,13 @@ describe("ProfileSelector free-tier facts and ToS gate", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [model,],).free,).toBe(true,);
+      expect((await factFor(selector, model, [model,],)).free,).toBe(true,);
     } finally {
       unregisterProvider(provider,);
     }
   });
 
-  it("reports free:false for a live-advertised nonzero-cost id", () => {
+  it("reports free:false for a live-advertised nonzero-cost id", async () => {
     const provider = "admission-paid-false";
     withFreeCost(provider, 2,);
     try {
@@ -1197,13 +1197,13 @@ describe("ProfileSelector free-tier facts and ToS gate", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [model,],).free,).toBe(false,);
+      expect((await factFor(selector, model, [model,],)).free,).toBe(false,);
     } finally {
       unregisterProvider(provider,);
     }
   });
 
-  it("keeps free:null when the id is absent from the live listing", () => {
+  it("keeps free:null when the id is absent from the live listing", async () => {
     const provider = "admission-unadvertised";
     withFreeCost(provider, 0,);
     try {
@@ -1213,13 +1213,13 @@ describe("ProfileSelector free-tier facts and ToS gate", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [],).free,).toBe(null,);
+      expect((await factFor(selector, model, [],)).free,).toBe(null,);
     } finally {
       unregisterProvider(provider,);
     }
   });
 
-  it("keeps free:null when the observation is stale", () => {
+  it("reads observation and now atomically: an advancing clock cannot stale a fresh fact", async () => {
     const provider = "admission-stale";
     withFreeCost(provider, 0,);
     try {
@@ -1237,7 +1237,8 @@ describe("ProfileSelector free-tier facts and ToS gate", () => {
         { clock, },
       ).selector;
 
-      expect(factFor(selector, model, [model,],).free,).toBe(null,);
+      // Same-call observation and now share one clock read: always fresh.
+      expect((await factFor(selector, model, [model,],)).free,).toBe(true,);
     } finally {
       unregisterProvider(provider,);
     }

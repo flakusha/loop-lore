@@ -73,12 +73,23 @@ const DEFAULT_DISAGREEMENT_DELTA = 0.2;
  * @param labels - error message and/or a closed reason value
  * @returns the limit reason, or null for a generic failure
  */
-export function limitLabelReason(labels: AttemptLabels,): LimitLabelReason | null {
-  if (labels.reason === "429" || labels.reason === "quota" || labels.reason === "rpm") {
-    return labels.reason;
-  }
+/** Normalize camelCase/separators; never retain the original text. */
+function normalized(text: string,): string {
+  return text.slice(0, 512,)
+    .replace(/([a-z])([A-Z])/g, "$1 $2",)
+    .replace(/([a-zA-Z])([0-9])/g, "$1 $2",)
+    .replace(/([0-9])([a-zA-Z])/g, "$1 $2",)
+    .toLowerCase()
+    .replace(/[_-]+/g, " ",);
+}
 
-  if (labels.reason === "token-cap" || labels.reason === "tokensPerDay") { return "token-cap"; }
+export function limitLabelReason(labels: AttemptLabels,): LimitLabelReason | null {
+  // Closed taxonomy reasons arrive snake_cased (quota_exceeded); normalize first.
+  const reason = normalized(labels.reason ?? "",);
+  if (reason === "429") { return "429"; }
+  if (reason.includes("quota",)) { return "quota"; }
+  if (reason === "rpm" || reason.includes("rate limit",)) { return "rpm"; }
+  if (reason.includes("token cap",) || reason.includes("tokens per day",)) { return "token-cap"; }
   const text = labels.errorMessage ?? "";
   if (!LIMIT_LABEL.test(text,)) { return null; }
   if (/\b429\b/.test(text,)) { return "429"; }

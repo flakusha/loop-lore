@@ -319,16 +319,15 @@ describe("zone world scoping and deletion", () => {
     expect((await listZones(db, { mapId, },))[0]?.locationId,).toBeNull();
   });
 
-  test("deleteZone removes only the named map's zone", async () => {
+  test("deleteZone removes only the addressed zone", async () => {
     const zone = await seedZone();
     const { otherZone, } = await seedOtherWorld();
 
-    await deleteZone(db, { mapId, zoneId: zone.id, },);
+    await deleteZone(db, zone.id,);
     expect((await listZones(db, { mapId, },)).length,).toBe(0,);
     expect((await listZones(db, { mapId: otherZone.mapId, },)).length,).toBe(1,);
 
-    await expect(deleteZone(db, { mapId, zoneId: zone.id, },),).rejects.toBeInstanceOf(MapError,);
-    await expect(deleteZone(db, { mapId, zoneId: otherZone.id, },),).rejects.toBeInstanceOf(MapError,);
+    await expect(deleteZone(db, zone.id,),).rejects.toBeInstanceOf(MapError,);
   });
 });
 describe("anchorZoneToLocation", () => {

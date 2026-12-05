@@ -72,8 +72,6 @@ import { FREE_TIER_UNACKNOWLEDGED, } from "./free-tier-tos";
 import { checkHarnessModelPin, } from "./model-id-gate";
 import { type UsageLedger, } from "./usage-ledger";
 
-import { publishedCost, } from "./model-discovery";
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 544
