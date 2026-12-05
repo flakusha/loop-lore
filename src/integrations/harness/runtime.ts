@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 400
+// size-allow: 425
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -45,6 +45,7 @@ import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
 import { resolveAdapterFactory, } from "./flavor-factories";
+import { beneathTarget, readFdUpto, withBeneathFd, writeFdTruncated, } from "./fs-openat2";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 import { PermissionQueue, type PermissionRespondable, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
@@ -125,7 +126,11 @@ const MAX_READ_BYTES = 1024 * 1024;
  * @param fallbackPath - the pre-open resolved path, re-checked when the
  *   descriptor itself cannot be resolved to a path
  */
-async function assertHandleWithinScope(handle: FileHandle, root: string, fallbackPath: string,): Promise<void> {
+async function assertHandleWithinScope(
+  handle: Pick<FileHandle, "fd">,
+  root: string,
+  fallbackPath: string,
+): Promise<void> {
   let actual: string;
   try {
     // An unlinked-but-open file resolves with a " (deleted)" suffix; strip
@@ -218,9 +223,21 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
     );
   }
 
-  // ponytail: the descriptor recheck below replaces the old pre-open
-  // re-resolve; full closure still wants openat2(RESOLVE_BENEATH) at the
-  // open call, which this runtime cannot express yet.
+  // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
+  // itself, so an escaping swap at the open call fails closed in the kernel.
+  // Anything the hardened path cannot serve falls through to the legacy path
+  // below, which keeps its descriptor-bound recheck as the SAFE FALLBACK.
+  const target = await beneathTarget(root, resolved,);
+  if (target !== null) {
+    const text = await withBeneathFd(target.rootReal, target.rel, "read", async (fd,) => {
+      await assertHandleWithinScope({ fd, }, root, resolved,);
+      const bytes = readFdUpto(fd, MAX_READ_BYTES,);
+      return bytes === null ? null : bytes.toString("utf8",);
+    },);
+
+    if (text !== null) { return text; }
+  }
+
   try {
     // A silent 1 MiB slice would hand the agent a truncated file that looks
     // complete; refuse oversized reads so the agent can narrow its request.
@@ -289,9 +306,20 @@ export async function writeSandboxedText(root: string, path: string, content: st
     );
   }
 
-  // ponytail: the descriptor recheck below replaces the old pre-open
-  // re-resolve; full closure still wants openat2(RESOLVE_BENEATH) at the
-  // write call, which this runtime cannot express yet.
+  // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
+  // itself, so an escaping swap at the open call fails closed in the kernel.
+  // Anything the hardened path cannot serve falls through to the legacy path
+  // below, which keeps its descriptor-bound recheck as the SAFE FALLBACK.
+  const target = await beneathTarget(root, resolved,);
+  if (target !== null) {
+    const done = await withBeneathFd(target.rootReal, target.rel, "write", async (fd,) => {
+      await assertHandleWithinScope({ fd, }, root, resolved,);
+      return writeFdTruncated(fd, Buffer.from(content, "utf8",),);
+    },);
+
+    if (done === true) { return; }
+  }
+
   try {
     const handle = await openForWrite(resolved,);
     try {
