@@ -395,4 +395,26 @@ describe("battle equipmentRoutes /loot auth", () => {
     await expect(claimLootRoll(db, { worldId, actorId, rollId, },),).resolves.toBe(false,);
     await expect(claimLootRoll(db, { worldId: otherWorldId, rollId, },),).resolves.toBe(true,);
   });
+
+  test("unbounded rollId is rejected before any mint", async () => {
+    const app = authedApp(userId,);
+    const before = await db.selectFrom("world_items",)
+      .select("id",)
+      .where("owner_actor_id", "=", actorId,)
+      .execute();
+    const res = await app.handle(
+      new Request("http://localhost/api/battle/equipment/loot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: bodyFor({ actorId, }, "bad:roll/id",),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const after = await db.selectFrom("world_items",)
+      .select("id",)
+      .where("owner_actor_id", "=", actorId,)
+      .execute();
+    expect(after,).toHaveLength(before.length,);
+  });
 });

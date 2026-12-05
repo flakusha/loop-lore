@@ -269,7 +269,6 @@ describe("ActorItemsService", () => {
     const healMeta = JSON.stringify({
       effects: [{ kind: "on_use", action: "heal", payload: { amount: 7, }, },],
     },);
-
     const itemId = await insertActorItems(db, actorId, "Field Patch", ItemCategory.Consumable, {
       quantity: 2,
       metadata: healMeta,
@@ -279,7 +278,6 @@ describe("ActorItemsService", () => {
     expect(first,).toMatchObject({ ok: true, itemId, healed: 5, hp: 10, quantity: 1, },);
     const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", actorId,)
       .executeTakeFirst();
-
     expect(stats?.hp,).toBe(10,);
 
     const foreign = await useConsumableOutsideBattle({ database: db, }, { actorId: uid(), itemId, },);

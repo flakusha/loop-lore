@@ -223,6 +223,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         this.loadError = t("status.inventoryLoadFailed",);
         return;
       }
+      this.accessDenied = false;
 
       this.accessDenied = false;
 
@@ -288,6 +289,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
         this.equippedError = t("status.inventoryEquippedFailed",);
         return;
       }
+      this.accessDenied = false;
 
       this.accessDenied = false;
 
@@ -376,7 +378,6 @@ export function chatInventoryFactory(): ChatInventoryState {
           _participants?: { actor_id?: string }[];
         }
         : null;
-
       // Both sources are server-rendered chat state, never a caller-supplied id.
       const actorId = scope?.currentCharacter?.id ?? scope?._participants?.[0]?.actor_id ?? null;
       this.actorId = actorId;
@@ -384,7 +385,6 @@ export function chatInventoryFactory(): ChatInventoryState {
         this.unavailable = true;
         return;
       }
-
       this.setActorId(actorId,);
       await this.load();
       if (this.accessDenied) { return; }
