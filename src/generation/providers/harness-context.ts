@@ -13,6 +13,7 @@
 // the harness log types back, and neither module loads the other at runtime.
 import type { LimitHitSink, } from "../../integrations/harness/limit-hit-event";
 import type { TaskType, } from "../routing/task-signal";
+import type { RerouteBudget, } from "./reroute-budget";
 
 /**
  * Exec-log context for one egress call.
@@ -46,6 +47,8 @@ export interface HarnessCallContext {
   turnId?: string;
   /** Default-off typed limit-hit sink; absent means no event is emitted. */
   limitHitSink?: LimitHitSink;
+  /** Optional per-turn attempt budget shared by retry, failover and rotation. */
+  rerouteBudget?: RerouteBudget;
 }
 
 /** What {@link harnessContext} accepts — an options object, so adding a field
@@ -60,6 +63,8 @@ export interface HarnessContextOptions {
   turnId?: string;
   /** Default-off typed limit-hit sink for this call. */
   limitHitSink?: LimitHitSink;
+  /** Optional per-turn attempt budget for this call. */
+  rerouteBudget?: RerouteBudget;
 }
 
 /**
@@ -77,5 +82,6 @@ export function harnessContext(opts: HarnessContextOptions,): HarnessCallContext
     turnId: opts.turnId,
     // Keep the exact old shape for callers that do not opt in.
     ...(opts.limitHitSink === undefined ? {} : { limitHitSink: opts.limitHitSink, }),
+    ...(opts.rerouteBudget === undefined ? {} : { rerouteBudget: opts.rerouteBudget, }),
   };
 }

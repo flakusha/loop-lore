@@ -8,6 +8,7 @@ import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from
 import { CancelReason, CancelSource, } from "../../db/enums";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
 import { ProviderRateLimitError, } from "./types";
+import { RerouteBudgetExhaustedError, } from "./reroute-budget";
 import { circuitBreaker, } from "./circuit-breaker";
 import { classifyLimitHit, emitLimitHit as emitLimitHitEvent, limitHitResetAt, } from "../../integrations/harness/limit-hit-event";
 import { emitLimitHit, } from "../routing/limit-hit";
@@ -41,6 +42,7 @@ export async function callWithFailover(
   const errors: string[] = [];
   const startedAt = Date.now();
   const harness = req.harness;
+  const budget = harness?.rerouteBudget;
   const toolNames = (req.tools ?? []).map((t,) => t.function.name);
 
   // A chunk already delivered to the caller cannot be un-sent. Track emission
@@ -99,6 +101,17 @@ export async function callWithFailover(
       const remaining = state?.cooldownRemainingMs ?? 0;
       errors.push(`${name}: circuit open (${Math.ceil(remaining / 1000,)}s cooldown remaining)`,);
       continue;
+    }
+
+    if (budget !== undefined) {
+      const admission = budget.tryAttempt();
+      if (!admission.admitted) {
+        const stopped = new RerouteBudgetExhaustedError(admission.reason, budget.maxAttempts,);
+        logRun({ name, result: "error", error: stopped.message, },);
+        // A fresh quota report is as final as a spent cap: no other candidate
+        // gets admitted on this turn.
+        throw stopped;
+      }
     }
 
     // Per-attempt credential: a BYO key resolved once for the primary must

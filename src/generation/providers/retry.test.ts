@@ -4,6 +4,7 @@
 // Tests for the shared provider retry policy: attempt count, the retryability
 // rule, and the abort/timeout classification all three providers now share.
 import { describe, expect, test, } from "bun:test";
+import { RerouteBudget, RerouteBudgetExhaustedError, } from "./reroute-budget";
 import { withProviderRetry, } from "./retry";
 import { ProviderError, } from "./types";
 
@@ -155,5 +156,59 @@ describe("withProviderRetry", () => {
         expect((error as ProviderError).retryable,).toBe(false,);
       },
     );
+  });
+
+  describe("withProviderRetry — shared reroute budget", () => {
+    test("caps HTTP retries with the per-turn budget and a named error", async () => {
+      const budget = new RerouteBudget({ maxAttempts: 1, },);
+      let calls = 0;
+      await withProviderRetry(
+        () => {
+          calls++;
+          return Promise.reject(new ProviderError("upstream 500", undefined, 500, true,),);
+        },
+        3,
+        undefined,
+        budget,
+      ).then(
+        () => expect.unreachable(),
+        (error: unknown,) => {
+          expect(error,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+          expect((error as RerouteBudgetExhaustedError).code,).toBe("reroute_budget_exhausted",);
+        },
+      );
+
+      expect(calls,).toBe(1,);
+      expect(budget.attemptsUsed,).toBe(1,);
+    });
+
+    test("a quota report arriving after admission blocks the next HTTP retry", async () => {
+      let quotaReportArrived = false;
+      const budget = new RerouteBudget({
+        maxAttempts: 4,
+        quotaBlocked: () => quotaReportArrived,
+      },);
+
+      let calls = 0;
+      await withProviderRetry(
+        () => {
+          calls++;
+          quotaReportArrived = true;
+          return Promise.reject(new ProviderError("upstream 500", undefined, 500, true,),);
+        },
+        2,
+        undefined,
+        budget,
+      ).then(
+        () => expect.unreachable(),
+        (error: unknown,) => {
+          expect(error,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+          expect((error as RerouteBudgetExhaustedError).reason,).toBe("quota-blocked",);
+        },
+      );
+
+      expect(calls,).toBe(1,);
+      expect(budget.attemptsUsed,).toBe(1,);
+    });
   });
 });

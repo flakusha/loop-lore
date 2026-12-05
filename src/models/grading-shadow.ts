@@ -14,6 +14,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, safeJsonParse, } from "../utils";
 import { parseExpiryMs, toDate, } from "../utils/date";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { isLimitLabeledAttempt, nextRegradeMarkers, type RegradeMarkers, } from "./alias-grade-authority";
 
 const MAX_ROWS = 500;
@@ -263,6 +264,7 @@ export function shadowWindow(options: { now?: string; windowMs?: number } = {},)
  * Bounded collector over `generation_attempts`: visible aggregate columns only.
  * Provider/model, status, latency and reported tokens are usable; cost, profile,
  * tier, task type, surface and context band are NOT in this table and stay null.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * @param db
  * @param options - clamped window and optional row cap
  * @returns normalized observations (unknown statuses are skipped)
