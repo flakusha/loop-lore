@@ -6,7 +6,7 @@
  * and persist it through the asset service, then drop the staged bytes.
  */
 import type { Kysely, } from "kysely";
-import { readFile, } from "node:fs/promises";
+import fs from "node:fs";
 import { type AssetRecord, createAsset, validateMimeType, } from "../assets/service";
 import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
@@ -60,7 +60,7 @@ export async function persistHonkboxBlenderGlb(
 
     // ponytail: createAsset still takes a Buffer, so the staged GLB is read
     // once here; add a streaming store seam if models outgrow the byte cap.
-    const bytes = await readFile(downloaded.path,);
+    const bytes = await fs.promises.readFile(downloaded.path,);
     if (bytes.byteLength !== downloaded.sizeBytes) {
       throw new HonkboxArtifactValidationError("staged Blender artifact size changed while reading",);
     }
