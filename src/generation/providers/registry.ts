@@ -22,6 +22,7 @@ import { circuitBreaker, } from "./circuit-breaker";
 import { getChildLogger, } from "../../logger";
 import { getRoutingCatalog, } from "../../models/grading-characteristics-catalog";
 import { getUnhealthyProviders, } from "../../admin/provider-health";
+import { recordRoutingDecision, routingPolicySource, } from "../routing/decision-record";
 import { userApiKeyResolver, } from "./user-api-key";
 
 // ── Registry ──────────────────────────────────────────────
@@ -256,6 +257,40 @@ export function buildFailoverList(
         candidateCount: candidates.length,
         primary: routed.primary?.name ?? null,
         order: ordered.map((e,) => e.name),
+      },);
+
+      recordRoutingDecision({
+        source: "generation-failover",
+        taskType: signal.taskType,
+        strategy: routing?.strategy ?? "config-order",
+        policySource: routingReorders(routing,) ? routingPolicySource(routing, signal,) : "cache-hint",
+        candidates: candidates.map((candidate, order,) => ({
+          id: candidate.name,
+          model: candidate.model,
+          provider: candidate.name,
+          order,
+        })),
+        skips: [],
+        winner: ordered[0]?.name,
+        outcome: ordered.length > 0 ? "selected" : "empty",
+        at: new Date().toISOString(),
+      },);
+    } else {
+      recordRoutingDecision({
+        source: "generation-failover",
+        taskType: signal.taskType,
+        strategy: routing?.strategy ?? "config-order",
+        policySource: "not-consulted",
+        candidates: candidates.map((candidate, order,) => ({
+          id: candidate.name,
+          model: candidate.model,
+          provider: candidate.name,
+          order,
+        })),
+        skips: [],
+        winner: ordered[0]?.name,
+        outcome: "not-consulted",
+        at: new Date().toISOString(),
       },);
     }
   }

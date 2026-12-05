@@ -33,6 +33,7 @@
 
 import { type HarnessCapability, type HarnessTierId, } from "../../config/schema/harness";
 import { rankByCharacteristics, } from "../../generation/routing/characteristics";
+import { recordRoutingDecision, } from "../../generation/routing/decision-record";
 import { compareCandidateQuality, qualityScoreFor, } from "../../generation/routing/quality";
 import { getChildLogger, } from "../../logger";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
@@ -58,6 +59,7 @@ import { ProfileBreaker, } from "./profile-breaker";
 import { costOf, discoveredCosts, } from "./profile-pricing";
 import { type ProfileRegistry, } from "./profile-registry";
 import { providerTosGated, } from "./provider-tos";
+import { recordHarnessSkipReason, } from "./skip-reason-counters";
 // NOTE: model-discovery loads lazily in discoveredCosts (not at module top):
 // its provider-registry subtree breaks module linking when pulled into
 // heavily-mocked graphs (server bootstrap tests) at import time.
@@ -205,9 +207,26 @@ export function isConfiguredHarnessModel(model: string, profile?: string,): bool
   );
 }
 
-/** */
 export class ProfileSelector {
+  private readonly options: ProfileSelectorOptions;
 
+  private readonly registry: ProfileRegistry;
+
+  private readonly ledger: UsageLedger;
+
+  private readonly breaker: ProfileBreaker;
+
+  private readonly costs: Map<string, number>;
+
+  private quality: Map<string, number>;
+
+  private readonly quotaTtlMs: number;
+
+  private readonly clock: () => number;
+
+  private readonly quotaPolls = new Map<string, { at: number; trips: number }>();
+
+  private honkboxCatalog: { at: number; result: HonkboxModelsResult } | null = null;
 
   /**
    * @param deps - registry + ledger + breaker (all injected)
@@ -222,6 +241,7 @@ export class ProfileSelector {
     this.quality = options.qualityByModel ?? new Map();
     this.quotaTtlMs = options.quotaPollTtlMs ?? 60_000;
     this.clock = options.clock ?? Date.now;
+  }
 
   /**
    * Probe every configured profile and return the ordered candidate list:
@@ -231,6 +251,7 @@ export class ProfileSelector {
    */
   async select(requirement: TurnRequirement,): Promise<TurnCandidate[]> {
     return (await this.walk(requirement,)).candidates;
+  }
 
   /**
    * Walk every configured profile and split admission into survivors and
@@ -274,6 +295,17 @@ export class ProfileSelector {
     // with file enabled: true").
     const effective = isHarnessAdminSettingsSeeded() ? getHarnessAdminSettings() : null;
     if (effective && !effective.enabled) {
+      recordRoutingDecision({
+        source: "harness-profile-selector",
+        taskType: requirement.taskType,
+        strategy: "harness-admission",
+        policySource: "admin-disabled",
+        candidates: [],
+        skips: [],
+        outcome: "empty",
+        at: new Date().toISOString(),
+      },);
+
       return { candidates: [], skips: [], };
     }
 
@@ -281,13 +313,17 @@ export class ProfileSelector {
     const skips: DispatchSkip[] = [];
     for (const name of pinnedTo(this.registry, requirement,)) {
       const probe = await this.registry.ensureProbed(name, requirement.worktreeRoot,);
-      if (probe.state !== "healthy") { continue; }
+      if (probe.state !== "healthy") {
+        recordHarnessSkipReason("health",);
+        continue;
+      }
       const cfg = this.registry.config(name,);
       if (!cfg) { continue; }
       // Scope + ack: only subscription-backed flavors are gated; local/api
       // profiles stay ungated; an unknown flavor is fail-closed GATED
       // (BUG-tos-dispatch-guard-denies-local-api-profiles-that-the-bindin).
       if (tosDenied(cfg, effective,)) {
+        recordHarnessSkipReason("tos_unacknowledged",);
         skips.push({ profile: name, code: HARNESS_TOS_UNACKNOWLEDGED, },);
         log()?.warn(
           "harness profile denied — ToS greyzone not acknowledged",
@@ -301,8 +337,12 @@ export class ProfileSelector {
         const tier = cfg.tiers[tierId];
         const probedTier = probe.tiers.find((t,) => t.tier === tierId);
         if (!tier || !probedTier?.advertised) { continue; }
-        if (!covers(tier.capabilities, requirement.needsCapabilities,)) { continue; }
+        if (!covers(tier.capabilities, requirement.needsCapabilities,)) {
+          recordHarnessSkipReason("capability",);
+          continue;
+        }
         if (requirement.model !== undefined && requirement.model !== tier.model) {
+          recordHarnessSkipReason("model_not_allowed",);
           skips.push({ profile: name, code: HARNESS_MODEL_NOT_ALLOWED, },);
           continue;
         }
@@ -310,8 +350,14 @@ export class ProfileSelector {
         // single TTL-governed quota poll path; do not add pre-loop unconditional applyUsageReports (BUG 11)
         await this.pollQuota(name,);
         const verdict = this.ledger.check(name, cfg.limits,);
-        if (!verdict.allowed) { continue; }
-        if (!this.breaker.allow(name, threadId,)) { continue; }
+        if (!verdict.allowed) {
+          recordHarnessSkipReason("quota",);
+          continue;
+        }
+        if (!this.breaker.allow(name, threadId,)) {
+          recordHarnessSkipReason("breaker",);
+          continue;
+        }
         candidates.push({ profile: name, tier: tierId, model: tier.model, },);
       }
     }
@@ -413,6 +459,7 @@ export class ProfileSelector {
     },);
 
     return { candidates: ordered, skips, };
+  }
 
   /**
    * Replace the board quality table, called when the ingested rankings load.
@@ -420,6 +467,7 @@ export class ProfileSelector {
    */
   setBoardScores(scores: Map<string, number>,): void {
     this.quality = scores;
+  }
 
   /**
    * Drop candidates whose honkbox catalog entry cannot accept text. One
@@ -456,6 +504,7 @@ export class ProfileSelector {
         candidates.splice(index, 1,);
       }
     }
+  }
 
   /**
    * Poll the live adapter's quota surface before candidate admission: once
@@ -481,6 +530,7 @@ export class ProfileSelector {
     }
 
     this.ledger.applyUsageReports(profile, reports,);
+  }
 
   /**
    * Run one turn with failover: walk the ordered candidates; on failure
@@ -514,6 +564,17 @@ export class ProfileSelector {
       const shown = safeJsonStringify(requirement,);
       const reasons = [...new Set(skips.map((skip,) => `${skip.code}:${skip.profile}`),),];
       const skipNote = reasons.length > 0 ? ` [${reasons.join(", ",)}]` : "";
+
+      recordRoutingDecision({
+        source: "harness-profile-selector",
+        taskType: requirement.taskType,
+        strategy: "harness-admission",
+        policySource: "run-turn",
+        candidates: [],
+        skips: skips.map((skip,) => ({ id: skip.profile, reason: skip.code, })),
+        outcome: "empty",
+        at: new Date().toISOString(),
+      },);
 
       throw new HarnessAcpError(
         "prompt",
@@ -555,6 +616,18 @@ export class ProfileSelector {
           candidateCount: candidates.length,
         },);
 
+        recordRoutingDecision({
+          source: "harness-profile-selector",
+          taskType: requirement.taskType,
+          strategy: "harness-admission",
+          policySource: "run-turn",
+          candidates: candidates.map((c, order,) => ({ id: c.profile, model: c.model, provider: c.profile, order, })),
+          skips: skips.map((skip,) => ({ id: skip.profile, reason: skip.code, })),
+          winner: candidate.profile,
+          outcome: "selected",
+          at: new Date().toISOString(),
+        },);
+
         return { result, profile: candidate.profile, tier: candidate.tier, model: candidate.model, };
       } catch (error) {
         lastError = error instanceof HarnessAcpError
@@ -577,7 +650,19 @@ export class ProfileSelector {
       error: lastError?.message ?? "all harness candidates failed",
     },);
 
+    recordRoutingDecision({
+      source: "harness-profile-selector",
+      taskType: requirement.taskType,
+      strategy: "harness-admission",
+      policySource: "run-turn",
+      candidates: candidates.map((c, order,) => ({ id: c.profile, model: c.model, provider: c.profile, order, })),
+      skips: skips.map((skip,) => ({ id: skip.profile, reason: skip.code, })),
+      outcome: "failed",
+      at: new Date().toISOString(),
+    },);
+
     throw lastError ?? new HarnessAcpError("prompt", "all harness candidates failed",);
+  }
 
   /**
    * The already-available facts prognosis needs about one admitted candidate:
@@ -601,4 +686,5 @@ export class ProfileSelector {
       subscription: cfg === undefined ? undefined : providerTosGated(cfg.harness,),
       remainingTokens: cap === undefined ? null : Math.max(0, cap - used,),
     };
+  }
 }
