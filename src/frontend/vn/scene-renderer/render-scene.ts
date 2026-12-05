@@ -109,13 +109,31 @@ export async function renderCurrentScene(
   // real delays) runs BEFORE the mount, so the previous scene stays mounted
   // during the waits; the run token cancels this run's mount when a newer
   // render supersedes it mid-wait.
+  // A queued trigger overrides this scene's template once. Consume before
+  // any await so a second render cannot replay the same override. The derived
+  // variables feed required template slots (e.g. combat_start's enemy_name)
+  // from real cast data; explicit scene variables win.
+  const pendingTriggerTemplateId = state.pendingTriggerTemplateId;
+  state.pendingTriggerTemplateId = null;
+  const overrideScene: VnScene = pendingTriggerTemplateId
+    ? {
+      ...scene,
+      templateId: pendingTriggerTemplateId,
+      templateVars: {
+        character_name: scene.characterName,
+        enemy_name: (scene.cast ?? []).find((c,) => c.characterId !== scene.speakerId)?.name ?? scene.characterName,
+        ...scene.templateVars,
+      },
+    }
+    : scene;
+
   let settings: VnSettings;
-  const compositeSteps = compositeStepsOf(resolveTemplateForScene(scene, state.currentWorldId,),);
+  const compositeSteps = compositeStepsOf(resolveTemplateForScene(overrideScene, state.currentWorldId,),);
   if (compositeSteps) {
-    settings = await applyCompositeSettings(compositeSteps, scene, state.currentWorldId, baseSettings,);
+    settings = await applyCompositeSettings(compositeSteps, overrideScene, state.currentWorldId, baseSettings,);
     if (runToken !== renderRunToken) { return; }
   } else {
-    settings = applyTemplateOverrides(baseSettings, scene, state.currentWorldId,);
+    settings = applyTemplateOverrides(baseSettings, overrideScene, state.currentWorldId,);
   }
 
   // Location triggers queue one template id. Consume and clear it before the

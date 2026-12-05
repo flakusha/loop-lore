@@ -2,7 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { GenerationStatus, } from "../db/enums";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
+import {
+  insertActors,
+  insertChats,
+  insertGenerationAttempts,
+  insertMessages,
+  insertUsers,
+} from "../test-utils/insert-helpers";
 import {
   collectGenerationAttempts,
   gradeObservations,
@@ -173,6 +181,58 @@ describe("shadow grading from stored attempts", () => {
           window: { from: "2026-12-05T03:00:00.000Z", to: "2026-12-05T01:00:00.000Z", },
         },),
       ).rejects.toThrow("Invalid collection window",);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
+
+  test("excludes quota-labeled attempts and appends a distinct regrade shadow", async () => {
+    const fixture = await createTestDb();
+    try {
+      const now = "2026-12-05T03:00:00.000Z";
+      const createdAt = "2026-12-05 02:00:00";
+      const userId = await insertUsers(fixture.db, "shadow-user", "Shadow",);
+      const actorId = await insertActors(fixture.db, "npc",);
+      const chatId = await insertChats(fixture.db, "shadow-chat", userId,);
+      const parentId = await insertMessages(fixture.db, chatId, actorId, "user", "go", {
+        status: "confirmed",
+        visibility: "visible",
+      },);
+
+      for (let i = 0; i < 3; i++) {
+        await insertGenerationAttempts(fixture.db, chatId, parentId, actorId, `ok-${i}`, "shadow-model", "local-s", {
+          status: GenerationStatus.Completed,
+          generation_time_ms: 100,
+          created_at: createdAt,
+        },);
+      }
+
+      await insertGenerationAttempts(fixture.db, chatId, parentId, actorId, "quota", "shadow-model", "local-s", {
+        status: GenerationStatus.Completed,
+        error_message: "HTTP 429 quota exceeded",
+        created_at: createdAt,
+      },);
+
+      const window = shadowWindow({ now, windowMs: 3 * 3_600_000, },);
+      const observations = await collectGenerationAttempts(fixture.db, { window, },);
+      expect(observations.length,).toBe(3,);
+
+      const first = await runShadowGradingFromAttempts(fixture.db, { rubricVersion: "v1", now, },);
+      const regrade = await runShadowGradingFromAttempts(fixture.db, {
+        rubricVersion: "v1",
+        now,
+        previous: { rubricVersion: "v1", idempotencyKey: "shadow:old", },
+      },);
+
+      expect(first.created,).toBe(true,);
+      expect(regrade.created,).toBe(true,);
+      expect(regrade.runId,).not.toBe(first.runId,);
+      expect(regrade.stats,).toEqual(first.stats,);
+
+      const rows = await fixture.db.selectFrom("model_characteristics",).selectAll().execute();
+      expect(rows.length,).toBe(2,);
+      expect(rows.map((row,) => row.rubric_version),).toEqual(["v1", "v1-regrade-1",],);
+      for (const row of rows) { expect(row.sample_count,).toBe(3,); }
     } finally {
       await destroyTestDb(fixture,);
     }

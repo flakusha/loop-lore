@@ -86,6 +86,7 @@ export type HarnessAcpErrorKind =
   | "initialize"
   | "session"
   | "auth_required"
+  | "auth"
   | "model"
   | "prompt";
 
@@ -325,6 +326,13 @@ export interface HarnessAdapterCommandOptions {
    * adapter answers them as unsupported (and advertises no write bridge).
    */
   writeTextFile?: (path: string, content: string,) => Promise<void>;
+  /**
+   * Opt in to the terminal-auth capability: advertises
+   * `clientCapabilities.auth.terminal`. Off by default; normal auth stays
+   * out-of-band (vendor CLI login), so the handshake stays byte-identical
+   * for every flavor.
+   */
+  terminalAuth?: boolean;
   /** MCP servers `session/new` hands to the agent (verbatim); absent = none. */
   mcpServers?: McpServerConfig[];
   /**

@@ -358,7 +358,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
           key_version: 1,
         },).execute();
 
-        const { factory: base, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+        const { factory: base, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
         let scope: ThreadSpawnScope | undefined;
         const factory: HarnessAdapterFactory = (profile, command, options,) => {
           if (options?.thread) { scope = options.thread; }
@@ -391,7 +391,10 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
         },);
 
         expect(statSync(auth,).mode & 0o777,).toBe(0o700,);
+
         expect(JSON.stringify(scope?.env,),).not.toContain(secret,);
+        expect(readFileSync(execLog, "utf8",),).not.toContain(secret,);
+        expect(JSON.stringify([...logs.values(),],),).not.toContain(secret,);
         expect(readFileSync(join(mountDirFor(), "zai.key",), "utf8",),).toBe(secret,);
       } finally {
         if (previousEnabled === undefined) { delete process.env.BYO_KEY_ENABLED; }

@@ -11,12 +11,11 @@
  * - cast deltas between consecutive scenes: members appearing enter the
  *   stage, members disappearing exit (roster visibility flip).
  *
- * Graceful by design: directives for unknown roster ids are no-ops. A `swap`
- * records the resolved expression as a roster emotion variant while the base
- * sprite stays intact, so the next stage build uses the swapped sprite.
+ * Graceful by design: directives for unknown roster ids are no-ops. `swap`
+ * records the speaker's expression on the roster entry; sprite resolution
+ * prefers that variant and falls back to the base sprite.
  */
 import {
-  resolveSpriteUrl,
   setSpriteVisibility,
   type SpriteRoster,
   type SpriteRosterEntry,
@@ -64,9 +63,8 @@ export function deriveStageDirectives(prev: SceneCastView | null, next: SceneCas
 }
 
 /**
- * Apply directives to the roster. Unknown ids are skipped (no-op); a swap
- * records the resolved sprite under its emotion key, leaving the base sprite
- * intact.
+ * Apply directives to the roster. Unknown ids are skipped (no-op); swap
+ * records the expression on the matching roster entry.
  * @param roster - Cast registry to mutate.
  * @param directives - Directives from deriveStageDirectives.
  * @returns {void}
@@ -77,10 +75,7 @@ export function applyStageDirectives(roster: SpriteRoster, directives: StageDire
     else if (directive.kind === "exit") { setSpriteVisibility(roster, directive.characterId, false,); }
     else {
       const entry = roster.entries.find((e,) => e.characterId === directive.characterId);
-      if (!entry) { continue; }
-      const sprite = resolveSpriteUrl(entry, directive.emotion,);
-      if (!sprite) { continue; }
-      entry.emotionVariants = { ...entry.emotionVariants, [directive.emotion]: sprite, };
+      if (entry) { entry.emotion = directive.emotion; }
     }
   }
 }

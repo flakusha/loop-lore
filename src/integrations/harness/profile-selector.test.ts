@@ -18,10 +18,12 @@ import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import {
   compareCandidateCost,
+  HARNESS_FREE_TIER_UNACKNOWLEDGED,
   HARNESS_MODEL_NOT_ALLOWED,
   HARNESS_TOS_UNACKNOWLEDGED,
   isConfiguredHarnessModel,
   ProfileSelector,
+  type TurnCandidate,
   type TurnRequirement,
 } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
@@ -74,8 +76,13 @@ import {
 // Parallel-safety: the admin-settings singleton is process-shared and other
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
+import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
+import type { LLMProvider, } from "../../generation/providers/types";
 import { setLimitHitEventsEnabled, } from "../../generation/routing/limit-hit";
 import { createLogger, getLogger, type LogEntry, setGlobalLogger, } from "../../logger";
+import type { PrognosisCandidate, } from "./budget-prognosis";
+import { FREE_TIER_TTL_MS, } from "./free-tier";
+import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -1132,6 +1139,150 @@ describe("ProfileSelector limit-hit skips", () => {
     const ledger = new UsageLedger((): number => 10_000);
     ledger.record("p", 10,);
     await expectDenied("token_cap_exceeded", { extra: { limits: { tokensPerDay: 5, }, }, ledger, },);
+  });
+});
+
+/** Register one provider price; unique names keep each case isolated. */
+function withFreeCost(provider: string, cost: number,): void {
+  registerProvider(provider, {
+    capabilities: { label: provider, costPer1kTokens: cost, },
+  } as unknown as LLMProvider,);
+}
+
+/** Narrow the selector to its fact builder for free-truth assertions. */
+function factFor(
+  selector: ProfileSelector,
+  model: string,
+  advertised: readonly string[] | null,
+): PrognosisCandidate {
+  const probe = selector as unknown as {
+    prognosisFacts(options: {
+      candidate: TurnCandidate;
+      discovered: Map<string, number>;
+      advertised: readonly string[] | null;
+    },): PrognosisCandidate;
+  };
+
+  return probe.prognosisFacts({
+    candidate: { profile: "p", tier: "fast", model, },
+    discovered: new Map(),
+    advertised,
+  },);
+}
+
+describe("ProfileSelector free-tier facts and ToS gate", () => {
+  it("reports free:true for a live-advertised zero-cost id", () => {
+    const provider = "admission-free-true";
+    withFreeCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(true,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("reports free:false for a live-advertised nonzero-cost id", () => {
+    const provider = "admission-paid-false";
+    withFreeCost(provider, 2,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(false,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("keeps free:null when the id is absent from the live listing", () => {
+    const provider = "admission-unadvertised";
+    withFreeCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+      ).selector;
+
+      expect(factFor(selector, model, [],).free,).toBe(null,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("keeps free:null when the observation is stale", () => {
+    const provider = "admission-stale";
+    withFreeCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      let now = 1_000_000;
+      const clock = (): number => {
+        const value = now;
+        now += FREE_TIER_TTL_MS + 1;
+        return value;
+      };
+
+      const selector = makeSelector(
+        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
+        { p: { models: [model,], }, },
+        { clock, },
+      ).selector;
+
+      expect(factFor(selector, model, [model,],).free,).toBe(null,);
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("denies a live zero-cost id until its flavor/model/version ack exists", async () => {
+    const provider = "free-tos-deny";
+    withFreeCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const p = cfg("p", `${provider}/good`, model, { harness: "opencode", },);
+      const { selector, factory, } = makeSelector([p,], { p: { models: [model,], }, },);
+      const requirement: TurnRequirement = { taskType: "mechanical", needsCapabilities: [], };
+
+      expect(await selector.select(requirement,),).toEqual([],);
+      await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(
+        HARNESS_FREE_TIER_UNACKNOWLEDGED,
+      );
+    } finally {
+      unregisterProvider(provider,);
+    }
+  });
+
+  it("admits a live zero-cost id with a matching ack and drops it on an urgent turn", async () => {
+    const provider = "free-tos-admit";
+    withFreeCost(provider, 0,);
+    try {
+      const model = `${provider}/model`;
+      const key = freeTierAckKey({ flavor: "opencode", model, version: FREE_TIER_TOS_VERSION, },);
+      harnessAdminSettings.update({ freeTierAcks: { [key]: true, }, },);
+      const p = cfg("p", `${provider}/good`, model, { harness: "opencode", },);
+      const { selector, } = makeSelector([p,], { p: { models: [model,], }, },);
+      const requirement: TurnRequirement = {
+        taskType: "mechanical",
+        needsCapabilities: [],
+        prognosis: { urgency: "urgent", complexity: "mechanical", },
+      };
+
+      expect(await selector.select(requirement,),).toEqual([],);
+      expect(await selector.select({ taskType: "mechanical", needsCapabilities: [], },),).toEqual([
+        expect.objectContaining({ profile: "p", tier: "fast", model, },),
+      ],);
+    } finally {
+      unregisterProvider(provider,);
+    }
   });
 });
 

@@ -14,7 +14,7 @@ import {
   insertMessages,
   insertUsers,
 } from "../test-utils/insert-helpers";
-import { gradeModelsFromCompletions, gradeModelsFromReactions, } from "./reaction-grade";
+import { gradeModelsFromCompletions, gradeModelsFromReactions, regradeModelsFromCompletions, } from "./reaction-grade";
 import {
   DEFAULT_POSITIVE_EMOJI,
   isPositiveReaction,
@@ -235,6 +235,85 @@ describe("completion grading", () => {
       expect(meta.samples,).toBe(2,);
       expect(meta.published,).toBe(false,);
       expect(row.value,).toBeCloseTo(2 / 12, 5,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("excludes 429/quota-labeled attempts and regrades into distinct rows", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const userId = await insertUsers(db, "quota-user", "Quota",);
+      const actorId = await insertActors(db, "npc",);
+      const chatId = await insertChats(db, "quota-chat", userId,);
+      const parentId = await insertMessages(db, chatId, actorId, "user", "go", {
+        status: "confirmed",
+        visibility: "visible",
+      },);
+
+      for (let i = 0; i < 10; i++) {
+        await insertGenerationAttempts(db, chatId, parentId, actorId, `ok-${i}`, "quota-model", "local-q", {
+          status: i < 8 ? GenerationStatus.Completed : GenerationStatus.Failed,
+          error_message: i < 8 ? null : "generic failure",
+        },);
+      }
+
+      const rawLabel = "HTTP 429 quota exceeded sk-secret-raw";
+      for (let i = 0; i < 3; i++) {
+        await insertGenerationAttempts(db, chatId, parentId, actorId, `quota-${i}`, "quota-model", "local-q", {
+          status: GenerationStatus.Completed,
+          error_message: rawLabel,
+        },);
+      }
+
+      const startedAt = "2026-12-05T00:00:00.000Z";
+      const runId = await insertHarnessRuns(db, "task", "chat", startedAt, {
+        model: "quota-tool",
+      },);
+
+      await insertHarnessCalls(db, runId, startedAt, {
+        status: "ok",
+        error_category: null,
+        error: null,
+      },);
+
+      await insertHarnessCalls(db, runId, startedAt, {
+        status: "ok",
+        error_category: "quota_exceeded",
+        error: rawLabel,
+      },);
+
+      const observedAt = "2026-12-05T12:00:00.000Z";
+      expect(await gradeModelsFromCompletions(db, observedAt,),).toBe(2,);
+
+      const regrade = await regradeModelsFromCompletions(db, {
+        previous: { rubricVersion: "v1", idempotencyKey: "grade:1", },
+        observedAt: "2026-12-05T13:00:00.000Z",
+      },);
+
+      expect(regrade.rows,).toBe(2,);
+      expect(regrade.excluded,).toBe(4,);
+      expect(regrade.markers,).toEqual({
+        rubricVersion: "v1-regrade-1",
+        idempotencyKey: "grade:1-regrade-1",
+      },);
+
+      const rows = await db.selectFrom("model_rankings",).selectAll().execute();
+      expect(rows.length,).toBe(4,);
+      for (const row of rows.filter((item,) => item.observed_at === observedAt)) {
+        const meta = JSON.parse(row.meta ?? "{}",) as { samples: number; published: boolean };
+        expect(meta.samples,).toBe(row.metric === "tool_success_rate" ? 1 : 10,);
+        expect(row.source_version,).toBeNull();
+      }
+
+      for (const row of rows.filter((item,) => item.observed_at === "2026-12-05T13:00:00.000Z")) {
+        const meta = JSON.parse(row.meta ?? "{}",) as { samples: number; idempotency_key: string };
+        expect(meta.samples,).toBe(row.metric === "tool_success_rate" ? 1 : 10,);
+        expect(meta.idempotency_key,).toBe("grade:1-regrade-1",);
+        expect(row.source_version,).toBe("v1-regrade-1",);
+      }
+
+      expect(JSON.stringify(rows,),).not.toContain(rawLabel,);
     } finally {
       sqlite.close();
     }

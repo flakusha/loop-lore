@@ -19,7 +19,7 @@ import { CancelReason, GenerationStatus, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { HARNESS_RESULTS, } from "../harness/types-wire";
 import { getLogger, } from "../logger";
-import { isLimitLabeledAttempt, } from "./alias-grade-authority";
+import { isLimitLabeledAttempt, nextRegradeMarkers, type RegradeMarkers, } from "./alias-grade-authority";
 import { recordRanking, } from "./rankings";
 import { DEFAULT_POSITIVE_EMOJI, isPositiveReaction, MIN_SAMPLE_FLOOR, reactionScore, } from "./reaction-score";
 
@@ -134,6 +134,66 @@ function addSample(buckets: Map<string, GradeBucket>, key: string, success: bool
   buckets.set(key, bucket,);
 }
 
+interface CompletionGrades {
+  completions: Map<string, GradeBucket>;
+  tools: Map<string, GradeBucket>;
+  excluded: number;
+}
+
+/**
+ * Collect status-only grades. 429/quota/rate/token-cap labels and non-fault
+ * cancels never enter a quality bucket; raw error text is never retained.
+ * @param db
+ * @returns attempt and harness-call buckets plus the exclusion count
+ */
+async function collectCompletionGrades(db: Kysely<DB>,): Promise<CompletionGrades> {
+  const attempts = await db
+    .selectFrom("generation_attempts",)
+    .select(["provider", "model_id", "status", "error_message", "cancel_reason",],)
+    .where("status", "in", TERMINAL_ATTEMPTS,)
+    .execute();
+
+  const completions = new Map<string, GradeBucket>();
+  let excluded = 0;
+  for (const row of attempts) {
+    if (row.provider == null || row.model_id == null) { continue; }
+    if (row.cancel_reason != null && NON_FAULT_CANCELS.has(row.cancel_reason,)) { continue; }
+    if (isLimitLabeledAttempt({ errorMessage: row.error_message, reason: row.cancel_reason, },)) {
+      excluded += 1;
+      continue;
+    }
+
+    const success = row.status === GenerationStatus.Completed && row.error_message == null;
+    addSample(completions, `${row.provider}|${row.model_id}`, success,);
+  }
+
+  const calls = await db
+    .selectFrom("harness_calls as c",)
+    .innerJoin("harness_runs as r", "r.id", "c.run_id",)
+    .select([
+      "c.status as status",
+      "c.error_category as errorCategory",
+      "c.error as error",
+      "c.model as model",
+      "r.model as runModel",
+    ],)
+    .where("c.status", "in", HARNESS_RESULTS,)
+    .execute();
+
+  const tools = new Map<string, GradeBucket>();
+  for (const row of calls) {
+    if (isLimitLabeledAttempt({ errorMessage: row.error, reason: row.errorCategory, },)) {
+      excluded += 1;
+      continue;
+    }
+
+    const model = row.model ?? row.runModel;
+    if (model == null) { continue; }
+    addSample(tools, model, row.status === "ok" && row.errorCategory == null,);
+  }
+
+  return { completions, tools, excluded, };
+}
 /**
  * @param db
  * @param buckets
@@ -143,11 +203,24 @@ function addSample(buckets: Map<string, GradeBucket>, key: string, success: bool
 async function recordCompletionGrade(
   db: Kysely<DB>,
   buckets: Map<string, GradeBucket>,
-  opts: { metric: string; scopeKey: string; observedAt: string; limitExcluded?: boolean },
+  opts: { metric: string; scopeKey: string; observedAt: string; limitExcluded?: boolean; markers?: RegradeMarkers },
 ): Promise<number> {
   let graded = 0;
   for (const [key, bucket,] of buckets) {
     const score = reactionScore({ messages: bucket.samples, reactedMessages: bucket.successes, },);
+    const meta: Record<string, unknown> = {
+      samples: bucket.samples,
+      successes: bucket.successes,
+      std_error: score.stdError,
+      published: opts.limitExcluded === true ? false : score.published,
+      limit_excluded: opts.limitExcluded === true,
+      sample_floor: MIN_SAMPLE_FLOOR,
+      method: "beta-binomial",
+      prior_alpha: 1,
+      prior_beta: 9,
+    };
+
+    if (opts.markers) { meta.idempotency_key = opts.markers.idempotencyKey; }
     const written = await recordRanking(db, {
       scope: "instance",
       scopeKey: opts.scopeKey,
@@ -157,18 +230,9 @@ async function recordCompletionGrade(
       unit: "rate",
       basis: "measured",
       source: "loop-lore",
+      sourceVersion: opts.markers?.rubricVersion ?? null,
       observedAt: opts.observedAt,
-      meta: {
-        samples: bucket.samples,
-        successes: bucket.successes,
-        std_error: score.stdError,
-        published: opts.limitExcluded === true ? false : score.published,
-        limit_excluded: opts.limitExcluded === true,
-        sample_floor: MIN_SAMPLE_FLOOR,
-        method: "beta-binomial",
-        prior_alpha: 1,
-        prior_beta: 9,
-      },
+      meta,
     },);
 
     if (written) { graded++; }
@@ -260,4 +324,41 @@ export async function gradeModelsFromCompletions(
   const graded = completionRows + toolRows + excludedCompletions + excludedTools;
   getLogger().child({ module: "completion-grade", },).info("completion grading complete", { graded, },);
   return graded;
+}
+
+export interface CompletionRegradeResult {
+  rows: number;
+  excluded: number;
+  markers: RegradeMarkers;
+}
+
+/**
+ * Regrade after excluding 429/quota-labeled attempts. Writes new rows with
+ * distinct rubric/key markers at a fresh observed timestamp; old rows are
+ * never mutated, so measured-grade routing keeps its full history.
+ * @param db
+ * @param options - previous markers, fresh observedAt and regrade generation
+ * @returns rows appended, attempts excluded and the new markers
+ */
+export async function regradeModelsFromCompletions(
+  db: Kysely<DB>,
+  options: { previous: RegradeMarkers; observedAt: string; generation?: number },
+): Promise<CompletionRegradeResult> {
+  const markers = nextRegradeMarkers(options.previous, options.generation,);
+  const grades = await collectCompletionGrades(db,);
+  const completionRows = await recordCompletionGrade(db, grades.completions, {
+    metric: "completion_rate",
+    scopeKey: "local",
+    observedAt: options.observedAt,
+    markers,
+  },);
+
+  const toolRows = await recordCompletionGrade(db, grades.tools, {
+    metric: "tool_success_rate",
+    scopeKey: "harness",
+    observedAt: options.observedAt,
+    markers,
+  },);
+
+  return { rows: completionRows + toolRows, excluded: grades.excluded, markers, };
 }

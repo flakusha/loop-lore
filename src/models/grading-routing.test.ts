@@ -114,4 +114,39 @@ describe("loadGradingBoardScores", () => {
       sqlite.close();
     }
   });
+
+  it("uses the newest measured row after a regrade without mutating the old one", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const regradedAt = "2026-12-05T01:00:00.000Z";
+      for (
+        const [at, value, sourceVersion,] of [
+          [observedAt, 0.2, "v1",],
+          [regradedAt, 0.75, "v1-regrade-1",],
+        ] as const
+      ) {
+        await recordRanking(db, {
+          scope: "instance",
+          scopeKey: "local",
+          subjectKey: "local-a|qwen3-8b",
+          metric: "reaction_rate",
+          value,
+          unit: "rate",
+          basis: "measured",
+          source: "loop-lore",
+          sourceVersion,
+          observedAt: at,
+          meta: { messages: 40, published: true, sample_floor: 30, idempotency_key: `grade:${sourceVersion}`, },
+        },);
+      }
+
+      const scores = await loadGradingBoardScores(db,);
+      expect(scores.get("qwen3-8b",),).toBeCloseTo(0.75, 8,);
+      const rows = await db.selectFrom("model_rankings",).selectAll().execute();
+      expect(rows.length,).toBe(2,);
+      expect(rows.find((row,) => row.source_version === "v1")!.value,).toBeCloseTo(0.2, 8,);
+    } finally {
+      sqlite.close();
+    }
+  });
 });
