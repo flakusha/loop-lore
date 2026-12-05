@@ -2038,6 +2038,19 @@
     "source": ".plan/tickets/BUG-byok-store-rejects-non-openaicompatible-provider-names.md",
     "status": "done"
   },
+  "BUG-CACHE-RESIDENCY-TIEBREAK-UNREACHABLE-DEFAULT-ROUTING": {
+    "hash": "pending",
+    "extid": "BUG-CACHE-RESIDENCY-TIEBREAK-UNREACHABLE-DEFAULT-ROUTING",
+    "type": "BUG",
+    "title": "Cache-residency tie-break is unreachable under default routing gate",
+    "label": "bug",
+    "priority": "high",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-cache-residency-tiebreak-unreachable-default-routing.md",
+    "status": "open"
+  },
   "BUG-CALLAUX-GRACEFUL-FAILURE-THROWS-ON-EMPTY-CONFIG": {
     "epic": "",
     "extid": "BUG-CALLAUX-GRACEFUL-FAILURE-THROWS-ON-EMPTY-CONFIG",
@@ -5915,6 +5928,19 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/BUG-harness-fs-bridge-secret-recheck-toctou.md",
+    "status": "open"
+  },
+  "BUG-HARNESS-PROFILE-SELECTOR-QUOTA-DOUBLE-FETCH-TTL-BYPASS": {
+    "hash": "pending",
+    "extid": "BUG-HARNESS-PROFILE-SELECTOR-QUOTA-DOUBLE-FETCH-TTL-BYPASS",
+    "type": "BUG",
+    "title": "Harness profile selector fetches quota reports twice and bypasses TTL",
+    "label": "bug",
+    "priority": "medium",
+    "epic": "epic-external-harness-acp.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/BUG-harness-profile-selector-quota-double-fetch-ttl-bypass.md",
     "status": "open"
   },
   "BUG-HARNESS-QUEUE-BOOT-RECOVERY-FAILS-OTHER-INSTANCES-INFLIGHT-T": {
@@ -28216,6 +28242,19 @@
     "title": "Admin generation controls runtime surface",
     "type": "TASK"
   },
+  "TASK-ADMIN-GRADING-CHARACTERISTICS-RUNS-READ-SURFACE": {
+    "hash": "pending",
+    "extid": "TASK-ADMIN-GRADING-CHARACTERISTICS-RUNS-READ-SURFACE",
+    "type": "TASK",
+    "title": "Expose admin-only grading characteristics/runs read surface",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-admin-grading-characteristics-runs-read-surface.md",
+    "status": "open"
+  },
   "TASK-ADMIN-HANDLERS-LACK-EXPLICIT-REQUIREUSERID-FAIL-OPEN-STRUCTU": {
     "epic": "epic-runtime-integrity-fail-safes",
     "extid": "TASK-ADMIN-HANDLERS-LACK-EXPLICIT-REQUIREUSERID-FAIL-OPEN-STRUCTU",
@@ -33100,6 +33139,19 @@
     ],
     "title": "Bound/Linked Travel Prompts (User + LLM Migration Suggestion)",
     "type": "TASK"
+  },
+  "TASK-BOUNDED-ANONYMIZED-GRADING-REPORT-EXPORT": {
+    "hash": "pending",
+    "extid": "TASK-BOUNDED-ANONYMIZED-GRADING-REPORT-EXPORT",
+    "type": "TASK",
+    "title": "Add bounded anonymized grading report export (local, aggregate-only)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-bounded-anonymized-grading-report-export.md",
+    "status": "open"
   },
   "TASK-BRANCH-MERGE-CONTINUATION-SEMANTICS": {
     "hash": "e9a494f",
@@ -46817,6 +46869,19 @@
     "title": "harden canaccessnsfw require birth date",
     "type": "TASK"
   },
+  "TASK-HARDEN-GRADING-JOIN-KEYS-HARNESS-CHAT-CORRELATION": {
+    "hash": "pending",
+    "extid": "TASK-HARDEN-GRADING-JOIN-KEYS-HARNESS-CHAT-CORRELATION",
+    "type": "TASK",
+    "title": "Harden grading join keys for harness/chat dispatch correlation",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harden-grading-join-keys-harness-chat-correlation.md",
+    "status": "open"
+  },
   "TASK-HARMONIZE-QUEST-TYPE-TAXONOMY": {
     "epic": "epic-quests-encounters",
     "extid": "TASK-HARMONIZE-QUEST-TYPE-TAXONOMY",
@@ -52414,6 +52479,19 @@
     "title": "Task management integration (giwt ↔ loop-lore CLI/UI)",
     "type": "TASK"
   },
+  "TASK-MANUAL-REVIEW-ROUND-CHECKLIST-PROMOTION-EPIC-CLOSE": {
+    "hash": "pending",
+    "extid": "TASK-MANUAL-REVIEW-ROUND-CHECKLIST-PROMOTION-EPIC-CLOSE",
+    "type": "TASK",
+    "title": "Add manual review-round checklist for promotion/epic-close",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-release-010.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-manual-review-round-checklist-promotion-epic-close.md",
+    "status": "open"
+  },
   "TASK-MAP-BATTLE-EQUIPMENT": {
     "epic": "epic-item-systems-unification",
     "extid": "TASK-MAP-BATTLE-EQUIPMENT",
@@ -57921,6 +57999,19 @@
     "title": "Portable story bundle export import",
     "type": "TASK"
   },
+  "TASK-POST-SHIP-DEFECT-CROSS-REFERENCE-REVIEW-ROUNDS": {
+    "hash": "pending",
+    "extid": "TASK-POST-SHIP-DEFECT-CROSS-REFERENCE-REVIEW-ROUNDS",
+    "type": "TASK",
+    "title": "Add post-ship defect cross-reference rule (feeds grading/autoroute review rounds)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-release-010.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-post-ship-defect-cross-reference-review-rounds.md",
+    "status": "open"
+  },
   "TASK-PRECISE-PER-MODEL-LLAMA-SWAP-UNLOAD": {
     "hash": "7b050eb",
     "git_issue": "7b050eb",
@@ -59881,6 +59972,19 @@
     "tags": [],
     "title": "Reconcile epic-frontend-settings: verify settings UI, capture gaps",
     "type": "TASK"
+  },
+  "TASK-RECONCILE-GRADING-OBSERVATIONS-SHADOW-READ-API": {
+    "hash": "pending",
+    "extid": "TASK-RECONCILE-GRADING-OBSERVATIONS-SHADOW-READ-API",
+    "type": "TASK",
+    "title": "Reconcile grading-observations contract as shadow-only read API",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-reconcile-grading-observations-shadow-read-api.md",
+    "status": "open"
   },
   "TASK-RECONCILE-LEFTOVER-FINALIZE-STASH-0-RANDOM-EVENTS-POST-STORE": {
     "extid": "TASK-RECONCILE-LEFTOVER-FINALIZE-STASH-0-RANDOM-EVENTS-POST-STORE",
@@ -63913,6 +64017,32 @@
     "title": "Shadow context isolation — no cross-system leaks",
     "type": "TASK"
   },
+  "TASK-SHADOW-GRADING-RUNS-MODEL-CHARACTERISTICS-SCHEMA": {
+    "hash": "pending",
+    "extid": "TASK-SHADOW-GRADING-RUNS-MODEL-CHARACTERISTICS-SCHEMA",
+    "type": "TASK",
+    "title": "Add shadow grading_runs/model_characteristics schema and read model",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-shadow-grading-runs-model-characteristics-schema.md",
+    "status": "open"
+  },
+  "TASK-SHADOW-POST-HOC-GRADING-SESSION-OBSERVATIONS": {
+    "hash": "pending",
+    "extid": "TASK-SHADOW-POST-HOC-GRADING-SESSION-OBSERVATIONS",
+    "type": "TASK",
+    "title": "Add shadow post-hoc grading session over normalized observations",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-shadow-post-hoc-grading-session-observations.md",
+    "status": "open"
+  },
   "TASK-SHADOW-VISIBILITY-DEBUG-ASSISTANT": {
     "epic": "epic-hidden-carriage-context",
     "extid": "TASK-SHADOW-VISIBILITY-DEBUG-ASSISTANT",
@@ -64014,6 +64144,19 @@
     ],
     "source": ".plan/tickets/TASK-shared-text-surface-toolbar.md",
     "status": "done"
+  },
+  "TASK-SHIP-LEDGER-JSONL-IMPLEMENTED-SHIPPED-POST-SHIP": {
+    "hash": "pending",
+    "extid": "TASK-SHIP-LEDGER-JSONL-IMPLEMENTED-SHIPPED-POST-SHIP",
+    "type": "TASK",
+    "title": "Add ship-ledger JSONL for implemented-vs-shipped-vs-post-ship cross-reference",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-release-010.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-ship-ledger-jsonl-implemented-shipped-post-ship.md",
+    "status": "open"
   },
   "TASK-SHOW-ASSETS-SCENES-WORLDS-ITEMS-TO-CHARACTER-VIA-CHAT-CONTEX": {
     "epic": "epic-context-injection-templates",
@@ -66142,6 +66285,19 @@
     "epic": "",
     "tags": [],
     "source": ".plan/tickets/TASK-TIER-1-PLATFORM-CONFIG-EXAMPLES-GROQ-MISTRAL-DEEPSEEK-OPENRO.md",
+    "status": "open"
+  },
+  "TASK-TIER6-ADVISORY-ROUTING-INFLUENCE-MODEL-CHARACTERISTICS": {
+    "hash": "pending",
+    "extid": "TASK-TIER6-ADVISORY-ROUTING-INFLUENCE-MODEL-CHARACTERISTICS",
+    "type": "TASK",
+    "title": "Add tier-6 advisory routing influence from model characteristics (shadow-gated)",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tier6-advisory-routing-influence-model-characteristics.md",
     "status": "open"
   },
   "TASK-TIGHTEN-SAFEPARSEINT-TO-STRICT-BASE-10-CONTRACT": {
@@ -70207,6 +70363,19 @@
     "tags": [],
     "title": "XMPP Integration",
     "type": "TASK"
+  },
+  "TASK-ZERO-SHOT-PRE-RUN-ROUTING-ANALYZER-GATED-OFF": {
+    "hash": "pending",
+    "extid": "TASK-ZERO-SHOT-PRE-RUN-ROUTING-ANALYZER-GATED-OFF",
+    "type": "TASK",
+    "title": "Add 0-shot no-execution pre-run routing analyzer (gated off)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-model-rankings-history.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-zero-shot-pre-run-routing-analyzer-gated-off.md",
+    "status": "open"
   },
   "TASK-ZOD-VS-TYPEBOX-DOCS-CODE-RECONCILIATION": {
     "epic": "epic-shared-schemas",
