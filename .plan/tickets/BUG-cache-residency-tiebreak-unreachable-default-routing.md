@@ -3,7 +3,7 @@
 
 # BUG: Cache-residency tie-break is unreachable under default routing gate
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Small
 **Epic:** epic-model-rankings-history.md
@@ -83,3 +83,4 @@ No new routing strategy, no default score-based reorder, no always-on router con
 - `.tmp/research/ticket-drafts-model-grading-gap2-and-fixups-2026-12-05.md` (4)
 - `.tmp/research/model-grading-worktree-finalization-review-2026-12-05.md`
 - `.tmp/research/model-grading-autorouting-gaps-2026-12-05.md`
+**Resolution:** Already fixed on dev by landing f51d08834.

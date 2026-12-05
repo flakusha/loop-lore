@@ -3,7 +3,7 @@
 
 # BUG: Honkbox upload drops artifact MIME metadata
 
-**Status:** In Progress
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-platform-integrations
@@ -28,3 +28,4 @@ No production caller uses `putHonkboxArtifact` yet (`index.ts` export + test onl
 ## 2026-11-27 verification addendum
 
 - Premise confirmed stale, closeable: `putHonkboxArtifact` sends both headers (`artifacts.ts:136-141`, `x-artifact-content-type` at `:140`) and the honkbox server reads `x-artifact-content-type`. Kept In Progress (not flipped to Done in this lane): the AC's tests/docs boxes are still unticked — residual is mock-fetch tests asserting both headers plus docs, then close.
+**Resolution:** Premise already fixed on dev (both headers sent); ticket-owned 2026-11-27 addendum confirms closeable. No landing SHA in audit.

@@ -3,7 +3,7 @@
 
 # BUG: Reroute tool side-effect idempotency
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-integration
@@ -57,3 +57,4 @@ Evidence: `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 it
 
 - `.tmp/research/autorouting-grading-remaining-questions-1205.md` §4 item 9
 - `.tmp/research/autorouting-free-models-cross-harness-1205.md` §2 A18
+**Resolution:** Already fixed on dev by landings a45d00bcb, 42953c4af, b5a6eabf1.

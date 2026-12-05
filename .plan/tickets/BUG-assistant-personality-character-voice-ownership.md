@@ -3,7 +3,7 @@
 
 # BUG: Character-voice persona can render another user's private card
 
-**Status:** Not Started
+**Status:** Done
 
 **Priority:** High
 
@@ -35,4 +35,5 @@ git issue: 567fe0f
 - `src/assistant/personality/composer.ts` (`renderCharacter`)
 - `src/assets/service/read.ts` (visibility-filter precedent), `src/routes/actor-access.ts`
 
+**Resolution:** Already fixed on dev by landing 078993a4c.
 **Related:** `.tmp/research/harness-app-integration-2026-12-03-lolo-only.md` (§3), `epic-harness-integration.md`

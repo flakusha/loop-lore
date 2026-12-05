@@ -3,7 +3,7 @@
 
 # BUG: admin model-news weight-change test times out under parallel-coverage load
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Tags:** flaky-test, load-induced
@@ -26,3 +26,4 @@ This sibling instance shares the same root cause (Bun's 5000 ms default per-test
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+**Resolution:** Already fixed on dev by landing 2867fdc07 (class fix 1c86ce265).

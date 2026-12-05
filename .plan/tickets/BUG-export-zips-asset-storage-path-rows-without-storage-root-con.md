@@ -3,7 +3,7 @@
 
 # BUG: Export zips asset storage_path rows without storage-root containment
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-assistant-entity-access
@@ -23,3 +23,4 @@ src/routes/export-shared/assets.ts:23 (exportAssetsToZip) reads the DB-controlle
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+**Resolution:** Already fixed on dev by landing e38a33e27.

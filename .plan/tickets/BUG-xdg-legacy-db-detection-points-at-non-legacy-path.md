@@ -3,7 +3,7 @@
 
 # BUG: XDG legacy-db detection points at a non-legacy path and never fires
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-multi-instance-reconciliation
@@ -42,3 +42,4 @@ Minimal fix (report 01 §(c) F5): make `LEGACY_DATA_DIR` a **list** of historica
 - [ ] The live instance database is never reported as "legacy".
 - [ ] The operator guide lists the historical locations and what to do with them.
 - [ ] Tests passing, documentation updated.
+**Resolution:** Already fixed on dev by landing b143e1481.
