@@ -148,6 +148,7 @@ function sseCheckResponse(execution: CheckExecution, cwd: string, timeoutMs: num
               const durationMs = typeof ss.durationMs === "number" && Number.isFinite(ss.durationMs,)
                 ? ss.durationMs
                 : Date.now() - startMs;
+
               summary = { gates: total, passed, failed, durationMs, };
             }
           }

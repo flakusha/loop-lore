@@ -86,6 +86,7 @@ function valueSchema(descriptor: UserSettingDescriptor,) {
       if (descriptor.recordValue === "comfyUiModel") {
         return t.Record(t.String(), ComfyUIModelSelectionSchema,);
       }
+
       if (descriptor.recordValue === "string") { return t.Record(t.String(), t.String(),); }
       return t.Record(t.String(), t.Unknown(),);
   }

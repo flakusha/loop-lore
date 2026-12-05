@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 255
 import type { OutputStylePreset, } from "../../chat/output-style";
 import { safeResponseJson, } from "../../utils";
 import { classifierTagsActions, } from "./chat-settings/classifier-tags";

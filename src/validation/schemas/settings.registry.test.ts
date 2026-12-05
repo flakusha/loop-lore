@@ -40,8 +40,10 @@ describe("user settings registry contract", () => {
         const stringSchema = descriptor.nullable
           ? (property.anyOf as Property[])[0]!
           : property;
+
         expect(stringSchema.maxLength,).toBe(descriptor.maxLength,);
       }
+
       if (descriptor.minimum !== undefined) { expect(property.minimum,).toBe(descriptor.minimum,); }
       if (descriptor.maximum !== undefined) { expect(property.maximum,).toBe(descriptor.maximum,); }
       if (descriptor.type === "enum") { expect(property.enum,).toEqual(descriptor.options,); }

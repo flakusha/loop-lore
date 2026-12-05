@@ -52,8 +52,10 @@ export async function generateSDAPI(
   const images = typeof payload === "object" && payload !== null && !Array.isArray(payload,) && "images" in payload
     ? payload.images
     : undefined;
+
   if (!Array.isArray(images,) || !images.every((img,): img is string => typeof img === "string")) {
     return failure("Image generation failed: expected images array of strings", 502,);
   }
+
   return decodeImages(images, "image/png",);
 }

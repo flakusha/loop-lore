@@ -6,6 +6,8 @@ import type { AstGrepExecution, AstGrepExecutionResult, } from "./ast-grep-cli";
 import {
   AST_GREP_REWRITE,
   AST_GREP_SEARCH,
+  astGrepRewriteTool,
+  astGrepSearchTool,
   createAstGrepRewriteTool,
   createAstGrepSearchTool,
 } from "./ast-grep-tools";
@@ -42,5 +44,19 @@ describe("ast-grep tool definitions", () => {
     expect(backend.calls()[0]?.argv,).toContain("-r",);
     expect(backend.calls()[0]?.argv,).toContain("-U",);
     expect(tool.name,).toBe(AST_GREP_REWRITE,);
+  });
+});
+
+describe("default tool definitions", () => {
+  test("defaults carry their canonical names", () => {
+    expect(astGrepSearchTool.name,).toBe(AST_GREP_SEARCH,);
+    expect(astGrepRewriteTool.name,).toBe(AST_GREP_REWRITE,);
+  });
+
+  test("defaults validate params before touching the executor", async () => {
+    const search = await astGrepSearchTool.handler({ pattern: "  ", },);
+    expect(search.isError,).toBe(true,);
+    const rewrite = await astGrepRewriteTool.handler({ pattern: "x", rewrite: "", },);
+    expect(rewrite.isError,).toBe(true,);
   });
 });

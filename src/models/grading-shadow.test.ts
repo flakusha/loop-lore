@@ -3,7 +3,13 @@
 
 import { describe, expect, test, } from "bun:test";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
-import { gradeObservations, runGradingShadow, shadowWindow, } from "./grading-shadow";
+import {
+  collectGenerationAttempts,
+  gradeObservations,
+  runGradingShadow,
+  runShadowGradingFromAttempts,
+  shadowWindow,
+} from "./grading-shadow";
 import type { GradingObservation, } from "./grading-shadow";
 
 const gradeOptions = {
@@ -133,6 +139,40 @@ describe("shadow grading persistence", () => {
       expect(runs.length,).toBe(1,);
       expect(rows.length,).toBe(1,);
       expect(runs[0]!.id,).toBe(first.runId,);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
+});
+
+describe("shadow grading from stored attempts", () => {
+  test("grades an empty attempt window idempotently", async () => {
+    const fixture = await createTestDb();
+    try {
+      const now = "2026-12-05T03:00:00.000Z";
+      const window = shadowWindow({ now, windowMs: 3 * 3_600_000, },);
+      expect(await collectGenerationAttempts(fixture.db, { window, },),).toEqual([],);
+
+      const first = await runShadowGradingFromAttempts(fixture.db, { rubricVersion: "v1", now, },);
+      expect(first.created,).toBe(true,);
+      expect(first.stats.observations,).toBe(0,);
+
+      const second = await runShadowGradingFromAttempts(fixture.db, { rubricVersion: "v1", now, },);
+      expect(second.created,).toBe(false,);
+      expect(second.runId,).toBe(first.runId,);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
+
+  test("rejects an inverted collection window", async () => {
+    const fixture = await createTestDb();
+    try {
+      await expect(
+        collectGenerationAttempts(fixture.db, {
+          window: { from: "2026-12-05T03:00:00.000Z", to: "2026-12-05T01:00:00.000Z", },
+        },),
+      ).rejects.toThrow("Invalid collection window",);
     } finally {
       await destroyTestDb(fixture,);
     }

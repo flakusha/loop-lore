@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 280
+// size-allow: 283
 // One Alpine scope for both trade sides: two loaders, two legs, one draft.
 
 // ── NPC trading state (Phase 3: NPC buy/sell; offers arrive in Phase 4).

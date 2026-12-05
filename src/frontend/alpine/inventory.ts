@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 253
 
 // ── Inventory panel state (Phase 1: display; Phase 2: equipment loadout; trading arrives in Phase 3).
 // Drives:

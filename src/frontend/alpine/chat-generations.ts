@@ -44,7 +44,6 @@ import {
 
 const log = rootLog.child({ module: "chat", },);
 const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
-const getDOMPurify = () => globalThis.__DOMPurify as { sanitize(html: string, config?: unknown,): string } | undefined;
 
 export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
   /**
