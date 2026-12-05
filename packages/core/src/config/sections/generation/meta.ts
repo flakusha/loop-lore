@@ -101,6 +101,10 @@ export const generationMeta = {
           type: "number",
           description: "Hard cap on the fallback chain; entries past it are dropped",
         },
+        characteristicTieBreak: {
+          type: "boolean",
+          description: "Advisory characteristic tie-break after hard gates (default: false)",
+        },
         rules: {
           type: "array",
           description: "Per-task-type strategy overrides (taskType + strategy)",
