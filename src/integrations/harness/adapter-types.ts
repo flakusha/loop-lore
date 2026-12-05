@@ -305,6 +305,10 @@ export interface ThreadSpawnScope {
 export interface HarnessAdapterCommandOptions {
   /** Working directory for session/new. */
   cwd?: string;
+  /** Explicit server-resolved fs root — never the process cwd fallback. */
+  sandboxRoot?: string;
+  /** Optional bubblewrap binary path; confinement is opt-in and fails closed. */
+  bwrapPath?: string;
   /**
    * The per-thread spawn scope (thread id, FS root, mount paths). Absent on
    * the shared per-profile connection.

@@ -4,8 +4,8 @@
 /**
  * The session runs in the directory the permission gate judges: a profile's
  * configured `sandboxRoot` is the adapter's cwd, so the agent works inside
- * the sandbox instead of somewhere else. Without a configured root the
- * session keeps the process cwd.
+ * the sandbox instead of somewhere else. Without a configured root an
+ * fs-capable profile refuses to spawn — there is no process-cwd fallback.
  *
  * Resource contract (parallel-safe): every test owns a fresh fixture
  * subprocess (startFakeAcp: unique mkdtemp dir, no ports) and its own
@@ -68,18 +68,17 @@ describe("harness runtime session cwd (fake ACP fixture)", () => {
     expect(sessionParams(server.readLog(),)?.cwd,).toBe(root,);
   });
 
-  it("keeps the process cwd when the profile configures no sandbox root", async () => {
-    const server = serve({ FAKE_MODELS: "m", FAKE_LOG_PARAMS: "1", },);
+  it("refuses an fs-capable profile with no sandbox root", async () => {
     const runtime = createHarnessRuntime({
       acp: {
         enabled: true,
-        profiles: [{ name: "p", command: server.argv, tiers: {}, },],
+        profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },],
       },
     },);
 
-    await runtime.registry.ensureProbed("p",);
-
-    expect(sessionParams(server.readLog(),)?.cwd,).toBe(process.cwd(),);
+    const probed = await runtime.registry.ensureProbed("p",);
+    expect(probed.state,).toBe("unhealthy",);
+    expect(probed.error,).toContain("sandboxRoot is required",);
   });
 
   it("passes one per-turn worktree root to the session, permission and fs bridges", async () => {

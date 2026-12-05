@@ -16,6 +16,7 @@ import { deleteConfig, getConfigValue, } from "../../admin/config";
 import { type AcpProfileConfig, type HarnessConfig, } from "../../config/schema/harness";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
+  CredentialInDbSettingsError,
   getHarnessAdminFileConfig,
   getHarnessAdminSettings,
   HARNESS_SETTINGS_ACKS_KEY,
@@ -40,6 +41,7 @@ const FILE_CONFIG: HarnessConfig = {
         name: "omp-main",
         command: ["omp", "acp",],
         tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
+        sandboxRoot: process.cwd(),
       },
       {
         name: "codex-sub",
@@ -47,11 +49,13 @@ const FILE_CONFIG: HarnessConfig = {
         harness: "codex",
         transport: "acp",
         tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
+        sandboxRoot: process.cwd(),
       },
       {
         name: "ack-in-file",
         command: ["omp", "acp",],
         tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
+        sandboxRoot: process.cwd(),
         tosGrayzoneAcknowledged: true,
       },
     ],
@@ -151,6 +155,34 @@ describe("harness admin settings store", () => {
     expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_ACKS_KEY,),).toBeUndefined();
   });
 
+  it("redacts file-only profile credentials from the read view", () => {
+    resetHarnessAdminSettings();
+    const fileSecret = "sk-file-only-credential-value";
+    initHarnessAdminSettings({
+      enabled: false,
+      profiles: [{ name: "keyed", command: ["omp", "acp", "--token", fileSecret,], tiers: {}, },],
+    },);
+
+    const view = getHarnessAdminSettings();
+    expect(JSON.stringify(view,),).not.toContain(fileSecret,);
+    expect(view.profiles[0],).toEqual({
+      name: "keyed",
+      flavor: "omp",
+      transport: "acp",
+      tosGrayzoneAcknowledged: false,
+    },);
+  });
+
+  it("refuses credential material in a DB-backed patch before persisting", async () => {
+    resetHarnessAdminSettings();
+    initHarnessAdminSettings(FILE_CONFIG.acp,);
+    await deleteConfig(fixture.db, HARNESS_SETTINGS_ENABLED_KEY,);
+    const patch = { enabled: true, apiKey: "sk-abcdefghijklmnop", } as Parameters<typeof saveHarnessAdminSettings>[1];
+
+    await expect(saveHarnessAdminSettings(fixture.db, patch,),).rejects.toBeInstanceOf(CredentialInDbSettingsError,);
+    expect(await getConfigValue(fixture.db, HARNESS_SETTINGS_ENABLED_KEY,),).toBeUndefined();
+  });
+
   it("re-confirming the same acknowledgement is idempotent", async () => {
     resetHarnessAdminSettings();
     initHarnessAdminSettings(FILE_CONFIG.acp,);
@@ -175,6 +207,7 @@ describe("harness admin settings store", () => {
         fast: { model: "test-provider/test-model", capabilities: ["tools",], },
       },
       tosGrayzoneAcknowledged: true,
+      sandboxRoot: process.cwd(),
     };
 
     initHarnessAdminSettings({ enabled: true, profiles: [gated,], },);

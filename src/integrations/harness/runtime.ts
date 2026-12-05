@@ -35,7 +35,7 @@
 import type { Kysely, } from "kysely";
 import { type FileHandle, open, realpath, } from "node:fs/promises";
 import { resolve, } from "node:path";
-import type { HarnessAcpConfig, } from "../../config/schema/harness";
+import { type HarnessAcpConfig, HarnessFsRootRequiredError, } from "../../config/schema/harness";
 import type { DB, } from "../../db/schema";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
@@ -338,8 +338,8 @@ export async function writeSandboxedText(root: string, path: string, content: st
 
 /**
  * The configured sandbox root for one profile, resolved absolute. Absent =
- * undefined, so the caller keeps its own default (the connection cwd, then
- * the process cwd) — the knob only overrides the root when set.
+ * undefined: an fs-capable profile refuses to spawn rather than falling back
+ * to the process cwd; a non-fs profile keeps its connection cwd.
  * @param acp - the `harness.acp` snapshot
  * @param profile - the profile name
  * @returns the resolved root, or undefined when the profile configures none.
@@ -357,17 +357,15 @@ function sandboxRootFor(acp: HarnessAcpConfig, profile: string,): string | undef
  * the caller's (or the production flavor-resolving one) so every adapter
  * connection reports asks into the queue and withdrawals out of it. The
  * sandbox root an ask is judged against is the profile's configured
- * `sandboxRoot` when it has one (resolved absolute), else the connection's
- * own cwd (session/new cwd); production profiles pass none, so that is
- * `process.cwd()` — the same default the adapter hands to session/new.
+ * `sandboxRoot` (resolved absolute) or, for a thread, its own thread dir.
+ * There is NO process.cwd() fallback: an fs-capable profile with no root
+ * refuses to build its adapter.
  * A configured root also becomes the adapter's cwd, so the agent works in
  * the very directory its asks are judged against, and it confines the
  * `fs/read_text_file` and `fs/write_text_file` bridges — the advertised
  * capabilities are backed by real handlers, not by bridges that answer
- * "unsupported". With no configured
- * root the bridge therefore serves the PROCESS cwd: the very directory the
- * permission asks are judged against, so the bridge never reaches further
- * than the permission surface does.
+ * "unsupported". A profile with `fs:false` advertises no bridges and keeps
+ * its previous cwd; no filesystem path is widened by this composition.
  * @param options - config snapshot + optional factory override
  * @returns the composed runtime.
  */
@@ -389,23 +387,39 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
 
   const queueFactory: HarnessAdapterFactory = async (profile, command, opts,) => {
     const configured = sandboxRootFor(options.acp, profile,);
+    const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
     // A THREAD's FS root is its thread dir: the thread scope wins over
     // everything else, so a thread never works in (and is never judged
     // against) a directory another principal owns. Otherwise a per-turn
     // worktree root (passed as cwd by the selector) wins over the static
-    // profile knob; every knob below reads this ONE resolved root.
+    // profile knob; only the registry's process-cwd default is never a root.
     const thread = opts?.thread;
     const threadRoot = thread?.root;
     // The read/write bridges are confined to the SAME root the asks are
     // judged against, so the advertised `fs` capabilities are backed. ACP
     // routes no permission ask through a file read or write.
-    const root = threadRoot ?? opts?.cwd ?? configured ?? process.cwd();
-    const configuredProfile = options.acp.profiles.find((p,) => p.name === profile);
+    // Thread root, then per-turn cwd, then configured root. The registry's
+    // process-cwd default is NOT a root: an fs-capable profile with none
+    // refuses to spawn instead of bridging the server's own directory.
+    const explicitCwd = opts?.cwd !== undefined && opts.cwd !== process.cwd() ? opts.cwd : undefined;
+    const sandboxRoot = threadRoot ?? explicitCwd ?? configured;
+    const fsCapable = configuredProfile?.fs !== false;
+    if (fsCapable && sandboxRoot === undefined) {
+      throw new HarnessFsRootRequiredError(profile,);
+    }
+
+    const root = sandboxRoot ?? opts?.cwd;
     const adapter = await baseFactory(profile, command, {
       ...opts,
       cwd: root,
-      readTextFile: (path,) => readSandboxedText(root, path,),
-      writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
+      ...(fsCapable && root !== undefined
+        ? {
+          readTextFile: (path,) => readSandboxedText(root, path,),
+          writeTextFile: (path, content,) => writeSandboxedText(root, path, content,),
+        }
+        : {}),
+      ...(sandboxRoot === undefined ? {} : { sandboxRoot, }),
+      ...(configuredProfile?.bwrapPath === undefined ? {} : { bwrapPath: configuredProfile.bwrapPath, }),
       protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,
       mcpServers: configuredProfile?.mcpServers ?? opts?.mcpServers,
       // A THREAD's advertised workspace is exactly its thread dir: the admin
@@ -419,7 +433,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
           .submit({
             profile,
             pending,
-            sandboxRoot: root,
+            sandboxRoot: root ?? process.cwd(),
             ...(thread ? { threadId: thread.threadId, ownerUserId: thread.userId, } : {}),
           },)
           .catch((error: unknown,) => {
