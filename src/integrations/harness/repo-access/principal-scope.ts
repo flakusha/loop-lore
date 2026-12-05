@@ -1,3 +1,5 @@
+// size-allow: 251
+// The shared ref guard adds one code line; splitting the security resolver is out of scope.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
@@ -295,6 +297,14 @@ export function setTurnWorktreeListerForTests(
 /** Single-segment ref: no `/`, no `..`, no absolute or traversal form. */
 const TURN_WORKTREE_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 
+/**
+ * Type guard for a single-segment worktree ref — the shared authority for
+ * grant writes and lookups, using the same pattern as the path resolver.
+ * @param ref - unknown caller input
+ * @returns true when ref is a usable bare worktree ref
+ */
+export const isTurnWorktreeRef = (ref: unknown,): ref is string =>
+  typeof ref === "string" && TURN_WORKTREE_REF_PATTERN.test(ref,);
 /** Typed refusal, the only failure shape this resolver returns. */
 function denyTurnWorktree(
   code: Exclude<TurnWorktreeRootResolution, { ok: true }>["code"],

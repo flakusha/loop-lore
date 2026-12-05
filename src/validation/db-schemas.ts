@@ -4331,3 +4331,14 @@ export const AccountTokensSchema = t.Object({
   consumed_at: t.Optional(t.Number(),),
   channel: t.Optional(t.String(),),
 },);
+
+// ── user_worktree_grants ────────────────────────────────────────────
+export const UserWorktreeGrantsSchema = t.Object({
+  user_id: t.String(),
+  worktree_ref: t.String(),
+  granted_by: t.String(),
+  granted_at: t.Optional(t.String(),),
+  expires_at: t.Optional(t.String(),),
+  revoked_at: t.Optional(t.String(),),
+  revoked_by: t.Optional(t.String(),),
+},);

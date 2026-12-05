@@ -34,31 +34,31 @@ import {
   type TurnWorktreeRootResolution,
 } from "../../integrations/harness/repo-access/principal-scope";
 
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * /rtk and /ctx — chat commands for the opt-in rtk/lean-ctx tools.
- *
- * so argv, allowlists, path scope, env scrubbing and timeouts cannot drift.
- * Output comes back as a system message: dispatchCommand inserts it into the
- * chat row set, which is what the web assistant and TUI both render.
- */
+import { resolve, } from "node:path";
+import {
+  CTX_CALL,
+  ctxCallTool,
+  externalToolsEnabled,
+  RTK_RUN,
+  rtkRunTool,
+} from "../../harness/external-tools";
+import { resolveUserWorktreeGrant, } from "../../integrations/harness/repo-access/user-worktree-grants";
 
 /** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
 const CHAT_OUTPUT_LIMIT = 8000;
 
+/** Shared refusal text for every user-worktree denial. */
+const WORKTREE_DENIED = "no server-issued worktree assignment for this command";
 /** Injection seams so tests never spawn rtk/lean-ctx or depend on process env. */
 export interface ExternalCommandDeps {
   readonly enabled?: () => boolean;
   readonly rtkTool?: ToolDefinition;
   readonly ctxTool?: ToolDefinition;
-  readonly execute?: (
-    tool: ToolDefinition,
-    params: Record<string, unknown>,
-    ctx?: ToolExecutionContext,
-  ) => Promise<ToolResult>;
+  readonly execute?: typeof executePluginTool;
   /** Server-issued scope for `--worktree`; never derived from chat input. */
   readonly principal?: RepoAccessPrincipal;
+  /** Server-issued grant lookup for user principals lacking an assignment. */
+  readonly resolveGrant?: typeof resolveUserWorktreeGrant;
   /** Test seams; production uses the real resolver and rooted tool factory. */
   readonly resolveWorktree?: (
     ref: string,
@@ -74,6 +74,7 @@ interface ScopedToolExecutionContext extends ToolExecutionContext {
   readonly scope?: ExternalToolScope;
 }
 
+// hint: Structural and logic conflict. Both design and behavior differ.
 function toolContext(ctx: CommandContext,): ScopedToolExecutionContext | undefined {
   if (!ctx.db) { return undefined; }
   return {
@@ -95,21 +96,36 @@ function formatResult(label: string, result: ToolResult,): CommandResult {
 }
 
 function disabledResult(name: string,): CommandResult {
-  return {
-    systemMessage: `\`/${name}\` is unavailable. Set LOOP_LORE_EXTERNAL_TOOLS=1 to enable it.`,
-    handled: true,
-  };
+  return { systemMessage: `\`/${name}\` is unavailable. Set LOOP_LORE_EXTERNAL_TOOLS=1 to enable it.`, handled: true, };
 }
 
 function worktreeRefusal(code: string, message: string,): CommandResult {
   return { systemMessage: `**Worktree refused:** ${code}: ${message}`, handled: true, };
 }
+
+/** Upgrade an unassigned user principal from a live grant, or deny the turn. */
+async function grantedPrincipal(
+  ctx: CommandContext,
+  deps: ExternalCommandDeps,
+  ref: string,
+): Promise<{ ok: true; principal: RepoAccessPrincipal | undefined } | { ok: false; result: CommandResult }> {
+  const fromCtx = ctx.principal;
+  if (!fromCtx || (fromCtx.kind !== "user" && fromCtx.kind !== "user-worktree") || fromCtx.agentWorktree) {
+    return { ok: true, principal: ctx.principal ?? deps.principal, };
+  }
+
+  const userId = fromCtx.userId ?? ctx.userId;
+  if (typeof userId !== "string" || !ctx.db) {
+    return { ok: false, result: worktreeRefusal("worktree_denied", WORKTREE_DENIED,), };
+  }
+
+  const grant = await (deps.resolveGrant ?? resolveUserWorktreeGrant)({ database: ctx.db, userId, worktreeRef: ref, },);
+  if (!grant.ok) { return { ok: false, result: worktreeRefusal("worktree_denied", WORKTREE_DENIED,), }; }
+  const path = resolve(process.cwd(), "tree", grant.grant.worktreeRef,);
+  return { ok: true, principal: { ...fromCtx, agentWorktree: path, }, };
+}
 /** Build both handlers; defaults use the real registered tools. */
-export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
-  readonly rtk: CommandHandler;
-  readonly ctx: CommandHandler;
-  readonly tools: CommandHandler;
-} {
+export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
   const enabled = deps.enabled ?? externalToolsEnabled;
   const rtkTool = deps.rtkTool ?? rtkRunTool;
   const ctxTool = deps.ctxTool ?? ctxCallTool;
@@ -132,12 +148,12 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
       return { ok: false, result: worktreeRefusal("worktree_ref_invalid", "worktree ref must be a string",), };
     }
 
-    const principal = ctx.principal ?? deps.principal;
+    const granted = await grantedPrincipal(ctx, deps, ref,);
+    if (!granted.ok) { return { ok: false, result: granted.result, }; }
+    let principal = granted.principal;
+
     if (!principal || (principal.kind === "internal-service" ? !ctx.principal : !principal.agentWorktree)) {
-      return {
-        ok: false,
-        result: worktreeRefusal("worktree_denied", "no server-issued worktree assignment for this command",),
-      };
+      return { ok: false, result: worktreeRefusal("worktree_denied", WORKTREE_DENIED,), };
     }
 
     const resolution = deps.resolveWorktree
@@ -164,10 +180,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     if (!invocation.ok) { return invocation.result; }
     const effective = invocation.args;
     if (effective.length === 0) {
-      return {
-        systemMessage: "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.",
-        handled: true,
-      };
+      return { systemMessage: "Usage: /rtk <subcommand> [args…] — read-only rtk commands only.", handled: true, };
     }
 
     return formatResult(
@@ -182,10 +195,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     if (!invocation.ok) { return invocation.result; }
     const [tool, ...rest] = invocation.args;
     if (!tool || rest.length === 0) {
-      return {
-        systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}',
-        handled: true,
-      };
+      return { systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}', handled: true, };
     }
 
     const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
@@ -204,8 +214,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
     );
   };
 
-  // discover_tools capability (chat surface): the filtered catalog by
-  // default, one tool's full schema only when the caller names it.
+  // Catalog by default; one tool's full schema when named.
   const tools: CommandHandler = async (args, ctx,) => {
     if (!enabled()) { return disabledResult("tools",); }
     const [selector,] = args;
@@ -216,12 +225,8 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
       // caller's rank is simply unknown to them.
       const schema = schemaFor(selector, filterRegistry({ role, allowWrite: true, }, registry,),);
       if (!schema) {
-        return {
-          systemMessage: `Unknown tool ${selector}. Registered: ${
-            filterRegistry({ role, allowWrite: true, }, registry,).map((entry,) => entry.name).join(", ",) || "none"
-          }.`,
-          handled: true,
-        };
+        const known = filterRegistry({ role, allowWrite: true, }, registry,).map((e,) => e.name).join(", ",) || "none";
+        return { systemMessage: `Unknown tool ${selector}. Registered: ${known}.`, handled: true, };
       }
 
       return formatResult(`tool ${selector}`, { content: jsonStringifyOr(schema, "{}",), isError: false, },);
@@ -239,8 +244,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},): {
 
 const commands = createExternalToolCommands();
 
-// Hidden from the palette like other opt-in commands: direct slash input still
-// reaches the handlers, which fail closed until the operator sets the flag.
+// Hidden from the palette; direct slash input still fails closed until enabled.
 registerCommand("rtk", commands.rtk, {
   available: false,
   requiredRole: "owner",
@@ -255,8 +259,7 @@ registerCommand("ctx", commands.ctx, {
   limits: { timeoutMs: 25_000, memoryMb: 256, },
 },);
 
-// discover_tools surface — catalog is read-only, so it stays available to
-// every chat role; schema expansion is role-filtered inside the handler.
+// discover_tools: read-only catalog for every role; schema expansion is role-filtered.
 registerCommand("tools", commands.tools, {
   available: false,
   capabilities: ["read-lore",],
