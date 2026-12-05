@@ -38083,6 +38083,24 @@
     "source": ".plan/tickets/TASK-config-json-schemas-omit-autostart-llamaswap-honkbox-and-com.md",
     "status": "done"
   },
+  "TASK-CONFIG-MENU-EDITABILITY-CATALOG-CONTRACT": {
+    "hash": "pending",
+    "extid": "TASK-CONFIG-MENU-EDITABILITY-CATALOG-CONTRACT",
+    "type": "TASK",
+    "title": "Config menu editability catalog contract",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-backend-integration",
+    "project": "",
+    "tags": [
+      "config-menu",
+      "catalog",
+      "validation",
+      "tests"
+    ],
+    "source": ".plan/tickets/TASK-config-menu-editability-catalog-contract.md",
+    "status": "open"
+  },
   "TASK-CONFIG-MIGRATION-TOOL": {
     "epic": "epic-config-file-separation",
     "extid": "TASK-CONFIG-MIGRATION-TOOL",
@@ -38095,6 +38113,43 @@
     "tags": [],
     "title": "Config Migration Tool",
     "type": "TASK"
+  },
+  "TASK-CONFIG-PARITY-SECRET-NON-EXPOSURE": {
+    "hash": "pending",
+    "extid": "TASK-CONFIG-PARITY-SECRET-NON-EXPOSURE",
+    "type": "TASK",
+    "title": "Config parity secret non-exposure",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-contract-and-config-tooling",
+    "project": "",
+    "tags": [
+      "security",
+      "secrets",
+      "config-manifest",
+      "tui",
+      "harness"
+    ],
+    "source": ".plan/tickets/TASK-config-parity-secret-non-exposure.md",
+    "status": "open"
+  },
+  "TASK-CONFIG-SURFACE-MANIFEST-AND-DRIFT-GATE": {
+    "hash": "pending",
+    "extid": "TASK-CONFIG-SURFACE-MANIFEST-AND-DRIFT-GATE",
+    "type": "TASK",
+    "title": "Config surface manifest and drift gate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-contract-and-config-tooling",
+    "project": "",
+    "tags": [
+      "config",
+      "manifest",
+      "drift",
+      "automation"
+    ],
+    "source": ".plan/tickets/TASK-config-surface-manifest-and-drift-gate.md",
+    "status": "open"
   },
   "TASK-CONFIG-UPGRADE-MERGE-ON-VERSION-BUMP-DEFAULTSDEEP-STYLE": {
     "hash": "a53c504",
@@ -43772,6 +43827,25 @@
     "source": ".plan/tickets/TASK-feat-api-emit-deprecation-headers-on-legacy-unversioned-api-.md",
     "status": "Not Started"
   },
+  "TASK-FEATURE-PROFILE-WEB-TERMINAL-EDITOR-EXPOSURE": {
+    "hash": "pending",
+    "extid": "TASK-FEATURE-PROFILE-WEB-TERMINAL-EDITOR-EXPOSURE",
+    "type": "TASK",
+    "title": "Feature profile web terminal editor exposure",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-backend-integration",
+    "project": "",
+    "tags": [
+      "features",
+      "web",
+      "terminal",
+      "editor",
+      "config-ui"
+    ],
+    "source": ".plan/tickets/TASK-feature-profile-web-terminal-editor-exposure.md",
+    "status": "open"
+  },
   "TASK-FEDERATION-ADMIN-PEER-AND-QUOTA-ROUTES": {
     "hash": "a20a095",
     "git_issue": "a20a095",
@@ -46922,6 +46996,42 @@
     "title": "Harmonize Quest Type Taxonomy",
     "type": "TASK"
   },
+  "TASK-HARNESS-ADMIN-ENABLE-BOOT-RUNTIME-FOOTGUN": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-ADMIN-ENABLE-BOOT-RUNTIME-FOOTGUN",
+    "type": "TASK",
+    "title": "Harness admin enable boot runtime footgun",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "boot",
+      "admin-ui",
+      "footgun"
+    ],
+    "source": ".plan/tickets/TASK-harness-admin-enable-boot-runtime-footgun.md",
+    "status": "open"
+  },
+  "TASK-HARNESS-ADMIN-QUEUE-UI-FIELD-PARITY": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-ADMIN-QUEUE-UI-FIELD-PARITY",
+    "type": "TASK",
+    "title": "Harness admin queue UI field parity",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "queue",
+      "admin-ui",
+      "api-parity"
+    ],
+    "source": ".plan/tickets/TASK-harness-admin-queue-ui-field-parity.md",
+    "status": "open"
+  },
   "TASK-HARNESS-AGENT-LSP-DIAGNOSTICS": {
     "hash": "pending",
     "extid": "TASK-HARNESS-AGENT-LSP-DIAGNOSTICS",
@@ -47222,6 +47332,24 @@
     "tags": [],
     "source": ".plan/tickets/TASK-harness-delegated-permission-grants.md",
     "status": "Not Started"
+  },
+  "TASK-HARNESS-DISCOVERED-MODELS-SELECTION": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-DISCOVERED-MODELS-SELECTION",
+    "type": "TASK",
+    "title": "Harness discovered models selection",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "models",
+      "admin-ui",
+      "read-only"
+    ],
+    "source": ".plan/tickets/TASK-harness-discovered-models-selection.md",
+    "status": "open"
   },
   "TASK-HARNESS-DSML-TOOL-CALL-LEAKAGE-RECOVERY-FOR-DEEPSEEK-PROMOTE": {
     "hash": "9db678f",
@@ -47725,6 +47853,24 @@
     "tags": [],
     "source": ".plan/tickets/TASK-harness-production-dispatch-path-runturn-caller-tasktype-mem.md",
     "status": "done"
+  },
+  "TASK-HARNESS-PROFILE-CONFIG-CRUD-SURFACE": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-PROFILE-CONFIG-CRUD-SURFACE",
+    "type": "TASK",
+    "title": "Harness profile config CRUD surface",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [
+      "harness",
+      "acp",
+      "config",
+      "admin-ui"
+    ],
+    "source": ".plan/tickets/TASK-harness-profile-config-crud-surface.md",
+    "status": "open"
   },
   "TASK-HARNESS-PROFILE-TRANSPORT-FIELD": {
     "hash": "e3e759c",
@@ -51677,6 +51823,23 @@
     "tags": [],
     "title": "Local image generation queue with pause and rate limit",
     "type": "TASK"
+  },
+  "TASK-LOCAL-INFERENCE-OPT-IN-CONFIG-SEMANTICS": {
+    "hash": "pending",
+    "extid": "TASK-LOCAL-INFERENCE-OPT-IN-CONFIG-SEMANTICS",
+    "type": "TASK",
+    "title": "Local inference opt-in config semantics",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-frontend-backend-integration",
+    "project": "",
+    "tags": [
+      "settings",
+      "local-only",
+      "config-semantics"
+    ],
+    "source": ".plan/tickets/TASK-local-inference-opt-in-config-semantics.md",
+    "status": "open"
   },
   "TASK-LOCAL-INSTANCE-INTEGRITY-HOLISTIC": {
     "epic": "epic-runtime-integrity-fail-safes",
@@ -64107,6 +64270,24 @@
     "title": "Sessions API Routes",
     "type": "TASK"
   },
+  "TASK-SETTINGS-API-ONLY-KEYS-UI-PARITY": {
+    "hash": "pending",
+    "extid": "TASK-SETTINGS-API-ONLY-KEYS-UI-PARITY",
+    "type": "TASK",
+    "title": "Settings API-only keys UI parity",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-backend-integration",
+    "project": "",
+    "tags": [
+      "settings",
+      "api",
+      "ui-parity",
+      "custom-instructions"
+    ],
+    "source": ".plan/tickets/TASK-settings-api-only-keys-ui-parity.md",
+    "status": "open"
+  },
   "TASK-SETTINGS-PATCH-USES-T-ANY-BODY-ALLOWING-MASS-ASSIGNMENT": {
     "epic": "epic-security-sandboxing",
     "extid": "TASK-SETTINGS-PATCH-USES-T-ANY-BODY-ALLOWING-MASS-ASSIGNMENT",
@@ -66348,6 +66529,24 @@
     "title": "LLM Thinking Tag Context Prune",
     "type": "TASK"
   },
+  "TASK-THREE-CONFIG-PLANE-DRIFT-CONTRACT": {
+    "hash": "pending",
+    "extid": "TASK-THREE-CONFIG-PLANE-DRIFT-CONTRACT",
+    "type": "TASK",
+    "title": "Three config plane drift contract",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-backend-integration",
+    "project": "",
+    "tags": [
+      "config",
+      "admin",
+      "settings",
+      "drift"
+    ],
+    "source": ".plan/tickets/TASK-three-config-plane-drift-contract.md",
+    "status": "open"
+  },
   "TASK-THUMBNAIL-GENERATION-256PX-WEBP-AT-UPLOAD": {
     "epic": "(none — proposed epic never materialized)",
     "extid": "TASK-THUMBNAIL-GENERATION-256PX-WEBP-AT-UPLOAD",
@@ -67574,6 +67773,24 @@
     "status": "Not Started",
     "git_issue": "9ec5332"
   },
+  "TASK-TUI-HARDCODED-KEYMAP-LOGGING-RUNS-LIMIT": {
+    "hash": "pending",
+    "extid": "TASK-TUI-HARDCODED-KEYMAP-LOGGING-RUNS-LIMIT",
+    "type": "TASK",
+    "title": "TUI hardcoded keymap logging runs limit",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-terminal-ui",
+    "project": "",
+    "tags": [
+      "tui",
+      "keybinds",
+      "logging",
+      "config-surface"
+    ],
+    "source": ".plan/tickets/TASK-tui-hardcoded-keymap-logging-runs-limit.md",
+    "status": "open"
+  },
   "TASK-TUI-I18N-LOCALE-WIRING": {
     "hash": "4744ada",
     "git_issue": "4744ada",
@@ -67617,6 +67834,24 @@
     "source": ".plan/tickets/TASK-tui-models-overlay.md",
     "status": "done",
     "git_issue": "f5a0e2d"
+  },
+  "TASK-TUI-MODELS-OVERLAY-CONFIG-FIELDS": {
+    "hash": "pending",
+    "extid": "TASK-TUI-MODELS-OVERLAY-CONFIG-FIELDS",
+    "type": "TASK",
+    "title": "TUI models overlay config fields",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-terminal-ui",
+    "project": "",
+    "tags": [
+      "tui",
+      "models",
+      "admin",
+      "partial-surface"
+    ],
+    "source": ".plan/tickets/TASK-tui-models-overlay-config-fields.md",
+    "status": "open"
   },
   "TASK-TUI-PARITY-IMAGEGEN-AVATAR": {
     "hash": "11749aa",
