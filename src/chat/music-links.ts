@@ -12,6 +12,7 @@ import type { DB, } from "../db/schema";
 import { escapeHtml, } from "../routes/views/escape-html";
 import { can, } from "../users/permissions";
 import { uid, } from "../utils";
+import { safeResponseJson, } from "../utils/safe-json";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { isChatOwner, } from "./service/owners-core";
 
@@ -60,7 +61,7 @@ export function createMusicLinkService(db: Kysely<DB>, config: MusicLinkConfig,)
       const fetchUrl = `${oembedEndpoint}?url=${encodeURIComponent(url,)}&format=json`;
       const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(5000,), },);
       if (!res.ok) { return null; }
-      const data: unknown = await res.json();
+      const data: unknown = await safeResponseJson(res,);
       if (typeof data !== "object" || data === null || Array.isArray(data,)) { return null; }
       return data as Record<string, unknown>;
     } catch {

@@ -50,6 +50,21 @@ export function jsonParseOr<T,>(text: string, fallback: T,): T {
   return result.ok ? result.value : fallback;
 }
 
+/**
+ * Read a Response body as JSON without throwing on malformed input.
+ * `Response` is a web global, so this stays browser + server safe.
+ * @param response - untrusted remote response
+ * @returns parsed value, or `null` if the body cannot be read or parsed.
+ */
+export async function safeResponseJson(response: Response,): Promise<unknown> {
+  try {
+    const parsed = safeJsonParse<unknown>(await response.text(),);
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Stringify ────────────────────────────────────────────────
 
 /** Options for safeJsonStringify */
