@@ -65,6 +65,8 @@ export class RerouteBudgetExhaustedError extends Error {
 
 /** Construction options for one turn's budget. */
 export interface RerouteBudgetOptions {
+  // TODO(operator, 2026-12-05): set the manual spend-cap amount/window once
+  // chosen; this budget counts attempts and never reads or spends money.
   /** Total admitted attempts across every retry and failover layer. */
   maxAttempts: number;
   /**
