@@ -26,6 +26,7 @@ import { type FederationPeerTrustConfig, } from "../config/schema";
 import { type ChunkEvent, type GenerateResponse, } from "../generation/providers/types";
 import { MAX_JSONRPC_LINE_BYTES, } from "../integrations/harness/jsonrpc-process";
 import { safeFetch, } from "../utils/safe-fetch";
+import { safeJsonParse, } from "../utils/safe-json";
 import {
   assemblePeerWorkChunks,
   parsePeerWorkChunkLine,
@@ -120,7 +121,9 @@ function envelopeMessage(raw: unknown, fallback: string,): string {
 async function failureFromRejection(response: Response,): Promise<PeerWorkFailure> {
   let raw: unknown = null;
   try {
-    raw = await response.json();
+    const text = await response.text();
+    const parsed = safeJsonParse<unknown>(text,);
+    raw = parsed.ok ? parsed.value : null;
   } catch {
     raw = null;
   }
