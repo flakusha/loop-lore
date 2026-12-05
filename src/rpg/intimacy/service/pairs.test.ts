@@ -158,6 +158,7 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
     expect(first.id,).toBe(second.id,);
     const rows = await db.selectFrom("character_intimacy",).select("id",)
       .where("actor_id", "=", "racer-a",).execute();
+
     expect(rows,).toHaveLength(1,);
   });
 
@@ -170,6 +171,7 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
     const firstHistory = [
       { actionId: "e1", actionName: "Gift", delta: 0, timestamp: "2026-01-01", },
     ];
+
     const won = await persistPairScore({
       db,
       pairId: pair.id,
@@ -178,6 +180,7 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
       unlocked: [],
       expected: { score: 0, history: [], unlocked: [], },
     },);
+
     expect(won,).toBe(true,);
 
     // Stale snapshot: the score still matches (both actions clamped at the
@@ -191,10 +194,12 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
       unlocked: [],
       expected: { score: 0, history: [], unlocked: [], },
     },);
+
     expect(staleOverwrite,).toBe(false,);
 
     const stored = await db.selectFrom("character_intimacy",).selectAll()
       .where("id", "=", pair.id,).executeTakeFirstOrThrow();
+
     expect(JSON.parse(stored.action_history,)[0].actionId,).toBe("e1",);
   });
 });

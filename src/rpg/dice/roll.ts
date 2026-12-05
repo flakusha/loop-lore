@@ -21,6 +21,7 @@ function cryptoRandomInt(max: number,): number {
   if (!Number.isInteger(max,) || max < 1 || max > 0x1_0000_0000) {
     throw new RangeError(`cryptoRandomInt requires an integer max in [1, 2^32], got ${String(max,)}`,);
   }
+
   const range = 0x1_0000_0000;
   // Largest multiple of max below 2^32: residues at or above it would bias low faces.
   const limit = range - (range % max);
@@ -28,6 +29,7 @@ function cryptoRandomInt(max: number,): number {
   do {
     crypto.getRandomValues(array,);
   } while (array[0]! >= limit);
+
   return (array[0]! % max) + 1;
 }
 

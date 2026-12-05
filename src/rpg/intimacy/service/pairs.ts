@@ -103,6 +103,7 @@ export async function getPair(
       .where("world_id", "is", worldId,)
       .selectAll()
       .executeTakeFirst();
+
     if (winner) { return rowToPair(winner,); }
     throw cause;
   }

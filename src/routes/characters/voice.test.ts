@@ -275,6 +275,7 @@ describe("per-character voice sample", () => {
       userId: OWNER,
       userRole: "user",
     },);
+
     expect(attached.ok,).toBe(true,);
 
     const binding = await removeVoiceSample({ database: fixture.db, actorId: ACTOR, },);
@@ -287,6 +288,7 @@ describe("per-character voice sample", () => {
       .where("entity_id", "=", ACTOR,)
       .where("label", "=", VOICE_LINK_LABEL,)
       .execute();
+
     expect(links,).toHaveLength(0,);
   });
 

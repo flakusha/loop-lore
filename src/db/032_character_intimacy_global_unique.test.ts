@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-FileCopyrightText: 2032 Loop Lore Contributors
 
 /**
- * Final-schema behavior for the 026 intimacy global-pair uniqueness key.
+ * Final-schema behavior for the 032 intimacy global-pair uniqueness key.
  *
  * SQLite treats NULLs as distinct in UNIQUE constraints, so the 004 table
- * constraint never fired for NULL-world (global) pairs. 026 adds the
+ * constraint never fired for NULL-world (global) pairs. 032 adds the
  * partial index uq_intimacy_actor_target_global and dedupes pre-existing
  * global duplicates (earliest survives). NULL world_id stays the GLOBAL
  * scope — no sentinel rewrite.
@@ -21,16 +21,16 @@ import { createSqliteDialect, } from "./index";
 import { getMigrationFiles, } from "./migrate";
 import type { DB, } from "./schema";
 
-/** Apply migrations 001–025 only, so 026 backfill runs against pre-fix data. */
-async function applyThrough025(database: Kysely<unknown>,): Promise<void> {
+/** Apply migrations 001–031 only, so 032 backfill runs against pre-fix data. */
+async function applyThrough031(database: Kysely<unknown>,): Promise<void> {
   const files = await getMigrationFiles();
   for (const [name, migration,] of Object.entries(files,)) {
-    if (name >= "026_character_intimacy_global_unique") { break; }
+    if (name >= "032_character_intimacy_global_unique") { break; }
     await migration.up(database,);
   }
 }
 
-const NOW = "2026-01-01T00:00:00.000Z";
+const NOW = "2032-01-01T00:00:00.000Z";
 
 async function seedActors(database: Kysely<DB>,): Promise<void> {
   const ownerId = await insertUsers(database, "racer-owner", "Racer Owner", { id: "racer-user", },);
@@ -57,7 +57,7 @@ async function insertPair(
   },).execute();
 }
 
-describe("026 intimacy global-pair unique (final schema)", () => {
+describe("032 intimacy global-pair unique (final schema)", () => {
   let raw: Database;
   let db: Kysely<DB>;
 
@@ -121,14 +121,14 @@ describe("026 intimacy global-pair unique (final schema)", () => {
   });
 
   test("backfill keeps the earliest global row and drops extras", async () => {
-    await applyThrough025(db as unknown as Kysely<unknown>,);
+    await applyThrough031(db as unknown as Kysely<unknown>,);
     await seedActors(db,);
     await insertPair(db, "p-early", null,);
     await insertPair(db, "p-late", null,);
     // World-bound rows are untouched by the global backfill.
     await insertPair(db, "p-world", "world-1",);
 
-    const { up, } = await import("./migrations/026_character_intimacy_global_unique");
+    const { up, } = await import("./migrations/032_character_intimacy_global_unique");
     await up(db as unknown as Kysely<unknown>,);
 
     const rows = await db.selectFrom("character_intimacy",).select("id",)

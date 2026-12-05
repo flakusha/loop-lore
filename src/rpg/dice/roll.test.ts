@@ -27,6 +27,7 @@ const withForcedDieSequence = async (values: number[], run: () => void,): Promis
 
   return calls;
 };
+
 describe("rpg/dice/roll (0% → real logic test)", () => {
   it("rollDie(6) returns value between 1 and 6 inclusive", () => {
     for (let i = 0; i < 20; i++) {
@@ -75,6 +76,7 @@ describe("rpg/dice/roll (0% → real logic test)", () => {
     const calls = await withForcedDieSequence([0xffff_ffff, 41,], () => {
       expect(rollDie(100,),).toBe(42,);
     },);
+
     expect(calls,).toBe(2,);
   });
 });
