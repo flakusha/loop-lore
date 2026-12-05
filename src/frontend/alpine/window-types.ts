@@ -75,6 +75,7 @@ declare global {
     __localeStrings: Record<string, string>;
     __THEMES: { id: string; name: string; file: string }[];
     apiFetch: (url: string, options?: RequestInit,) => Promise<Response>;
+    safeResponseJson: (response: Response,) => Promise<unknown>;
     toggleSidebar: () => void;
     toggleMessageSearch: () => void;
     closeSidebar: () => void;

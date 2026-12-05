@@ -5,7 +5,7 @@
 <!-- First-run welcome banner (dismissible, persisted in localStorage) -->
 <div
   x-data="{ setupOk: true, dismissed: localStorage.getItem('ll-setup-banner-dismissed') === '1' }"
-  x-init="fetch('/api/v1/setup/state').then(r=>r.json()).then(d=>{ setupOk = d.ok === true }).catch(()=>{ setupOk=true })"
+  x-init="fetch('/api/v1/setup/state').then(r=>window.safeResponseJson(r)).then(d=>{ setupOk = d?.ok === true }).catch(()=>{ setupOk=true })"
   x-show="!setupOk && !dismissed"
   class="setup-banner"
 >

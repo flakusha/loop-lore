@@ -4,7 +4,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import fc from "fast-check";
-import { jsonBody, jsonParseOr, safeJsonParse, safeJsonStringify, } from "./json";
+import { jsonBody, jsonParseOr, safeJsonParse, safeJsonStringify, safeResponseJson, } from "./json";
 
 describe("safeJsonParse", () => {
   test("parses valid JSON object", () => {
@@ -133,6 +133,23 @@ describe("jsonBody", () => {
     const circular: { a: number; ref?: typeof circular } = { a: 1, };
     circular.ref = circular;
     expect(() => jsonBody(circular,)).toThrow();
+  });
+});
+
+describe("safeResponseJson", () => {
+  test("parses a valid Response body", async () => {
+    const res = new Response('{"ok":true}',);
+    expect(await safeResponseJson(res,),).toEqual({ ok: true, },);
+  });
+
+  test("returns null for malformed JSON", async () => {
+    const res = new Response("not json",);
+    expect(await safeResponseJson(res,),).toBeNull();
+  });
+
+  test("returns null when the body cannot be read", async () => {
+    const res = { text: () => Promise.reject(new Error("stream error",),), } as Response;
+    expect(await safeResponseJson(res,),).toBeNull();
   });
 });
 
