@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** medium
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Add optional hard request constraints for routing (`maxCostPer1kTokens`, provider allow/deny) with fail-closed empty-result behavior.
+**Context:** Optional hard routing constraints (maxCostPer1kTokens, provider allow/deny) with fail-closed empty result.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -31,7 +34,7 @@ Evidence:
 - `src/generation/providers/registry.ts` (if constraint propagation needed)
 - routing tests
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Optional constraints filter candidates deterministically.
 - [ ] Empty eligible set fails closed with explicit reason.

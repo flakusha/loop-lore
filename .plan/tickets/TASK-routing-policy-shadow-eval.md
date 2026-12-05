@@ -6,7 +6,10 @@
 **Status:** Not Started
 **Priority:** medium
 **Epic:** epic-model-rankings-history
+**Effort:** Medium
 **Summary:** Compute alternative routing orderings in shadow mode and record diffs without changing the dispatched provider.
+**Context:** Shadow-eval alternative routing ordering with diff-only recording; dispatched provider unchanged.
+**Acceptance Criteria:** See ## Acceptance Criteria below.
 
 ## Context
 
@@ -31,7 +34,7 @@ Evidence:
 - routing decision record module (from TASK-routing-decision-observability)
 - tests
 
-## Acceptance criteria
+## Acceptance Criteria
 
 - [ ] Shadow mode computes alternative ordering and records diff only.
 - [ ] Dispatched provider/model is unchanged in shadow mode.
