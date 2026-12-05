@@ -57,7 +57,7 @@ describe("cron default jobs", () => {
     }
   });
 
-  test("grading kill-switch skips only the four model grading jobs when disabled", async () => {
+  test("grading kill-switch skips the four model grading jobs when disabled (shadow-grade stays opt-in),", async () => {
     const { db, sqlite, } = await createTestDb();
     const gradingNames = [
       "models.rankings-prune",
@@ -97,7 +97,7 @@ describe("cron default jobs", () => {
           true,
         );
 
-        expect(on.getScheduled(),).toBe(defaultJobs().length,);
+        expect(on.getScheduled(),).toBe(defaultJobs().length - 1,);
       } finally {
         on.scheduler.stop();
       }
@@ -106,8 +106,12 @@ describe("cron default jobs", () => {
       try {
         const statuses = off.scheduler.getStatus();
         expect(statuses.filter((s,) => gradingNames.includes(s.name,)).every((s,) => !s.enabled),).toBe(true,);
-        expect(statuses.filter((s,) => !gradingNames.includes(s.name,)).every((s,) => s.enabled),).toBe(true,);
-        expect(off.getScheduled(),).toBe(defaultJobs().length - 4,);
+        expect(
+          statuses.filter((s,) => !gradingNames.includes(s.name,) && s.name !== "models.shadow-grade").every((s,) =>
+            s.enabled
+          ),
+        ).toBe(true,);
+        expect(off.getScheduled(),).toBe(defaultJobs().length - 5,);
       } finally {
         off.scheduler.stop();
       }
