@@ -12,6 +12,7 @@ import type { Kysely, } from "kysely";
 import { createAsset, linkAsset, } from "../assets/service";
 import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
+import { AssetType, } from "../db/enums";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { forbiddenResponse, } from "../routes/http-utils";
@@ -19,7 +20,7 @@ import { uid, } from "../utils";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
-import { cancelledGenerationResponse, } from "./route-guards";
+import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
@@ -106,6 +107,17 @@ export async function handleAmbientGeneration(
   const config = loadConfig();
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
+
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(durationSec * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
 
   let outcome;
   try {
