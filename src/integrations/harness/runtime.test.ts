@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
-import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
+import { type AcpProfileConfig, type HarnessAcpConfig, HarnessFsRootRequiredError, } from "../../config/schema/harness";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { recordRanking, } from "../../models/rankings";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -84,7 +84,7 @@ describe("createHarnessRuntime", () => {
   it("composes the four pieces sharing instances", () => {
     const acp: HarnessAcpConfig = {
       enabled: true,
-      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },],
+      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, sandboxRoot: process.cwd(), },],
     };
 
     const { factory, } = fakeFactory({},);
@@ -105,6 +105,7 @@ describe("createHarnessRuntime", () => {
         command: ["fake", "p",],
         tiers: { fast: { model: "zai/flash", capabilities: ["tools",], }, },
         tosGrayzoneAcknowledged: true,
+        sandboxRoot: process.cwd(),
       },],
     };
 
@@ -148,26 +149,43 @@ describe("createHarnessRuntime", () => {
     }
   });
 
-  it("keeps the cwd default when a profile configures no sandboxRoot", async () => {
-    const root = mkdtempSync(join(tmpdir(), "harness-runtime-sandbox-",),);
-    try {
-      const acp: HarnessAcpConfig = {
-        enabled: true,
-        profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },],
-      };
+  it("refuses an fs-capable profile with no sandboxRoot", async () => {
+    const acp: HarnessAcpConfig = {
+      enabled: true,
+      profiles: [{ name: "p", command: ["fake", "rootless",], tiers: {}, },],
+    };
 
-      const runtime = createHarnessRuntime({ acp, factory: askingFactory(root,), },);
-      await runtime.registry.ensureProbed("p",);
-      await runtime.permissions.idle();
+    const { factory, } = fakeFactory({ p: { models: [], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({ acp, factory, },);
 
-      // Without the knob the root is the process cwd, so the same path (in a
-      // temp dir) escapes it and the ask waits for a human.
-      const pending = runtime.permissions.listPending();
-      expect(pending.length,).toBe(1,);
-      expect(pending[0]?.cwd,).toBe(process.cwd(),);
-    } finally {
-      rmSync(root, { recursive: true, force: true, },);
-    }
+    // The refusal is typed at the spawn seam and never echoes the command.
+    await expect(runtime.factory("p", ["fake", "p",],),).rejects.toBeInstanceOf(HarnessFsRootRequiredError,);
+    const probed = await runtime.registry.ensureProbed("p",);
+    expect(probed.state,).toBe("unhealthy",);
+    expect(probed.error,).toContain("sandboxRoot is required",);
+  });
+
+  it("keeps a non-fs profile without a root on its previous cwd", async () => {
+    const acp: HarnessAcpConfig = {
+      enabled: true,
+      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, fs: false, },],
+    };
+
+    const seen: HarnessAdapterCommandOptions[] = [];
+    const { factory, } = fakeFactory({ p: { models: [], reply: "ok", }, },);
+    const runtime = createHarnessRuntime({
+      acp,
+      factory: (profile, command, opts,) => {
+        seen.push(opts ?? {},);
+        return factory(profile, command, opts,);
+      },
+    },);
+
+    await runtime.registry.ensureProbed("p",);
+    expect(seen[0]?.cwd,).toBe(process.cwd(),);
+    expect(seen[0]?.sandboxRoot,).toBeUndefined();
+    expect(seen[0]?.readTextFile,).toBeUndefined();
+    expect(seen[0]?.writeTextFile,).toBeUndefined();
   });
 
   it("resolves each profile's own flavor through the production factory", () => {
@@ -212,7 +230,7 @@ describe("initHarnessRuntime", () => {
   it("composes once: repeated getters hand out the same instance", () => {
     const acp: HarnessAcpConfig = {
       enabled: true,
-      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },],
+      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, sandboxRoot: process.cwd(), },],
     };
 
     initHarnessRuntime(acp,);
@@ -240,6 +258,7 @@ describe("runtime characteristic catalog wiring", () => {
       name,
       command: ["fake", name,],
       tiers: { fast: { model: `${name}/fast`, capabilities: ["tools",], }, },
+      sandboxRoot: process.cwd(),
     })),
   };
 
@@ -319,7 +338,7 @@ describe("closeHarnessRuntime", () => {
   it("closes the composed registry's spawned children", async () => {
     const acp: HarnessAcpConfig = {
       enabled: true,
-      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },],
+      profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, sandboxRoot: process.cwd(), },],
     };
 
     const { factory, logs, } = fakeFactory({ p: { models: [], }, },);
@@ -343,6 +362,7 @@ describe("initHarnessRuntime effective admin settings (BUG 369e695)", () => {
       command: ["fake", "p",],
       tiers: { fast: { model: "p/fast", capabilities: ["tools",], }, },
       tosGrayzoneAcknowledged: true,
+      sandboxRoot: process.cwd(),
     };
 
     initHarnessAdminSettings({ enabled: true, profiles: [p,], },);
@@ -367,6 +387,7 @@ describe("runtime permission queue (TASK-permission-approval-flow)", () => {
     command: ["fake", "p",],
     tiers: { fast: { model: "p/fast", capabilities: ["tools",], }, },
     tosGrayzoneAcknowledged: true,
+    sandboxRoot: process.cwd(),
   };
 
   it("composes the permission queue on the runtime", () => {
@@ -434,6 +455,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
     command: ["fake", "p",],
     tiers: { fast: { model: "p/fast", capabilities: ["tools",], }, },
     tosGrayzoneAcknowledged: true,
+    sandboxRoot: process.cwd(),
     additionalDirectories: ["/admin/only",],
     health: { maxConsecutiveFailures: 1, cooldownMs: 60_000, },
   };
@@ -564,7 +586,7 @@ describe("refreshHarnessGradingScores", () => {
 
       const { factory, } = fakeFactory({ p: { models: [], reply: "ok", }, },);
       initHarnessRuntime(
-        { enabled: true, profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, },], },
+        { enabled: true, profiles: [{ name: "p", command: ["fake", "p",], tiers: {}, sandboxRoot: process.cwd(), },], },
         factory,
       );
 

@@ -9,7 +9,7 @@ import { describe, expect, it, } from "bun:test";
 import { fileURLToPath, } from "node:url";
 import { jsonSchema, } from "../schema-class/json-schema";
 import type { HarnessAcpConfig, } from "../schema/harness";
-import { HARNESS_FLAVORS, HARNESS_TRANSPORTS, } from "../schema/harness";
+import { HARNESS_FLAVORS, HARNESS_TRANSPORTS, HarnessFsRootRequiredError, } from "../schema/harness";
 import {
   HARNESS_DEFAULT_COOLDOWN_MS,
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
@@ -26,6 +26,7 @@ function profile(overrides: Record<string, unknown> = {},): Record<string, unkno
     name: "p1",
     command: ["omp", "acp",],
     tiers: { good: { model: "zai/glm-5.3", capabilities: ["tools",], }, },
+    sandboxRoot: process.cwd(),
     ...overrides,
   };
 }
@@ -218,10 +219,28 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: "  ", },),],),)).toThrow(/non-empty path/,);
   });
 
+  it("requires sandboxRoot for an fs-capable profile", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, },),],),)).toThrow(
+      HarnessFsRootRequiredError,
+    );
+  });
+
+  it("leaves a non-fs profile without a root unchanged", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, fs: false, },),],),)).not.toThrow();
+  });
+
+  it("requires an absolute bwrapPath when confinement is configured", () => {
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "bwrap", },),],),)).toThrow(/absolute path/,);
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "/usr/bin/bwrap", },),],),)).not.toThrow();
+  });
+
   it("json-schema meta documents sandboxRoot", () => {
     const prop = harnessMeta.properties.acp.properties.profiles.items.properties.sandboxRoot;
     expect(prop.type,).toBe("string",);
-    expect(prop.description,).toMatch(/process cwd/,);
+    expect(prop.description,).toMatch(/No process\.cwd\(\) fallback/,);
+    const props = harnessMeta.properties.acp.properties.profiles.items.properties;
+    expect(props.fs.default,).toBe(true,);
+    expect(props.bwrapPath.type,).toBe("string",);
   });
 
   it("json-schema meta documents tosGrayzoneAcknowledged with the ToS warning", () => {

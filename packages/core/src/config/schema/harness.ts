@@ -20,6 +20,7 @@ export const HARNESS_CAPABILITIES = ["tools", "thinking",] as const;
 /** Capability flag name. */
 export type HarnessCapability = (typeof HARNESS_CAPABILITIES)[number];
 
+// TODO(operator, 2026-12-05): materialize extra flavors only with evidence; keep the closed seven-flavor set until then.
 /** ACP harness flavors loop-lore ships adapters for (runtime list: wire/validation cannot drift). */
 export const HARNESS_FLAVORS = [
   "omp",
@@ -39,6 +40,18 @@ export const HARNESS_TRANSPORTS = ["acp",] as const;
 
 /** Which driver speaks a profile transport. */
 export type HarnessTransport = (typeof HARNESS_TRANSPORTS)[number];
+
+/** Refusal when an fs-capable profile has no sandbox root to confine its bridges to. */
+export class HarnessFsRootRequiredError extends Error {
+  /** @param profile - the profile name (never its spawn argv or credentials) */
+  constructor(profile: string,) {
+    super(
+      `harness.acp.profiles["${profile}"]: sandboxRoot is required for an fs-capable profile; ` +
+        "set it to an existing directory (or set fs:false if this profile needs no filesystem)",
+    );
+    this.name = "HarnessFsRootRequiredError";
+  }
+}
 
 /** One tier: the concrete model id plus what it is trusted to do. */
 export interface AcpTierConfig {
@@ -113,11 +126,23 @@ export interface AcpProfileConfig {
   /** Optional breaker thresholds. */
   health?: AcpProfileHealth;
   /**
-   * Sandbox root the profile's permission asks are judged against. Absent =
-   * the process cwd (unchanged behaviour). When set it must be an existing
-   * directory; a path with `..` traversal is rejected at config load.
+   * Whether this profile gets the fs read/write bridges. Defaults to true,
+   * matching the shipped adapters; set false for a profile that needs no
+   * filesystem — such a profile needs no sandboxRoot and advertises no fs.
+   */
+  fs?: boolean;
+  /**
+   * Mandatory for an fs-capable profile: an existing directory used as the
+   * permission scope, child cwd and fs-bridge root. There is NO process.cwd()
+   * fallback. Traversal and non-directories are rejected at config load.
    */
   sandboxRoot?: string;
+  /**
+   * Opt-in OS confinement: absolute path to an executable bubblewrap binary.
+   * When set, the harness child is spawned under loop-lore's bwrap wrapper;
+   * a configured-but-unavailable binary refuses the spawn (fail closed).
+   */
+  bwrapPath?: string;
   /** ACP protocol version to request at initialize (default 1; 2 for v2-capable agents). */
   protocolVersion?: number;
   /**

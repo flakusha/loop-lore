@@ -53,6 +53,9 @@ export function standaloneSurface(opts: RegisterPluginsOpts,) {
       // 429 in the guard), not the session chain; /api/agent/* is allowlisted
       // in require-auth-guard for the same reason. Sub-route tickets (#6/#7/#8)
       // hang their routes off this plugin.
+      // TODO(operator, 2026-12-05): RSI persistence V1 is this single-writer
+      // SQLite DB (one instance per file). No Postgres or dialect switch: a
+      // multi-writer RSI needs an operator decision on DB ownership/selection.
       .use(agentApiRoutes({ database, }, prefix,),)
       .use(agencyRoutes({ database: handleOpts.database, }, prefix,),)
       .use(locationExplorerRoutes(handleOpts, prefix,),)

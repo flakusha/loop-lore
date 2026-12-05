@@ -17,6 +17,18 @@ import {
 } from "./provider-tos";
 
 describe("HARNESS_PROVIDER_TOS matrix", () => {
+  it("keeps the seven-flavor tuple closed", () => {
+    expect(HARNESS_FLAVORS,).toEqual([
+      "omp",
+      "opencode",
+      "codex",
+      "claude-code",
+      "hermes",
+      "openclaw",
+      "antigravity",
+    ],);
+  });
+
   it("covers every HARNESS_FLAVORS entry", () => {
     for (const flavor of HARNESS_FLAVORS) {
       expect(HARNESS_PROVIDER_TOS[flavor],).toBeDefined();

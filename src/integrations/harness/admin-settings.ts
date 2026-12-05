@@ -41,7 +41,20 @@ export const HARNESS_SETTINGS_ENABLED_KEY = "harness.acp.enabled";
  */
 export const HARNESS_SETTINGS_ACKS_KEY = "harness.acp.tos_acknowledgements";
 
-/** One configured profile as the admin settings surface sees it. */
+/** Refusal when a DB-backed settings patch carries credential material. */
+export class CredentialInDbSettingsError extends Error {
+  /** No parameters — the message never echoes the rejected material. */
+  constructor() {
+    super("harness admin settings: ACP profile credentials are file-only; no DB credential override is accepted",);
+    this.name = "CredentialInDbSettingsError";
+  }
+}
+
+// TODO(operator, 2026-12-05): ACP profile credential CRUD is deliberately
+// ABSENT — credentials ride the file-only `command` argv. This store accepts
+// only enabled/acks in system_config and refuses credential-shaped patches;
+// do not add a DB credential channel without an operator secret-storage decision.
+/** One configured profile as the admin settings surface sees it. Redacted: no command, env or credential material. */
 export interface HarnessProfileSettingsView {
   name: string;
   /** The profile's `harness` flavor, defaulted to `"omp"` when omitted. */
@@ -217,6 +230,7 @@ export async function saveHarnessAdminSettings(
   db: Kysely<DB>,
   patch: { enabled?: boolean; acknowledgements?: Record<string, unknown> },
 ): Promise<HarnessAdminSettingsView> {
+  assertNoCredentialMaterial(patch,);
   const file = getHarnessAdminFileConfig();
   const knownNames = new Set(file.profiles.map((p,) => p.name),);
 
@@ -261,6 +275,31 @@ export async function saveHarnessAdminSettings(
   },);
 
   return harnessAdminSettings.get();
+}
+
+const CREDENTIAL_KEY =
+  /(credential|secret|password|passwd|token|api[-_]?key|authorization|bearer|auth|command|argv|args|env)/i;
+
+const CREDENTIAL_VALUE =
+  /(?:^|\s)(?:Bearer\s+\S|sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_|xox[baprs]-|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i;
+
+/**
+ * Reject credential material before any `system_config` write. No rejected
+ * key or value is logged or echoed — only the file-only policy is named.
+ * @param value - the incoming patch (recursively inspected)
+ * @throws {CredentialInDbSettingsError} on a credential-shaped key or value
+ */
+function assertNoCredentialMaterial(value: unknown,): void {
+  if (typeof value === "string") {
+    if (CREDENTIAL_VALUE.test(value,)) { throw new CredentialInDbSettingsError(); }
+    return;
+  }
+
+  if (typeof value !== "object" || value === null) { return; }
+  for (const [key, child,] of Object.entries(value,)) {
+    if (CREDENTIAL_KEY.test(key,)) { throw new CredentialInDbSettingsError(); }
+    assertNoCredentialMaterial(child,);
+  }
 }
 
 /**

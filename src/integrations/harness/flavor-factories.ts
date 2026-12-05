@@ -24,6 +24,7 @@ import { createOpenCodeAdapter, } from "./opencode";
 /** Flavor assumed when a profile omits `harness` (back-compat with pre-flavor configs). */
 export const DEFAULT_HARNESS_FLAVOR: HarnessFlavor = "omp";
 
+// TODO(operator, 2026-12-05): materialize extra flavors only with evidence; keep the closed seven-flavor set until then.
 /** Flavor → factory. `omp` is the reference adapter; new flavors register here. */
 export const HARNESS_ADAPTER_FACTORIES: Record<HarnessFlavor, HarnessAdapterFactory> = {
   omp: createOmpAdapter,

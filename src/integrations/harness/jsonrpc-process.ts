@@ -13,6 +13,7 @@
 import { type ChildProcessWithoutNullStreams, spawn, } from "node:child_process";
 import { getChildLogger, } from "../../logger";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { assertBubblewrapAvailable, BubblewrapRootRequiredError, buildBwrapArgv, } from "./bwrap";
 import { minimalChildEnv, scrubEnv, } from "./env-scrub";
 
 /**
@@ -36,6 +37,10 @@ export interface JsonRpcProcessOptions {
   command: string[];
   /** Working directory passed to the child. */
   cwd?: string;
+  /** Explicit fs root used by the optional OS wrapper (no cwd fallback). */
+  sandboxRoot?: string;
+  /** Opt-in bubblewrap path; configured-but-unavailable refuses the spawn. */
+  bwrapPath?: string;
   /**
    * Extra child env — mount PATHS only, never a secret value. It is applied
    * ON TOP of the scrubbed environment, so `scrubEnv()` stays the floor.
@@ -113,6 +118,8 @@ export class JsonRpcProcess {
   /** Bounded tail of the child's stderr, newest bytes last. */
   private stderrTailBuffer = Buffer.alloc(0,);
   private closed = false;
+  /** Typed spawn refusal preserved for the first request (no child exists). */
+  private spawnFailure: Error | null = null;
   private readonly opts: Required<Pick<JsonRpcProcessOptions, "requestTimeoutMs">> & JsonRpcProcessOptions;
 
   /**
@@ -133,7 +140,7 @@ export class JsonRpcProcess {
    */
   request(method: string, params: Record<string, unknown>,): Promise<unknown> {
     if (this.closed || !this.child) {
-      return Promise.reject(new JsonRpcRequestError("connection closed",),);
+      return Promise.reject(this.spawnFailure ?? new JsonRpcRequestError("connection closed",),);
     }
 
     const id = this.nextId++;
@@ -275,15 +282,24 @@ export class JsonRpcProcess {
 
     let child: ChildProcessWithoutNullStreams;
     try {
+      let argv = [cmd, ...args,];
+      if (this.opts.bwrapPath !== undefined) {
+        const root = this.opts.sandboxRoot ?? this.opts.cwd;
+        if (root === undefined) { throw new BubblewrapRootRequiredError(); }
+        assertBubblewrapAvailable(this.opts.bwrapPath,);
+        argv = buildBwrapArgv({ bwrapPath: this.opts.bwrapPath, root, command: argv, },);
+      }
+
       // `scrubEnv()` stays the floor: the mount env is merged in first and
       // the known secret names are stripped afterwards, so a mount can
       // never smuggle a value back into the child environment. A THREAD
       // child starts from the minimal allowlist instead of the server env.
       const env = scrubEnv({ ...(this.opts.minimalEnv ? minimalChildEnv() : process.env), ...(this.opts.env ?? {}), },);
-      child = spawn(cmd, args, { cwd: this.opts.cwd, stdio: ["pipe", "pipe", "pipe",], env, },);
+      child = spawn(argv[0]!, argv.slice(1,), { cwd: this.opts.cwd, stdio: ["pipe", "pipe", "pipe",], env, },);
     } catch (error) {
       this.closed = true;
-      this.opts.onExit?.((error as Error).message,);
+      this.spawnFailure = error instanceof Error ? error : new Error(String(error,),);
+      this.opts.onExit?.(this.spawnFailure.message,);
       return;
     }
 

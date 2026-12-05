@@ -3458,7 +3458,16 @@
                   },
                   "sandboxRoot": {
                     "type": "string",
-                    "description": "Directory the profile's permission asks are judged against (must exist; no \"..\" traversal). Absent = the process cwd"
+                    "description": "Mandatory existing directory for fs-capable profiles: permission scope, child cwd and fs-bridge root. No process.cwd() fallback"
+                  },
+                  "fs": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Whether the profile uses the fs bridges (default true). Set false for a profile that needs no filesystem: no sandboxRoot is required and no fs capability is advertised"
+                  },
+                  "bwrapPath": {
+                    "type": "string",
+                    "description": "Absolute path to an executable bubblewrap binary used by loop-lore's wrapper to confine this profile's child. Optional; when configured but unavailable the spawn fails closed"
                   },
                   "protocolVersion": {
                     "type": "number",

@@ -17,6 +17,7 @@ import {
   HARNESS_TIERS,
   HARNESS_TRANSPORTS,
   type HarnessConfig,
+  HarnessFsRootRequiredError,
   type HarnessTierId,
 } from "../schema/harness";
 
@@ -64,7 +65,8 @@ export function isConcreteModelId(model: string,): boolean {
  * @throws {Error} If any profile is malformed: duplicate name, empty command,
  * unknown tier key, missing/invalid tier model, unknown capability, a
  * non-numeric limit, reserved alias name, unsupported transport, or a
- * non-boolean ToS acknowledgement flag.
+ * non-boolean ToS acknowledgement flag, or an fs-capable profile without a
+ * `sandboxRoot`.
  */
 export function validateAcpProfiles(acp: HarnessConfig["acp"],): void {
   if (!acp.enabled) { return; }
@@ -136,6 +138,14 @@ function validateProfile(p: AcpProfileConfig, seen: Set<string>,): void {
 
   if (p.limits !== undefined) { validateLimits(p.name, p.limits,); }
 
+  if (
+    p.bwrapPath !== undefined &&
+    (typeof p.bwrapPath !== "string" || p.bwrapPath.trim() === "" || !isAbsolute(p.bwrapPath,))
+  ) {
+    throw new Error(`harness.acp.profiles["${p.name}"].bwrapPath must be a non-empty absolute path`,);
+  }
+
+  if (p.fs !== false && p.sandboxRoot === undefined) { throw new HarnessFsRootRequiredError(p.name,); }
   if (p.sandboxRoot !== undefined) { validateSandboxRoot(p.name, p.sandboxRoot,); }
 
   if (
@@ -380,7 +390,18 @@ export const harnessMeta = {
               sandboxRoot: {
                 type: "string",
                 description:
-                  'Directory the profile\'s permission asks are judged against (must exist; no ".." traversal). Absent = the process cwd',
+                  "Mandatory existing directory for fs-capable profiles: permission scope, child cwd and fs-bridge root. No process.cwd() fallback",
+              },
+              fs: {
+                type: "boolean",
+                default: true,
+                description:
+                  "Whether the profile uses the fs bridges (default true). Set false for a profile that needs no filesystem: no sandboxRoot is required and no fs capability is advertised",
+              },
+              bwrapPath: {
+                type: "string",
+                description:
+                  "Absolute path to an executable bubblewrap binary used by loop-lore's wrapper to confine this profile's child. Optional; when configured but unavailable the spawn fails closed",
               },
               protocolVersion: {
                 type: "number",
