@@ -89,6 +89,7 @@ function sizeBackingStore(
  * @param canvas - target canvas element
  * @param ctx - 2D context of `canvas`
  * @param dpr - device pixel ratio (1 = no scaling)
+ * @param label - localized placeholder text
  * @param maxWidth - widest the placeholder may be, in CSS px
  * @returns nothing
  */
@@ -96,6 +97,7 @@ export function drawPlaceholder(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   dpr: number,
+  label: string,
   maxWidth = 320,
 ): void {
   const cssWidth = Math.max(1, Math.min(320, maxWidth,),);
@@ -105,7 +107,7 @@ export function drawPlaceholder(
   ctx.fillStyle = "#9ca3af";
   ctx.font = "13px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("No scene state yet", cssWidth / 2, cssHeight / 2,);
+  ctx.fillText(label, cssWidth / 2, cssHeight / 2,);
 }
 
 /**

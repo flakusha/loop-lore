@@ -1249,7 +1249,10 @@
     "自由記述": "Freeform"
   },
   "mood": {
-    "adjustHappiness": "Glückseinstellung anpassen"
+    "adjustHappiness": "Glückseinstellung anpassen",
+    "emotionAvatars": "Emotion Avatars",
+    "emotionAvatarsHelp": "Generate emotion-specific avatars from the character's base avatar.",
+    "generateEmotionAvatars": "Generate emotion avatars"
   },
   "nsfw": {
     "blurReveal": "Anzeigen",
@@ -2943,5 +2946,18 @@
     "worktreeRef": "Worktree ref",
     "batchId": "Batch ID",
     "invalidOptional": "Priority must be a number and deadline an ISO date-time."
+  },
+
+  "gameCanvas": {
+    "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
+    "kindCoords": " — {kind} ({x}, {y})",
+    "noSceneState": "No scene state yet",
+    "refresh": "Refresh"
+  },
+
+  "vn": {
+    "customAction": "Custom action",
+    "selectChoiceFailed": "Failed to select choice",
+    "untitledChoice": "Untitled choice"
   }
 }

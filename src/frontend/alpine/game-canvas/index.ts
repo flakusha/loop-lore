@@ -17,6 +17,7 @@
 
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
+import { t, } from "../i18n";
 import { activeChatId, } from "../story-state/derived";
 import { drawPlaceholder, drawScene, type GameCanvasEntity, type GameStateBody, } from "./draw";
 import { createCanvasWriteback, } from "./writeback";
@@ -432,7 +433,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       const payload = component.gameState;
       if (!payload) {
         // Empty/absent state: placeholder text, no grid draw.
-        drawPlaceholder(canvas, ctx, currentDpr(), containerWidth(canvas,),);
+        drawPlaceholder(canvas, ctx, currentDpr(), t("gameCanvas.noSceneState",), containerWidth(canvas,),);
         return;
       }
 
