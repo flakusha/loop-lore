@@ -61,7 +61,7 @@ describe("MusicLinkService", () => {
       expect(service.validateUrl("https://artist.bandcamp.com/track/name",),).toBe("bandcamp" as MusicService,);
     });
 
-    test("rejects plain http URLs", () => {
+    test("accepts plain http URLs (normalized later)", () => {
       expect(service.validateUrl("http://open.spotify.com/track/abc",),).toBe("spotify" as MusicService,);
     });
 
@@ -109,6 +109,19 @@ describe("MusicLinkService", () => {
       expect(
         await service.getEmbedHtml("https://music.youtube.com/watch?v=abc`onload=`alert(1)", "youtube_music",),
       ).toBe(inert,);
+    });
+
+    test("falls back when oEmbed JSON is not an object", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch =
+        (async () => new Response(JSON.stringify(["bad",],), { status: 200, },)) as unknown as typeof fetch;
+      try {
+        const html = await service.getEmbedHtml("https://open.spotify.com/track/abc123", "spotify",);
+        expect(html,).toContain("<iframe",);
+        expect(html,).toContain('src="https://open.spotify.com/track/abc123"',);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
   });
 
