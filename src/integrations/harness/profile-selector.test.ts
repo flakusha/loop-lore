@@ -55,6 +55,28 @@ import {
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
+
 beforeEach(() => {
   resetHarnessAdminSettings();
   resetHarnessSkipReasonCounters();
