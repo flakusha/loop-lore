@@ -21,6 +21,13 @@ import type { HarnessTaskType, } from "../../harness/types";
 /** Closed set of classified work classes. */
 export type TaskType = "interactive-turn" | "auto-gen" | "harness" | AuxTaskName | "background" | "reranking";
 
+/**
+ * Declared class of harness work. Unlike `TaskType` (a dispatch surface), a
+ * task class describes the work itself and drives tier-pool choice plus the
+ * default-off free review/grading floor.
+ */
+export type HarnessTaskClass = "planning" | "design" | "review" | "grading" | "mechanical";
+
 /** Capability names a signal can require of a candidate model. */
 export type TaskCapability = "text" | "image" | "embeddings" | "rerank" | "streaming" | "tools" | "thinking";
 

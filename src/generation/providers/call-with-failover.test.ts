@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Once a provider has streamed a chunk to the caller, failover must stop:
  * a fallback would append a second, complete reply after the partial one.
  */
-import { afterEach, describe, expect, test, } from "bun:test";
+import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
 import type { LimitHitEvent, } from "../../integrations/harness/limit-hit-event";
+import { ProviderError, } from "./types";
+import { ProviderRateLimitError, } from "./types";
+import { REROUTE_BUDGET_EXHAUSTED_CODE, RerouteBudget, RerouteBudgetExhaustedError, } from "./reroute-budget";
+import { afterEach, describe, expect, test, } from "bun:test";
+import { callWithFailover, } from "./call-with-failover";
 import { createLogger, getChildLogger, type LogEntry, setGlobalLogger, } from "../../logger";
 import { setLimitHitEventsEnabled, } from "../routing/limit-hit";
-import { callWithFailover, } from "./call-with-failover";
-import { ProviderRateLimitError, } from "./types";
-import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
+import { withProviderRetry, } from "./retry";
 
 setGlobalLogger(createLogger({ console: false, dbEnabled: false, level: "info", },),);
 
@@ -228,6 +230,193 @@ describe("callWithFailover — limit hits", () => {
 
     expect(thrown.message,).toBe("All providers failed: cfw-generic: boom",);
     expect(events,).toEqual([],);
+  });
+});
+
+describe("callWithFailover — shared reroute budget", () => {
+  function recordingProvider(name: string, calls: string[], failure?: Error,): { name: string; provider: LLMProvider } {
+    return {
+      name,
+      provider: {
+        capabilities: { streaming: false, },
+        complete: async () => {
+          calls.push(name,);
+          if (failure !== undefined) { throw failure; }
+          return reply();
+        },
+        stream: async () => {
+          calls.push(name,);
+          if (failure !== undefined) { throw failure; }
+          return reply();
+        },
+        healthCheck: async () => ({ status: "ok" as const, }),
+        listModels: async () => [],
+      } as unknown as LLMProvider,
+    };
+  }
+
+  test("cap stops candidate rotation with a named, clean error", async () => {
+    const calls: string[] = [];
+    const budget = new RerouteBudget({ maxAttempts: 1, },);
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [
+          recordingProvider("cfw-cap-a", calls, new Error("Bearer sk-secret1234567890",),),
+          recordingProvider("cfw-cap-b", calls,),
+        ],
+        {
+          model: "model-x",
+          messages: [],
+          params: {},
+          harness: { task: "generate-route", rerouteBudget: budget, },
+        },
+      )
+    );
+
+    expect(thrown,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+    expect((thrown as RerouteBudgetExhaustedError).code,).toBe(REROUTE_BUDGET_EXHAUSTED_CODE,);
+    expect((thrown as RerouteBudgetExhaustedError).reason,).toBe("exhausted",);
+    expect(thrown.message,).not.toContain("sk-secret1234567890",);
+    expect(calls,).toEqual(["cfw-cap-a",],);
+    expect(budget.attemptsUsed,).toBe(1,);
+  });
+
+  test("one cap is shared by HTTP retries, failover and candidates", async () => {
+    const budget = new RerouteBudget({ maxAttempts: 3, },);
+    let httpCalls = 0;
+    await withProviderRetry(
+      () => {
+        httpCalls++;
+        return httpCalls === 1
+          ? Promise.reject(new ProviderError("upstream 500", undefined, 500, true,),)
+          : Promise.resolve("ok",);
+      },
+      2,
+      undefined,
+      budget,
+    );
+
+    const failoverCalls: string[] = [];
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [
+          recordingProvider("cfw-shared-a", failoverCalls, new Error("down",),),
+          recordingProvider("cfw-shared-b", failoverCalls,),
+        ],
+        {
+          model: "model-x",
+          messages: [],
+          params: {},
+          harness: { rerouteBudget: budget, },
+        },
+      )
+    );
+
+    expect(httpCalls,).toBe(2,);
+    expect(failoverCalls,).toEqual(["cfw-shared-a",],);
+    expect(thrown,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+    expect(budget.attemptsUsed,).toBe(3,);
+  });
+
+  test("a quota report arriving after admission blocks the next candidate", async () => {
+    let quotaReportArrived = false;
+    const calls: string[] = [];
+    const budget = new RerouteBudget({
+      maxAttempts: 5,
+      quotaBlocked: () => quotaReportArrived,
+    },);
+
+    const lateProvider = {
+      name: "cfw-late-a",
+      provider: {
+        capabilities: { streaming: false, },
+        complete: async () => {
+          calls.push("cfw-late-a",);
+          quotaReportArrived = true;
+          throw new Error("quota report arrived",);
+        },
+        stream: async () => {
+          calls.push("cfw-late-a",);
+          quotaReportArrived = true;
+          throw new Error("quota report arrived",);
+        },
+        healthCheck: async () => ({ status: "ok" as const, }),
+        listModels: async () => [],
+      } as unknown as LLMProvider,
+    };
+
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [lateProvider, recordingProvider("cfw-late-b", calls,),],
+        { model: "model-x", messages: [], params: {}, harness: { rerouteBudget: budget, }, },
+      )
+    );
+
+    expect(thrown,).toBeInstanceOf(RerouteBudgetExhaustedError,);
+    expect((thrown as RerouteBudgetExhaustedError).reason,).toBe("quota-blocked",);
+    expect(calls,).toEqual(["cfw-late-a",],);
+    expect(budget.attemptsUsed,).toBe(1,);
+  });
+
+  test("limit-hit emission still works when a budget is attached", async () => {
+    const events: LimitHitEvent[] = [];
+    const calls: string[] = [];
+    const budget = new RerouteBudget({ maxAttempts: 2, },);
+    const response = await callWithFailover(
+      [
+        failingProvider("cfw-budget-limit", limitFailure({ reason: "quota", },),),
+        recordingProvider("cfw-budget-ok", calls,),
+      ],
+      {
+        model: "model-x",
+        messages: [],
+        params: {},
+        harness: {
+          task: "generate-route",
+          turnId: "turn-9",
+          limitHitSink: (event,) => {
+            events.push(event,);
+          },
+          rerouteBudget: budget,
+        },
+      },
+    );
+
+    expect(response.content,).toBe("fallback answered",);
+    expect(events,).toEqual([{
+      reason: "quota",
+      provider: "cfw-budget-limit",
+      model: "model-x",
+      task: "generate-route",
+      turnId: "turn-9",
+    },],);
+
+    expect(budget.attemptsUsed,).toBe(2,);
+  });
+
+  test("post-emission guard still throws with a budget attached", async () => {
+    const primaryCalls: string[] = [];
+    const fallbackCalls: string[] = [];
+    const chunks: ChunkEvent[] = [];
+    const budget = new RerouteBudget({ maxAttempts: 3, },);
+    const thrown = await failureOf(() =>
+      callWithFailover(
+        [
+          { name: "cfw-emit-primary", provider: stub(primaryCalls, true,), },
+          { name: "cfw-emit-fallback", provider: stub(fallbackCalls, false,), },
+        ],
+        { model: "model-x", messages: [], params: {}, harness: { rerouteBudget: budget, }, },
+        (chunk,) => {
+          chunks.push(chunk,);
+        },
+      )
+    );
+
+    expect(thrown.message,).toBe("mid-stream failure",);
+    expect(chunks,).toEqual([{ type: "content", content: "partial", },],);
+    expect(primaryCalls,).toEqual(["called",],);
+    expect(fallbackCalls,).toEqual([],);
+    expect(budget.attemptsUsed,).toBe(1,);
   });
 });
 
