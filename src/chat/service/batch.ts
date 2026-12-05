@@ -21,6 +21,9 @@ function ownedByUser(eb: ExpressionBuilder<DB, "chats">, userId: string,) {
   );
 }
 
+// Same 500-id bind-variable policy bound as history-search.ts MAX_CHAIN_IDS.
+const MAX_BATCH_DELETE_IDS = 500;
+
 /**
  * Batch archive chats owned by a user.
  * @param database
@@ -82,17 +85,20 @@ export async function batchDeleteChats(
   // generation_attempts attached to chats that no longer exist.
   // BUG-batch-chat-delete-lacks-transaction-orphaned-rows-on-partial.
   await database.transaction().execute(async (trx,) => {
-    for (const chatId of ownedIds) {
-      await trx.deleteFrom("generation_attempts",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("messages",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("chat_participants",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("story_turns",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("quest_progress",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("synthetic_data",).where("chat_id", "=", chatId,).execute();
-      await trx.deleteFrom("actor_memories",).where("source_chat_id", "=", chatId,).execute();
+    for (let i = 0; i < ownedIds.length; i += MAX_BATCH_DELETE_IDS) {
+      const chunk = ownedIds.slice(i, i + MAX_BATCH_DELETE_IDS,);
+      await trx.deleteFrom("generation_attempts",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("messages",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("chat_participants",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("story_turns",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("quest_progress",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("synthetic_data",).where("chat_id", "in", chunk,).execute();
+      await trx.deleteFrom("actor_memories",).where("source_chat_id", "in", chunk,).execute();
     }
 
-    await trx.deleteFrom("chats",).where("id", "in", ownedIds,).execute();
+    for (let i = 0; i < ownedIds.length; i += MAX_BATCH_DELETE_IDS) {
+      await trx.deleteFrom("chats",).where("id", "in", ownedIds.slice(i, i + MAX_BATCH_DELETE_IDS,),).execute();
+    }
   },);
 
   // Every owned chat deleted or the transaction rolled back — the committed
