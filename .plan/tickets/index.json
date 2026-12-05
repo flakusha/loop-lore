@@ -46924,6 +46924,20 @@
     "status": "open",
     "git_issue": "15d17e4"
   },
+  "TASK-HARNESS-AST-GREP-CLI-COMPLEMENT": {
+    "hash": "193c084",
+    "git_issue": "193c084",
+    "extid": "TASK-HARNESS-AST-GREP-CLI-COMPLEMENT",
+    "type": "TASK",
+    "title": "Harness ast-grep CLI complement",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-ast-grep-cli-complement.md",
+    "status": "open"
+  },
   "TASK-HARNESS-AST-LAYER-CONSUMPTION-RESEARCH": {
     "hash": "pending",
     "extid": "TASK-HARNESS-AST-LAYER-CONSUMPTION-RESEARCH",
