@@ -11,7 +11,9 @@ import { EventEmitter, } from "node:events";
 import { createInterface, } from "node:readline";
 
 import { clearSessionToken, readSessionToken, writeSessionToken, } from "../auth/session-token";
+import { findConfigFile, } from "../config/load/fs";
 import { safeJsonParse, } from "../utils";
+import { resolveApiBase, } from "../utils/api-base";
 import type { HeadlessResult, } from "./headless";
 
 const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
@@ -46,13 +48,15 @@ export function setLoginFetch(fn: FetchFn,): void {
 /**
  * @param response - non-2xx response.
  * @param fallback - message prefix when the server sent no error field.
+ * @param authHint - append the actionable next step for 401/no-token failures.
  * @returns a result carrying the server's error without any credential.
  */
-async function failure(response: Response, fallback: string,): Promise<HeadlessResult<never>> {
+async function failure(response: Response, fallback: string, authHint = false,): Promise<HeadlessResult<never>> {
   const text = await response.text().catch(() => "");
   const parsed = safeJsonParse<{ error?: string }>(text,);
   const message = parsed.ok && parsed.value.error ? parsed.value.error : fallback;
-  return { ok: false, error: `${message} (HTTP ${response.status},)`, status: response.status, };
+  const hint = authHint ? " — hint: run 'lolo login'" : "";
+  return { ok: false, error: `${message} (HTTP ${response.status})${hint}`, status: response.status, };
 }
 
 /**
@@ -113,7 +117,7 @@ async function fetchMe(base: string, token: string | undefined,): Promise<Headle
     return { ok: false, error: error instanceof Error ? error.message : String(error,), };
   }
 
-  if (!response.ok) { return failure(response, "Authentication check failed",); }
+  if (!response.ok) { return failure(response, "Authentication check failed", true,); }
   const parsed = safeJsonParse<LoginUser>(await response.text(),);
   return parsed.ok
     ? { ok: true, data: parsed.value, }
@@ -130,7 +134,7 @@ export async function login(options: {
   password?: string;
   apiBase?: string;
 },): Promise<HeadlessResult<LoginUser>> {
-  const base = options.apiBase ?? DEFAULT_API_BASE;
+  const base = resolveApiBase(DEFAULT_API_BASE, options.apiBase,);
   const password = options.password ?? await promptPassword();
   let response: Response;
   try {
@@ -167,7 +171,7 @@ export async function login(options: {
  * @returns the current user's profile.
  */
 export function whoami(options: AuthOptions = {},): Promise<HeadlessResult<LoginUser>> {
-  return fetchMe(options.apiBase ?? DEFAULT_API_BASE, options.token ?? readSessionToken(),);
+  return fetchMe(resolveApiBase(DEFAULT_API_BASE, options.apiBase,), options.token ?? readSessionToken(),);
 }
 
 /**
@@ -180,7 +184,7 @@ export async function logout(options: AuthOptions = {},): Promise<HeadlessResult
   if (token) {
     let response: Response;
     try {
-      response = await _fetch(`${options.apiBase ?? DEFAULT_API_BASE}/api/v1/auth/logout`, {
+      response = await _fetch(`${resolveApiBase(DEFAULT_API_BASE, options.apiBase,)}/api/v1/auth/logout`, {
         method: "POST",
         headers: { Accept: "application/json", Authorization: `Bearer ${token}`, },
         signal: AbortSignal.timeout(30_000,),
@@ -200,9 +204,11 @@ export async function logout(options: AuthOptions = {},): Promise<HeadlessResult
   }
 
   if (readSessionToken() !== undefined) {
+    const configPath = findConfigFile(process.cwd(),)?.path ?? "config.toml";
     return {
       ok: false,
-      error: "[tui].sessionToken is set in config; remove it to log out (CLI will not rewrite TOML)",
+      error:
+        `[tui].sessionToken is set in ${configPath}; remove it to log out (CLI will not rewrite TOML) — or pass --token with the current token`,
     };
   }
 

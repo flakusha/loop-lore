@@ -61,6 +61,7 @@ describe("UserKeysOverlay", () => {
     const deleted = calls.find((call,) => call.options.method === "DELETE")!;
     expect(deleted.url,).toContain("/user-api-keys/openai",);
     expect(overlay.render(70,).join("\n",),).not.toContain("api_key",);
+    expect(overlay.render(70,).join("\n",),).toContain("a: add | d: delete",);
   });
 
   it("adds a masked key and never echoes it into a rendered row", async () => {
@@ -95,6 +96,7 @@ describe("UserKeysOverlay", () => {
     const rows = overlay.render(70,).join("\n",);
     expect(rows,).not.toContain("sk-topsecret",);
     expect(rows,).toContain("Saved sdcpp",);
+    expect(rows,).toContain("a: add | d: delete",);
     expect(overlay.isTyping(),).toBe(false,);
   });
 
@@ -108,5 +110,43 @@ describe("UserKeysOverlay", () => {
     expect(overlay.isTyping(),).toBe(false,);
     expect(overlay.isVisible(),).toBe(true,);
     expect(overlay.dismiss(),).toBe(true,);
+  });
+
+  it("leaves Ctrl+C with the global shell while the add form is open", () => {
+    stub(() => Promise.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },));
+    const overlay = new UserKeysOverlay({},);
+    overlay.show();
+    overlay.handleInput("a",);
+    expect(overlay.capturesInput("\x03",),).toBe(false,);
+    expect(overlay.capturesInput("x",),).toBe(true,);
+  });
+
+  it("explains an unknown provider on 400 without echoing the key", async () => {
+    stub((_url, options,) =>
+      options.method === "POST"
+        ? Promise.resolve({
+          ok: false,
+          error: new Error("body: sk-topsecret",),
+          status: 400,
+          headers: new Headers(),
+        },)
+        : Promise.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("a",);
+    type(overlay, "typo",);
+    overlay.handleInput("\t",);
+    type(overlay, "sk-topsecret",);
+    overlay.handleInput("\r",);
+    await flush();
+    await flush();
+
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("Unknown provider — check F7 → Models for configured names",);
+    expect(rows,).toContain("a: add | d: delete",);
+    expect(rows,).not.toContain("sk-topsecret",);
   });
 });

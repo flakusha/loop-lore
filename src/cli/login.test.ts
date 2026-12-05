@@ -202,6 +202,23 @@ describe("headless whoami/logout", () => {
     expect(calls[calls.length - 1]?.headers.get("authorization",),).toBeNull();
   });
 
+  it("formats auth errors without a stray comma and with a login hint", async () => {
+    stubFetch(() => new Response(JSON.stringify({ error: "unauthorized", },), { status: 401, },));
+    const result = await whoami({ apiBase: BASE, token: "jwt-secret", },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).toBe("unauthorized (HTTP 401) — hint: run 'lolo login'",);
+      expect(result.error,).not.toContain("jwt-secret",);
+    }
+  });
+
+  it("hints at login when the auth check has no token", async () => {
+    stubFetch(() => new Response(JSON.stringify({ error: "unauthorized", },), { status: 401, },));
+    const result = await whoami({ apiBase: BASE, token: undefined, },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error,).toContain("hint: run 'lolo login'",); }
+  });
+
   it("reports a config override instead of claiming logout", async () => {
     writeFileSync(join(process.cwd(), "config.toml",), "[tui]\nsessionToken = 'config-token'\n",);
     writeSessionToken("state-token",);
@@ -214,7 +231,12 @@ describe("headless whoami/logout", () => {
     const result = await logout();
 
     expect(result.ok,).toBe(false,);
-    if (!result.ok) { expect(result.error,).toContain("[tui].sessionToken",); }
+    if (!result.ok) {
+      expect(result.error,).toContain("[tui].sessionToken",);
+      expect(result.error,).toContain(join(process.cwd(), "config.toml",),);
+      expect(result.error,).toContain("--token",);
+    }
+
     expect(calls.find((call,) => call.url.endsWith("/auth/logout",))?.headers.get("authorization",),).toBe(
       "Bearer state-token",
     );

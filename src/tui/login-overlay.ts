@@ -41,6 +41,7 @@ export class LoginOverlay implements Component, Focusable {
 
   private field: "user" | "pass" = "user";
   private status = HINT;
+  private submitting = false;
   private readonly username = new PiInput();
   private readonly password = new PiInput();
   private readonly requestRender: () => void;
@@ -113,6 +114,7 @@ export class LoginOverlay implements Component, Focusable {
     }
 
     if (matchesKey(data, "enter",)) {
+      if (this.submitting) { return; }
       void this.submit();
       return;
     }
@@ -158,31 +160,36 @@ export class LoginOverlay implements Component, Focusable {
       return;
     }
 
-    this.status = "Signing in…";
-    this.requestRender();
-    const result = await login({ username, password, },);
-    this.password.setValue("",); // never keep the secret in memory after submit
-    if (!result.ok) {
-      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+    this.submitting = true;
+    try {
+      this.status = "Signing in…";
       this.requestRender();
-      return;
-    }
+      const result = await login({ username, password, },);
+      this.password.setValue("",); // never keep the secret in memory after submit
+      if (!result.ok) {
+        this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+        this.requestRender();
+        return;
+      }
 
-    const token = result.data.token;
-    this.status = "Verifying account…";
-    this.requestRender();
-    const me = await loadMe(token,);
-    if (!me.ok) {
-      this.status = `{red-fg}Account check failed: ${escapeMarkup(me.error,)}{/red-fg}`;
+      const token = result.data.token;
+      this.status = "Verifying account…";
       this.requestRender();
-      return;
-    }
+      const me = await loadMe(token,);
+      if (!me.ok) {
+        this.status = `{red-fg}Account check failed: ${escapeMarkup(me.error,)}{/red-fg}`;
+        this.requestRender();
+        return;
+      }
 
-    // Never persist or broadcast an unverified token.
-    this.persistToken(token,);
-    this.onSessionTokenChange?.(token,);
-    this.status = `{green-fg}Signed in as ${escapeMarkup(me.data.display_name || me.data.username,)}{/green-fg}`;
-    this.onSignedIn?.();
-    this.requestRender();
+      // Never persist or broadcast an unverified token.
+      this.persistToken(token,);
+      this.onSessionTokenChange?.(token,);
+      this.status = `{green-fg}Signed in as ${escapeMarkup(me.data.display_name || me.data.username,)}{/green-fg}`;
+      this.onSignedIn?.();
+      this.requestRender();
+    } finally {
+      this.submitting = false;
+    }
   }
 }

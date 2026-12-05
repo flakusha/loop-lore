@@ -6,6 +6,7 @@
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
 import { jsonParseOr, safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
+import { resolveApiBase, } from "../../utils/api-base";
 import { openSendStream, } from "./stream";
 import type { ChatHost, ChatMessage, } from "./types";
 
@@ -118,7 +119,7 @@ export async function handleSend(
     const result = await _fetch<{
       id: string;
       assistantMessage?: { id: string; content: string };
-    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
+    }>(`${resolveApiBase(API_BASE,)}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: bodyResult.ok ? bodyResult.value : "{}",
@@ -197,7 +198,7 @@ async function fetchMessagesPage(
   options: { host: ChatHost; chatId: string; page: number },
 ): Promise<PageFetch> {
   const { host, chatId, page, } = options;
-  const url = `${API_BASE}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
+  const url = `${resolveApiBase(API_BASE,)}/api/v1/chats/${chatId}/messages?page=${page}&pageSize=${PAGE_SIZE}`;
   const result = await _fetch<MessagesPage>(url, {
     auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
     handle401: false,
@@ -284,7 +285,7 @@ export async function loadCommands(
 ): Promise<CommandListResult> {
   try {
     const query = chatId ? `?chatId=${encodeURIComponent(chatId,)}` : "";
-    const result = await _fetch<CommandsEnvelope>(`${API_BASE}/api/v1/commands${query}`, {
+    const result = await _fetch<CommandsEnvelope>(`${resolveApiBase(API_BASE,)}/api/v1/commands${query}`, {
       auth: sessionToken ? { sessionToken, } : undefined,
       handle401: false,
     },);
@@ -341,7 +342,7 @@ export async function generateImage(host: ChatHost, prompt: string,): Promise<Im
 
   try {
     const result = await _fetch<{ data: GeneratedAsset[] }>(
-      `${API_BASE}/api/v1/generation/image`,
+      `${resolveApiBase(API_BASE,)}/api/v1/generation/image`,
       {
         method: "POST",
         auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
@@ -404,7 +405,7 @@ export async function uploadAsset(host: ChatHost, filePath: string,): Promise<Up
   try {
     const form = new FormData();
     form.append("file", file,);
-    const result = await _fetch<{ id: string }>(`${API_BASE}/api/v1/assets`, {
+    const result = await _fetch<{ id: string }>(`${resolveApiBase(API_BASE,)}/api/v1/assets`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: form,

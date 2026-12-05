@@ -65,6 +65,8 @@ export class HarnessView implements Component, Focusable {
   /** True while Up/Down drive the pending list instead of the runs. */
   private pendingFocus = false;
   private visibleFlag = false;
+  /** Bumped by every refresh so an older load cannot paint over a newer one. */
+  private refreshSeq = 0;
   private readonly menu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
@@ -198,10 +200,18 @@ export class HarnessView implements Component, Focusable {
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
+    const seq = ++this.refreshSeq;
+    if (!this.visibleFlag) { return; }
+
     await this.pending.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
+
     const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];
       this.rows = [];
@@ -218,9 +228,10 @@ export class HarnessView implements Component, Focusable {
     this.renderList();
 
     if (this.runs.length > 0) {
-      void this.showDetail(0,);
+      void this.showDetail(0, seq,);
     } else {
       const stats = await loadStats(this.sessionToken,);
+      if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
       if (stats.ok && stats.data) {
         this.detailLines = tagsToAnsi(formatStats(stats.data,),).split("\n",);
         this.requestRender();
@@ -267,9 +278,11 @@ export class HarnessView implements Component, Focusable {
   /**
    * Load one run's detail into the bottom pane.
    * @param index - run row to load
+   * @param seq - refresh generation this detail belongs to
    * @throws never — failures land on the detail pane
    */
-  private async showDetail(index: number,): Promise<void> {
+  private async showDetail(index: number, seq = this.refreshSeq,): Promise<void> {
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (this.runs.length === 0) {
       this.detailLines = [];
       this.requestRender();
@@ -280,6 +293,7 @@ export class HarnessView implements Component, Focusable {
     if (!run) { return; }
 
     const result = await loadRunDetail(run.runId, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
       this.requestRender();

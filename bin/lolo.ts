@@ -185,6 +185,16 @@ const BOOL_FLAGS: Record<string, true> = {
   "--strict": true,
 };
 
+/** Flags consumed only by the non-streaming generate path. */
+const STREAM_IGNORED_FLAGS = [
+  "--prompt",
+  "-p",
+  "--idempotency-key",
+  "--provider",
+  "--model",
+  "--temperature",
+  "--max-tokens",
+] as const;
 function parseGlobal(argv: string[],): GlobalFlags {
   const flags: GlobalFlags = { help: false, json: false, version: false, token: undefined, unknown: [], rest: [], };
   for (let i = 0; i < argv.length; i++) {
@@ -298,19 +308,22 @@ function positional(args: string[],): string[] {
   return out;
 }
 
-function emit(json: boolean, result: HeadlessResult<unknown>,): never {
+function emit(json: boolean, result: HeadlessResult<unknown>,): void {
+  const code = result.ok ? 0 : 1;
   if (json) {
     process.stdout.write(`${jsonStringifyOr(result.ok ? { data: result.data, } : { error: result.error, },)}\n`,);
-    process.exit(result.ok ? 0 : 1,);
+    process.exitCode = code;
+    return;
   }
 
   if (!result.ok) {
     process.stderr.write(`error: ${result.error}\n`,);
-    process.exit(1,);
+    process.exitCode = 1;
+    return;
   }
 
   process.stdout.write(`${formatHuman(result.data,)}\n`,);
-  process.exit(0,);
+  process.exitCode = 0;
 }
 
 function formatHuman(data: unknown,): string {
@@ -325,11 +338,11 @@ function formatHuman(data: unknown,): string {
   return jsonStringifyOr(data, "null",);
 }
 
-async function runChat(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+async function runChat(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
   const [sub, ...restArgs] = args;
   if (sub === "create") {
     const name = takeValue(restArgs, "--name", "-n",) ?? "untitled";
-    emit(flags.json, await headlessChatCreate(name, token,),);
+    return emit(flags.json, await headlessChatCreate(name, token,),);
   }
 
   if (sub === "send") {
@@ -342,7 +355,7 @@ async function runChat(args: string[], flags: GlobalFlags, token: string | undef
 
     const idempotencyKey = takeValue(restArgs, "--idempotency-key",);
     const assetIds = takeAll(restArgs, "--asset",);
-    emit(
+    return emit(
       flags.json,
       await headlessChatSend(chatId, content, token, {
         ...(idempotencyKey ? { idempotencyKey, } : {}),
@@ -360,14 +373,14 @@ async function runChat(args: string[], flags: GlobalFlags, token: string | undef
 
     const page = Number(takeValue(restArgs, "--page",) ?? "1",);
     const pageSize = Number(takeValue(restArgs, "--page-size",) ?? "20",);
-    emit(flags.json, await headlessChatHistory(chatId, token, page, pageSize,),);
+    return emit(flags.json, await headlessChatHistory(chatId, token, page, pageSize,),);
   }
 
   process.stderr.write("usage: lolo chat create|send|history\n",);
   process.exit(2,);
 }
 
-async function runGenerate(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+async function runGenerate(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
   const chatId = takeValue(args, "--chat-id",);
   const parent = takeValue(args, "--parent",);
   const actor = takeValue(args, "--actor",);
@@ -377,15 +390,24 @@ async function runGenerate(args: string[], flags: GlobalFlags, token: string | u
   }
 
   if (args.includes("--stream",)) {
+    const ignored = STREAM_IGNORED_FLAGS.filter((flag,) =>
+      args.some((arg,) => arg === flag || arg.startsWith(`${flag}=`,))
+    );
+
+    if (ignored.length > 0) {
+      process.stderr.write(`warning: --stream ignores ${ignored.join(", ",)}\n`,);
+    }
+
     const result = await headlessGenerateStream(chatId, token,);
-    if (!result.ok) { emit(flags.json, result,); }
+    if (!result.ok) { return emit(flags.json, result,); }
     if (flags.json) {
       process.stdout.write(`${jsonStringifyOr({ data: result.data, },)}\n`,);
     } else {
       process.stdout.write(`${result.data.text}\n`,);
     }
 
-    process.exit(0,);
+    process.exitCode = 0;
+    return;
   }
 
   const prompt = takeValue(args, "--prompt", "-p",);
@@ -394,7 +416,7 @@ async function runGenerate(args: string[], flags: GlobalFlags, token: string | u
   const modelId = takeValue(args, "--model",);
   const temperatureRaw = takeValue(args, "--temperature",);
   const maxTokensRaw = takeValue(args, "--max-tokens",);
-  emit(
+  return emit(
     flags.json,
     await headlessGenerate({
       chatId,
@@ -411,7 +433,7 @@ async function runGenerate(args: string[], flags: GlobalFlags, token: string | u
   );
 }
 
-async function runAssets(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+async function runAssets(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
   const [sub, ...restArgs] = args;
   if (sub === "upload") {
     const [file,] = positional(restArgs,);
@@ -421,7 +443,7 @@ async function runAssets(args: string[], flags: GlobalFlags, token: string | und
     }
 
     const altText = takeValue(restArgs, "--alt-text",);
-    emit(flags.json, await headlessAssetUpload(file, token, altText,),);
+    return emit(flags.json, await headlessAssetUpload(file, token, altText,),);
   }
 
   if (sub === "link") {
@@ -432,7 +454,7 @@ async function runAssets(args: string[], flags: GlobalFlags, token: string | und
       process.exit(2,);
     }
 
-    emit(flags.json, await headlessAssetLink(assetId, chatId, token,),);
+    return emit(flags.json, await headlessAssetLink(assetId, chatId, token,),);
   }
 
   process.stderr.write("usage: lolo assets upload|link\n",);
@@ -458,7 +480,7 @@ function fieldOpts(args: string[],): Record<string, string> {
   return out;
 }
 
-async function runCharacters(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+async function runCharacters(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
   const [sub, ...restArgs] = args;
   if (sub === "create") {
     const displayName = takeValue(restArgs, "--display-name",);
@@ -467,7 +489,7 @@ async function runCharacters(args: string[], flags: GlobalFlags, token: string |
       process.exit(2,);
     }
 
-    emit(
+    return emit(
       flags.json,
       await headlessCharacterCreate({
         displayName,
@@ -483,14 +505,14 @@ async function runCharacters(args: string[], flags: GlobalFlags, token: string |
       process.exit(2,);
     }
 
-    emit(flags.json, await headlessCharacterImport(file, token,),);
+    return emit(flags.json, await headlessCharacterImport(file, token,),);
   }
 
   process.stderr.write("usage: lolo characters create|import\n",);
   process.exit(2,);
 }
 
-async function runUninstall(args: string[],): Promise<never> {
+async function runUninstall(args: string[],): Promise<void> {
   const purge = args.includes("--purge",);
   const keepData = args.includes("--keep-data",);
   const backupFirst = args.includes("--backup-first",);
@@ -507,10 +529,11 @@ async function runUninstall(args: string[],): Promise<never> {
   );
 
   process.stdout.write("no secure wipe performed; secrets may remain recoverable\n",);
-  process.exit(0,);
+  process.stderr.write("not implemented — see TASK-deinstallation-scenarios-clean-removal\n",);
+  process.exitCode = 2;
 }
 
-async function runBackends(args: string[], flags: GlobalFlags,): Promise<never> {
+async function runBackends(args: string[], flags: GlobalFlags,): Promise<void> {
   const { preflight, } = await import("../src/services/backends");
   const strict = args.includes("--strict",);
   const report = preflight();
@@ -522,11 +545,15 @@ async function runBackends(args: string[], flags: GlobalFlags,): Promise<never> 
     }
   }
 
-  if (strict && report.some((r,) => r.status === "missing")) { process.exit(1,); }
-  process.exit(0,);
+  if (strict && report.some((r,) => r.status === "missing")) {
+    process.exitCode = 1;
+    return;
+  }
+
+  process.exitCode = 0;
 }
 
-async function runLogin(args: string[], flags: GlobalFlags,): Promise<never> {
+async function runLogin(args: string[], flags: GlobalFlags,): Promise<void> {
   const username = takeValue(args, "--username", "-u",);
   if (!username) {
     process.stderr.write("error: --username is required\n",);
@@ -538,18 +565,18 @@ async function runLogin(args: string[], flags: GlobalFlags,): Promise<never> {
     process.stderr.write("warning: --password is visible in process listings; omit it to use the prompt\n",);
   }
 
-  emit(flags.json, await login({ username, ...(password !== undefined ? { password, } : {}), },),);
+  return emit(flags.json, await login({ username, ...(password !== undefined ? { password, } : {}), },),);
 }
 
-async function runLogout(flags: GlobalFlags,): Promise<never> {
-  emit(flags.json, await logout(),);
+async function runLogout(flags: GlobalFlags,): Promise<void> {
+  return emit(flags.json, await logout(),);
 }
 
-async function runWhoami(flags: GlobalFlags, token: string | undefined,): Promise<never> {
-  emit(flags.json, await whoami({ token, },),);
+async function runWhoami(flags: GlobalFlags, token: string | undefined,): Promise<void> {
+  return emit(flags.json, await whoami({ token, },),);
 }
 
-async function runByok(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<never> {
+async function runByok(args: string[], flags: GlobalFlags, token: string | undefined,): Promise<void> {
   const [sub, ...rest] = args;
   if (sub === "add") {
     const provider = takeValue(rest, "--provider",);
@@ -569,7 +596,7 @@ async function runByok(args: string[], flags: GlobalFlags, token: string | undef
       process.exit(2,);
     }
 
-    emit(flags.json, await addByokKey({ provider, key, token, },),);
+    return emit(flags.json, await addByokKey({ provider, key, token, },),);
   }
 
   if (sub === "delete") {
@@ -579,7 +606,7 @@ async function runByok(args: string[], flags: GlobalFlags, token: string | undef
       process.exit(2,);
     }
 
-    emit(flags.json, await deleteByokKey({ provider, token, },),);
+    return emit(flags.json, await deleteByokKey({ provider, token, },),);
   }
 
   if (sub && sub !== "list") {
@@ -587,7 +614,7 @@ async function runByok(args: string[], flags: GlobalFlags, token: string | undef
     process.exit(2,);
   }
 
-  emit(flags.json, await listByokKeys({ token, },),);
+  return emit(flags.json, await listByokKeys({ token, },),);
 }
 
 async function main(): Promise<void> {
@@ -599,7 +626,8 @@ async function main(): Promise<void> {
 
   if (flags.version) {
     process.stdout.write(`lolo ${VERSION}\n`,);
-    process.exit(0,);
+    process.exitCode = 0;
+    return;
   }
 
   if (flags.help) {
@@ -610,7 +638,8 @@ async function main(): Promise<void> {
       process.stdout.write(HELP_TEXT,);
     }
 
-    process.exit(0,);
+    process.exitCode = 0;
+    return;
   }
 
   // Pin the effective bind before any token or instance-dir resolution.

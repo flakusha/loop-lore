@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { TUI_DEFAULTS, } from "../../config/sections/tui";
-import { handleSend, loadMessages, } from "./api";
+import { handleSend, loadCommands, loadMessages, } from "./api";
 import type { ChatHost, ChatMessage, } from "./types";
 
 interface Captured {
@@ -555,5 +555,22 @@ describe("loadMessages", () => {
     await loadMessages(host,);
     const captured = getCaptured();
     expect(captured.url,).toContain("abc%2Fdef",);
+  });
+});
+
+describe("API base resolution", () => {
+  it("uses an env base set after module import", async () => {
+    const key = "LOOP_LORE_API_BASE_URL";
+    const original = process.env[key];
+    process.env[key] = "http://late.test";
+    try {
+      stubFetchJson(200, { data: [], },);
+      const result = await loadCommands(undefined, null,);
+      expect(result.ok,).toBe(true,);
+      expect(getCaptured().url,).toContain("http://late.test/",);
+    } finally {
+      if (original === undefined) { delete process.env[key]; }
+      else { process.env[key] = original; }
+    }
   });
 });

@@ -8,6 +8,7 @@
 
 import { readSessionToken, } from "../auth/session-token";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+import { resolveApiBase, } from "../utils/api-base";
 import type { HeadlessResult, } from "./headless";
 
 const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
@@ -60,7 +61,7 @@ async function call<T,>(path: string, options: CallOptions,): Promise<HeadlessRe
 
   let response: Response;
   try {
-    response = await _fetch(`${options.apiBase ?? DEFAULT_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(DEFAULT_API_BASE, options.apiBase,)}${path}`, {
       method: options.method ?? "GET",
       headers,
       body,

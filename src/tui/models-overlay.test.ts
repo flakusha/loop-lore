@@ -173,6 +173,19 @@ describe("ModelsOverlay", () => {
     expect(stripRows(overlay.render(70,),).join("\n",),).toContain("press p on a provider row",);
   });
 
+  it("keeps the level's key hints after a status message", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("p",); // wrong level: status message, not a footer replacement
+    await tick();
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("press p on a provider row",);
+    expect(rows,).toContain("c: clear override",);
+  });
+
   it("a failed load renders the error in place of the rows", async () => {
     setFetch(
       <T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
