@@ -26,6 +26,7 @@ import { setVideoBackendInstances, } from "../generation/video-backend-instances
 import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
 import { applyStoredInboundSettings, initInboundSettings, } from "../integrations/inbound/settings";
 import { maybeStartStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
+import { runBootIntegrityGate, } from "../integrity/boot";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../models/grading-characteristics-catalog";
 import { applyStoredNsfwConfig, initNsfwRuntimeConfig, } from "../nsfw/runtime-config";
@@ -287,7 +288,7 @@ export async function start() {
   // Unclean-shutdown detection + startup integrity gate. On a fail verdict
   // this enters safe mode; the central request gate rejects writes.
   // Best-effort fs + a bounded PRAGMA quick_check; never blocks boot.
-  checkBootIntegrityGate(serverLogger,);
+  runBootIntegrityGate(serverLogger,);
 
   // Startup health check — scan after the schema exists so the boot scan
   // populates model_capabilities before the first request.
@@ -515,7 +516,6 @@ export async function start() {
 
   // Plugins and seeds are ready — open the traffic gate.
   ready = true;
-  markBootRunning();
   setStartupReady();
 
   // ── stdio-proxy listener (Design B) ──────────────────────────
