@@ -8,6 +8,8 @@
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { buildAdminConfigMenu, } from "../../packages/core/src/config/sections/menu";
+import { EDITABLE_KEY_MAP, STANDALONE_KEYS, } from "../../packages/core/src/config/sections/menu-data";
 import { resolveModelRole, } from "../admin/model-roles";
 import { resolveSectionBudget, } from "../assistant/prompt/budgets";
 import type { Config, } from "../config/schema";
@@ -17,6 +19,25 @@ import { recordRanking, } from "../models/rankings";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { systemConfigRoutes, } from "./admin/system-config";
 import { configMenuRoutes, } from "./config-menu";
+
+test("admin catalog emits every declared editable key as editable", () => {
+  const emitted = new Set(
+    buildAdminConfigMenu().flatMap((section,) => section.fields).filter((field,) => field.editable).map((field,) =>
+      field.key
+    ),
+  );
+
+  const declared = [
+    ...Object.values(EDITABLE_KEY_MAP,).flatMap((map,) => Object.values(map,)),
+    ...STANDALONE_KEYS.map((sk,) => sk.key),
+  ];
+
+  expect(declared.length,).toBeGreaterThan(0,);
+
+  for (const key of declared) {
+    expect(emitted.has(key,),).toBe(true,);
+  }
+});
 
 interface EditableKey {
   key: string;
