@@ -7,6 +7,7 @@ import { safeFetch, } from "../utils";
 import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import { ADMIN_ONLY, setFetch, } from "./admin-status-api";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
+import { API_BASE, } from "./chat";
 import { setFetch as setHarnessFetch, } from "./harness/api";
 
 const flush = (): Promise<void> => {
@@ -23,9 +24,12 @@ function fail(status: number,): Promise<FetchResult<never>> {
   return Promise.resolve({ ok: false, error: new Error("server body",), status, headers: new Headers(), },);
 }
 
-function stubAdmin(result: (url: string,) => Promise<FetchResult<unknown>>,): void {
+function stubAdmin(
+  result: (url: string, options?: SafeFetchOptions,) => Promise<FetchResult<unknown>>,
+): void {
   setFetch(
-    <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => result(url,) as Promise<FetchResult<T>>,
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+      result(url, options,) as Promise<FetchResult<T>>,
   );
 }
 
@@ -49,6 +53,19 @@ function stubUsage(): void {
         },],
       },) as Promise<FetchResult<T>>,
   );
+}
+
+/** One section payload for the six overview GETs, with a caller-set user count. */
+function overviewFor(url: string, users: number,): Promise<FetchResult<unknown>> {
+  if (url.includes("/admin/stats",)) {
+    return ok({ users, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },);
+  }
+  if (url.endsWith("/api/health",)) { return ok({ status: "ok", uptime: 42, providers: [], },); }
+  if (url.includes("/watchdog/events",)) { return ok({ state: "idle", events: [], },); }
+  if (url.includes("/cron/jobs",)) {
+    return ok([{ name: "cleanup", schedule: "* * * * *", enabled: true, runCount: 2, },],);
+  }
+  return ok({ total: 1, aggregates: [], },);
 }
 
 afterEach(() => {
@@ -136,5 +153,100 @@ describe("AdminStatusOverlay", () => {
     expect(rows,).toContain(ADMIN_ONLY,);
     expect(rows,).not.toContain("HTTP 500",);
     expect(rows,).not.toContain("user-tok",);
+  });
+
+  it("keeps the full admin URL in a persistent footer", async () => {
+    stubAdmin((url,) => overviewFor(url, 2,));
+    stubUsage();
+    const overlay = new AdminStatusOverlay();
+    overlay.show();
+    await flush();
+    expect(overlay.render(90,).join("\n",),).toContain(`${API_BASE}/admin`,);
+  });
+
+  it("runs a cron job only after an explicit y confirmation", async () => {
+    const runCalls: { url: string; options?: SafeFetchOptions }[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") {
+        runCalls.push({ url, options, },);
+        return ok({ name: "cleanup", result: { secret: "SECRET-RUN", }, },);
+      }
+
+      return overviewFor(url, 2,);
+    },);
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    expect(runCalls,).toHaveLength(0,);
+
+    overlay.handleInput("1",);
+    expect(overlay.render(90,).join("\n",),).toContain("Run cron cleanup? y: confirm",);
+    expect(runCalls,).toHaveLength(0,);
+
+    overlay.handleInput("y",);
+    await flush();
+    expect(runCalls,).toHaveLength(1,);
+    expect(runCalls[0]!.url,).toContain("/api/v1/admin/cron/jobs/cleanup/run",);
+    expect(runCalls[0]!.options?.auth,).toEqual({ sessionToken: "tok", },);
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("Cron cleanup: triggered",);
+    expect(rows,).not.toContain("SECRET-RUN",);
+  });
+
+  it("cancels a pending cron run without writing", async () => {
+    const runCalls: string[] = [];
+    stubAdmin((url, options,) => {
+      if (options?.method === "POST") { runCalls.push(url,); }
+      return overviewFor(url, 2,);
+    },);
+    stubUsage();
+    const overlay = new AdminStatusOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+
+    overlay.handleInput("1",);
+    overlay.handleInput("n",);
+    await flush();
+    expect(runCalls,).toEqual([],);
+    expect(overlay.render(90,).join("\n",),).not.toContain("y: confirm",);
+  });
+
+  it("drops a stale refresh result and a refresh finishing while hidden", async () => {
+    const gates = [Promise.withResolvers<FetchResult<unknown>>(), Promise.withResolvers<FetchResult<unknown>>(),];
+    let statsCall = 0;
+    stubAdmin((url,) =>
+      url.includes("/admin/stats",) ? gates[Math.min(statsCall++, 1,)]!.promise : overviewFor(url, 0,)
+    );
+    stubUsage();
+    const overlay = new AdminStatusOverlay();
+    overlay.show();
+    void overlay.refresh();
+
+    gates[1]!.resolve(ok({ users: 42, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },),);
+    await flush();
+    expect(overlay.render(90,).join("\n",),).toContain("users 42",);
+
+    gates[0]!.resolve(ok({ users: 7, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },),);
+    await flush();
+    const rows = overlay.render(90,).join("\n",);
+    expect(rows,).toContain("users 42",);
+    expect(rows,).not.toContain("users 7",);
+
+    const hiddenGate = Promise.withResolvers<FetchResult<unknown>>();
+    stubAdmin((url,) => url.includes("/admin/stats",) ? hiddenGate.promise : overviewFor(url, 0,));
+    let repaints = 0;
+    const hidden = new AdminStatusOverlay({
+      onRequestRender: () => {
+        repaints++;
+      },
+    },);
+    hidden.show();
+    const beforeResolve = repaints;
+    hidden.hide();
+    hiddenGate.resolve(ok({ users: 99, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },),);
+    await flush();
+    expect(hidden.render(90,).join("\n",),).not.toContain("users 99",);
+    expect(repaints,).toBe(beforeResolve + 1,);
   });
 });

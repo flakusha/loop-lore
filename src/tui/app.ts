@@ -11,14 +11,14 @@
  * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
  *
  * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
- * switch, F1/F2/F3/F5/F6 — see `app-keys.ts`.
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
  */
 
 import path from "node:path";
 import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
-import { resolveInstanceDir, } from "../config/state-dir";
+import { resolveInstanceDir, setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { tagsToAnsi, } from "./ansi";
@@ -46,6 +46,29 @@ import { UserKeysOverlay, } from "./user-keys-overlay";
 
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
 export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled = true to start";
+
+/** First-paint status lines; each fits an 80-column terminal. */
+export const NOT_SIGNED_IN_STATUS = "Not signed in — F7 then i (or: lolo login)";
+export const SERVER_UNREACHABLE_STATUS = "server unreachable — bun run doctor";
+export const NO_PROVIDERS_STATUS = "no providers — F7 then models";
+
+/** Provider health known at first paint, before any fetch resolves. */
+export type FirstRunHealth = "pending" | "unreachable" | "no-providers" | "ready";
+const READY_STATUS = "ready — F1 chats | F2 assets | F3 harness | F6 models | F7 settings | F8 admin";
+
+/**
+ * Choose one status line: a missing token wins; otherwise the first health
+ * verdict says what the operator can fix.
+ * @param signedIn - whether a stored or configured token exists at boot
+ * @param health - provider reachability as known so far
+ * @returns the status line
+ */
+export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): string {
+  if (!signedIn) { return NOT_SIGNED_IN_STATUS; }
+  if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
+  if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
+  return READY_STATUS;
+}
 
 /**
  * Where this instance's TUI structured log is written; the renderer owns the
@@ -146,24 +169,32 @@ export class TUIApp {
   private statusMessage = "";
   /** Rendered health segment; empty until the first fetch resolves. */
   private healthSegment = "";
+  /** Whether a token was available at boot; first-run hints depend on it. */
+  private readonly tokenPresent: boolean;
+  /** The first-paint status line, replaceable only by its own health verdict. */
+  private firstRunLine = "";
 
   /** */
   constructor() {
-    // The shared token store is authoritative: read it BEFORE loading config
-    // so a broken config file cannot hide a valid stored session. The config
-    // loader only supplies the shell knobs below.
-    const sessionToken = readSessionToken();
     let sendTimeoutMs: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI.
     let tuiEnabled = TUI_DEFAULTS.enabled;
     try {
       const config = loadConfig();
+      // Token and log paths are instance-dir based: pin the effective bind
+      // first so the CLI and TUI look in the same directory.
+      setEffectiveServerBind(config.server,);
       sendTimeoutMs = config.tui.sendTimeoutMs;
       tuiEnabled = config.tui.enabled;
     } catch (error) {
       getLogger().warn(`tui: failed to load config; using defaults: ${(error as Error).message}`,);
     }
+
+    // The shared token store is authoritative; read it after the bind is
+    // pinned so a stored token is found in the same instance dir as the CLI.
+    const sessionToken = readSessionToken();
+    this.tokenPresent = sessionToken !== undefined && sessionToken !== "";
 
     this.tui = new TUI(new ProcessTerminal(),);
 
@@ -324,14 +355,13 @@ export class TUIApp {
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.updateStatus(
-      "ready — F1: chats | Tab: focus | F2: assets | F3: harness | F5: refresh | F6: models | F7: settings | F8: admin | Esc/q: quit",
-    );
+    this.firstRunLine = firstRunStatus(this.tokenPresent, "pending",);
+    this.updateStatus(this.firstRunLine,);
 
     // One fetch after the bar is painted, so the segment fills in without
     // delaying the shell. No timer: a chat client has no business holding a
     // background interval open to redraw a status line.
-    this.refreshProviderHealth();
+    this.refreshProviderHealth(this.firstRunLine,);
 
     this.tui.start();
   }
@@ -392,13 +422,26 @@ export class TUIApp {
    * Deliberately separate from `updateStatus`: a failed fetch degrades the
    * segment to a short marker and leaves the message untouched, so an outage
    * of the health route can neither spam the bar nor hide the chat id.
+   * @param firstPaintLine - constructor status line, replaceable by the first verdict
    */
-  refreshProviderHealth(): void {
+  refreshProviderHealth(firstPaintLine?: string,): void {
     void (async () => {
       const result = await loadPublicProviders();
-      const next = result.ok
-        ? formatProviderHealth(result.data.providers ?? [],)
-        : HEALTH_UNAVAILABLE;
+      const providers = result.ok ? result.data.providers ?? [] : [];
+      const health: FirstRunHealth = !result.ok
+        ? "unreachable"
+        : providers.length === 0
+        ? "no-providers"
+        : "ready";
+      const next = result.ok ? formatProviderHealth(providers,) : HEALTH_UNAVAILABLE;
+
+      // The first verdict is the operator's first-run guidance; later user
+      // actions own the status line and must not be overwritten by a fetch.
+      if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+        this.healthSegment = next;
+        this.updateStatus(firstRunStatus(this.tokenPresent, health,),);
+        return;
+      }
 
       // Repaint only on a real change: F5 fires this on every chat refresh and
       // an unchanged bar should not redraw.

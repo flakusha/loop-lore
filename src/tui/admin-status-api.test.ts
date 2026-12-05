@@ -12,6 +12,7 @@ import {
   loadHealth,
   loadTelemetryAux,
   loadWatchdogEvents,
+  runCronJob,
   setFetch,
 } from "./admin-status-api";
 
@@ -91,5 +92,19 @@ describe("admin-status-api", () => {
   it("maps a 403 to the single admin-only line without the response body", async () => {
     refused(403,);
     expect(await loadAdminStats("user-tok",),).toEqual({ ok: false, error: ADMIN_ONLY, status: 403, },);
+  });
+
+  it("runs a named cron job through POST with the bearer token", async () => {
+    const data = { name: "a.job", result: null, };
+    stub(data,);
+    expect(await runCronJob("tok", "a.job",),).toEqual({ ok: true, data, },);
+    expect(calls[0]!.url,).toContain("/api/v1/admin/cron/jobs/a.job/run",);
+    expect(calls[0]!.options.method,).toBe("POST",);
+    expect(calls[0]!.options.auth,).toEqual({ sessionToken: "tok", },);
+  });
+
+  it("maps a refused cron run to the admin-only line", async () => {
+    refused(403,);
+    expect(await runCronJob("user-tok", "cleanup",),).toEqual({ ok: false, error: ADMIN_ONLY, status: 403, },);
   });
 });

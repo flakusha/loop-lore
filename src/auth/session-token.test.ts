@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { afterAll, beforeEach, describe, expect, it, } from "bun:test";
-import { mkdirSync, mkdtempSync, statSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 
 import { createLogger, } from "../logger";
@@ -65,6 +66,35 @@ describe("session token state file", () => {
       expect(readSessionToken(),).toBe("from-config",);
     } finally {
       process.chdir(cwd,);
+    }
+  });
+
+  it("token lookup never promotes first-boot secrets", () => {
+    const isolated = mkdtempSync(join(tmpdir(), "ll-token-lookup-",),);
+    const cwd = process.cwd();
+    const nodeEnv = process.env.NODE_ENV;
+    const names = [
+      "NSFW_PII_SECRET",
+      "NSFW_FLAG_REPORTER_HASH_SECRET",
+      "NSFW_MODERATION_HMAC_SECRET",
+      "TELEMETRY_PII_SECRET",
+    ];
+    const saved = names.map((name,) => process.env[name]);
+    for (const name of names) { delete process.env[name]; }
+    delete process.env.NODE_ENV;
+    process.chdir(isolated,);
+    try {
+      expect(readSessionToken(),).toBeUndefined();
+      expect(existsSync(join(isolated, "config.local.yaml",),),).toBe(false,);
+    } finally {
+      process.chdir(cwd,);
+      if (nodeEnv === undefined) { delete process.env.NODE_ENV; }
+      else { process.env.NODE_ENV = nodeEnv; }
+      for (const [index, name,] of names.entries()) {
+        const value = saved[index];
+        if (value === undefined) { delete process.env[name]; }
+        else { process.env[name] = value; }
+      }
     }
   });
 

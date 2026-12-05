@@ -10,11 +10,12 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { stripRows, tick, } from "../test-support";
-import { setFetch, } from "./api";
+import { type PendingPermission, setFetch, } from "./api";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const realFetch = safeFetch;
+const originalFetch = globalThis.fetch;
 
 const RUN_BASE = {
   ts: "2026-01-01T00:00:00.000Z",
@@ -66,15 +67,26 @@ const STATS: HarnessStats = {
   toolingGaps: [],
 };
 
+/** One parked ask, enough to make a decision observable. */
+const ASK = {
+  id: "ask-1",
+  profile: "omp-main",
+  tool: "read",
+  input: { path: "notes.md", },
+  cwd: "/srv/project",
+  arrival: 1_700_000_000_000,
+} as PendingPermission;
+
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
 
 /** Route every harness endpoint from the fixtures above. */
-function route(runs: HarnessRunSummary[] = RUNS,): void {
+function route(runs: HarnessRunSummary[] = RUNS, asks: PendingPermission[] = [],): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       if (url.includes("/runs?",)) { return ok({ items: runs, } as T,); }
+      if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -84,6 +96,7 @@ function route(runs: HarnessRunSummary[] = RUNS,): void {
 
 afterEach(() => {
   setFetch(realFetch,);
+  globalThis.fetch = originalFetch;
 },);
 
 function build() {
@@ -176,6 +189,36 @@ describe("HarnessView", () => {
     await tick();
     view.handleInput("\x1b[B",);
     expect(view.getCursor(),).toBe(0,);
+  });
+
+  it("a/d decide a pending ask only while its pane has focus", async () => {
+    route(RUNS, [ASK,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      _input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getPending(),).toHaveLength(1,);
+
+    // Runs list owns focus: the decision keys must not reach the queue.
+    view.handleInput("a",);
+    view.handleInput("d",);
+    await tick();
+    expect(posts,).toEqual([],);
+    expect(view.getPending(),).toHaveLength(1,);
+
+    view.handleInput("\t",);
+    view.handleInput("a",);
+    await tick();
+    expect(posts,).toEqual(["POST",],);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {

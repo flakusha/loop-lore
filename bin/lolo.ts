@@ -20,6 +20,7 @@
 // --instance must apply before any config module freezes DATA_DIR at import.
 import "../src/config/instance-flag";
 import { randomUUID, } from "node:crypto";
+import { readFileSync, } from "node:fs";
 import { readSessionToken, } from "../src/auth/session-token";
 import { addByokKey, deleteByokKey, listByokKeys, } from "../src/cli/byok";
 import {
@@ -34,9 +35,12 @@ import {
   headlessGenerateStream,
   type HeadlessResult,
 } from "../src/cli/headless";
-import { login, logout, whoami, } from "../src/cli/login";
+import { login, logout, promptPassword, whoami, } from "../src/cli/login";
+import { loadConfig, } from "../src/config/load";
+import { setEffectiveServerBind, } from "../src/config/state-dir";
+import { createLogger, } from "../src/logger";
 import { createTUIApp, } from "../src/tui/app";
-import { jsonStringifyOr, } from "../src/utils";
+import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
 const COMMANDS: Record<string, true> = {
   chat: true,
@@ -51,34 +55,57 @@ const COMMANDS: Record<string, true> = {
   backends: true,
 };
 
+const packageJson = safeJsonParse<{ version: string }>(
+  readFileSync(new URL("../package.json", import.meta.url,), "utf8",),
+);
+if (!packageJson.ok) { throw new Error("could not read package.json version",); }
+const VERSION = packageJson.value.version;
+
+/** Per-command usage, also composed into the top-level help text. */
+const USAGE: Record<string, string> = {
+  chat: [
+    "  chat create --name N [--json]",
+    "  chat send <chatId> -m TEXT [--idempotency-key K] [--asset <assetId>...] [--json]",
+    "  chat history <chatId> [--page N] [--page-size N] [--json]",
+  ].join("\n",),
+  generate: `  generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
+             [--provider P] [--model M] [--temperature T] [--max-tokens N] [--stream] [--json]`,
+  assets: [
+    "  assets upload <file> [--alt-text T] [--json]",
+    "  assets link <assetId> --chat <chatId> [--json]",
+  ].join("\n",),
+  characters: [
+    "  characters create --display-name N [--description D] [--personality P]",
+    "                    [--appearance A] [--scenario S] [--system-prompt S]",
+    "                    [--avatar <assetId>] [--json]",
+    "  characters import <card.png|json|charx> [--json]",
+  ].join("\n",),
+  login:
+    "  login --username U [--password P] [--json]   Sign in and store the token (prompted when password is omitted)",
+  logout: "  logout [--json]                              Forget the stored token",
+  whoami: "  whoami [--json]                              Show the authenticated user",
+  byok: [
+    "  byok list [--json]                           List stored BYO providers",
+    "  byok add --provider P [--key K] [--json]     Store a BYO API key (prompted when key is omitted)",
+    "  byok delete --provider P [--json]            Delete a stored BYO API key",
+  ].join("\n",),
+  uninstall: "  uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]   Print the uninstall plan (no changes)",
+  backends: "  backends [--json] [--strict]                 Check backend availability",
+};
+
 const HELP_TEXT = `lolo — Loop Lore CLI (headless subcommands + TUI)
 
 Usage: lolo [options] [command]
 
-Headless:
-  chat create --name N [--json]
-  chat send <chatId> -m TEXT [--idempotency-key K] [--asset <assetId>...] [--json]
-  chat history <chatId> [--page N] [--page-size N] [--json]
-  generate --chat-id C --parent P --actor A [--prompt P] [--idempotency-key K]
-             [--provider P] [--model M] [--temperature T] [--max-tokens N] [--stream] [--json]
-  assets upload <file> [--alt-text T] [--json]
-  assets link <assetId> --chat <chatId> [--json]
-  characters create --display-name N [--description D] [--personality P]
-                    [--appearance A] [--scenario S] [--system-prompt S]
-                    [--avatar <assetId>] [--json]
-  characters import <card.png|json|charx> [--json]
+Commands:
+${Object.values(USAGE,).join("\n",)}
 
 Options:
-  -h, --help       Show this help text and exit
+  -h, --help       Show this help text (or per-command usage) and exit
+  -v, --version    Print the lolo version and exit
   --instance NAME  State instance dir ($STATE_ROOT/<name>/; default: LOOP_LORE_INSTANCE or port-derived)
-
-Auth / BYOK:
-  login --username U [--password P] [--json]   Sign in and store the token
-  logout [--json]                              Forget the stored token
-  whoami [--json]                              Show the authenticated user
-  byok list [--json]                           List stored BYO providers
-  byok add --provider P --key K [--json]       Store a BYO API key
-  byok delete --provider P [--json]            Delete a stored BYO API key
+  --token TOKEN    Bearer token for headless calls (default: stored session token)
+  --json           Print a parseable { data } / { error } envelope
 
 TUI (no subcommand):
   F1            Chat picker
@@ -86,8 +113,14 @@ TUI (no subcommand):
   F3            Toggle harness panel
   F5            Reload / re-render
   F6            Models overlay
+  F7            Settings overlay
+  F8            Read-only admin dashboard
   Ctrl+L        Clear screen
-  Esc / q       Quit
+  Esc / q       Dismiss the active overlay first; quit when none is open
+
+Secrets:
+  Omit --password / --key to enter the secret at the prompt; argv secrets are
+  visible to other processes on this host.
 
 Environment:
   LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
@@ -97,29 +130,113 @@ Environment:
 interface GlobalFlags {
   help: boolean;
   json: boolean;
+  version: boolean;
   token: string | undefined;
+  unknown: string[];
   rest: string[];
 }
 
+// Flags accepted somewhere in the hand parser. Unknown ones are collected,
+// never silently dropped together with the value that follows them.
+const VALUE_FLAGS: Record<string, true> = {
+  "--token": true,
+  "--instance": true,
+  "--name": true,
+  "-n": true,
+  "--message": true,
+  "-m": true,
+  "--idempotency-key": true,
+  "--asset": true,
+  "--page": true,
+  "--page-size": true,
+  "--chat-id": true,
+  "--parent": true,
+  "--actor": true,
+  "--prompt": true,
+  "-p": true,
+  "--provider": true,
+  "--model": true,
+  "--temperature": true,
+  "--max-tokens": true,
+  "--alt-text": true,
+  "--chat": true,
+  "--display-name": true,
+  "--description": true,
+  "--personality": true,
+  "--appearance": true,
+  "--scenario": true,
+  "--system-prompt": true,
+  "--avatar": true,
+  "--username": true,
+  "-u": true,
+  "--password": true,
+  "--key": true,
+};
+const BOOL_FLAGS: Record<string, true> = {
+  "--stream": true,
+  "--purge": true,
+  "--keep-data": true,
+  "--backup-first": true,
+  "--dry-run": true,
+  "--strict": true,
+};
+
 function parseGlobal(argv: string[],): GlobalFlags {
-  const help = argv.includes("--help",) || argv.includes("-h",);
-  const json = argv.includes("--json",);
-  const tokenIdx = argv.findIndex((a,) => a === "--token");
-  const token = tokenIdx >= 0 && tokenIdx + 1 < argv.length ? argv[tokenIdx + 1] : undefined;
-  let rest = argv.filter((a,) => a !== "--json" && a !== "--help" && a !== "-h");
-  // --instance was already applied to the env at import; strip it (both forms)
-  // so it never masquerades as a subcommand in rest.
-  const instIdx = rest.findIndex((a,) => a === "--instance");
-  if (instIdx >= 0) {
-    rest = [...rest.slice(0, instIdx,), ...rest.slice(instIdx + 2,),];
+  const flags: GlobalFlags = { help: false, json: false, version: false, token: undefined, unknown: [], rest: [], };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const eq = arg.indexOf("=",);
+    const name = eq >= 0 ? arg.slice(0, eq,) : arg;
+    // --instance was applied to the env at import; strip both spellings so it
+    // never masquerades as a subcommand.
+    if (name === "--instance") {
+      if (eq < 0) { i++; }
+      continue;
+    }
+
+    if (name === "--token") {
+      flags.token = eq >= 0 ? arg.slice(eq + 1,) : argv[i + 1];
+      if (eq < 0) { i++; }
+      continue;
+    }
+
+    if (arg === "--help" || arg === "-h") {
+      flags.help = true;
+      continue;
+    }
+    if (arg === "--json") {
+      flags.json = true;
+      continue;
+    }
+    if (arg === "--version" || arg === "-v") {
+      flags.version = true;
+      continue;
+    }
+    if (VALUE_FLAGS[name]) {
+      flags.rest.push(arg,);
+      if (eq < 0) {
+        const value = argv[i + 1];
+        if (value !== undefined) {
+          flags.rest.push(value,);
+          i++;
+        }
+      }
+
+      continue;
+    }
+
+    if (BOOL_FLAGS[name] && eq < 0) {
+      flags.rest.push(arg,);
+      continue;
+    }
+    if (arg.startsWith("-",)) {
+      flags.unknown.push(arg,);
+      continue;
+    }
+    flags.rest.push(arg,);
   }
 
-  rest = rest.filter((a,) => !a.startsWith("--instance=",));
-  if (tokenIdx >= 0) {
-    rest = [...rest.slice(0, rest.indexOf("--token",),), ...rest.slice(rest.indexOf("--token",) + 2,),];
-  }
-
-  return { help, json, token, rest, };
+  return flags;
 }
 
 function resolveToken(cliToken: string | undefined,): string | undefined {
@@ -384,12 +501,11 @@ async function runUninstall(args: string[],): Promise<never> {
   process.exit(0,);
 }
 
-async function runBackends(args: string[],): Promise<never> {
+async function runBackends(args: string[], flags: GlobalFlags,): Promise<never> {
   const { preflight, } = await import("../src/services/backends");
-  const json = args.includes("--json",);
   const strict = args.includes("--strict",);
   const report = preflight();
-  if (json) {
+  if (flags.json) {
     process.stdout.write(jsonStringifyOr({ backends: report, },) + "\n",);
   } else {
     for (const r of report) {
@@ -408,7 +524,12 @@ async function runLogin(args: string[], flags: GlobalFlags,): Promise<never> {
     process.exit(2,);
   }
 
-  emit(flags.json, await login({ username, password: takeValue(args, "--password", "-p",), },),);
+  const password = takeValue(args, "--password", "-p",);
+  if (password !== undefined) {
+    process.stderr.write("warning: --password is visible in process listings; omit it to use the prompt\n",);
+  }
+
+  emit(flags.json, await login({ username, ...(password !== undefined ? { password, } : {}), },),);
 }
 
 async function runLogout(flags: GlobalFlags,): Promise<never> {
@@ -423,9 +544,19 @@ async function runByok(args: string[], flags: GlobalFlags, token: string | undef
   const [sub, ...rest] = args;
   if (sub === "add") {
     const provider = takeValue(rest, "--provider",);
-    const key = takeValue(rest, "--key",);
-    if (!provider || !key) {
-      process.stderr.write("error: byok add needs --provider and --key\n",);
+    if (!provider) {
+      process.stderr.write("error: byok add needs --provider\n",);
+      process.exit(2,);
+    }
+
+    const keyArg = takeValue(rest, "--key",);
+    if (keyArg !== undefined) {
+      process.stderr.write("warning: --key is visible in process listings; omit it to use the prompt\n",);
+    }
+
+    const key = keyArg ?? await promptPassword();
+    if (key.trim() === "") {
+      process.stderr.write("error: byok add needs a non-empty API key\n",);
       process.exit(2,);
     }
 
@@ -451,17 +582,42 @@ async function runByok(args: string[], flags: GlobalFlags, token: string | undef
 }
 
 async function main(): Promise<void> {
-  const argv = Bun.argv.slice(2,);
-  const flags = parseGlobal(argv,);
-  if (flags.help && (flags.rest.length === 0 || !COMMANDS[flags.rest[0]!])) {
-    process.stdout.write(HELP_TEXT,);
+  const flags = parseGlobal(Bun.argv.slice(2,),);
+  if (flags.unknown.length > 0) {
+    process.stderr.write(`unknown flag: ${flags.unknown.join(", ",)}\nRun \`lolo --help\` for usage.\n`,);
+    process.exit(2,);
+  }
+
+  if (flags.version) {
+    process.stdout.write(`lolo ${VERSION}\n`,);
     process.exit(0,);
+  }
+
+  if (flags.help) {
+    const command = flags.rest[0];
+    if (command && USAGE[command]) {
+      process.stdout.write(`${USAGE[command]}\nRun \`lolo --help\` for all commands.\n`,);
+    } else {
+      process.stdout.write(HELP_TEXT,);
+    }
+
+    process.exit(0,);
+  }
+
+  // Pin the effective bind before any token or instance-dir resolution.
+  createLogger();
+  try {
+    setEffectiveServerBind(loadConfig().server,);
+  } catch {
+    // A broken config must not kill headless dispatch: path resolvers fall
+    // back to env/PORT-derived instance dirs.
+    process.stderr.write("warning: could not load config; using env/PORT-derived instance paths\n",);
   }
 
   const [command, ...rest] = flags.rest;
   if (!command || !COMMANDS[command]) {
-    if (flags.rest.length > 0 && (flags.json || flags.token !== undefined)) {
-      process.stderr.write(`unknown command: ${flags.rest[0]}\n`,);
+    if (command) {
+      process.stderr.write(`unknown command: ${command}\nRun \`lolo --help\` for usage.\n`,);
       process.exit(2,);
     }
 
@@ -479,7 +635,7 @@ async function main(): Promise<void> {
   else if (command === "whoami") { await runWhoami(flags, token,); }
   else if (command === "byok") { await runByok(rest, flags, token,); }
   else if (command === "uninstall") { await runUninstall(rest,); }
-  else if (command === "backends") { await runBackends(rest,); }
+  else if (command === "backends") { await runBackends(rest, flags,); }
   else { await runCharacters(rest, flags, token,); }
 }
 

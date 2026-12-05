@@ -32,7 +32,9 @@ export function readSessionToken(env: StateEnv = process.env,): string | undefin
   }
 
   try {
-    const configured = loadConfig().tui.sessionToken;
+    // Read-only lookup: no first-boot promotion into config.local.yaml.
+    const config = loadConfig(process.cwd(), { skipFirstBootPromotion: true, },);
+    const configured = config.tui.sessionToken;
     return configured === "" ? undefined : configured;
   } catch {
     // Broken config must not lock the CLI out of a stored session.

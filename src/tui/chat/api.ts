@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 340
+// size-allow: 390
 // One API client surface for the TUI chat widgets: request shaping, envelope
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
@@ -88,6 +88,9 @@ export async function handleSend(
 
   if (host.isSending) { return; }
 
+  // F1 can switch chats mid-generation; pin every write below to this chat.
+  const chatId = host.chatId;
+
   host.isSending = true;
   host.showTyping();
 
@@ -104,7 +107,7 @@ export async function handleSend(
     const result = await _fetch<{
       id: string;
       assistantMessage?: { id: string; content: string };
-    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(host.chatId,)}/messages`, {
+    }>(`${API_BASE}/api/v1/chats/${encodeURIComponent(chatId,)}/messages`, {
       method: "POST",
       auth: host.sessionToken ? { sessionToken: host.sessionToken, } : undefined,
       body: bodyResult.ok ? bodyResult.value : "{}",
@@ -117,8 +120,11 @@ export async function handleSend(
       timeout: host.sendTimeoutMs,
     },);
 
-    host.hideTyping();
     stream.close();
+    // The POST blocks on a full generation; a switch during that await must
+    // not append this turn's rows to the newly selected chat or reload it.
+    if (host.chatId !== chatId) { return; }
+    host.hideTyping();
     host.setStreamContent?.(null,);
 
     if (!result.ok) {
@@ -146,7 +152,9 @@ export async function handleSend(
     stream.close();
     host.setStreamContent?.(null,);
     host.hideTyping();
-    host.showError(`Network error: ${(error as Error).message}`,);
+    if (host.chatId === chatId) {
+      host.showError(`Network error: ${(error as Error).message}`,);
+    }
   } finally {
     host.isSending = false;
     host.requestRender();
