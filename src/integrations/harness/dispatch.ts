@@ -39,12 +39,20 @@ import {
   storeHarnessRunSummary,
 } from "../../memory/harness-recall";
 import { principalKind, } from "../../middleware/principal-kind";
+import {
+  admitAliasDispatch,
+  type CostClass,
+  loadAliasRegistry,
+  type ModelIdentity,
+} from "../../models/free-to-paid-alias";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, } from "./adapter-types";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, } from "./isolation-gate";
+import { publishedCost, } from "./model-discovery";
+import type { ProfileRegistry, } from "./profile-registry";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
@@ -67,6 +75,23 @@ const HARNESS_TASK_TYPE: TaskType = "harness";
 /** Token ceiling for the volatile prior-run band; the user prompt keeps the rest. */
 const HARNESS_RECALL_PREFIX_TOKENS = 200;
 
+/** One dispatch model id (`provider/id`) plus profile config as an alias identity. */
+function modelIdentity(model: string, profile: string, registry: ProfileRegistry,): ModelIdentity {
+  const slash = model.indexOf("/",);
+  return {
+    provider: slash > 0 ? model.slice(0, slash,) : model,
+    model: slash > 0 ? model.slice(slash + 1,) : model,
+    flavor: registry.config(profile,)?.harness ?? "omp",
+    profile,
+  };
+}
+
+/** Live published price → gate cost class; unpriced ids stay unknown. */
+function publishedCostClass(model: string,): CostClass {
+  const price = publishedCost(model,);
+  return price === undefined ? "unknown" : price === 0 ? "free" : "paid";
+}
+
 /** Why a dispatch was refused. Machine-readable, never a thrown string. */
 export type HarnessDispatchCode =
   | "harness_disabled"
@@ -76,16 +101,21 @@ export type HarnessDispatchCode =
   | "auth_required"
   | "turn_failed";
 
+/** Alias gate refusal; kept out of the queue-row enum vocabulary. */
+export type AliasDeniedCode = "alias_denied";
+
 /** A refused dispatch. */
-export class HarnessDispatchError extends Error {
+export class HarnessDispatchError<
+  Code extends HarnessDispatchCode | AliasDeniedCode = HarnessDispatchCode,
+> extends Error {
   /** Machine-readable reason. */
-  readonly code: HarnessDispatchCode;
+  readonly code: Code;
 
   /**
    * @param code - why the dispatch was refused
    * @param message - human-readable detail
    */
-  constructor(code: HarnessDispatchCode, message: string,) {
+  constructor(code: Code, message: string,) {
     super(message,);
     this.name = "HarnessDispatchError";
     this.code = code;
@@ -100,6 +130,7 @@ export class HarnessDispatchError extends Error {
  * @returns the typed dispatch refusal.
  */
 export function toHarnessDispatchError(error: unknown,): HarnessDispatchError {
+  if (error instanceof HarnessDispatchError) { return error; }
   return error instanceof HarnessAuthRequiredError
     ? new HarnessDispatchError("auth_required", error.message,)
     : new HarnessDispatchError("turn_failed", (error as Error).message,);
@@ -253,6 +284,20 @@ export async function dispatchHarnessTurn(
     throw new HarnessDispatchError("turn_failed", "a worktree root requires a canonical worktree ref",);
   }
 
+  // Alias admission is resolved before any turn executes. An approved alias
+  // releases the explicit-model pin; the candidate the selector then picks
+  // still has to satisfy the gate or the turn fails with `alias_denied`.
+  const aliases = await loadAliasRegistry(options.database,);
+  const requestedProfile = options.profile && options.profile !== "default"
+    ? options.profile
+    : gate.profile?.name ?? null;
+
+  const requestedIdentity = options.requestedModel && requestedProfile
+    ? modelIdentity(options.requestedModel, requestedProfile, options.runtime.registry,)
+    : null;
+
+  const approvedAlias = requestedIdentity ? aliases.resolve(requestedIdentity,) : null;
+
   const turnKey = options.turnKey ?? randomUUID();
   const requirement: TurnRequirement = {
     taskType: HARNESS_TASK_TYPE,
@@ -262,7 +307,7 @@ export async function dispatchHarnessTurn(
     // selector runs its existing failover order.
     ...(gate.unpinned ? {} : { profile: gate.profile.name, }),
     ...(options.tier ? { preferredTier: options.tier, } : {}),
-    ...(options.requestedModel ? { model: options.requestedModel, } : {}),
+    ...(options.requestedModel && !approvedAlias ? { model: options.requestedModel, } : {}),
     ...(options.priority !== undefined ? { priority: options.priority, } : {}),
     ...(worktreeRoot ? { worktreeRoot, } : {}),
   };
@@ -352,9 +397,23 @@ export async function dispatchHarnessTurn(
       requirement,
       prompt,
       options.runtime.factory,
-      scope
-        ? { connection: "thread", scope, }
-        : { connection: "shared", },
+      {
+        ...(scope ? { connection: "thread", scope, } as const : { connection: "shared", } as const),
+        // Called for the candidate actually chosen, before any adapter runs.
+        authorizeCandidate: async (candidate,) => {
+          const candidateId = modelIdentity(candidate.model, candidate.profile, options.runtime.registry,);
+          const verdict = admitAliasDispatch(aliases, {
+            requested: requestedIdentity ?? candidateId,
+            candidate: candidateId,
+            candidateCost: publishedCostClass(candidate.model,),
+            now: new Date().toISOString(),
+          },);
+
+          if (!verdict.admitted) {
+            throw new HarnessDispatchError("alias_denied", verdict.reason,);
+          }
+        },
+      },
     );
   } catch (error) {
     const failure = toHarnessDispatchError(error,);

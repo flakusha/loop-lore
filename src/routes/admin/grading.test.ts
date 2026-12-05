@@ -9,6 +9,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:te
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import {
+  admitAliasDispatch,
+  ALIAS_APPROVALS_KEY,
+  ALIAS_AUDIT_KEY,
+  type AliasEntry,
+  identityKey,
+  loadAliasRegistry,
+} from "../../models/free-to-paid-alias";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { createTestDb, resetTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { gradingRoutes, } from "./grading";
@@ -16,6 +24,7 @@ import { gradingRoutes, } from "./grading";
 const CHARACTERISTICS = "/api/admin/grading/characteristics";
 const RUNS = "/api/admin/grading/runs";
 const DECISIONS = "/api/admin/grading/decisions";
+const ALIASES = "/api/admin/grading/aliases";
 const PATHS = [CHARACTERISTICS, RUNS, DECISIONS,] as const;
 
 type NullableMetric =
@@ -263,5 +272,94 @@ describe("admin grading — redaction and missing metrics", () => {
     expect(unknown?.avgConfidence,).toBeNull();
     expect(unknown?.sampleCount,).toBeNull();
     expect(dBody.rows.some((r,) => r.decision === "good" && r.avgConfidence === 0.8),).toBe(true,);
+  });
+});
+
+describe("admin grading — alias approvals", () => {
+  const from = { provider: "openrouter", model: "vendor:free", flavor: "generic-acp", profile: "free", };
+  const to = { provider: "openrouter", model: "vendor:pro", flavor: "generic-acp", profile: "paid", };
+
+  function approval(overrides: Partial<AliasEntry> = {},): AliasEntry {
+    return {
+      from,
+      to,
+      targetCost: "paid",
+      evidenceUrl: "https://openrouter.ai/docs/guides/routing/model-variants/free",
+      observedAt: new Date(Date.now() - 60_000,).toISOString(),
+      optIn: "opted-in",
+      tosAck: "acknowledged",
+      cap: { kind: "bounded", limitUsd: 10, spentUsd: 2, },
+      ...overrides,
+    };
+  }
+
+  /** @param body - approval body @param role - caller role (null = anonymous) */
+  function post(body: unknown, role: string | null,): Promise<Response> {
+    const app = makeApp({ db, userRole: role, },);
+    return app.handle(
+      new Request(`http://localhost${ALIASES}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify(body,),
+      },),
+    );
+  }
+
+  test("only admin.system callers can approve aliases", async () => {
+    for (const role of ["user", "moderator", null,]) {
+      const res = await post(approval(), role,);
+      expect([401, 403,],).toContain(res.status,);
+    }
+  });
+
+  test("approval stores the entry and audit identity key without echoing the body", async () => {
+    const res = await post(approval(), "admin",);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { identityKey?: string };
+    expect(body.identityKey,).toBe(identityKey(from,),);
+
+    const stored = await db.selectFrom("system_config",).select("value",)
+      .where("key", "=", ALIAS_APPROVALS_KEY,).executeTakeFirst();
+
+    expect(stored,).toBeDefined();
+    const entries = JSON.parse(stored!.value,) as AliasEntry[];
+    expect(entries,).toHaveLength(1,);
+    expect(entries[0]?.to.model,).toBe(to.model,);
+
+    const audit = await db.selectFrom("system_config",).select("value",)
+      .where("key", "=", ALIAS_AUDIT_KEY,).executeTakeFirst();
+
+    const rows = JSON.parse(audit!.value,) as Array<{ identity_key: string; approved_by: string }>;
+    expect(rows[0]?.identity_key,).toBe(identityKey(from,),);
+    expect(rows[0]?.approved_by,).toBe("test-user-admin",);
+
+    const registry = await loadAliasRegistry(db,);
+    expect(
+      admitAliasDispatch(registry, {
+        requested: from,
+        candidate: to,
+        candidateCost: "paid",
+        now: new Date().toISOString(),
+      },).admitted,
+    ).toBe(true,);
+  });
+
+  test("invalid entries fail closed at the boundary", async () => {
+    const cases: unknown[] = [
+      approval({ evidenceUrl: "javascript:alert(1)", },),
+      approval({ optIn: "not-opted-in", },),
+      approval({ from: { ...from, model: "sk-secret-12345678", }, },),
+      approval({ cap: { kind: "bounded", limitUsd: 0, spentUsd: 0, }, },),
+    ];
+
+    for (const body of cases) {
+      const res = await post(body, "admin",);
+      expect([400, 422,],).toContain(res.status,);
+    }
+
+    const stored = await db.selectFrom("system_config",).select("value",)
+      .where("key", "=", ALIAS_APPROVALS_KEY,).executeTakeFirst();
+
+    expect(stored,).toBeUndefined();
   });
 });

@@ -17,7 +17,10 @@ import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
 import { resolveInstanceDir, } from "../../config/state-dir";
 import { encryptValue, } from "../../crypto/byok";
+import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
+import type { LLMProvider, } from "../../generation/providers/types";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
+import { approveAlias, } from "../../models/free-to-paid-alias";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
@@ -60,6 +63,17 @@ let execLog: string;
 /** Repo roots whose lister override this file installed. */
 const listerRoots: string[] = [];
 
+/** Provider registry entries this suite owns, released after every test. */
+const pricedProviders: string[] = [];
+
+/** Publish a live price for a model id's namespace. */
+function priceProvider(name: string, costPer1kTokens: number,): void {
+  registerProvider(name, {
+    capabilities: { label: name, costPer1kTokens, },
+  } as unknown as LLMProvider,);
+
+  pricedProviders.push(name,);
+}
 /** The BYOK master key the caller provider key is sealed with. */
 const BYOK_KEY = "byok-master-key-dispatch-persona";
 
@@ -149,6 +163,10 @@ beforeEach(async () => {
 afterEach(async () => {
   resetHarnessAdminSettings();
   resetExecLogPath();
+  for (const name of pricedProviders.splice(0, pricedProviders.length,)) {
+    unregisterProvider(name,);
+  }
+
   for (const root of listerRoots.splice(0, listerRoots.length,)) {
     setTurnWorktreeListerForTests(null, root,);
   }
@@ -394,6 +412,7 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
 
         expect(JSON.stringify(scope?.env,),).not.toContain(secret,);
         expect(readFileSync(execLog, "utf8",),).not.toContain(secret,);
+
         expect(JSON.stringify([...logs.values(),],),).not.toContain(secret,);
         expect(readFileSync(join(mountDirFor(), "zai.key",), "utf8",),).toBe(secret,);
       } finally {
@@ -411,6 +430,103 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
   });
 });
 
+it("admits an approved free-to-paid alias before the paid candidate runs", async () => {
+  priceProvider("zai", 2,);
+  const acp = acpConfig();
+  acp.profiles[0] = {
+    ...acp.profiles[0]!,
+    tiers: { fast: { model: "zai/pro", capabilities: ["tools",], }, },
+  };
+
+  initHarnessAdminSettings(acp,);
+
+  const from = { provider: "zai", model: "flash", flavor: "omp", profile: "omp", };
+  const to = { ...from, model: "pro", };
+  await approveAlias(fixture.db, {
+    entry: {
+      from,
+      to,
+      targetCost: "paid",
+      evidenceUrl: "https://vendor.example/docs/free",
+      observedAt: new Date(Date.now() - 60_000,).toISOString(),
+      optIn: "opted-in",
+      tosAck: "acknowledged",
+      cap: { kind: "bounded", limitUsd: 10, spentUsd: 1, },
+    },
+    approvedBy: "admin",
+  },);
+
+  const { factory, logs, } = fakeFactory({ omp: { models: ["zai/pro",], reply: "paid answer", }, },);
+  const runtime = createHarnessRuntime({ acp, factory, },);
+  const outcome = await dispatchHarnessTurn({
+    runtime,
+    role: "solo",
+    userId,
+    profile: "omp",
+    prompt: "do the thing",
+    requestedModel: "zai/flash",
+    database: fixture.db,
+    chatId,
+    actorId,
+  },);
+
+  expect(outcome.turn.model,).toBe("zai/pro",);
+  expect(logs.get("omp",)?.prompts,).toEqual(["do the thing",],);
+});
+
+it("refuses a denied alias candidate with a reason-only alias_denied error", async () => {
+  priceProvider("zai", 2,);
+  const acp = acpConfig();
+  acp.profiles[0] = {
+    ...acp.profiles[0]!,
+    tiers: { fast: { model: "zai/pro", capabilities: ["tools",], }, },
+  };
+
+  initHarnessAdminSettings(acp,);
+
+  const from = { provider: "zai", model: "flash", flavor: "omp", profile: "omp", };
+  await approveAlias(fixture.db, {
+    entry: {
+      from,
+      to: { ...from, model: "pro", },
+      targetCost: "paid",
+      evidenceUrl: "https://vendor.example/docs/free",
+      observedAt: new Date(Date.now() - 60_000,).toISOString(),
+      optIn: "opted-in",
+      tosAck: "acknowledged",
+      cap: { kind: "bounded", limitUsd: 10, spentUsd: 10, },
+    },
+    approvedBy: "admin",
+  },);
+
+  const { factory, logs, } = fakeFactory({ omp: { models: ["zai/pro",], reply: "paid answer", }, },);
+  const runtime = createHarnessRuntime({ acp, factory, },);
+  let refusal: unknown;
+  try {
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "do the thing",
+      requestedModel: "zai/flash",
+      database: fixture.db,
+      chatId,
+      actorId,
+    },);
+  } catch (error) {
+    refusal = error;
+  }
+
+  expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+  expect((refusal as HarnessDispatchError<"alias_denied">).code,).toBe("alias_denied",);
+  expect((refusal as HarnessDispatchError).message,).toBe("cap-exhausted",);
+  expect(logs.get("omp",)?.prompts ?? [],).toHaveLength(0,);
+  const lines = execLines();
+  expect(lines,).toHaveLength(1,);
+  expect(lines[0]?.result,).toBe("error",);
+  expect(lines[0]?.error,).toBe("cap-exhausted",);
+});
 describe("dispatchHarnessTurn", () => {
   it("runs the turn through the composed runtime and lands the rows", async () => {
     const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);

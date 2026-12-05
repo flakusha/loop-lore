@@ -5,15 +5,22 @@
  * src/routes/worlds/map-zone-writer-routes.test.ts — round trips through the
  * real zone plugin: create, PUT, anchor, DELETE, plus world/owner rejects.
  */
+import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
+import type {
+  Kysely,
+  KyselyPlugin,
+  PluginTransformQueryArgs,
+  PluginTransformResultArgs,
+  RootOperationNode,
+} from "kysely";
 import type { Config, } from "../../config/schema";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertLocations, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
-import { createMap, upsertZone, } from "../../worlds/maps";
+import { createMap, MapError, upsertZone, } from "../../worlds/maps";
 import { mapZoneRoutes, } from "./map-zone-routes";
 import type { HandleOpts, } from "./types";
 
@@ -25,16 +32,17 @@ const W2 = "w2";
 const BODY = { name: "Vale", x: 10, y: 20, width: 5, height: 4, } as const;
 
 let db: Kysely<DB>;
+let sqlite: Database;
 let mapId: string;
 let foreignMapId: string;
 let locationId: string;
 let foreignLocationId: string;
 
 /** Mount the real plugin behind an injected session identity. */
-function appFor(userId: string | null,): Elysia {
+function appFor(userId: string | null, database: Kysely<DB> = db,): Elysia {
   return new Elysia({ name: "test-worlds-map-zone-writer", },)
     .derive({ as: "scoped", }, () => ({ userId, userRole: userId === null ? null : "user", }),)
-    .use(mapZoneRoutes({ database: db, config: {} as Config, } as HandleOpts, PREFIX,),) as unknown as Elysia;
+    .use(mapZoneRoutes({ database, config: {} as Config, } as HandleOpts, PREFIX,),) as unknown as Elysia;
 }
 
 function request(
@@ -42,8 +50,9 @@ function request(
   method: string,
   path: string,
   body?: Record<string, unknown>,
+  database: Kysely<DB> = db,
 ): Promise<Response> {
-  return appFor(userId,).handle(
+  return appFor(userId, database,).handle(
     new Request(`http://localhost${path}`, {
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json", },
@@ -73,8 +82,61 @@ async function createForeignZone(): Promise<string> {
   },)).id;
 }
 
+/** Zone name read straight from the DB, bypassing the route under test. */
+async function zoneName(zoneId: string,): Promise<string | undefined> {
+  const row = await db.selectFrom("map_zones",).select("name",).where("id", "=", zoneId,)
+    .executeTakeFirst();
+
+  return row?.name;
+}
+
+/**
+ * Simulate an ownership change landing right before the write phase. The old
+ * sequential shape never opens a transaction, so its guard has already passed.
+ */
+function dbMovedBeforeWrite(): Kysely<DB> {
+  return new Proxy(db, {
+    get(target, prop, receiver,) {
+      if (prop === "transaction") {
+        return () => {
+          sqlite.query("UPDATE world_maps SET world_id = ? WHERE id = ?",).run(W2, mapId,);
+          return target.transaction();
+        };
+      }
+
+      const value = Reflect.get(target, prop, receiver,);
+      return typeof value === "function" ? value.bind(target,) : value;
+    },
+  },);
+}
+
+/** Make the writer's UPDATE/DELETE fail after a separate mutation landed. */
+function dbFailingAfterWrite(zoneId: string,): Kysely<DB> {
+  const writes = new WeakSet<object>();
+  const plugin = {
+    transformQuery(args: PluginTransformQueryArgs,): RootOperationNode {
+      const { kind, } = args.node as { kind?: string };
+      if (kind === "UpdateQueryNode" || kind === "DeleteQueryNode") {
+        writes.add(args.queryId,);
+      }
+
+      return args.node;
+    },
+    async transformResult(args: PluginTransformResultArgs,) {
+      if (writes.has(args.queryId,)) {
+        sqlite.query("UPDATE map_zones SET name = 'PARTIAL' WHERE id = ?",).run(zoneId,);
+        throw new MapError("injected write failure",);
+      }
+
+      return args.result;
+    },
+  } satisfies KyselyPlugin;
+
+  return db.withPlugin(plugin,);
+}
+
 beforeEach(async () => {
-  ({ db, } = await createTestDb());
+  ({ db, sqlite, } = await createTestDb());
   await insertUsers(db, "owner", "Owner", { id: OWNER, },);
   await insertUsers(db, "stranger", "Stranger", { id: STRANGER, },);
   await insertWorlds(db, OWNER, "Home", { id: W1, visibility: WorldVisibility.Public, },);
@@ -185,5 +247,56 @@ describe("map zone writer routes", () => {
 
     expect(res.status,).toBe(200,);
     expect(((await res.json()) as { data: { id: string } }).data.id,).toBe(zoneId,);
+  });
+
+  test("PUT refuses a zone moved out of the world before the write", async () => {
+    const zoneId = await createZone();
+    const res = await request(
+      OWNER,
+      "PUT",
+      zoneUrl(zoneId,),
+      { ...BODY, name: "Renamed", zoneId, },
+      dbMovedBeforeWrite(),
+    );
+
+    expect(res.status,).toBe(404,);
+    expect(((await res.json()) as { error: string }).error,).toBe("Zone not found",);
+    expect(await zoneName(zoneId,),).toBe("Vale",);
+  });
+
+  test("DELETE refuses a zone moved out of the world before the write", async () => {
+    const zoneId = await createZone();
+    const res = await request(OWNER, "DELETE", zoneUrl(zoneId,), undefined, dbMovedBeforeWrite(),);
+
+    expect(res.status,).toBe(404,);
+    expect(await zoneName(zoneId,),).toBe("Vale",);
+  });
+
+  test("a failed PUT rolls back the partial mutation", async () => {
+    const zoneId = await createZone();
+    const res = await request(
+      OWNER,
+      "PUT",
+      zoneUrl(zoneId,),
+      { ...BODY, name: "Renamed", zoneId, },
+      dbFailingAfterWrite(zoneId,),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(await zoneName(zoneId,),).toBe("Vale",);
+  });
+
+  test("a failed DELETE rolls back the partial mutation", async () => {
+    const zoneId = await createZone();
+    const res = await request(
+      OWNER,
+      "DELETE",
+      zoneUrl(zoneId,),
+      undefined,
+      dbFailingAfterWrite(zoneId,),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(await zoneName(zoneId,),).toBe("Vale",);
   });
 });

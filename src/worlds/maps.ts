@@ -20,7 +20,7 @@
  * models where an actor IS (two location ids), not a coordinate space, so
  * anchoring is by `location_id` and this module owns the arithmetic.
  */
-import type { Kysely, } from "kysely";
+import type { Kysely, Transaction, } from "kysely";
 import { MapType, ZoneType, } from "../db/enums-story/world-license";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../utils";
@@ -50,7 +50,7 @@ export class MapError extends Error {
  * @throws {MapError} for an invalid type or a non-positive extent
  */
 export async function createMap(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   worldId: string,
   input: CreateMapInput,
 ): Promise<MapRow> {
@@ -73,7 +73,7 @@ export async function createMap(
  * @param worldId the world to read
  * @returns every map row owned by the world
  */
-export function listMaps(db: Kysely<DB>, worldId: string,): Promise<MapRow[]> {
+export function listMaps(db: Kysely<DB> | Transaction<DB>, worldId: string,): Promise<MapRow[]> {
   return db.selectFrom("world_maps",).selectAll().where("world_id", "=", worldId,)
     .orderBy("created_at", "asc",).orderBy("id", "asc",).execute();
 }
@@ -88,7 +88,7 @@ export function listMaps(db: Kysely<DB>, worldId: string,): Promise<MapRow[]> {
  * @throws {MapError} when the rectangle is degenerate, the zone is unknown, or the
  * rectangle overlaps another zone on the same map and layer
  */
-export async function upsertZone(db: Kysely<DB>, args: UpsertZoneArgs,): Promise<Zone> {
+export async function upsertZone(db: Kysely<DB> | Transaction<DB>, args: UpsertZoneArgs,): Promise<Zone> {
   const { mapId, input, zoneId, } = args;
   if (input.width < 1 || input.height < 1) {
     throw new MapError("Zone extent must be at least 1x1",);
@@ -160,7 +160,7 @@ function rectanglesOverlap(
  * @throws {MapError} when another zone on the same map and layer overlaps
  */
 async function assertNoZoneOverlap(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   mapId: string,
   rect: { x: number; y: number; width: number; height: number; z: number },
   excludeZoneId: string | undefined,
@@ -185,7 +185,7 @@ async function assertNoZoneOverlap(
  * @throws {MapError} when the location is not in the map world
  */
 async function assertLocationInMapWorld(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   mapId: string,
   locationId: string,
 ): Promise<void> {
@@ -208,7 +208,7 @@ async function assertLocationInMapWorld(
  * @throws {MapError} when the zone is unknown or the location is in another world
  */
 export async function anchorZoneToLocation(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   { zoneId, locationId, }: { zoneId: string; locationId: string },
 ): Promise<Zone> {
   const zone = await db.selectFrom("map_zones",).select("map_id",).where("id", "=", zoneId,)
@@ -232,7 +232,7 @@ export async function anchorZoneToLocation(
  * @param zoneId the zone to remove
  * @throws {MapError} when the zone is unknown
  */
-export async function deleteZone(db: Kysely<DB>, zoneId: string,): Promise<void> {
+export async function deleteZone(db: Kysely<DB> | Transaction<DB>, zoneId: string,): Promise<void> {
   const deleted = await db.deleteFrom("map_zones",).where("id", "=", zoneId,)
     .executeTakeFirst();
 
@@ -245,7 +245,7 @@ export async function deleteZone(db: Kysely<DB>, zoneId: string,): Promise<void>
  * @param params.mapId the map to read
  * @returns every zone, ordered by layer then position for stable rendering
  */
-export async function listZones(db: Kysely<DB>, { mapId, }: { mapId: string },): Promise<Zone[]> {
+export async function listZones(db: Kysely<DB> | Transaction<DB>, { mapId, }: { mapId: string },): Promise<Zone[]> {
   const rows = await db.selectFrom("map_zones",).selectAll().where("map_id", "=", mapId,)
     .orderBy("z", "asc",).orderBy("y", "asc",).orderBy("x", "asc",).execute();
 
@@ -266,7 +266,7 @@ export async function listZones(db: Kysely<DB>, { mapId, }: { mapId: string },):
  * @returns the first covering zone in listing order, or null when none covers it
  */
 export async function resolveZoneAtPoint(
-  db: Kysely<DB>,
+  db: Kysely<DB> | Transaction<DB>,
   { mapId, x, y, z, }: { mapId: string } & TilePoint,
 ): Promise<Zone | null> {
   const zones = await listZones(db, { mapId, },);
