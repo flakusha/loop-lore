@@ -232,6 +232,7 @@ interface RawUsage {
    * @returns raw wire model values, unfiltered.
    */
   protected advertisedModelIds(session: { sessionId: string; options: unknown },): string[] {
+  protected advertisedModelIds(session: { sessionId: string; options: unknown },): string[] {
     const select = ((session.options as { configOptions?: unknown } | null)?.configOptions as
       | Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>
       | null)
@@ -293,6 +294,7 @@ interface RawUsage {
    * @returns session ids with their cwd, when the harness reports one.
    * @throws {HarnessAcpError} kind `session` on failure
    */
+  async listSessions(): Promise<Array<{ sessionId: string; cwd: string | null }>> {
   async listSessions(): Promise<Array<{ sessionId: string; cwd: string | null }>> {
     try {
       await this.ensureTransport();
@@ -534,6 +536,7 @@ interface RawUsage {
    * @returns sessionId plus the session/new response (for configOptions).
    * @throws {HarnessAcpError} on spawn/initialize/session failure
    */
+  private async ensureSession(): Promise<{ sessionId: string; options: unknown }> {
   private async ensureSession(): Promise<{ sessionId: string; options: unknown }> {
     if (this.session) { return this.session; }
 
