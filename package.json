@@ -181,6 +181,7 @@
     "bench": "bun run scripts/run-benchmarks.ts",
     "bench:native": "bun run scripts/run-benchmarks.ts blake3",
     "bench:ci": "bun run scripts/run-benchmarks.ts",
+    "bench:smoke": "bun run scripts/run-benchmarks.ts smoke",
     "eval:prompts": "bun run src/aux-pipeline/eval/cli.ts",
     "deno:config": "bun run scripts/gen-deno-config.ts",
     "deno:config:check": "bun run scripts/gen-deno-config.ts --check",
