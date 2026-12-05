@@ -2,9 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { randomUUID, } from "node:crypto";
 import { configSchema, } from "../config/schema-class";
+import { TravelRouteService, } from "../locations/routes";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
 import { defaultJobs, } from "./jobs";
 import { startScheduler, } from "./registry";
 import type { CronHandle, } from "./types";
@@ -123,6 +126,73 @@ describe("cron default jobs", () => {
     expect(job,).toBeDefined();
     expect(job?.schedule,).toBe("0 4 * * 0",);
     expect(job?.enabled,).toBe(true,);
+  });
+
+  test("locations.tick replays reuse the persisted integer tick cursor", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const owner = "cron-travel-owner";
+    await insertUsers(db, owner, "Cron Travel Owner", { id: owner, },);
+    const worldId = randomUUID();
+    await insertWorlds(db, owner, "Cron Travel World", { id: worldId, },);
+    sqlite.run(
+      `INSERT INTO world_simulation_state (world_id, next_tick_at, tick_count)
+       VALUES (?, '1970-01-01T00:00:00.000Z', 7)`,
+      [worldId,],
+    );
+
+    const routes = new TravelRouteService(db,);
+    const routeId = await routes.createRoute({
+      worldId,
+      name: "Cron Loop",
+      kind: "sea",
+      loop: true,
+      secondsPerUnit: 60,
+    },);
+    const makeStop = (name: string,): string => {
+      const id = randomUUID();
+      sqlite.run(
+        `INSERT INTO locations (id, world_id, name, description, connections, publication_status, parent_location_id, kind, mobility_mode)
+         VALUES (?, ?, ?, '', '[]', 'draft', NULL, 'transit', 'static')`,
+        [id, worldId, name,],
+      );
+      return id;
+    };
+
+    await routes.addStop({ routeId, locationId: makeStop("a",), stopOrder: 0, },);
+    await routes.addStop({ routeId, locationId: makeStop("b",), stopOrder: 1, },);
+    const ship = randomUUID();
+    sqlite.run(
+      `INSERT INTO locations (id, world_id, name, description, connections, publication_status, parent_location_id, kind, mobility_mode)
+       VALUES (?, ?, 'ship', '', '[]', 'draft', NULL, 'transport', 'free')`,
+      [ship, worldId,],
+    );
+    await routes.attachTransport(ship, routeId,);
+
+    const scheduler = startScheduler({
+      database: db,
+      config: configSchema.defaults,
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      await scheduler.runOnce("locations.tick",);
+      const first = sqlite.query(
+        `SELECT tick_index, dedupe_key FROM world_event_log WHERE subject_id = ?`,
+      ).all(ship,) as { tick_index: number; dedupe_key: string }[];
+      expect(first.length,).toBeGreaterThan(1,);
+      expect(first.every((row,) => row.tick_index === 7),).toBe(true,);
+
+      await scheduler.runOnce("locations.tick",);
+      const replayed = sqlite.query(
+        `SELECT tick_index, dedupe_key FROM world_event_log WHERE subject_id = ?`,
+      ).all(ship,) as { tick_index: number; dedupe_key: string }[];
+      expect(replayed,).toHaveLength(first.length,);
+    } finally {
+      scheduler.stop();
+      sqlite.close();
+    }
   });
 
   // Two network-backed jobs (news-poll, global-import) hit live feeds;
