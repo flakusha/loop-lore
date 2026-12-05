@@ -34,8 +34,17 @@ const BASE = "http://localhost";
  * @param userId
  */
 function appWithAuth(db: Kysely<DB>, userId: string | null,): Elysia {
+  return appWithAuthRole(db, userId, "user",);
+}
+
+/**
+ * @param db
+ * @param userId
+ * @param userRole
+ */
+function appWithAuthRole(db: Kysely<DB>, userId: string | null, userRole: string,): Elysia {
   return new Elysia({ name: "test-update-boundary", },)
-    .derive(() => ({ userId, userRole: "user", }))
+    .derive(() => ({ userId, userRole, }))
     .use(updateRoutes({ database: db, config: makeConfig(), } as HandlerOpts,),) as unknown as Elysia;
 }
 
@@ -161,5 +170,48 @@ describe("PUT /api/actors/:actorId — character/world boundary", () => {
     );
 
     expect(res.status,).toBe(401,);
+  });
+
+  test("owner with character.edit_own can update own actor (a)", async () => {
+    const ver = await currentVersion(db, actorId,);
+    const res = await appWithAuthRole(db, ownerId, "user",).handle(
+      new Request(`${BASE}/api/actors/${actorId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ description: "owner edit", contentVersion: ver, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
+
+  test("non-owner without character.edit_any is denied (b)", async () => {
+    const strangerId = uid();
+    await insertUsers(db, "stranger", "Stranger", { id: strangerId, } as never,);
+    const ver = await currentVersion(db, actorId,);
+    const res = await appWithAuthRole(db, strangerId, "user",).handle(
+      new Request(`${BASE}/api/actors/${actorId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ description: "stranger edit", contentVersion: ver, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
+
+  test("creator non-owner cannot edit another user's actor (c, no widening)", async () => {
+    const creatorId = uid();
+    await insertUsers(db, "creator", "Creator", { id: creatorId, } as never,);
+    const ver = await currentVersion(db, actorId,);
+    const res = await appWithAuthRole(db, creatorId, "creator",).handle(
+      new Request(`${BASE}/api/actors/${actorId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ description: "creator edit", contentVersion: ver, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
   });
 });

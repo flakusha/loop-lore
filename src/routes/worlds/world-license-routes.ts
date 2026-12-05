@@ -74,6 +74,13 @@ const ValidateImportBody = t.Object({
   declaredProhibitedUse: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
 },);
 
+type WorldPermCheck = (
+  database: HandleOpts["database"],
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+) => Promise<Response | null>;
+
 /**
  * Build an Elysia beforeHandle gate from one world-permission check.
  * @param database Kysely handle
@@ -82,7 +89,7 @@ const ValidateImportBody = t.Object({
  */
 function gate(
   database: HandleOpts["database"],
-  require: typeof requireWorldOwner,
+  require: WorldPermCheck,
 ): (ctx: any,) => Promise<any> {
   return async (ctx: any,) => {
     const { userId, userRole, } = extractAuth(ctx,);
