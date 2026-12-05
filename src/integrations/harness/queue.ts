@@ -330,14 +330,16 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         profile: row.profile,
       },);
     } catch (error) {
-      // Terminal: the dispatch refusal code is preserved verbatim; any other
-      // throw is a turn failure. No retry — re-enqueue is the explicit retry.
-      const code = error instanceof HarnessQueueError
+      // Terminal: dispatch codes survive except `auth_required`, which has no
+      // queue-row enum value; its actionable message is preserved verbatim.
+      const code = error instanceof HarnessDispatchError
+        ? error.code === "auth_required"
+          ? HarnessQueueErrorCode.TurnFailed
+          : error.code
+        : error instanceof HarnessQueueError
         ? error.code === "harness_disabled"
           ? HarnessQueueErrorCode.HarnessDisabled
           : HarnessQueueErrorCode.TurnFailed
-        : error instanceof HarnessDispatchError
-        ? error.code
         : HarnessQueueErrorCode.TurnFailed;
 
       if (!cancelled.has(row.id,)) {

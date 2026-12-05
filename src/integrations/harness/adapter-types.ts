@@ -18,7 +18,7 @@
  * reports.
  */
 
-import type { McpServerConfig, } from "../../config/schema/harness";
+import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
 import { type HarnessTurnTranscript, } from "./turn-transcript";
 
 /** Quota report status, as published by harness `_omp/usage`-style reports. */
@@ -85,6 +85,7 @@ export type HarnessAcpErrorKind =
   | "spawn"
   | "initialize"
   | "session"
+  | "auth_required"
   | "model"
   | "prompt";
 
@@ -102,6 +103,30 @@ export class HarnessAcpError extends Error {
     super(message, { cause: options?.cause, },);
     this.name = "HarnessAcpError";
     this.kind = kind;
+  }
+}
+
+/**
+ * Typed auth failure: the harness asked for login the client does not perform.
+ * Message and fields carry only profile, flavor and a fixed reason.
+ */
+export class HarnessAuthRequiredError extends HarnessAcpError {
+  /** Profile whose harness refused the turn. */
+  readonly profile: string;
+  /** Configured flavor of that profile. */
+  readonly flavor: HarnessFlavor;
+  /** Fixed, credential-free action for the caller. */
+  readonly reason: string;
+
+  /**
+   * @param input - affected profile, its flavor, and the fixed reason
+   */
+  constructor(input: { profile: string; flavor: HarnessFlavor; reason: string },) {
+    super("auth_required", `auth_required: profile "${input.profile}" (${input.flavor}) — ${input.reason}`,);
+    this.name = "HarnessAuthRequiredError";
+    this.profile = input.profile;
+    this.flavor = input.flavor;
+    this.reason = input.reason;
   }
 }
 

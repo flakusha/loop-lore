@@ -30,7 +30,6 @@ import { UsageLedger, } from "./usage-ledger";
 // files seed it; every case in THIS file starts from an UNSEEDED store so
 // the file-config fallback governs, regardless of cross-file order.
 import { type HonkboxModelsResult, } from "../honkbox/models";
-import { type HarnessUsageReport, } from "./adapter-types";
 import { type FakeAdapterSpec, fakeFactory, } from "./fakes";
 import {
   clearRoutingDecisions,
@@ -42,6 +41,28 @@ import {
   resetHarnessSkipReasonCounters,
 } from "./skip-reason-counters";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
+import { ACP_AUTH_REQUIRED_REASON, } from "./acp-auth-required";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * ProfileSelector tests: ordered rules (capability → limits → breaker →
+ * cost) and failover rotation. In-memory fakes, injected clocks; each test
+ * builds its own selector (parallel-safe).
+ */
+// Parallel-safety: the admin-settings singleton is process-shared and other
+// files seed it; every case in THIS file starts from an UNSEEDED store so
+// the file-config fallback governs, regardless of cross-file order.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -555,6 +576,52 @@ describe("ProfileSelector priority and model override", () => {
     expect(await selector.select(requirement,),).toEqual([],);
     await expect(selector.runTurn(requirement, "hi", factory,),)
       .rejects.toThrow("model_not_allowed",);
+  });
+
+  it("refuses an opencode free id pinned to a non-opencode flavor before setModel", async () => {
+    const p = cfg("codex-p", "opencode/hy4-flash-free", "codex/gpt", { harness: "codex", },);
+    const { selector, factory, } = makeSelector([p,], {
+      "codex-p": { models: ["opencode/hy4-flash-free", "codex/gpt",], },
+    },);
+
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "opencode/hy4-flash-free", };
+
+    expect(await selector.select(requirement,),).toEqual([],);
+    await expect(selector.runTurn(requirement, "hi", factory,),)
+      .rejects.toThrow(/model_flavor_mismatch.*opencode Zen id.*codex/,);
+  });
+
+  it("keeps an opencode pin the opencode session advertised", async () => {
+    const p = cfg("zen", "opencode/good", "opencode/hy4-flash-free", { harness: "opencode", },);
+    const { selector, factory, } = makeSelector([p,], {
+      zen: { models: ["opencode/good", "opencode/hy4-flash-free",], },
+    },);
+
+    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "opencode/hy4-flash-free", };
+
+    expect(await selector.select(requirement,),).toEqual([
+      { profile: "zen", tier: "fast", model: "opencode/hy4-flash-free", },
+    ],);
+
+    const turn = await selector.runTurn(requirement, "hi", factory,);
+    expect(turn.profile,).toBe("zen",);
+  });
+
+  it("maps an ACP auth_required turn to a typed profile/flavor error", async () => {
+    const p = cfg("zen", "opencode/good", "opencode/hy4-flash-free", { harness: "opencode", },);
+    const { selector, factory, } = makeSelector([p,], {
+      zen: { models: ["opencode/good", "opencode/hy4-flash-free",], failPrompt: "auth_required", },
+    },);
+
+    const refusal = await selector.runTurn({ taskType: "mechanical", needsCapabilities: [], }, "hi", factory,)
+      .catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessAuthRequiredError,);
+    if (!(refusal instanceof HarnessAuthRequiredError)) { throw new Error("expected auth_required",); }
+    expect(refusal.profile,).toBe("zen",);
+    expect(refusal.flavor,).toBe("opencode",);
+    expect(refusal.reason,).toBe(ACP_AUTH_REQUIRED_REASON,);
+    expect(refusal.message,).not.toContain("prompt auth_required boom",);
   });
 
   it("model override cannot clear a ToS denial or a missing capability", async () => {

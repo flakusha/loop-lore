@@ -16,6 +16,7 @@
 
 import { isAbsolute, } from "node:path";
 import { getChildLogger, } from "../../logger";
+import { ACP_AUTH_REQUIRED_REASON, isAcpAuthRequired, } from "./acp-auth-required";
 import { narrowSessionUpdate, } from "./acp-session-update";
 import {
   type HarnessAcpAdapter,
@@ -120,8 +121,12 @@ function elicitationAnswer(outcome: PermissionOutcome,): ElicitationAnswer {
     : { action: "decline", };
 }
 
-/** Map a transport error to the adapter's typed error. */
+/** Map a transport error to the adapter's typed error; auth text is never echoed. */
 function toAcpError(kind: HarnessAcpError["kind"], error: unknown,): HarnessAcpError {
+  if (isAcpAuthRequired(error,)) {
+    return new HarnessAcpError("auth_required", ACP_AUTH_REQUIRED_REASON,);
+  }
+
   if (error instanceof HarnessAcpError) { return error; }
   if (error instanceof JsonRpcRequestError) {
     return new HarnessAcpError(kind, error.message, { cause: error, },);
