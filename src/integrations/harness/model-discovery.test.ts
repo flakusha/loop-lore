@@ -122,8 +122,22 @@ describe("discoverHarnessModels", () => {
     expect(result[0]?.profile,).toBe("p",);
     expect(result[0]?.harness,).toBe("omp",);
     expect(result[0]?.models,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
-      { source: "harness", profile: "p", harness: "omp", model: "other/x", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        discoveredAt: expect.any(Number,),
+        capabilities: null,
+      },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "other/x",
+        discoveredAt: expect.any(Number,),
+        capabilities: null,
+      },
     ],);
   });
 
@@ -178,7 +192,14 @@ describe("discoverHarnessModels", () => {
 
     const result = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
     expect(result[0]?.models,).toEqual([
-      { source: "harness", profile: "p", harness: "omp", model: "zai/glm-4.6", capabilities: null, },
+      {
+        source: "harness",
+        profile: "p",
+        harness: "omp",
+        model: "zai/glm-4.6",
+        discoveredAt: expect.any(Number,),
+        capabilities: null,
+      },
     ],);
 
     expect(result[1]?.models,).toEqual([
@@ -282,9 +303,20 @@ describe("staticHarnessModels", () => {
 describe("listedHarnessModels", () => {
   it("drops empty ids and duplicates, tagging entries harness-source", () => {
     const profile: AcpProfileConfig = { name: "p", command: ["fake", "p",], tiers: {}, };
-    const entries = listedHarnessModels({ profile, models: ["zai/glm-4.6", "", "zai/glm-4.6", "other/x",], },);
+    const entries = listedHarnessModels({
+      profile,
+      models: ["zai/glm-4.6", "", "zai/glm-4.6", "other/x",],
+      discoveredAt: 1_700_000_000_000,
+    },);
+
     expect(entries.map((entry,) => entry.model),).toEqual(["zai/glm-4.6", "other/x",],);
-    expect(entries[0],).toMatchObject({ source: "harness", profile: "p", harness: "omp", capabilities: null, },);
+    expect(entries[0],).toMatchObject({
+      source: "harness",
+      profile: "p",
+      harness: "omp",
+      discoveredAt: 1_700_000_000_000,
+      capabilities: null,
+    },);
   });
 });
 

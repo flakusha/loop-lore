@@ -34,6 +34,7 @@ import type { RoutableModel, } from "../../generation/routing/router";
 import type { TaskCapability, } from "../../generation/routing/task-signal";
 import { getChildLogger, } from "../../logger";
 import type { HarnessAcpAdapter, } from "./adapter-types";
+import { confirmedModelCost, } from "./model-freshness";
 import type { HarnessRuntime, } from "./runtime";
 
 /** Logger; null-safe — discovery may run beside boot. */
@@ -62,6 +63,8 @@ export interface HarnessReportedModel {
   /** Core-facing `provider/id` id, as the adapter advertised it. */
   model: string;
   capabilities: HarnessModelCapabilities | null;
+  /** Epoch ms from the live listing; absent on static fallbacks. */
+  discoveredAt?: number;
 }
 
 /** One model id known only from static profile config (no live listing). */
@@ -191,12 +194,13 @@ export function staticHarnessModels(options: {
 /**
  * Entries for the model ids a live harness listing reported: deduplicated,
  * empty ids dropped, capabilities left for enrichment.
- * @param options - the profile config and the advertised model ids
+ * @param options - the profile config, advertised ids and listing timestamp
  * @returns harness-reported entries.
  */
 export function listedHarnessModels(options: {
   profile: AcpProfileConfig;
   models: string[];
+  discoveredAt: number;
 },): HarnessModelEntry[] {
   const harness: HarnessFlavor = options.profile.harness ?? "omp";
   const seen = new Set<string>();
@@ -210,6 +214,7 @@ export function listedHarnessModels(options: {
       profile: options.profile.name,
       harness,
       model,
+      discoveredAt: options.discoveredAt,
       capabilities: null,
     },);
   }
@@ -315,7 +320,7 @@ async function listedOrStaticEntries(options: {
     return staticHarnessModels({ profile: options.profile, name: options.profile.name, reason: message, },);
   }
 
-  return listedHarnessModels({ profile: options.profile, models: ids, },);
+  return listedHarnessModels({ profile: options.profile, models: ids, discoveredAt: Date.now(), },);
 }
 
 /**
@@ -347,9 +352,14 @@ function publishedCost(model: string,): number | undefined {
  * the model id's prefix against the registry's instance names — unknown when
  * no instance matches or publishes no price.
  * @param entries - discovered (already enriched) entries
+ * @param options - optional clock and freshness bound for free-price admission
  * @returns `RoutableModel` candidates.
  */
-export function toRoutableCandidates(entries: HarnessModelEntry[],): RoutableModel[] {
+export function toRoutableCandidates(
+  entries: HarnessModelEntry[],
+  options: { now?: number; freshnessMs?: number } = {},
+): RoutableModel[] {
+  const now = options.now ?? Date.now();
   return entries.map((entry,) => {
     const capabilities: Partial<Record<TaskCapability, boolean>> = {};
     const caps = entry.capabilities;
@@ -366,7 +376,7 @@ export function toRoutableCandidates(entries: HarnessModelEntry[],): RoutableMod
       capabilities,
       contextWindow: caps?.contextWindow ?? undefined,
       maxOutputTokens: caps?.maxOutput ?? undefined,
-      costPer1kTokens: publishedCost(entry.model,),
+      costPer1kTokens: confirmedModelCost(entry, publishedCost(entry.model,), now, options.freshnessMs,),
     };
   },);
 }

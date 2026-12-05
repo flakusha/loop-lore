@@ -47,6 +47,8 @@ export interface ProbeResult {
   models: string[];
   /** Error detail when state is `unhealthy`. */
   error?: string;
+  /** Epoch ms of a successful live listing; absent when the probe failed. */
+  probedAt?: number;
 }
 
 /** Registry options. */
@@ -201,7 +203,13 @@ export class ProfileRegistry {
 
       this.connections.set(key, adapter,);
       this.keyProfiles.set(key, name,);
-      return this.memoize({ profile: name, state: "healthy", tiers, models: [...advertised,], }, key,);
+      return this.memoize({
+        profile: name,
+        state: "healthy",
+        tiers,
+        models: [...advertised,],
+        probedAt: Date.now(),
+      }, key,);
     } catch (error) {
       log()?.warn("harness profile probe failed — marked unhealthy", {
         profile: name,
