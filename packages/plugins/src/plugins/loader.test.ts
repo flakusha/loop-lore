@@ -61,7 +61,7 @@ const FULL_PLUGIN = `export const plugin = {
     ctx.logger.debug("detail");
     ctx.registerTool({ name: "fixture-full-tool", description: "d", parameters: {}, handler: async () => ({ content: "dyn", }), });
     ctx.registerAgentRole({ id: "fixture-full-role", name: "Dyn", description: "d", systemPrompt: "p", tools: [], });
-    ctx.registerApiRoute({ method: "GET", path: "/fixture-full", handler: async () => new Response("dyn"), });
+    ctx.registerApiRoute({ method: "GET", path: "/fixture-full", handler: async () => new Response("dyn"), requiresAuth: false, });
     ctx.registerUiComponent({ type: "web", name: "fixture-full-ui", location: "test.panel", });
     ctx.registerEventHandler({ event: "fixture.full", handler: async () => {}, });
     globalThis.__llFixtureCtx = ctx;
@@ -677,7 +677,7 @@ function routeOnlyPlugin(name: string, path: string, body: string,): string {
   version: "1.0.0",
   description: "approval fixture",
   author: "test",
-  apiRoutes: [{ method: "GET", path: "${path}", handler: async () => new Response("${body}"), },],
+  apiRoutes: [{ method: "GET", path: "${path}", handler: async () => new Response("${body}"), requiresAuth: false, },],
 };
 `;
 }
@@ -694,7 +694,7 @@ function deferredInitPlugin(name: string, token: string,): string {
   version: "1.0.0",
   description: "deferred init fixture",
   author: "test",
-  apiRoutes: [{ method: "GET", path: "/${name}/static", handler: async () => new Response("static"), },],
+  apiRoutes: [{ method: "GET", path: "/${name}/static", handler: async () => new Response("static"), requiresAuth: false, },],
   async onLoad(ctx) {
     globalThis.__llOnLoadRan = (globalThis.__llOnLoadRan ?? []).concat("${token}");
     ctx.registerApiRoute({ method: "GET", path: "/${name}/dynamic", handler: async () => new Response("dynamic"), });

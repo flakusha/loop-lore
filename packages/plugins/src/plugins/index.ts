@@ -6,6 +6,11 @@
  */
 export { loadAllPlugins, dispatchPluginRoute, unloadAllPlugins, registry } from "./loader";
 export { PLUGIN_ORIGIN_CAPABILITIES } from "./registry";
+export {
+  PluginTrustRefusal,
+  type PluginTrustRefusalOpts,
+  type PluginTrustRefusalReason,
+} from "./registry-policy";
 export { emitPluginEvent, type EmitOptions } from "./event-bus";
 export { executePluginTool, DEFAULT_TOOL_TIMEOUT_MS } from "./tool-executor";
 export {

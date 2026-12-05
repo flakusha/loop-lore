@@ -8,7 +8,7 @@
  * @module plugin-registry
  */
 
-import { assertPluginCanRegister, assertPluginRoutePath, normalizePluginRoutePath } from "./registry-policy";
+import { assertCommunityRouteAccess, assertPluginCanRegister, assertPluginRoutePath, normalizePluginRoutePath } from "./registry-policy";
 import { RegistryStore } from "./registry-store";
 import type { RouteCandidate } from "./registry-store";
 import type {
@@ -54,6 +54,7 @@ class PluginRegistry {
    */
   addRoutes(pluginName: string, defs: RouteDefinition[],): void {
     this.assertCanRegister(pluginName, "routes",);
+    assertCommunityRouteAccess(this.plugins, pluginName, defs,);
     for (const def of defs) {
       assertPluginRoutePath(pluginName, def.path,);
     }
