@@ -45,6 +45,23 @@ import { SettingsOverlay, } from "./settings-overlay";
 import { stripRows, until, } from "./test-support";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
+import { API_BASE, setApiBase, } from "./chat/api";
+import type { StartLocalServer, } from "./local-server";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * App shell (pi-tui): AppShell layout (status bar survival, sidebar split)
+ * and the global key router in app-keys.ts, driven through a real (headless)
+ * TUI with `injectDebugInput`.
+ *
+ * The TUIApp constructor itself is NOT exercised end-to-end here: it wires the
+ * real config loader, the real provider-health fetch and `tui.start()`; the
+ * disabled-config gate and factory are covered by the config seams elsewhere.
+ * What needs the engine is the key router, and it only needs `addInputListener`
+ * + `injectDebugInput`, which work on an unstarted TUI.
+ */
+
 interface HostLog {
   status: string[];
   healthRefreshes: number;
@@ -107,8 +124,19 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
 afterEach(() => {
   setAssetFetch(safeFetch,);
   setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
 },);
 
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
 /**
  * Resource contract: every TUIApp constructed here is tracked and stopped in
  * `afterEach` (TUI.stop is idempotent, so the smoke test's own stop is
@@ -138,11 +166,39 @@ afterEach(() => {
   }
 },);
 
+afterEach(() => {
+  for (const app of createdApps) {
+    app.tui.stop();
+  }
+
+  createdApps.length = 0;
+  if (savedLogger !== null) {
+    setGlobalLogger(savedLogger,);
+  }
+},);
+afterEach(() => {
+  for (const app of createdApps) {
+    app.tui.stop();
+  }
+
+  createdApps.length = 0;
+  if (savedLogger !== null) {
+    setGlobalLogger(savedLogger,);
+  }
+},);
 function trackApp(app: TUIApp,): TUIApp {
   createdApps.push(app,);
   return app;
 }
+const originalApiBase = API_BASE;
 
+/** Every app test injects a fake handle; no real spawn or network. */
+function readyAutostart(apiBase: string = API_BASE,): StartLocalServer {
+  return async () => ({
+    state: "ready",
+    handle: { apiBase, stop: async (): Promise<void> => undefined, },
+  });
+}
 describe("global key router", () => {
   it("Escape quits when nothing is open", () => {
     const { host, log, } = buildHost();
@@ -392,7 +448,7 @@ describe("TUIApp smoke", () => {
       Promise.resolve({ ok: true, data: { providers: [], } as T, status: 200, headers: new Headers(), },)
     );
 
-    const app = trackApp(createTUIApp(),);
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     expect(app,).toBeInstanceOf(TUIApp,);
     expect(app.chat.getChatId(),).toBeNull();
@@ -458,10 +514,39 @@ describe("first-run status", () => {
     expect(ready,).toContain("? help",);
   });
 
+  it("paints a bounded starting state before the ready verdict", () => {
+    const starting = firstRunStatus(true, "starting",);
+    expect(starting.length,).toBeLessThanOrEqual(80,);
+    expect(starting,).toContain("starting local server",);
+  });
+
+  it("swaps the API base and settles from starting to ready", async () => {
+    stubHealth("empty",);
+    writeSessionToken("jwt-ready",);
+    const app = trackApp(createTUIApp({
+      startLocalServer: readyAutostart("http://127.0.0.1:4123",),
+    },),);
+
+    expect(statusOf(app,),).toContain("starting local server",);
+    await until(() => statusOf(app,) === NO_PROVIDERS_STATUS);
+    expect(API_BASE,).toBe("http://127.0.0.1:4123",);
+  }, 15000,);
+
+  it("degrades a timed-out boot to the unreachable hint", async () => {
+    stubHealth("offline",);
+    writeSessionToken("jwt-timeout",);
+    const app = trackApp(createTUIApp({
+      startLocalServer: async () => ({ state: "unavailable", }),
+    },),);
+
+    expect(statusOf(app,),).toContain("starting local server",);
+    await until(() => statusOf(app,) === SERVER_UNREACHABLE_STATUS);
+  }, 15000,);
+
   it("tells a fresh instance how to sign in", async () => {
     stubHealth("empty",);
-    const app = trackApp(createTUIApp(),);
-    expect(statusOf(app,),).toBe(NOT_SIGNED_IN_STATUS,);
+    const app = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
+    expect(statusOf(app,),).toContain("starting local server",);
     await until(() => statusOf(app,) === NOT_SIGNED_IN_STATUS);
   }, 15000,);
 
@@ -469,11 +554,11 @@ describe("first-run status", () => {
     writeSessionToken("jwt-first-run",);
 
     stubHealth("offline",);
-    const offline = trackApp(createTUIApp(),);
+    const offline = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
     await until(() => statusOf(offline,) === SERVER_UNREACHABLE_STATUS);
 
     stubHealth("empty",);
-    const empty = trackApp(createTUIApp(),);
+    const empty = trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
     await until(() => statusOf(empty,) === NO_PROVIDERS_STATUS);
   }, 15000,);
 });
@@ -490,7 +575,7 @@ describe("TUI logging", () => {
   // records in a file and carries no console transport at all.
   it("leaves the TUI logger with a file transport and no console transport", () => {
     stubHealth();
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     const logger = getLogger() as unknown as { transports: { name: string }[] };
     const names = logger.transports.map((transport,) => transport.name);
@@ -504,7 +589,7 @@ describe("TUI logging", () => {
   // earlier run cannot satisfy the assertion.
   it("writes the TUI's structured log to the TUI log path", async () => {
     stubHealth();
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     const marker = `tui log path probe ${Date.now()}-${Math.random()}`;
     const logger = getLogger();
@@ -563,7 +648,7 @@ describe("TUI logging", () => {
 
     expect(names(),).toContain("console",);
 
-    trackApp(createTUIApp(),);
+    trackApp(createTUIApp({ startLocalServer: readyAutostart(), },),);
 
     expect(names(),).not.toContain("console",);
   });

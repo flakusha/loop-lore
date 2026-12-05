@@ -25,3 +25,25 @@ export function resolveApiBase(defaultBase: string = FALLBACK_API_BASE, configur
   const configured = configuredBase?.trim();
   return configured ? configured : defaultBase;
 }
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * One lazy API base for every CLI/TUI client. Importing this module must not
+ * freeze config or DATA_DIR: callers apply --instance/--feature first.
+ */
+import { getEffectiveServerBind, } from "../config/state-dir";
+
+/**
+ * Resolve the base URL clients should use right now.
+ * Explicit env wins; otherwise follow the effective config bind, PORT, then
+ * the shipped default port. Always a loopback URL so autostart can match it.
+ * @returns the API base without a trailing slash
+ */
+export function getApiBase(): string {
+  const explicit = process.env.LOOP_LORE_API_BASE_URL?.trim();
+  if (explicit) { return explicit.replace(/\/+$/, "",); }
+
+  const port = getEffectiveServerBind()?.port ?? process.env.PORT ?? 3000;
+  return `http://localhost:${port}`;
+}

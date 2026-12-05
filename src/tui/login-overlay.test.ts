@@ -150,6 +150,7 @@ describe("LoginOverlay", () => {
     expect(overlay.isVisible(),).toBe(false,);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   it("ignores a second Enter while sign-in is in flight", async () => {
     const gates = [
       Promise.withResolvers<FetchResult<unknown>>(),
@@ -209,5 +210,33 @@ describe("LoginOverlay", () => {
     await flush();
     await flush();
     expect(overlay.render(70,).join("\n",),).not.toContain("hunter2",);
+  it("waits for server readiness instead of blaming credentials", async () => {
+    const gate = Promise.withResolvers<void>();
+    let logins = 0;
+    stub(() => {
+      logins += 1;
+      return Promise.resolve({
+        ok: false,
+        error: new Error("nope",),
+        status: 401,
+        headers: new Headers(),
+      },);
+    },);
+
+    const overlay = new LoginOverlay({ whenServerReady: () => gate.promise, },);
+    overlay.show();
+    type(overlay, "alice",);
+    overlay.handleInput("\t",);
+    type(overlay, "hunter2",);
+    overlay.handleInput("\r",);
+    await flush();
+
+    expect(logins,).toBe(0,);
+    expect(overlay.render(70,).join("\n",),).toContain("starting local server",);
+
+    gate.resolve();
+    await flush();
+    await flush();
+    expect(logins,).toBe(1,);
   });
 });

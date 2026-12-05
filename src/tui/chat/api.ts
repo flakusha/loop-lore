@@ -6,12 +6,18 @@
 // parsing and the stale-chat guards all read the same page/pagination contract.
 import type { CommandValveSpec, } from "../../assistant/commands/valves";
 import { jsonParseOr, safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
-import { resolveApiBase, } from "../../utils/api-base";
+import { getApiBase, resolveApiBase, } from "../../utils/api-base";
 import { openSendStream, } from "./stream";
 import type { ChatHost, ChatMessage, } from "./types";
 
-export const API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
+/** Live binding: every TUI importer follows the base repointed after autostart. */
+// eslint-disable-next-line import/no-mutable-exports -- one live binding, no getter fan-out across modules
+export let API_BASE = getApiBase();
 
+/** Repoint every TUI importer after local autostart resolves. */
+export function setApiBase(base: string,): void {
+  API_BASE = base;
+}
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
   name: string;

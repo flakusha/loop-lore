@@ -12,6 +12,7 @@ import { clearSessionToken, readSessionToken, } from "../auth/session-token";
 import { loadMe, logout, } from "./account-api";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { LOCAL_SERVER_STARTING, } from "./local-server";
 import { escapeMarkup, } from "./markup";
 import { MenuList, } from "./menu";
 import { type Component, type Focusable, } from "./pi";
@@ -32,6 +33,8 @@ export interface SettingsOverlayOptions {
   readToken?: () => string | undefined;
   /** Host callback after logout (status line, other overlays). */
   onSessionTokenChange?: (token?: string,) => void;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** Repaint no-op when the host supplies no hook. */
@@ -53,6 +56,7 @@ export class SettingsOverlay implements Component, Focusable {
   private readonly clearToken: () => void;
   private readonly readToken: () => string | undefined;
   private readonly onSessionTokenChange: (() => void) | undefined;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /** @param options - menu handlers and repaint hooks */
   constructor(options: SettingsOverlayOptions,) {
@@ -63,6 +67,7 @@ export class SettingsOverlay implements Component, Focusable {
     this.clearToken = options.clearToken ?? ((): void => clearSessionToken());
     this.readToken = options.readToken ?? readSessionToken;
     this.onSessionTokenChange = options.onSessionTokenChange;
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => this.actions[index]?.(),
@@ -153,6 +158,11 @@ export class SettingsOverlay implements Component, Focusable {
 
   /** Fetch /auth/me so the sign-in/out row reflects the stored token. */
   async refresh(): Promise<void> {
+    this.account = LOCAL_SERVER_STARTING;
+    this.status = LOCAL_SERVER_STARTING;
+    this.buildRows();
+    this.requestRender();
+    await this.whenServerReady();
     const result = await loadMe(this.sessionToken,);
     this.account = result.ok
       ? `Signed in as ${result.data.display_name || result.data.username} (${result.data.role})`

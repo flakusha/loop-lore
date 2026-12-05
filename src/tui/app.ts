@@ -29,7 +29,6 @@ import { createHarnessView, type HarnessView, } from "./harness";
 import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
 import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
-import { loadPublicProviders, } from "./models-api";
 import { formatProviderHealth, HEALTH_UNAVAILABLE, } from "./models-display";
 import { ModelsOverlay, } from "./models-overlay";
 import {
@@ -48,6 +47,32 @@ import "../config/feature-flag";
 
 import { tuiT, } from "./i18n";
 
+import path from "node:path";
+import { getApiBase, } from "../utils/api-base";
+import { setApiBase, } from "./chat/api";
+import {
+  LOCAL_SERVER_STARTING,
+  requestLocalServerStop,
+  type StartLocalServer,
+  startLocalServer,
+  whenServerReady,
+} from "./local-server";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 450
+/**
+ * TUI App Shell (pi-tui)
+ *
+ * One pi-tui engine whose root child is an `AppShell` component: chat column
+ * (optionally split 70/30 with the asset sidebar) above a one-row status bar.
+ * The full-screen overlays (chat picker, harness, models) are the same
+ * components shown through `TUI.showOverlay(..., { fullscreen: true })`.
+ *
+ * Global shortcuts: Esc/q/Ctrl+C quit (Esc closes overlays first), Tab focus
+ * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
+ */
+
 export { tuiLogPath, } from "./log-path";
 
 /** Status line painted when `[tui].enabled` is false; the shell exits right after. */
@@ -57,19 +82,20 @@ export const TUI_DISABLED_STATUS = "TUI disabled by config — set [tui].enabled
 export const NOT_SIGNED_IN_STATUS = tuiT("tui.notSignedIn",);
 export const SERVER_UNREACHABLE_STATUS = tuiT("tui.serverUnreachable",);
 export const NO_PROVIDERS_STATUS = tuiT("tui.noProviders",);
-
+export const SERVER_STARTING_STATUS = `${LOCAL_SERVER_STARTING} — F5: retry`;
 /** Provider health known at first paint, before any fetch resolves. */
-export type FirstRunHealth = "pending" | "unreachable" | "no-providers" | "ready";
+export type FirstRunHealth = "pending" | "starting" | "unreachable" | "no-providers" | "ready";
 const READY_STATUS = tuiT("tui.ready",);
 
 /**
- * Choose one status line: a missing token wins; otherwise the first health
- * verdict says what the operator can fix.
+ * Choose one status line: startup wins, then a missing token, then the first
+ * health verdict that says what the operator can fix.
  * @param signedIn - whether a stored or configured token exists at boot
  * @param health - provider reachability as known so far
  * @returns the status line
  */
 export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): string {
+  if (health === "starting") { return SERVER_STARTING_STATUS; }
   if (!signedIn) { return NOT_SIGNED_IN_STATUS; }
   if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
   if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
@@ -145,6 +171,11 @@ export class AppShell implements Component {
   }
 }
 
+/** Construction inputs for {@link TUIApp}. */
+export interface TUIAppOptions {
+  /** Test seam; production uses the bounded shared autostart. */
+  startLocalServer?: StartLocalServer;
+}
 /** */
 export class TUIApp {
   tui: TUI;
@@ -170,9 +201,14 @@ export class TUIApp {
   private readonly tokenPresent: boolean;
   /** The first-paint status line, replaceable only by its own health verdict. */
   private firstRunLine = "";
+  /** Injected once so every overlay waits on the same bounded boot. */
+  private readonly startLocalServer: StartLocalServer;
 
   /** */
-  constructor() {
+  constructor(options: TUIAppOptions = {},) {
+    this.startLocalServer = options.startLocalServer ?? startLocalServer;
+    // Only the real boot owns the module-level models gate; tests inject per app.
+    if (options.startLocalServer === undefined) { setServerReadyGate(whenServerReady,); }
     let sendTimeoutMs: number | undefined;
     // An unreadable config must not silence the shell: fall back to the
     // default so a broken config file still yields a working TUI.
@@ -213,6 +249,7 @@ export class TUIApp {
     };
 
     const viewportRows = (): number => this.tui.terminal.rows;
+    const whenReady = (): Promise<unknown> => this.startLocalServer();
 
     this.chat = new ChatWidget({
       sessionToken,
@@ -240,6 +277,7 @@ export class TUIApp {
     this.harness = createHarnessView({
       sessionToken,
       onRequestRender: requestRender,
+      whenServerReady: whenReady,
       getViewportRows: viewportRows,
     },);
 
@@ -289,6 +327,7 @@ export class TUIApp {
     };
 
     this.login = new LoginOverlay({
+      whenServerReady: whenReady,
       onRequestRender: requestRender,
       onSignedIn: () => {
         this.login.hide();
@@ -306,12 +345,14 @@ export class TUIApp {
     this.admin = new AdminStatusOverlay({
       sessionToken,
       onRequestRender: requestRender,
+      whenServerReady: whenReady,
       getViewportRows: viewportRows,
     },);
 
     this.settings = new SettingsOverlay({
       sessionToken,
       onRequestRender: requestRender,
+      whenServerReady: whenReady,
       getViewportRows: viewportRows,
       onSignIn: () => {
         this.settings.hide();
@@ -352,13 +393,19 @@ export class TUIApp {
     bindGlobalKeys(this,);
 
     this.chat.focusInput();
-    this.firstRunLine = firstRunStatus(this.tokenPresent, "pending",);
+    this.firstRunLine = firstRunStatus(this.tokenPresent, "starting",);
     this.updateStatus(this.firstRunLine,);
 
-    // One fetch after the bar is painted, so the segment fills in without
-    // delaying the shell. No timer: a chat client has no business holding a
-    // background interval open to redraw a status line.
-    this.refreshProviderHealth(this.firstRunLine,);
+    // Paint first, then bind the API base to whatever the bounded boot chose.
+    // A timeout degrades the hint immediately instead of waiting on a fetch.
+    void this.startLocalServer().then((result,) => {
+      if (result.state === "ready" && result.handle) {
+        setApiBase(result.handle.apiBase || getApiBase(),);
+      }
+
+      if (result.state === "unavailable") { this.markUnreachable(this.firstRunLine,); }
+      this.refreshProviderHealth(this.firstRunLine,);
+    },);
 
     this.tui.start();
   }
@@ -411,6 +458,17 @@ export class TUIApp {
     const raw = ` Loop Lore  |  ${escapeMarkup(msg,)}${health}  |  ${escapeMarkup(API_BASE,)} `;
     this.shell?.setStatus(tagsToAnsi(raw,),);
     this.tui.requestRender();
+  }
+
+  /** Degrade the first-paint hint without waiting on a failed health fetch. */
+  private markUnreachable(firstPaintLine?: string,): void {
+    this.healthSegment = HEALTH_UNAVAILABLE;
+    if (firstPaintLine !== undefined && this.statusMessage === firstPaintLine) {
+      this.updateStatus(firstRunStatus(this.tokenPresent, "unreachable",),);
+      return;
+    }
+
+    this.updateStatus(this.statusMessage,);
   }
 
   /**
@@ -472,6 +530,7 @@ export class TUIApp {
    * @returns never — the process is gone before this returns
    */
   shutdown(): never {
+    requestLocalServerStop();
     this.tui.stop();
     return process.exit(0,);
   }
@@ -488,8 +547,9 @@ export class TUIApp {
  * @returns {TUIApp} the constructed shell, with its renderer and widgets bound
  * @throws if `new TUIApp()` fails — the constructor's own config-load catch
  *   calls `getLogger()`, which throws when no logger is initialized
+ * @param options - injected autostart seam for hermetic tests
  */
-export function createTUIApp(): TUIApp {
+export function createTUIApp(options: TUIAppOptions = {},): TUIApp {
   // `console: false` keeps records in this instance's TUI log only — a console write
   // lands between two rendered frames and corrupts the paint. `setGlobalLogger`
   // is load-bearing: `createLogger` adopts the global holder with `??=`
@@ -499,12 +559,13 @@ export function createTUIApp(): TUIApp {
   // option the one in force.
   ensureTuiLogFile();
   setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: tuiLogPath(), },),);
-  return new TUIApp();
+  return new TUIApp(options,);
 }
 
 // Entry-point guard — the idiom every script under scripts/ uses. The TUI
 // still auto-starts under `bun run src/tui/app.ts`, and stays inert when a
 // test runner or any other tool imports the module.
 if (import.meta.main) {
+  if (process.argv.includes("--no-autostart",)) { process.env.LOOP_LORE_NO_AUTOSTART = "1"; }
   createTUIApp();
 }

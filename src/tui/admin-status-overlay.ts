@@ -28,11 +28,24 @@ import { tuiT, } from "./i18n";
 import { escapeMarkup, } from "./markup";
 import { type Component, matchesKey, } from "./pi";
 
+import { LOCAL_SERVER_STARTING, } from "./local-server";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Admin dashboard: six independent GETs plus one confirmed cron run. Each
+ * section degrades to its own line: a non-admin sees "admin only" instead of a
+ * wall of HTTP errors. Only counts, states and names are rendered — no config
+ * values, tokens or secrets. Stale loads are dropped before any repaint.
+ */
+
 /** Construction options for {@link AdminStatusOverlay}. */
 export interface AdminStatusOverlayOptions {
   sessionToken?: string;
   onRequestRender?: () => void;
   getViewportRows?: () => number;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** Repaint no-op when the host supplies no hook. */
@@ -70,12 +83,14 @@ export class AdminStatusOverlay implements Component {
   private pendingCronJob: string | null = null;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /** @param options - session token and repaint hooks */
   constructor(options: AdminStatusOverlayOptions = {},) {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
     this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
   }
 
   /** @param token - token written at login or cleared at logout */
@@ -156,10 +171,12 @@ export class AdminStatusOverlay implements Component {
   /** Reload every section independently; older results never repaint. */
   async refresh(): Promise<void> {
     const seq = ++this.refreshSeq;
-    this.status = "loading…";
-    this.lines = [];
+    this.status = LOCAL_SERVER_STARTING;
+    this.lines = [LOCAL_SERVER_STARTING,];
     this.pendingCronJob = null;
     this.requestRender();
+    await this.whenServerReady();
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
     const [statsSettled, healthSettled, watchdogSettled, cronSettled, auxSettled, usageSettled,] = await Promise
       .allSettled([

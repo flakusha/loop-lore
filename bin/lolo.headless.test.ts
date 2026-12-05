@@ -166,7 +166,7 @@ async function runAsync(
 ) {
   const proc = Bun.spawn(["bun", BIN, ...args,], {
     cwd: options.cwd,
-    env: options.env,
+    env: { ...process.env, LOOP_LORE_NO_AUTOSTART: "1", ...options.env, },
     stdin: options.stdin === undefined ? "ignore" : "pipe",
     stdout: "pipe",
     stderr: "pipe",
@@ -192,7 +192,10 @@ function scratchDir(prefix: string,) {
 
 describe("bin/lolo.ts dispatch", () => {
   function run(...args: string[]) {
-    const proc = Bun.spawnSync(["bun", BIN, ...args,],);
+    const proc = Bun.spawnSync(["bun", BIN, ...args,], {
+      env: { ...process.env, LOOP_LORE_NO_AUTOSTART: "1", },
+    },);
+
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), };
   }
 
@@ -226,7 +229,7 @@ describe("bin/lolo.ts dispatch", () => {
   test("server-down chat create exits non-zero with error JSON", () => {
     const result = Bun.spawnSync(
       ["bun", BIN, "chat", "create", "--name", "x", "--json",],
-      { env: { ...process.env, LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1", }, },
+      { env: { ...process.env, LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1", LOOP_LORE_NO_AUTOSTART: "1", }, },
     );
 
     expect(result.exitCode,).not.toBe(0,);

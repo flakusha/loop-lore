@@ -11,12 +11,11 @@ import { EventEmitter, } from "node:events";
 import { createInterface, } from "node:readline";
 
 import { clearSessionToken, readSessionToken, writeSessionToken, } from "../auth/session-token";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { findConfigFile, } from "../config/load/fs";
 import { safeJsonParse, } from "../utils";
 import { resolveApiBase, } from "../utils/api-base";
 import type { HeadlessResult, } from "./headless";
-
-const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
 /** The identity fields `/api/v1/auth/me` actually returns. */
 export interface LoginUser {
@@ -134,6 +133,7 @@ export async function login(options: {
   password?: string;
   apiBase?: string;
 },): Promise<HeadlessResult<LoginUser>> {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const base = resolveApiBase(DEFAULT_API_BASE, options.apiBase,);
   const password = options.password ?? await promptPassword();
   let response: Response;
@@ -171,6 +171,7 @@ export async function login(options: {
  * @returns the current user's profile.
  */
 export function whoami(options: AuthOptions = {},): Promise<HeadlessResult<LoginUser>> {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   return fetchMe(resolveApiBase(DEFAULT_API_BASE, options.apiBase,), options.token ?? readSessionToken(),);
 }
 
@@ -184,6 +185,7 @@ export async function logout(options: AuthOptions = {},): Promise<HeadlessResult
   if (token) {
     let response: Response;
     try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       response = await _fetch(`${resolveApiBase(DEFAULT_API_BASE, options.apiBase,)}/api/v1/auth/logout`, {
         method: "POST",
         headers: { Accept: "application/json", Authorization: `Bearer ${token}`, },

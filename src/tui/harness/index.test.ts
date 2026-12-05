@@ -279,4 +279,36 @@ describe("HarnessView", () => {
     expect(direct.isVisible(),).toBe(false,);
     expect(stripRows(direct.render(40,),).join("\n",),).toContain("No harness runs recorded yet.",);
   });
+
+  it("waits for the local-server gate and shows a bounded starting row", async () => {
+    const gate = Promise.withResolvers<void>();
+    let fetches = 0;
+    setFetch(
+      <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+        fetches += 1;
+        if (url.includes("/runs?",)) { return ok({ items: RUNS, } as T,); }
+        if (url.includes("/permissions",)) { return ok({ items: [], } as T,); }
+        if (url.endsWith("/stats",)) { return ok(STATS as T,); }
+        if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
+        return ok({} as T,);
+      },
+    );
+
+    const view = createHarnessView({
+      sessionToken: "tok",
+      getViewportRows: () => 30,
+      whenServerReady: () => gate.promise,
+    },);
+
+    view.show();
+    const refreshing = view.refresh();
+    await Promise.resolve();
+    expect(fetches,).toBe(0,);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("starting local server",);
+
+    gate.resolve();
+    await refreshing;
+    expect(fetches,).toBeGreaterThan(0,);
+    expect(view.getRuns(),).toHaveLength(2,);
+  });
 });

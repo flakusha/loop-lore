@@ -45,6 +45,13 @@ import {
 } from "../src/cli/parser";
 import type { InferValue, } from "../src/cli/parser";
 
+import { ensureLocalServer, } from "../src/cli/server-autostart";
+
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
+
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
  *
@@ -161,6 +168,7 @@ Options:
   --instance NAME  State instance dir ($STATE_ROOT/<name>/; default: LOOP_LORE_INSTANCE or port-derived)
   --token TOKEN    Bearer token for headless calls (default: stored session token)
   --json           Print a parseable { data } / { error } envelope
+  --no-autostart  Do not start a local server (also: LOOP_LORE_NO_AUTOSTART=1)
 
 TUI (no subcommand):
   F1            Chat picker
@@ -183,7 +191,12 @@ Secrets:
 
 Environment:
   LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
+  LOOP_LORE_NO_AUTOSTART=1   Disable local server autostart
 `;
+
+// hint: Structural and logic conflict. Both design and behavior differ.
+
+// hint: Structural and logic conflict. Both design and behavior differ.
 
 /** Flags consumed only by the non-streaming generate path. */
 const STREAM_IGNORED_FLAGS = [
@@ -654,6 +667,9 @@ async function main(): Promise<void> {
 
   const token = resolveToken(parsed.token,);
   const command = parsed.command;
+  if (command.action !== "uninstall" && command.action !== "backends") {
+    await ensureLocalServer();
+  }
   if (command.action === "chat") { await runChat(command.sub, parsed.json, token,); }
   else if (command.action === "generate") { await runGenerate(command, parsed.json, token,); }
   else if (command.action === "assets") { await runAssets(command.sub, parsed.json, token,); }

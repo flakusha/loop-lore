@@ -8,10 +8,9 @@
 
 import { readSessionToken, } from "../auth/session-token";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 import { resolveApiBase, } from "../utils/api-base";
 import type { HeadlessResult, } from "./headless";
-
-const DEFAULT_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
 /** One stored key as shown to the operator — never the secret itself. */
 export interface ByokKeyRow {
@@ -61,6 +60,7 @@ async function call<T,>(path: string, options: CallOptions,): Promise<HeadlessRe
 
   let response: Response;
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     response = await _fetch(`${resolveApiBase(DEFAULT_API_BASE, options.apiBase,)}${path}`, {
       method: options.method ?? "GET",
       headers,
