@@ -27018,6 +27018,20 @@
     "title": "Access profile generation from actor experience",
     "type": "TASK"
   },
+  "TASK-ACCOUNT-EMAIL-VERIFICATION-AND-SELF-SERVICE-PASSWORD-RESET": {
+    "hash": "8d48055",
+    "git_issue": "8d48055",
+    "extid": "TASK-ACCOUNT-EMAIL-VERIFICATION-AND-SELF-SERVICE-PASSWORD-RESET",
+    "type": "TASK",
+    "title": "Account email verification and self-service password reset",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-auth-access",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-account-email-verification-and-self-service-password-reset.md",
+    "status": "open"
+  },
   "TASK-ACCOUNT-EXPORT-PORTABILITY-BUNDLE-VERSIONED-ZIP-ROUND-TRIP": {
     "hash": "ec32aad",
     "git_issue": "ec32aad",
@@ -27043,6 +27057,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-account-hard-delete-orchestrator-erasure-end-to-end.md",
     "status": "Not Started"
+  },
+  "TASK-ACCOUNT-SCOPED-SETTINGS-PERSISTENCE": {
+    "hash": "f094923",
+    "git_issue": "f094923",
+    "extid": "TASK-ACCOUNT-SCOPED-SETTINGS-PERSISTENCE",
+    "type": "TASK",
+    "title": "Account-scoped settings persistence",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-settings",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-account-scoped-settings-persistence.md",
+    "status": "open"
   },
   "TASK-ACHIEVEMENTS": {
     "epic": "epic-achievements",
@@ -29023,6 +29051,20 @@
     ],
     "title": "Advanced Memory Systems Implementation",
     "type": "TASK"
+  },
+  "TASK-ADVERTISE-THE-ELICITATION-CLIENT-CAPABILITY-WE-ALREADY-SERVE": {
+    "hash": "0d89c78",
+    "git_issue": "0d89c78",
+    "extid": "TASK-ADVERTISE-THE-ELICITATION-CLIENT-CAPABILITY-WE-ALREADY-SERVE",
+    "type": "TASK",
+    "title": "Advertise the elicitation client capability we already serve",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-external-harness-acp",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-advertise-the-elicitation-client-capability-we-already-serve.md",
+    "status": "open"
   },
   "TASK-AFFORDANCE-ACTION-PARSER": {
     "epic": "",
@@ -34867,6 +34909,20 @@
     "tags": [],
     "title": "Character Voice & Speech Profile System",
     "type": "TASK"
+  },
+  "TASK-CHARACTER-VOICE-SAMPLE-ASSET-BINDING-AND-VOICE-CLONE-REFEREN": {
+    "hash": "f26541a",
+    "git_issue": "f26541a",
+    "extid": "TASK-CHARACTER-VOICE-SAMPLE-ASSET-BINDING-AND-VOICE-CLONE-REFEREN",
+    "type": "TASK",
+    "title": "Character voice-sample asset binding and voice-clone reference clip",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-tts-foundation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-character-voice-sample-asset-binding-and-voice-clone-referen.md",
+    "status": "open"
   },
   "TASK-CHARACTER-WORLD-DATA-SEPARATION": {
     "epic": "epic-character-core-system",
@@ -45479,6 +45535,20 @@
     "tags": [],
     "title": "Gallery: Minimal Image Asset Viewer",
     "type": "TASK"
+  },
+  "TASK-GALLERY-NON-IMAGE-ASSET-PREVIEW": {
+    "hash": "305c928",
+    "git_issue": "305c928",
+    "extid": "TASK-GALLERY-NON-IMAGE-ASSET-PREVIEW",
+    "type": "TASK",
+    "title": "Gallery non-image asset preview",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-frontend-gallery",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-gallery-non-image-asset-preview.md",
+    "status": "open"
   },
   "TASK-GALLERY-REVIEW-APPROVAL-QUEUE": {
     "epic": "epic-frontend-gallery",
@@ -56116,6 +56186,20 @@
     "source": ".plan/tickets/TASK-one-llm-owner-decision-plus-honkbox-native-model-management.md",
     "status": "open"
   },
+  "TASK-ONE-SHARED-ADMISSION-BUDGET-ACROSS-HARNESS-TURNS-AGENT-WORKT": {
+    "hash": "7a5959b",
+    "git_issue": "7a5959b",
+    "extid": "TASK-ONE-SHARED-ADMISSION-BUDGET-ACROSS-HARNESS-TURNS-AGENT-WORKT",
+    "type": "TASK",
+    "title": "One shared admission budget across harness turns, agent worktrees, and model backends",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-one-shared-admission-budget-across-harness-turns-agent-workt.md",
+    "status": "open"
+  },
   "TASK-OPEN-IN-EDITOR-HANDOFF": {
     "hash": "1358401",
     "git_issue": "1358401",
@@ -57726,6 +57810,20 @@
     "tags": [],
     "title": "EPIC: Plugin System & Extensibility",
     "type": "TASK"
+  },
+  "TASK-POLL-ADAPTER-QUOTA-REPORTS-INTO-THE-USAGE-LEDGER-BEFORE-CAND": {
+    "hash": "8b77641",
+    "git_issue": "8b77641",
+    "extid": "TASK-POLL-ADAPTER-QUOTA-REPORTS-INTO-THE-USAGE-LEDGER-BEFORE-CAND",
+    "type": "TASK",
+    "title": "Poll adapter quota reports into the usage ledger before candidate admission",
+    "label": "task",
+    "priority": "high",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-poll-adapter-quota-reports-into-the-usage-ledger-before-cand.md",
+    "status": "open"
   },
   "TASK-POLL-COMMAND-FOR-GROUP-CHAT": {
     "hash": "e88633d",
