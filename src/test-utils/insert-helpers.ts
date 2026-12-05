@@ -785,6 +785,7 @@ export async function insertHarnessQueueTurns(
     owner_slug?: string | null;
     requested_model?: string | null;
     priority?: number;
+    deadline_at?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };

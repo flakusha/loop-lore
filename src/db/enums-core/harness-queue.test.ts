@@ -49,6 +49,7 @@ describe("HarnessQueueErrorCode", () => {
     expect(HarnessQueueErrorCode.PromptInjectionBlocked,).toBe("prompt_injection_blocked",);
     expect(HarnessQueueErrorCode.TurnFailed,).toBe("turn_failed",);
     expect(HarnessQueueErrorCode.Interrupted,).toBe("interrupted",);
+    expect(HarnessQueueErrorCode.DeadlineExpired,).toBe("deadline_expired",);
   });
 
   it("is exhaustive over its union type", () => {
@@ -60,11 +61,20 @@ describe("HarnessQueueErrorCode", () => {
       prompt_injection_blocked: true,
       turn_failed: true,
       interrupted: true,
+      deadline_expired: true,
     };
 
     // Runtime pin: const keys in declaration order, values == union members.
     expect(Object.keys(HarnessQueueErrorCode,),).toEqual(
-      ["HarnessDisabled", "RoleDenied", "ProfileUnknown", "PromptInjectionBlocked", "TurnFailed", "Interrupted",],
+      [
+        "HarnessDisabled",
+        "RoleDenied",
+        "ProfileUnknown",
+        "PromptInjectionBlocked",
+        "TurnFailed",
+        "Interrupted",
+        "DeadlineExpired",
+      ],
     );
 
     expect(Object.values(HarnessQueueErrorCode,),).toEqual(Object.keys(coverage,) as HarnessQueueErrorCode[],);

@@ -54,6 +54,8 @@ export interface InsertQueuedTurn {
   requestedModel?: string | null;
   /** Higher values claim first; 0 keeps plain FIFO. */
   priority?: number;
+  /** Absolute admission deadline (ISO 8601); null never expires. */
+  deadlineAt?: string | null;
   /** Enqueue timestamp (ISO, ms) — the FIFO tie-break within a priority. */
   createdAt: string;
 }
@@ -78,6 +80,7 @@ export async function insertQueuedTurns(
       turn_key: turn.turnKey ?? null,
       requested_model: turn.requestedModel ?? null,
       priority: turn.priority ?? 0,
+      deadline_at: turn.deadlineAt ?? null,
       created_at: turn.createdAt,
     })),)
     .execute();

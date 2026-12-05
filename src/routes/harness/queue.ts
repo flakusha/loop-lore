@@ -41,6 +41,8 @@ const turnSpec = t.Object({
   model: t.Optional(t.String({ minLength: 1, },),),
   /** Higher priority prefers the good tier; non-positive keeps the fast default. */
   priority: t.Optional(t.Number(),),
+  /** Absolute admission deadline (ISO 8601); an expired turn fails `deadline_expired`. */
+  deadline: t.Optional(t.String({ format: "date-time", },),),
 },);
 
 /** The enqueue body: one or more turns; all turns of the POST share a batch.
@@ -88,6 +90,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
               turnKey?: string;
               model?: string;
               priority?: number;
+              deadline?: string;
             }[];
             batchId?: string;
           };

@@ -5045,7 +5045,7 @@
       "type": "table",
       "name": "harness_queue_turns",
       "tbl_name": "harness_queue_turns",
-      "sql": "CREATE TABLE harness_queue_turns (id text primary key, batch_id text not null, profile text not null, prompt text not null, status text default 'queued' not null, chat_id text not null references chats (id) on delete cascade, actor_id text not null references actors (id) on delete cascade, requested_by text not null references users (id) on delete cascade, requested_role text, turn_key text, attempts integer default 0 not null, result_message_id text, error_code text, error_message text, created_at text default (datetime('now')) not null, started_at text, finished_at text, owner_slug text, requested_model text, priority integer default 0 not null)"
+      "sql": "CREATE TABLE harness_queue_turns (id text primary key, batch_id text not null, profile text not null, prompt text not null, status text default 'queued' not null, chat_id text not null references chats (id) on delete cascade, actor_id text not null references actors (id) on delete cascade, requested_by text not null references users (id) on delete cascade, requested_role text, turn_key text, attempts integer default 0 not null, result_message_id text, error_code text, error_message text, created_at text default (datetime('now')) not null, started_at text, finished_at text, owner_slug text, requested_model text, priority integer default 0 not null, deadline_at text)"
     },
     {
       "type": "table",
@@ -18987,6 +18987,14 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 20,
+          "name": "deadline_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],

@@ -391,6 +391,90 @@ describe("batch run", () => {
   });
 });
 
+describe("priority and deadline admission", () => {
+  // Both ordering cases run one in-flight turn at a time, so the claim ORDER
+  // is observable on the dispatch stub.
+  it("claims a higher-priority turn before an older one", async () => {
+    const serial = createHarnessTurnQueue({
+      database: fixture.db,
+      runtime: () => FAKE_RUNTIME,
+      dispatch: stub.dispatch,
+      maxConcurrent: 1,
+    },);
+
+    await serial.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [{ ...spec("omp", "older",), }, { ...spec("opencode", "urgent",), priority: 3, },],
+    },);
+
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["urgent",],);
+
+    stub.settle("urgent", "msg-urgent",);
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["urgent", "older",],);
+
+    stub.settle("older", "msg-older",);
+    await serial.idle();
+  });
+
+  it("keeps enqueue order when no turn carries a priority", async () => {
+    const serial = createHarnessTurnQueue({
+      database: fixture.db,
+      runtime: () => FAKE_RUNTIME,
+      dispatch: stub.dispatch,
+      maxConcurrent: 1,
+    },);
+
+    await serial.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "first",), spec("opencode", "second",),],
+    },);
+
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["first",],);
+
+    stub.settle("first", "msg-first",);
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["first", "second",],);
+
+    stub.settle("second", "msg-second",);
+    await serial.idle();
+  });
+
+  it("fails an expired turn deadline_expired without dispatching it", async () => {
+    await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [{ ...spec("omp", "stale",), deadline: "2020-01-01T00:00:00.000Z", },],
+    },);
+
+    await flush();
+    await queue.idle();
+
+    expect(stub.calls,).toHaveLength(0,);
+    const row = (await rowsByPrompt()).get("stale",);
+    expect(row?.status,).toBe("failed",);
+    expect(row?.error_code,).toBe("deadline_expired",);
+  });
+
+  it("runs a turn whose deadline has not passed", async () => {
+    await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [{ ...spec("omp", "fresh",), deadline: "2999-01-01T00:00:00.000Z", },],
+    },);
+
+    await flush();
+    expect(stub.calls.map((call,) => call.prompt),).toEqual(["fresh",],);
+
+    stub.settle("fresh", "msg-fresh",);
+    await queue.idle();
+    expect((await rowsByPrompt()).get("fresh",)?.status,).toBe("completed",);
+  });
+});
 describe("cancel", () => {
   it("cancels a queued turn, never a running one", async () => {
     const single = createHarnessTurnQueue({
