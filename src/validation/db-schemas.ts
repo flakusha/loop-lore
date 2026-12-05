@@ -304,6 +304,7 @@ export const HarnessQueueErrorCodeSchema = t.UnionEnum([
   "prompt_injection_blocked",
   "turn_failed",
   "interrupted",
+  "deadline_expired",
 ],);
 export const HarnessQueueTurnStatusSchema = t.UnionEnum(["queued", "running", "completed", "failed", "cancelled",],);
 export const HeatPhaseSchema = t.UnionEnum(["normal", "pre_heat", "heat", "post_heat",],);
@@ -1102,6 +1103,7 @@ export const HarnessQueueTurnsSchema = t.Object({
   owner_slug: t.Optional(t.String(),),
   requested_model: t.Optional(t.String(),),
   priority: t.Optional(t.Number(),),
+  deadline_at: t.Optional(t.String(),),
 },);
 
 // ── auth_factors ────────────────────────────────────────────

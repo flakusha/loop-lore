@@ -378,6 +378,7 @@ export interface HarnessQueueTurns {
   owner_slug: string | null;
   requested_model: string | null;
   priority: Generated<number>;
+  deadline_at: string | null;
 }
 
 // ── auth_factors ────────────────────────────────────────────

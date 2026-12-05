@@ -28,7 +28,7 @@
  *
  * Failure semantics: a failed dispatch is TERMINAL. `error_code` records
  * the dispatch refusal (the `HarnessDispatchCode` vocabulary plus
- * `interrupted`); there is no automatic retry — re-enqueue is the operator's
+ * `interrupted` and `deadline_expired`); there is no automatic retry — re-enqueue is the operator's
  * explicit retry, and `attempts` counts claims for observability only.
  * Cancellation is enqueue-time only: a running turn has a live harness
  * process behind it and no interrupt seam, so cancel refuses it.
@@ -41,7 +41,7 @@ import { type DB, } from "../../db/schema";
 import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
 import { latestRankings, } from "../../models/rankings";
-import { toDate, } from "../../utils/date";
+import { parseExpiryMs, toDate, } from "../../utils/date";
 import {
   dispatchHarnessTurn,
   type DispatchHarnessTurnOptions,
@@ -86,6 +86,8 @@ export interface HarnessQueueTurnSpec {
   model?: string;
   /** Higher values claim first; 0 keeps plain FIFO. */
   priority?: number;
+  /** Absolute admission deadline (ISO 8601); an expired turn fails `deadline_expired`. */
+  deadline?: string;
 }
 
 /** Options for enqueueing one batch. */
@@ -238,6 +240,26 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   /** Run one claimed turn; never rethrows — the row records the outcome. */
   async function runClaimed(row: QueuedTurnRow, lease: AdmissionLease,): Promise<void> {
     try {
+      // An expired deadline never reaches the harness: the turn fails with the
+      // named `deadline_expired` code — terminal, like every other queue
+      // failure (no retry; re-enqueue is the operator explicit retry).
+      const deadlineMs = parseExpiryMs(row.deadline_at,);
+      if (deadlineMs !== null && deadlineMs <= Date.now()) {
+        await failQueuedTurn(options.database, row.id, {
+          errorCode: HarnessQueueErrorCode.DeadlineExpired,
+          errorMessage: `the turn deadline ${row.deadline_at} passed before it was claimed`,
+          finishedAt: new Date().toISOString(),
+        },);
+
+        log()?.warn("harness queued turn expired", {
+          turnId: row.id,
+          batchId: row.batch_id,
+          deadline: row.deadline_at,
+        },);
+
+        return;
+      }
+
       const runtime = options.runtime();
       if (!runtime) {
         throw new HarnessQueueError("harness_disabled", "the harness runtime is not composed",);
@@ -339,6 +361,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         turnKey: spec.turnKey,
         requestedModel: spec.model ?? null,
         priority: spec.priority ?? 0,
+        deadlineAt: spec.deadline ?? null,
         createdAt: toDate(baseMs + index,).toISOString(),
       }));
 

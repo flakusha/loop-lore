@@ -33,6 +33,7 @@ const baseRow: QueuedTurnRow = {
   finished_at: null,
   requested_model: null,
   priority: 0,
+  deadline_at: null,
 };
 
 /** The base view every state view projects onto. */

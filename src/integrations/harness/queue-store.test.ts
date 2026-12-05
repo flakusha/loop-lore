@@ -126,6 +126,7 @@ function queuedRow(id: string, createdAt = T0,): QueuedTurnRow {
     turn_key: null,
     requested_model: null,
     priority: 0,
+    deadline_at: null,
     owner_slug: null,
     attempts: 0,
     result_message_id: null,
@@ -161,6 +162,12 @@ describe("insertQueuedTurns + getQueuedTurn", () => {
     const row = await getQueuedTurn(db, "t-override",);
     expect(row?.requested_model,).toBe("zai/flash",);
     expect(row?.priority,).toBe(3,);
+  });
+
+  it("persists the admission deadline with the turn", async () => {
+    await insertQueuedTurns(db, [turn("t-deadline", { deadlineAt: T2, },),],);
+
+    expect((await getQueuedTurn(db, "t-deadline",))?.deadline_at,).toBe(T2,);
   });
 
   it("getQueuedTurn returns null for an unknown id", async () => {
@@ -204,6 +211,17 @@ describe("claimNextQueuedTurn", () => {
     const claim = () => claimNextQueuedTurn(db, { now: T2, instanceSlug: "instance-a", },);
     expect((await claim())?.id,).toBe("t-high",);
     expect((await claim())?.id,).toBe("t-low",);
+  });
+
+  it("keeps FIFO between two turns of equal priority", async () => {
+    await insertQueuedTurns(db, [
+      turn("t-first", { profile: "omp", createdAt: T0, priority: 5, },),
+      turn("t-second", { profile: "opencode", createdAt: T1, priority: 5, },),
+    ],);
+
+    const claim = () => claimNextQueuedTurn(db, { now: T2, instanceSlug: "instance-a", },);
+    expect((await claim())?.id,).toBe("t-first",);
+    expect((await claim())?.id,).toBe("t-second",);
   });
 
   it("returns null on an empty queue", async () => {
