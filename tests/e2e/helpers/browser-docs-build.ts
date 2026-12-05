@@ -92,14 +92,78 @@ const PLAN_SKIP = [
   "priority-matrix.md",
 ];
 
+/**
+ * Route-carrying modules OUTSIDE `src/routes` — the rest of the OpenAPI
+ * surface.
+ *
+ * `src/routes` is not the whole surface: the v1 barrels import route
+ * factories from `src/generation`, `src/agent/api`, `src/personas`,
+ * `src/age-gate`, `src/inference`, `src/integrations/**` and from the
+ * `packages/assets` workspace package (re-exported through the thin
+ * `src/assets/*` and `src/image-edit/*` shims).
+ *
+ * An edit to any of these changes the OpenAPI spec, so it changes the
+ * generated `docs/reference/api.md` — but it left the old hash untouched, so
+ * `ensureDocsBuild` served the already-published (stale) tree. Hashing these
+ * files makes the cache miss and the tree rebuild.
+ *
+ * The list holds the registrars, their sub-route modules and the
+ * barrels/shims that compose them, so a route added, removed or re-described
+ * anywhere in that surface invalidates the build.
+ *
+ * Keep this list in sync when a route module is added, moved or
+ * removed outside `src/routes` — `tests/e2e/helpers/e2e-build-helpers.test.ts`
+ * asserts every entry here is wired into the hash and that the list covers
+ * every route-carrying module the repo has.
+ */
+export const ROUTE_SOURCE_FILES = [
+  // Composition barrels and re-export shims between `src/routes` and the
+  // registrars below.
+  "src/assets/controller.ts",
+  "src/assets/matting-routes.ts",
+  "src/generation/lora/routes/index.ts",
+  "src/image-edit/routes.ts",
+  // Registrars.
+  "packages/assets/src/assets/controller.ts",
+  "packages/assets/src/assets/matting-routes.ts",
+  "packages/assets/src/image-edit/routes.ts",
+  "src/age-gate/controller.ts",
+  "src/agent/api/check.ts",
+  "src/agent/api/router.ts",
+  "src/agent/api/tickets.ts",
+  "src/agent/api/worktree.ts",
+  // The served app assembly: it mounts the same route modules, so a change
+  // there can change the surface too.
+  "src/elysia-app.ts",
+  "src/generation/controller.ts",
+  "src/generation/lora/routes/discover.ts",
+  "src/generation/lora/routes/management.ts",
+  "src/generation/lora/routes/validate.ts",
+  "src/inference/routes.ts",
+  "src/integrations/loop-lore-facade/mcp/routes.ts",
+  "src/integrations/loop-lore-facade/routes.ts",
+  "src/integrations/mcp/http-server.ts",
+  "src/personas/controller.ts",
+];
+
 function treeIsComplete(dir: string,): boolean {
   return COMPLETION_MARKERS.every((marker,) => existsSync(join(dir, marker,),));
 }
 
+/** Hash one repo-relative file into the digest; a missing file is skipped. */
+function hashFile(hash: Bun.CryptoHasher, label: string, root: string, entry: string,): void {
+  const file = join(root, ...entry.split("/",),);
+  if (!existsSync(file,)) { return; }
+  hash.update(label,);
+  hash.update(entry,);
+  hash.update(readFileSync(file,),);
+}
+
 /**
  * Hash the documented input set: `docs/**` minus build outputs, the `.plan/`
- * files that reach the site, and the OpenAPI source surface (`src/routes/**`
- * plus the plugin registration and generator behind `docs/reference/api.md`).
+ * files that reach the site, and the OpenAPI source surface (`src/routes/**`,
+ * the route-carrying modules outside it — `ROUTE_SOURCE_FILES` — plus the
+ * plugin registration and generator behind `docs/reference/api.md`).
  * Hashed by content, not mtime.
  */
 export function hashDocsSources(root: string,): string {
@@ -125,11 +189,13 @@ export function hashDocsSources(root: string,): string {
   }
 
   for (const entry of ["src/app/register-plugins.ts", "scripts/generate-openapi.ts",]) {
-    const file = join(root, ...entry.split("/",),);
-    if (!existsSync(file,)) { continue; }
-    hash.update("openapi-source",);
-    hash.update(entry,);
-    hash.update(readFileSync(file,),);
+    hashFile(hash, "openapi-source", root, entry,);
+  }
+
+  // Route-carrying modules outside `src/routes`: the rest of the OpenAPI
+  // surface. Sorted so the hash does not depend on the list order.
+  for (const entry of [...ROUTE_SOURCE_FILES,].sort()) {
+    hashFile(hash, "route-source", root, entry,);
   }
 
   return hash.digest("hex",);
