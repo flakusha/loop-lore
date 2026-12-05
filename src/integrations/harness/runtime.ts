@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 320
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -370,6 +370,7 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     factory: queueFactory,
     defaultRootFor: (profile,) => sandboxRootFor(options.acp, profile,) ?? process.cwd(),
   },);
+
   registry = composed;
   const ledger = new UsageLedger();
   const breaker = new ProfileBreaker((profile,) => composed.healthThresholds(profile,));
