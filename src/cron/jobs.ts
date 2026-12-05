@@ -265,6 +265,22 @@ export function defaultJobs(): CronJobDef[] {
           ],
         },).tickOnce();
 
+        // Retention cuts on the persisted tick cursor, not the wall clock:
+        // a replay's dedupe key still names the tick it originally ran on.
+        // Import-lazy like every job body here: a static import would pull
+        // the discovery graph into every cron catalog load.
+        const { pruneWorldEvents, } = await import("../rpg/world-discovery/events");
+        const { discoveryDb, } = await import("../rpg/world-discovery/types");
+        const cursor = await database
+          .selectFrom("world_simulation_state",)
+          .select("tick_count",)
+          .orderBy("tick_count", "desc",)
+          .executeTakeFirst();
+        const pruned = await pruneWorldEvents(discoveryDb(database,), cursor?.tick_count ?? 0,);
+        if (pruned > 0) {
+          logger.info("world event prune complete", { module: "cron", pruned, },);
+        }
+
         if (result.dueWorldIds.length > 0) {
           logger.info("autonomy world tick complete", { module: "cron", ...result, },);
         }

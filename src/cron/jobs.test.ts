@@ -7,7 +7,7 @@ import { configSchema, } from "../config/schema-class";
 import { TravelRouteService, } from "../locations/routes";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertUsers, insertWorlds, } from "../test-utils/insert-helpers";
+import { insertUsers, insertWorldEventLog, insertWorlds, } from "../test-utils/insert-helpers";
 import { defaultJobs, } from "./jobs";
 import { startScheduler, } from "./registry";
 import type { CronHandle, } from "./types";
@@ -189,6 +189,52 @@ describe("cron default jobs", () => {
         `SELECT tick_index, dedupe_key FROM world_event_log WHERE subject_id = ?`,
       ).all(ship,) as { tick_index: number; dedupe_key: string }[];
       expect(replayed,).toHaveLength(first.length,);
+    } finally {
+      scheduler.stop();
+      sqlite.close();
+    }
+  });
+
+  test("autonomy.world-tick prunes stale events by the persisted tick cursor", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const owner = "cron-event-prune-owner";
+    await insertUsers(db, owner, "Cron Event Owner", { id: owner, },);
+    const worldId = randomUUID();
+    await insertWorlds(db, owner, "Cron Event World", { id: worldId, },);
+    const currentTick = 200_000;
+    sqlite.run(
+      `INSERT INTO world_simulation_state (world_id, next_tick_at, tick_count)
+       VALUES (?, '2999-01-01T00:00:00.000Z', ?)`,
+      [worldId, currentTick,],
+    );
+    const stale = await insertWorldEventLog(
+      db,
+      worldId,
+      "location:discovered",
+      currentTick - 129_601,
+      "prune-stale",
+    );
+    const current = await insertWorldEventLog(
+      db,
+      worldId,
+      "location:discovered",
+      currentTick,
+      "prune-current",
+    );
+
+    const scheduler = startScheduler({
+      database: db,
+      config: configSchema.defaults,
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      await scheduler.runOnce("autonomy.world-tick",);
+      const rows = sqlite.query(`SELECT id FROM world_event_log`,).all() as { id: string }[];
+      expect(rows.map((row,) => row.id),).toEqual([current,],);
+      expect(rows.map((row,) => row.id),).not.toContain(stale,);
     } finally {
       scheduler.stop();
       sqlite.close();
