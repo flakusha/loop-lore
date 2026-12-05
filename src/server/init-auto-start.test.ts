@@ -7,23 +7,29 @@
  * honkbox enabled, discovery fills the provider's model map; a failed probe
  * leaves the configured fallback and an empty map.
  */
-import { afterEach, describe, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test, } from "bun:test";
 import { listModelCapabilities, } from "../admin/model-capabilities";
 import type { ProviderInstanceConfig, } from "../config/schema";
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
+import * as realGeneration from "../generation";
 import type { Logger, } from "../logger/types";
 import type { ServerExternalManager, } from "../services/server-external-manager";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import type { InitJob, } from "./init-auto-start";
 
+// Value-snapshot BEFORE any mock.module call: bun rewrites the namespace's live
+// bindings when a mock registers, so restoring with the bare namespace would
+// hand later files the stub instead of the real generation module.
+const REAL_GENERATION: Record<string, unknown> = { ...realGeneration, };
+
 /** Captures the provider config the honkbox job hands to the registry. */
 const captured: { name?: string; config?: ProviderInstanceConfig } = {};
 const warnings: string[] = [];
 
-// Bun's mock.module is process-global and cannot be unmocked; the suite runs
-// this file with --isolate. Capture the constructor config without standing
-// up a real generation stack.
+// Bun's mock.module is process-global: capture the constructor config without
+// standing up a real generation stack, then restore the real module in afterAll
+// so the stub cannot leak into later files in a shared-process run.
 mock.module("../generation", () => ({
   OpenAiCompatibleProvider: class {
     constructor(config: ProviderInstanceConfig,) {
@@ -39,6 +45,10 @@ mock.module("../generation", () => ({
 // Static import would evaluate ./init-auto-start before mock.module replaces
 // ../generation, so the seam must be loaded after the mock is installed.
 const { initAutoStartServers, } = await import("./init-auto-start");
+
+afterAll(() => {
+  mock.module("../generation", () => ({ ...REAL_GENERATION, }),);
+},);
 
 const running: Bun.Server<never>[] = [];
 
