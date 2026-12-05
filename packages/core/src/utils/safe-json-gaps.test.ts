@@ -7,6 +7,7 @@ import {
   jsonParseOr,
   jsonStringifyOr,
   safeJsonStringify,
+  safeResponseJson,
 } from "./safe-json";
 
 describe("safe-json gaps — stringify options", () => {
@@ -99,5 +100,19 @@ describe("safe-json gaps — fallbacks and guards", () => {
     expect(isJsonString(42,),).toBe(false,);
     expect(isJsonString(null,),).toBe(false,);
     expect(isJsonString({ a: 1, },),).toBe(false,);
+  });
+});
+
+describe("safe-json gaps — safeResponseJson", () => {
+  test("parses a JSON response body", async () => {
+    await expect(safeResponseJson(Response.json({ a: 1, },),),).resolves.toEqual({ a: 1, },);
+  });
+
+  test("returns null for a null JSON body", async () => {
+    await expect(safeResponseJson(Response.json(null,),),).resolves.toBeNull();
+  });
+
+  test("returns null for a malformed body", async () => {
+    await expect(safeResponseJson(new Response("{bad",),),).resolves.toBeNull();
   });
 });

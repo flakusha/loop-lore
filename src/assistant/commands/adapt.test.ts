@@ -156,6 +156,7 @@ describe("/adapt argument validation (runAdaptation core)", () => {
     db,
     config: NO_PROVIDER_CONFIG,
     userId,
+    userRole: "user",
     activeChat: { id: "chat-1", worldId: sourceWorldId, },
   });
 

@@ -43,7 +43,7 @@ function mockFetch(responses: Array<{ ok: boolean; body: unknown }>,): { urls: s
     urls.push(url,);
     const r = responses[Math.min(call, responses.length - 1,)]!;
     call++;
-    return { ok: r.ok, status: 500, json: async () => r.body, } as unknown as Response;
+    return Response.json(r.body, { status: r.ok ? 200 : 500, },);
   }) as typeof globalThis.apiFetch;
 
   return {

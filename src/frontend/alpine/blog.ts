@@ -115,7 +115,6 @@ export const blogStore: BlogState = {
 
       if (!res.ok) { throw new Error(t("errors.createFailed",),); }
       const data: unknown = await safeResponseJson(res,) as any;
-      if (data === null) { throw new Error("Malformed JSON response",); }
       const post = data === null || data === undefined
         ? null
         : ((data as { post?: BlogPost }).post ?? (data as BlogPost));

@@ -230,8 +230,10 @@ if (ISOLATED) {
         ],);
       }
 
-      // The rescan runs after materialize; report the stored provider so the
-      // aggregated boot warning has to name it.
+      // The rescan runs after the (now skipped) materialize step; report
+      // anything the materialize seam registered so the aggregated boot
+      // warning has to name it. Boot no longer materializes, so this branch
+      // stays empty and no unreachable warning fires for stored providers.
       if (bootScanCalls.length === 2 && bootRegisteredProviders.length > 0) {
         return bootRegisteredProviders.map((name,) => ({
           name,
@@ -257,13 +259,13 @@ if (ISOLATED) {
     () => ({ seedDefaults: async () => {}, getConfigValue: async () => undefined, setConfig: async () => true, }),
   );
 
-  // The boot path materializes stored provider instances. The store drags in
-  // the provider registry and the crypto barrel behind it, so it is mocked
-  // like the sibling dynamic imports below — the real module has its own suite.
+  // The boot path no longer materializes stored provider instances
+  // (warn-and-skip). The store drags in the provider registry and the crypto
+  // barrel behind it, so it stays mocked like the sibling dynamic imports —
+  // the real module has its own suite. The seam below only records what a
+  // materialize call WOULD register, which boot never triggers now.
   mock.module("../generation/providers/server-provider-store", () => ({
     materializeServerProviders: async () => {
-      // Register the stored provider only at materialize time, mirroring the
-      // real store — the rescan must observe it.
       if (bootStoredProvider) { bootRegisteredProviders.push(bootStoredProvider,); }
       return [];
     },
@@ -554,10 +556,12 @@ describeOrSkip("start", () => {
     }
   });
 
-  test("rescan after materialization folds stored providers into one warning", async () => {
+  test("boot rescan skips stored providers instead of registering them", async () => {
     // Owned: in-memory DB destroyed in finally; unique provider id; ephemeral
     // port; config/db/warning seams restored in finally. No mock.module or
     // blanket clears; process.on is restored by afterEach.
+    // Boot no longer materializes stored providers (warn-and-skip): the
+    // materialize seam never runs, so the rescan cannot observe them.
     const sqlite = new Database(":memory:",);
     const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
     const storedProvider = `stored-scan-${crypto.randomUUID()}`;
@@ -578,12 +582,10 @@ describeOrSkip("start", () => {
       expect(bootScanCalls.length,).toBe(2,);
       expect(bootScanCalls[0],).toBe(db,);
       expect(bootScanCalls[1],).toBe(db,);
-      expect(bootRegisteredProviders,).toContain(storedProvider,);
+      expect(bootRegisteredProviders,).toEqual([],);
 
       const warnings = bootWarnings.filter((w,) => w.message === "providers unreachable on startup");
-      expect(warnings.length,).toBe(1,);
-      expect(warnings[0]?.meta.module,).toBe("server",);
-      expect(warnings[0]?.meta.failedProviders,).toContain(storedProvider,);
+      expect(warnings.length,).toBe(0,);
     } finally {
       bootDb = undefined;
       bootStoredProvider = undefined;

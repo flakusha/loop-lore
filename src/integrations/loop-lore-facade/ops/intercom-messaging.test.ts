@@ -5,6 +5,7 @@
 // correlation-id envelope at the facade trust boundary. Parallel-safe: one
 // in-memory DB per file, an injected fan-out, no subprocess, no live provider.
 
+import { Value, } from "@sinclair/typebox/value";
 import { beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../config/schema";
@@ -22,14 +23,16 @@ import type { HarnessRuntime, } from "../../harness/runtime";
 import { createFacadeRegistry, runFacadeOp, } from "../registry";
 import { facadeContextFromRequestContext, } from "../types";
 import {
+  DEFAULT_INTERCOM_MESSAGING_CAPS,
   INTERCOM_PEER_TIMEOUT_MS,
+  IntercomCancelBody,
   type IntercomMessagingCaps,
   type IntercomPeerWork,
   type IntercomPeerWorkOptions,
   IntercomSendBody,
   registerIntercomMessagingOps,
 } from "./intercom-messaging";
-import { INTERCOM_OPS, } from "./intercom-types";
+import { INTERCOM_OPS, INTERCOM_SAFE_NAME, } from "./intercom-types";
 
 const ALICE = "intercom-alice";
 const BOB = "intercom-bob";
@@ -539,5 +542,24 @@ describe("intercom messaging envelope", () => {
     );
 
     expect(after.status,).toBe(201,);
+  });
+});
+
+describe("intercom messaging production defaults", () => {
+  test("DEFAULT_INTERCOM_MESSAGING_CAPS bounds the production fan-out", () => {
+    expect(DEFAULT_INTERCOM_MESSAGING_CAPS,).toEqual({ maxInFlight: 4, maxEnvelopes: 256, },);
+  });
+
+  test("IntercomCancelBody accepts a correlation id and rejects an empty body", () => {
+    expect(Value.Check(IntercomCancelBody, { correlationId: "cap-9", },),).toBe(true,);
+    expect(Value.Check(IntercomCancelBody, {},),).toBe(false,);
+    expect(Value.Check(IntercomCancelBody, { correlationId: "", },),).toBe(false,);
+  });
+
+  test("INTERCOM_SAFE_NAME admits lane names and rejects traversal", () => {
+    expect(INTERCOM_SAFE_NAME.test("lane-1",),).toBe(true,);
+    expect(INTERCOM_SAFE_NAME.test("",),).toBe(false,);
+    expect(INTERCOM_SAFE_NAME.test("../lane",),).toBe(false,);
+    expect(INTERCOM_SAFE_NAME.test("a".repeat(65,),),).toBe(false,);
   });
 });

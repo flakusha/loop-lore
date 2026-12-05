@@ -121,9 +121,12 @@ export async function fetchWithRetry(
   return await withProviderRetry(
     async () => {
       const response = await fetchRaw(state, pathAndQuery, body, signal, apiKey,);
-      const parsedJson: unknown = await safeResponseJson(response,);
-      if (parsedJson === null) { throw new Error("Malformed JSON response",); }
-      if (response.ok) { return (parsedJson as any); }
+      if (response.ok) {
+        const parsedJson: unknown = await safeResponseJson(response,);
+        if (parsedJson === null) { throw new Error("Malformed JSON response",); }
+        return parsedJson;
+      }
+
       return await handleErrorResponse(response,);
     },
     state.retries,
