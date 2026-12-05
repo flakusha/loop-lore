@@ -13,11 +13,11 @@
  * + `injectDebugInput`, which work on an unstarted TUI.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
 import { writeSessionToken, } from "../auth/session-token";
-import { resolveInstanceDir, } from "../config/state-dir";
+import { resetEffectiveServerBindForTests, resolveInstanceDir, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { safeFetch, } from "../utils";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
@@ -465,6 +465,37 @@ describe("TUI logging", () => {
     expect(dirname(logPath,),).toBe(join(resolveInstanceDir(), "logs",),);
     expect(existsSync(logPath,),).toBe(true,);
     expect(readFileSync(logPath, "utf8",),).toContain(marker,);
+  });
+
+  it("creates an empty TUI log file at startup without a log entry", () => {
+    stubHealth();
+    const scratch = join(import.meta.dir, "..", "..", ".tmp",);
+    mkdirSync(scratch, { recursive: true, },);
+    const stateDir = mkdtempSync(join(scratch, "tui-eager-log-",),);
+    const savedStateDir = process.env.LOOP_LORE_STATE_DIR;
+    const savedInstance = process.env.LOOP_LORE_INSTANCE;
+
+    resetEffectiveServerBindForTests();
+    try {
+      process.env.LOOP_LORE_STATE_DIR = stateDir;
+      process.env.LOOP_LORE_INSTANCE = "eager-log-test";
+      const logPath = tuiLogPath();
+      expect(existsSync(logPath,),).toBe(false,);
+
+      trackApp(createTUIApp(),);
+
+      expect(existsSync(logPath,),).toBe(true,);
+      expect(readFileSync(logPath, "utf8",),).toBe("",);
+    } finally {
+      if (savedStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
+      else { process.env.LOOP_LORE_STATE_DIR = savedStateDir; }
+
+      if (savedInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
+      else { process.env.LOOP_LORE_INSTANCE = savedInstance; }
+
+      resetEffectiveServerBindForTests();
+      rmSync(stateDir, { recursive: true, force: true, },);
+    }
   });
 
   // `createLogger` adopts the global root with `??=`: when a root already

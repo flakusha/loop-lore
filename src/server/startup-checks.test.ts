@@ -102,6 +102,36 @@ describe("collectStartupChecks", () => {
       await db.destroy();
     }
   });
+
+  test("reports the TUI log path as a missing optional check", async () => {
+    const db = await makeDb();
+    try {
+      const report = await collectStartupChecks({ config: createConfigSchema().defaults, database: db, },);
+      expect(report.paths.tuiLog,).toBe(join(STATE, "startup-probe", "logs", "tui.jsonl",),);
+      const tuiLog = report.checks.find((check,) => check.id === "tui.log");
+      expect(tuiLog?.ok,).toBe(false,);
+      expect(tuiLog?.required,).toBe(false,);
+      expect(tuiLog?.hint,).toContain("missing",);
+      expect(report.requiredOk,).toBe(true,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("reports an existing TUI log as present", async () => {
+    const logDir = join(STATE, "startup-probe", "logs",);
+    mkdirSync(logDir, { recursive: true, },);
+    writeFileSync(join(logDir, "tui.jsonl",), "",);
+    const db = await makeDb();
+    try {
+      const report = await collectStartupChecks({ config: createConfigSchema().defaults, database: db, },);
+      const tuiLog = report.checks.find((check,) => check.id === "tui.log");
+      expect(tuiLog?.ok,).toBe(true,);
+      expect(tuiLog?.hint,).toBe(join(logDir, "tui.jsonl",),);
+    } finally {
+      await db.destroy();
+    }
+  });
 });
 
 describe("startup check identity", () => {
