@@ -3,7 +3,13 @@
 
 import { describe, expect, it, } from "bun:test";
 import { readFileSync, } from "node:fs";
-import { applyLoraSlots, findLoraModel, resolveLoraSlotFiles, resolveLoraSlotNode, } from "./apply-slots";
+import {
+  applyLoraSlots,
+  findLoraModel,
+  indexLoraModels,
+  resolveLoraSlotFiles,
+  resolveLoraSlotNode,
+} from "./apply-slots";
 import type { LoRAModel, } from "./types";
 
 const QWEN_T2I = new URL("../../../configs/workflows/qwen-image-2-1-t2i-v1.json", import.meta.url,);
@@ -71,22 +77,40 @@ describe("resolveLoraSlotFiles", () => {
     { name: "char", filename: "char.safetensors", path: "char.safetensors", backend: "comfyui", },
   ];
 
+  const index = indexLoraModels(models,);
+
   it("prefers full filename over the stripped name", () => {
-    expect(resolveLoraSlotFiles([{ name: "char.safetensors", strength: 0.7, },], models,),).toEqual([
+    expect(resolveLoraSlotFiles([{ name: "char.safetensors", strength: 0.7, },], index,),).toEqual([
       { filename: "char.safetensors", strength: 0.7, },
     ],);
   });
 
   it("falls back to the stripped name for backward compatibility", () => {
-    expect(resolveLoraSlotFiles([{ name: "char", strength: 0.5, },], models,),).toEqual([
+    expect(resolveLoraSlotFiles([{ name: "char", strength: 0.5, },], index,),).toEqual([
       { filename: "char.safetensors", strength: 0.5, },
     ],);
   });
 
   it("throws on an unknown name", () => {
-    expect(() => resolveLoraSlotFiles([{ name: "missing", strength: 0.5, },], models,)).toThrow(
+    expect(() => resolveLoraSlotFiles([{ name: "missing", strength: 0.5, },], index,)).toThrow(
       /Unknown LoRA "missing"/,
     );
+  });
+
+  it("keeps filename-first precedence and first-entry order in the index", () => {
+    const ambiguous: LoRAModel[] = [
+      { name: "style", filename: "other.safetensors", path: "other.safetensors", backend: "comfyui", },
+      { name: "style", filename: "style.safetensors", path: "style.safetensors", backend: "comfyui", },
+    ];
+
+    const ambiguousIndex = indexLoraModels(ambiguous,);
+    expect(resolveLoraSlotFiles([{ name: "style.safetensors", strength: 0.4, },], ambiguousIndex,),).toEqual([
+      { filename: "style.safetensors", strength: 0.4, },
+    ],);
+
+    expect(resolveLoraSlotFiles([{ name: "style", strength: 0.5, },], ambiguousIndex,),).toEqual([
+      { filename: "other.safetensors", strength: 0.5, },
+    ],);
   });
 });
 

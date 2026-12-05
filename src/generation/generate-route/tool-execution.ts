@@ -40,7 +40,7 @@ import { TOOL_REGISTRY, } from "../../harness/tool-registry";
 import { getLogger, type Logger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
-import type { ToolExecutionContext, ToolResult, } from "../../plugins/types";
+import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import {
   DANGEROUS_TAGS,
   ON_EVENT_DOUBLE,
@@ -263,10 +263,16 @@ export async function executeToolCalls(
     ? registry.getAllTools()
     : registry.getAllTools().filter((d,) => allowed.includes(d.name,));
 
+  // One lookup per tool call; first registered definition wins for duplicate names.
+  const defsByName = new Map<string, ToolDefinition>();
+  for (const def of toolDefs) {
+    if (!defsByName.has(def.name,)) { defsByName.set(def.name, def,); }
+  }
+
   const results: PersistedToolResult[] = [];
 
   for (const tc of toolCalls) {
-    const def = toolDefs.find((d,) => d.name === rerouteCatalogTool(tc.function.name,));
+    const def = defsByName.get(rerouteCatalogTool(tc.function.name,),);
     if (!def) {
       results.push({
         role: "tool",

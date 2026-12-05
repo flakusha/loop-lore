@@ -572,6 +572,51 @@ describe("ingestHonkboxJobResult", () => {
     expect(outcome.reason,).toBe("no-result",);
   });
 
+  test("a frame split across reads keeps its id, gap and frame boundaries", async () => {
+    const seen: string[] = [];
+    const progress: string[] = [];
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        controller.enqueue(encoder.encode(
+          'event: job_progress\nid: 7\ndata: {"id":"job-split"}\n',
+        ),);
+
+        controller.enqueue(encoder.encode(
+          "\nevent: events_dropped\nid: 8\ndata: {}\n\n" +
+            'id: 9\nevent: job_progress\ndata: {"id":"job-split"}\n\n' +
+            "id: 99\nevent: job_progress\n",
+        ),);
+
+        controller.close();
+      },
+    },);
+
+    const outcome = await ingestHonkboxJobResult({
+      baseUrl: "http://127.0.0.1:9010/v1",
+      probe: deliveryProbe(),
+      events: new Response(body,),
+      jobId: "job-split",
+      database: fixture.db,
+      uploadDir,
+      ownerId: "owner-split",
+      links: [],
+      listJobs: async () => [],
+      onEventId: (id,) => {
+        seen.push(id,);
+      },
+      onProgress: (event,) => {
+        progress.push(event.event,);
+      },
+    },);
+
+    expect(seen,).toEqual(["7", "8", "9",],);
+    expect(progress,).toEqual(["job_progress", "job_progress",],);
+    expect(outcome.ok,).toBe(false,);
+    if (outcome.ok) { return; }
+    expect(outcome.reason,).toBe("no-result",);
+  });
+
   test("cancelled wins over a later result", async () => {
     const outcome = await ingestHonkboxJobResult({
       baseUrl: "http://127.0.0.1:9010/v1",

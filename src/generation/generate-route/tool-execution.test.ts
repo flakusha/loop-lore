@@ -83,6 +83,48 @@ describeReal("executeToolCalls context forwarding", () => {
     expect(results[0]?.content,).toBe("ok",);
   });
 
+  test("duplicate tool names resolve to the first registered definition", async () => {
+    let first = false;
+    let second = false;
+    registry.addTools("test-plugin", [
+      {
+        name: "duplicate_tool",
+        description: "first registration",
+        parameters: {},
+        handler: async () => {
+          first = true;
+          return { content: "first", };
+        },
+      },
+    ],);
+
+    registry.register({
+      manifest: { name: "second-plugin", version: "1.0.0", description: "", author: "t", },
+      origin: "local",
+      directory: "/tmp/second-plugin",
+    },);
+
+    registry.addTools("second-plugin", [
+      {
+        name: "duplicate_tool",
+        description: "second registration",
+        parameters: {},
+        handler: async () => {
+          second = true;
+          return { content: "second", };
+        },
+      },
+    ],);
+
+    const results = await executeToolCalls([
+      { id: "call-duplicate", function: { name: "duplicate_tool", arguments: "{}", }, },
+    ], ctx,);
+
+    expect(results[0]?.content,).toBe("first",);
+    expect(first,).toBe(true,);
+    expect(second,).toBe(false,);
+  });
+
   test("resolves builtin write_memory_note from registry", async () => {
     registry.addTools("core", [writeMemoryNoteTool,],);
 

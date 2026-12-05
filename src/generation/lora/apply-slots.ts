@@ -151,18 +151,36 @@ export function findLoraModel(
     models.find((m,) => m.name === name);
 }
 
+/** Read-only name indexes built once per request from discovered LoRAs. */
+export interface LoraNameIndex {
+  readonly byFilename: ReadonlyMap<string, LoRAModel>;
+  readonly byName: ReadonlyMap<string, LoRAModel>;
+}
+
+/** Index discovered LoRAs by full filename and stripped name; first entry wins. */
+export function indexLoraModels(models: readonly LoRAModel[],): LoraNameIndex {
+  const byFilename = new Map<string, LoRAModel>();
+  const byName = new Map<string, LoRAModel>();
+  for (const model of models) {
+    if (!byFilename.has(model.filename,)) { byFilename.set(model.filename, model,); }
+    if (!byName.has(model.name,)) { byName.set(model.name, model,); }
+  }
+
+  return { byFilename, byName, };
+}
+
 /**
  * Resolve caller names against discovered models and take the full filename.
  * Unknown names throw so a caller cannot silently drop a requested LoRA.
  * @param requested - caller LoRAs (name + strength)
- * @param models - discovered models
+ * @param index - name indexes built once after discovery
  */
 export function resolveLoraSlotFiles(
   requested: readonly LoraSlotRequest[],
-  models: readonly LoRAModel[],
+  index: LoraNameIndex,
 ): LoraSlotApplication[] {
   return requested.map(({ name, strength, },) => {
-    const model = findLoraModel(name, models,);
+    const model = index.byFilename.get(name,) ?? index.byName.get(name,);
     if (!model) { throw new Error(`Unknown LoRA "${name}"`,); }
     return { filename: model.filename, strength, };
   },);
