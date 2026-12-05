@@ -151,7 +151,6 @@ export async function applyPostStoreEffects(opts: PostStoreOpts,): Promise<void>
     },);
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Cache residency outlives one generation: the next route uses it as a
   // soft tie-break, never as an admission gate.
   noteCachedInputTokens(resolvedProviderName, resolvedModel, tokenUsage.cachedInputTokens,);
