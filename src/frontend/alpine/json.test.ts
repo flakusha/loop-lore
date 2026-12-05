@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, test, } from "bun:test";
+import fc from "fast-check";
 import { jsonBody, jsonParseOr, safeJsonParse, safeJsonStringify, } from "./json";
 
 describe("safeJsonParse", () => {
@@ -132,5 +133,27 @@ describe("jsonBody", () => {
     const circular: { a: number; ref?: typeof circular } = { a: 1, };
     circular.ref = circular;
     expect(() => jsonBody(circular,)).toThrow();
+  });
+});
+
+describe("properties", () => {
+  test("safeJsonParse never throws on arbitrary strings", () => {
+    fc.assert(
+      fc.property(fc.string(), (s,) => {
+        const r = safeJsonParse(s,);
+        return typeof r.ok === "boolean";
+      },),
+    );
+  });
+
+  test("jsonValue round-trips through safeJsonStringify/safeJsonParse", () => {
+    fc.assert(
+      fc.property(fc.jsonValue(), (value,) => {
+        const s = safeJsonStringify(value,);
+        if (!s.ok) { return false; }
+        const p = safeJsonParse(s.value,);
+        return p.ok && JSON.stringify(p.value,) === JSON.stringify(value,);
+      },),
+    );
   });
 });
