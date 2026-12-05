@@ -4,6 +4,7 @@
 import { describe, expect, mock, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { configSchema, } from "../config/schema-class";
+import { resolveFeatures, } from "../features/resolve";
 import { TravelRouteService, } from "../locations/routes";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -376,7 +377,7 @@ describe("cron default jobs", () => {
 
 describe("federation jobs", () => {
   test("gossip and resync run enabled against an empty registry", async () => {
-    const { db, } = await createTestDb();
+    const { db, sqlite, } = await createTestDb();
     const config = {
       ...configSchema.defaults,
       server: { ...configSchema.defaults.server, host: "localhost", port: 1, },
@@ -404,6 +405,78 @@ describe("federation jobs", () => {
       expect(resync,).toEqual({ checked: 0, alive: 0, expired: 0, },);
     } finally {
       scheduler.stop();
+      sqlite.close();
+    }
+  });
+
+  test("local-only profile with federation enabled skips all four jobs", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const config = {
+      ...configSchema.defaults,
+      federation: {
+        enabled: true,
+        seeds: [],
+        peers: [],
+        meshPsk: "",
+        duplication: { mode: "trusted" as const, peers: [], },
+      },
+    };
+
+    const scheduler = startScheduler({
+      database: db,
+      config,
+      features: resolveFeatures("local-only",),
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      for (
+        const name of [
+          "federation.gossip",
+          "federation.resync",
+          "federation.outbox-drain",
+          "federation.storage-reconcile",
+        ]
+      ) {
+        expect(await scheduler.runOnce(name,),).toEqual({ skipped: "federation.disabled", },);
+      }
+    } finally {
+      scheduler.stop();
+      sqlite.close();
+    }
+  });
+
+  test("relay-only profile keeps federation gossip running", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const config = {
+      ...configSchema.defaults,
+      server: { ...configSchema.defaults.server, host: "localhost", port: 1, },
+      federation: {
+        enabled: true,
+        seeds: [],
+        peers: [],
+        meshPsk: "",
+        duplication: { mode: "trusted" as const, peers: [], },
+      },
+    };
+
+    const scheduler = startScheduler({
+      database: db,
+      config,
+      features: resolveFeatures("relay-only",),
+      logger: createLogger({ level: "fatal", },),
+      jobs: defaultJobs(),
+      cronImpl: () => stubFactory(),
+    },);
+
+    try {
+      const gossip = await scheduler.runOnce("federation.gossip",) as { tick: number };
+      expect(gossip.tick,).toBeGreaterThan(0,);
+    } finally {
+      scheduler.stop();
+      sqlite.close();
     }
   });
 });

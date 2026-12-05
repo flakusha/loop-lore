@@ -137,8 +137,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.gossip",
       schedule: "* * * * *",
       enabled: true,
-      run: async ({ config, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { getGossipService, publicOriginOf, } = await import("../federation/gossip");
         const trusted = config.federation.peers.map((peer,) => peer.origin);
         const trustByOrigin = trustByOriginOf(config,);
@@ -161,8 +161,8 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "@hourly",
       enabled: true,
       // Lazy like the gossip body above: keeps coordinator out of the import graph until the job fires.
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { runResyncPass, } = await import("../federation/coordinator");
         const { sweepExpiredReservations, } = await import("../federation/sharing");
 
@@ -176,8 +176,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.outbox-drain",
       schedule: "*/2 * * * *",
       enabled: true,
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { runMeshOutboxPass, } = await import("../federation/outbox");
 
         const summary = await runMeshOutboxPass(database, {
@@ -193,8 +193,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.storage-reconcile",
       schedule: "@hourly",
       enabled: true,
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { reconcileStorageUsage, } = await import("../federation/storage-reconcile");
 
         const report = await reconcileStorageUsage({

@@ -30,6 +30,7 @@ import type { Kysely, } from "kysely";
 import { type AddressInfo, createServer, } from "node:net";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { resolveFeatures, } from "../../features/resolve";
 import { grantChatFederationConsent, } from "../../federation/clearance";
 import { upsertPeer, } from "../../federation/coordinator";
 import { createLogger, } from "../../logger";
@@ -197,4 +198,47 @@ describe("post-insert fan-out trigger", () => {
       ),
     ).resolves.toBeUndefined();
   });
+
+  test("local-only surface with federation enabled writes no mesh_outbox row", async () => {
+    const chatId = "chat-fanout-local-only";
+    const messageId = "msg-fanout-local-only";
+    await insertChats(db, "fanout local only", userId, { id: chatId, encryption_level: "standard", },);
+    await grantChatFederationConsent(db, chatId,);
+
+    await runPostInsertChatEffects(
+      db,
+      testConfig(true,),
+      chatId,
+      actorId,
+      messageId,
+      "hello hello",
+      undefined,
+      resolveFeatures("local-only",),
+    );
+
+    const queued = await waitFor(async () => (await outboxRows(db, messageId,)).length > 0, 400,);
+    expect(queued,).toBe(false,);
+  });
+
+  test("relay-only surface keeps chat fan-out", async () => {
+    const chatId = "chat-fanout-relay-only";
+    const messageId = "msg-fanout-relay-only";
+    await insertChats(db, "fanout relay only", userId, { id: chatId, encryption_level: "standard", },);
+    await grantChatFederationConsent(db, chatId,);
+
+    await runPostInsertChatEffects(
+      db,
+      testConfig(true,),
+      chatId,
+      actorId,
+      messageId,
+      "hello hello",
+      undefined,
+      resolveFeatures("relay-only",),
+    );
+
+    const queued = await waitFor(async () => (await outboxRows(db, messageId,)).length > 0);
+    expect(queued,).toBe(true,);
+    expect((await outboxRows(db, messageId,))[0]!.target_origin,).toBe(PEER,);
+  }, 30_000,);
 });

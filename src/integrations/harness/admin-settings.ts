@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 254
+// Cohesive harness settings store: file, effective view and persistence live together.
 
 /**
  * Harness admin settings store (TASK-harness-provider-tos-usage-class-matrix

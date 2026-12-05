@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 319
+// Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
 
 /**
  * dispatch.ts — the production caller of the outbound ACP stack.

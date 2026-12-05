@@ -90,7 +90,7 @@ export function createApp(deps: AppDeps,) {
   // Publish the store so shutdown paths (SIGTERM, test teardown) can flush it.
   setStore(asyncStore,);
 
-  const scheduler = startAppScheduler({ database, config, },);
+  const scheduler = startAppScheduler({ database, config, features, },);
   const stopWorktreeCleanup = startWorktreeCleanup({
     database,
     removeWorktree: gitWorktreeRemove,

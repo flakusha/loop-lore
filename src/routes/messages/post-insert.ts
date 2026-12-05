@@ -5,6 +5,7 @@ import type { Kysely, } from "kysely";
 import { titleUntitledChatFromFirstMessage, } from "../../chat/title-suggest";
 import type { Config, FederationPeerTrustConfig, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import { featuresForOpts, type FeatureSurface, } from "../../features/surface";
 import { createMeshEncryption, } from "../../federation/encryption";
 import { fanOutContent, } from "../../federation/fan-out";
 import { publicOriginOf, } from "../../federation/gossip";
@@ -25,6 +26,7 @@ import { autoRenameChat, type ChatRecord, } from "./transitions";
  * @param {string} messageId
  * @param {string} effectiveContent
  * @param {ChatRecord | undefined} chatRecord
+ * @param features - optional resolved surface; defaults to the config profile
  * @returns {Promise<void>}
  */
 export async function runPostInsertChatEffects(
@@ -35,6 +37,7 @@ export async function runPostInsertChatEffects(
   messageId: string,
   effectiveContent: string,
   chatRecord: ChatRecord | undefined,
+  features?: FeatureSurface,
 ): Promise<void> {
   await autoRenameChat(database, chatId, effectiveContent, chatRecord,);
   void titleUntitledChatFromFirstMessage({
@@ -50,7 +53,14 @@ export async function runPostInsertChatEffects(
 
   await handleSceneTransitions(database, config, chatId, actorId, effectiveContent, chatRecord, messageId,);
 
-  replicateChatMessage(database, config, chatId, messageId, effectiveContent,);
+  replicateChatMessage(
+    database,
+    config,
+    chatId,
+    messageId,
+    effectiveContent,
+    featuresForOpts({ config, features, },).federation,
+  );
 }
 
 /**
@@ -64,6 +74,7 @@ export async function runPostInsertChatEffects(
  * @param {string} chatId
  * @param {string} messageId
  * @param {string} effectiveContent
+ * @param federationEnabled - resolved feature surface gate
  * @returns {void}
  */
 function replicateChatMessage(
@@ -72,8 +83,9 @@ function replicateChatMessage(
   chatId: string,
   messageId: string,
   effectiveContent: string,
+  federationEnabled: boolean,
 ): void {
-  if (!config.federation?.enabled) { return; }
+  if (!federationEnabled || !config.federation?.enabled) { return; }
   const trustByOrigin: Record<string, FederationPeerTrustConfig | undefined> = {};
   for (const peer of config.federation.peers) {
     trustByOrigin[peer.origin] = peer.trust;

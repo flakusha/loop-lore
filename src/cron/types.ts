@@ -5,12 +5,15 @@
 
 import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
+import type { FeatureSurface, } from "../features/surface";
 import type { Logger, } from "../logger/types";
 
 /** Runtime context threaded into every job run. */
 export interface JobContext {
   database: Db;
   config: Config;
+  /** Resolved capability surface shared by every job in this run. */
+  features: FeatureSurface;
   logger: Logger;
 }
 
@@ -68,6 +71,8 @@ export interface SchedulerDeps {
   database: Db;
   config: Config;
   logger: Logger;
+  /** Resolved capability surface; defaults to the config profile. */
+  features?: FeatureSurface;
   /** Defaults to the built-in job catalog. */
   jobs?: CronJobDef[];
   /** Defaults to `Bun.cron`. */

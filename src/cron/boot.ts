@@ -3,6 +3,7 @@
 
 import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
+import type { FeatureSurface, } from "../features/surface";
 import { createLogger, getLogger, } from "../logger";
 import type { Logger, } from "../logger/types";
 import { configureBackupScheduling, } from "../resource/backup-scheduler";
@@ -15,6 +16,8 @@ export interface AppSchedulerDeps {
   database: Db;
   config: Config;
   logger?: Logger;
+  /** Pre-resolved capability surface; defaults to the config profile. */
+  features?: FeatureSurface;
 }
 
 /**
@@ -57,6 +60,7 @@ export function startAppScheduler(deps: AppSchedulerDeps,): Scheduler {
   return startScheduler({
     database: deps.database,
     config: deps.config,
+    features: deps.features,
     logger: resolveLogger(deps.logger,),
     jobs: defaultJobs(),
   },);
