@@ -349,10 +349,14 @@ export interface ChatInventoryState extends InventoryState {
   open: boolean;
   unavailable: boolean;
   actorId: string | null;
+  /** Chat participants offered by the compact panel's actor selector. */
+  participants: { actorId: string; displayName: string }[];
   /** Opt in/out; the first open resolves the actor and loads both lists. */
   toggle(): void;
   /** Resolve the actor from server-rendered chat state and load both lists. */
   resolve(): Promise<void>;
+  /** Inspect a different participant; ownership stays server-gated. */
+  selectActor(actorId: string,): Promise<void>;
 }
 
 /** Build the chat-side inventory scope. */
@@ -362,6 +366,7 @@ export function chatInventoryFactory(): ChatInventoryState {
     open: false,
     unavailable: false,
     actorId: null,
+    participants: [],
 
     toggle() {
       this.open = !this.open;
@@ -373,18 +378,35 @@ export function chatInventoryFactory(): ChatInventoryState {
       const scope = chatRoot && typeof Alpine !== "undefined"
         ? Alpine.$data(chatRoot,) as {
           currentCharacter?: { id?: string } | null;
-          _participants?: { actor_id?: string }[];
+          _participants?: { actor_id?: string; display_name?: string }[];
         }
         : null;
 
       // Both sources are server-rendered chat state, never a caller-supplied id.
       const actorId = scope?.currentCharacter?.id ?? scope?._participants?.[0]?.actor_id ?? null;
+      const participants = (scope?._participants ?? []).flatMap((participant,) =>
+        typeof participant.actor_id === "string" && participant.actor_id
+          ? [{ actorId: participant.actor_id, displayName: participant.display_name ?? participant.actor_id, },]
+          : []
+      );
+
+      // Keep the active character selectable even when it is not a member row.
+      if (actorId && !participants.some((participant,) => participant.actorId === actorId)) {
+        participants.unshift({ actorId, displayName: actorId, },);
+      }
+
+      this.participants = participants;
       this.actorId = actorId;
       if (!actorId) {
         this.unavailable = true;
         return;
       }
 
+      await this.selectActor(actorId,);
+    },
+
+    async selectActor(actorId: string,) {
+      this.actorId = actorId;
       this.setActorId(actorId,);
       await this.load();
       if (this.accessDenied) { return; }
