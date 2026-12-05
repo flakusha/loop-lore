@@ -17,6 +17,7 @@
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import { getDatabase, } from "../../db/index";
+import { setLimitHitEventsEnabled, } from "../../generation/routing/limit-hit";
 import { createLogger, getLogger, } from "../../logger";
 import { loadCharacteristicsCatalog, setRoutingCatalog, } from "../../models/grading-characteristics-catalog";
 import { safeJsonStringify, } from "../../utils";
@@ -43,6 +44,7 @@ export async function main(): Promise<void> {
 
   const database = getDatabase();
   const characteristicTieBreak = config.generation?.routing?.characteristicTieBreak === true;
+  setLimitHitEventsEnabled(config.generation?.routing?.limitHitEvents === true,);
   const characteristics = await loadCharacteristicsCatalog(database, { enabled: characteristicTieBreak, },);
   setRoutingCatalog(characteristics,);
   initHarnessRuntime(harnessAcp, undefined, { characteristics, characteristicTieBreak, },);
