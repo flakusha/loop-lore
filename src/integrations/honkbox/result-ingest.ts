@@ -260,16 +260,23 @@ async function* readHonkboxFrames(response: Response,): AsyncGenerator<SseEnvelo
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
+  let cursor = 0;
   try {
     for (;;) {
       const { done, value, } = await reader.read();
       if (done) { break; }
       buf += decoder.decode(value, { stream: true, },);
       let idx: number;
-      while ((idx = buf.indexOf("\n\n",)) >= 0) {
-        const frame = buf.slice(0, idx,);
-        buf = buf.slice(idx + 2,);
+      while ((idx = buf.indexOf("\n\n", cursor,)) >= 0) {
+        const frame = buf.slice(cursor, idx,);
+        cursor = idx + 2;
         yield parseSseEnvelope(frame,);
+      }
+
+      // Copy the unconsumed tail once per read, not once per frame.
+      if (cursor > 0) {
+        buf = buf.slice(cursor,);
+        cursor = 0;
       }
     }
   } finally {

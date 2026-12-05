@@ -80,15 +80,24 @@ export async function storeMemories(
       { memoryId: string; actorId: string; userId: string | null; action: "create"; details: Record<string, unknown> }
     > = [];
 
-    for (const memory of memories) {
-      const existing = await trx
+    // Chunked IN lookup (SQLite host-parameter limit) replaces one SELECT per
+    // memory. Reads stay inside the transaction and scoped to this actor.
+    const existing = new Set<string>();
+    const distinctContents = [...new Set(memories.map((m,) => m.content),),];
+    const CHUNK = 500;
+    for (let i = 0; i < distinctContents.length; i += CHUNK) {
+      const rows = await trx
         .selectFrom("actor_memories",)
-        .select("id",)
+        .select("content",)
         .where("actor_id", "=", actorId,)
-        .where("content", "=", memory.content,)
-        .executeTakeFirst();
+        .where("content", "in", distinctContents.slice(i, i + CHUNK,),)
+        .execute();
 
-      if (existing) {
+      for (const row of rows) { existing.add(row.content,); }
+    }
+
+    for (const memory of memories) {
+      if (existing.has(memory.content,)) {
         continue;
       }
 
@@ -117,6 +126,9 @@ export async function storeMemories(
           updated_at: new Date().toISOString(),
         },)
         .execute();
+
+      // Collapse repeats inside this batch too, as the old per-row SELECT did.
+      existing.add(memory.content,);
 
       auditEntries.push({
         memoryId: id,

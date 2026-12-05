@@ -191,10 +191,16 @@ export async function promoteMessagesToMemories(
   const messageIds = selectMessagesForPromotion(messages, maxTokens, promotionThreshold,);
   if (messageIds.length === 0) { return []; }
 
+  // One lookup per promoted id; first match wins for duplicate message ids.
+  const byId = new Map<string, MessageRef>();
+  for (const msg of messages) {
+    if (!byId.has(msg.messageId,)) { byId.set(msg.messageId, msg,); }
+  }
+
   const promotedIds: string[] = [];
 
   for (const msgId of messageIds) {
-    const msg = messages.find((m,) => m.messageId === msgId);
+    const msg = byId.get(msgId,);
     if (!msg) { continue; }
 
     // Detect scope from message content

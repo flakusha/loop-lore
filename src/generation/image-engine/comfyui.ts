@@ -4,10 +4,10 @@ import { randomUUID, } from "node:crypto";
 import type { ImageProviderConfig, } from "../../config/schema";
 import { getChildLogger, } from "../../logger";
 import { validateProviderUrl, } from "../../utils/url-validation";
-import { applyLoraSlots, resolveLoraSlotFiles, resolveLoraSlotNode, } from "../lora/apply-slots";
+import { applyLoraSlots, indexLoraModels, resolveLoraSlotFiles, resolveLoraSlotNode, } from "../lora/apply-slots";
 import { discoverLoras, } from "../lora/discovery";
 import { injectComfyUILora, } from "../lora/discovery-comfyui";
-import type { LoRAConfig, LoRAModel, } from "../lora/types";
+import type { LoRAConfig, } from "../lora/types";
 import type { ComfyUIWorkflow, } from "../providers/comfyui";
 import { ComfyUIClient, } from "../providers/comfyui";
 import { uploadImageToComfy, } from "../providers/comfyui-upload";
@@ -28,13 +28,12 @@ async function applyRequestedLoras(
   baseUrl: string,
 ): Promise<LoraApplyResult> {
   const discovered = await discoverLoras("comfyui", baseUrl,);
+  const index = indexLoraModels(discovered.models,);
   const slotNode = resolveLoraSlotNode(workflow,);
 
   if (!slotNode) {
     for (const lora of loras) {
-      const found = discovered.models.some(
-        (m: LoRAModel,) => m.filename === lora.name || m.name === lora.name,
-      );
+      const found = index.byFilename.has(lora.name,) || index.byName.has(lora.name,);
 
       if (found) {
         workflow = injectComfyUILora(workflow, lora.name, lora.strength,) as ComfyUIWorkflow;
@@ -56,7 +55,7 @@ async function applyRequestedLoras(
       workflow: applyLoraSlots(
         workflow,
         slotNode,
-        resolveLoraSlotFiles(loras, discovered.models,),
+        resolveLoraSlotFiles(loras, index,),
       ) as ComfyUIWorkflow,
     };
   } catch (error) {

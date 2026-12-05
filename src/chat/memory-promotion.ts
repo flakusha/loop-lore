@@ -59,15 +59,24 @@ export async function storeMemoriesWithScope(
 ): Promise<string[]> {
   const stored: string[] = [];
 
-  for (const memory of memories) {
-    const existing = await db
+  // Chunked IN lookup (SQLite host-parameter limit) replaces one SELECT per
+  // memory. Only the actor's own rows are read, and insert order is untouched.
+  const existing = new Set<string>();
+  const distinctContents = [...new Set(memories.map((m,) => m.content),),];
+  const CHUNK = 500;
+  for (let i = 0; i < distinctContents.length; i += CHUNK) {
+    const rows = await db
       .selectFrom("actor_memories",)
-      .select("id",)
+      .select("content",)
       .where("actor_id", "=", actorId,)
-      .where("content", "=", memory.content,)
-      .executeTakeFirst();
+      .where("content", "in", distinctContents.slice(i, i + CHUNK,),)
+      .execute();
 
-    if (existing) { continue; }
+    for (const row of rows) { existing.add(row.content,); }
+  }
+
+  for (const memory of memories) {
+    if (existing.has(memory.content,)) { continue; }
 
     const id = randomUUID();
     await db
@@ -88,6 +97,9 @@ export async function storeMemoriesWithScope(
         updated_at: new Date().toISOString(),
       },)
       .execute();
+
+    // Collapse repeats inside this batch too, as the old per-row SELECT did.
+    existing.add(memory.content,);
 
     // Assistant-role memories are admitted unconditionally by provision's
     // scope rule — drift away from assistant/shared would leak or vanish.
