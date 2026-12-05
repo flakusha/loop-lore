@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors:
+
+/**
+ * Tests for frontend/alpine/game-canvas/draw.ts — devicePixelRatio-aware
+ * backing store with a fixed CSS-px layout
+ * (BUG-hi-dpi-resize-breaks-canvas-hit-testing).
+ *
+ * No DOM needed: drawScene/drawPlaceholder are pure functions over a 2D
+ * context, so both run against stub canvas/context objects.
+ */
+import { afterEach, describe, expect, test, } from "bun:test";
+import { drawPlaceholder, drawScene, type GameStateBody, } from "./draw";
+
+type Globals = Record<string, unknown>;
+
+/** Recorded 2D-context calls a test asserts on. */
+interface CtxCalls {
+  setTransform: number[][];
+  clearRect: number[][];
+  fillText: unknown[][];
+}
+
+/** Canvas stub: real width/height attrs plus a CSS-px style box. */
+function stubCanvas() {
+  const calls: CtxCalls = { setTransform: [], clearRect: [], fillText: [], };
+  const noop = () => undefined;
+  const ctx = {
+    canvas: null as unknown as { width: number; height: number; style: Record<string, string> },
+    setTransform: (...args: number[]) => {
+      calls.setTransform.push(args,);
+    },
+    clearRect: (...args: number[]) => {
+      calls.clearRect.push(args,);
+    },
+    fillText: (...args: unknown[]) => {
+      calls.fillText.push(args,);
+    },
+    strokeStyle: "",
+    lineWidth: 0,
+    fillStyle: "",
+    font: "",
+    textAlign: "",
+    beginPath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    stroke: noop,
+    closePath: noop,
+    fill: noop,
+    arc: noop,
+  };
+
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {} as Record<string, string>,
+    getContext: () => ctx,
+  };
+
+  ctx.canvas = canvas;
+  return { canvas, ctx, calls, };
+}
+
+function scene(): GameStateBody["state"] {
+  return {
+    grid: { width: 10, height: 8, },
+    entities: [{ id: "e1", name: "Hero", kind: "pc", x: 0, y: 0, },],
+    caption: "caption",
+  };
+}
+
+const originalDpr = (globalThis as Globals).devicePixelRatio;
+
+afterEach(() => {
+  (globalThis as Globals).devicePixelRatio = originalDpr;
+},);
+
+describe("drawScene hi-dpi backing store", () => {
+  test("scales the raster by devicePixelRatio while keeping CSS size", () => {
+    (globalThis as Globals).devicePixelRatio = 2;
+    const { canvas, ctx, calls, } = stubCanvas();
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    expect(canvas.width,).toBe(480,);
+    expect(canvas.height,).toBe(384,);
+    expect(canvas.style.width,).toBe("240px",);
+    expect(canvas.style.height,).toBe("192px",);
+    expect(calls.setTransform,).toEqual([[2, 0, 0, 2, 0, 0,],],);
+    expect(calls.clearRect[0],).toEqual([0, 0, 240, 192,],);
+  });
+
+  test("falls back to a 1:1 store without devicePixelRatio", () => {
+    (globalThis as Globals).devicePixelRatio = undefined;
+    const { canvas, ctx, calls, } = stubCanvas();
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    expect(canvas.width,).toBe(240,);
+    expect(canvas.height,).toBe(192,);
+    expect(calls.setTransform,).toEqual([[1, 0, 0, 1, 0, 0,],],);
+  });
+
+  test("draws the caption in CSS px, not backing-store px", () => {
+    (globalThis as Globals).devicePixelRatio = 2;
+    const { ctx, calls, } = stubCanvas();
+    drawScene(ctx as unknown as CanvasRenderingContext2D, scene(), 10, 8, 24, null,);
+    expect(calls.fillText.some((args,) => args[0] === "caption" && args[2] === 188),).toBe(true,);
+  });
+});
+
+describe("drawPlaceholder hi-dpi backing store", () => {
+  test("scales the raster while keeping the 320x120 CSS box", () => {
+    (globalThis as Globals).devicePixelRatio = 2;
+    const { canvas, ctx, calls, } = stubCanvas();
+    drawPlaceholder(canvas as unknown as HTMLCanvasElement, ctx as unknown as CanvasRenderingContext2D,);
+    expect(canvas.width,).toBe(640,);
+    expect(canvas.height,).toBe(240,);
+    expect(canvas.style.width,).toBe("320px",);
+    expect(canvas.style.height,).toBe("120px",);
+    expect(calls.setTransform,).toEqual([[2, 0, 0, 2, 0, 0,],],);
+  });
+});

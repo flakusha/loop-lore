@@ -55,13 +55,13 @@ describe("assertComfyUIModelName", () => {
 });
 
 describe("discoverComfyUIModels", () => {
-  test("unions folder aliases and skips unavailable folders", async () => {
+  test("unions stock role folders and skips unavailable folders", async () => {
     const client: ComfyUIModelClient = {
       async listModelFolders() {
-        return ["clip", "clip_gguf", "diffusion_models", "vae",];
+        return ["clip", "text_encoders", "diffusion_models", "vae",];
       },
       async listModelFolder(folder,) {
-        if (folder === "clip_gguf") { throw new Error("404",); }
+        if (folder === "text_encoders") { throw new Error("404",); }
         if (folder === "clip") { return ["clip-a.safetensors", "bad.json",]; }
         if (folder === "diffusion_models") { return ["unet-a.safetensors",]; }
         return ["vae-a.safetensors",];

@@ -24,10 +24,14 @@ export const COMFYUI_MODEL_ROLES = [
   "loras",
 ] as const;
 
-/** Legacy folder aliases, used only when the registry has no exact role key. */
+/**
+ * Stock ComfyUI `/models` folder names per role, used when the registry has
+ * no exact role key. No legacy aliases: `clip_gguf`, `unet` and `unet_gguf`
+ * are not folders a stock server reports.
+ */
 export const COMFYUI_MODEL_FOLDERS: Record<ComfyUIModelRole, readonly string[]> = {
-  clip: ["clip", "clip_gguf", "text_encoders",],
-  diffusion: ["diffusion_models", "unet", "unet_gguf",],
+  clip: ["clip", "text_encoders",],
+  diffusion: ["diffusion_models",],
   vae: ["vae",],
   checkpoint: ["checkpoints",],
   clip_vision: ["clip_vision",],
@@ -170,7 +174,7 @@ export function filterComfyUIModelNames(role: ComfyUIModelRole, names: readonly 
  * @param client - ComfyUI model-folder client
  * @param available - folder keys advertised by /models
  * @param role - model slot
- * @returns names from the exact registry key, else its legacy aliases
+ * @returns names from the exact registry key, else its stock folders
  */
 async function listRoleFolders(
   client: ComfyUIModelClient,
@@ -197,9 +201,9 @@ async function listRoleFolders(
 /**
  * Discover model names from the ComfyUI `/models` registry, or from loader
  * COMBO options in `/object_info` when that snapshot is available. Options
- * come straight from `folder_paths` and win over legacy folder aliases;
- * aliases are only used when the live options are absent or empty. Missing
- * folders and failing requests are skipped with a warning.
+ * come straight from `folder_paths` and win over the stock folder listing;
+ * the folder listing is only used when the live options are absent or empty.
+ * Missing folders and failing requests are skipped with a warning.
  * @param client - ComfyUI model-folder client
  * @returns candidates keyed by role
  */
@@ -216,7 +220,7 @@ export async function discoverComfyUIModels(client: ComfyUIModelClient,): Promis
       info = await client.getNodeInfo();
     } catch (error) {
       getLogger().child({ module: "comfyui-model-discovery", },).warn(
-        "ComfyUI object_info unavailable — using folder aliases",
+        "ComfyUI object_info unavailable — using folder listing",
         { error: (error as Error).message, },
       );
     }

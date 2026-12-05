@@ -32,6 +32,7 @@ import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
 import { safeJsonParse, } from "../utils";
 import { findMainRepoRoot, } from "../utils/git-worktree";
+import { flag, object, runScript, withDefault, } from "./parser";
 
 /** Options for one init run. */
 export interface InitCliOptions {
@@ -62,27 +63,11 @@ export interface InitCliResult {
   message: string;
 }
 
-/**
- * Parse init argv. Unknown flags are a usage error.
- * @param argv - Args after the script path.
- * @returns The recognized flags.
- * @throws {Error} On any unrecognized argument.
- */
-export function parseInitArgs(argv: string[],): { force: boolean; withVendor: boolean } {
-  let force = false;
-  let withVendor = false;
-  for (const arg of argv) {
-    if (arg === "--force") {
-      force = true;
-    } else if (arg === "--with-vendor") {
-      withVendor = true;
-    } else {
-      throw new Error(`unknown argument: ${arg} (usage: bun run init [--force] [--with-vendor])`,);
-    }
-  }
-
-  return { force, withVendor, };
-}
+/** Optique parser for `bun run init` — `--help` renders via the shared wrapper. */
+export const initParser = object({
+  force: withDefault(flag("--force",), false,),
+  withVendor: withDefault(flag("--with-vendor",), false,),
+},);
 
 /**
  * Find the checkout carrying scripts/vendor.ts (a linked worktree's own root wins).
@@ -342,7 +327,12 @@ export function runInit(options: InitCliOptions,): InitCliResult {
 async function main(): Promise<void> {
   createLogger();
   try {
-    const { force, withVendor, } = parseInitArgs(Bun.argv.slice(2,),);
+    const { force, withVendor, } = runScript(initParser, {
+      programName: "init",
+      brief: "Run the first-boot promotion writer without booting the server.",
+      help: "option",
+    },);
+
     const result = runInit({ directory: process.cwd(), force, withVendor, },);
     const sink = result.code === 0 ? process.stdout : process.stderr;
     sink.write(`${result.message}\n`,);
@@ -353,7 +343,7 @@ async function main(): Promise<void> {
   }
 }
 
-// Entry-point guard — inert on import; tests call runInit/parseInitArgs directly.
+// Entry-point guard — inert on import; tests call runInit directly.
 if (import.meta.main) {
   await main();
 }

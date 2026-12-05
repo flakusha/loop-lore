@@ -22,31 +22,12 @@ import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { type SetupCheck, setupChecks, } from "../routes/setup/checks";
 import { jsonStringifyOr, } from "../utils";
+import { flag, object, runScript, withDefault, } from "./parser";
 
-/** Parsed doctor argv. */
-export interface DoctorArgs {
-  /** Emit the JSON envelope instead of the rendered report. */
-  json: boolean;
-}
-
-/**
- * Parse doctor argv. Any unrecognized argument is a usage error.
- * @param argv - Args after the script path.
- * @returns The recognized flags.
- * @throws {Error} On any unrecognized argument.
- */
-export function parseDoctorArgs(argv: string[],): DoctorArgs {
-  let json = false;
-  for (const arg of argv) {
-    if (arg === "--json") {
-      json = true;
-    } else {
-      throw new Error(`unknown argument: ${arg} (usage: bun run doctor [--json])`,);
-    }
-  }
-
-  return { json, };
-}
+/** Optique parser for `bun run doctor` — `--help` renders via the shared wrapper. */
+export const doctorParser = object({
+  json: withDefault(flag("--json",), false,),
+},);
 
 /**
  * Collect the setup checks through the shared probe module (stable ids, stable
@@ -105,7 +86,12 @@ export function runDoctorReport(options: DoctorRunOptions,): 0 | 1 {
 async function main(): Promise<void> {
   createLogger();
   try {
-    const { json, } = parseDoctorArgs(Bun.argv.slice(2,),);
+    const { json, } = runScript(doctorParser, {
+      programName: "doctor",
+      brief: "Print the setup-state report without a running server.",
+      help: "option",
+    },);
+
     const config = loadConfig(process.cwd(),);
     const db = getDatabase();
     const checks = await collectDoctorChecks(config, db,);

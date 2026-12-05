@@ -35,6 +35,15 @@ function report(checks,) {
   },).checks;
 }
 
+function summary(checks,) {
+  return buildReport({
+    checks,
+    exitCode: 0,
+    gpgPrecheck: null,
+    nonBlocking: {},
+  },).summary;
+}
+
 describe("buildReport output policy", () => {
   test("a passing coverage gate keeps its table and is not marked truncated", () => {
     const [check,] = report([
@@ -66,5 +75,22 @@ describe("buildReport output policy", () => {
       expect(check.output,).toContain("chars elided",);
       expect(check.truncated,).toBe(true,);
     }
+  });
+});
+
+describe("buildReport failing set", () => {
+  test("failedGates lists failing gate names sorted, excluding pass/skip/advisory", () => {
+    const failed = { ...gate("zebra", false, "boom",), };
+    const failedEarly = { ...gate("alpha", false, "bang",), };
+    const skipped = { ...gate("skipped gate", false, "",), skipped: true, };
+    const advisory = { ...gate("advisory gate", false, "",), advisory: true, };
+    const passing = gate("ok gate", true, "",);
+    const result = summary([failed, skipped, advisory, passing, failedEarly,],);
+    expect(result.failed,).toBe(2,);
+    expect(result.failedGates,).toEqual(["alpha", "zebra",],);
+  });
+
+  test("failedGates is empty on a clean run", () => {
+    expect(summary([gate("ok gate", true, "",),],).failedGates,).toEqual([],);
   });
 });

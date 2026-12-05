@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 328
+// size-allow: 400
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -33,7 +33,7 @@
  */
 
 import type { Kysely, } from "kysely";
-import { open, writeFile, } from "node:fs/promises";
+import { type FileHandle, open, realpath, } from "node:fs/promises";
 import { resolve, } from "node:path";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import type { DB, } from "../../db/schema";
@@ -113,6 +113,63 @@ export function harnessAdapterFactoryFor(acp: HarnessAcpConfig,): HarnessAdapter
 const MAX_READ_BYTES = 1024 * 1024;
 
 /**
+ * Descriptor-bound post-open recheck for the fs bridges: the pre-open
+ * `resolveWithinScope` still races a symlink swap AT the open call, but
+ * `/proc/self/fd/<fd>` names the file the descriptor ACTUALLY opened, so a
+ * swap that lands outside `root` (or on a secret file) fails closed here
+ * instead of being served or written. Without /proc (non-Linux) the
+ * pre-open path is re-resolved instead — narrower than a pre-open-only
+ * check, but not descriptor-bound — and every failure refuses.
+ * @param handle - the just-opened file handle to verify
+ * @param root - the sandbox root the opened file must live under
+ * @param fallbackPath - the pre-open resolved path, re-checked when the
+ *   descriptor itself cannot be resolved to a path
+ */
+async function assertHandleWithinScope(handle: FileHandle, root: string, fallbackPath: string,): Promise<void> {
+  let actual: string;
+  try {
+    // An unlinked-but-open file resolves with a " (deleted)" suffix; strip
+    // it — the descriptor is still the file the open call reached.
+    actual = (await realpath(`/proc/self/fd/${handle.fd}`,)).replace(/ \(deleted\)$/, "",);
+  } catch {
+    actual = fallbackPath;
+  }
+
+  let confined: string;
+  try {
+    confined = await resolveWithinScope(root, actual,);
+  } catch {
+    log()?.warn("harness fs refused — opened file escaped the sandbox root", { root, },);
+    throw new JsonRpcRequestError("the opened file is outside the sandbox root", -32000,);
+  }
+
+  if (isSecretBasename(confined,)) {
+    log()?.warn("harness fs refused — opened file is a secret file", { root, },);
+    throw new JsonRpcRequestError("the opened file is a secret file and cannot be used", -32000,);
+  }
+}
+
+/**
+ * Open `resolved` for a bridge write without destroying anything the
+ * descriptor check might refuse: `r+` opens an existing file WITHOUT
+ * truncating it, and `wx` (create-only) fails when the path already exists —
+ * even through a freshly planted symlink — so a swap that wins the open-time
+ * race can never truncate a victim file before it is verified. A plant
+ * pointing at a missing outside path creates nothing: `wx` fails with
+ * EEXIST against the planted link itself, dangling or not.
+ * @param resolved - the pre-open resolved path to open for writing
+ * @returns the handle; the caller verifies it before any byte is written.
+ */
+async function openForWrite(resolved: string,): Promise<FileHandle> {
+  try {
+    return await open(resolved, "r+",);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") { throw error; }
+    return open(resolved, "wx",);
+  }
+}
+
+/**
  * Read a file for an agent's `fs/read_text_file` ask, confined to the
  * profile's sandbox root. The path is resolved against that root and checked
  * with the scope guard the repo-access tier delegates to
@@ -127,7 +184,10 @@ const MAX_READ_BYTES = 1024 * 1024;
  * while `session/request_permission` is the permission surface for TOOL
  * CALLS (its request carries a required `toolCall` and an option list). The
  * spec gives a file read no ask, so the bridge answers it directly and
- * confines it to the very root the asks are judged against.
+ * confines it to the very root the asks are judged against. After open, the
+ * live descriptor's real target is re-verified against the same scope and
+ * secret guards (descriptor-bound, fail-closed), so a symlink swap between
+ * the check and the open serves nothing outside the root.
  * @param root - the sandbox root the read is confined to
  * @param path - the path the agent asked for
  * @returns the file's text
@@ -158,24 +218,15 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
     );
   }
 
-  // ponytail: recheck narrows the symlink TOCTOU window; full closure needs
-  // openat2(RESOLVE_BENEATH) at the open call, not a pre-open path check.
-  try {
-    resolved = await resolveWithinScope(root, resolved,);
-  } catch {
-    throw new JsonRpcRequestError("the sandbox root could not be re-resolved", -32000,);
-  }
-
-  if (isSecretBasename(resolved,)) {
-    log()?.warn("harness fs read refused — resolved path is a secret file", { root, resolved, },);
-    throw new JsonRpcRequestError("the resolved file is a secret file and cannot be read", -32000,);
-  }
-
+  // ponytail: the descriptor recheck below replaces the old pre-open
+  // re-resolve; full closure still wants openat2(RESOLVE_BENEATH) at the
+  // open call, which this runtime cannot express yet.
   try {
     // A silent 1 MiB slice would hand the agent a truncated file that looks
     // complete; refuse oversized reads so the agent can narrow its request.
     const handle = await open(resolved, "r",);
     try {
+      await assertHandleWithinScope(handle, root, resolved,);
       const { size, } = await handle.stat();
       if (size > MAX_READ_BYTES) {
         throw new JsonRpcRequestError(
@@ -206,6 +257,9 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
  * Like the read bridge, the write is NOT routed through the permission
  * queue: the spec gives a file write no ask, so the bridge answers it
  * directly and confines it to the very root the asks are judged against.
+ * The open itself is non-destructive (`r+`, else create-only `wx`) and the
+ * live descriptor is re-verified before any byte is written, so a symlink
+ * swap between the check and the open writes nothing outside the root.
  * @param root - the sandbox root the write is confined to
  * @param path - the path the agent asked for
  * @param content - the text to write
@@ -235,22 +289,20 @@ export async function writeSandboxedText(root: string, path: string, content: st
     );
   }
 
-  // ponytail: recheck narrows the symlink TOCTOU window; full closure needs
-  // openat2(RESOLVE_BENEATH) at the write call, not a pre-open path check.
+  // ponytail: the descriptor recheck below replaces the old pre-open
+  // re-resolve; full closure still wants openat2(RESOLVE_BENEATH) at the
+  // write call, which this runtime cannot express yet.
   try {
-    resolved = await resolveWithinScope(root, resolved,);
-  } catch {
-    throw new JsonRpcRequestError("the sandbox root could not be re-resolved", -32000,);
-  }
-
-  if (isSecretBasename(resolved,)) {
-    log()?.warn("harness fs write refused — resolved path is a secret file", { root, resolved, },);
-    throw new JsonRpcRequestError("the resolved file is a secret file and cannot be written", -32000,);
-  }
-
-  try {
-    await writeFile(resolved, content, "utf8",);
-  } catch {
+    const handle = await openForWrite(resolved,);
+    try {
+      await assertHandleWithinScope(handle, root, resolved,);
+      await handle.truncate(0,);
+      await handle.writeFile(content, "utf8",);
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if (error instanceof JsonRpcRequestError) { throw error; }
     log()?.warn("harness fs write failed", { root, path, },);
     throw new JsonRpcRequestError("the requested file could not be written", -32000,);
   }
