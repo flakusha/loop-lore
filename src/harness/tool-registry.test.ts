@@ -62,6 +62,8 @@ describe("tool registry filtering", () => {
     expect(withWrite,).toContain("ctx_call",);
     expect(readOnly,).not.toContain("sandbox_run",);
     expect(withWrite,).toContain("sandbox_run",);
+    expect(readOnly,).not.toContain("ast_grep_rewrite",);
+    expect(withWrite,).toContain("ast_grep_rewrite",);
   });
 
   test("unknown roles rank lowest, not highest", () => {
@@ -102,11 +104,14 @@ describe("subagent subset inheritance", () => {
 
     expect(subset.map((e,) => e.name),).not.toContain("ctx_call",);
     expect(subset.map((e,) => e.name),).not.toContain("sandbox_run",);
+    expect(subset.map((e,) => e.name),).toContain("ast_grep_search",);
+    expect(subset.map((e,) => e.name),).not.toContain("ast_grep_rewrite",);
   });
 
   test("an explicit write grant widens the subset to the full registry", () => {
     expect(subagentSubset(true,).length,).toBe(TOOL_REGISTRY.length,);
     expect(subagentSubset(true,).map((e,) => e.name),).toContain("sandbox_run",);
+    expect(subagentSubset(true,).map((e,) => e.name),).toContain("ast_grep_rewrite",);
   });
 });
 
@@ -124,6 +129,7 @@ describe("discover_tools chat surface (/tools)", () => {
     expect(result.handled,).toBe(true,);
     const message = result.systemMessage ?? "";
     expect(message,).toContain("rtk_run",);
+    expect(message,).toContain("ast_grep_search",);
     // owner sees the write tool too
     expect(message,).toContain("ctx_call",);
     expect(message,).not.toContain("parameters",);
@@ -189,7 +195,7 @@ describe("discover_tools chat surface (/tools)", () => {
 
   test("rtk and lean-ctx are VENDOR-tier with explicit commands", () => {
     const vendored = TOOL_REGISTRY.filter((entry,) => entry.vendor !== null);
-    expect(vendored.map((entry,) => entry.vendor?.command),).toEqual(["rtk", "lean-ctx",],);
+    expect(vendored.map((entry,) => entry.vendor?.command),).toEqual(["rtk", "lean-ctx", "ast-grep", "ast-grep",],);
     for (const entry of vendored) { expect(entry.vendor?.level,).toBe("VENDOR",); }
   });
 });
