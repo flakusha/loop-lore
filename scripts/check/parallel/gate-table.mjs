@@ -147,9 +147,9 @@ export const checks = {
   // Generated JSON/env schema freshness (`schemas:check:fix` regenerates).
   // BLOCKING: the pre-commit hook alone let stale schemas land via CI.
   "schemas - check": "bun run schemas:check",
-  // Config-surface manifest: every canonical config key must have a declared
-  // web/tui/egui/harness disposition. Advisory until the hand-maintained
-  // manifest has proven stable across concurrent dev merges.
+  // Config-surface parity: canonical keys and dispositions are derived from
+  // shipped config catalogs at check time. Advisory while frontend parity work
+  // continues across concurrent dev merges.
   "config - surface manifest": "bun run check:config-surface",
 
   // Migration ordering: numeric-prefix uniqueness + localeCompare-free sort.
