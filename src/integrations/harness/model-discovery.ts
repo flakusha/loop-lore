@@ -33,7 +33,9 @@ import { listProviders, } from "../../generation/providers/registry";
 import type { RoutableModel, } from "../../generation/routing/router";
 import type { TaskCapability, } from "../../generation/routing/task-signal";
 import { getChildLogger, } from "../../logger";
+import { toDate, } from "../../utils/date";
 import type { HarnessAcpAdapter, } from "./adapter-types";
+import { type FreeTierObservation, resolveFreeTier, } from "./free-tier";
 import { confirmedModelCost, } from "./model-freshness";
 import type { HarnessRuntime, } from "./runtime";
 
@@ -42,6 +44,18 @@ const log = (): ReturnType<typeof getChildLogger> => getChildLogger("harness-acp
 
 /** Reason recorded on static entries when the profile has no live connection. */
 export const NO_LIVE_CONNECTION_REASON = "no live connection — reported from static profile config";
+
+/** Free-tier truth exposed on each discovered model row. */
+export interface FreeTierRowFields {
+  /** Flavor that reported the row (same value as `harness`). */
+  flavor: HarnessFlavor;
+  /** `true` free, `false` known paid, `null` UNKNOWN. */
+  free: boolean | null;
+  /** ISO instant of the corroborating observation, else null. */
+  observedAt: string | null;
+  /** Vendor evidence URL for the free claim, else null. */
+  evidenceUrl: string | null;
+}
 
 /** Capability facts merged onto a model id from the static capability table. */
 export interface HarnessModelCapabilities {
@@ -54,7 +68,7 @@ export interface HarnessModelCapabilities {
 }
 
 /** One model id a live harness listing reported. */
-export interface HarnessReportedModel {
+export interface HarnessReportedModel extends FreeTierRowFields {
   source: "harness";
   /** Profile that reported the id. */
   profile: string;
@@ -68,7 +82,7 @@ export interface HarnessReportedModel {
 }
 
 /** One model id known only from static profile config (no live listing). */
-export interface StaticFallbackModel {
+export interface StaticFallbackModel extends FreeTierRowFields {
   source: "static";
   /** Profile the id is configured under. */
   profile: string;
@@ -97,6 +111,12 @@ export interface DiscoverHarnessModelsOptions {
   runtime: HarnessRuntime;
   /** Kysely handle for the static capability table. */
   db: Kysely<DB>;
+  /** Optional harness-live observations that can corroborate free-tier truth. */
+  observations?: FreeTierObservation[];
+  /** Injected now for freshness; defaults to the wall clock at the boundary. */
+  now?: string | number;
+  /** Observation TTL; defaults to 15 minutes. */
+  ttlMs?: number;
 }
 
 /**
@@ -154,6 +174,12 @@ async function enrichModel(
   }
 }
 
+/** UNKNOWN free-tier fields — the resolver answer with no observation. */
+function freeTierRow(options: { model: string; flavor: HarnessFlavor; profile: string },): FreeTierRowFields {
+  const fact = resolveFreeTier(options,);
+  return { flavor: fact.flavor, free: fact.free, observedAt: fact.observedAt, evidenceUrl: fact.evidenceUrl, };
+}
+
 /**
  * Static-config entries for one profile: its tier models in
  * `HARNESS_TIERS` order, deduplicated, capabilities left for enrichment.
@@ -185,6 +211,7 @@ export function staticHarnessModels(options: {
       model,
       reason: options.reason,
       capabilities: null,
+      ...freeTierRow({ model, flavor: harness, profile: cfg.name, },),
     },);
   }
 
@@ -216,6 +243,7 @@ export function listedHarnessModels(options: {
       model,
       discoveredAt: options.discoveredAt,
       capabilities: null,
+      ...freeTierRow({ model, flavor: harness, profile: options.profile.name, },),
     },);
   }
 
@@ -239,7 +267,14 @@ export async function discoverHarnessModels(options: DiscoverHarnessModelsOption
   // failures are caught inside discoverProfileModels) — surface it loudly.
   const settled = await Promise.allSettled(
     options.runtime.acp.profiles.map((profile,) =>
-      discoverProfileModels({ runtime: options.runtime, db: options.db, profile, },)
+      discoverProfileModels({
+        runtime: options.runtime,
+        db: options.db,
+        profile,
+        observations: options.observations,
+        now: options.now,
+        ttlMs: options.ttlMs,
+      },)
     ),
   );
 
@@ -261,9 +296,14 @@ async function discoverProfileModels(options: {
   runtime: HarnessRuntime;
   db: Kysely<DB>;
   profile: AcpProfileConfig;
+  observations?: FreeTierObservation[];
+  now?: string | number;
+  ttlMs?: number;
 },): Promise<ProfileModels> {
   const cfg = options.profile;
   const harness: HarnessFlavor = cfg.harness ?? "omp";
+  const now = options.now ?? new Date().toISOString();
+  const observations = options.observations ?? [];
   const adapter = options.runtime.registry.connection(cfg.name,);
   let entries: HarnessModelEntry[];
   if (!adapter) {
@@ -292,7 +332,45 @@ async function discoverProfileModels(options: {
   return {
     profile: cfg.name,
     harness,
-    models: entries.map((entry,) => ({ ...entry, capabilities: enrichments.get(entry.model,) ?? null, })),
+    models: entries.map((entry,) => {
+      let observation = observations.find((candidate,) =>
+        candidate.model === entry.model && candidate.flavor === harness && candidate.profile === cfg.name
+      );
+
+      // A successful live listing is itself a harness observation. The only
+      // published cost fact available is the provider registry price: zero →
+      // free, a price → paid, no price → UNKNOWN. Static rows get none.
+      if (observation === undefined && entry.source === "harness") {
+        const price = publishedCost(entry.model,);
+        observation = {
+          model: entry.model,
+          flavor: harness,
+          profile: cfg.name,
+          source: "harness",
+          free: price === undefined ? null : price === 0,
+          observedAt: toDate(now,).toISOString(),
+          evidenceUrl: null,
+        };
+      }
+
+      const fact = resolveFreeTier({
+        model: entry.model,
+        flavor: harness,
+        profile: cfg.name,
+        observation,
+        now,
+        ttlMs: options.ttlMs,
+      },);
+
+      return {
+        ...entry,
+        flavor: fact.flavor,
+        free: fact.free,
+        observedAt: fact.observedAt,
+        evidenceUrl: fact.evidenceUrl,
+        capabilities: enrichments.get(entry.model,) ?? null,
+      };
+    },),
   };
 }
 
@@ -335,7 +413,7 @@ async function listedOrStaticEntries(options: {
  * @param model - the `provider/id` model id
  * @returns the published price, or undefined when unknown.
  */
-function publishedCost(model: string,): number | undefined {
+export function publishedCost(model: string,): number | undefined {
   const slash = model.indexOf("/",);
   if (slash <= 0 || slash === model.length - 1) { return undefined; }
 

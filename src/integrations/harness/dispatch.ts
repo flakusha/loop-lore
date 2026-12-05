@@ -43,13 +43,19 @@ import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, } from "./adapter-types";
 import { getHarnessAdminFileConfig, } from "./admin-settings";
+import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
 import { type HarnessRuntime, } from "./runtime";
 import { resolveThreadBinding, } from "./thread-binding";
 import { HARNESS_THREAD_ID_ENV, } from "./thread-principal";
-import { mountThreadSecrets, threadSecretMountDir, threadSecretMountEnv, } from "./thread-secret-mount";
+import {
+  mountAuthStoreDir,
+  mountThreadSecrets,
+  threadSecretMountDir,
+  threadSecretMountEnv,
+} from "./thread-secret-mount";
 import { createHarnessTurnSink, } from "./turn-sink";
 
 /** Logger; null-safe — a dispatch can run beside boot. */
@@ -279,9 +285,25 @@ export async function dispatchHarnessTurn(
   const prompt = prefix ? `${prefix}\n${options.prompt}` : options.prompt;
 
   // The gate allowed the turn, so — and only now — the thread's own keys are
-  // materialized as 0600 files inside the thread dir.
+  // materialized as 0600 files inside the thread dir, and its auth HOME is
+  // carved out inside the same dir. Both are PATHS; no secret VALUE rides.
   let mount;
+  let authEnv: Record<string, string> = {};
   if (gate.thread) {
+    // One account per (thread, profile). Unpinned turns get the `default`
+    // scope; there is no global or shared account.
+    const auth = resolveHarnessAuthScope(
+      gate.thread.principal.root,
+      gate.profile?.name ?? "default",
+    );
+
+    if (!auth.ok) {
+      throw new HarnessDispatchError(
+        "turn_failed",
+        `the thread's auth scope was refused (${auth.code}): ${auth.message}`,
+      );
+    }
+
     try {
       mount = await mountThreadSecrets({
         root: gate.thread.principal.root,
@@ -293,11 +315,22 @@ export async function dispatchHarnessTurn(
         `the thread's secret mount could not be created: ${(error as Error).message}`,
       );
     }
+
+    try {
+      await mountAuthStoreDir(auth.home,);
+    } catch (error) {
+      throw new HarnessDispatchError(
+        "turn_failed",
+        `the thread's auth dir could not be created: ${(error as Error).message}`,
+      );
+    }
+
+    authEnv = harnessAuthScopeEnv(auth,);
   }
 
   // The thread's spawn scope: the thread dir (the child's cwd and the FS
-  // bridge root), the mount PATH and the thread's subject. A secret VALUE
-  // never rides it.
+  // bridge root), the mount and auth PATHS, and the thread's subject. A secret
+  // VALUE never rides it.
   const scope = gate.thread && mount
     ? {
       threadId: gate.thread.principal.id,
@@ -305,6 +338,7 @@ export async function dispatchHarnessTurn(
       root: gate.thread.principal.root,
       env: {
         ...threadSecretMountEnv(mount,),
+        ...authEnv,
         [HARNESS_THREAD_ID_ENV]: gate.thread.principal.id,
       },
     }

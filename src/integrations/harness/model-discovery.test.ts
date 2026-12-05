@@ -132,6 +132,10 @@ describe("discoverHarnessModels", () => {
         model: "zai/glm-4.6",
         discoveredAt: expect.any(Number,),
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
       },
       {
         source: "harness",
@@ -140,6 +144,10 @@ describe("discoverHarnessModels", () => {
         model: "other/x",
         discoveredAt: expect.any(Number,),
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
       },
     ],);
   });
@@ -160,6 +168,10 @@ describe("discoverHarnessModels", () => {
         model: "q/good",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
       {
         source: "static",
@@ -168,6 +180,10 @@ describe("discoverHarnessModels", () => {
         model: "q/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -185,6 +201,10 @@ describe("discoverHarnessModels", () => {
         model: "zai/glm-4.6",
         reason: "listing boom",
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -202,6 +222,10 @@ describe("discoverHarnessModels", () => {
         model: "zai/glm-4.6",
         discoveredAt: expect.any(Number,),
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
       },
     ],);
 
@@ -213,6 +237,10 @@ describe("discoverHarnessModels", () => {
         model: "r/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });
@@ -319,6 +347,10 @@ describe("listedHarnessModels", () => {
       harness: "omp",
       discoveredAt: 1_700_000_000_000,
       capabilities: null,
+      flavor: "omp",
+      free: null,
+      observedAt: null,
+      evidenceUrl: null,
     },);
   });
 });
@@ -331,6 +363,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "zai/glm-4.6",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 131072,
           maxOutput: 16384,
@@ -347,6 +383,10 @@ describe("toRoutableCandidates", () => {
         model: "q/fast",
         reason: NO_LIVE_CONNECTION_REASON,
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ];
 
@@ -375,6 +415,10 @@ describe("toRoutableCandidates", () => {
           profile: "p",
           harness: "omp",
           model: `${provider}/glm-4.6`,
+          flavor: "omp",
+          free: null,
+          observedAt: null,
+          evidenceUrl: null,
           capabilities: null,
         },
       ];
@@ -393,6 +437,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "plain/model",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 8192,
           maxOutput: null,
@@ -407,6 +455,10 @@ describe("toRoutableCandidates", () => {
         profile: "p",
         harness: "omp",
         model: "zai/glm-4.6",
+        flavor: "omp",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
         capabilities: {
           contextWindow: 131072,
           maxOutput: null,
@@ -426,5 +478,44 @@ describe("toRoutableCandidates", () => {
 
     expect(routed.primary?.model,).toBe("zai/glm-4.6",);
     expect(routed.fallbacks,).toEqual([],);
+  });
+});
+
+describe("discoverHarnessModels free-tier facts", () => {
+  it("resolves an injected fresh harness observation and leaves default rows unknown", async () => {
+    const { factory, } = fakeFactory({ q: { models: ["q/good",], }, },);
+    await compose({ profiles: [IDLE,], factory, probe: ["q",], },);
+
+    const now = "2026-12-05T12:00:00.000Z";
+    const observedAt = "2026-12-05T11:59:00.000Z";
+    const result = await discoverHarnessModels({
+      runtime: getHarnessRuntime()!,
+      db: fixture.db,
+      now,
+      observations: [{
+        model: "q/good",
+        flavor: "opencode",
+        profile: "q",
+        source: "harness",
+        free: true,
+        observedAt,
+        evidenceUrl: "https://opencode.ai/docs/zen",
+      },],
+    },);
+
+    expect(result[0]?.models[0],).toMatchObject({
+      model: "q/good",
+      flavor: "opencode",
+      free: true,
+      observedAt,
+      evidenceUrl: "https://opencode.ai/docs/zen",
+    },);
+
+    const plain = await discoverHarnessModels({ runtime: getHarnessRuntime()!, db: fixture.db, },);
+    expect(plain[0]?.models[0],).toMatchObject({
+      free: null,
+      observedAt: null,
+      evidenceUrl: null,
+    },);
   });
 });

@@ -49,8 +49,10 @@ export interface PrognosisCandidate {
   tier: HarnessTierId;
   /** Model id. */
   model: string;
-  /** USD per 1k tokens; `0` = free (rule 6), absent = unknown. */
+  /** USD per 1k tokens; price alone never implies free — see `free`. */
   costPer1kTokens?: number;
+  /** Truth of the injected free-tier fact; `true` only from fresh harness-live evidence. */
+  free?: boolean | null;
   /** Subscription-backed provider — rule 5's subscription-first. */
   subscription?: boolean;
   /** Provider holds usable cache allocation for this turn — rule 4. */
@@ -91,9 +93,11 @@ export interface PrognosisDecision {
  *   4. cache economics — a capability-adequate provider already holding cache
  *      allocation for this turn goes first.
  *   5. budget limits — subscription-first; a paid candidate needs a KNOWN
- *      remaining budget covering the estimate before it is routed to.
- *   6. free models — a free candidate is an option only for a turn that
- *      tolerates delay; rules 2 and 3 already ran, so they dominate it.
+ *      remaining budget covering the estimate before it is routed to. A
+ *      cost-zero price without a verified free fact is still paid here.
+ *   6. free models — a candidate with a verified free fact (`free === true`)
+ *      is an option only for a turn that tolerates delay; an UNKNOWN one is
+ *      never dropped as if free. Rules 2 and 3 dominate it.
  * @param task - what the caller declares about the turn
  * @param candidates - the admitted candidates, in the incoming order
  * @returns the verdict; the input array is never mutated.
@@ -140,21 +144,36 @@ export function prognose(task: PrognosisTask, candidates: PrognosisCandidate[],)
 
   // Rule 5: subscription-first; before routing to a PAID provider the known
   // remaining budget must cover the estimate — an uncapped provider (`null`)
-  // always does, an unknown one never does (fail closed).
+  // always does, an unknown one never does (fail closed). Bare cost-zero does
+  // not make a candidate free; only the injected fact does.
   const estimatedTokens = task.estimatedTokens ?? 0;
   apply(
     5,
     [...order.filter((candidate,) => {
-      if (candidate.subscription === true || candidate.costPer1kTokens === 0) { return true; }
+      if (candidate.subscription === true || candidate.free === true) { return true; }
       return candidate.remainingTokens === null ||
         (candidate.remainingTokens !== undefined && candidate.remainingTokens >= estimatedTokens);
     },),].sort((a, b,) => (a.subscription === true ? 0 : 1) - (b.subscription === true ? 0 : 1)),
   );
 
-  // Rule 6: a free model is an option only for a turn that tolerates delay.
+  // Rule 6: only a VERIFIED free candidate is dropped on a rushed turn; an
+  // UNKNOWN one (including bare cost-zero) stays in the order.
   if (task.urgency !== "delay-tolerant") {
-    apply(6, order.filter((candidate,) => candidate.costPer1kTokens !== 0),);
+    apply(6, order.filter((candidate,) => candidate.free !== true),);
   }
 
   return { fits: order.length > 0, rule, order, };
+}
+
+/**
+ * LOW-PRIORITY message-classification stub. It never classifies: the typed
+ * `PrognosisTask` supplied by the caller is the sole authority on the hot
+ * path, and no LLM call is made here.
+ * @param _message - raw turn text, intentionally unused by the stub
+ * @returns null - no classification, so the declared task stands unchanged
+ */
+// TODO(operator, 2026-12-05): design a low-priority classifier that may SUGGEST
+// (never override) the typed caller-declared prognosis fields off the hot path.
+export function lowPriorityPrognosisFromMessage(_message: string,): PrognosisTask | null {
+  return null;
 }
