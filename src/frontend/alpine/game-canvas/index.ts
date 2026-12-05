@@ -16,6 +16,7 @@ import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { activeChatId, } from "../story-state/derived";
 import { drawPlaceholder, drawScene, type GameCanvasEntity, type GameStateBody, } from "./draw";
+import { createCanvasWriteback, } from "./writeback";
 
 const POLL_INTERVAL_MS = 15_000;
 const MIN_CELL = 16;
@@ -85,6 +86,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
   // would draw into a swapped-in canvas.
   let root: HTMLElement | null = null;
   let destroyed = false;
+  const writeSelection = createCanvasWriteback(() => destroyed);
   // One observer at a time: the container is replaced on htmx swaps, so
   // re-observing swaps the target instead of stacking observers.
   let resizeObserver: ResizeObserver | null = null;
@@ -329,6 +331,8 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       component.cursorIndex = best ? state.state.entities.indexOf(best,) : -1;
       component.announcement = best ? describeToken(best, "Selected",) : "Selection cleared";
       component._draw();
+      // Selection stays local; the server owns both writes and rejects bad hops.
+      if (best) { writeSelection(best, component.chatId ?? activeChatId(),); }
     },
 
     /**

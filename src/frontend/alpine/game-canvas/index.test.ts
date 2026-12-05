@@ -13,9 +13,10 @@ import type { GameCanvasComponent, } from "./index";
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown,) => {},);
 const drawSceneMock = mock(() => {},);
+const toastMock = mock((_message: string, _type?: string,) => {},);
 
 mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
-mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", }),);
+mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: toastMock, }),);
 mock.module("./draw", () => ({
   drawPlaceholder: drawPlaceholderMock,
   drawScene: drawSceneMock,
@@ -77,6 +78,7 @@ const alpineData = new Map<unknown, Record<string, unknown>>();
 const destroyedElements: unknown[] = [];
 const liveIntervals = new Map<number, () => void>();
 let nextTimerId = 1;
+let currentChat: Record<string, unknown> = { id: "chat-1", };
 
 const originalDocument = globalThis.document;
 const originalAlpine = globalThis.Alpine;
@@ -97,6 +99,8 @@ beforeEach(() => {
   apiFetchMock.mockImplementation(async () => new Response(null, { status: 404, },));
   drawPlaceholderMock.mockClear();
   drawSceneMock.mockClear();
+  toastMock.mockClear();
+  currentChat = { id: "chat-1", };
   docListeners.clear();
   liveIntervals.clear();
   destroyedElements.length = 0;
@@ -109,6 +113,7 @@ beforeEach(() => {
     destroy: (el: unknown,) => {
       destroyedElements.push(el,);
     },
+    store: (name: string,) => name === "chat" ? { currentChat, } : undefined,
   } as unknown as typeof Alpine;
 
   globalThis.setInterval = ((fn: () => void,) => {
@@ -335,4 +340,107 @@ test("the refresh button has a 44px touch target", () => {
   expect(canvasHtml,).toContain("game-canvas__refresh",);
   expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-height:\s*44px/,);
   expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-width:\s*44px/,);
+});
+
+async function makeTokenComponent(x: number,): Promise<GameCanvasComponent> {
+  const root = new FakeRoot();
+  const component = makeComponent(root,);
+  // init() captures $el; without it _canvas() is null and clicks cannot hit.
+  await component.init();
+  // The dev fake canvas is 640px tall; a 20-row grid renders 16px cells.
+  root.canvas.clientHeight = 320;
+  apiFetchMock.mockClear();
+  component.gameState = {
+    messageId: "m1",
+    createdAt: "2026-01-01T00:00:00Z",
+    state: {
+      grid: { width: 40, height: 20, },
+      entities: [{ id: "c1", name: "Open gate", kind: "npc", x, y: 2, },],
+    },
+    analysis: { movements: [], added: [], removed: [], },
+  };
+
+  return component;
+}
+
+function clickToken(component: GameCanvasComponent, x: number,): void {
+  component.onCanvasClick({ clientX: (x + 0.5) * 16, clientY: 2.5 * 16, } as MouseEvent,);
+}
+
+test("a token matching a server choice posts VN select without a travel", async () => {
+  const component = await makeTokenComponent(1,);
+  apiFetchMock.mockImplementation(async (url: string,) =>
+    url.endsWith("/vn-choices",)
+      ? Response.json({ choices: [{ id: "c1", text: "Open gate", },], },)
+      : Response.json({ ok: true, },)
+  );
+
+  clickToken(component, 1,);
+  await Bun.sleep(0,);
+
+  const post = apiFetchMock.mock.calls.find(([url, init,],) =>
+    url.endsWith("/vn-choices/c1/select",) && init?.method === "POST"
+  );
+
+  expect(post,).toBeDefined();
+  expect(JSON.parse(String(post?.[1]?.body,),),).toEqual({ choiceId: "c1", },);
+  expect(apiFetchMock.mock.calls.some(([url,],) => url.includes("/zone-at",)),).toBe(false,);
+  expect(component.selected?.id,).toBe("c1",);
+  expect(toastMock.mock.calls.length,).toBe(0,);
+});
+
+test("a token resolving a zone posts travel once; a redraw does not repeat it", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeTokenComponent(2,);
+  apiFetchMock.mockImplementation(async (url: string,) => {
+    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
+    if (url.includes("/zone-at?",)) { return Response.json({ data: { id: "z1", locationId: "loc-b", }, },); }
+    if (url.endsWith("/game-state",)) { return Response.json(component.gameState,); }
+    return Response.json({ ok: true, },);
+  },);
+
+  clickToken(component, 2,);
+  clickToken(component, 2,);
+  component._draw();
+  await Bun.sleep(0,);
+
+  const zoneCall = apiFetchMock.mock.calls.find(([url,],) => url.includes("/zone-at?",));
+  expect(zoneCall?.[0],).toContain("x=2&y=2&z=0",);
+  const posts = () =>
+    apiFetchMock.mock.calls.filter(([url, init,],) => url.endsWith("/travel",) && init?.method === "POST");
+
+  expect(posts().length,).toBe(1,);
+  expect(JSON.parse(String(posts()[0]?.[1]?.body,),),).toEqual({ toId: "loc-b", mode: "walk", },);
+
+  await component.refresh();
+  expect(posts().length,).toBe(1,);
+});
+
+test("unresolved tiles and server-rejected hops surface a toast", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeTokenComponent(2,);
+  apiFetchMock.mockImplementation(async (url: string,) => {
+    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
+    if (url.includes("/zone-at?",)) { return Response.json({ data: null, },); }
+    return Response.json({ ok: true, },);
+  },);
+
+  clickToken(component, 2,);
+  await Bun.sleep(0,);
+  expect(toastMock.mock.calls.at(-1,)?.[0],).toBe("No destination at this tile",);
+
+  toastMock.mockClear();
+  apiFetchMock.mockImplementation(async (url: string,) => {
+    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
+    if (url.includes("/zone-at?",)) { return Response.json({ data: { locationId: "loc-b", }, },); }
+    if (url.endsWith("/travel",)) { return new Response(null, { status: 403, },); }
+    return Response.json({ ok: true, },);
+  },);
+
+  clickToken(component, 2,);
+  await Bun.sleep(0,);
+  expect(toastMock.mock.calls.at(-1,),).toEqual(["Travel was rejected", "error",],);
 });

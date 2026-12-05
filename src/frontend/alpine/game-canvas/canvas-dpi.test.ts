@@ -11,7 +11,7 @@ import type { GameCanvasComponent, } from "./index";
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 
 mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
-mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", }),);
+mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: () => {}, }),);
 
 // A static import would evaluate the module before these mock.module registrations.
 await import("./index");
