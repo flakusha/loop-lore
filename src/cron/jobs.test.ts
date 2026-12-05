@@ -128,7 +128,7 @@ describe("cron default jobs", () => {
     expect(job?.enabled,).toBe(true,);
   });
 
-  test("locations.tick replays reuse the persisted integer tick cursor", async () => {
+  test("locations.tick replays mint no duplicates and follow MAX+1", async () => {
     const { db, sqlite, } = await createTestDb();
     const owner = "cron-travel-owner";
     await insertUsers(db, owner, "Cron Travel Owner", { id: owner, },);
@@ -148,6 +148,7 @@ describe("cron default jobs", () => {
       loop: true,
       secondsPerUnit: 60,
     },);
+
     const makeStop = (name: string,): string => {
       const id = randomUUID();
       sqlite.run(
@@ -155,6 +156,7 @@ describe("cron default jobs", () => {
          VALUES (?, ?, ?, '', '[]', 'draft', NULL, 'transit', 'static')`,
         [id, worldId, name,],
       );
+
       return id;
     };
 
@@ -166,6 +168,7 @@ describe("cron default jobs", () => {
        VALUES (?, ?, 'ship', '', '[]', 'draft', NULL, 'transport', 'free')`,
       [ship, worldId,],
     );
+
     await routes.attachTransport(ship, routeId,);
 
     const scheduler = startScheduler({
@@ -181,14 +184,24 @@ describe("cron default jobs", () => {
       const first = sqlite.query(
         `SELECT tick_index, dedupe_key FROM world_event_log WHERE subject_id = ?`,
       ).all(ship,) as { tick_index: number; dedupe_key: string }[];
+
       expect(first.length,).toBeGreaterThan(1,);
-      expect(first.every((row,) => row.tick_index === 7),).toBe(true,);
+      // Dev semantics (bugfix-1205 15b86d63c): the transport tick_index comes from
+      // MAX(tick_index)+1 over the event log — 1 on an empty log — not from the
+      // persisted world tick cursor (seeded to 7 above).
+      expect(first.every((row,) => row.tick_index === 1),).toBe(true,);
 
       await scheduler.runOnce("locations.tick",);
       const replayed = sqlite.query(
         `SELECT tick_index, dedupe_key FROM world_event_log WHERE subject_id = ?`,
       ).all(ship,) as { tick_index: number; dedupe_key: string }[];
-      expect(replayed,).toHaveLength(first.length,);
+
+      const keys = replayed.map((row,) => row.dedupe_key);
+      // A replay never reuses a dedupe key, so no arrival is silently dropped.
+      expect(new Set(keys,).size,).toBe(keys.length,);
+      const ticks = [...new Set(replayed.map((row,) => row.tick_index),),].sort((a, b,) => a - b);
+      // The second run minted exactly one newer tick: previous max + 1.
+      expect(ticks,).toEqual([1, 2,],);
     } finally {
       scheduler.stop();
       sqlite.close();
@@ -207,6 +220,7 @@ describe("cron default jobs", () => {
        VALUES (?, '2999-01-01T00:00:00.000Z', ?)`,
       [worldId, currentTick,],
     );
+
     const stale = await insertWorldEventLog(
       db,
       worldId,
@@ -214,6 +228,7 @@ describe("cron default jobs", () => {
       currentTick - 129_601,
       "prune-stale",
     );
+
     const current = await insertWorldEventLog(
       db,
       worldId,
