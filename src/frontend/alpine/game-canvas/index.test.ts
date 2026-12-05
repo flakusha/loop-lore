@@ -292,7 +292,7 @@ async function makeBoundComponent(): Promise<GameCanvasComponent> {
 /** Serve the bound payload; `zonesStatus` drives the zone-read outcome. */
 function serveBound(zonesStatus = 200,): void {
   apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/game-state",)) { return Response.json(boundPayload,); }
+    if (url.endsWith("/game-state",)) { return Response.json({ data: boundPayload, },); }
     if (url.endsWith("/zones",)) {
       return zonesStatus === 200
         ? Response.json({ data: [boundZone,], },)
@@ -346,7 +346,7 @@ test("a malformed binding degrades to the bare grid without blanking", async () 
   const component = await makeBoundComponent();
   apiFetchMock.mockImplementation(async (url: string,) =>
     url.endsWith("/game-state",)
-      ? Response.json({ ...boundPayload, state: { ...boundPayload.state, cellSize: 0, }, },)
+      ? Response.json({ data: { ...boundPayload, state: { ...boundPayload.state, cellSize: 0, }, }, },)
       : Response.json({ ok: true, },)
   );
 
@@ -361,8 +361,10 @@ test("a bound grid wider than the render cap shows an explicit unsupported state
   apiFetchMock.mockImplementation(async (url: string,) =>
     url.endsWith("/game-state",)
       ? Response.json({
-        ...boundPayload,
-        state: { ...boundPayload.state, grid: { width: 100, height: 8, }, },
+        data: {
+          ...boundPayload,
+          state: { ...boundPayload.state, grid: { width: 100, height: 8, }, },
+        },
       },)
       : Response.json({ data: [boundZone,], },)
   );
