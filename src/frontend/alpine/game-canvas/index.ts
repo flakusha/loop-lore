@@ -232,6 +232,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/game-state`, {
           headers: { Accept: "application/json", },
+          allowNon2xx: true,
         },);
 
         if (destroyed) { return; }
@@ -246,19 +247,24 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
-          const payload = await safeResponseJson(res,) as GameStateBody;
+          const payload = await safeResponseJson(res,) as { data?: GameStateBody } | null;
           if (payload === null) {
             throw new Error("Malformed JSON response",);
           }
 
-          component.gameState = payload;
-          component.analysis = payload.analysis ?? null;
+          const body = payload.data;
+          if (body === undefined || body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          component.gameState = body;
+          component.analysis = body.analysis ?? null;
           // Drop a stale selection if the entity vanished from the new state.
-          if (component.selected && !payload.state.entities.some((e,) => e.id === component.selected?.id)) {
+          if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
             component.selected = null;
           }
 
-          if (component.cursorIndex >= payload.state.entities.length) {
+          if (component.cursorIndex >= body.state.entities.length) {
             component.cursorIndex = -1;
           }
 

@@ -21,7 +21,7 @@
  * safe JSON, and error handling — unifying frontend and backend fetch behavior.
  */
 
-import { type FetchFailure, safeFetch, } from "../utils";
+import { type FetchFailure, safeFetch, safeJsonStringify, } from "../utils";
 
 const API_BASE = "";
 
@@ -106,9 +106,29 @@ export function getThrownErrorMessage(error: unknown, fallback: string,): string
  */
 export async function feFetch(
   url: string,
-  options: RequestInit & { idempotencyKey?: string | true; stream?: boolean } = {},
+  options: RequestInit & {
+    idempotencyKey?: string | true;
+    stream?: boolean;
+    throwOnError?: boolean;
+    throwOnHttpError?: boolean;
+    throwOnNon2xx?: boolean;
+    allowNon2xx?: boolean;
+    allowNon2xxResponse?: boolean;
+    returnNon2xx?: boolean;
+    returnNon2xxResponse?: boolean;
+    returnResponseOnError?: boolean;
+  } = {},
 ): Promise<Response> {
   const csrf = getCsrfToken();
+
+  const throwOnError = options.throwOnError !== false &&
+    options.throwOnHttpError !== false &&
+    options.throwOnNon2xx !== false &&
+    options.allowNon2xx !== true &&
+    options.allowNon2xxResponse !== true &&
+    options.returnNon2xx !== true &&
+    options.returnNon2xxResponse !== true &&
+    options.returnResponseOnError !== true;
 
   // When the caller asks for an idempotency key (or supplies its own), mint
   // a fresh UUID per logical request and surface it as the Idempotency-Key
@@ -155,6 +175,26 @@ export async function feFetch(
   if (!result.ok) {
     if (result.status === 401) {
       throw new Error("Unauthorized",);
+    }
+
+    if (!throwOnError) {
+      const failure = result.error as FetchFailure;
+      const status = result.status ?? 0;
+      const nullBody = [204, 205, 304,].includes(status,);
+      let bodyInit: BodyInit | null = null;
+      if (!nullBody && failure?.body !== undefined) {
+        if (typeof failure.body === "string") {
+          bodyInit = failure.body;
+        } else {
+          const stringified = safeJsonStringify(failure.body,);
+          bodyInit = stringified.ok ? stringified.value : null;
+        }
+      }
+
+      return new Response(bodyInit, {
+        status,
+        headers: result.headers ?? new Headers(),
+      },);
     }
 
     // Attach the HTTP status so callers can distinguish expected states
