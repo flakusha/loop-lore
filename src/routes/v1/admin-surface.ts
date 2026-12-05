@@ -16,6 +16,7 @@ import { agentTokenRoutes, } from "../admin/agent-tokens";
 import { honkboxStatusRoutes, } from "../admin/honkbox-status";
 import { ownerSweepRoutes, } from "../admin/owner-sweep";
 import { sdTemplatesRoutes, } from "../admin/sd-templates";
+import { userWorktreeGrantRoutes, } from "../admin/user-worktree-grants";
 import { commandsRoutes, } from "../commands";
 import { exportRoutes, } from "../export";
 import { exportSseRoutes, } from "../export-sse";
@@ -51,6 +52,7 @@ export function adminSurface(opts: RegisterPluginsOpts,) {
     // RSI agent tokens (agent-api-router ticket) — split out of the admin
     // barrel (which is one .use short of TS2589); same admin triple guard.
     .use(agentTokenRoutes(handleOpts, prefix,),)
+    .use(userWorktreeGrantRoutes(handleOpts, prefix,),)
     // RSI #9 — read-only agent-actions audit surface, same admin guard.
     .use(agentActionsRoutes(handleOpts, prefix,),)
     // Operator sweep of a retired instance's in-flight rows; same admin guard.

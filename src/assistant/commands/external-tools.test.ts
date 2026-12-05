@@ -22,6 +22,18 @@ import { principalKind, } from "../../middleware/principal-kind";
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { Kysely, } from "kysely";
+import type { DB, } from "../../db/schema";
+import type {
+  ResolveUserWorktreeGrantInput,
+  UserWorktreeGrantResolution,
+} from "../../integrations/harness/repo-access/user-worktree-grants";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
 interface CallRecord {
   readonly name: string;
   readonly params: Record<string, unknown>;
@@ -347,5 +359,171 @@ describe("worktree-scoped external tool commands", () => {
     expect(calls[0]?.tool,).toBe(defaultRtk,);
     expect(calls[0]?.params,).toEqual({ argv: ["status",], },);
     expect(seen.root,).toBeUndefined();
+  });
+});
+
+/** Hook tests use a throwing DB sentinel: any accidental read fails the test. */
+const throwingDb = {
+  selectFrom: () => {
+    throw new Error("unexpected DB read",);
+  },
+} as unknown as Kysely<DB>;
+
+const grantedResolution: UserWorktreeGrantResolution = {
+  ok: true,
+  grant: {
+    id: "grant-1",
+    userId: "u-1",
+    worktreeRef: "agent-1",
+    grantedBy: "admin-1",
+    grantedAt: "2026-01-01 00:00:00",
+    expiresAt: null,
+    revokedAt: null,
+    revokedBy: null,
+  },
+};
+
+function refused(code: "no_active_grant" | "worktree_ref_invalid" | "worktree_mismatch",): UserWorktreeGrantResolution {
+  return { ok: false, code, message: `grant ${code}`, };
+}
+const grantPrincipal: RepoAccessPrincipal = { kind: principalKind("user",), userId: "u-1", };
+
+interface GrantSeen {
+  readonly refs: string[];
+  readonly userIds: string[];
+  grantCalls: number;
+  principal?: RepoAccessPrincipal;
+  root?: string;
+}
+
+function grantStub(
+  resolution: UserWorktreeGrantResolution,
+  overrides: {
+    readonly principal?: RepoAccessPrincipal;
+    readonly omitPrincipal?: boolean;
+    readonly noDb?: boolean;
+  } = {},
+) {
+  const calls: WorktreeCall[] = [];
+  const seen: GrantSeen = { refs: [], userIds: [], grantCalls: 0, };
+  const rootedRtk = stubTool(RTK_RUN,);
+  const rootedCtx = stubTool(CTX_CALL,);
+  const commands = createExternalToolCommands({
+    enabled: () => true,
+    execute: async (tool, params,) => {
+      calls.push({ tool, params, },);
+      return { content: "ok output", };
+    },
+    resolveGrant: async (input: ResolveUserWorktreeGrantInput,) => {
+      seen.grantCalls += 1;
+      seen.refs.push(input.worktreeRef,);
+      seen.userIds.push(input.userId,);
+      return resolution;
+    },
+    resolveWorktree: async (_ref, principal,) => {
+      seen.principal = principal;
+      return okResolution;
+    },
+    toolsForRoot: (root,) => {
+      seen.root = root;
+      return [rootedRtk, rootedCtx,];
+    },
+  },);
+
+  const ctx = {
+    chatId: "chat-1",
+    namedArgs: { worktree: "agent-1", },
+    positionalArgs: ["status", "--short",],
+    principal: overrides.omitPrincipal ? undefined : overrides.principal ?? grantPrincipal,
+    db: overrides.noDb ? undefined : throwingDb,
+    userId: "ctx-user-1",
+  };
+
+  return { calls, commands, ctx, rootedRtk, seen, };
+}
+
+describe("granted user worktree invocation", () => {
+  test("a live grant roots the tool at a path built from the stored bare ref", async () => {
+    for (const kind of ["user", "user-worktree",] as const) {
+      const principal: RepoAccessPrincipal = { kind: principalKind(kind,), userId: "u-1", };
+      const { calls, commands, ctx, rootedRtk, seen, } = grantStub(grantedResolution, { principal, },);
+      const result = await commands.rtk(["status", "--short",], ctx,);
+
+      expect(result.systemMessage,).toContain("ok output",);
+      expect(seen.grantCalls,).toBe(1,);
+      expect(seen.userIds,).toEqual(["u-1",],);
+      expect(seen.refs,).toEqual(["agent-1",],);
+      expect(seen.principal?.agentWorktree,).toBe(resolve(process.cwd(), "tree", "agent-1",),);
+      expect(seen.root,).toBe(resolvedRoot,);
+      expect(calls,).toHaveLength(1,);
+      expect(calls[0]?.tool,).toBe(rootedRtk,);
+    }
+  });
+
+  test("userId falls back to the server-derived ctx value", async () => {
+    const principal: RepoAccessPrincipal = { kind: principalKind("user",), userId: null, };
+    const { commands, ctx, seen, } = grantStub(grantedResolution, { principal, },);
+    const result = await commands.rtk(["status",], ctx,);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.userIds,).toEqual(["ctx-user-1",],);
+  });
+
+  test("missing grants, expired/revoked rows and mismatched refs run no tool", async () => {
+    for (
+      const resolution of [
+        refused("no_active_grant",),
+        refused("worktree_mismatch",),
+        refused("worktree_ref_invalid",),
+      ]
+    ) {
+      const { calls, commands, ctx, seen, } = grantStub(resolution,);
+      const result = await commands.rtk(["status",], ctx,);
+
+      expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
+      expect(calls,).toEqual([],);
+      expect(seen.root,).toBeUndefined();
+    }
+  });
+
+  test("a deps-only internal-service principal never reads a grant", async () => {
+    const service: RepoAccessPrincipal = { kind: principalKind("internal-service",), userId: null, };
+    const { calls, commands, ctx, seen, } = grantStub(grantedResolution, {
+      principal: service,
+      omitPrincipal: true,
+    },);
+
+    const result = await commands.rtk(["status",], ctx,);
+
+    expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
+    expect(seen.grantCalls,).toBe(0,);
+    expect(calls,).toEqual([],);
+  });
+
+  test("an assigned user skips the grant lookup entirely", async () => {
+    const { calls, commands, ctx, seen, } = grantStub(grantedResolution, { principal: assignedPrincipal, },);
+    const result = await commands.rtk(["status",], ctx,);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.grantCalls,).toBe(0,);
+    expect(calls,).toHaveLength(1,);
+  });
+
+  test("no flag reads neither the grant store nor the DB", async () => {
+    const { commands, ctx, seen, } = grantStub(grantedResolution,);
+    const result = await commands.rtk(["status",], { ...ctx, namedArgs: undefined, },);
+
+    expect(result.systemMessage,).toContain("ok output",);
+    expect(seen.grantCalls,).toBe(0,);
+    expect(seen.root,).toBeUndefined();
+  });
+
+  test("a user principal without ctx.db is refused before any grant read", async () => {
+    const { calls, commands, ctx, seen, } = grantStub(grantedResolution, { noDb: true, },);
+    const result = await commands.rtk(["status",], ctx,);
+
+    expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
+    expect(seen.grantCalls,).toBe(0,);
+    expect(calls,).toEqual([],);
   });
 });

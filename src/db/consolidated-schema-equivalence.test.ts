@@ -89,7 +89,7 @@ describe("consolidated migration baseline", () => {
     }
   });
 
-  test("has exactly 257 inline creates and both FTS tables", async () => {
+  test("has exactly 258 inline creates and both FTS tables", async () => {
     const creates = fileNames.flatMap((name,) => {
       const source = readFileSync(path.join(MIGRATIONS_DIR, name,), "utf-8",);
       return [...source.matchAll(/\.createTable\("([^"]+)",\)/g,),].map((m,) => m[1]!);

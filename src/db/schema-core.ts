@@ -2475,3 +2475,15 @@ export interface AccountTokens {
   created_at: number;
   channel: Generated<string>;
 }
+
+// ── user_worktree_grants ────────────────────────────────────────────
+export interface UserWorktreeGrants {
+  id: string;
+  user_id: string;
+  worktree_ref: string;
+  granted_by: string;
+  granted_at: Generated<string>;
+  expires_at: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+}

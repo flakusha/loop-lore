@@ -3396,6 +3396,16 @@ export const SCHEMA = new SchemaManifest()
     updated_at: col("text", { notNull: true, hasDefault: true, },),
     key_version: col("integer", { notNull: true, hasDefault: true, },),
   },)
+  .table("user_worktree_grants", {
+    id: col("text", { primaryKey: true, notNull: true, },),
+    user_id: col("text", { notNull: true, },),
+    worktree_ref: col("text", { notNull: true, },),
+    granted_by: col("text", { notNull: true, },),
+    granted_at: col("text", { notNull: true, hasDefault: true, },),
+    expires_at: col("text",),
+    revoked_at: col("text",),
+    revoked_by: col("text",),
+  },)
   .table("users", {
     id: col("text", { primaryKey: true, },),
     username: col("text", { notNull: true, },),

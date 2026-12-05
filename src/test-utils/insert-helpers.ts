@@ -7067,6 +7067,31 @@ export async function insertBackgroundJobs(
   return id;
 }
 
+/** Insert a user_worktree_grants row. */
+export async function insertUserWorktreeGrants(
+  db: Db,
+  user_id: string,
+  worktree_ref: string,
+  granted_by: string,
+  opts?: {
+    id?: string;
+    granted_at?: string;
+    expires_at?: string | null;
+    revoked_at?: string | null;
+    revoked_by?: string | null;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("user_worktree_grants",).values({
+    id,
+    user_id,
+    worktree_ref,
+    granted_by,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
 /** Insert a account_tokens row. */
 export async function insertAccountTokens(
   db: Db,
