@@ -238,3 +238,21 @@ test("a container resize redraws and the observer is released on destroy", async
   component.destroy();
   expect(observer?.disconnected,).toBe(true,);
 });
+
+test("keyboard selection uses the same CSS-pixel geometry under DPR and CSS scaling", async () => {
+  const root = new FakeRoot();
+  const component = await mountedComponent(root,);
+  root.canvas.cssScale = 0.5;
+
+  component.cycleToken(1,);
+  component.onCanvasKeydown({
+    key: "Enter",
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    preventDefault() {},
+  } as unknown as KeyboardEvent,);
+
+  expect(component.selected?.id,).toBe("e1",);
+  component.destroy();
+});

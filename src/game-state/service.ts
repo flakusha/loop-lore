@@ -76,6 +76,7 @@ export interface GameStateHistoryRow {
 }
 
 /**
+// hint: Structural and logic conflict. Both design and behavior differ.
  * Extract the first fenced game-state block from `content`, validate it,
  * and persist it for the chat.
  *
@@ -139,6 +140,7 @@ export async function extractAndStore(
  * against the previous persisted state.
  *
  * Ordering: `created_at` descending, ties broken by rowid descending.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * When `locationId` is set, only rows stored for that location are
  * considered, so a snapshot taken elsewhere never leaks into the view.
  * @param args - db handle, chat id, and optional location scope to query

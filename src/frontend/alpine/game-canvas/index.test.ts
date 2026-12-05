@@ -5,6 +5,9 @@
  *  htmx swaps, no stale fetch/draw, and canvas lookup scoped to Alpine $el. */
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { readFileSync, } from "node:fs";
+import { join, } from "node:path";
+import type { GameStateBody, } from "./draw";
 import type { GameCanvasComponent, } from "./index";
 
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
@@ -24,6 +27,10 @@ const factory = globalThis as unknown as { gameCanvas: () => GameCanvasComponent
 
 class FakeCanvas {
   clientWidth = 640;
+  clientHeight = 640;
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, };
+  }
   getContextCalls = 0;
   getContext(kind: string,) {
     this.getContextCalls += 1;
@@ -190,4 +197,142 @@ test("teardown touches canvas roots only, including the root itself", () => {
   expect(canvasDestroy,).toHaveBeenCalledTimes(1,);
   expect(unrelatedDestroy,).toHaveBeenCalledTimes(0,);
   expect(destroyedElements,).toEqual([canvasRoot,],);
+});
+
+const SCENE: GameStateBody = {
+  messageId: "m1",
+  createdAt: "2026-12-05T00:00:00Z",
+  state: {
+    grid: { width: 10, height: 10, },
+    entities: [
+      { id: "e1", name: "Aria", kind: "pc", x: 2, y: 3, },
+      { id: "e2", name: "Goblin", kind: "enemy", x: 6, y: 7, },
+    ],
+  },
+  analysis: { movements: [], added: ["e1", "e2",], removed: [], },
+};
+
+async function sceneComponent(): Promise<GameCanvasComponent> {
+  const root = new FakeRoot();
+  const component = makeComponent(root,);
+  await component.init();
+  component.gameState = SCENE;
+  component.analysis = SCENE.analysis;
+  // drawScene is mocked here; mirror the 10x48 CSS box it would size the canvas to.
+  root.canvas.clientWidth = 480;
+  root.canvas.clientHeight = 480;
+  return component;
+}
+
+function keyEvent(key: string, modified = false,): { event: KeyboardEvent; preventDefault: () => void } {
+  const preventDefault = mock(() => {},);
+  const event = {
+    key,
+    altKey: false,
+    ctrlKey: modified,
+    metaKey: false,
+    preventDefault,
+  } as unknown as KeyboardEvent;
+
+  return { event, preventDefault, };
+}
+
+test("pointer and keyboard selection share the selectAt hit-test seam", async () => {
+  const component = await sceneComponent();
+  const original = component.selectAt.bind(component,);
+  const coords: Array<[number, number,]> = [];
+  const seam = mock((x: number, y: number,) => {
+    coords.push([x, y,],);
+    original(x, y,);
+  },);
+
+  component.selectAt = seam;
+
+  // Pointer: center of e1 is (2.5, 3.5) cells at 48 CSS px each.
+  component.onCanvasClick({ clientX: 2.5 * 48, clientY: 3.5 * 48, } as MouseEvent,);
+
+  // Keyboard: arrow to e2, then Enter commits through the same seam.
+  component.cycleToken(1,);
+  component.onCanvasKeydown(keyEvent("Enter",).event,);
+
+  expect(seam,).toHaveBeenCalledTimes(2,);
+  expect(coords,).toEqual([
+    [2.5 * 48, 3.5 * 48,],
+    [6.5 * 48, 7.5 * 48,],
+  ],);
+
+  expect(component.selected?.id,).toBe("e2",);
+});
+
+test("arrow keys wrap through tokens without committing the selection", async () => {
+  const component = await sceneComponent();
+  component.cycleToken(1,);
+  expect(component.announcement,).toContain("Aria",);
+  component.cycleToken(1,);
+  expect(component.announcement,).toContain("Goblin",);
+  component.cycleToken(1,);
+  expect(component.announcement,).toContain("Aria",);
+  component.cycleToken(-1,);
+  expect(component.announcement,).toContain("Goblin",);
+  expect(component.selected,).toBeNull();
+});
+
+test("keydown maps arrows and Enter/Space, and ignores modified keys", async () => {
+  const component = await sceneComponent();
+  const cycle = mock(component.cycleToken.bind(component,),);
+  const activate = mock(component.activateToken.bind(component,),);
+  component.cycleToken = cycle;
+  component.activateToken = activate;
+
+  for (const key of ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown",]) {
+    const { event, preventDefault, } = keyEvent(key,);
+    component.onCanvasKeydown(event,);
+    expect(preventDefault,).toHaveBeenCalledTimes(1,);
+  }
+
+  expect(cycle,).toHaveBeenCalledTimes(4,);
+
+  for (const key of ["Enter", " ",]) {
+    component.onCanvasKeydown(keyEvent(key,).event,);
+  }
+
+  expect(activate,).toHaveBeenCalledTimes(2,);
+
+  component.onCanvasKeydown(keyEvent("ArrowRight", true,).event,);
+  expect(cycle,).toHaveBeenCalledTimes(4,);
+});
+
+test("a successful refresh announces the diff analysis", async () => {
+  apiFetchMock.mockImplementation(async () => new Response(JSON.stringify(SCENE,), { status: 200, },));
+  const component = makeComponent(new FakeRoot(),);
+  await component.init();
+
+  expect(component.analysis,).toEqual(SCENE.analysis,);
+  expect(component.announcement,).toBe("Moved: 0 · Added: 2 · Removed: 0",);
+});
+
+const canvasHtml = readFileSync(
+  join(import.meta.dir, "..", "..", "..", "components", "chat", "game-canvas.html",),
+  "utf8",
+);
+
+test("the canvas is focusable, named, and carries fallback text", () => {
+  const tag = canvasHtml.slice(canvasHtml.indexOf("<canvas",), canvasHtml.indexOf("</canvas>",),);
+  expect(tag,).toContain('tabindex="0"',);
+  expect(tag,).toMatch(/role="[a-z]+"/,);
+  expect(tag,).toContain("aria-label=",);
+  expect(tag,).toContain('@keydown="onCanvasKeydown($event)"',);
+  expect(tag,).toContain("selectable tokens",);
+});
+
+test("exactly one polite live region mirrors the announcement", () => {
+  expect(canvasHtml.match(/aria-live=/g,)?.length,).toBe(1,);
+  expect(canvasHtml,).toContain('aria-live="polite"',);
+  expect(canvasHtml,).toContain('x-text="announcement"',);
+});
+
+test("the refresh button has a 44px touch target", () => {
+  expect(canvasHtml,).toContain("game-canvas__refresh",);
+  expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-height:\s*44px/,);
+  expect(canvasHtml,).toMatch(/\.game-canvas__refresh\s*\{[^}]*min-width:\s*44px/,);
 });

@@ -30,12 +30,24 @@ export interface GameCanvasComponent {
   gameState: GameStateBody | null;
   analysis: GameStateBody["analysis"] | null;
   selected: GameCanvasEntity | null;
+  /** Index of the token under the keyboard cursor (-1 = none). */
+  cursorIndex: number;
+  /** Text mirrored into the single polite aria-live region. */
+  announcement: string;
   loading: boolean;
   error: string | null;
   init(): Promise<void>;
   destroy(): void;
   refresh(): Promise<void>;
   onCanvasClick(event: MouseEvent,): void;
+  /** Shared hit-test + selection seam; x/y are drawn CSS-pixel grid coords. */
+  selectAt(x: number, y: number,): void;
+  /** Move the keyboard cursor through tokens, wrapping at both ends. */
+  cycleToken(delta: number,): void;
+  /** Select the token under the cursor via selectAt (no second hit test). */
+  activateToken(): void;
+  /** Arrow keys cycle tokens; Enter/Space selects the current one. */
+  onCanvasKeydown(event: KeyboardEvent,): void;
   /** Locate the canvas element (raw closure scope has no Alpine $refs proxy). */
   _canvas(): HTMLCanvasElement | null;
   /** Redraw the canvas from the current gameState (private render pass). */
@@ -43,6 +55,23 @@ export interface GameCanvasComponent {
   /** Cell size: floor(container width / grid width) clamped to 16–48 px. */
   _cellSize(canvas: HTMLCanvasElement,): number;
 }
+
+/** Clamp a grid coordinate to the rendered cell range (shared by both paths). */
+function clampCell(value: number, cells: number,): number {
+  return Math.min(Math.max(value, 0,), cells - 1,);
+}
+
+/** Screen-reader description of a token. */
+function describeToken(entity: GameCanvasEntity, verb: string,): string {
+  return `${verb} ${entity.name}, ${entity.kind}, at (${entity.x}, ${entity.y})`;
+}
+
+/** Screen-reader text for the latest diff analysis. */
+function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
+  if (!analysis) { return ""; }
+  return `Moved: ${analysis.movements.length} · Added: ${analysis.added.length} · Removed: ${analysis.removed.length}`;
+}
+// hint: Structural and logic conflict. Both design and behavior differ.
 
 (globalThis as unknown as Record<string, unknown>).gameCanvas = function(): GameCanvasComponent {
   // Interval + visibilitychange listener handles, closed over so destroy()
@@ -117,6 +146,8 @@ export interface GameCanvasComponent {
     gameState: null,
     analysis: null,
     selected: null,
+    cursorIndex: -1,
+    announcement: "",
     loading: false,
     error: null,
 
@@ -205,6 +236,8 @@ export interface GameCanvasComponent {
           component.gameState = null;
           component.analysis = null;
           component.selected = null;
+          component.cursorIndex = -1;
+          component.announcement = "No game state yet";
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
@@ -219,6 +252,12 @@ export interface GameCanvasComponent {
           if (component.selected && !payload.state.entities.some((e,) => e.id === component.selected?.id)) {
             component.selected = null;
           }
+
+          if (component.cursorIndex >= payload.state.entities.length) {
+            component.cursorIndex = -1;
+          }
+
+          component.announcement = describeAnalysis(component.analysis,);
         }
       } catch (error) {
         component.error = error instanceof Error ? error.message : String(error,);
@@ -231,6 +270,8 @@ export interface GameCanvasComponent {
     },
 
     /**
+     * Map a pointer event into drawn CSS-pixel grid space, then delegate to
+     * the shared hit-test seam. Only coordinate mapping lives here.
      * @param {MouseEvent} event
      * @returns {void}
      */
@@ -253,13 +294,32 @@ export interface GameCanvasComponent {
       const scaleY = contentHeight > 0 ? (rows * cell) / contentHeight : 1;
       const px = (event.clientX - rect.left - borders.left) * scaleX;
       const py = (event.clientY - rect.top - borders.top) * scaleY;
-      // Nearest token whose center lies within half a cell of the click.
+      component.selectAt(px, py,);
+    },
+
+    /**
+     * The one hit-test + selection seam. Pointer clicks map their coordinates
+     * into this CSS-pixel grid space; keyboard activation passes a token's
+     * center. Neither path repeats the nearest-token math below.
+     * @param x - grid-space CSS pixel x
+     * @param y - grid-space CSS pixel y
+     * @returns {void}
+     */
+    selectAt(x: number, y: number,): void {
+      const state = component.gameState;
+      const canvas = component._canvas();
+      if (!state || !canvas) { return; }
+      const cell = component._cellSize(canvas,);
+      const cols = Math.min(state.state.grid.width, MAX_RENDER_CELLS,);
+      const rows = Math.min(state.state.grid.height, MAX_RENDER_CELLS,);
+
+      // Nearest token whose center lies within half a cell of the point.
       let best: GameCanvasEntity | null = null;
       let bestDist = Infinity;
       for (const e of state.state.entities) {
-        const ex = Math.min(Math.max(e.x, 0,), cols - 1,);
-        const ey = Math.min(Math.max(e.y, 0,), rows - 1,);
-        const dist = Math.hypot((ex + 0.5) * cell - px, (ey + 0.5) * cell - py,);
+        const ex = clampCell(e.x, cols,);
+        const ey = clampCell(e.y, rows,);
+        const dist = Math.hypot((ex + 0.5) * cell - x, (ey + 0.5) * cell - y,);
         if (dist < cell / 2 && dist < bestDist) {
           bestDist = dist;
           best = e;
@@ -267,9 +327,68 @@ export interface GameCanvasComponent {
       }
 
       component.selected = best;
+      component.cursorIndex = best ? state.state.entities.indexOf(best,) : -1;
+      component.announcement = best ? describeToken(best, "Selected",) : "Selection cleared";
       component._draw();
     },
 
+    /**
+     * Move the keyboard cursor through the entity list, wrapping at both ends.
+     * @param delta - -1 for previous, +1 for next
+     * @returns {void}
+     */
+    cycleToken(delta: number,): void {
+      const entities = component.gameState?.state.entities ?? [];
+      if (entities.length === 0) { return; }
+      const offset = component.cursorIndex + delta;
+      component.cursorIndex = ((offset % entities.length) + entities.length) % entities.length;
+      component.announcement = describeToken(entities[component.cursorIndex]!, "Focused",);
+      component._draw();
+    },
+
+    /**
+     * Select the token under the keyboard cursor by feeding its center to the
+     * shared seam — no second hit test.
+     * @returns {void}
+     */
+    activateToken(): void {
+      const state = component.gameState;
+      const entity = state?.state.entities[component.cursorIndex];
+      const canvas = component._canvas();
+      if (!state || !entity || !canvas) { return; }
+      const cols = Math.min(state.state.grid.width, MAX_RENDER_CELLS,);
+      const rows = Math.min(state.state.grid.height, MAX_RENDER_CELLS,);
+      const cell = component._cellSize(canvas,);
+      const x = (clampCell(entity.x, cols,) + 0.5) * cell;
+      const y = (clampCell(entity.y, rows,) + 0.5) * cell;
+      component.selectAt(x, y,);
+    },
+
+    /**
+     * Arrow keys move the token cursor; Enter/Space commits the selection.
+     * @param {KeyboardEvent} event
+     * @returns {void}
+     */
+    onCanvasKeydown(event: KeyboardEvent,): void {
+      if (event.altKey || event.ctrlKey || event.metaKey) { return; }
+      switch (event.key) {
+        case "ArrowLeft":
+        case "ArrowUp":
+          event.preventDefault();
+          component.cycleToken(-1,);
+          break;
+        case "ArrowRight":
+        case "ArrowDown":
+          event.preventDefault();
+          component.cycleToken(1,);
+          break;
+        case "Enter":
+        case " ":
+          event.preventDefault();
+          component.activateToken();
+          break;
+      }
+    },
     /**
      * Cell size: floor(container width / grid width) clamped to 16–48 px.
      * @param canvas - canvas whose container drives the cell size
@@ -319,7 +438,7 @@ export interface GameCanvasComponent {
         cols,
         rows,
         component._cellSize(canvas,),
-        component.selected?.id ?? null,
+        component.gameState?.state.entities[component.cursorIndex]?.id ?? component.selected?.id ?? null,
         currentDpr(),
       );
     },

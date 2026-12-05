@@ -10,8 +10,10 @@ import {
   insertActors,
   insertChats,
   insertGameStates,
+  insertLocations,
   insertMessages,
   insertUsers,
+  insertWorlds,
 } from "../test-utils/insert-helpers";
 import type { GameState, } from "./analyze";
 import { extractAndStore, getGameStateHistory, getLatestGameState, } from "./service";
@@ -39,6 +41,10 @@ describe("game-state service", () => {
     testDb = await createTestDb();
     database = testDb.db;
     const userId = await insertUsers(database, `game-state-user-${crypto.randomUUID()}`, "Game State User",);
+    const worldId = crypto.randomUUID();
+    await insertWorlds(database, userId, "game-state-world", { id: worldId, },);
+    await insertLocations(database, worldId, "loc-a", { id: "loc-a", },);
+    await insertLocations(database, worldId, "loc-b", { id: "loc-b", },);
     chatId = await insertChats(database, `game-state-chat-${crypto.randomUUID()}`, userId,);
     actorId = await insertActors(database, "Game State Narrator", {
       id: crypto.randomUUID(),
@@ -72,6 +78,29 @@ describe("game-state service", () => {
       expect(row.chat_id,).toBe(chatId,);
       expect(row.message_id,).toBe(messageId,);
       expect(JSON.parse(row.state,),).toEqual(snapshot([entity("hero", 1, 2,),],),);
+    });
+
+    it("stamps snapshots with the chat current location", async () => {
+      const userId = await insertUsers(database, `gs-stamp-${crypto.randomUUID()}`, "Stamp",);
+      const locatedChatId = await insertChats(database, `gs-stamp-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      const id = await extractAndStore({
+        database,
+        chatId: locatedChatId,
+        messageId: null,
+        content: block(snapshot([entity("hero", 1, 1,),],),),
+      },);
+
+      expect(id,).not.toBeNull();
+      const row = await database
+        .selectFrom("game_states",)
+        .select("location_id",)
+        .where("id", "=", id as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.location_id,).toBe("loc-a",);
     });
 
     it("returns null without inserting a row for malformed JSON", async () => {
@@ -209,6 +238,58 @@ describe("game-state service", () => {
         added: ["hero",],
         removed: [],
       },);
+    });
+
+    it("ignores snapshots from a previous location but keeps history", async () => {
+      const userId = await insertUsers(database, `gs-loc-${crypto.randomUUID()}`, "Located",);
+      const locatedChatId = await insertChats(database, `gs-loc-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      const oldId = await insertGameStates(database, locatedChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 1, 1,),],),),
+        location_id: "loc-a",
+      },);
+
+      const before = await getLatestGameState({ database, chatId: locatedChatId, },);
+      expect(before?.state.entities,).toEqual([entity("hero", 1, 1,),],);
+
+      await database
+        .updateTable("chats",)
+        .set({ current_location_id: "loc-b", },)
+        .where("id", "=", locatedChatId,)
+        .execute();
+
+      expect(await getLatestGameState({ database, chatId: locatedChatId, },),).toBeNull();
+      expect((await getGameStateHistory({ database, chatId: locatedChatId, },)).map((r,) => r.id),).toContain(oldId,);
+
+      await insertGameStates(database, locatedChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 9, 9,),],),),
+        location_id: "loc-b",
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: locatedChatId, },);
+      expect(latest?.state.entities,).toEqual([entity("hero", 9, 9,),],);
+      expect(latest?.analysis?.added,).toEqual(["hero",],);
+    });
+
+    it("serves legacy NULL-location snapshots until the chat gets a location", async () => {
+      const userId = await insertUsers(database, `gs-null-${crypto.randomUUID()}`, "Null",);
+      const chatIdLegacy = await insertChats(database, `gs-null-${crypto.randomUUID()}`, userId,);
+      await insertGameStates(database, chatIdLegacy, {
+        state: JSON.stringify(snapshot([entity("hero", 4, 4,),],),),
+      },);
+
+      expect((await getLatestGameState({ database, chatId: chatIdLegacy, },))?.state.entities,)
+        .toEqual([entity("hero", 4, 4,),],);
+
+      await database
+        .updateTable("chats",)
+        .set({ current_location_id: "loc-a", },)
+        .where("id", "=", chatIdLegacy,)
+        .execute();
+
+      expect(await getLatestGameState({ database, chatId: chatIdLegacy, },),).toBeNull();
     });
 
     it("degrades a legacy invalid row to null instead of a 5xx response", async () => {

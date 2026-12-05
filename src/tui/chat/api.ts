@@ -53,16 +53,27 @@ export function failureReason(
     (payload.error?.startsWith("NSFW access denied: ",) ? payload.error.slice(20,) : undefined);
 }
 
-/** Surface the server stable reason code from a captured 403 body. */
-function sendFailureMessage(error: Error,): string {
-  const body = (error as Error & { body?: unknown }).body;
-  let reason: string | undefined;
+/** Envelope fields a failure body can carry (also read by `failureReason`). */
+type FailureEnvelope = Parameters<typeof failureReason>[0];
+/** Surface a stable reason from a captured failure body. Typed VN 409s win. */
+function sendFailureMessage(error: Error, status?: number,): string {
+  const failure = error as Error & { body?: unknown };
+  const body = failure.body;
+  let envelope: FailureEnvelope | undefined;
   if (typeof body === "string") {
-    const parsed = jsonParseOr<{ code?: string; error?: string; data?: { reason?: string } }>(body, {},);
-    reason = failureReason(parsed,);
-    if (!reason && body.startsWith("NSFW access denied: ",)) { reason = body.slice(20,); }
+    envelope = jsonParseOr<FailureEnvelope>(body, {},);
   } else if (body && typeof body === "object") {
-    reason = failureReason(body as never,);
+    envelope = body as FailureEnvelope;
+  }
+
+  const typed = envelope?.data?.reason;
+  if (status === 409 && (typed === "pending_choice" || typed === "pending_question")) {
+    return typed === "pending_choice" ? "VN choice pending" : "VN question pending";
+  }
+
+  const reason = envelope ? failureReason(envelope,) : undefined;
+  if (!reason && typeof body === "string" && body.startsWith("NSFW access denied: ",)) {
+    return error.message + ": " + body.slice(20,);
   }
 
   return reason ? error.message + ": " + reason : error.message;
@@ -128,7 +139,7 @@ export async function handleSend(
     host.setStreamContent?.(null,);
 
     if (!result.ok) {
-      host.showError(sendFailureMessage(result.error,),);
+      host.showError(sendFailureMessage(result.error, result.status,),);
       return;
     }
 

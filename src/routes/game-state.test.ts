@@ -12,7 +12,12 @@ import type { GameState, } from "../game-state/analyze";
 import { extractAndStore, } from "../game-state/service";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, insertGameStates, } from "../test-utils/insert-helpers";
+import {
+  insertChats,
+  insertGameStates,
+  insertLocations,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { gameStateRoutes, } from "./game-state";
 
@@ -75,6 +80,10 @@ describe("gameStateRoutes", () => {
       },)
       .execute();
 
+    await insertWorlds(db, userId, "game-state-route-world", { id: "gs-route-world", },);
+    await insertLocations(db, "gs-route-world", "loc-a", { id: "loc-a", },);
+    await insertLocations(db, "gs-route-world", "loc-b", { id: "loc-b", },);
+
     chatId = await insertChats(db, `chat-${crypto.randomUUID()}`, userId,);
     emptyChatId = await insertChats(db, `chat-empty-${crypto.randomUUID()}`, userId,);
   },);
@@ -115,6 +124,46 @@ describe("gameStateRoutes", () => {
     expect(body.data.state.entities,).toEqual([entity("hero", 1, 1,),],);
     expect(body.data.analysis,).not.toBeNull();
     expect(body.data.createdAt,).toBeTypeOf("string",);
+  });
+
+  it("GET /chats/:id/game-state stops serving the old location grid", async () => {
+    const chat = await insertChats(db, `chat-loc-${crypto.randomUUID()}`, userId, {
+      current_location_id: "loc-a",
+    },);
+
+    await insertGameStates(db, chat, {
+      state: JSON.stringify(snapshot([entity("hero", 2, 2,),],),),
+      location_id: "loc-a",
+    },);
+
+    const app = createApp(db, userId,);
+    const url = `http://localhost/api/chats/${chat}/game-state`;
+    const before = await app.handle(new Request(url,),);
+    expect(before.status,).toBe(200,);
+
+    await db
+      .updateTable("chats",)
+      .set({ current_location_id: "loc-b", },)
+      .where("id", "=", chat,)
+      .execute();
+
+    const stale = await app.handle(new Request(url,),);
+    expect(stale.status,).toBe(404,);
+
+    const history = await app.handle(new Request(`http://localhost/api/chats/${chat}/game-states`,),);
+    expect(history.status,).toBe(200,);
+    const historyBody = (await history.json()) as { data: unknown[] };
+    expect(historyBody.data,).toHaveLength(1,);
+
+    await insertGameStates(db, chat, {
+      state: JSON.stringify(snapshot([entity("hero", 5, 5,),],),),
+      location_id: "loc-b",
+    },);
+
+    const fresh = await app.handle(new Request(url,),);
+    expect(fresh.status,).toBe(200,);
+    const freshBody = (await fresh.json()) as { data: { state: GameState } };
+    expect(freshBody.data.state.entities,).toEqual([entity("hero", 5, 5,),],);
   });
 
   it("GET /chats/:id/game-state returns 404 for a legacy invalid row", async () => {
