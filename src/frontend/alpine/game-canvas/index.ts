@@ -45,6 +45,10 @@ export interface GameCanvasComponent {
   // can tear both down deterministically.
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let onVisibility: (() => void) | null = null;
+  // htmx-swap self-teardown handle (chat-panels.ts pattern): the canvas
+  // partial is replaced without an Alpine teardown hook, so the component
+  // watches its own element and destroys itself once the swap drops it.
+  let detachObserver: MutationObserver | null = null;
 
   const component: GameCanvasComponent = {
     chatId: null,
@@ -71,6 +75,19 @@ export interface GameCanvasComponent {
         }
       }, POLL_INTERVAL_MS,);
 
+      // Nothing calls destroy() when an htmx swap replaces the partial (the
+      // VN renderer leans on the chat lifecycle for the same reason), so the
+      // component watches its own canvas like chat-panels watches its root:
+      // once the element leaves the document the poll loop is dropped.
+      const el = component._canvas();
+      if (el && detachObserver === null) {
+        detachObserver = new MutationObserver(() => {
+          if (!document.contains(el,)) { component.destroy(); }
+        },);
+
+        detachObserver.observe(document.body, { childList: true, subtree: true, },);
+      }
+
       return component.refresh();
     },
 
@@ -86,6 +103,11 @@ export interface GameCanvasComponent {
       if (onVisibility) {
         document.removeEventListener("visibilitychange", onVisibility,);
         onVisibility = null;
+      }
+
+      if (detachObserver !== null) {
+        detachObserver.disconnect();
+        detachObserver = null;
       }
     },
 

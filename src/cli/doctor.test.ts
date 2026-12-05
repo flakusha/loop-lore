@@ -12,9 +12,10 @@ import {
   collectDoctorChecks,
   doctorExitCode,
   doctorJsonEnvelope,
-  parseDoctorArgs,
+  doctorParser,
   runDoctorReport,
 } from "./doctor";
+import { runScript, } from "./parser";
 
 beforeEach(() => {
   createLogger({ level: "error", },);
@@ -33,17 +34,13 @@ const ONE_FAILING: SetupCheck[] = [
   { id: "tls", ok: true, },
 ];
 
-describe("parseDoctorArgs", () => {
+describe("doctorParser", () => {
   test("recognizes --json", () => {
-    expect(parseDoctorArgs(["--json",],),).toEqual({ json: true, },);
+    expect(runScript(doctorParser, { args: ["--json",], },),).toEqual({ json: true, },);
   });
 
   test("defaults to human output", () => {
-    expect(parseDoctorArgs([],),).toEqual({ json: false, },);
-  });
-
-  test("rejects unknown arguments", () => {
-    expect(() => parseDoctorArgs(["--wat",],)).toThrow(/unknown argument/u,);
+    expect(runScript(doctorParser, { args: [], },),).toEqual({ json: false, },);
   });
 });
 

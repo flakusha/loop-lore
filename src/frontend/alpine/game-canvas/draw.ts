@@ -61,13 +61,20 @@ export const KIND_COLORS: Record<string, string> = {
  * @returns nothing
  */
 export function drawPlaceholder(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,): void {
-  canvas.width = 320;
-  canvas.height = 120;
-  ctx.clearRect(0, 0, canvas.width, canvas.height,);
+  // Backing store scales with devicePixelRatio; the CSS size stays fixed so
+  // layout and the CSS-px click math are unaffected. Single-expression
+  // fallback: DPR is a positive finite number in every real browser.
+  const dpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio || 1;
+  canvas.width = Math.round(320 * dpr,);
+  canvas.height = Math.round(120 * dpr,);
+  canvas.style.width = "320px";
+  canvas.style.height = "120px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0,);
+  ctx.clearRect(0, 0, 320, 120,);
   ctx.fillStyle = "#9ca3af";
   ctx.font = "13px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("No scene state yet", canvas.width / 2, canvas.height / 2,);
+  ctx.fillText("No scene state yet", 160, 60,);
 }
 
 /**
@@ -91,9 +98,20 @@ export function drawScene(
 ): void {
   const { entities, items, caption, } = state;
   const canvas = ctx.canvas;
-  canvas.width = cols * cell;
-  canvas.height = rows * cell;
-  ctx.clearRect(0, 0, canvas.width, canvas.height,);
+  // devicePixelRatio-aware backing store: the CSS size stays cols*cell so
+  // the click math in onCanvasClick (getBoundingClientRect, CSS px) keeps
+  // working unchanged — only the raster sharpens. No ResizeObserver: the
+  // cell derives from clientWidth at every draw, and draws already re-run
+  // on each poll, refresh and selection.
+  const dpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio || 1;
+  const w = cols * cell;
+  const h = rows * cell;
+  canvas.width = Math.round(w * dpr,);
+  canvas.height = Math.round(h * dpr,);
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0,);
+  ctx.clearRect(0, 0, w, h,);
 
   // Grid lines.
   ctx.strokeStyle = "#e5e7eb";
@@ -101,12 +119,12 @@ export function drawScene(
   ctx.beginPath();
   for (let i = 0; i <= cols; i++) {
     ctx.moveTo(i * cell + 0.5, 0,);
-    ctx.lineTo(i * cell + 0.5, canvas.height,);
+    ctx.lineTo(i * cell + 0.5, h,);
   }
 
   for (let j = 0; j <= rows; j++) {
     ctx.moveTo(0, j * cell + 0.5,);
-    ctx.lineTo(canvas.width, j * cell + 0.5,);
+    ctx.lineTo(w, j * cell + 0.5,);
   }
 
   ctx.stroke();
@@ -154,6 +172,6 @@ export function drawScene(
   if (caption) {
     ctx.fillStyle = "#6b7280";
     ctx.textAlign = "left";
-    ctx.fillText(caption.slice(0, 80,), 4, canvas.height - 4,);
+    ctx.fillText(caption.slice(0, 80,), 4, h - 4,);
   }
 }

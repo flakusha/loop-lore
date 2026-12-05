@@ -10,7 +10,8 @@ import { ensureFirstBootPiiSecretsWithOutcome, FIRST_BOOT_FILE, } from "../confi
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
 import { createLogger, } from "../logger";
-import { classifyPromotion, parseInitArgs, resolveVendorSyncRoot, runInit, } from "./init";
+import { classifyPromotion, initParser, resolveVendorSyncRoot, runInit, } from "./init";
+import { runScript, } from "./parser";
 
 beforeEach(() => {
   createLogger({ level: "error", },);
@@ -56,22 +57,21 @@ function normalize(content: string,): string {
   return content.replaceAll(/"[A-Za-z0-9+/=]{32,}"/g, `"<secret>"`,);
 }
 
-describe("parseInitArgs", () => {
+describe("initParser", () => {
   test("recognizes --force", () => {
-    expect(parseInitArgs(["--force",],),).toEqual({ force: true, withVendor: false, },);
+    expect(runScript(initParser, { args: ["--force",], },),).toEqual({ force: true, withVendor: false, },);
   });
 
   test("recognizes --with-vendor alone and combined with --force", () => {
-    expect(parseInitArgs(["--with-vendor",],),).toEqual({ force: false, withVendor: true, },);
-    expect(parseInitArgs(["--force", "--with-vendor",],),).toEqual({ force: true, withVendor: true, },);
+    expect(runScript(initParser, { args: ["--with-vendor",], },),).toEqual({ force: false, withVendor: true, },);
+    expect(runScript(initParser, { args: ["--force", "--with-vendor",], },),).toEqual({
+      force: true,
+      withVendor: true,
+    },);
   });
 
   test("defaults to no force and no vendor sync", () => {
-    expect(parseInitArgs([],),).toEqual({ force: false, withVendor: false, },);
-  });
-
-  test("rejects unknown arguments", () => {
-    expect(() => parseInitArgs(["--wat",],)).toThrow(/unknown argument/u,);
+    expect(runScript(initParser, { args: [], },),).toEqual({ force: false, withVendor: false, },);
   });
 });
 

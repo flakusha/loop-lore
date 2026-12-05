@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
 
 /**
  * Reporting for the parallel check runner: stdout verdicts with fail-log
@@ -166,6 +167,13 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
   const advisoryCount = checks.filter((check,) => check.advisory === true && !check.passed && !check.skipped).length;
   const failedCount = checks.length - passedCount - skippedCount - advisoryCount;
   const durationMs = checks.reduce((sum, check,) => sum + (check.durationMs ?? 0), 0,);
+  // Structured failing SET, not just the count: sorted gate names under the
+  // same predicate as failedCount, so two runs compare as sets (stable
+  // across reruns even as output text shifts).
+  const failedGates = checks
+    .filter((check,) => !check.passed && !check.skipped && check.advisory !== true)
+    .map((check,) => check.name)
+    .sort();
 
   return {
     schemaVersion: 2,
@@ -199,6 +207,7 @@ export function buildReport({ exitCode, checks, nonBlocking, gpgPrecheck, },) {
       skipped: skippedCount,
       advisory: advisoryCount,
       failed: failedCount,
+      failedGates,
       durationMs,
     },
     // ponytail: PASS stays output-free for every gate except the coverage
