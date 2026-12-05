@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 335
+// size-allow: 400
 // Single built-in job catalog for the cron scheduler.
 // src/cron/jobs.ts — Built-in job catalog for the cron scheduler.
 //
@@ -381,6 +381,23 @@ export function defaultJobs(): CronJobDef[] {
         } catch (error) {
           logger.warn("failure cluster mining failed", { module: "cron", error: String(error,), },);
         }
+      },
+    },),
+    defineJob({
+      name: "models.shadow-grade",
+      schedule: "@daily",
+      enabled: false,
+      // Explicit config override is the only opt-in: runOnce() ignores
+      // `enabled`, so the body re-checks before touching the database.
+      // Lazy like every catalog job: a static import would pull the grading
+      // and DB service graph into server boot for a disabled job.
+      run: async ({ database, config, },) => {
+        if (config.cron.jobs?.["models.shadow-grade"]?.enabled !== true) {
+          return { skipped: "disabled", };
+        }
+
+        const { runShadowGradingFromAttempts, } = await import("../models/grading-shadow");
+        return runShadowGradingFromAttempts(database, { rubricVersion: "shadow-v1", },);
       },
     },),
   ];

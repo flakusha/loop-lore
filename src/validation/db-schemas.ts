@@ -4360,3 +4360,46 @@ export const UserWorktreeGrantsSchema = t.Object({
   revoked_at: t.Optional(t.String(),),
   revoked_by: t.Optional(t.String(),),
 },);
+
+// ── grading_runs ────────────────────────────────────────────
+export const GradingRunsSchema = t.Object({
+  kind: t.String(),
+  status: t.String(),
+  rubric_version: t.String(),
+  idempotency_key: t.String(),
+  started_at: t.String(),
+  filter_json: t.Optional(t.String(),),
+  source_cursor_from: t.Optional(t.String(),),
+  source_cursor_to: t.Optional(t.String(),),
+  finished_at: t.Optional(t.String(),),
+  stats_json: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  created_by: t.Optional(t.String(),),
+},);
+
+// ── model_characteristics ────────────────────────────────────────────
+export const ModelCharacteristicsSchema = t.Object({
+  provider: t.String(),
+  model: t.String(),
+  profile: t.String(),
+  tier: t.String(),
+  task_type: t.String(),
+  surface: t.String(),
+  context_band: t.String(),
+  verdict: t.String(),
+  window_start: t.String(),
+  window_end: t.String(),
+  rubric_version: t.String(),
+  confidence: t.Optional(t.Number(),),
+  sample_count: t.Optional(t.Number(),),
+  use_scenario_tags_json: t.Optional(t.String(),),
+  pitfall_tags_json: t.Optional(t.String(),),
+  evidence_refs_json: t.Optional(t.String(),),
+  quality_score: t.Optional(t.Number(),),
+  error_rate: t.Optional(t.Number(),),
+  latency_p50_ms: t.Optional(t.Number(),),
+  latency_p95_ms: t.Optional(t.Number(),),
+  cost_per_1k_observed: t.Optional(t.Number(),),
+  last_graded_at: t.Optional(t.String(),),
+  source: t.Optional(t.String(),),
+},);

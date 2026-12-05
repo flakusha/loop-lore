@@ -2487,3 +2487,48 @@ export interface UserWorktreeGrants {
   revoked_at: string | null;
   revoked_by: string | null;
 }
+
+// ── grading_runs ────────────────────────────────────────────
+export interface GradingRuns {
+  id: string;
+  kind: string;
+  status: string;
+  rubric_version: string;
+  filter_json: string | null;
+  source_cursor_from: string | null;
+  source_cursor_to: string | null;
+  idempotency_key: string;
+  started_at: string;
+  finished_at: string | null;
+  stats_json: string | null;
+  created_at: Generated<string>;
+  created_by: string | null;
+}
+
+// ── model_characteristics ────────────────────────────────────────────
+export interface ModelCharacteristics {
+  id: string;
+  provider: string;
+  model: string;
+  profile: string;
+  tier: string;
+  task_type: string;
+  surface: string;
+  context_band: string;
+  verdict: string;
+  confidence: number | null;
+  sample_count: number | null;
+  use_scenario_tags_json: string | null;
+  pitfall_tags_json: string | null;
+  evidence_refs_json: string | null;
+  quality_score: number | null;
+  error_rate: number | null;
+  latency_p50_ms: number | null;
+  latency_p95_ms: number | null;
+  cost_per_1k_observed: number | null;
+  window_start: string;
+  window_end: string;
+  last_graded_at: string | null;
+  rubric_version: string;
+  source: string | null;
+}
