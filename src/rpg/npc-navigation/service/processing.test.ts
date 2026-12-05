@@ -38,6 +38,14 @@ async function makeLocation(worldId: string, name: string,) {
   return locationId;
 }
 
+/** Seed the stored connection graph for an NPC start location. */
+async function connectLocations(fromId: string, toIds: string[],): Promise<void> {
+  await db.updateTable("locations",)
+    .set({ connections: JSON.stringify(toIds,), },)
+    .where("id", "=", fromId,)
+    .execute();
+}
+
 async function makeNpc(
   worldId: string,
   locationId: string,
@@ -152,8 +160,9 @@ describe("processMovementTick", () => {
     const { worldId: worldA, } = await makeWorld("world-a",);
     const { worldId: worldB, } = await makeWorld("world-b",);
     const locA = await makeLocation(worldA, "cafe",);
-    await makeLocation(worldA, "garden",);
+    const garden = await makeLocation(worldA, "garden",);
     const locB = await makeLocation(worldB, "pub",);
+    await connectLocations(locA, [garden,],);
     await makeNpc(worldA, locA, { movementPattern: MovementPattern.Wander, },);
     await makeNpc(worldB, locB, { movementPattern: MovementPattern.Wander, },);
     const resultsA = await processMovementTick(db, worldA,);
@@ -172,8 +181,9 @@ describe("processMovementTick", () => {
   test("wander NPC with connected locations moves to one of them", async () => {
     const { worldId, } = await makeWorld("wander-world",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -190,8 +200,9 @@ describe("processMovementTick", () => {
   test("injected rng pins the wander destination — the draw is not global", async () => {
     const { worldId, } = await makeWorld("rng-a",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -215,8 +226,9 @@ describe("processMovementTick", () => {
   test("injected rng selects a different destination when the draw differs", async () => {
     const { worldId, } = await makeWorld("rng-b",);
     const loc = await makeLocation(worldId, "crossroads",);
-    await makeLocation(worldId, "forest",);
-    await makeLocation(worldId, "village",);
+    const forest = await makeLocation(worldId, "forest",);
+    const village = await makeLocation(worldId, "village",);
+    await connectLocations(loc, [forest, village,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
@@ -235,11 +247,12 @@ describe("processMovementTick", () => {
   test("injected nowMs pins lastMovedAt for a pinned tick", async () => {
     const { worldId, } = await makeWorld("now",);
     const loc = await makeLocation(worldId, "gate",);
+    const forest = await makeLocation(worldId, "forest",);
+    await connectLocations(loc, [forest,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Wander,
     },);
 
-    await makeLocation(worldId, "forest",);
     const nowMs = 1_700_000_000_000;
 
     await processMovementTick(db, worldId, { rng: () => 0, nowMs, },);
@@ -265,8 +278,9 @@ describe("processMovementTick", () => {
   test("iterates NPCs in actor_id order so a seeded stream maps draw to NPC stably", async () => {
     const { worldId, } = await makeWorld("draw-order",);
     const loc = await makeLocation(worldId, "plaza",);
-    await makeLocation(worldId, "north",);
-    await makeLocation(worldId, "south",);
+    const north = await makeLocation(worldId, "north",);
+    const south = await makeLocation(worldId, "south",);
+    await connectLocations(loc, [north, south,],);
 
     // Two wanderers, one shared stream: first draw 0 -> index 0, second
     // draw 0.99 -> last index. Whichever NPC is iterated FIRST gets the
@@ -338,8 +352,9 @@ describe("processMovementTick", () => {
   test("flee NPC with connected locations moves to one of them", async () => {
     const { worldId, } = await makeWorld("flee-world",);
     const loc = await makeLocation(worldId, "bridge",);
-    await makeLocation(worldId, "cave",);
-    await makeLocation(worldId, "tower",);
+    const cave = await makeLocation(worldId, "cave",);
+    const tower = await makeLocation(worldId, "tower",);
+    await connectLocations(loc, [cave, tower,],);
     const actorId = await makeNpc(worldId, loc, {
       movementPattern: MovementPattern.Flee,
     },);
