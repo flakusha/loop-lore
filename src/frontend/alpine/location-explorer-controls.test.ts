@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test, vi, } from "bun:test";
 import type { ExplorerLocation, ExplorerLocationState, } from "./location-explorer";
 import { locationExplorerControls, matchesKind, } from "./location-explorer-controls";
 
@@ -185,6 +185,7 @@ describe("locationExplorerControls hover/navigate with window", () => {
   const realWindow = (globalThis as { window?: unknown }).window;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     (globalThis as { window?: unknown }).window = {
       clearTimeout,
       setTimeout,
@@ -193,54 +194,47 @@ describe("locationExplorerControls hover/navigate with window", () => {
   },);
 
   afterEach(() => {
+    vi.useRealTimers();
     (globalThis as { window?: unknown }).window = realWindow;
   },);
 
-  test("hoverLoc schedules selectLoc after the throttle delay", async () => {
+  test("hoverLoc schedules selectLoc after the throttle delay", () => {
     const selectLoc = mock(async (_locId: string,) => {},);
     const ctx = makeCtx({ selectLoc, },);
     locationExplorerControls.hoverLoc.call(ctx, "loc-1",);
     expect(ctx._hoveredLocId,).toBe("loc-1",);
     expect(ctx._hoverTimer,).not.toBe(0,);
-    // Poll for the debounced run instead of a fixed sleep: under full-suite
-    // load a 350ms timer can fire well past a fixed 350ms wait (flake).
-    const deadline = Date.now() + 10_000;
-    while (selectLoc.mock.calls.length === 0 && Date.now() < deadline) {
-      await new Promise<void>((resolve,) => setTimeout(resolve, 25,));
-    }
+
+    // Drive the production 350ms throttle on the fake clock: a real sleep
+    // races the timer under parallel load and adds the delay to the suite.
+    vi.advanceTimersByTime(350,);
 
     expect(selectLoc,).toHaveBeenCalledTimes(1,);
     expect(selectLoc.mock.calls[0]?.[0],).toBe("loc-1",);
   });
 
-  test("moving to another row cancels the pending preview", async () => {
+  test("moving to another row cancels the pending preview", () => {
     const selectLoc = mock(async (_locId: string,) => {},);
     const ctx = makeCtx({ selectLoc, },);
     locationExplorerControls.hoverLoc.call(ctx, "loc-1",);
     locationExplorerControls.hoverLoc.call(ctx, "loc-2",);
-    const deadline = Date.now() + 10_000;
-    while (selectLoc.mock.calls.length === 0 && Date.now() < deadline) {
-      await new Promise<void>((resolve,) => setTimeout(resolve, 25,));
-    }
 
+    vi.advanceTimersByTime(350,);
     expect(selectLoc.mock.calls,).toEqual([["loc-2",],],);
-    // Fixed wait past the 350ms throttle: proves the superseded timer never
-    // fires. Deterministic time control is unavailable in this bun version
-    // (no mock.timers), so a genuine delay is required for the negative
-    // assertion.
-    await new Promise<void>((resolve,) => setTimeout(resolve, 400,));
+    // Advance past the throttle again: the superseded timer must never fire.
+    vi.advanceTimersByTime(400,);
     expect(selectLoc.mock.calls,).toEqual([["loc-2",],],);
   });
 
-  test("leaveLoc cancels the pending preview", async () => {
+  test("leaveLoc cancels the pending preview", () => {
     const selectLoc = mock(async (_locId: string,) => {},);
     const ctx = makeCtx({ selectLoc, },);
     locationExplorerControls.hoverLoc.call(ctx, "loc-1",);
     locationExplorerControls.leaveLoc.call(ctx,);
     expect(ctx._hoveredLocId,).toBe("",);
-    // Fixed wait past the 350ms throttle — see the note above on why the
-    // negative assertion needs a genuine delay.
-    await new Promise<void>((resolve,) => setTimeout(resolve, 400,));
+
+    // Advance past the throttle: the cancelled preview must never fire.
+    vi.advanceTimersByTime(400,);
     expect(selectLoc,).not.toHaveBeenCalled();
   });
 

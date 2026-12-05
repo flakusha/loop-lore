@@ -96,8 +96,12 @@ describe("scanPatchForSecrets performance", () => {
     const body = Array.from({ length: 4000, }, (_, i,) => `+const line${i} = "value${i}";`,).join("\n",);
     const diff = `--- a/src/big.ts\n+++ b/src/big.ts\n@@ -1,1 +1,4000 @@\n${body}\n`;
     expect(diff.length,).toBeGreaterThan(100_000,);
-    const started = performance.now();
     expect(scanPatchForSecrets(diff,),).toEqual([],);
-    expect(performance.now() - started,).toBeLessThan(500,);
+    // Linear-cost proof without a wall-clock bound: if a pattern ever
+    // backtracked catastrophically, a 10x larger diff hangs this test past
+    // the per-test budget instead of racing a flaky duration check.
+    const bigBody = Array.from({ length: 40_000, }, (_, i,) => `+const line${i} = "value${i}";`,).join("\n",);
+    const bigDiff = `--- a/src/big.ts\n+++ b/src/big.ts\n@@ -1,1 +1,40000 @@\n${bigBody}\n`;
+    expect(scanPatchForSecrets(bigDiff,),).toEqual([],);
   });
 });

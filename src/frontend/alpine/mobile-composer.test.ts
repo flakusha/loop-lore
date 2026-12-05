@@ -8,7 +8,8 @@
  * (`unlisten?.()` on the cast result) never removed the `change` listener —
  * every mount left one behind on the shared `matchMedia` list.
  */
-import { afterEach, describe, expect, test, } from "bun:test";
+import { afterEach, describe, expect, test, vi, } from "bun:test";
+import { DRAFT_DEBOUNCE_MS, } from "./chat-drafts";
 import { mobileComposer, } from "./mobile-composer";
 
 interface FakeMediaQueryList {
@@ -112,17 +113,24 @@ describe("mobileComposer", () => {
 });
 
 describe("mobileComposer drafts", () => {
-  test("saveMobileDraft writes the shared draft after the debounce", async () => {
+  test("saveMobileDraft writes the shared draft after the debounce", () => {
     const data = installLocalStorage(() => null);
     const composer = mountComposer();
     const input = { value: "hello draft", } as unknown as HTMLInputElement;
     (composer as unknown as { $refs: Record<string, unknown> }).$refs = { mobileInput: input, };
     installParentScope({ activeChat: "chat-1", },);
 
-    composer.saveMobileDraft();
-    await new Promise((resolve,) => setTimeout(resolve, 400,));
+    vi.useFakeTimers();
+    try {
+      composer.saveMobileDraft();
+      // The draft lands after the production debounce window; drive it on the
+      // fake clock instead of sleeping past it.
+      vi.advanceTimersByTime(DRAFT_DEBOUNCE_MS,);
 
-    expect([...data.values(),].join(" ",),).toContain("hello draft",);
+      expect([...data.values(),].join(" ",),).toContain("hello draft",);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("submitMobile forwards the text to the parent chatState", async () => {
