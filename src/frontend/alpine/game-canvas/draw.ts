@@ -55,37 +55,68 @@ export const KIND_COLORS: Record<string, string> = {
 };
 
 /**
+ * Size the backing store to `cssWidth` x `cssHeight` CSS pixels scaled by
+ * `dpr` and reset the transform so drawing stays in CSS pixel space.
+ * @param canvas - target canvas element
+ * @param ctx - 2D context of `canvas`
+ * @param cssWidth - layout width in CSS px
+ * @param cssHeight - layout height in CSS px
+ * @param dpr - device pixel ratio (1 = no scaling)
+ * @returns nothing
+ */
+function sizeBackingStore(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  cssWidth: number,
+  cssHeight: number,
+  dpr: number,
+): void {
+  // Writing width/height resets the context state - the transform follows.
+  canvas.width = Math.max(1, Math.round(cssWidth * dpr,),);
+  canvas.height = Math.max(1, Math.round(cssHeight * dpr,),);
+  // content-box: the CSS width is the drawing surface, so the bitmap maps
+  // onto it 1:1 (a border-box canvas would resample it by the border width).
+  canvas.style.boxSizing = "content-box";
+  canvas.style.width = `${cssWidth}px`;
+  canvas.style.height = `${cssHeight}px`;
+  // Derive the scale from the real backing store so a rounded pixel size
+  // never resamples the drawing.
+  ctx.setTransform(canvas.width / cssWidth, 0, 0, canvas.height / cssHeight, 0, 0,);
+}
+/**
  * Draw the empty/absent-state placeholder (no grid).
  * @param canvas - target canvas element
  * @param ctx - 2D context of `canvas`
+ * @param dpr - device pixel ratio (1 = no scaling)
+ * @param maxWidth - widest the placeholder may be, in CSS px
  * @returns nothing
  */
-export function drawPlaceholder(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D,): void {
-  // Backing store scales with devicePixelRatio; the CSS size stays fixed so
-  // layout and the CSS-px click math are unaffected. Single-expression
-  // fallback: DPR is a positive finite number in every real browser.
-  const dpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio || 1;
-  canvas.width = Math.round(320 * dpr,);
-  canvas.height = Math.round(120 * dpr,);
-  canvas.style.width = "320px";
-  canvas.style.height = "120px";
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0,);
-  ctx.clearRect(0, 0, 320, 120,);
+export function drawPlaceholder(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  dpr: number,
+  maxWidth = 320,
+): void {
+  const cssWidth = Math.max(1, Math.min(320, maxWidth,),);
+  const cssHeight = 120;
+  sizeBackingStore(canvas, ctx, cssWidth, cssHeight, dpr,);
+  ctx.clearRect(0, 0, cssWidth, cssHeight,);
   ctx.fillStyle = "#9ca3af";
   ctx.font = "13px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("No scene state yet", 160, 60,);
+  ctx.fillText("No scene state yet", cssWidth / 2, cssHeight / 2,);
 }
 
 /**
  * Draw the full scene: grid lines, item diamonds, entity tokens with
- * fillText labels, optional caption.
+ * fillText labels, optional caption. All coordinates are CSS pixels.
  * @param ctx - 2D context of the canvas to draw onto
  * @param state - scene payload to render
  * @param cols - rendered column count (grid width, clamped)
  * @param rows - rendered row count (grid height, clamped)
- * @param cell - rendered cell size in px
+ * @param cell - rendered cell size in CSS px
  * @param selectedId - id of the selected entity, or null
+ * @param dpr - device pixel ratio (1 = no scaling)
  * @returns nothing
  */
 export function drawScene(
@@ -95,23 +126,14 @@ export function drawScene(
   rows: number,
   cell: number,
   selectedId: string | null,
+  dpr: number,
 ): void {
   const { entities, items, caption, } = state;
   const canvas = ctx.canvas;
-  // devicePixelRatio-aware backing store: the CSS size stays cols*cell so
-  // the click math in onCanvasClick (getBoundingClientRect, CSS px) keeps
-  // working unchanged — only the raster sharpens. No ResizeObserver: the
-  // cell derives from clientWidth at every draw, and draws already re-run
-  // on each poll, refresh and selection.
-  const dpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio || 1;
-  const w = cols * cell;
-  const h = rows * cell;
-  canvas.width = Math.round(w * dpr,);
-  canvas.height = Math.round(h * dpr,);
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${h}px`;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0,);
-  ctx.clearRect(0, 0, w, h,);
+  const cssWidth = cols * cell;
+  const cssHeight = rows * cell;
+  sizeBackingStore(canvas, ctx, cssWidth, cssHeight, dpr,);
+  ctx.clearRect(0, 0, cssWidth, cssHeight,);
 
   // Grid lines.
   ctx.strokeStyle = "#e5e7eb";
@@ -119,12 +141,12 @@ export function drawScene(
   ctx.beginPath();
   for (let i = 0; i <= cols; i++) {
     ctx.moveTo(i * cell + 0.5, 0,);
-    ctx.lineTo(i * cell + 0.5, h,);
+    ctx.lineTo(i * cell + 0.5, cssHeight,);
   }
 
   for (let j = 0; j <= rows; j++) {
     ctx.moveTo(0, j * cell + 0.5,);
-    ctx.lineTo(w, j * cell + 0.5,);
+    ctx.lineTo(cssWidth, j * cell + 0.5,);
   }
 
   ctx.stroke();
@@ -172,6 +194,6 @@ export function drawScene(
   if (caption) {
     ctx.fillStyle = "#6b7280";
     ctx.textAlign = "left";
-    ctx.fillText(caption.slice(0, 80,), 4, h - 4,);
+    ctx.fillText(caption.slice(0, 80,), 4, cssHeight - 4,);
   }
 }
