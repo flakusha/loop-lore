@@ -95,20 +95,22 @@ describe("scoreMessage — degenerate and boundary inputs", () => {
 });
 
 describe("pruneMessages — edge cases", () => {
-  // The 0.8·target floor in selectMessagesToPrune refuses to prune when the
-  // only candidate would land below it — an incompressible transcript is
-  // returned over budget and the caller must handle that.
-  test("a single over-budget message is never pruned", () => {
+  test("the final budget pass removes an oversized message", () => {
+    const a = makeMsg("a", "x".repeat(3600,), 0, 2, { role: "system", },); // 900 tokens
+    const b = makeMsg("b", "y".repeat(400,), 1, 2, { role: "system", },); // 100 tokens
+
     const result = pruneMessages(
-      [makeMsg("m1", "x".repeat(1000,), 0, 1,),],
-      { ...DEFAULT_PRUNING_CONFIG, targetTokens: 50, },
+      [a, b,],
+      { ...DEFAULT_PRUNING_CONFIG, targetTokens: 200, },
     );
 
-    expect(result.kept,).toHaveLength(1,);
-    expect(result.pruned,).toEqual([],);
-    expect(result.promoted,).toEqual([],);
-    expect(result.tokensSaved,).toBe(0,);
-    expect(result.summary,).toBeUndefined();
+    const prunedIds = (result.pruned as ScorableMessage[]).map((msg,) => msg.id);
+    expect(prunedIds,).toEqual(["a", "b",],);
+    const keptTokens = (result.kept as ScorableMessage[]).reduce(
+      (sum, msg,) => sum + estimateTokens(msg.content,),
+      0,
+    );
+    expect(keptTokens,).toBeLessThanOrEqual(200,);
   });
 
   // Promote-before-remove is the documented algorithm, so a promoted message
@@ -138,5 +140,22 @@ describe("pruneMessages — edge cases", () => {
     expect(result.tokensSaved,).toBe(
       estimateTokens(m1.content,) + estimateTokens(m2.content,),
     );
+  });
+
+  test("the final pass leaves promoted rows and pruned ordering intact", () => {
+    const m1 = makeMsg("m1", `lore decide fear castle ${"x".repeat(76,)}`, 0, 4,);
+    const m2 = makeMsg("m2", "y".repeat(100,), 1, 4, { role: "system", },);
+    const m3 = makeMsg("m3", "z".repeat(3600,), 3, 4,);
+
+    const result = pruneMessages(
+      [m1, m2, m3,],
+      { ...DEFAULT_PRUNING_CONFIG, targetTokens: 200, },
+    );
+
+    expect((result.promoted as ScorableMessage[]).map((msg,) => msg.id),).toEqual(["m1",],);
+    expect((result.pruned as ScorableMessage[]).map((msg,) => msg.id),).toEqual(
+      ["m1", "m2", "m3",],
+    );
+    expect(result.kept,).toEqual([],);
   });
 });
