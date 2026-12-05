@@ -110,6 +110,7 @@ describe("pruneMessages — edge cases", () => {
       (sum, msg,) => sum + estimateTokens(msg.content,),
       0,
     );
+
     expect(keptTokens,).toBeLessThanOrEqual(200,);
   });
 
@@ -156,6 +157,7 @@ describe("pruneMessages — edge cases", () => {
     expect((result.pruned as ScorableMessage[]).map((msg,) => msg.id),).toEqual(
       ["m1", "m2", "m3",],
     );
+
     expect(result.kept,).toEqual([],);
   });
 });
