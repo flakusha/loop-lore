@@ -62,10 +62,12 @@ describe("AdminStatusOverlay", () => {
       if (url.includes("/admin/stats",)) {
         return ok({ users: 2, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },);
       }
+
       if (url.endsWith("/api/health",)) { return ok({ status: "ok", uptime: 42, providers: [], },); }
       if (url.includes("/watchdog/events",)) {
         return ok({ state: "idle", events: [{ at_ms: 1, decision_kind: "escalate", },], },);
       }
+
       if (url.includes("/cron/jobs",)) {
         return ok([{
           name: "cleanup",
@@ -75,12 +77,14 @@ describe("AdminStatusOverlay", () => {
           lastError: "SECRET-CRON",
         },],);
       }
+
       return ok({
         total: 1,
         aggregates: [{ task: "chat", totalCalls: 1, failureCount: 0, avgLatencyMs: 5, },],
         events: [],
       },);
     },);
+
     stubUsage();
 
     const overlay = new AdminStatusOverlay({ sessionToken: "tok", getViewportRows: () => 20, },);
@@ -124,6 +128,7 @@ describe("AdminStatusOverlay", () => {
           headers: new Headers(),
         },) as Promise<FetchResult<T>>,
     );
+
     const overlay = new AdminStatusOverlay({ sessionToken: "user-tok", },);
     overlay.show();
     await flush();

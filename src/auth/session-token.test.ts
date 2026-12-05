@@ -25,6 +25,7 @@ beforeEach(() => {
 afterAll(() => {
   if (originalStateDir === undefined) { delete process.env.LOOP_LORE_STATE_DIR; }
   else { process.env.LOOP_LORE_STATE_DIR = originalStateDir; }
+
   if (originalInstance === undefined) { delete process.env.LOOP_LORE_INSTANCE; }
   else { process.env.LOOP_LORE_INSTANCE = originalInstance; }
 },);

@@ -38,6 +38,7 @@ function makeOverlay(overrides: Partial<{
     readToken: overrides.readToken,
     onSessionTokenChange: overrides.onSessionTokenChange,
   },);
+
   return { overlay, calls, };
 }
 
@@ -55,6 +56,7 @@ describe("SettingsOverlay", () => {
         headers: new Headers(),
       },)
     );
+
     const { overlay, calls, } = makeOverlay();
     overlay.show();
     await flush();
@@ -74,6 +76,7 @@ describe("SettingsOverlay", () => {
         ? Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), } as const,)
         : Promise.resolve({ ok: false, error: new Error("offline",), status: 401, headers: new Headers(), } as const,);
     },);
+
     let cleared = 0;
     let notified = 0;
     const { overlay, } = makeOverlay({
@@ -81,6 +84,7 @@ describe("SettingsOverlay", () => {
       readToken: () => undefined,
       onSessionTokenChange: () => notified++,
     },);
+
     overlay.show();
     await flush();
     overlay.handleInput("o",);
@@ -106,6 +110,7 @@ describe("SettingsOverlay", () => {
           headers: new Headers(),
         },)
     );
+
     let cleared = 0;
     let notified = 0;
     const { overlay, } = makeOverlay({
@@ -113,6 +118,7 @@ describe("SettingsOverlay", () => {
       readToken: () => undefined,
       onSessionTokenChange: () => notified++,
     },);
+
     overlay.show();
     await flush();
     overlay.handleInput("o",);
@@ -132,10 +138,12 @@ describe("SettingsOverlay", () => {
         ? Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), } as const,)
         : Promise.resolve({ ok: false, error: new Error("offline",), status: 401, headers: new Headers(), } as const,)
     );
+
     const { overlay, } = makeOverlay({
       clearToken: () => {},
       readToken: () => "cfg-token",
     },);
+
     overlay.show();
     await flush();
     overlay.handleInput("o",);

@@ -59,6 +59,13 @@ export function tuiLogPath(): string {
 /** Share of the body width the chat column keeps while the sidebar is open. */
 const CHAT_WIDTH_SHARE = 0.7;
 
+/** Construction inputs for {@link AppShell}. */
+interface AppShellOptions {
+  chat: ChatWidget;
+  assets: AssetView;
+  terminalRows: () => number;
+}
+
 /** Exported for layout tests; the shell treats it as an internal detail. */
 export class AppShell implements Component {
   readonly #chat: ChatWidget;
@@ -66,7 +73,8 @@ export class AppShell implements Component {
   readonly #terminalRows: () => number;
   #statusRow = "";
 
-  constructor(chat: ChatWidget, assets: AssetView, terminalRows: () => number,) {
+  /** @param options - chat widget, sidebar and terminal row source */
+  constructor({ chat, assets, terminalRows, }: AppShellOptions,) {
     this.#chat = chat;
     this.#assets = assets;
     this.#terminalRows = terminalRows;
@@ -304,7 +312,12 @@ export class TUIApp {
     // state and the engine handles live in one place.
     this.#wireOverlays();
 
-    this.shell = new AppShell(this.chat, this.assets, viewportRows,);
+    this.shell = new AppShell({
+      chat: this.chat,
+      assets: this.assets,
+      terminalRows: viewportRows,
+    },);
+
     this.tui.addChild(this.shell,);
 
     // ── Global keyboard shortcuts ──────────────────────────
@@ -405,6 +418,7 @@ export class TUIApp {
       this.settings.isVisible() || this.admin.isVisible() || this.models.isVisible() ||
       this.harness.isVisible() || this.chatPicker.isVisible()
     ) { return false; }
+
     return this.chat.isInputFocused();
   }
 

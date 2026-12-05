@@ -51,6 +51,7 @@ describe("LoginOverlay", () => {
       persistToken: (token,) => persisted.push(token,),
       onSessionTokenChange: (token,) => changed.push(token,),
     },);
+
     overlay.show();
     type(overlay, "alice",);
     overlay.handleInput("\t",);
@@ -82,6 +83,7 @@ describe("LoginOverlay", () => {
         headers: new Headers(),
       },)
     );
+
     const persisted: string[] = [];
     const overlay = new LoginOverlay({ persistToken: (token,) => persisted.push(token!,), },);
     overlay.show();
@@ -113,12 +115,14 @@ describe("LoginOverlay", () => {
           headers: new Headers(),
         },)
     );
+
     const persisted: string[] = [];
     const changed: string[] = [];
     const overlay = new LoginOverlay({
       persistToken: (token,) => persisted.push(token!,),
       onSessionTokenChange: (token,) => changed.push(token!,),
     },);
+
     overlay.show();
     type(overlay, "alice",);
     overlay.handleInput("\t",);
