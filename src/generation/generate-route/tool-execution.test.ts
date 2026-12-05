@@ -864,6 +864,7 @@ describeReal("executeToolCalls advertised-set gate", () => {
     expect(invoked,).toBe(false,);
     expect(results[0]?.content,).toContain("Tool not found",);
   });
+
   test("executes a tool present in the advertised set", async () => {
     registry.addTools("test-plugin", [{
       name: "rtk_run",
