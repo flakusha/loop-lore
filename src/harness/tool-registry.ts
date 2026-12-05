@@ -173,6 +173,7 @@ export function registryEntryFor(
 ): ToolRegistryEntry | undefined {
   return registry.find((entry,) => entry.name === name);
 }
+
 /**
  * Filter the registry by role, task type and write allowance.
  * @param filter see {@link RegistryFilter}
