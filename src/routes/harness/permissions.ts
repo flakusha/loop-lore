@@ -80,6 +80,7 @@ function decide(
       decider: decider.userId,
       code: result.code,
     },);
+
     return jsonError({
       message: result.message,
       status: HttpStatus.Forbidden,
