@@ -20,6 +20,18 @@ import { jsonStringifyOr, safeJsonParse, } from "../utils";
 import { GameStateEntitySchema, GameStateItemSchema, } from "../validation/schemas/world-state";
 import { analyzeGameState, type GameState, type GameStateAnalysis, } from "./analyze";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Game state persistence service.
+ *
+ * Extracts fenced game-state blocks from assistant narration, validates
+ * them, and stores snapshots per chat and location. Read APIs return the
+ * latest snapshot with its diff against the previous one.
+ * @module game-state/service
+ */
+
 /** Shared options-object shape: a typed Kysely database handle. */
 interface DbOptions {
   database: Kysely<DB>;
@@ -199,9 +211,11 @@ export async function getGameStateHistory(
 }
 
 /**
+/**
  * JSON.parse with structural validation: grid dimensions are positive
- * integers, every entity matches `GameStateEntitySchema`, and optional
- * items match `GameStateItemSchema`. Failures log a warn and return null.
+ * integers, every entity matches `GameStateEntitySchema`, optional
+ * items match `GameStateItemSchema`, and an optional caption is a string.
+ * Failures log a warn and return null.
  * @param payload - raw fenced-block payload to parse
  * @param chatId - chat the payload came from (for log context)
  * @returns the parsed state, or null when malformed/invalid
@@ -229,7 +243,9 @@ function safeParse(payload: string, chatId: string,): GameState | null {
     (Array.isArray(parsed.items,) &&
       parsed.items.every((item,) => Value.Check(GameStateItemSchema, item,)));
 
-  if (!dimensionsValid || !entitiesValid || !itemsValid) {
+  const captionValid = parsed.caption === undefined || typeof parsed.caption === "string";
+
+  if (!dimensionsValid || !entitiesValid || !itemsValid || !captionValid) {
     getLogger().warn("game-state: payload failed sanity check", { chatId, },);
     return null;
   }
