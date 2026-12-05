@@ -179,7 +179,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   resetHarnessTurnQueue();
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   resetHarnessAdminSettings();
   setTurnWorktreeListerForTests(null, process.cwd(),);
   await destroyTestDb(fixture,);

@@ -224,6 +224,56 @@ describe("001_core — core tables", () => {
   });
 });
 
+// ── Migration 027/028 (lane: per-turn worktree cwd) ────────────
+
+describe("027_harness_queue_turns_worktree_ref — durable worktree identity", () => {
+  test("up() applies on top of its ancestors and adds a nullable worktree_ref", async () => {
+    const { db, kysely, } = createTestKysely();
+    try {
+      const all = await loadAllMigrations();
+      for (
+        const ancestor of MIGRATION_NAMES.slice(0, MIGRATION_NAMES.indexOf("027_harness_queue_turns_worktree_ref",),)
+      ) {
+        await all[ancestor]!.up(kysely,);
+      }
+
+      const { up, } = await import("./migrations/027_harness_queue_turns_worktree_ref");
+      await up(kysely,);
+      const cols = db
+        .query("PRAGMA table_info(harness_queue_turns)",)
+        .all() as { name: string; notnull: number }[];
+
+      const ref = cols.find((c,) => c.name === "worktree_ref");
+      expect(ref,).toBeDefined();
+      expect(ref!.notnull,).toBe(0,);
+    } finally {
+      await kysely.destroy();
+      db.close();
+    }
+  });
+});
+
+describe("028_user_worktree_grants — one active server-issued grant per user", () => {
+  test("up() creates the table with a partial unique index; down() drops it", async () => {
+    const { db, kysely, } = createTestKysely();
+    try {
+      const { up, down, } = await import("./migrations/028_user_worktree_grants");
+      await up(kysely,);
+      expect(schemaTables(db,).has("user_worktree_grants",),).toBe(true,);
+      const indexes = db
+        .query("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'user_worktree_grants'",)
+        .all() as { name: string; sql: string }[];
+
+      expect(indexes.some((i,) => (i.sql ?? "").includes("WHERE",)),).toBe(true,);
+      await down(kysely,);
+      expect(schemaTables(db,).has("user_worktree_grants",),).toBe(false,);
+    } finally {
+      await kysely.destroy();
+      db.close();
+    }
+  });
+});
+
 // ── Flag inconsistencies ─────────────────────────────────────
 
 describe("migration numbering is sequential from 001", () => {
@@ -239,8 +289,6 @@ describe("migration numbering is sequential from 001", () => {
 
     expect(prefixes[0],).toBe(1,);
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-// hint: Logic changed on both sides. Requires understanding intent of each change.
     // Prefixes must be exactly 1..N. Appending a migration extends N; a gap
     // or parked slot breaks the equality — no count to re-pin on each append.
     const expected = Array.from({ length: prefixes.length, }, (_, i,) => i + 1,);

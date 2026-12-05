@@ -7066,7 +7066,6 @@ export async function insertBackgroundJobs(
   } as any,).execute();
   return id;
 }
-
 /** Insert a user_worktree_grants row. */
 export async function insertUserWorktreeGrants(
   db: Db,

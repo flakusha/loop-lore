@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 025_user_worktree_grants — one server-issued worktree assignment per user.
+ * 028_user_worktree_grants — one server-issued worktree assignment per user.
  * Only bare refs are stored; the command hook builds the path from the stored
  * ref and the existing scope resolver still realpaths and confines it.
  *
