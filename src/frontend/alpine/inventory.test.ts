@@ -389,8 +389,62 @@ describeOrSkip("chat inventory scope", () => {
     expect(seen[0],).toBe("/api/v1/actors/actor-1/items/sword/equip",);
     expect(seen,).toContain("/api/v1/actors/actor-1/items/equipped",);
   });
-},);
 
+  test("selects any group participant for both lists, equip and transfer", async () => {
+    mockChatScope(null, [
+      { actor_id: "actor-1", },
+      { actor_id: "actor-2", },
+      { actor_id: "actor-3", },
+    ],);
+
+    handler = async (url: string,) =>
+      url.endsWith("/equipped",)
+        ? Response.json([{ id: "sword", name: "Iron Sword", item_type: "weapon", equipped: "equipped", },],)
+        : Response.json({ data: [sword(),], },);
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    calls.length = 0;
+
+    await state.selectParticipant("actor-2",);
+    await flush();
+    expect(state.actorId,).toBe("actor-2",);
+    expect(state._invActorId,).toBe("actor-2",);
+    expect(calls.map((call,) => call.url),).toEqual([
+      "/api/v1/actors/actor-2/items",
+      "/api/v1/actors/actor-2/items/equipped",
+    ],);
+
+    calls.length = 0;
+    await state.equip("sword",);
+    await flush();
+    expect(calls[0]?.url,).toBe("/api/v1/actors/actor-2/items/sword/equip",);
+
+    calls.length = 0;
+    await state.transfer({ itemId: "sword", toActorId: "actor-3", quantity: 1, },);
+    await flush();
+    expect(calls[0]?.url,).toBe("/api/v1/actors/actor-2/items/sword/transfer",);
+    expect(JSON.parse(String(calls[0]?.opts.body,),),).toEqual({ toActorId: "actor-3", quantity: 1, },);
+  });
+
+  test("selecting a denied participant keeps the panel hidden", async () => {
+    mockChatScope(null, [{ actor_id: "actor-1", }, { actor_id: "denied", },],);
+    handler = async (url: string,) =>
+      url.includes("/denied/",)
+        ? Response.json({ message: "nope", }, { status: 403, },)
+        : Response.json({ data: [sword(),], },);
+
+    const state = chatInventoryFactory();
+    state.toggle();
+    await flush();
+    calls.length = 0;
+
+    await state.selectParticipant("denied",);
+    await flush();
+    expect(state.accessDenied,).toBe(true,);
+    expect(calls.map((call,) => call.url),).toEqual(["/api/v1/actors/denied/items",],);
+  });
 describe("inventory scope", () => {
   test("inventoryFactory scopes a panel to one actor", () => {
     const state = inventoryFactory("actor-9",);
