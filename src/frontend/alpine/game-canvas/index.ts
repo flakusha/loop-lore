@@ -176,6 +176,7 @@ export interface GameCanvasComponent {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/game-state`, {
           headers: { Accept: "application/json", },
+          allowNon2xx: true,
         },);
 
         if (destroyed) { return; }
@@ -188,20 +189,25 @@ export interface GameCanvasComponent {
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
-          const payload = await safeResponseJson(res,) as GameStateBody;
+          const payload = await safeResponseJson(res,) as { data?: GameStateBody } | null;
           if (payload === null) {
             throw new Error("Malformed JSON response",);
           }
 
-          component.gameState = payload;
-          component.analysis = payload.analysis ?? null;
+          const body = payload.data;
+          if (body === undefined || body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          component.gameState = body;
+          component.analysis = body.analysis ?? null;
           // Zone layer: a failed read resolves to null and keeps the last
           // good layer, so a poll failure never blanks the overlay.
-          const zones = await loadZoneLayer(payload.state, () => destroyed,);
+          const zones = await loadZoneLayer(body.state, () => destroyed,);
           if (destroyed) { return; }
           if (zones !== null) { component.zones = zones; }
           // Drop a stale selection if the entity vanished from the new state.
-          if (component.selected && !payload.state.entities.some((e,) => e.id === component.selected?.id)) {
+          if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
             component.selected = null;
           }
         }
