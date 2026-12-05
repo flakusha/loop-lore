@@ -153,6 +153,26 @@ describe("stage elements", () => {
     expect(el.style["zIndex"],).toBe(String(staged?.zIndex ?? "",),);
   });
 
+  test("a two-member cast with variants stages both sprites", () => {
+    const roster = createRoster([
+      { characterId: "rin", name: "Rin", avatarAssetId: "base-rin", emotionVariants: { happy: "happy-rin", }, },
+      { characterId: "kai", name: "Kai", avatarAssetId: "base-kai", emotionVariants: { Happy: "happy-kai", }, },
+    ],);
+
+    const staged = assignStageSlots(roster, "rin",);
+    expect(staged,).toHaveLength(2,);
+
+    const els = staged.map((s,) =>
+      buildStageElement(s, "happy",) as unknown as {
+        dataset: Record<string, string>;
+      }
+    );
+
+    expect(els.map((el,) => el.dataset["characterId"]),).toEqual(["rin", "kai",],);
+    expect(resolveSpriteUrl(staged[0]!.entry, "happy",),).toBe("/api/v1/assets/happy-rin/thumb",);
+    expect(resolveSpriteUrl(staged[1]!.entry, "happy",),).toBe("/api/v1/assets/happy-kai/thumb",);
+  });
+
   test("highlight toggle swaps focus classes without touching layout styles", () => {
     const roster = rosterOf(["a", "b",],);
     const [first, second,] = assignStageSlots(roster, "b",);
