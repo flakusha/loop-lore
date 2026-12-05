@@ -14,11 +14,10 @@
  * switch, F1/F2/F3/F5/F6/F7/F8 — see `app-keys.ts`.
  */
 
-import path from "node:path";
 import { readSessionToken, } from "../auth/session-token";
 import { loadConfig, } from "../config/load";
 import { TUI_DEFAULTS, } from "../config/sections/tui";
-import { resolveInstanceDir, setEffectiveServerBind, } from "../config/state-dir";
+import { setEffectiveServerBind, } from "../config/state-dir";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { AdminStatusOverlay, } from "./admin-status-overlay";
 import { tagsToAnsi, } from "./ansi";
@@ -27,6 +26,7 @@ import { AssetView, } from "./asset-view";
 import { API_BASE, ChatWidget, } from "./chat";
 import { ChatPicker, } from "./chat-picker";
 import { createHarnessView, type HarnessView, } from "./harness";
+import { ensureTuiLogFile, tuiLogPath, } from "./log-path";
 import { LoginOverlay, } from "./login-overlay";
 import { escapeMarkup, } from "./markup";
 import { loadPublicProviders, } from "./models-api";
@@ -45,6 +45,8 @@ import { SettingsOverlay, } from "./settings-overlay";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import "../config/feature-flag";
+
+export { tuiLogPath, } from "./log-path";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -85,15 +87,6 @@ export function firstRunStatus(signedIn: boolean, health: FirstRunHealth,): stri
   if (health === "unreachable") { return SERVER_UNREACHABLE_STATUS; }
   if (health === "no-providers") { return NO_PROVIDERS_STATUS; }
   return READY_STATUS;
-}
-
-/**
- * Where this instance's TUI structured log is written; the renderer owns the
- * terminal. Lazy so the effective server bind is honoured.
- * @returns absolute path to this instance's TUI log.
- */
-export function tuiLogPath(): string {
-  return path.join(resolveInstanceDir(), "logs", "tui.jsonl",);
 }
 
 /** Share of the body width the chat column keeps while the sidebar is open. */
@@ -517,6 +510,7 @@ export function createTUIApp(): TUIApp {
   // returned instance would never become it and every `getLogger()` caller in the
   // TUI would keep the console transport. Replacing the root is what makes the
   // option the one in force.
+  ensureTuiLogFile();
   setGlobalLogger(createLogger({ level: "warn", console: false, jsonlPath: tuiLogPath(), },),);
   return new TUIApp();
 }

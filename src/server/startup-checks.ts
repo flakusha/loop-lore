@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * One shared report for every startup activity. `bun run doctor` and
  * `/health/ready` both consume it, so a check cannot drift between them.
  * Optional-configured surfaces (providers, TLS, plugins, cron, inbound proxy,
  * watchdog) report `off` without failing a healthy unconfigured instance.
  */
-import { sql, } from "kysely";
 import fs from "node:fs";
-import { dirname, } from "node:path";
-import { getHealthCache, } from "../admin/provider-health";
 import type { Config, } from "../config/schema";
-import { resolveDbPath, resolveInstanceDir, } from "../config/state-dir";
-import { getScheduler, } from "../cron/registry";
 import type { Db, } from "../db";
-import { getMigrationFiles, } from "../db/migrate";
-import { getActiveStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
-import { getIntegrityState, } from "../integrity/state";
-import { registry, } from "../plugins/registry";
-import { type SetupCheck, setupChecks, } from "../routes/setup/checks";
-import { resolveAssetRoots, } from "./asset-roots";
+import { dirname, } from "node:path";
 import { frontendBundlePresent, } from "./init-asset-compression";
+import { getActiveStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
+import { getHealthCache, } from "../admin/provider-health";
+import { getIntegrityState, } from "../integrity/state";
+import { getMigrationFiles, } from "../db/migrate";
+import { getScheduler, } from "../cron/registry";
+import { registry, } from "../plugins/registry";
+import { resolveAssetRoots, } from "./asset-roots";
+import { resolveDbPath, resolveInstanceDir, } from "../config/state-dir";
 import { resolveWatchdogHealthUrl, watchdogBootMode, } from "./watchdog/boot";
+import { sql, } from "kysely";
+import { tuiLogPath, } from "../tui/log-path";
+import { type SetupCheck, setupChecks, } from "../routes/setup/checks";
 
 export interface StartupCheck {
   id: string;
@@ -62,6 +62,7 @@ export const STARTUP_CHECK_IDS = [
   "frontend.build",
   "stdio.proxy",
   "watchdog",
+  "tui.log",
 ] as const;
 
 /** Boot transition owned by start.ts; resettable for parallel-safe tests. */
@@ -162,9 +163,12 @@ export async function collectStartupChecks(opts: {
   const { config, database, } = opts;
   const roots = resolveAssetRoots();
   const instanceDir = resolveInstanceDir(process.env, config.server,);
+  const tuiLog = tuiLogPath(config.server,);
+  const tuiLogPresent = existsSync(tuiLog,);
   const paths = {
     instanceDir,
     db: resolveDbPath(process.env, config.server,),
+    tuiLog,
     publicDir: roots.publicDir,
     docsDir: roots.docsDir,
   };
@@ -198,6 +202,7 @@ export async function collectStartupChecks(opts: {
     check("frontend.build", true, frontendBundlePresent(roots.publicDir,), "no hashed bundle", !bootReady,),
     check("stdio.proxy", false, proxy !== undefined, proxy ? `${proxy.port}` : "off",),
     check("watchdog", false, true, `${mode} → ${resolveWatchdogHealthUrl(config.server?.port ?? 0,)}`,),
+    check("tui.log", false, tuiLogPresent, tuiLogPresent ? tuiLog : `missing: ${tuiLog}`,),
   ];
 
   const pending = checks.filter((c,) => c.pending).map((c,) => c.id);

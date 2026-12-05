@@ -18,6 +18,7 @@
     "watchdog": "bun src/server/watchdog/cli.ts",
     "tui": "bun run src/tui/app.ts",
     "lolo": "bun run bin/lolo.ts",
+    "setup:lolo": "bun run scripts/setup-lolo.ts",
     "init": "bun run src/cli/init.ts",
     "doctor": "bun run src/cli/doctor.ts",
     "build": "bun run build:frontend && bun run build:server && bun run build:native && bun run build:egui",

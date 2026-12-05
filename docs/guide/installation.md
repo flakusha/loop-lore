@@ -42,6 +42,31 @@ hint when the configured port is already in use.
 
 **Windows considerations:** OpenSSL needed for TLS cert auto-gen. Binary paths (`llama-server.exe`, `sd-server.exe`) must be in system PATH for auto-start features.
 
+## `lolo` on PATH
+
+`bun install` does not link this checkout's own `bin` entries. To make `lolo`
+invocable as a bare command:
+
+```bash
+bun run setup:lolo
+lolo --help
+```
+
+On macOS/Linux this creates `~/.local/bin/lolo` as a symlink to `bin/lolo.ts`.
+Re-running the command reports an already-correct link instead of duplicating
+it; if a different file or link owns that path, it prints the exact manual
+command and leaves the existing path alone.
+
+Windows resolves `%USERPROFILE%\.local\bin` and prints the exact PowerShell
+command instead of silently no-oping (symlink creation needs Developer Mode or
+an elevated shell). Add that directory to PATH if it is not there already.
+Without a link, `bun run lolo` works on every platform.
+
+The link points into the checkout, so it follows that checkout's git HEAD:
+switching branches or pulling code changes the `lolo` you run. Re-run the step
+after moving or replacing the checkout; use a pinned installed package when a
+version-stable command matters more than following your working tree.
+
 ## Build scenarios
 
 Build loop-lore from source; companion servers are separate local installs.
@@ -205,6 +230,7 @@ put the executables on PATH or set an explicit `binaryPath`, then run
 | `bun run dev`          | Start dev server (hot reload)      |
 | `bun run start`        | Start production server            |
 | `bun run tui`          | Start TUI interface                |
+| `bun run setup:lolo`   | Link `lolo` into the user bin dir  |
 | `bun run build`        | Build static assets for production |
 | `bun run db:migrate`   | Run pending migrations             |
 | `bun run init`         | Promote first-boot config without starting the server |

@@ -32,6 +32,7 @@ your first message. For full setup details (env vars, Docker, Windows) see
 | `bun run dev`        | Start development server           |
 | `bun run start`      | Start production server            |
 | `bun run tui`        | Start TUI interface                |
+| `bun run setup:lolo` | Link `lolo` into the user bin dir  |
 | `bun run build`      | Build static assets                |
 | `bun run db:migrate` | Run database migrations            |
 | `bun run docs:dev`   | Start documentation dev server     |
@@ -41,16 +42,26 @@ your first message. For full setup details (env vars, Docker, Windows) see
 ## lolo CLI
 
 `lolo` is the CLI entry point (headless subcommands plus TUI fallback). From a
-checkout, `bun run lolo` works without installation. Bare `lolo` needs a link
-on PATH:
+checkout, `bun run lolo` works without installation. For the bare command, run
+the idempotent setup step:
+
+```bash
+bun run setup:lolo
+lolo --help
+```
+
+On macOS/Linux this links `$PWD/bin/lolo.ts` into `~/.local/bin/lolo`. The
+manual equivalent is:
 
 ```bash
 mkdir -p ~/.local/bin && ln -s "$PWD/bin/lolo.ts" ~/.local/bin/lolo
 ```
 
-Windows has no `~/.local/bin` — use `bun run lolo`, or link from
-`%USERPROFILE%\.local\bin`. The link needs `bun` on PATH and points at the
-checkout, so it follows that checkout's git HEAD.
+Windows resolves `%USERPROFILE%\.local\bin` and prints the exact PowerShell
+command to run (symlink creation needs Developer Mode or an elevated shell);
+no link is created silently. The link needs `bun` on PATH and points at the
+checkout, so it follows that checkout's git HEAD — branches and pulls change
+the `lolo` you run. Re-run the step after moving the checkout.
 
 | Command | Description |
 | --- | --- |
