@@ -35,10 +35,10 @@ export interface ScriptRunOptions {
   readonly description?: string;
   /** Usage examples appended to `--help`. */
   readonly examples?: string;
-  /** Version string — enables `--version` / `version` subcommand. */
-  readonly version?: string;
+  /** Version value — string enables `--version`; object allows extra names (e.g. `-v`). */
+  readonly version?: RunOptions["version"];
   /** Enable `--help` (`"option"`), `help` subcommand (`"command"`), or both. */
-  readonly help?: "command" | "option" | "both";
+  readonly help?: RunOptions["help"];
   /** Enable shell completion (`completion` subcommand + `--completion`). */
   readonly completion?: "command" | "option" | "both";
   /** Show default values in `--help` (`[value]` form). */
@@ -90,11 +90,14 @@ export function runScript<
 // Add symbols here only when a migration script needs them.
 export {
   argument,
+  command,
+  constant,
   flag,
   multiple,
   object,
   option,
   optional,
+  or,
   withDefault,
 } from "@optique/core";
 export type { InferValue, Mode, Parser, } from "@optique/core/parser";
