@@ -60,7 +60,9 @@ export function createMusicLinkService(db: Kysely<DB>, config: MusicLinkConfig,)
       const fetchUrl = `${oembedEndpoint}?url=${encodeURIComponent(url,)}&format=json`;
       const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(5000,), },);
       if (!res.ok) { return null; }
-      return await res.json() as Record<string, unknown>;
+      const data: unknown = await res.json();
+      if (typeof data !== "object" || data === null || Array.isArray(data,)) { return null; }
+      return data as Record<string, unknown>;
     } catch {
       return null;
     }
