@@ -49,12 +49,28 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { object, option, optional, runScript, string, withDefault, } from "../../src/cli/parser";
 
 const PROJECT_ROOT = path.resolve(import.meta.dir, "..", "..",);
 
-// ── argv: known flags, then `--` and the passthrough command ──
+// ── argv: `--` separates known flags from the child command verbatim ──
 const argv = process.argv.slice(2,);
 const sep = argv.indexOf("--",);
+// ponytail: Optique's greedy passThrough() absorbs unknown pre-`--` flags and
+// `--help`; the terminator split keeps runScript strict on known flags.
+// Upgrade: an Optique primitive capturing only after `--`.
+const parser = object({
+  suite: optional(option("--suite", string(),),),
+  coverageDir: optional(option("--coverage-dir", string(),),),
+  cacheDir: withDefault(option("--cache-dir", string(),), ".tmp/lane-cache",),
+},);
+const { suite, coverageDir, cacheDir, } = runScript(parser, {
+  args: sep === -1 ? argv : argv.slice(0, sep,),
+  programName: "test-suite-cache",
+  brief: "Green-only content-hash cache for test chunk gates.",
+  help: "option",
+  errorExitCode: 2,
+},);
 if (sep === -1) {
   console.error("error: test-suite-cache requires `-- <bun test ...>` passthrough",);
   process.exit(2,);
@@ -64,26 +80,6 @@ if (passthrough.length === 0) {
   console.error("error: empty passthrough after --",);
   process.exit(2,);
 }
-const known = new Map();
-for (let i = 0; i < sep;) {
-  const a = argv[i];
-  if (a === "--suite" || a === "--coverage-dir" || a === "--cache-dir") {
-    known.set(a, argv[i + 1],);
-    i += 2;
-    continue;
-  }
-  if (a.startsWith("--suite=",) || a.startsWith("--coverage-dir=",) || a.startsWith("--cache-dir=",)) {
-    const [k, v,] = a.split("=",);
-    known.set(`--${k.slice(2,)}`, v,);
-    i += 1;
-    continue;
-  }
-  console.error(`error: unknown test-suite-cache flag ${a}`,);
-  process.exit(2,);
-}
-const suite = known.get("--suite",);
-const coverageDir = known.get("--coverage-dir",);
-const cacheDir = known.get("--cache-dir",) ?? ".tmp/lane-cache";
 if (!suite || !coverageDir) {
   console.error("error: --suite and --coverage-dir are required",);
   process.exit(2,);

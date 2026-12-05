@@ -14,14 +14,23 @@
  *
  * Wording is deliberately report-only: nothing here states or implies that
  * an artifact was run, loaded, or works.
- *
- * Usage:
- *   bun scripts/tooling/status.ts status --root <install-root> [...]
- *   bun scripts/tooling/status.ts verify --json --root <install-root> [...]
  */
 
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync, } from "node:fs";
 import { basename, join, resolve, } from "node:path";
+import {
+  argument,
+  command,
+  constant,
+  flag,
+  multiple,
+  object,
+  option,
+  or,
+  runScript,
+  string,
+  withDefault,
+} from "../../src/cli/parser";
 
 /** A single file found on disk inside an installed variant. */
 export interface ArtifactReport {
@@ -47,12 +56,6 @@ export interface VariantReport {
   /** Absolute path of the variant install prefix. */
   root: string;
   artifacts: ArtifactReport[];
-}
-
-export interface StatusArgs {
-  command: "status" | "verify";
-  roots: string[];
-  json: boolean;
 }
 
 const UNKNOWN = "unknown";
@@ -213,44 +216,31 @@ export function formatJson(variants: VariantReport[],): string {
   return JSON.stringify({ note: NOTE, generatedAt: new Date().toISOString(), variants, }, null, 2,);
 }
 
-export function parseArgs(argv: string[],): StatusArgs {
-  let command: StatusArgs["command"] | undefined;
-  const roots: string[] = [];
-  let json = false;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] as string;
-    if (arg === "--json") {
-      json = true;
-    } else if (arg === "--root") {
-      const value = argv[i + 1];
-      if (value === undefined) {
-        throw new Error("Missing value for --root.",);
-      }
-      roots.push(value,);
-      i++;
-    } else if (arg.startsWith("--root=",)) {
-      roots.push(arg.slice("--root=".length,),);
-    } else if (arg.startsWith("--",)) {
-      throw new Error(`Unknown flag ${arg}.`,);
-    } else if (command === undefined) {
-      if (arg !== "status" && arg !== "verify") {
-        throw new Error(`Unknown subcommand ${arg}; expected "status" or "verify".`,);
-      }
-      command = arg;
-    } else {
-      roots.push(arg,);
-    }
-  }
-  if (command === undefined) {
-    throw new Error('Missing subcommand; expected "status" or "verify".',);
-  }
-  return { command, roots: roots.length > 0 ? roots : [".",], json, };
-}
+const commonArgs = {
+  roots: multiple(option("--root", string(),),),
+  positionalRoots: multiple(argument(string(),),),
+  json: withDefault(flag("--json",), false,),
+};
+
+const parser = or(
+  command("status", object({ command: constant("status",), ...commonArgs, },),),
+  command("verify", object({ command: constant("verify",), ...commonArgs, },),),
+);
 
 /** Run one invocation and return its stdout text. */
 export function run(argv: string[],): string {
-  const args = parseArgs(argv,);
-  const variants = collectVariants(args.roots,);
+  const args = runScript(parser, {
+    args: argv,
+    programName: "status",
+    brief: "Report installed tooling variants from files present on disk.",
+    description: "Nothing is launched, executed, or loaded.",
+    help: "option",
+    errorExitCode: 2,
+  },);
+  const roots = args.roots.length > 0 || args.positionalRoots.length > 0
+    ? [...args.roots, ...args.positionalRoots,]
+    : [".",];
+  const variants = collectVariants(roots,);
   if (args.command === "verify" || args.json) {
     return formatJson(variants,);
   }
