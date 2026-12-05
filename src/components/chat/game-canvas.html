@@ -46,7 +46,7 @@
       @click="refresh()"
       data-testid="game-canvas-refresh"
     >
-      Refresh
+      {{{t("gameCanvas.refresh")}}}
     </button>
     <span x-show="loading" x-cloak class="spinner"></span>
     <span x-show="error" x-cloak x-text="error" class="game-canvas__error" data-testid="game-canvas-error"></span>
@@ -76,13 +76,15 @@
   <!-- Selected token detail (text bindings only — no HTML interpolation) -->
   <div class="game-canvas__detail" x-show="selected" x-cloak data-testid="game-canvas-detail">
     <strong x-text="selected?.name"></strong>
-    <span x-text="selected ? ' — ' + selected.kind + ' (' + selected.x + ', ' + selected.y + ')' : ''"></span>
+    <span
+      x-text="selected ? t('gameCanvas.kindCoords', { kind: selected.kind, x: selected.x, y: selected.y }) : ''"
+    ></span>
   </div>
 
   <!-- Diff analysis summary from the latest state -->
   <div class="game-canvas__detail" x-show="analysis" x-cloak data-testid="game-canvas-analysis">
     <span
-      x-text="analysis ? 'Moved: ' + analysis.movements.length + ' · Added: ' + analysis.added.length + ' · Removed: ' + analysis.removed.length : ''"
+      x-text="analysis ? t('gameCanvas.analysis', { moved: analysis.movements.length, added: analysis.added.length, removed: analysis.removed.length }) : ''"
     ></span>
   </div>
 </div>

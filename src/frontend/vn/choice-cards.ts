@@ -11,6 +11,7 @@
  */
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "../alpine/htmx";
+import { t, } from "../alpine/i18n";
 import { renderChoices, } from "./choice-cards-select";
 import {
   getChatId,
@@ -62,7 +63,7 @@ export async function loadChoices(): Promise<void> {
       hydrated.push({
         ...c,
         selected: c.selected === true || c.is_active === 1,
-        label: c.label ?? c.text ?? "Untitled choice",
+        label: c.label ?? c.text ?? t("vn.untitledChoice",),
       },);
     }
 

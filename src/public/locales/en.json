@@ -1872,8 +1872,24 @@
     "revoke": "Revoke",
     "expires": "Expires"
   },
+
+  "gameCanvas": {
+    "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
+    "kindCoords": " — {kind} ({x}, {y})",
+    "noSceneState": "No scene state yet",
+    "refresh": "Refresh"
+  },
   "mood": {
-    "adjustHappiness": "Adjust Happiness"
+    "adjustHappiness": "Adjust Happiness",
+    "emotionAvatars": "Emotion Avatars",
+    "emotionAvatarsHelp": "Generate emotion-specific avatars from the character's base avatar.",
+    "generateEmotionAvatars": "Generate emotion avatars"
+  },
+
+  "vn": {
+    "customAction": "Custom action",
+    "selectChoiceFailed": "Failed to select choice",
+    "untitledChoice": "Untitled choice"
   },
   "nsfw": {
     "blurReveal": "Reveal",

@@ -144,7 +144,7 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
 
     if (!res.ok) {
       document.dispatchEvent(
-        new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+        new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
       );
 
       announceChoice("failed",);
@@ -155,7 +155,7 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
     const data = await safeResponseJson(res,) as any;
     if (data === null) { throw new Error("Malformed JSON response",); }
     const { choice: returned, locationId, } = (data.choice ?? data.data) as { choice: VnChoice; locationId?: string };
-    const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
+    const returnedLabel = returned.label ?? returned.text ?? t("vn.untitledChoice",);
 
     const updated = { ...returned, selected: true, label: returnedLabel, } as VnChoice;
     setChoices(Array.from(choices, (c, i,) => (i === idx ? updated : c),),);
@@ -186,7 +186,7 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
     return { choice: returned, locationId, splitTriggered, reunionTriggered, locationChanged, };
   } catch {
     document.dispatchEvent(
-      new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+      new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
     );
 
     announceChoice("failed",);
@@ -216,7 +216,7 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
 
     if (!res.ok) {
       document.dispatchEvent(
-        new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+        new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
       );
 
       announceChoice("failed",);
@@ -229,7 +229,7 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
     const returned = data.choice;
     if (!returned) { return false; }
 
-    const returnedLabel = returned.label ?? returned.text ?? "Custom action";
+    const returnedLabel = returned.label ?? returned.text ?? t("vn.customAction",);
     setChoices([...getChoices(), { ...returned, selected: true, label: returnedLabel, } as VnChoice,],);
     // The typed card resolved itself; siblings stay available server-side, so
     // the gate stays closed while any remain — same rule as a card pick.
@@ -245,7 +245,7 @@ export async function submitCustomChoice(freeText: string,): Promise<boolean> {
     return true;
   } catch {
     document.dispatchEvent(
-      new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
+      new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
     );
 
     announceChoice("failed",);

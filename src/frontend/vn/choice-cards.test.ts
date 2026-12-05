@@ -220,7 +220,7 @@ describeOrSkip("loadChoices", () => {
     // Available cards first (in order), selected card last.
     const cards = container.children[0]!.children;
     expect(cards.map((c,) => c.children[0]?.textContent ?? ""),)
-      .toEqual(["Custom label", "Untitled choice", "Open the door",],);
+      .toEqual(["Custom label", "vn.untitledChoice", "Open the door",],);
 
     expect(cards[0]!.children[1]?.textContent,).toBe("A narrow path",);
     const selectedCard = cards[2]!;
