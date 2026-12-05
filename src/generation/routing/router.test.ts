@@ -5,7 +5,6 @@
  * Router tests: one per strategy, capability filtering, determinism, the
  * unknown-metadata rule, and the config-rule / fallback-cap knobs.
  */
-import { describe, expect, it, } from "bun:test";
 import { QUALITY_PRIOR, } from "./quality";
 import {
   cachedInputTokensFor,
@@ -20,6 +19,20 @@ import { AUTO_GEN, INTERACTIVE_TURN, type TaskSignal, } from "./task-signal";
 
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Router tests: one per strategy, capability filtering, determinism, the
+ * unknown-metadata rule, and the config-rule / fallback-cap knobs.
+ */
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Router tests: one per strategy, capability filtering, determinism, the
+ * unknown-metadata rule, and the config-rule / fallback-cap knobs.
+ */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**
@@ -197,6 +210,76 @@ describe("ModelRouter", () => {
       ],);
 
       expect(order(result,),).toEqual(["b", "a",],);
+    });
+  });
+
+  describe("cache residency tie-break", () => {
+    beforeEach(() => {
+      clearCachedInputTokens();
+    },);
+
+    afterEach(() => {
+      clearCachedInputTokens();
+    },);
+
+    it("prefers the candidate with higher cachedInputTokens on an equal score", () => {
+      const router = new ModelRouter({ strategy: "capability-match", },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("cold",), cachedInputTokens: 0, },
+        { ...bare("warm",), cachedInputTokens: 4096, },
+      ],);
+
+      expect(order(result,),).toEqual(["warm", "cold",],);
+    });
+
+    it("treats missing cachedInputTokens as 0 (no demotion, no promotion)", () => {
+      const router = new ModelRouter({ strategy: "capability-match", },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("no-hint",), },
+        { ...bare("warm",), cachedInputTokens: 128, },
+        { ...bare("also-no-hint",), },
+      ],);
+
+      expect(order(result,),).toEqual(["warm", "no-hint", "also-no-hint",],);
+    });
+
+    it("keeps original order when cache hints are tied (stable index tie-break)", () => {
+      const router = new ModelRouter({ strategy: "capability-match", },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("a",), cachedInputTokens: 500, },
+        { ...bare("b",), cachedInputTokens: 500, },
+        { ...bare("c",), cachedInputTokens: 500, },
+      ],);
+
+      expect(order(result,),).toEqual(["a", "b", "c",],);
+    });
+
+    it("ignores malformed hints in noteCachedInputTokens and does not crash on missing/NaN", () => {
+      noteCachedInputTokens("p", "m", undefined,);
+      noteCachedInputTokens("p", "m", Number.NaN,);
+      noteCachedInputTokens("p", "m", Number.POSITIVE_INFINITY,);
+      noteCachedInputTokens("p", "m", -1,);
+      noteCachedInputTokens("p", "m", 0,);
+
+      const router = new ModelRouter({ strategy: "capability-match", },);
+      const result = router.route(INTERACTIVE_TURN, [
+        { ...bare("a",), cachedInputTokens: undefined, },
+        { ...bare("b",), cachedInputTokens: Number.NaN, },
+      ],);
+
+      expect(order(result,),).toEqual(["a", "b",],);
+    });
+
+    it("clearCachedInputTokens() drops stored hints", () => {
+      noteCachedInputTokens("p", "m", 2048,);
+      clearCachedInputTokens();
+      noteCachedInputTokens("p2", "m2", 10,);
+      clearCachedInputTokens();
+
+      const router = new ModelRouter({ strategy: "capability-match", },);
+      // No cachedInputTokens on candidates; nothing stored after clear.
+      const result = router.route(INTERACTIVE_TURN, [bare("a",), bare("b",),],);
+      expect(order(result,),).toEqual(["a", "b",],);
     });
   });
 

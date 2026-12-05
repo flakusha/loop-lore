@@ -332,6 +332,32 @@ describe("ProfileSelector quota polling", () => {
 
     expect(await selector.select(req,),).toEqual([],);
   });
+
+  it("fetches quota reports once per TTL window during admission (BUG 11)", async () => {
+    let t = 1000;
+    let fetches = 0;
+    const spec: FakeAdapterSpec = {
+      models: ["zai/glm", "zai/flash",],
+      get usageReports() {
+        fetches += 1;
+        return null;
+      },
+    };
+
+    const { selector, } = makeSelector([cfg("p", "zai/glm", "zai/flash",),], { p: spec, }, {
+      clock: (): number => t,
+      quotaPollTtlMs: 60_000,
+    },);
+
+    expect(await selector.select(req,),).toHaveLength(1,);
+    expect(fetches,).toBe(1,);
+    t = 2000;
+    expect(await selector.select(req,),).toHaveLength(1,);
+    expect(fetches,).toBe(1,);
+    t = 62_000;
+    expect(await selector.select(req,),).toHaveLength(1,);
+    expect(fetches,).toBe(2,);
+  });
 });
 
 describe("ProfileSelector quality tiebreak", () => {
@@ -358,6 +384,14 @@ describe("ProfileSelector quality tiebreak", () => {
     const { selector, } = makeSelector(profiles, specs, { costs, },);
     const picks = await selector.select(requirement,);
     expect(picks.map((candidate,) => candidate.profile),).toEqual(["a", "b",],);
+  });
+
+  it("setBoardScores reorders cost-tied candidates by board score", async () => {
+    const { selector, } = makeSelector(profiles, specs, { costs, },);
+
+    expect((await selector.select(requirement,)).map((candidate,) => candidate.profile),).toEqual(["a", "b",],);
+    selector.setBoardScores(new Map([["pricey", 0.9,],],),);
+    expect((await selector.select(requirement,)).map((candidate,) => candidate.profile),).toEqual(["b", "a",],);
   });
 });
 
