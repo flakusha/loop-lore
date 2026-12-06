@@ -94,6 +94,14 @@
               </button>
               <button
                 class="world-edit-tab"
+                :class="{ active: activeTab === 'zones' }"
+                @click="activeTab = 'zones'"
+                data-testid="tab-zones"
+              >
+                {{{t("worlds.mapZonesTab")}}}
+              </button>
+              <button
+                class="world-edit-tab"
                 :class="{ active: activeTab === 'autonomy' }"
                 @click="activeTab = 'autonomy'"
                 data-testid="tab-autonomy"
@@ -115,9 +123,9 @@
               </div>
             </div>
 
-            {{> world-edit/locations-panel.html }} {{> world-edit/items-panel.html }} {{> world-edit/explore-panel.html
-            }} {{> world-edit/fractal-panel.html }} {{> world-edit/edges-panel.html }} {{> world-edit/invites-panel.html
-            }} {{> world-edit/npcs-panel.html }}
+            {{> world-edit/locations-panel.html }} {{> world-edit/zones-panel.html }} {{> world-edit/items-panel.html }}
+            {{> world-edit/explore-panel.html }} {{> world-edit/fractal-panel.html }} {{> world-edit/edges-panel.html }}
+            {{> world-edit/invites-panel.html }} {{> world-edit/npcs-panel.html }}
           </div>
         </template>
       </div>

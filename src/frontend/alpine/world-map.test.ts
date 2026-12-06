@@ -12,12 +12,22 @@ import { worldMapZones, } from "./world-map";
 import type { MapWire, WorldMapZonesState, } from "./world-map";
 
 // ── Mock ../fe-fetch (must precede importing ./world-map) ──
-type FetchFn = (url: string,) => Response | Promise<Response>;
+type FetchFn = (url: string, init?: RequestInit,) => Response | Promise<Response>;
 let fetchFn: FetchFn = async () => Response.json({},);
 
 if (ISOLATED) {
   mock.module("../fe-fetch", () => ({
-    feFetch: (async (url: string,) => fetchFn(url,)) satisfies FetchFn,
+    feFetch: (async (url: string, init?: RequestInit,) => fetchFn(url, init,)) satisfies FetchFn,
+    // Mirrors the real helper: the server reason from the carried body, else the fallback.
+    getThrownErrorMessage: (error: unknown, fallback: string,) => {
+      const body = (error as { body?: unknown } | null)?.body;
+      if (typeof body === "object" && body !== null && ("error" in body || "message" in body)) {
+        const message = "message" in body ? body.message : body.error;
+        if (typeof message === "string" && message.trim() !== "") { return message; }
+      }
+
+      return fallback;
+    },
   }),);
 }
 
@@ -122,5 +132,147 @@ describeOrSkip("world-map-zones", () => {
 
     await s.pick(ev, { map: MAP, zones: [], },);
     expect(s.resolveError,).toBe(true,);
+  });
+
+  test("startCreate then saveDraft POSTs an integer rect and re-reads the map", async () => {
+    const writes: { url: string; body: Record<string, unknown> }[] = [];
+    let zonesReads = 0;
+    fetchFn = async (url, init,) => {
+      if (url.includes("/locations",)) { return Response.json({ data: [{ id: "loc-a", name: "Tavern", },], },); }
+      if (url.endsWith("/maps/m1/zones",)) {
+        if (init?.method === "POST") {
+          writes.push({ url, body: JSON.parse(String(init.body,),), },);
+          return Response.json({ id: "z2", }, { status: 201, },);
+        }
+
+        zonesReads++;
+        return Response.json({ data: [ZONE, { ...ZONE, id: "z2", name: "Keep", },], },);
+      }
+
+      throw new Error(`unexpected url ${url}`,);
+    };
+
+    const s = state();
+    s.groups = [{ map: MAP, zones: [ZONE,], },];
+    s.startCreate(s.groups[0]!,);
+    expect(s.draft?.zoneId,).toBeNull();
+    if (s.draft) { s.draft.name = "Keep"; }
+    await s.saveDraft();
+
+    expect(writes,).toEqual([{
+      url: "/api/v1/worlds/w1/maps/m1/zones",
+      body: { name: "Keep", zoneType: "region", x: 0, y: 0, width: 1, height: 1, z: 0, locationId: null, },
+    },],);
+
+    expect(zonesReads,).toBe(1,);
+    expect(s.groups[0]?.zones.map((zone,) => zone.id),).toEqual(["z1", "z2",],);
+    expect(s.draft,).toBeNull();
+    expect(s.saveError,).toBe(false,);
+  });
+
+  test("startEdit then saveDraft PUTs the existing zone", async () => {
+    const writes: { url: string; body: Record<string, unknown> }[] = [];
+    fetchFn = async (url, init,) => {
+      if (url.includes("/locations",)) { return Response.json({ data: [], },); }
+      if (init?.method === "PUT") {
+        writes.push({ url, body: JSON.parse(String(init.body,),), },);
+        return Response.json({ id: "z1", },);
+      }
+
+      if (url.endsWith("/maps/m1/zones",)) { return Response.json({ data: [{ ...ZONE, width: 4, },], },); }
+      throw new Error(`unexpected url ${url}`,);
+    };
+
+    const s = state();
+    s.groups = [{ map: MAP, zones: [ZONE,], },];
+    s.startEdit(s.groups[0]!, ZONE,);
+    expect(s.draft?.zoneId,).toBe("z1",);
+    await s.saveDraft();
+
+    expect(writes[0]?.url,).toBe("/api/v1/worlds/w1/maps/m1/zones/z1",);
+    expect(writes[0]?.body,).toEqual({
+      name: "Forest <1>",
+      zoneType: "region",
+      x: 1,
+      y: 1,
+      width: 3,
+      height: 2,
+      z: 0,
+      locationId: null,
+    },);
+
+    expect(s.groups[0]?.zones[0]?.width,).toBe(4,);
+  });
+
+  test("a rect field that is not a whole number never reaches the server", async () => {
+    const writes: string[] = [];
+    fetchFn = async (url, init,) => {
+      if (init?.method !== undefined) { writes.push(`${init.method} ${url}`,); }
+      return Response.json({ data: [], },);
+    };
+
+    const s = state();
+    s.groups = [{ map: MAP, zones: [], },];
+    s.startCreate(s.groups[0]!,);
+    if (s.draft) { s.draft.width = "2.5"; }
+    await s.saveDraft();
+
+    expect(s.invalidRect,).toBe(true,);
+    expect(writes,).toEqual([],);
+    expect(s.draft,).not.toBeNull();
+  });
+
+  test("a refused save keeps the form open and shows the server reason", async () => {
+    fetchFn = async (url, init,) => {
+      if (url.includes("/locations",)) { return Response.json({ data: [], },); }
+      if (init?.method === "POST") {
+        const failure = new Error("Forbidden",) as Error & { body?: unknown };
+        failure.body = { error: "World owner required", };
+        throw failure;
+      }
+
+      throw new Error(`unexpected url ${url}`,);
+    };
+
+    const s = state();
+    s.groups = [{ map: MAP, zones: [], },];
+    s.startCreate(s.groups[0]!,);
+    await s.saveDraft();
+
+    expect(s.saveError,).toBe(true,);
+    expect(s.saveMessage,).toBe("World owner required",);
+    expect(s.draft,).not.toBeNull();
+
+    s.cancelDraft();
+    expect(s.draft,).toBeNull();
+    expect(s.saveError,).toBe(false,);
+    expect(s.saveMessage,).toBeNull();
+  });
+
+  test("delete waits for the confirming click, then re-reads the map", async () => {
+    const calls: { url: string; method: string }[] = [];
+    fetchFn = async (url, init,) => {
+      calls.push({ url, method: init?.method ?? "GET", },);
+      if (url.endsWith("/maps/m1/zones",)) { return Response.json({ data: [], },); }
+      return new Response(null, { status: 204, },);
+    };
+
+    const s = state();
+    s.groups = [{ map: MAP, zones: [ZONE,], },];
+
+    s.askDelete(ZONE.id,);
+    expect(s.deleteConfirmId,).toBe("z1",);
+    expect(calls,).toEqual([],);
+
+    await s.confirmDelete(s.groups[0]!, ZONE,);
+    expect(calls[0],).toEqual({ url: "/api/v1/worlds/w1/maps/m1/zones/z1", method: "DELETE", },);
+    expect(s.groups[0]?.zones,).toEqual([],);
+    expect(s.deleteConfirmId,).toBeNull();
+    expect(s.deleteError,).toBe(false,);
+
+    s.askDelete(ZONE.id,);
+    s.cancelDelete();
+    expect(s.deleteConfirmId,).toBeNull();
+    expect(calls.length,).toBe(2,);
   });
 },);
