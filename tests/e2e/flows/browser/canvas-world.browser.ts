@@ -58,6 +58,7 @@ const NOISE_ALLOWLIST = [
 interface CanvasComponentData {
   _cellSize: (canvas: HTMLCanvasElement,) => number;
   gameState: { state: { entities: { x: number; y: number }[] } } | null;
+  zones?: { id: string }[];
 }
 
 /** Recorder the skipped 409-recovery scenario writes into. */
@@ -340,6 +341,116 @@ describe("Canvas and VN write-back", () => {
         const detail = page.locator("[data-testid='game-canvas-detail']",);
         await detail.waitFor({ state: "visible", timeout: 10_000, },);
         expect(await detail.textContent(),).toContain(`Canvas Hero ${runTag}`,);
+      } finally {
+        errors.assert();
+        errors.detach();
+        await page.close();
+      }
+    },
+    60_000,
+  );
+
+  test(
+    "a map zone anchored to the chat location binds the bare canvas grid",
+    async () => {
+      const worldId = crypto.randomUUID();
+      const locationId = crypto.randomUUID();
+      const mapId = crypto.randomUUID();
+      const zoneId = crypto.randomUUID();
+
+      await ctx.db
+        .insertInto("worlds",)
+        .values({
+          id: worldId,
+          owner_id: SEED.solo.id,
+          name: `Canvas World ${runTag}`,
+          description: "world for the canvas binding spec",
+          publication_status: "published",
+        },)
+        .execute();
+
+      await ctx.db
+        .insertInto("locations",)
+        .values({
+          id: locationId,
+          world_id: worldId,
+          name: `Gatehouse ${runTag}`,
+          description: "start",
+          publication_status: "published",
+        },)
+        .execute();
+
+      await ctx.db
+        .insertInto("world_maps",)
+        .values({
+          id: mapId,
+          world_id: worldId,
+          name: `Overworld ${runTag}`,
+          map_type: "2d",
+          width: 20,
+          height: 20,
+        },)
+        .execute();
+
+      await ctx.db
+        .insertInto("map_zones",)
+        .values({
+          id: zoneId,
+          map_id: mapId,
+          name: `Gate ${runTag}`,
+          x: 2,
+          y: 2,
+          width: 3,
+          height: 3,
+          location_id: locationId,
+        },)
+        .execute();
+
+      const chatId = await seedChat("Canvas binding E2E", {
+        world_id: worldId,
+        current_location_id: locationId,
+      },);
+
+      // A bare grid: the model emits no map binding, the server resolves one.
+      await ctx.db
+        .insertInto("game_states",)
+        .values({
+          chat_id: chatId,
+          message_id: null,
+          location_id: locationId,
+          state: JSON.stringify({
+            grid: { width: 10, height: 10, },
+            entities: [{ id: "hero", name: `Bound Hero ${runTag}`, kind: "pc", x: 3, y: 3, },],
+          },),
+        },)
+        .execute();
+
+      const page = await ctx.openPage();
+      const errors = trackPageErrors(page, { allowlist: NOISE_ALLOWLIST, },);
+
+      try {
+        await openChat(page, chatId,);
+
+        await page.waitForFunction(
+          () => {
+            const el = document.querySelector("[x-data='gameCanvas()']",);
+            if (!el) { return false; }
+            const data = window.Alpine.$data(el,) as CanvasComponentData;
+
+            return (data.zones?.length ?? 0) > 0;
+          },
+          undefined,
+          { timeout: 20_000, },
+        );
+
+        const zones = await page.evaluate(() => {
+          const el = document.querySelector("[x-data='gameCanvas()']",);
+          const data = window.Alpine.$data(el,) as CanvasComponentData;
+
+          return (data.zones ?? []).map((zone,) => zone.id);
+        },);
+
+        expect(zones,).toEqual([zoneId,],);
       } finally {
         errors.assert();
         errors.detach();

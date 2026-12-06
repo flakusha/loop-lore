@@ -29,6 +29,36 @@ const MAX_CELL = 48;
 
 /** Canvas-root selector — teardown is scoped to these, never whole chat scopes. */
 export const GAME_CANVAS_ROOT_SELECTOR = "[x-data='gameCanvas()']";
+
+/** Grid -> map binding served next to the snapshot (src/game-state/grid-binding). */
+interface ServedBinding {
+  mapId: string;
+  originX: number;
+  originY: number;
+  cellSize: number;
+}
+
+/**
+ * Bind a bare grid to the served map so zones draw behind its tokens. A state
+ * that already carries a usable transform keeps its own binding.
+ * @param body - snapshot from GET /chats/:id/game-state
+ * @param binding - binding served next to it, or null
+ * @returns the snapshot, bound when it had no transform of its own
+ */
+function bindSnapshot(body: GameStateBody, binding: ServedBinding | null,): GameStateBody {
+  if (!binding || parseGridTransform(body.state,)) { return body; }
+  return {
+    ...body,
+    state: {
+      ...body.state,
+      mapId: body.state.mapId ?? binding.mapId,
+      originX: binding.originX,
+      originY: binding.originY,
+      cellSize: binding.cellSize,
+    },
+  };
+}
+
 /** Alpine component state shape for the game canvas partial. */
 export interface GameCanvasComponent {
   chatId: string | null;
@@ -259,16 +289,21 @@ export interface GameCanvasComponent {
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
-          const payload = await safeResponseJson(res,) as { data?: GameStateBody } | null;
+          const payload = await safeResponseJson(res,) as {
+            data?: GameStateBody;
+            binding?: ServedBinding | null;
+          } | null;
+
           if (payload === null) {
             throw new Error("Malformed JSON response",);
           }
 
-          const body = payload.data;
-          if (body === undefined || body === null) {
+          const data = payload.data;
+          if (data === undefined || data === null) {
             throw new Error("Malformed JSON response",);
           }
 
+          const body = bindSnapshot(data, payload.binding ?? null,);
           component.gameState = body;
           component.analysis = body.analysis ?? null;
           // Zone layer: a failed read resolves to null and keeps the last

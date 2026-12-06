@@ -352,6 +352,32 @@ test("a failed zone read keeps the last good layer", async () => {
   expect(component.zones,).toEqual([boundZone,],);
 });
 
+test("a served binding draws zones behind a bare grid", async () => {
+  currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
+  const component = await makeBoundComponent();
+  apiFetchMock.mockImplementation(async (url: string,) => {
+    if (url.endsWith("/game-state",)) {
+      return Response.json({
+        data: { ...boundPayload, state: { grid: boundPayload.state.grid, entities: [], }, },
+        binding: { mapId: "map-1", originX: 0, originY: 0, cellSize: 1, },
+      },);
+    }
+
+    if (url.endsWith("/zones",)) { return Response.json({ data: [boundZone,], },); }
+    return Response.json({ ok: true, },);
+  },);
+
+  await component.refresh();
+
+  expect(component.zones,).toEqual([boundZone,],);
+  expect(drawSceneMock.mock.calls.at(-1,)?.[7],).toEqual({
+    zones: [boundZone,],
+    transform: { originX: 0, originY: 0, cellSize: 1, },
+  },);
+
+  expect(apiFetchMock.mock.calls.some(([url,],) => url.includes("/maps/map-1/zones",)),).toBe(true,);
+});
+
 test("a malformed binding degrades to the bare grid without blanking", async () => {
   const component = await makeBoundComponent();
   apiFetchMock.mockImplementation(async (url: string,) =>

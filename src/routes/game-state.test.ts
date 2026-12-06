@@ -16,6 +16,8 @@ import {
   insertChats,
   insertGameStates,
   insertLocations,
+  insertMapZones,
+  insertWorldMaps,
   insertWorlds,
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
@@ -124,6 +126,40 @@ describe("gameStateRoutes", () => {
     expect(body.data.state.entities,).toEqual([entity("hero", 1, 1,),],);
     expect(body.data.analysis,).not.toBeNull();
     expect(body.data.createdAt,).toBeTypeOf("string",);
+  });
+
+  it("GET /chats/:id/game-state serves the grid binding of the chat world", async () => {
+    const mapId = await insertWorldMaps(db, "gs-route-world", "Overworld", 20, 20, { id: "gs-route-map", },);
+    await insertMapZones(db, mapId, "Gate", 4, 2, 2, 2, { id: "gs-route-zone", location_id: "loc-a", },);
+    const chat = await insertChats(db, `chat-bind-${crypto.randomUUID()}`, userId, {
+      world_id: "gs-route-world",
+      current_location_id: "loc-a",
+    },);
+
+    await insertGameStates(db, chat, {
+      state: JSON.stringify(snapshot([entity("hero", 2, 2,),],),),
+      location_id: "loc-a",
+    },);
+
+    const app = createApp(db, userId,);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${chat}/game-state`,),);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as {
+      binding: { mapId: string; originX: number; originY: number; cellSize: number } | null;
+    };
+
+    expect(body.binding,).toEqual({ mapId, originX: 0, originY: 0, cellSize: 1, },);
+  });
+
+  it("GET /chats/:id/game-state binds null for a chat without a world", async () => {
+    await seedStates(db, chatId, 1,);
+
+    const app = createApp(db, userId,);
+    const res = await app.handle(new Request(`http://localhost/api/chats/${chatId}/game-state`,),);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { binding: unknown };
+
+    expect(body.binding,).toBeNull();
   });
 
   it("GET /chats/:id/game-state stops serving the old location grid", async () => {

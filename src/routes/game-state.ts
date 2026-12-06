@@ -18,6 +18,7 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../chat/service";
 import type { DB, } from "../db/schema";
 import { getGameStateHistory, getLatestGameState, } from "../game-state";
+import { resolveChatGridBinding, } from "../game-state/grid-binding";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { GameStateAnalysisSchema, GameStateSchema, } from "../validation/schemas/world-state";
@@ -27,6 +28,13 @@ interface HandleOpts {
   database: Kysely<DB>;
 }
 
+/** Grid -> map binding served next to the snapshot (grid cell == map tile). */
+const GridBindingSchema = t.Object({
+  mapId: t.String(),
+  originX: t.Number(),
+  originY: t.Number(),
+  cellSize: t.Number(),
+},);
 const GameStateRowSchema = t.Object({
   id: t.String(),
   messageId: t.Union([t.String(), t.Null(),],),
@@ -71,7 +79,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
           // old grid; legacy NULL-location rows stay visible as a fallback.
           const chat = await database
             .selectFrom("chats",)
-            .select("current_location_id",)
+            .select(["current_location_id", "world_id",],)
             .where("id", "=", chatId,)
             .executeTakeFirst();
 
@@ -83,7 +91,16 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
 
           if (!latest) { return notFound("Game state not found",); }
 
-          return jsonResponse({ data: latest, },);
+          // The model emits a bare grid; the binding names the map the canvas
+          // draws its zones from (null keeps the historical bare-cell grid).
+          const binding = chat?.world_id
+            ? await resolveChatGridBinding(database, {
+              worldId: chat.world_id,
+              locationId: chat.current_location_id ?? null,
+            },)
+            : null;
+
+          return jsonResponse({ data: latest, binding, },);
         },
         {
           params: t.Object({ id: t.String(), },),
@@ -95,6 +112,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
                 state: GameStateSchema,
                 analysis: t.Union([GameStateAnalysisSchema, t.Null(),],),
               },),
+              binding: t.Union([GridBindingSchema, t.Null(),],),
             },),
             401: ErrorResponse,
             404: ErrorResponse,
