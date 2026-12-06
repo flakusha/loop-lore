@@ -4,7 +4,7 @@
 # TASK: lolo symlink in ~/.local/bin
 
 **Type:** TASK
-**Status:** In Progress
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-cross-platform-portability
@@ -52,3 +52,5 @@ Alternatives considered: npm-style `postinstall` hook — rejected for now (defe
 - `.tmp/research/Research-lolo-bin-softlink.md` — the research note this ticket came from.
 
 git issue: 2b69e85
+
+**Resolved:** 2026-12-06 registry-driven close: git issue 2b69e85 (registry tip: 9ad7308e8 Konstantin Fedotov Auto-closed: ticket TASK-LOLO-SYMLINK-IN-LOCAL-BIN marked done in index)

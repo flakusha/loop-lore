@@ -68295,6 +68295,23 @@
     "source": ".plan/tickets/TASK-TUI-I18N-LOCALE-WIRING.md",
     "status": "open"
   },
+  "TASK-TUI-JSONL-LOG-FILE-IS-NEVER-CREATED-AT-STARTUP": {
+    "hash": "c375a94",
+    "git_issue": "c375a94",
+    "extid": "TASK-TUI-JSONL-LOG-FILE-IS-NEVER-CREATED-AT-STARTUP",
+    "type": "TASK",
+    "title": "TUI JSONL log file is never created at startup",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-terminal-ui",
+    "project": "",
+    "tags": [
+      "tui",
+      "logging"
+    ],
+    "source": ".plan/tickets/TASK-tui-jsonl-log-file-is-never-created-at-startup.md",
+    "status": "in_progress"
+  },
   "TASK-TUI-MARKUP-INJECTION-UNENCODED-URLS-AND-SHUTDOWN-HYGIENE": {
     "hash": "d178e87",
     "git_issue": "d178e87",
