@@ -23,7 +23,6 @@ import type { GmConfig, Message, } from "../types";
 export function toVnMessage(m: Message,): VnMessage {
   const role = m.role as VnMessage["role"];
   const isVnRole = ["assistant", "user", "system",].includes(role,);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const resolvedRole: VnMessage["role"] = isVnRole ? role : "narration";
   const displayName = m.actor_name ??
     (resolvedRole === "user" ? "You" : resolvedRole === "system" ? "System" : "Character");

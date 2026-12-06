@@ -7,20 +7,19 @@
 // HTTP route and the loop-lore-facade `chat.history` op share ONE pipeline:
 // access check -> listMessages -> enrichment -> avatar resolution -> read-time
 // translation negotiation -> jsonPaginated envelope.
-import type { Config, RegexTransform, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
 import type { Kysely, } from "kysely";
 import { attachMessageAvatars, } from "../../characters/services/wardrobe/message-avatar";
-import { attachRequestedTranslations, } from "./list-translations";
-import { attachVnCast, } from "../../chat/service/vn-cast-projection";
-import { attachVnCast, } from "../../chat/vn-cast-projection";
 import { checkChatAccess, listMessages, } from "../../chat/service";
-import { detectLocale, } from "../../middleware/i18n";
-import { enrichMessageForList, } from "./helpers";
+import { attachVnCast, } from "../../chat/vn-cast-projection";
+import type { Config, RegexTransform, } from "../../config/schema";
+import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
+import { detectLocale, } from "../../middleware/i18n";
 import { globalScoresForModels, } from "../../models/global-score";
-import { jsonPaginated, } from "../http-utils";
 import { notFound, } from "../../validation/middleware";
+import { jsonPaginated, } from "../http-utils";
+import { enrichMessageForList, } from "./helpers";
+import { attachRequestedTranslations, } from "./list-translations";
 
 /** Shape of the `GET /chats/:id/messages` query string (MessagesQuery). */
 export interface MessageListQuery {
@@ -101,7 +100,6 @@ export async function listChatMessagesPage(
     );
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   // VN cast: only chat participants named in gm_config.cast are projected.
   // attachVnCast degrades to no field on any failure, so the client keeps its
   // single-speaker fallback and a stale cast member never breaks the page.
