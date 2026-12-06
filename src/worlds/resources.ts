@@ -254,10 +254,11 @@ export async function regenerateResources(
 
   return { regenerated, };
 }
-  calculateExtractionDifficulty,
-  MAX_ABILITY_BONUS,
 /** Re-exported so callers get the whole extraction surface from one module. */
 export { mulberry32, } from "../autonomy/rng";
+export {
+  calculateExtractionDifficulty,
+  MAX_ABILITY_BONUS,
   ResourceError,
   rollExtraction,
 } from "./resource-core";
