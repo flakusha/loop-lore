@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 聊天 | F2 资源 | F3 框架 | F6 模型 | F7 设置 | F8 管理 | ? 帮助",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: 添加 | d: 删除 | r: 刷新 | Enter: 选择 | Esc: 关闭",
     "adminFooter": "管理: {url}"
-  },
+  }
+}

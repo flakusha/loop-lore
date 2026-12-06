@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 chats | F2 recursos | F3 painel | F6 modelos | F7 ajustes | F8 administração | ? ajuda",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: adicionar | d: excluir | r: atualizar | Enter: escolher | Esc: fechar",
     "adminFooter": "Administração: {url}"
-  },
+  }
+}

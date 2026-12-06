@@ -2957,8 +2957,7 @@
       "stopped": "Stopped",
       "unknown": "Unknown"
     }
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 chats | F2 assets | F3 harness | F6 models | F7 settings | F8 admin | ? help",
@@ -2977,4 +2976,5 @@
     },
     "userKeysHint": "a: add | d: delete | r: refresh | Enter: pick | Esc: close",
     "adminFooter": "Admin: {url}"
-  },
+  }
+}

@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 المحادثات | F2 الأصول | F3 الهارنس | F6 النماذج | F7 الإعدادات | F8 الإدارة | ? المساعدة",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: إضافة | d: حذف | r: تحديث | Enter: اختيار | Esc: إغلاق",
     "adminFooter": "الإدارة: {url}"
-  },
+  }
+}

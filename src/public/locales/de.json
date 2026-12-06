@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 Chats | F2 Assets | F3 Harness | F6 Modelle | F7 Einstellungen | F8 Verwaltung | ? Hilfe",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: hinzufügen | d: löschen | r: aktualisieren | Enter: auswählen | Esc: schließen",
     "adminFooter": "Verwaltung: {url}"
-  },
+  }
+}
