@@ -2,8 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import {
   admitAliasDispatch,
+  ALIAS_CONFIG_PREFIX,
+  ALIAS_EVIDENCE_TTL_MS,
   type AliasAdmissionInput,
   type AliasAdmissionVerdict,
   aliasAuditText,
@@ -13,6 +16,7 @@ import {
   aliasFreshness,
   createAliasRegistry,
   identityKey,
+  loadAliasAudit,
   type ModelIdentity,
   parseAliasConfigRows,
 } from "./free-to-paid-alias";
@@ -150,5 +154,21 @@ describe("free-to-paid alias admission", () => {
 
     expect(denied,).not.toContain(witness,);
     expect(denied,).toContain("invalid-identity",);
+  });
+});
+
+describe("alias approval storage constants", () => {
+  test("config prefix and evidence window are stable", () => {
+    expect(ALIAS_CONFIG_PREFIX,).toBe("model_alias.",);
+    expect(ALIAS_EVIDENCE_TTL_MS,).toBe(180 * 24 * 60 * 60 * 1000,);
+  });
+
+  test("an empty store reads an empty audit trail", async () => {
+    const fixture = await createTestDb();
+    try {
+      expect(await loadAliasAudit(fixture.db,),).toEqual([],);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
   });
 });

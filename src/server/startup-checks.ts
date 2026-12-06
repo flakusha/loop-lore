@@ -8,7 +8,7 @@
  * watchdog) report `off` without failing a healthy unconfigured instance.
  */
 import { sql, } from "kysely";
-import { accessSync, constants as fsConstants, existsSync, } from "node:fs";
+import fs from "node:fs";
 import { dirname, } from "node:path";
 import { getHealthCache, } from "../admin/provider-health";
 import type { Config, } from "../config/schema";
@@ -177,7 +177,7 @@ export async function collectStartupChecks(opts: {
     ...setupProjection(setup,),
     check("config.load", true, typeof config.server?.port === "number",),
     await probe("state.dirs", true, () => {
-      accessSync(existsSync(instanceDir,) ? instanceDir : dirname(instanceDir,), fsConstants.W_OK,);
+      fs.accessSync(fs.existsSync(instanceDir,) ? instanceDir : dirname(instanceDir,), fs.constants.W_OK,);
       return check("state.dirs", true, true,);
     },),
     await probe("db.open", true, async () => {
@@ -194,7 +194,7 @@ export async function collectStartupChecks(opts: {
     },),
     check("plugins", false, true, `${registry.listPlugins().length} loaded`,),
     check("cron", false, true, `${getScheduler()?.getStatus().length ?? 0} jobs`,),
-    check("assets.roots", true, existsSync(roots.publicDir,), `${roots.publicDir}`,),
+    check("assets.roots", true, fs.existsSync(roots.publicDir,), `${roots.publicDir}`,),
     check("frontend.build", true, frontendBundlePresent(roots.publicDir,), "no hashed bundle", !bootReady,),
     check("stdio.proxy", false, proxy !== undefined, proxy ? `${proxy.port}` : "off",),
     check("watchdog", false, true, `${mode} → ${resolveWatchdogHealthUrl(config.server?.port ?? 0,)}`,),

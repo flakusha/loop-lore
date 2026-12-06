@@ -14,7 +14,12 @@ import {
   PEER_WORKLOAD_CLASSES,
   PeerWorkloadClass,
 } from "../db/enums-federation";
-import { declaredWorkloadClasses, isPeerWorkloadClass, parseAdvertisedClasses, } from "./peer-capabilities";
+import {
+  declaredWorkloadClasses,
+  isPeerWorkloadClass,
+  isRelayNode,
+  parseAdvertisedClasses,
+} from "./peer-capabilities";
 
 function configWithClasses(classes: string[],): Config {
   return {
@@ -110,5 +115,13 @@ describe("parseAdvertisedClasses", () => {
     expect(parseAdvertisedClasses("chat",),).toEqual([],);
     expect(parseAdvertisedClasses({ chat: true, },),).toEqual([],);
     expect(parseAdvertisedClasses([],),).toEqual([],);
+  });
+});
+
+describe("isRelayNode", () => {
+  test("only the relay role routes nothing", () => {
+    expect(isRelayNode({ federation: { nodeRole: "relay", }, } as unknown as Config,),).toBe(true,);
+    expect(isRelayNode({ federation: { nodeRole: "instance", }, } as unknown as Config,),).toBe(false,);
+    expect(isRelayNode({} as unknown as Config,),).toBe(false,);
   });
 });

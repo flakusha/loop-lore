@@ -33,6 +33,7 @@ import {
   type HarnessModelEntry,
   listedHarnessModels,
   NO_LIVE_CONNECTION_REASON,
+  publishedCost,
   staticHarnessModels,
   toRoutableCandidates,
 } from "./model-discovery";
@@ -607,5 +608,24 @@ describe("discoverHarnessModels free-tier facts", () => {
       observedAt: null,
       evidenceUrl: null,
     },);
+  });
+});
+
+describe("publishedCost", () => {
+  it("rejects malformed ids and unknown prefixes", () => {
+    expect(publishedCost("bare",),).toBeUndefined();
+    expect(publishedCost("prefix/",),).toBeUndefined();
+    expect(publishedCost("/model",),).toBeUndefined();
+    expect(publishedCost("coverage-probe-unknown-xyz/model",),).toBeUndefined();
+  });
+
+  it("returns the registered provider price by prefix", () => {
+    const name = "coverage-probe-price";
+    registerProvider(name, { capabilities: { label: name, costPer1kTokens: 3, }, } as unknown as LLMProvider,);
+    try {
+      expect(publishedCost(`${name}/model`,),).toBe(3,);
+    } finally {
+      unregisterProvider(name,);
+    }
   });
 });

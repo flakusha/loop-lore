@@ -16,6 +16,13 @@
           "default": 3000,
           "description": "Server port (0 = random)"
         },
+        "httpsPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "default": 0,
+          "description": "HTTPS server port (0 = random). Env: SERVER_HTTPS_PORT. Never derived from server.port — port 0 boot must not bind privileged 443."
+        },
         "host": {
           "type": "string",
           "default": "localhost",

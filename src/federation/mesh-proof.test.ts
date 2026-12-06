@@ -6,11 +6,17 @@
 // PSK, or a malformed proof must never pass.
 import { describe, expect, test, } from "bun:test";
 import {
+  MESH_BEARER_MATERIAL,
+  meshBearerAuthorization,
   meshHmacHex,
   type MeshReserveMaterial,
   meshReserveProof,
+  meshRetractProof,
+  retractMaterial,
+  verifyMeshBearer,
   verifyMeshHmacHex,
   verifyMeshReserveProof,
+  verifyMeshRetractProof,
 } from "./mesh-proof";
 
 const MATERIAL: MeshReserveMaterial = {
@@ -67,5 +73,29 @@ describe("mesh reserve proof", () => {
 
     expect(bare,).not.toBe(typed,);
     expect(await verifyMeshReserveProof("psk-secret", MATERIAL, typed,),).toBe(false,);
+  });
+});
+
+describe("mesh bearer credential", () => {
+  test("the bearer material is the stable v1 string", () => {
+    expect(MESH_BEARER_MATERIAL,).toBe("loop-lore-mesh-bearer-v1",);
+  });
+
+  test("a PSK-derived bearer verifies only with the same secret", async () => {
+    const header = await meshBearerAuthorization("psk-secret",);
+    expect(verifyMeshBearer("psk-secret", header,),).toBe(true,);
+    expect(verifyMeshBearer("other-psk", header,),).toBe(false,);
+    expect(verifyMeshBearer("psk-secret", null,),).toBe(false,);
+    expect(verifyMeshBearer("psk-secret", "Bearer not-hex",),).toBe(false,);
+  });
+});
+
+describe("mesh retract proof", () => {
+  test("a retract proof verifies only its exact material", async () => {
+    const material = retractMaterial("content-1", "https://peer.example",);
+    const proof = await meshRetractProof("psk-secret", material,);
+    expect(await verifyMeshRetractProof("psk-secret", material, proof,),).toBe(true,);
+    expect(await verifyMeshRetractProof("other-psk", material, proof,),).toBe(false,);
+    expect(await verifyMeshRetractProof("psk-secret", material, "not-hex",),).toBe(false,);
   });
 });
