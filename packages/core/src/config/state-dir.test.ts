@@ -13,6 +13,7 @@ import {
   DEFAULT_INSTANCE_SLUG,
   findFirstLegacyDb,
   findLegacyDb,
+  getEffectiveServerBind,
   LEGACY_DATA_DIR,
   LEGACY_DATA_DIRS,
   portWithoutInstanceWarning,
@@ -170,6 +171,7 @@ describe("effective server bind shared across path resolvers", () => {
     const expectedDir = path.join("/xdg", APP_STATE_DIR_NAME, "port-3000",);
     try {
       setEffectiveServerBind(server,);
+      expect(getEffectiveServerBind(),).toBe(server,);
       expect(resolveInstanceDir(env,),).toBe(expectedDir,);
       expect(resolveDbPath(env, server,),).toBe(path.join(expectedDir, SQLITE_FILE_NAME,),);
       expect(path.dirname(resolveDbPath(env, server,),),).toBe(resolveInstanceDir(env,),);
@@ -180,6 +182,7 @@ describe("effective server bind shared across path resolvers", () => {
     } finally {
       resetEffectiveServerBindForTests();
     }
+    expect(getEffectiveServerBind(),).toBeUndefined();
     // after reset, no stored bind and no env bind -> default slug
     expect(resolveInstanceDir(env,),).toBe(
       path.join("/xdg", APP_STATE_DIR_NAME, DEFAULT_INSTANCE_SLUG,),

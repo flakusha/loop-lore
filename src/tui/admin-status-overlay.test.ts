@@ -241,9 +241,11 @@ describe("AdminStatusOverlay", () => {
     stubUsage();
     const overlay = new AdminStatusOverlay();
     overlay.show();
-    void overlay.refresh();
+    await flush();
 
+    const pending = overlay.refresh();
     gates[1]!.resolve(ok({ users: 42, chats: 3, messages: 4, characters: 5, assets: 6, worlds: 7, },),);
+    await pending;
     await flush();
     expect(overlay.render(90,).join("\n",),).toContain("users 42",);
 
