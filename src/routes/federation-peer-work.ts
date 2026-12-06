@@ -36,7 +36,7 @@ import {
   type PeerWorkRunRequest,
 } from "../federation/peer-work-wire";
 import { admitPeerWork, } from "../federation/performance-quota-guard";
-import { type RelayRejection, streamRelayForward, } from "../federation/relay-forwarding";
+import { type RelayForwarder, type RelayRejection, streamRelayForward, } from "../federation/relay-forwarding";
 import { getChildLogger, } from "../logger";
 import { type MeshRouteOpts, } from "./federation-mesh";
 import { API_META, ErrorCode, HttpStatus, type HttpStatusCode, } from "./http-utils";

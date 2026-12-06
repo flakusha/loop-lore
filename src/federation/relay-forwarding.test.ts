@@ -133,7 +133,7 @@ async function buildChain(options: {
       const response: GenerateResponse = {
         content: "ok",
         finishReason: "stop",
-        usage: { promptTokens: 1, completionTokens: 1, },
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
       };
 
       onChunk({ type: "content", content: "ok", } as ChunkEvent,);

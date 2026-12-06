@@ -16,7 +16,6 @@ import {
   PEER_WORKLOAD_CLASSES,
   type PeerNodeRole,
   PeerWorkloadClass,
-  type PeerWorkloadClass,
 } from "../db/enums";
 import { getChildLogger, } from "../logger";
 
