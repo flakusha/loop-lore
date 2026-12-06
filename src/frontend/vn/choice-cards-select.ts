@@ -144,7 +144,7 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
 
     if (!res.ok) {
       document.dispatchEvent(
-        new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
+        new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
       );
 
       announceChoice("failed",);
@@ -152,14 +152,12 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
       return null;
     }
 
-    const data = await safeResponseJson(res,) as any;
+    const data = await safeResponseJson(res,) as { choice?: VnChoice; data?: VnChoice; locationId?: string } | null;
     if (data === null) { throw new Error("Malformed JSON response",); }
-    // The select route answers `{ choice, locationId }`; older wiring wrapped
-    // that payload in `data`. Read both without assuming `data.choice` is an
-    // envelope.
-    const payload = (data.data ?? data) as { choice: VnChoice; locationId?: string };
-    const { choice: returned, locationId, } = payload;
-    const returnedLabel = returned.label ?? returned.text ?? t("vn.untitledChoice",);
+    const returned = (data.choice ?? data.data ?? data) as VnChoice;
+    if (!returned || typeof returned !== "object") { throw new Error("Malformed choice response",); }
+    const locationId = data.locationId ?? (returned as { locationId?: string }).locationId;
+    const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
 
     const updated = { ...returned, selected: true, label: returnedLabel, } as VnChoice;
     setChoices(Array.from(choices, (c, i,) => (i === idx ? updated : c),),);
@@ -190,7 +188,7 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
     return { choice: returned, locationId, splitTriggered, reunionTriggered, locationChanged, };
   } catch {
     document.dispatchEvent(
-      new CustomEvent("show-toast", { detail: { type: "error", message: t("vn.selectChoiceFailed",), }, },),
+      new CustomEvent("show-toast", { detail: { type: "error", message: "Failed to select choice", }, },),
     );
 
     announceChoice("failed",);

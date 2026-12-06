@@ -63,6 +63,9 @@ export interface GameCanvasComponent {
   // would draw into a swapped-in canvas.
   let root: HTMLElement | null = null;
   let destroyed = false;
+  // Alpine's reactive proxy for this component; mutate through it so
+  // x-show bindings update (raw `component` mutations bypass reactivity).
+  let reactive: GameCanvasComponent = null as unknown as GameCanvasComponent;
   const writeSelection = createCanvasWriteback(() => destroyed);
   // One observer at a time: the container is replaced on htmx swaps, so
   // re-observing swaps the target instead of stacking observers.
@@ -124,6 +127,7 @@ export interface GameCanvasComponent {
       // Alpine injects $el on the component proxy; raw callers have no magic.
       const alpineThis = this as unknown as { $el?: HTMLElement };
       root = alpineThis.$el ?? null;
+      reactive = this as unknown as GameCanvasComponent;
 
       onVisibility = () => {
         if (document.visibilityState === "visible") {
@@ -258,7 +262,7 @@ export interface GameCanvasComponent {
       if (!canvas) { return; }
       const hit = resolveClick(state.state, canvas, component._cellSize(canvas,), event,);
 
-      component.selected = hit.entity;
+      reactive.selected = hit.entity;
       component._draw();
       // Selection stays local; the server owns both writes and rejects bad hops.
       // A token hit resolves its own cell; bare ground resolves the clicked
