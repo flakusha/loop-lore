@@ -23,6 +23,9 @@ import { OpenCodeAcpAdapter, } from "./opencode";
 /** A witness in the simulated wire error — it must never reach the caller. */
 const WIRE_MARKER = "wire-marker-1205";
 
+/** A second witness (credential-shaped) — likewise never echoed. */
+const WIRE_SECRET = "sk-leak-witness-1205";
+
 /** Tiny fake ACP server: answers the handshake and optionally injects an ACP auth_required error. */
 const SCRIPT = String.raw`
 const fsmod = require("node:fs");
@@ -32,6 +35,7 @@ const log = (o) => { try { fsmod.appendFileSync(logPath, JSON.stringify(o) + "\n
 const send = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const failMethod = process.env.AUTH_FAIL_METHOD || "";
 const marker = process.env.WIRE_MARKER || "";
+const secret = process.env.WIRE_SECRET || "";
 let buf = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (c) => {
@@ -48,8 +52,8 @@ process.stdin.on("data", (c) => {
     if (m.method === failMethod) {
       send({ jsonrpc: "2.0", id: m.id, error: {
         code: -32000,
-        message: "Authentication required: " + marker,
-        data: { marker, argv: ["opencode", marker] },
+        message: "Authentication required: " + marker + secret,
+        data: { marker, token: secret, argv: ["opencode", marker, "--token", secret] },
       } });
     } else if (m.method === "initialize") {
       send({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: 1, capabilities: {} } });
@@ -80,7 +84,7 @@ interface FakeRpc {
 
 /** Start one fake RPC server with per-instance behavior baked into its script. */
 function startFake(env: Record<string, string>,): FakeRpc {
-  const dir = mkdtempSync(join(appTmpRoot("acp-auth",), "auth-",),);
+  const dir = mkdtempSync(join(tmpdir(), "acp-auth-",),);
   const script = join(dir, "fake.cjs",);
   const prelude = Object.entries(env,)
     .map(([key, value,],) => `process.env[${JSON.stringify(key,)}] = ${JSON.stringify(value,)};`)
@@ -119,7 +123,7 @@ afterEach(() => {
 
 /** Start a fixture, registering it for teardown. */
 function serve(env: Record<string, string> = {},): FakeRpc {
-  const fake = startFake({ WIRE_MARKER: WIRE_MARKER, ...env, },);
+  const fake = startFake({ WIRE_MARKER: WIRE_MARKER, WIRE_SECRET: WIRE_SECRET, ...env, },);
   live.push(fake,);
   return fake;
 }
