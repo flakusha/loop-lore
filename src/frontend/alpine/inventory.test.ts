@@ -407,7 +407,7 @@ describeOrSkip("chat inventory scope", () => {
     await flush();
     calls.length = 0;
 
-    await state.selectParticipant("actor-2",);
+    await state.selectActor("actor-2",);
     await flush();
     expect(state.actorId,).toBe("actor-2",);
     expect(state._invActorId,).toBe("actor-2",);
@@ -440,11 +440,13 @@ describeOrSkip("chat inventory scope", () => {
     await flush();
     calls.length = 0;
 
-    await state.selectParticipant("denied",);
+    await state.selectActor("denied",);
     await flush();
     expect(state.accessDenied,).toBe(true,);
     expect(calls.map((call,) => call.url),).toEqual(["/api/v1/actors/denied/items",],);
   });
+},);
+
 describe("inventory scope", () => {
   test("inventoryFactory scopes a panel to one actor", () => {
     const state = inventoryFactory("actor-9",);

@@ -346,17 +346,17 @@ export function inventoryFactory(actorId: string,): InventoryState {
  * the inventory state + routes. No auto-load; `toggle()` is the first fetch.
  */
 export interface ChatInventoryState extends InventoryState {
- * Opt-in chat panel scope: resolves the actor from the chat page, then reuses
- * the inventory state + routes. No auto-load; `toggle()` is the first fetch.
- */
   open: boolean;
+  unavailable: boolean;
   actorId: string | null;
   /** Chat participants offered by the compact panel's actor selector. */
   participants: { actorId: string; displayName: string }[];
   /** Opt in/out; the first open resolves the actor and loads both lists. */
   toggle(): void;
-  /** Opt in/out; the first open resolves the actor and loads both lists. */
-  toggle(): void;
+  /** Resolve the actor from server-rendered chat state and load both lists. */
+  resolve(): Promise<void>;
+  /** Inspect a different participant; ownership stays server-gated. */
+  selectActor(actorId: string,): Promise<void>;
 }
 
 /** Build the chat-side inventory scope. */
@@ -377,7 +377,6 @@ export function chatInventoryFactory(): ChatInventoryState {
       const chatRoot = document.querySelector<HTMLElement>("[x-data='chatState()']",);
       const scope = chatRoot && typeof Alpine !== "undefined"
         ? Alpine.$data(chatRoot,) as {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
           currentCharacter?: { id?: string } | null;
           _participants?: { actor_id?: string; display_name?: string }[];
         }
