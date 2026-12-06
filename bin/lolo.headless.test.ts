@@ -196,7 +196,6 @@ describe("bin/lolo.ts dispatch", () => {
     return { exitCode: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString(), };
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("help exits 0 without network", () => {
     const result = run("--help",);
     expect(result.exitCode,).toBe(0,);
