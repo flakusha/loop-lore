@@ -13,7 +13,6 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Transaction, } from "kysely";
-import { ZoneType, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
@@ -41,9 +40,6 @@ import type { HandleOpts, } from "./types";
  * gates and wire schemas. Zones live under
  * `/worlds/:worldId/maps/:mapId/zones`, matching the table's map ownership.
  */
-
-/** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain array. */
-const ZONE_TYPES = Object.values(ZoneType,) as [ZoneType, ...ZoneType[],];
 
 /**
  * The gate authorizes `:worldId`, but zones are addressed through `:mapId`,
