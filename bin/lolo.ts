@@ -447,7 +447,7 @@ async function runGenerate(
 ): Promise<void> {
   if (parsed.stream) {
     const ignored = STREAM_IGNORED_FLAGS.filter((flag,) =>
-      process.argv.slice(2,).some((arg,) => arg === flag || arg.startsWith(`${flag}=`,)),
+      process.argv.slice(2,).some((arg,) => arg === flag || arg.startsWith(`${flag}=`,))
     );
 
     if (ignored.length > 0) {
@@ -612,7 +612,8 @@ async function runByok(
   }
 }
 
-function runHelp(target: string | undefined,): void {
+function runHelp(cmd: HelpCommand,): void {
+  const target = cmd.target;
   if (target && USAGE[target]) {
     process.stdout.write(`${USAGE[target]}\nRun \`lolo --help\` for all commands.\n`,);
   } else {
@@ -662,7 +663,7 @@ async function main(): Promise<void> {
   else if (command.action === "byok") { await runByok(command.sub, parsed.json, token,); }
   else if (command.action === "uninstall") { await runUninstall(command,); }
   else if (command.action === "characters") { await runCharacters(command.sub, parsed.json, token,); }
-  else if (command.action === "help") { runHelp(command.target,); }
+  else if (command.action === "help") { runHelp(command,); }
   else if (command.action === "backends") { await runBackends(parsed.json, command,); }
 }
 
