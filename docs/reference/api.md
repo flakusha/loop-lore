@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1092 operations have no `summary`/`description` in the spec; those rows render as `—`.
+411 of 1094 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -555,6 +555,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/chats/filters | Get the caller's saved chat-list filter snapshot |
 | PUT | /api/v1/chats/filters | Replace the caller's saved chat-list filter snapshot |
 | GET | /api/v1/chats/joinable | — |
+| GET | /api/v1/chats/joinable/nearby | — |
 | GET | /api/v1/comfyui-builder/chains | List builder chains |
 | POST | /api/v1/comfyui-builder/chains | Create a builder chain |
 | DELETE | /api/v1/comfyui-builder/chains/{id} | Delete a builder chain |
@@ -587,6 +588,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/generation/active/me | Count the caller's active generations |
 | POST | /api/v1/generation/audio | Generate an audio track from a prompt |
 | POST | /api/v1/generation/audio/ambient | — |
+| POST | /api/v1/generation/blender | Submit a Blender mesh job |
 | POST | /api/v1/generation/cancel | — |
 | POST | /api/v1/generation/caption | — |
 | POST | /api/v1/generation/compare | Run parallel model A/B generation |
