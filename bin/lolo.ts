@@ -201,6 +201,7 @@ const STREAM_IGNORED_FLAGS = [
   "--temperature",
   "--max-tokens",
 ] as const;
+
 function parseGlobal(argv: string[],): GlobalFlags {
   const flags: GlobalFlags = { help: false, json: false, version: false, token: undefined, unknown: [], rest: [], };
   for (let i = 0; i < argv.length; i++) {
