@@ -49,7 +49,12 @@ describeOrSkip("writeCanvasSelection", () => {
   afterEach(resetState,);
 
   test("a missing chat never reaches the network", async () => {
-    await writeCanvasSelection(ENTITY, null, alive,);
+    await writeCanvasSelection(
+      { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      null,
+      null,
+      alive,
+    );
 
     expect(fetchCalls,).toEqual([],);
   });
@@ -58,7 +63,12 @@ describeOrSkip("writeCanvasSelection", () => {
     fetchHandler = choicesHandler([{ id: "c1", text: "Go north", },],);
     const token = { ...ENTITY, id: "c1", };
 
-    await writeCanvasSelection(token, "chat-1", alive,);
+    await writeCanvasSelection(
+      { entity: token, cellX: token.x, cellY: token.y, mapId: null, },
+      "chat-1",
+      null,
+      alive,
+    );
 
     expect(fetchCalls.length,).toBe(2,);
     const [get, post,] = fetchCalls;
@@ -83,7 +93,12 @@ describeOrSkip("writeCanvasSelection", () => {
       store: () => ({ currentChat: { world_id: "w1", current_location_id: "from-1", }, }),
     };
 
-    await writeCanvasSelection(ENTITY, "chat-1", alive,);
+    await writeCanvasSelection(
+      { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      "chat-1",
+      null,
+      alive,
+    );
 
     const travel = fetchCalls.find((call,) => call.url.includes("/travel",));
     expect(travel?.url,).toContain("/locations/from-1/travel",);
@@ -93,7 +108,12 @@ describeOrSkip("writeCanvasSelection", () => {
   test("a destroyed component swallows the late response", async () => {
     fetchHandler = choicesHandler([{ id: "c1", text: "Go north", },],);
 
-    await writeCanvasSelection({ ...ENTITY, id: "c1", }, "chat-1", () => true,);
+    await writeCanvasSelection(
+      { entity: { ...ENTITY, id: "c1", }, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      "chat-1",
+      null,
+      () => true,
+    );
 
     expect(fetchCalls.length,).toBe(1,);
   });
@@ -108,18 +128,30 @@ describeOrSkip("createCanvasWriteback", () => {
     (globalThis as Record<string, unknown>).Alpine = { store: () => ({ currentChat: null, }), };
     const launch = createCanvasWriteback(alive,);
 
-    launch(ENTITY, "chat-1",);
-    launch(ENTITY, "chat-1",);
+    launch({
+      target: { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      chatId: "chat-1",
+      transform: null,
+    },);
+    launch({
+      target: { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      chatId: "chat-1",
+      transform: null,
+    },);
     expect(fetchCalls.length,).toBe(1,);
 
     deferred.resolve(Response.json({ choices: [], },),);
     for (let i = 0; i < 8; i++) { await Promise.resolve(); }
   });
 
-  test("a destroyed component never launches", () => {
+  test("a destroyed component never launches", async () => {
     const launch = createCanvasWriteback(() => true);
 
-    launch(ENTITY, "chat-1",);
+    launch({
+      target: { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
+      chatId: "chat-1",
+      transform: null,
+    },);
 
     expect(fetchCalls,).toEqual([],);
   });

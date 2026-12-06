@@ -28,7 +28,7 @@ const factory = globalThis as unknown as { gameCanvas: () => GameCanvasComponent
 
 class FakeCanvas {
   clientWidth = 640;
-  clientHeight = 640;
+  clientHeight = 320;
   getBoundingClientRect() {
     return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight, };
   }
@@ -308,7 +308,7 @@ test("keydown maps arrows and Enter/Space, and ignores modified keys", async () 
 });
 
 test("a successful refresh announces the diff analysis", async () => {
-  apiFetchMock.mockImplementation(async () => new Response(JSON.stringify(SCENE,), { status: 200, },));
+  apiFetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: SCENE, },), { status: 200, },));
   const component = makeComponent(new FakeRoot(),);
   await component.init();
 

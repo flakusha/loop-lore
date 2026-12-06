@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 415
+// size-allow: 430
 // Single Alpine component closure: poll/lifecycle, click+keyboard input and
-// the writeback call share closed-over root/timer/observer/selection state;
-// splitting would thread that state across modules. Draw core is ./draw,
-// persistence leg is ./writeback.
+// the zone-aware writeback share closed-over root/timer/observer/selection
+// state; hit-test/cell math stays inline for the shared pointer+keyboard seam,
+// zone reads live in ./zones, layout+render pass in ./render, draw core in
+// ./draw, persistence leg in ./writeback.
 
 /**
  * 2D Game Canvas — Alpine component rendering the chat's latest extracted
@@ -15,17 +16,18 @@
  * live in ./draw (pure functions over a 2D context).
  */
 
+import { parseGridTransform, } from "../../../game-state/grid-transform";
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
-import { t, } from "../i18n";
 import { activeChatId, } from "../story-state/derived";
-import { drawPlaceholder, drawScene, type GameCanvasEntity, type GameStateBody, } from "./draw";
+import type { GameCanvasEntity, GameStateBody, } from "./draw";
+import { canvasBorders, containerWidth, MAX_RENDER_CELLS, renderScene, } from "./render";
 import { createCanvasWriteback, } from "./writeback";
+import { type CanvasZone, loadZoneLayer, } from "./zones";
 
 const POLL_INTERVAL_MS = 15_000;
 const MIN_CELL = 16;
 const MAX_CELL = 48;
-const MAX_RENDER_CELLS = 64;
 
 /** Canvas-root selector — teardown is scoped to these, never whole chat scopes. */
 export const GAME_CANVAS_ROOT_SELECTOR = "[x-data='gameCanvas()']";
@@ -39,6 +41,8 @@ export interface GameCanvasComponent {
   cursorIndex: number;
   /** Text mirrored into the single polite aria-live region. */
   announcement: string;
+  /** Last good zone layer; a failed read never clears it. */
+  zones: CanvasZone[];
   loading: boolean;
   error: string | null;
   init(): Promise<void>;
@@ -95,38 +99,13 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
   // re-observing swaps the target instead of stacking observers.
   let resizeObserver: ResizeObserver | null = null;
   let observedTarget: Element | null = null;
+  // Pending resize-triggered redraw handle; canceled on destroy to avoid a
+  // redraw landing after teardown (and the observer-loop it can cause).
+  let resizeFrame: number | ReturnType<typeof setTimeout> | null = null;
   /** Current device pixel ratio (1 when the browser reports none). */
   const currentDpr = (): number => {
     const dpr = globalThis.devicePixelRatio;
     return typeof dpr === "number" && dpr > 0 ? dpr : 1;
-  };
-
-  /** Border widths of the canvas (zero outside a browser). */
-  const canvasBorders = (canvas: HTMLCanvasElement,): { left: number; right: number; top: number } => {
-    const computed = globalThis.getComputedStyle?.(canvas,);
-    if (!computed) { return { left: 0, right: 0, top: 0, }; }
-    return {
-      left: Number.parseFloat(computed.borderLeftWidth,) || 0,
-      right: Number.parseFloat(computed.borderRightWidth,) || 0,
-      top: Number.parseFloat(computed.borderTopWidth,) || 0,
-    };
-  };
-
-  /**
-   * CSS width the grid may occupy: the chat column minus the canvas border
-   * (the canvas is content-box sized, so the border sits outside the grid).
-   */
-  const containerWidth = (canvas: HTMLCanvasElement,): number => {
-    const parentWidth = canvas.parentElement?.clientWidth;
-    const rootWidth = root?.clientWidth;
-    const available = typeof parentWidth === "number" && parentWidth > 0
-      ? parentWidth
-      : typeof rootWidth === "number" && rootWidth > 0
-      ? rootWidth
-      : canvas.clientWidth;
-
-    const borders = canvasBorders(canvas,);
-    return Math.max(1, available - borders.left - borders.right,);
   };
 
   /** Redraw when the container size changes (viewport resize). */
@@ -166,6 +145,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
     selected: null,
     cursorIndex: -1,
     announcement: "",
+    zones: [],
     loading: false,
     error: null,
 
@@ -282,6 +262,11 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
 
           component.gameState = body;
           component.analysis = body.analysis ?? null;
+          // Zone layer: a failed read resolves to null and keeps the last
+          // good layer, so a poll failure never blanks the overlay.
+          const zones = await loadZoneLayer(body.state, () => destroyed,);
+          if (destroyed) { return; }
+          if (zones !== null) { component.zones = zones; }
           // Drop a stale selection if the entity vanished from the new state.
           if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
             component.selected = null;
@@ -365,7 +350,18 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       component.announcement = best ? describeToken(best, "Selected",) : "Selection cleared";
       component._draw();
       // Selection stays local; the server owns both writes and rejects bad hops.
-      if (best) { writeSelection(best, component.chatId ?? activeChatId(),); }
+      // A token hit resolves its own cell; bare ground resolves the clicked
+      // cell through the same transform (no-op without a map binding).
+      writeSelection({
+        target: {
+          entity: best,
+          cellX: best ? best.x : Math.min(Math.max(Math.floor(x / cell,), 0,), cols - 1,),
+          cellY: best ? best.y : Math.min(Math.max(Math.floor(y / cell,), 0,), rows - 1,),
+          mapId: typeof state.state.mapId === "string" ? state.state.mapId : null,
+        },
+        chatId: component.chatId ?? activeChatId(),
+        transform: parseGridTransform(state.state,),
+      },);
     },
 
     /**
@@ -434,7 +430,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       const grid = component.gameState?.state.grid;
       if (!grid || grid.width <= 0) { return MIN_CELL; }
       const cols = Math.min(grid.width, MAX_RENDER_CELLS,);
-      const available = containerWidth(canvas,);
+      const available = containerWidth(canvas, root?.clientWidth,);
       const cell = Math.min(Math.max(Math.floor(available / grid.width,), MIN_CELL,), MAX_CELL,);
       // Keep the drawn grid inside the container: a wider grid would be
       // scaled down by CSS (max-width), blurring it and skewing click hits.
@@ -459,24 +455,16 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       const ctx = canvas.getContext("2d",);
       if (!ctx) { return; }
       observeResize((root ?? canvas.parentElement ?? canvas) as Element,);
-      const payload = component.gameState;
-      if (!payload) {
-        // Empty/absent state: placeholder text, no grid draw.
-        drawPlaceholder(canvas, ctx, currentDpr(), t("gameCanvas.noSceneState",), containerWidth(canvas,),);
-        return;
-      }
-
-      const cols = Math.min(payload.state.grid.width, MAX_RENDER_CELLS,);
-      const rows = Math.min(payload.state.grid.height, MAX_RENDER_CELLS,);
-      drawScene(
+      renderScene({
+        canvas,
         ctx,
-        payload.state,
-        cols,
-        rows,
-        component._cellSize(canvas,),
-        component.gameState?.state.entities[component.cursorIndex]?.id ?? component.selected?.id ?? null,
-        currentDpr(),
-      );
+        payload: component.gameState,
+        zones: component.zones,
+        selectedId: component.gameState?.state.entities[component.cursorIndex]?.id ?? component.selected?.id ?? null,
+        cell: component._cellSize(canvas,),
+        dpr: currentDpr(),
+        maxWidth: containerWidth(canvas, root?.clientWidth,),
+      },);
     },
   };
 
@@ -487,6 +475,7 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
  * Destroy gameCanvas components inside a departing subtree. Only canvas roots
  * are touched — sibling Alpine components in the same swap keep their state.
  * @param root - swapped-out element (or chat scope), may be null
+ * @returns nothing
  */
 export function destroyGameCanvasRoots(
   root: (ParentNode & { matches?: (selector: string,) => boolean }) | null | undefined,
