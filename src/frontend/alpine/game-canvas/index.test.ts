@@ -14,6 +14,15 @@ const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Resp
 const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown, ..._rest: unknown[]) => {},);
 const drawSceneMock = mock((..._args: unknown[]) => {},);
 const toastMock = mock((_message: string, _type?: string,) => {},);
+
+mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: toastMock, }),);
+mock.module("./draw", () => ({
+  drawPlaceholder: drawPlaceholderMock,
+  drawScene: drawSceneMock,
+}),);
+
+// A static import would evaluate the module before these mock.module registrations.
 const { destroyGameCanvasRoots, GAME_CANVAS_ROOT_SELECTOR, } = await import("./index");
 const factory = globalThis as unknown as { gameCanvas: () => GameCanvasComponent };
 
@@ -280,6 +289,7 @@ const boundPayload = {
   },
   analysis: { movements: [], added: [], removed: [], },
 };
+
 const boundZone = { id: "z1", name: "Gate", x: 4, y: 2, width: 2, height: 2, locationId: "loc-b", };
 
 async function makeBoundComponent(): Promise<GameCanvasComponent> {
@@ -376,6 +386,7 @@ test("a bound grid wider than the render cap shows an explicit unsupported state
   expect(drawSceneMock.mock.calls.length,).toBe(0,);
   expect(String(drawPlaceholderMock.mock.calls.at(-1,)?.[4],),).toContain("too large",);
 });
+
 test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);
@@ -508,7 +519,8 @@ test("keydown maps arrows and Enter/Space, and ignores modified keys", async () 
 });
 
 test("a successful refresh announces the diff analysis", async () => {
-  apiFetchMock.mockImplementation(async () => new Response(JSON.stringify(SCENE,), { status: 200, },));
+  // The game-state route serves the snapshot inside the { data } envelope.
+  apiFetchMock.mockImplementation(async () => Response.json({ data: SCENE, },));
   const component = makeComponent(new FakeRoot(),);
   await component.init();
 

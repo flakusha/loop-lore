@@ -19,33 +19,53 @@ export interface ClickResolution {
 }
 
 /**
- * Resolve a click against the rendered grid.
+ * Map a pointer event into drawn CSS-pixel grid space (the canvas may be
+ * CSS-scaled by max-width, so the drawn grid can be wider than the box).
  * @param state - scene payload being rendered
  * @param canvas - canvas the click landed on
  * @param cell - rendered cell size in CSS px
  * @param event - pointer event
- * @returns the hit token (or null) and the clicked cell
+ * @returns the point in drawn CSS-pixel space
  */
-export function resolveClick(
+export function pointerToPixels(
   state: GameStateBody["state"],
   canvas: HTMLCanvasElement,
   cell: number,
   event: MouseEvent,
-): ClickResolution {
+): { px: number; py: number } {
   const rect = canvas.getBoundingClientRect();
   // Clamp to the same rendered bounds as the render pass.
   const cols = Math.min(state.grid.width, MAX_RENDER_CELLS,);
   const rows = Math.min(state.grid.height, MAX_RENDER_CELLS,);
   const borders = canvasBorders(canvas,);
-  // The canvas may be CSS-scaled (max-width: 100%); map the click into
-  // the drawn CSS-pixel space before measuring the distance to a token.
   const contentWidth = canvas.clientWidth || rect.width;
   const contentHeight = canvas.clientHeight || rect.height;
   const scaleX = contentWidth > 0 ? (cols * cell) / contentWidth : 1;
   const scaleY = contentHeight > 0 ? (rows * cell) / contentHeight : 1;
-  const px = (event.clientX - rect.left - borders.left) * scaleX;
-  const py = (event.clientY - rect.top - borders.top) * scaleY;
-  // Nearest token whose center lies within half a cell of the click.
+  return {
+    px: (event.clientX - rect.left - borders.left) * scaleX,
+    py: (event.clientY - rect.top - borders.top) * scaleY,
+  };
+}
+
+/**
+ * Resolve a drawn CSS-pixel point against the rendered grid. Pointer clicks
+ * and keyboard activation both hit-test here, so neither path repeats it.
+ * @param state - scene payload being rendered
+ * @param px - drawn CSS-pixel x
+ * @param py - drawn CSS-pixel y
+ * @param cell - rendered cell size in CSS px
+ * @returns the hit token (or null) and the clicked cell
+ */
+export function resolveAt(
+  state: GameStateBody["state"],
+  px: number,
+  py: number,
+  cell: number,
+): ClickResolution {
+  const cols = Math.min(state.grid.width, MAX_RENDER_CELLS,);
+  const rows = Math.min(state.grid.height, MAX_RENDER_CELLS,);
+  // Nearest token whose center lies within half a cell of the point.
   let best: GameCanvasEntity | null = null;
   let bestDist = Infinity;
   for (const e of state.entities) {
