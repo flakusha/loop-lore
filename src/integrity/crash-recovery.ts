@@ -124,7 +124,6 @@ interface StartupGateOpts {
  * @returns the integrity verdict when a check ran, else null.
  */
 export function runStartupIntegrityGate(opts: StartupGateOpts,): IntegrityResult | null {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const { fs, paths, checker, logger, now = new Date(), } = opts;
   const unclean = detectUncleanShutdown(fs, paths.sentinel,);
   setUncleanShutdown(unclean,);
