@@ -40,7 +40,6 @@ import { ProfileRegistry, } from "./profile-registry";
 import { HARNESS_TOS_UNACKNOWLEDGED, ProfileSelector, type TurnRequirement, } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 /**

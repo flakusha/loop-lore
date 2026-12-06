@@ -22,7 +22,7 @@ No browser spec covers canvas render/click, VN choice→location write-back, a r
 - [ ] A real `pending_choice` 409 recovers with the returned `sceneIndex` (no stubbed flag).
 - [ ] Inventory and battle panels open and one action round-trips; targeted e2e suite passes.
 
-**Epic:** .plan/epics/epic-e2e-integration-testing.md
+**Epic:** epic-e2e-integration-testing.md
 **Related:** .plan/tickets/TASK-no-browser-test-vn-scene-view-battle-ui-command-palette.md, .plan/tickets/TASK-wire-game-canvas-clicks-to-travel-and-vn-select-endpoints.md, .plan/tickets/TASK-in-chat-inventory-panel-reusing-inventoryfactory.md, .plan/tickets/TASK-tui-vn-choice-question-prompts-inline.md
 **Caveats:** flakiness, stale state, parallelism. Seed each scenario with a fresh chat; do not replace real server responses with writable pending flags.
 **Evidence:** tests/e2e/flows/browser/send-gate-reasons.browser.ts:15-19,38; tests/e2e/helpers/htmx-alpine.ts:47-49; tests/e2e/helpers/browser-server.ts; tests/e2e/helpers/seed.ts; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §7.

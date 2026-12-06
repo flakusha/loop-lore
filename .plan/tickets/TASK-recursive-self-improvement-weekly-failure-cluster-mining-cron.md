@@ -7,7 +7,7 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** in_progress
+**Status:** In Progress
 **Status Note:** Amended 2026-12-04 — the weekly job is already implemented and enabled at `src/cron/jobs.ts:357-382` (`rsi.failure-cluster-mining`, `0 4 * * 0`), clustering `tooling_reports` via `src/server/watchdog/cluster-miner.ts` and writing `.tmp/rsi/failure-clusters-*.json`. Auto-ticket filing and the dry-run flag are not evidenced there, so the ACs below stay unchecked; do not blanket-check this ticket.
 **Priority:** Medium
 **Effort:** Medium

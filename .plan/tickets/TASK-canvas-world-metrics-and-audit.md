@@ -24,7 +24,7 @@ Add bounded, metadata-only counters and an audit trail for in-chat canvas render
 - [ ] With metrics disabled the render/click/hit-test/write paths are unchanged and no per-request counter allocation is added.
 - [ ] Targeted metrics/prometheus tests and `typecheck:backend` pass.
 
-**Epic:** .plan/epics/epic-analytics-observability.md
+**Epic:** epic-analytics-observability.md
 **Related:** .plan/tickets/TASK-prometheus-metrics-endpoint-opt-in.md, .plan/tickets/TASK-bound-world-event-log-growth-with-prune-job.md, .plan/tickets/TASK-publish-travel-tick-arrival-events-to-world-stream.md, .plan/tickets/BUG-travel-dedupe-key-uses-wall-clock-ms.md
 **Caveats:** Owner decision gates the whole slice (define surface with telemetry owner before wiring); metadata only, no content or secrets; card/counter cardinality must stay bounded; TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability.
 **Evidence:** src/routes/metrics.ts:8-12,26-78; src/routes/harness/prometheus.ts:42-49,86-118; src/game-state/service.ts:93-99,135-145; src/chat/service/location-events.ts:33-53; src/rpg/world-discovery/events.ts:39-67; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §6.

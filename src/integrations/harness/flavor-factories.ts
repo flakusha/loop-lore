@@ -11,7 +11,7 @@
  * new flavors register here and callers resolve via {@link resolveAdapterFactory}.
  */
 
-import { type HarnessFlavor, } from "../../config/schema/harness";
+import { type HarnessAcpConfig, type HarnessFlavor, } from "../../config/schema/harness";
 import { type HarnessAdapterFactory, type HarnessQuotaSurface, } from "./adapter-types";
 import { createAntigravityAdapter, } from "./antigravity";
 import { createClaudeCodeAdapter, } from "./claude-code";
@@ -66,4 +66,23 @@ export function resolveAdapterFactory(flavor?: string,): HarnessAdapterFactory {
   }
 
   return factory;
+}
+
+/**
+ * Build the production adapter factory: resolves each profile's own
+ * `harness` flavor through resolveAdapterFactory, so a mixed profile list
+ * gets the right adapter per profile. Exported for tests (adapter
+ * constructors are lazy — no spawn until the first adapter call).
+ * @param acp - the profiles to resolve flavors against
+ * @returns the flavor-dispatching factory.
+ */
+export function harnessAdapterFactoryFor(acp: HarnessAcpConfig,): HarnessAdapterFactory {
+  return (profile, command, options,) => {
+    const configured = acp.profiles.find((p,) => p.name === profile);
+    if (!configured) {
+      throw new Error(`no harness profile named "${profile}" — adapter factory cannot resolve its flavor`,);
+    }
+
+    return resolveAdapterFactory(configured.harness,)(profile, command, options,);
+  };
 }

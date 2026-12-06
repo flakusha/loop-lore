@@ -80,6 +80,7 @@ Two instances launched from the same checkout share its values (including
 `server.port` and secrets). Keep per-instance values in `PORT`,
 `LOOP_LORE_INSTANCE` and the env secrets instead; use a separate checkout when
 the config files themselves must differ.
+
 ## First-boot secrets are instance-scoped
 
 Generated PII secrets live in `$STATE/<instance>/config.local.yaml` (mode

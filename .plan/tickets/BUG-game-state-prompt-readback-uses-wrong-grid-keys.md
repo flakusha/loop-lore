@@ -22,7 +22,7 @@ Distinct from `BUG-game-state-prompt-grid-keys-reject-valid-blocks.md`, which co
 - [ ] One test asserts the prompt example and the stored shape against `GameStateSchema`, replacing the `w/h` assertion.
 - [ ] Targeted prompt-section tests pass.
 
-**Epic:** .plan/epics/epic-2d-sprite-world.md
+**Epic:** epic-2d-sprite-world.md
 **Related:** .plan/tickets/BUG-game-state-prompt-grid-keys-reject-valid-blocks.md, .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md
 **Caveats:** stale state, schema drift, partial failure. If analysis stays computed-on-read, do not persist a second copy; call the existing analysis view once per prompt.
 **Evidence:** src/assistant/prompt/sections/game-state.ts:15-18,41-53,62-70; src/game-state/service.ts:65-106; src/game-state/analyze.ts:75-80; src/validation/schemas/world-state.ts:73-81; src/assistant/prompt/sections/game-state.test.ts:63,68-89; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §2.

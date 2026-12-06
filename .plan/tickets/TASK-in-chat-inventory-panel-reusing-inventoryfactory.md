@@ -22,7 +22,7 @@ Do not create a second inventory state convention or duplicate the actor-items r
 - [ ] Missing or unauthorized actor degrades to a hidden/disabled panel, never a failed request loop.
 - [ ] Targeted Alpine tests and typecheck:frontend pass; no new state helper.
 
-**Epic:** .plan/epics/epic-inventory-ui.md
+**Epic:** epic-inventory-ui.md
 **Related:** .plan/tickets/TASK-chat-ask-type-fast-menu.md, .plan/tickets/TASK-npc-inventory-frontend.md, .plan/tickets/TASK-persist-loot-drops.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. Resolve the actor from server-visible chat membership; a caller-supplied actor id must not authorize another user's inventory.
 **Evidence:** src/views/world-detail.html:154; src/components/inventory-panels.html:11-17; src/frontend/alpine/inventory.ts:205-227,229-263,299-314; src/routes/actor-items/service.ts:124-220; .tmp/research/inchat-canvas-chat-vn-inventory-2026-12-05.md §2.4, §4 G2.

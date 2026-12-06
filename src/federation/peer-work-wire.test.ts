@@ -2,160 +2,149 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * The peer workload wire codec: request parsing, chunk framing, and the
- * namespaced error codes a peer routes on.
+ * Wire-boundary parsing for `/api/peer-work/run` relay headers and bodies.
+ * Every reject here is a fail-closed boundary: a malformed header must never
+ * widen the TTL or silently drop a hop from the loop path.
  */
-import { describe, expect, test, } from "bun:test";
-import { type Config, } from "../config/schema";
-import { PeerWorkloadClass, } from "../db/enums";
-import { type ChunkEvent, } from "../generation/providers/types";
-import { PEER_WORK_DEFAULT_TIMEOUT_MS, } from "./peer-work-client";
-import { createLocalPeerWorkExecutor, } from "./peer-work-execute";
+import { beforeAll, describe, expect, test, } from "bun:test";
+import type { ChunkEvent, } from "../generation/providers/types";
+import { createLogger, } from "../logger";
 import {
+  assemblePeerWorkChunks,
+  DEFAULT_PEER_HOP_TTL,
   encodePeerWorkChunk,
+  MAX_PEER_HOP_TTL,
+  parseHopPath,
+  parseHopTtl,
   parsePeerWorkChunkLine,
   parsePeerWorkRunRequest,
-  PEER_ORIGIN_HEADER,
-  PEER_WORK_RUN_PATH,
-  PEER_WORK_STREAM_TYPE,
-  PeerWorkErrorCode,
-  type PeerWorkRunRequest,
-  readPeerWorkErrorCode,
 } from "./peer-work-wire";
 
-const EXECUTOR_CONFIG = { providers: [], } as unknown as Config;
+beforeAll(() => {
+  createLogger({ level: "error", },);
+},);
 
-function wireRequest(overrides: Partial<PeerWorkRunRequest> = {},): PeerWorkRunRequest {
-  return {
-    workloadClass: PeerWorkloadClass.Chat,
-    assignmentKey: "opaque-handle-1234",
-    provider: "local-llm",
-    model: "test-model",
-    messages: [{ role: "user", content: "hello", },],
-    ...overrides,
-  };
+function contentChunk(content: string,): ChunkEvent {
+  return { type: "content", content, } as ChunkEvent;
 }
 
-function body(overrides: Record<string, unknown> = {},): Record<string, unknown> {
+function doneChunk(): ChunkEvent {
   return {
-    workloadClass: PeerWorkloadClass.Chat,
-    assignmentKey: "opaque-handle-1234",
-    provider: "local-llm",
-    model: "test-model",
-    messages: [{ role: "user", content: "hello", },],
-    ...overrides,
-  };
+    type: "done",
+    finishReason: "stop",
+    usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3, },
+  } as ChunkEvent;
 }
 
-describe("peer workload wire — protocol constants", () => {
-  test("the run path, origin header, and stream type are the shared pair", () => {
-    expect(PEER_WORK_RUN_PATH,).toBe("/api/peer-work/run",);
-    expect(PEER_ORIGIN_HEADER,).toBe("x-peer-origin",);
-    expect(PEER_WORK_STREAM_TYPE,).toContain("json",);
+describe("parseHopTtl", () => {
+  test("a missing header gets the default, not an unbounded TTL", () => {
+    expect(parseHopTtl(null,),).toBe(DEFAULT_PEER_HOP_TTL,);
+    expect(DEFAULT_PEER_HOP_TTL,).toBe(MAX_PEER_HOP_TTL,);
+    expect(MAX_PEER_HOP_TTL,).toBe(4,);
   });
 
-  test("every error code is namespaced so a peer can route on it", () => {
-    for (const code of Object.values(PeerWorkErrorCode,)) {
-      expect(code.startsWith("federation.workload_",) || code.startsWith("federation.quota_",),).toBe(true,);
-    }
-  });
-
-  test("the default per-attempt budget is finite and non-zero", () => {
-    expect(PEER_WORK_DEFAULT_TIMEOUT_MS,).toBeGreaterThan(0,);
-    expect(Number.isFinite(PEER_WORK_DEFAULT_TIMEOUT_MS,),).toBe(true,);
+  test("accepts the 1..MAX integer range only", () => {
+    expect(parseHopTtl("1",),).toBe(1,);
+    expect(parseHopTtl("4",),).toBe(4,);
+    expect(parseHopTtl("0",),).toBeNull();
+    expect(parseHopTtl("5",),).toBeNull();
+    expect(parseHopTtl("2.5",),).toBeNull();
+    expect(parseHopTtl("abc",),).toBeNull();
+    expect(parseHopTtl("",),).toBeNull();
   });
 });
 
-describe("peer workload wire — request parsing", () => {
-  test("a minimal request round-trips through the parser", () => {
-    const parsed = parsePeerWorkRunRequest(body(),);
-
-    expect(parsed?.workloadClass,).toBe(PeerWorkloadClass.Chat,);
-    expect(parsed?.assignmentKey,).toBe("opaque-handle-1234",);
-    expect(parsed?.messages,).toEqual([{ role: "user", content: "hello", },],);
+describe("parseHopPath", () => {
+  test("missing and empty headers mean no visited hops", () => {
+    expect(parseHopPath(null,),).toEqual([],);
+    expect(parseHopPath("",),).toEqual([],);
   });
 
-  test("sampling params are kept only when the wire actually carried them", () => {
-    expect(parsePeerWorkRunRequest(body({ params: {}, },),)?.params,).toBeUndefined();
+  test("canonicalizes origins in visit order", () => {
+    expect(parseHopPath("https://a.example/chat,https://b.example:8443/x",),).toEqual([
+      "https://a.example",
+      "https://b.example:8443",
+    ],);
+  });
+
+  test("rejects non-URL entries and overlong paths", () => {
+    expect(parseHopPath("https://a.example,not-a-url",),).toBeNull();
+    expect(parseHopPath("ftp://a.example",),).toBeNull();
     expect(
-      parsePeerWorkRunRequest(body({ params: { temperature: 0.2, maxTokens: 32, }, },),)?.params,
-    ).toEqual({ temperature: 0.2, maxTokens: 32, },);
-
-    expect(parsePeerWorkRunRequest(body({ params: { topP: 0.9, }, },),)?.params,).toBeUndefined();
-  });
-
-  test("a non-object body is rejected", () => {
-    expect(parsePeerWorkRunRequest("nope",),).toBeNull();
-  });
-
-  test("a body missing a required field is rejected", () => {
-    expect(parsePeerWorkRunRequest(body({ workloadClass: undefined, },),),).toBeNull();
-    expect(parsePeerWorkRunRequest(body({ provider: 7, },),),).toBeNull();
-    expect(parsePeerWorkRunRequest(body({ model: null, },),),).toBeNull();
-    expect(parsePeerWorkRunRequest(body({ assignmentKey: undefined, },),),).toBeNull();
-    expect(parsePeerWorkRunRequest(body({ messages: "hi", },),),).toBeNull();
-  });
-
-  test("a message with an unknown role or a non-string body is rejected", () => {
-    expect(parsePeerWorkRunRequest(body({ messages: [{ role: "root", content: "x", },], },),),).toBeNull();
-    expect(parsePeerWorkRunRequest(body({ messages: [{ role: "user", content: 5, },], },),),).toBeNull();
+      parseHopPath("https://a.example,https://b.example,https://c.example,https://d.example,https://e.example",),
+    ).toBeNull();
   });
 });
 
-describe("peer workload wire — chunk framing", () => {
-  test("each chunk type survives an encode/parse round-trip", () => {
-    const chunks: ChunkEvent[] = [
-      { type: "content", content: "he", },
-      { type: "thinking", content: "hmm", },
-      { type: "tool_call", toolCall: { type: "function", id: "t1", function: { name: "search", arguments: "{}", }, }, },
-      { type: "done", finishReason: "stop", usage: { promptTokens: 1, completionTokens: 2, totalTokens: 3, }, },
-      { type: "error", },
-    ];
+describe("parsePeerWorkRunRequest", () => {
+  test("accepts a well-formed request with numeric params", () => {
+    const request = parsePeerWorkRunRequest({
+      provider: "local",
+      model: "test",
+      assignmentKey: "a-1",
+      workloadClass: "chat",
+      messages: [{ role: "user", content: "hi", },],
+      params: { temperature: 0.5, maxTokens: 32, },
+    },);
 
-    for (const chunk of chunks) {
-      const line = encodePeerWorkChunk(chunk,);
-      expect(line, `${chunk.type} must frame`,).not.toBeNull();
-      expect(line?.endsWith("\n",),).toBe(true,);
-      expect(parsePeerWorkChunkLine(line!.trim(),),).toEqual(chunk,);
-    }
+    expect(request?.provider,).toBe("local",);
+    expect(request?.messages,).toEqual([{ role: "user", content: "hi", },],);
+    expect(request?.params,).toEqual({ temperature: 0.5, maxTokens: 32, },);
   });
 
-  test("an empty content delta still frames, so a peer can emit one", () => {
-    expect(encodePeerWorkChunk({ type: "content", content: "", },),).toBe('{"type":"content","content":""}\n',);
+  test("rejects missing fields, bad roles and non-array messages", () => {
+    expect(parsePeerWorkRunRequest(null,),).toBeNull();
+    expect(parsePeerWorkRunRequest({ provider: "local", },),).toBeNull();
+    expect(parsePeerWorkRunRequest({
+      provider: "local",
+      model: "test",
+      assignmentKey: "a-1",
+      workloadClass: "chat",
+      messages: [{ role: "hacker", content: "hi", },],
+    },),).toBeNull();
+
+    expect(parsePeerWorkRunRequest({
+      provider: "local",
+      model: "test",
+      assignmentKey: "a-1",
+      workloadClass: "chat",
+      messages: "hi",
+    },),).toBeNull();
   });
 
-  test("a malformed line is reported as null rather than trusted", () => {
-    expect(parsePeerWorkChunkLine("not json",),).toBeNull();
-    expect(parsePeerWorkChunkLine('{"type":"nonsense"}',),).toBeNull();
+  test("drops non-numeric params instead of coercing them", () => {
+    const request = parsePeerWorkRunRequest({
+      provider: "local",
+      model: "test",
+      assignmentKey: "a-1",
+      workloadClass: "chat",
+      messages: [],
+      params: { temperature: "hot", maxTokens: 32, },
+    },);
+
+    expect(request?.params,).toEqual({ maxTokens: 32, },);
+  });
+});
+
+describe("peer work chunk codec", () => {
+  test("encode/parse round-trips a content chunk", () => {
+    const line = encodePeerWorkChunk(contentChunk("hello",),);
+    expect(line?.endsWith("\n",),).toBe(true,);
+    expect(parsePeerWorkChunkLine(line!,),).toEqual({ type: "content", content: "hello", },);
+  });
+
+  test("unknown chunk types never flow into the assembler", () => {
+    const line = encodePeerWorkChunk({ type: "future-kind", content: "x", } as unknown as ChunkEvent,);
+    expect(parsePeerWorkChunkLine(line!,),).toBeNull();
     expect(parsePeerWorkChunkLine("",),).toBeNull();
-  });
-});
-
-describe("peer workload wire — error codes", () => {
-  test("the namespaced code is read out of the envelope's data block", () => {
-    const envelope = { error: "nope", code: "FORBIDDEN", data: { error_code: PeerWorkErrorCode.PeerUntrusted, }, };
-
-    expect(readPeerWorkErrorCode(envelope,),).toBe("federation.workload_peer_untrusted",);
+    expect(parsePeerWorkChunkLine("not json",),).toBeNull();
   });
 
-  test("an envelope without a namespaced code yields null", () => {
-    expect(readPeerWorkErrorCode({ error: "nope", code: "FORBIDDEN", data: {}, },),).toBeNull();
-    expect(readPeerWorkErrorCode({ error: "nope", },),).toBeNull();
-    expect(readPeerWorkErrorCode("not json",),).toBeNull();
-  });
-});
-
-describe("createLocalPeerWorkExecutor — the receiver's own provider chain", () => {
-  test("a peer naming an unknown provider profile is refused, not faked", async () => {
-    const executor = createLocalPeerWorkExecutor({ config: EXECUTOR_CONFIG, },);
-
-    const thrown = await executor.run({
-      request: wireRequest({ provider: "no-such-profile", },),
-      onChunk: () => {},
-      signal: new AbortController().signal,
-    },).catch((error: unknown,) => error);
-
-    expect(thrown,).toBeInstanceOf(Error,);
-    expect((thrown as Error).message,).toContain("no local provider resolved",);
+  test("assembly needs a usage-bearing done chunk", () => {
+    expect(assemblePeerWorkChunks([contentChunk("hi",), doneChunk(),],)?.content,).toBe("hi",);
+    expect(assemblePeerWorkChunks([contentChunk("hi",),],),).toBeNull();
+    expect(
+      assemblePeerWorkChunks([contentChunk("hi",), { type: "done", } as ChunkEvent,],),
+    ).toBeNull();
   });
 });

@@ -13,7 +13,7 @@
  * `src/rpg/service/battles` unchanged.
  */
 import { generateLoot, type LootTableEntry, } from "../../battle/index.js";
-import { persistRolledLoot, } from "../../routes/battle/equipment.js";
+import { persistRolledLoot, } from "../../routes/battle/loot-writeback.js";
 import { writeChatLocation, } from "../../routes/chats/extras.js";
 import {
   rollInitiative,

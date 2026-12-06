@@ -20,8 +20,8 @@ import {
   type FirstBootPromotion,
   getLastFirstBootPromotion,
   publishOrAdoptFirstBootSecretsWithOutcome,
-  renderFirstBootYaml,
 } from "../config/load/first-boot";
+import { renderFirstBootYaml, } from "../config/load/first-boot-content";
 import { deepMerge, } from "../config/load/parse";
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";

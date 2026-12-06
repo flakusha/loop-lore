@@ -25,7 +25,7 @@ Coordinate prerequisite (from backend gap scout #9): game-state `entities[].x/y`
 - [ ] A zone anchored to location L and an entity at L’s world coordinates render in the same cell, using the one shared transform; maps larger than 64 cells expose a viewport or an explicit write-time reject.
 - [ ] Targeted canvas tests and typecheck:frontend pass.
 
-**Epic:** .plan/epics/epic-2d-sprite-world.md
+**Epic:** epic-2d-sprite-world.md
 **Related:** .plan/tickets/TASK-wire-game-canvas-clicks-to-travel-and-vn-select-endpoints.md, .plan/tickets/FEAT-2d-world-view-only-canvas-map-custom-canvas-zones-sprites-at.md, .plan/tickets/TASK-2d-world-review-zone-rect-editor-for-map-zones-authoring.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. Poll failures must leave the last good zone layer, not blank the canvas; zone ids must never be used to bypass travel authorization.
 **Evidence:** src/frontend/alpine/game-canvas/index.ts:94-160; src/frontend/alpine/game-canvas/draw.ts:84-159; src/frontend/alpine/world-map.ts:99-171; src/worlds/maps.ts:151-187; .tmp/research/inchat-canvas-worldgen-nav-2026-12-05.md §2, §5.4.

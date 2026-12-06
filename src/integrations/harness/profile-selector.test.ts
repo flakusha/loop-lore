@@ -14,6 +14,7 @@ import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "./admin-settings";
+import { isConfiguredHarnessModel, } from "./model-config";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import {
@@ -21,7 +22,6 @@ import {
   HARNESS_FREE_TIER_UNACKNOWLEDGED,
   HARNESS_MODEL_NOT_ALLOWED,
   HARNESS_TOS_UNACKNOWLEDGED,
-  isConfiguredHarnessModel,
   ProfileSelector,
   type TurnCandidate,
   type TurnRequirement,
@@ -899,6 +899,7 @@ describe("ProfileSelector free-tier ToS gate", () => {
     }
   });
 });
+
 describe("ProfileSelector.runTurn", () => {
   it("rotates to the next candidate on failure and records breaker failures", async () => {
     const a = cfg("a", "a/good", "a/bad",);

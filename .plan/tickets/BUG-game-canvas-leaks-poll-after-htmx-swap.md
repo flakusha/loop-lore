@@ -22,7 +22,7 @@ Batch-1 `TASK-bind-chat-canvas-to-world-map-zones.md` owns zone overlay binding;
 - [ ] Switching chats renders only the new chat's game state in the new canvas.
 - [ ] Targeted Alpine/htmx tests pass.
 
-**Epic:** .plan/epics/epic-2d-sprite-world.md
+**Epic:** epic-2d-sprite-world.md
 **Related:** .plan/tickets/TASK-wire-game-canvas-clicks-to-travel-and-vn-select-endpoints.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md, .plan/tickets/FEAT-generic-2d-graph-canvas-renderer-reusing-game-canvas.md
 **Caveats:** lifecycle, stale state, parallelism, partial failure. Do not destroy unrelated Alpine components; scope teardown to departing canvas roots only.
 **Evidence:** src/frontend/alpine/game-canvas/index.ts:59-89,177-179; src/frontend/alpine/htmx.ts:63-96; src/frontend/alpine/chat/lifecycle.ts:157-165; src/views/chat.html:4; src/components/chat/game-canvas.html:14; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §1.

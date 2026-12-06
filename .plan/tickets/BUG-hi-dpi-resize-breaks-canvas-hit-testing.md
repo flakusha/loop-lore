@@ -22,7 +22,7 @@ The canvas is CSS-scaled (`src/components/chat/game-canvas.html:19-25`) but its 
 - [ ] A click within half a cell of a token selects that token at both dpr 1 and dpr 2.
 - [ ] Targeted canvas draw/hit-test tests pass.
 
-**Epic:** .plan/epics/epic-game-frontend-scenes.md
+**Epic:** epic-game-frontend-scenes.md
 **Related:** .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md, .plan/tickets/TASK-wire-game-canvas-clicks-to-travel-and-vn-select-endpoints.md
 **Caveats:** interaction accuracy, stale state, lifecycle. Stop `drawScene` from overwriting `canvas.width/height` unconditionally or pass dpr into it; disconnect the observer on destroy (see canvas lifecycle ticket).
 **Evidence:** src/components/chat/game-canvas.html:19-25,45-50; src/frontend/alpine/game-canvas/index.ts:138-170; src/frontend/alpine/game-canvas/draw.ts:93-96; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §2.

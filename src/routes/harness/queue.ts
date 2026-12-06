@@ -15,7 +15,7 @@ import {
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
 } from "../../frontend/alpine/admin-harness-schema";
-import { isConfiguredHarnessModel, } from "../../integrations/harness/profile-selector";
+import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
 import { getHarnessTurnQueue, HarnessQueueError, } from "../../integrations/harness/queue";
 import { MAX_QUEUE_LIMIT, } from "../../integrations/harness/queue-store";
 import { getChildLogger, } from "../../logger";

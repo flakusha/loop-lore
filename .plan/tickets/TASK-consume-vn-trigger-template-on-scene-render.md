@@ -22,7 +22,7 @@ Trigger definitions and evaluation ship (`src/frontend/vn/templates/transition-t
 - [ ] A repeated location change does not stack stale template overrides.
 - [ ] Unit tests cover one effective trigger and the no-trigger fallback; typecheck:frontend and targeted VN suites pass.
 
-**Epic:** .plan/epics/epic-visual-novel-mode.md
+**Epic:** epic-visual-novel-mode.md
 **Related:** .plan/tickets/TASK-vn-scene-template-system.md, .plan/tickets/TASK-vn-template-actions.md, .plan/tickets/TASK-chat-transfer-location.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. Scene state is client-side; a replayed location event must be idempotent and must not leak another chat's battle state.
 **Evidence:** src/frontend/vn/scene-renderer/render.ts:112-120; src/frontend/vn/templates/transition-triggers.ts:40-90; src/frontend/vn/scene-renderer/render-scene.ts:113-118; .tmp/research/inchat-canvas-chat-vn-inventory-2026-12-05.md §4 G3.

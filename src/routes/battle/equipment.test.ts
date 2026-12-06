@@ -27,7 +27,8 @@ import {
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { claimLootRoll, equipmentRoutes, persistRolledLoot, } from "./equipment";
+import { equipmentRoutes, } from "./equipment";
+import { claimLootRoll, lootWritebackRoutes, persistRolledLoot, } from "./loot-writeback";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -433,5 +434,33 @@ describe("battle equipmentRoutes /loot auth", () => {
 
     const after = await db.selectFrom("world_items",).select("id",).execute();
     expect(after.length,).toBe(before.length + 1,);
+  });
+
+  test("lootWritebackRoutes standalone mount serves the no-persistence roll branch", async () => {
+    const app = new Elysia().use(lootWritebackRoutes({ database: db, config: {} as never, },),);
+    const before = await db.selectFrom("world_items",).select("id",).execute();
+
+    const res = await app.handle(
+      new Request("http://localhost/api/battle/equipment/loot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          lootTable: [{
+            itemId: itemDefId,
+            dropChance: 100,
+            minQuantity: 1,
+            maxQuantity: 1,
+            requiredLevel: 1,
+          },],
+          monsterLevel: 5,
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(await res.text(),).toContain(itemDefId,);
+    const after = await db.selectFrom("world_items",).select("id",).execute();
+
+    expect(after.length,).toBe(before.length,);
   });
 });

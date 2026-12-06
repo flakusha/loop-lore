@@ -519,12 +519,6 @@
     },
     {
       "type": "index",
-      "name": "uq_intimacy_actor_target_global",
-      "tbl_name": "character_intimacy",
-      "sql": "CREATE UNIQUE INDEX uq_intimacy_actor_target_global on character_intimacy (actor_id, target_actor_id) WHERE world_id IS NULL"
-    },
-    {
-      "type": "index",
       "name": "idx_char_rel_target_world",
       "tbl_name": "character_relationships",
       "sql": "CREATE INDEX idx_char_rel_target_world on character_relationships (target_actor_id, world_id)"
@@ -558,12 +552,6 @@
       "name": "idx_character_skills_actor_world",
       "tbl_name": "character_skills",
       "sql": "CREATE INDEX idx_character_skills_actor_world on character_skills (actor_id, world_id)"
-    },
-    {
-      "type": "index",
-      "name": "uq_character_stats_actor",
-      "tbl_name": "character_stats",
-      "sql": "CREATE UNIQUE INDEX uq_character_stats_actor on character_stats (actor_id)"
     },
     {
       "type": "index",
@@ -4281,6 +4269,12 @@
     },
     {
       "type": "index",
+      "name": "uq_character_stats_actor",
+      "tbl_name": "character_stats",
+      "sql": "CREATE UNIQUE INDEX uq_character_stats_actor on character_stats (actor_id)"
+    },
+    {
+      "type": "index",
       "name": "uq_chat_branches_chat_name",
       "tbl_name": "chat_branches",
       "sql": "CREATE UNIQUE INDEX uq_chat_branches_chat_name on chat_branches (chat_id, name)"
@@ -4290,6 +4284,12 @@
       "name": "uq_instance_storage_budgets_asset_class",
       "tbl_name": "instance_storage_budgets",
       "sql": "CREATE UNIQUE INDEX uq_instance_storage_budgets_asset_class on instance_storage_budgets (asset_class)"
+    },
+    {
+      "type": "index",
+      "name": "uq_intimacy_actor_target_global",
+      "tbl_name": "character_intimacy",
+      "sql": "CREATE UNIQUE INDEX uq_intimacy_actor_target_global on character_intimacy (actor_id, target_actor_id) WHERE world_id IS NULL"
     },
     {
       "type": "index",
@@ -5345,7 +5345,7 @@
       "type": "table",
       "name": "mesh_peers",
       "tbl_name": "mesh_peers",
-      "sql": "CREATE TABLE mesh_peers (origin text primary key, state text default 'pending' not null, capabilities text default '[]' not null, last_seen text, created_at text default (datetime('now')) not null, capacity_bytes integer, display_name text, instance_kind text default 'general' not null, auth_mode text default 'tls' not null, workload_trust integer default 0 not null, allowed_workload_classes text default '[]' not null, sticky_enabled integer default 0 not null, shared_token_enc text, key_version integer default 1 not null)"
+      "sql": "CREATE TABLE mesh_peers (origin text primary key, state text default 'pending' not null, capabilities text default '[]' not null, last_seen text, created_at text default (datetime('now')) not null, capacity_bytes integer, display_name text, instance_kind text default 'general' not null, auth_mode text default 'tls' not null, workload_trust integer default 0 not null, allowed_workload_classes text default '[]' not null, sticky_enabled integer default 0 not null, shared_token_enc text, key_version integer default 1 not null, node_role text default 'instance' not null)"
     },
     {
       "type": "table",
@@ -22557,6 +22557,14 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "node_role",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'instance'",
           "pk": 0
         }
       ],

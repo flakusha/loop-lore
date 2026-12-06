@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Final-schema behavior for the 032 intimacy global-pair uniqueness key.
+ * Final-schema behavior for the 034 intimacy global-pair uniqueness key.
  *
  * SQLite treats NULLs as distinct in UNIQUE constraints, so the 004 table
- * constraint never fired for NULL-world (global) pairs. 032 adds the
+ * constraint never fired for NULL-world (global) pairs. 034 adds the
  * partial index uq_intimacy_actor_target_global and dedupes pre-existing
  * global duplicates (earliest survives). NULL world_id stays the GLOBAL
  * scope — no sentinel rewrite.
@@ -21,11 +21,11 @@ import { createSqliteDialect, } from "./index";
 import { getMigrationFiles, } from "./migrate";
 import type { DB, } from "./schema";
 
-/** Apply migrations 001–031 only, so 032 backfill runs against pre-fix data. */
-async function applyThrough031(database: Kysely<unknown>,): Promise<void> {
+/** Apply migrations 001–033 only, so 034 backfill runs against pre-fix data. */
+async function applyThrough033(database: Kysely<unknown>,): Promise<void> {
   const files = await getMigrationFiles();
   for (const [name, migration,] of Object.entries(files,)) {
-    if (name >= "032_character_intimacy_global_unique") { break; }
+    if (name >= "034_character_intimacy_global_unique") { break; }
     await migration.up(database,);
   }
 }
@@ -57,7 +57,7 @@ async function insertPair(
   },).execute();
 }
 
-describe("032 intimacy global-pair unique (final schema)", () => {
+describe("034 intimacy global-pair unique (final schema)", () => {
   let raw: Database;
   let db: Kysely<DB>;
 
@@ -67,6 +67,7 @@ describe("032 intimacy global-pair unique (final schema)", () => {
     } catch {
       // Logger already initialized — ignore
     }
+
     raw = new Database(":memory:",);
     db = new Kysely<DB>({ dialect: createSqliteDialect(raw,), },);
   },);
@@ -82,6 +83,7 @@ describe("032 intimacy global-pair unique (final schema)", () => {
       const rows = fixture.sqlite
         .query("SELECT name, partial FROM pragma_index_list('character_intimacy')",)
         .all() as { name: string; partial: number }[];
+
       const found = rows.find((r,) => r.name === "uq_intimacy_actor_target_global");
       expect(found, "NULL-world partial index",).toBeDefined();
       expect(found!.partial,).toBe(1,);
@@ -121,18 +123,19 @@ describe("032 intimacy global-pair unique (final schema)", () => {
   });
 
   test("backfill keeps the earliest global row and drops extras", async () => {
-    await applyThrough031(db as unknown as Kysely<unknown>,);
+    await applyThrough033(db as unknown as Kysely<unknown>,);
     await seedActors(db,);
     await insertPair(db, "p-early", null,);
     await insertPair(db, "p-late", null,);
     // World-bound rows are untouched by the global backfill.
     await insertPair(db, "p-world", "world-1",);
 
-    const { up, } = await import("./migrations/032_character_intimacy_global_unique");
+    const { up, } = await import("./migrations/034_character_intimacy_global_unique");
     await up(db as unknown as Kysely<unknown>,);
 
     const rows = await db.selectFrom("character_intimacy",).select("id",)
       .where("actor_id", "=", "racer-a",).execute();
+
     expect(rows.map((r,) => r.id).sort(),).toEqual(["p-early", "p-world",],);
   });
 });

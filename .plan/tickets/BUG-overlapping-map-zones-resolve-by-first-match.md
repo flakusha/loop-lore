@@ -22,7 +22,7 @@
 - [ ] A determinism test pins the resolved zone for a point covered by two pre-existing zones.
 - [ ] Targeted maps tests pass.
 
-**Epic:** .plan/epics/epic-worlds-extension.md
+**Epic:** epic-worlds-extension.md
 **Related:** .plan/tickets/TASK-expose-zone-update-and-delete-routes.md, .plan/tickets/TASK-2d-world-review-zone-rect-editor-for-map-zones-authoring.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md
 **Caveats:** TOCTOU, concurrency, stale state. The intersection check and insert must share the same transaction/lock so two concurrent writes cannot both pass.
 **Evidence:** src/worlds/maps.ts:9-20,90-121,137-157; src/db/migrations/011_locations_factions_npc.ts:215-229; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §7.
