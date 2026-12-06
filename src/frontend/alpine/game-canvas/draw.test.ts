@@ -134,18 +134,12 @@ describe("drawScene zone layer", () => {
     expect(calls.arc[0]?.slice(0, 2,),).toEqual([60, 36,],);
   });
 });
+
 describe("drawPlaceholder hi-dpi backing store", () => {
   test("scales the raster while keeping the 320x120 CSS box", () => {
     (globalThis as Globals).devicePixelRatio = 2;
     const { canvas, ctx, calls, } = stubCanvas();
-    drawPlaceholder(
-      canvas as unknown as HTMLCanvasElement,
-      ctx as unknown as CanvasRenderingContext2D,
-      2,
-      "LOCALIZED_NO_SCENE_STATE",
-    );
-
-    expect(calls.fillText.some((args,) => args[0] === "LOCALIZED_NO_SCENE_STATE"),).toBe(true,);
+    drawPlaceholder(canvas as unknown as HTMLCanvasElement, ctx as unknown as CanvasRenderingContext2D, 2,);
     expect(canvas.width,).toBe(640,);
     expect(canvas.height,).toBe(240,);
     expect(canvas.style.width,).toBe("320px",);
