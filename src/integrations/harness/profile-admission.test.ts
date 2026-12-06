@@ -15,6 +15,7 @@ describe("freeTierTosDenied", () => {
     expect(freeTierTosDenied({ flavor: "coverage-probe-flavor", model: "coverage-probe-model", free: false, },),).toBe(
       false,
     );
+
     expect(freeTierTosDenied({ flavor: "coverage-probe-flavor", model: "coverage-probe-model", free: null, },),).toBe(
       false,
     );
