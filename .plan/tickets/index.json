@@ -46167,6 +46167,20 @@
     "title": "Gate branches display invariant + item instance state",
     "type": "TASK"
   },
+  "TASK-GATE-FEDERATION-CRON-AND-FAN-OUT-ON-FEATURES-FEDERATION": {
+    "hash": "6ca6145",
+    "git_issue": "6ca6145",
+    "extid": "TASK-GATE-FEDERATION-CRON-AND-FAN-OUT-ON-FEATURES-FEDERATION",
+    "type": "TASK",
+    "title": "Gate federation cron and fan-out on features.federation",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-federation-offload-quotas.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-gate-federation-cron-and-fan-out-on-features-federation.md",
+    "status": "in_progress"
+  },
   "TASK-GATE-LICENSING-TRIPLE-VIA-LICENSERIGHTSVALIDATOR": {
     "epic": "epic-licensing",
     "extid": "TASK-GATE-LICENSING-TRIPLE-VIA-LICENSERIGHTSVALIDATOR",
@@ -65140,6 +65154,20 @@
     "tags": [],
     "title": "Size allow waivers: characters/update.ts and chat/bootstrap.ts",
     "type": "TASK"
+  },
+  "TASK-SIZE-CHECK-STRICT-GATE-IS-RED-ON-DEV-PRE-EXISTING-OVER-BUDGE": {
+    "hash": "74b2609",
+    "git_issue": "74b2609",
+    "extid": "TASK-SIZE-CHECK-STRICT-GATE-IS-RED-ON-DEV-PRE-EXISTING-OVER-BUDGE",
+    "type": "TASK",
+    "title": "size:check strict gate is red on dev (pre-existing over-budget files)",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-file-splitting",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-size-check-strict-gate-is-red-on-dev-pre-existing-over-budge.md",
+    "status": "in_progress"
   },
   "TASK-SIZE-STRICT-DEBT": {
     "epic": "epic-file-splitting",
