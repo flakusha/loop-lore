@@ -19,6 +19,15 @@ import { log, } from "./log";
 import { lootWritebackRoutes, } from "./loot-writeback";
 import type { HandlerOpts, } from "./types";
 
+import { ItemsService, } from "../../story/items";
+import { resolveActorAccess, } from "../actor-access";
+import { HttpStatus, } from "../http-utils/status";
+import { assertWorldOwner, } from "../rpg/crafting-station-instances";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+
 /**
  * @param opts
  * @param prefix

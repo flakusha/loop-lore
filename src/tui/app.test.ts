@@ -27,10 +27,10 @@ import {
   firstRunStatus,
   NO_PROVIDERS_STATUS,
   NOT_SIGNED_IN_STATUS,
+  SERVER_STARTING_STATUS,
   SERVER_UNREACHABLE_STATUS,
   TUIApp,
   tuiLogPath,
-  SERVER_STARTING_STATUS,
 } from "./app";
 import { bindGlobalKeys, } from "./app-keys";
 import type { KeyBindingHost, } from "./app-keys";
@@ -48,36 +48,6 @@ import { UserKeysOverlay, } from "./user-keys-overlay";
 
 import { API_BASE, setApiBase, } from "./chat/api";
 import type { StartLocalServer, } from "./local-server";
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * App shell (pi-tui): AppShell layout (status bar survival, sidebar split)
- * and the global key router in app-keys.ts, driven through a real (headless)
- * TUI with `injectDebugInput`.
- *
- * The TUIApp constructor itself is NOT exercised end-to-end here: it wires the
- * real config loader, the real provider-health fetch and `tui.start()`; the
- * disabled-config gate and factory are covered by the config seams elsewhere.
- * What needs the engine is the key router, and it only needs `addInputListener`
- * + `injectDebugInput`, which work on an unstarted TUI.
- */
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-/**
- * App shell (pi-tui): AppShell layout (status bar survival, sidebar split)
- * and the global key router in app-keys.ts, driven through a real (headless)
- * TUI with `injectDebugInput`.
- *
- * The TUIApp constructor itself is NOT exercised end-to-end here: it wires the
- * real config loader, the real provider-health fetch and `tui.start()`; the
- * disabled-config gate and factory are covered by the config seams elsewhere.
- * What needs the engine is the key router, and it only needs `addInputListener`
- * + `injectDebugInput`, which work on an unstarted TUI.
- */
 
 interface HostLog {
   status: string[];
@@ -138,6 +108,11 @@ function buildHost(): { host: KeyBindingHost; log: HostLog } {
   return { host, log, };
 }
 
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
 afterEach(() => {
   setAssetFetch(safeFetch,);
   setModelsFetch(safeFetch,);
