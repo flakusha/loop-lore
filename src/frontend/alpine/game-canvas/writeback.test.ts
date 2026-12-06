@@ -133,11 +133,13 @@ describeOrSkip("createCanvasWriteback", () => {
       chatId: "chat-1",
       transform: null,
     },);
+
     launch({
       target: { entity: ENTITY, cellX: ENTITY.x, cellY: ENTITY.y, mapId: null, },
       chatId: "chat-1",
       transform: null,
     },);
+
     expect(fetchCalls.length,).toBe(1,);
 
     deferred.resolve(Response.json({ choices: [], },),);

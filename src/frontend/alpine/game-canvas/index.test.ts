@@ -431,6 +431,7 @@ const boundPayload = {
   },
   analysis: { movements: [], added: [], removed: [], },
 };
+
 const boundZone = { id: "z1", name: "Gate", x: 4, y: 2, width: 2, height: 2, locationId: "loc-b", };
 
 async function makeBoundComponent(): Promise<GameCanvasComponent> {
@@ -527,6 +528,7 @@ test("a bound grid wider than the render cap shows an explicit unsupported state
   expect(drawSceneMock.mock.calls.length,).toBe(0,);
   expect(String(drawPlaceholderMock.mock.calls.at(-1,)?.[4],),).toContain("too large",);
 });
+
 test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);
