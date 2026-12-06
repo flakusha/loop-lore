@@ -306,6 +306,7 @@ describe("completion grading", () => {
           published: boolean;
           limit_excluded: boolean;
         };
+
         expect(meta.samples,).toBe(
           row.metric === "completion_rate"
             ? 10
@@ -313,6 +314,7 @@ describe("completion grading", () => {
             ? 3
             : 1,
         );
+
         expect(meta.limit_excluded,).toBe(row.metric.endsWith("_limit_excluded",),);
         expect(row.source_version,).toBeNull();
       }

@@ -34,6 +34,7 @@ function spriteUrlsForScene(s: VnScene,): string[] | undefined {
 
   return urls.size > 0 ? [...urls,] : undefined;
 }
+
 /**
  * @param msg
  * @returns {VnScene}
