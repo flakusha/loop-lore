@@ -22,7 +22,7 @@
 - [ ] Every writer of `dedupe_key` satisfies the invariant in `src/rpg/world-discovery/events.ts:41-45`.
 - [ ] Existing fixed-integer-tick replay tests stay green.
 
-**Epic:** .plan/epics/epic-fractal-locations.md
+**Epic:** epic-fractal-locations.md
 **Related:** .plan/tickets/TASK-travel-scheduler-tick.md, .plan/tickets/TASK-publish-travel-tick-arrival-events-to-world-stream.md, .plan/tickets/TASK-2d-world-review-world-scoped-snapshot-and-event-sse-feed.md
 **Caveats:** stale state, idempotency, parallelism, partial failure, replay safety. Travel cadence may differ from autonomy cadence; if so, persist a dedicated integer cursor rather than reusing tick_count blindly.
 **Evidence:** src/cron/jobs.ts:282; src/locations/travel-engine.ts:223-231; src/rpg/world-discovery/events.ts:41-45; src/autonomy/scheduler/tick.ts:110; src/locations/travel-engine.test.ts:383-385; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §1.

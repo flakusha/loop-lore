@@ -128,6 +128,7 @@ async function boot(
     // Named instances are stable regardless of the ephemeral listener port.
     PORT: "0",
   };
+
   const serverBind = { host: "127.0.0.1", port: 0, };
   const instanceDir = resolveInstanceDir(env, serverBind,);
   const paths = {
@@ -145,12 +146,14 @@ async function boot(
       { key: paths.keyPath, cert: paths.certPath, },
       { instanceDir, },
     );
+
     if (files === null) { throw new Error(`TLS certs unavailable for ${slug}`,); }
     const certPem = readFileSync(files.cert, "utf8",);
     trust = {
       caBundle: certPem,
       spkiPins: [spkiPinFromDer(new X509Certificate(certPem,).raw,),],
     };
+
     tls = { key: Bun.file(files.key,), cert: Bun.file(files.cert,), };
   }
 
@@ -175,6 +178,7 @@ async function boot(
     ...(tls === undefined ? {} : { tls, }),
     fetch: (request,) => app.handle(request,),
   },);
+
   const origin = `${secure ? "https" : "http"}://127.0.0.1:${server.port}`;
   config.server.publicOrigin = origin;
   federation.peers = [{ origin: peerOrigin(), ...(trust === undefined ? {} : { trust, }), },];
@@ -324,6 +328,7 @@ describe("two HTTPS instances over one federated mesh", () => {
       `${beta.origin}/api/instance-state`,
       beta.trust,
     );
+
     expect(advertisement.ok,).toBe(true,);
     expect(advertisement.status,).toBe(200,);
     expect(await verifyPeerPin(beta.origin, beta.trust?.spkiPins ?? [],),).toBe("matched",);
@@ -339,6 +344,7 @@ describe("two HTTPS instances over one federated mesh", () => {
       { id: CONTENT_ID, kind: "blob", content: "hello TLS mesh", },
       { meshPsk: PSK, },
     );
+
     expect(result.failed,).toEqual([],);
     expect(result.stored,).toContain(beta.origin,);
     const delivered = await (beta.fixture.db as Db)
@@ -346,6 +352,7 @@ describe("two HTTPS instances over one federated mesh", () => {
       .select(["origin", "content_hash",],)
       .where("content_id", "=", CONTENT_ID,)
       .executeTakeFirst();
+
     expect(delivered?.origin,).toBe(alpha.origin,);
 
     // The self-signed leaf is refused without its per-peer CA bundle.
@@ -361,6 +368,7 @@ describe("two HTTPS instances over one federated mesh", () => {
         contentType: "blob",
       },),
     };
+
     const untrusted = await postPeerJson(
       `${beta.origin}/api/mesh-reserve`,
       untrustedBody,
@@ -368,6 +376,7 @@ describe("two HTTPS instances over one federated mesh", () => {
       5_000,
       PSK,
     );
+
     expect(untrusted.ok,).toBe(false,);
     expect(untrusted.status,).toBe(0,);
 
@@ -378,6 +387,7 @@ describe("two HTTPS instances over one federated mesh", () => {
     } catch {
       plaintext = true;
     }
+
     expect(plaintext,).toBe(true,);
   }, 30_000,);
 
@@ -399,6 +409,7 @@ describe("two HTTPS instances over one federated mesh", () => {
         workloadTrust: true,
         allowedWorkloadClasses: [PeerWorkloadClass.Chat,],
       },);
+
       await setPeerState(beta.fixture.db as Db, alpha.origin, "trusted",);
 
       const request: PeerWorkRunRequest = {
@@ -409,6 +420,7 @@ describe("two HTTPS instances over one federated mesh", () => {
         messages: [{ role: "user", content: "hello over TLS", },],
         params: { temperature: 0.2, maxTokens: 64, },
       };
+
       const attempt = await runPeerWorkload({
         callerOrigin: alpha.origin,
         peer: { origin: beta.origin, },
@@ -416,6 +428,7 @@ describe("two HTTPS instances over one federated mesh", () => {
         bearer: PEER_WORK_TOKEN,
         trust: beta.trust,
       },);
+
       expect(
         attempt.ok ? attempt.response.content : `${attempt.failure.code}: ${attempt.failure.message}`,
       ).toBe("Mock streamed response",);
@@ -427,6 +440,7 @@ describe("two HTTPS instances over one federated mesh", () => {
         bearer: PEER_WORK_TOKEN,
         trust: undefined,
       },);
+
       expect(untrusted.ok,).toBe(false,);
     } finally {
       unregisterProvider(PEER_WORK_PROVIDER,);

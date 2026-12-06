@@ -25,6 +25,7 @@ import {
 } from "./admin-settings";
 import { CodexAcpAdapter, } from "./codex";
 import { fakeAdapter, type FakeAdapterLog, fakeFactory, } from "./fakes";
+import { harnessAdapterFactoryFor, } from "./flavor-factories";
 import { OmpAcpAdapter, } from "./omp";
 import { PermissionQueue, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
@@ -34,7 +35,6 @@ import {
   closeHarnessRuntime,
   createHarnessRuntime,
   getHarnessRuntime,
-  harnessAdapterFactoryFor,
   initHarnessRuntime,
   refreshHarnessGradingScores,
   resetHarnessRuntime,

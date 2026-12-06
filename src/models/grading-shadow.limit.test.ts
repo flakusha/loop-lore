@@ -22,6 +22,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     status: "active",
     settings: "{}",
   },).execute();
+
   await db.insertInto("chats",).values({
     id: "chat-limit",
     name: "Limit",
@@ -29,6 +30,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     mode: "direct",
     created_by: "user-limit",
   },).execute();
+
   await db.insertInto("actors",).values({
     id: "actor-limit",
     actor_type: "character",
@@ -38,6 +40,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     row_version: 0,
     import_spec: "{}",
   },).execute();
+
   await db.insertInto("messages",).values({
     id: "msg-limit",
     chat_id: "chat-limit",
@@ -59,6 +62,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     provider: "test",
     created_at: "2026-12-05 01:00:00",
   };
+
   await db.insertInto("generation_attempts",).values({
     ...base,
     id: "attempt-ok",
@@ -68,6 +72,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     prompt_tokens: 10,
     completion_tokens: 5,
   },).execute();
+
   await db.insertInto("generation_attempts",).values({
     ...base,
     id: "attempt-429",
@@ -75,6 +80,7 @@ async function seedAttempts(fixture: TestDb,): Promise<void> {
     status: GenerationStatus.Failed,
     error_message: `HTTP 429 quota exceeded ${witness}`,
   },).execute();
+
   await db.insertInto("generation_attempts",).values({
     ...base,
     id: "attempt-generic",
@@ -109,20 +115,24 @@ describe("shadow collector limit exclusion", () => {
         source: "test",
         now: "2026-12-05T03:00:00.000Z",
       };
+
       const firstObservation: GradingObservation = {
         provider: "test",
         model: "test-model",
         outcome: "ok",
         latencyMs: 100,
       };
+
       const first = await runGradingShadow(fixture.db, {
         ...base,
         rubricVersion: "v1",
         idempotencyKey: "grade:v1",
         observations: [firstObservation,],
       },);
+
       const old = fixture.sqlite.query("SELECT id, rubric_version, sample_count FROM model_characteristics",)
         .all() as Record<string, unknown>[];
+
       expect(old.length,).toBe(1,);
 
       const markers = nextRegradeMarkers({ rubricVersion: "v1", idempotencyKey: "grade:v1", }, 2,);
@@ -137,6 +147,7 @@ describe("shadow collector limit exclusion", () => {
       expect(second.runId,).not.toBe(first.runId,);
       const after = fixture.sqlite.query("SELECT id, rubric_version, sample_count FROM model_characteristics",)
         .all() as Record<string, unknown>[];
+
       expect(after.length,).toBe(2,);
       expect(after.find((row,) => row.id === old[0]!.id),).toEqual(old[0],);
       expect(JSON.stringify(after,),).not.toContain(witness,);

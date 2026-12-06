@@ -17,7 +17,7 @@ import {
   type DispatchHarnessTurnOptions,
   HarnessDispatchError,
 } from "../../integrations/harness/dispatch";
-import { isConfiguredHarnessModel, } from "../../integrations/harness/profile-selector";
+import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 

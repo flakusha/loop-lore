@@ -2133,6 +2133,12 @@ describe("Name", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.Name,));
 });
 
+describe("NearbyQuery", () => {
+  test("accepts generated values", () => checkAllValid(routes_chatMembership_types.NearbyQuery,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_chatMembership_types.NearbyQuery,));
+});
+
 describe("newGamePlusBody", () => {
   test("accepts generated values", () => checkAllValid(routes_rpg_replayabilitySchemas.newGamePlusBody,));
 
@@ -3144,4 +3150,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 500 schemas discovered across 604 module(s).
+// 501 schemas discovered across 605 module(s).

@@ -33,10 +33,10 @@ import {
   publishOrAdoptFirstBootSecrets,
   publishOrAdoptFirstBootSecretsWithOutcome,
   readWinnerFirstBootSecrets,
-  renderFirstBootYaml,
   resolveFirstBootInstanceDir,
   writeFirstBootFile,
 } from "./first-boot";
+import { extractWinnerSecrets, firstBootPatch, renderFirstBootYaml, } from "./first-boot-content";
 import { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 import { deepMerge, } from "./parse";
 import { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";
@@ -143,6 +143,27 @@ describe("renderFirstBootYaml", () => {
     const yaml = renderFirstBootYaml({ telemetryPiiSecret: "x".repeat(32,), },);
     expect(yaml,).not.toContain("nsfw",);
     expect(yaml,).toContain("observability:",);
+  });
+});
+
+describe("first-boot content codec", () => {
+  test("firstBootPatch omits ungenerated members", () => {
+    expect(firstBootPatch({ telemetryPiiSecret: "t", },),).toEqual({
+      observability: { telemetry: { piiSecret: "t", }, },
+    },);
+    expect(firstBootPatch({},),).toEqual({},);
+  });
+
+  test("extractWinnerSecrets round-trips the rendered subset", () => {
+    const secrets = { nsfwPiiSecret: "n", reporterHashSecret: "r", telemetryPiiSecret: "t", };
+    const parsed = Bun.YAML.parse(renderFirstBootYaml(secrets,),);
+
+    expect(extractWinnerSecrets(parsed, "config.local.yaml",),).toEqual(secrets,);
+  });
+
+  test("extractWinnerSecrets rejects non-string secrets instead of adopting them", () => {
+    expect(() => extractWinnerSecrets({ nsfw: { piiSecret: 42, }, }, "config.local.yaml",)).toThrow();
+    expect(() => extractWinnerSecrets(null, "config.local.yaml",)).toThrow();
   });
 });
 

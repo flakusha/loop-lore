@@ -196,6 +196,7 @@ async function collectCompletionGrades(db: Kysely<DB>,): Promise<CompletionGrade
 
   return { completions, tools, excluded, };
 }
+
 /**
  * @param db
  * @param buckets

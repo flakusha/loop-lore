@@ -23,10 +23,17 @@ import {
   PEER_HOP_TTL_HEADER,
   PEER_ORIGIN_HEADER,
   PEER_WORK_RUN_PATH,
+  PEER_WORK_STREAM_TYPE,
   PeerWorkErrorCode,
   type PeerWorkRunRequest,
   readPeerWorkErrorCode,
 } from "./peer-work-wire";
+import {
+  createRelayForwarder,
+  type RelayRejection,
+  selectRelayNextHop,
+  streamRelayForward,
+} from "./relay-forwarding";
 
 const KEY = "relay-chain-key";
 const TOKEN = "relay-chain-token";
@@ -329,5 +336,176 @@ describe("relay forwarding", () => {
     expect(response.status,).toBe(200,);
     expect(await contentOf(response,),).toBe("ok",);
     expect(chain.executions(),).toBe(1,);
+  });
+});
+
+describe("relay forwarder unit surface", () => {
+  test("selectRelayNextHop returns the eligible peer", async () => {
+    const fixture = await createTestDb();
+    fixtures.push(fixture,);
+    const hop = "https://hop.example";
+    await grant(fixture, hop, false,);
+
+    const next = await selectRelayNextHop({
+      database: fixture.db,
+      selfOrigin: ORIGIN,
+      workloadClass: "chat",
+      upstreamOrigin: "https://caller.example",
+      path: [],
+    },);
+
+    expect(next?.origin,).toBe(hop,);
+  });
+
+  test("selectRelayNextHop fails closed when every peer is visited or untrusted", async () => {
+    const fixture = await createTestDb();
+    fixtures.push(fixture,);
+    const hop = "https://visited.example";
+    await grant(fixture, hop, false,);
+
+    const visited = await selectRelayNextHop({
+      database: fixture.db,
+      selfOrigin: ORIGIN,
+      workloadClass: "chat",
+      upstreamOrigin: "https://caller.example",
+      path: [hop,],
+    },);
+
+    expect(visited,).toBeNull();
+
+    const caller = await selectRelayNextHop({
+      database: fixture.db,
+      selfOrigin: ORIGIN,
+      workloadClass: "chat",
+      upstreamOrigin: hop,
+      path: [],
+    },);
+
+    expect(caller,).toBeNull();
+
+    const empty = await createTestDb();
+    fixtures.push(empty,);
+    const none = await selectRelayNextHop({
+      database: empty.db,
+      selfOrigin: ORIGIN,
+      workloadClass: "chat",
+      upstreamOrigin: "https://caller.example",
+      path: [],
+    },);
+
+    expect(none,).toBeNull();
+  });
+
+  test("createRelayForwarder rejects invalid requests and spent TTLs before touching the registry", async () => {
+    const fixture = await createTestDb();
+    fixtures.push(fixture,);
+    const forwarder = createRelayForwarder({
+      database: fixture.db,
+      config: config(ORIGIN, "relay",),
+      publicOrigin: ORIGIN,
+      encryptionKey: KEY,
+    },);
+
+    const badClass = { ...REQUEST, workloadClass: "bogus", } as unknown as PeerWorkRunRequest;
+    const invalid = await forwarder.forward({
+      request: badClass,
+      upstreamOrigin: ORIGIN,
+      path: [],
+      ttl: 3,
+    },);
+
+    expect(invalid.ok,).toBe(false,);
+    if (!invalid.ok) {
+      expect(invalid.errorCode,).toBe(PeerWorkErrorCode.InvalidRequest,);
+      expect(invalid.status,).toBe(400,);
+    }
+
+    const spent = await forwarder.forward({
+      request: REQUEST,
+      upstreamOrigin: ORIGIN,
+      path: [],
+      ttl: 1,
+    },);
+
+    expect(spent.ok,).toBe(false,);
+    if (!spent.ok) {
+      expect(spent.errorCode,).toBe(PeerWorkErrorCode.RelayHopLimitExceeded,);
+      expect(spent.status,).toBe(400,);
+    }
+  });
+
+  test("streamRelayForward streams full answers with the visited path", async () => {
+    const chunks: ChunkEvent[] = [
+      { type: "content", content: "ok", } as ChunkEvent,
+      {
+        type: "done",
+        finishReason: "stop",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+      } as ChunkEvent,
+    ];
+
+    const response = await streamRelayForward({
+      forwarder: {
+        forward: async () => ({ ok: true as const, chunks, target: TERMINAL, }),
+      },
+      parsed: REQUEST,
+      abort: new AbortController(),
+      encoder: new TextEncoder(),
+      ttl: 2,
+      path: [ORIGIN, RELAY1,],
+      reject: (rejection,) => new Response(JSON.stringify(rejection,), { status: rejection.status, },),
+    },);
+
+    expect(response.status,).toBe(200,);
+    expect(response.headers.get("content-type",),).toBe(PEER_WORK_STREAM_TYPE,);
+    expect(response.headers.get(PEER_HOP_PATH_HEADER,),).toBe(`${ORIGIN},${RELAY1}`,);
+    expect(await contentOf(response,),).toBe("ok",);
+  });
+
+  test("streamRelayForward serializes forward failures without emitting chunks", async () => {
+    let rejected: RelayRejection | null = null as RelayRejection | null;
+    const response = await streamRelayForward({
+      forwarder: {
+        forward: async () => ({
+          ok: false as const,
+          errorCode: PeerWorkErrorCode.CredentialRejected,
+          message: "nope",
+          status: 403,
+        }),
+      },
+      parsed: REQUEST,
+      abort: new AbortController(),
+      encoder: new TextEncoder(),
+      ttl: 2,
+      path: [ORIGIN,],
+      reject: (rejection,) => {
+        rejected = rejection;
+        return new Response(JSON.stringify(rejection,), { status: rejection.status, },);
+      },
+    },);
+
+    expect(response.status,).toBe(403,);
+    expect(rejected === null ? "unset" : rejected.errorCode,).toBe(PeerWorkErrorCode.CredentialRejected,);
+
+    let crashed: RelayRejection | null = null as RelayRejection | null;
+    const failed = await streamRelayForward({
+      forwarder: {
+        forward: async () => {
+          throw new Error("boom",);
+        },
+      },
+      parsed: REQUEST,
+      abort: new AbortController(),
+      encoder: new TextEncoder(),
+      ttl: 2,
+      path: [ORIGIN,],
+      reject: (rejection,) => {
+        crashed = rejection;
+        return new Response(JSON.stringify(rejection,), { status: rejection.status, },);
+      },
+    },);
+
+    expect(failed.status,).toBe(500,);
+    expect(crashed === null ? -1 : crashed.status,).toBe(500,);
   });
 });

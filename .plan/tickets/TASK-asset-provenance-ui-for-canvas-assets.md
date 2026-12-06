@@ -22,7 +22,7 @@ Emotion-avatar variant rows show only thumbnail, label, emotion and re-roll (`sr
 - [ ] The display extends the existing metadata strips at `emotion-avatars-panel.html:82-92` and `asset-preview-modal.html:85-109`; no asset bytes, raw prompt or message content are transferred to the UI.
 - [ ] Encrypted-chat provenance remains hash-only; targeted UI tests and `typecheck:frontend` pass.
 
-**Epic:** .plan/epics/epic-asset-platform-capabilities.md
+**Epic:** epic-asset-platform-capabilities.md
 **Related:** .plan/tickets/TASK-asset-provenance-ledger-for-generated-assets.md, .plan/tickets/TASK-generation-fact-capture-at-queue-time.md, .plan/tickets/TASK-image-backends-x-gallery-provenance-filter-backend-attributi.md
 **Caveats:** Postponed until the unshipped ledger lands; metadata only, no asset bytes/prompt content; encrypted prompts stay hashed; TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability.
 **Evidence:** src/components/character/emotion-avatars-panel.html:82-92,102-139; src/components/asset-preview-modal.html:85-109; src/characters/services/emotion-avatar-service/job-records.ts:20-30; .plan/tickets/TASK-asset-provenance-ledger-for-generated-assets.md:27-36; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §10.

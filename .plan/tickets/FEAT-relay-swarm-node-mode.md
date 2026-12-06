@@ -3,7 +3,7 @@
 
 # FEAT: Relay/swarm node mode
 
-**Status:** in_progress
+**Status:** In Progress
 **Priority:** low
 **Effort:** Large
 **Epic:** epic-federation-offload-quotas.md

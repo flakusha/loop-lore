@@ -22,7 +22,7 @@
 - [ ] `aria-selected` is replaced by `aria-pressed` on buttons, or by valid listbox/option roles.
 - [ ] Hover transform is disabled under reduced motion; targeted VN a11y checks pass.
 
-**Epic:** .plan/epics/epic-accessibility-input.md
+**Epic:** epic-accessibility-input.md
 **Related:** .plan/tickets/TASK-tui-vn-choice-question-prompts-inline.md, .plan/tickets/TASK-no-browser-test-vn-scene-view-battle-ui-command-palette.md, .plan/tickets/TASK-vn-cast-server-producer.md
 **Caveats:** accessibility, stale state, partial failure. Preserve the existing choice→location contract; a11y re-render must not double-submit.
 **Evidence:** src/frontend/vn/choice-cards-render.ts:40,46,63,84-114; src/frontend/vn/choice-cards-select.ts:229,272-281; src/frontend/vn/question-cards-render.ts:42; src/public/css/vn.css:259-263,274-289,1277-1285; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §4.

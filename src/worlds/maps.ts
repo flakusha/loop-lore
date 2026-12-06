@@ -161,7 +161,7 @@ function rectanglesOverlap(
  * @throws {MapError} when another zone on the same map and layer overlaps
  */
 async function assertNoZoneOverlap(
-// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
+  // hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
   db: Kysely<DB> | Transaction<DB>,
   mapId: string,
   rect: { x: number; y: number; width: number; height: number; z: number },

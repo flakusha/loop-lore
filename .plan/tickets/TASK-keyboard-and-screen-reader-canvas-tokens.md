@@ -22,7 +22,7 @@
 - [ ] Selection and diff analysis are announced through an `aria-live="polite"` region.
 - [ ] Refresh meets the 44 px touch target; targeted a11y checks pass.
 
-**Epic:** .plan/epics/epic-accessibility-input.md
+**Epic:** epic-accessibility-input.md
 **Related:** .plan/tickets/TASK-screen-reader-support.md, .plan/tickets/TASK-task-web-aa-axe-ratchet.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md
 **Caveats:** accessibility, interaction parity, stale state. Do not duplicate hit-test math between pointer and keyboard handlers; both must route through the same function.
 **Evidence:** src/components/chat/game-canvas.html:45-63; src/frontend/alpine/game-canvas/index.ts:133-160; src/frontend/alpine/game-canvas/draw.ts:131-152; src/public/css/app.css:2782; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §3.

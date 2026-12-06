@@ -22,7 +22,7 @@
 - [ ] Historical snapshots for the chat remain queryable.
 - [ ] A migration and targeted service/route tests cover the location-scoped lookup.
 
-**Epic:** .plan/epics/epic-worlds-extension.md
+**Epic:** epic-worlds-extension.md
 **Related:** .plan/tickets/TASK-battle-to-world-writeback-on-endbattle-location-plus-loot.md, .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md
 **Caveats:** stale state, migration backfill, partial failure, concurrency with in-flight polls. Do not delete history; filter the "latest" query instead.
 **Evidence:** src/db/migrations/006_crafting_rpg.ts:452-459; src/game-state/service.ts:118-127; src/routes/chats/extras.ts:72,121; src/chat/service/location-events.ts:33-53; src/assistant/prompt/sections/game-state.ts:64-70; src/frontend/alpine/game-canvas/index.ts:17,59-74; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §4.

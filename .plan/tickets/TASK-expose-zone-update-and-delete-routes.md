@@ -22,7 +22,7 @@ The read-only SVG zone view (`src/frontend/alpine/world-map.ts:99-171`) proves t
 - [ ] Anchoring a zone to a location outside the map's world is rejected.
 - [ ] Round-trip tests cover create → update → anchor → delete and the reject paths.
 
-**Epic:** .plan/epics/epic-worlds-extension.md
+**Epic:** epic-worlds-extension.md
 **Related:** .plan/tickets/TASK-2d-world-review-zone-rect-editor-for-map-zones-authoring.md, .plan/tickets/FEAT-2d-world-view-only-canvas-map-custom-canvas-zones-sprites-at.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. Re-check ownership inside the update/delete transaction; a stale world scope must never authorize a cross-world zone mutation.
 **Evidence:** src/worlds/maps.ts:90-121,131-143; src/routes/worlds/map-zone-routes.ts:77-87,106-212; .tmp/research/inchat-canvas-worldgen-nav-2026-12-05.md §2, §5.2.

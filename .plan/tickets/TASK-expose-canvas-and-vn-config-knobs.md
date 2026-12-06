@@ -23,7 +23,7 @@ Today the values are literals: `src/frontend/alpine/game-canvas/index.ts:17-20` 
 - [ ] Per-chat VN `gm_config` settings still win over the new global defaults; no second config file, schema layer or egui-only surface is introduced.
 - [ ] Targeted config/canvas/VN tests and `typecheck:frontend` pass with default config producing no UI change.
 
-**Epic:** .plan/epics/epic-config-extensions.md
+**Epic:** epic-config-extensions.md
 **Related:** .plan/tickets/FEAT-expose-full-vn-settings-from-spec.md, .plan/tickets/TASK-admin-system-config-generation-tunables-context-window-guard.md, .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md
 **Caveats:** Per-chat precedence must be preserved; invalid values must fall back, never fail rendering; no third config surface (config-parity research §3.3); TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability.
 **Evidence:** src/frontend/alpine/game-canvas/index.ts:17-20; src/frontend/alpine/game-canvas/draw.ts:48,50-55; src/frontend/vn/transition-engine.ts:20-26; src/frontend/vn/sprite-stage.ts:57-67; packages/core/src/config/sections/web.ts:13-16,42-70; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §6; .tmp/research/egui-next-web-frontend-config-parity-plan-2026-12-05.md §3, §3.3.

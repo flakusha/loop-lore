@@ -22,7 +22,7 @@ Existing retention tickets target chat archives, telemetry and spills, never thi
 - [ ] Total-order pagination and dedupe uniqueness remain unchanged.
 - [ ] One unit test asserts the cut boundary and the current-tick survivor.
 
-**Epic:** .plan/epics/epic-exploration-discovery.md
+**Epic:** epic-exploration-discovery.md
 **Related:** .plan/tickets/TASK-publish-travel-tick-arrival-events-to-world-stream.md, .plan/tickets/TASK-2d-world-review-world-scoped-snapshot-and-event-sse-feed.md, .plan/tickets/TASK-travel-scheduler-tick.md
 **Caveats:** data loss, partial failure, concurrency with writers, pagination stability. Default window must be conservative; never prune by wall-clock alone given the dedupe-key defect.
 **Evidence:** src/rpg/world-discovery/events.ts:39-67,113-130; src/locations/travel-engine.ts:220-231; src/db/migrations/002_worlds.ts:234-240; src/cron/jobs.ts:237-286; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §5.

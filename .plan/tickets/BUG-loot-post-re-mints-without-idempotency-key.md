@@ -22,7 +22,7 @@
 - [ ] Anonymous/no-destination requests keep today's non-persistence behavior.
 - [ ] Targeted equipment-route tests cover first call, replay and anonymous branch.
 
-**Epic:** .plan/epics/epic-battle-action-systems.md
+**Epic:** epic-battle-action-systems.md
 **Related:** .plan/tickets/TASK-battle-to-world-writeback-on-endbattle-location-plus-loot.md, .plan/tickets/TASK-persist-loot-drops.md, .plan/tickets/TASK-in-chat-inventory-panel-reusing-inventoryfactory.md
 **Caveats:** idempotency, authorization, concurrency, partial failure, replay safety. `rollId` must be client-supplied and bounded; do not use `Date.now()` as the key (see travel dedupe defect).
 **Evidence:** src/routes/battle/equipment.ts:176-254; src/rpg/loot/generation.ts:22-50,66-70; src/rpg/world-discovery/events.ts:39-67; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §8.

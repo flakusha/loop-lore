@@ -22,7 +22,7 @@ User-visible strings are hardcoded in `src/components/chat/game-canvas.html:40,5
 - [ ] Placeholder label is passed into `drawPlaceholder` from a translated string.
 - [ ] `bun run i18n:keys` stays green (verification belongs to the implementing lane).
 
-**Epic:** .plan/epics/epic-i18n.md
+**Epic:** epic-i18n.md
 **Related:** .plan/tickets/TASK-bind-chat-canvas-to-world-map-zones.md, .plan/tickets/TASK-in-chat-inventory-panel-reusing-inventoryfactory.md, .plan/tickets/FEAT-expose-full-vn-settings-from-spec.md
 **Caveats:** i18n coverage, partial failure. Keep key names stable across locales; do not translate internal kind identifiers that are used as map keys.
 **Evidence:** src/components/chat/game-canvas.html:40,55,61; src/frontend/alpine/game-canvas/draw.ts:63-70; src/frontend/vn/choice-cards.ts:63; src/frontend/vn/choice-cards-select.ts:209,219,234; src/components/chat/mood-panel.html:95-119; .tmp/research/inchat-canvas-extra-gaps-frontend-2026-12-05.md §5.

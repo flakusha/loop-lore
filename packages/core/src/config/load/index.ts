@@ -18,11 +18,16 @@ export {
   publishOrAdoptFirstBootSecrets,
   publishOrAdoptFirstBootSecretsWithOutcome,
   readWinnerFirstBootSecrets,
-  renderFirstBootYaml,
   resolveFirstBootInstanceDir,
   writeFirstBootFile,
 } from "./first-boot";
-export type { FirstBootPromotion, FirstBootSecrets, } from "./first-boot";
+export type { FirstBootPromotion, } from "./first-boot";
+export {
+  extractWinnerSecrets,
+  firstBootPatch,
+  type FirstBootSecrets,
+  renderFirstBootYaml,
+} from "./first-boot-content";
 export { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 export type { LegacyFirstBootMigration, } from "./first-boot-migrate";
 export { loadConfig, validateConfig, } from "./load";

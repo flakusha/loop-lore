@@ -50,11 +50,7 @@ import {
   type HarnessUsageReport,
   type ThreadSpawnScope,
 } from "./adapter-types";
-import {
-  getHarnessAdminFileConfig,
-  getHarnessAdminSettings,
-  isHarnessAdminSettingsSeeded,
-} from "./admin-settings";
+import { getHarnessAdminSettings, isHarnessAdminSettingsSeeded, } from "./admin-settings";
 import { prognose, type PrognosisCandidate, type PrognosisTask, } from "./budget-prognosis";
 import { balanceCandidates, type LoadBalanceCandidate, type LoadBalanceUrgency, } from "./load-balance";
 import { covers, freeTierTosDenied, pinnedTo, tosDenied, } from "./profile-admission";
@@ -330,21 +326,6 @@ export function compareCandidateCost(costA: number | undefined, costB: number | 
   if (costA === undefined) { return costB === undefined ? 0 : 1; }
   if (costB === undefined) { return -1; }
   return costA - costB;
-}
-
-/**
- * Whether a model id is configured on a profile's tiers (any profile when
- * `profile` is omitted or `default`). Configuration only — capability, ToS,
- * ledger, breaker and cost admission still happen in `ProfileSelector.walk`.
- * @param model - the requested `provider/id`
- * @param profile - optional profile name to restrict the check
- * @returns true when the id is admin-configured in that scope
- */
-export function isConfiguredHarnessModel(model: string, profile?: string,): boolean {
-  return getHarnessAdminFileConfig().profiles.some((p,) =>
-    (profile === undefined || profile === "default" || p.name === profile) &&
-    Object.values(p.tiers,).some((tier,) => tier.model === model)
-  );
 }
 
 export class ProfileSelector {

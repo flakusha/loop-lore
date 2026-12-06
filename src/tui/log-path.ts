@@ -5,7 +5,7 @@
  * The per-instance TUI log path and its eager bootstrap. Shared by the TUI
  * start seam and the startup checks so both report the same file.
  */
-import { closeSync, mkdirSync, openSync, } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 import type { ServerBind, } from "../config/state-dir";
 import { resolveInstanceDir, } from "../config/state-dir";
@@ -30,8 +30,8 @@ export function tuiLogPath(server?: ServerBind,): string {
 export function ensureTuiLogFile(server?: ServerBind,): void {
   const logPath = tuiLogPath(server,);
   try {
-    mkdirSync(path.dirname(logPath,), { recursive: true, mode: 0o700, },);
-    closeSync(openSync(logPath, "a", 0o600,),);
+    fs.mkdirSync(path.dirname(logPath,), { recursive: true, mode: 0o700, },);
+    fs.closeSync(fs.openSync(logPath, "a", 0o600,),);
   } catch {
     // Startup checks report the missing path; logging never crashes the TUI.
   }

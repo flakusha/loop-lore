@@ -22,7 +22,7 @@ Prior coverage only tests `width: 0` and `entities: "nope"` (`src/game-state/ser
 - [ ] A regression test persists a half-populated entity and asserts both write rejection and safe readback.
 - [ ] Targeted game-state service and route tests pass.
 
-**Epic:** .plan/epics/epic-2d-sprite-world.md
+**Epic:** epic-2d-sprite-world.md
 **Related:** .plan/tickets/BUG-game-state-prompt-grid-keys-reject-valid-blocks.md, .plan/tickets/FEAT-game-state-extraction-and-analysis-pipeline.md
 **Caveats:** security, stale state, partial failure, rollback. Prefer one shared schema check over duplicating field lists; keep the warning payload free of full prompt text.
 **Evidence:** src/game-state/service.ts:200-219,118-167; src/validation/schemas/world-state.ts:46-81; src/routes/game-state.ts:88-94; src/game-state/service.test.ts:90-106; .tmp/research/inchat-canvas-extra-gaps-backend-2026-12-05.md §3.

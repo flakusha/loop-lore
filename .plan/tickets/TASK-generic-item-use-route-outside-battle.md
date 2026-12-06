@@ -22,7 +22,7 @@ This is the backend leg for the in-chat inventory panel and a clean alternative 
 - [ ] Active-battle use keeps its current path and contract.
 - [ ] Tests cover success, insufficient quantity, foreign actor and retry; targeted route suite passes.
 
-**Epic:** .plan/epics/epic-inventory-ui.md
+**Epic:** epic-inventory-ui.md
 **Related:** .plan/tickets/TASK-in-chat-inventory-panel-reusing-inventoryfactory.md, .plan/tickets/TASK-persist-loot-drops.md, .plan/tickets/BUG-consumeinventoryunit-uses-stale-quantity-toctou-on-inventory.md
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability. The effect and quantity decrement must be transactional; duplicate POSTs must be distinguishable from legitimate repeat use.
 **Evidence:** src/assistant/commands/battle-actions.ts:72-143; src/rpg/service/battles/items.ts:148-230; src/routes/actor-items/service.ts:124-220; .tmp/research/inchat-canvas-chat-vn-inventory-2026-12-05.md §4 G5.

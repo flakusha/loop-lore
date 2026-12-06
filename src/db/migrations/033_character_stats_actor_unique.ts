@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 031_character_stats_actor_unique — one stats row per actor.
+ * 033_character_stats_actor_unique — one stats row per actor.
  *
  * Concurrent first-ever ensureCharacterStats calls could both pass the
  * read-none check and insert (split brain): nothing constrained actor_id.

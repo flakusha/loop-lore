@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 280
-// Single Alpine component (state + poll + teardown); drawing helpers already split into ./draw.
+// size-allow: 415
+// Single Alpine component closure: poll/lifecycle, click+keyboard input and
+// the writeback call share closed-over root/timer/observer/selection state;
+// splitting would thread that state across modules. Draw core is ./draw,
+// persistence leg is ./writeback.
 
 /**
  * 2D Game Canvas — Alpine component rendering the chat's latest extracted

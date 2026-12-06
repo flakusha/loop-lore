@@ -254,6 +254,7 @@ export async function regenerateResources(
 
   return { regenerated, };
 }
+
 /** Re-exported so callers get the whole extraction surface from one module. */
 export { mulberry32, } from "../autonomy/rng";
 export {

@@ -45,7 +45,7 @@ import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { jsonStringifyOr, } from "../../utils";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
-import { resolveAdapterFactory, } from "./flavor-factories";
+import { harnessAdapterFactoryFor, } from "./flavor-factories";
 import { beneathTarget, readFdUpto, withBeneathFd, writeFdTruncated, } from "./fs-openat2";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 import { PermissionQueue, type PermissionRespondable, } from "./permission-queue";
@@ -91,26 +91,6 @@ export interface CreateHarnessRuntimeOptions {
   /** Explicit opt-in for the advisory tie-break; off by default. */
   characteristicTieBreak?: boolean;
 }
-
-/**
- * Build the production adapter factory: resolves each profile's own
- * `harness` flavor through resolveAdapterFactory, so a mixed profile list
- * gets the right adapter per profile. Exported for tests (adapter
- * constructors are lazy — no spawn until the first adapter call).
- * @param acp - the profiles to resolve flavors against
- * @returns the flavor-dispatching factory.
- */
-export function harnessAdapterFactoryFor(acp: HarnessAcpConfig,): HarnessAdapterFactory {
-  return (profile, command, options,) => {
-    const configured = acp.profiles.find((p,) => p.name === profile);
-    if (!configured) {
-      throw new Error(`no harness profile named "${profile}" — adapter factory cannot resolve its flavor`,);
-    }
-
-    return resolveAdapterFactory(configured.harness,)(profile, command, options,);
-  };
-}
-
 /** The most bytes one `fs/read_text_file` answer carries. */
 const MAX_READ_BYTES = 1024 * 1024;
 
@@ -225,7 +205,7 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
     );
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+  // hint: Logic changed on both sides. Requires understanding intent of each change.
   // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
   // itself, so an escaping swap at the open call fails closed in the kernel.
   // Anything the hardened path cannot serve falls through to the legacy path
@@ -309,7 +289,7 @@ export async function writeSandboxedText(root: string, path: string, content: st
     );
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+  // hint: Logic changed on both sides. Requires understanding intent of each change.
   // Hardened open first: openat2(RESOLVE_BENEATH) confines the open call
   // itself, so an escaping swap at the open call fails closed in the kernel.
   // Anything the hardened path cannot serve falls through to the legacy path
