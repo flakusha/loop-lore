@@ -289,8 +289,9 @@ export function zoneEditor(): ZoneEditorState {
       this.deleteMessage = null;
       try {
         await feFetch(
-          `/api/v1/worlds/${encodeURIComponent(this.worldId,)}/maps/${encodeURIComponent(group.map.id,)}/zones/` +
-            `${encodeURIComponent(zone.id,)}`,
+          `/api/v1/worlds/${encodeURIComponent(this.worldId,)}/maps/${encodeURIComponent(group.map.id,)}/zones/${
+            encodeURIComponent(zone.id,)
+          }`,
           { method: "DELETE", },
         );
 
