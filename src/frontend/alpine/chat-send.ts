@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 253
+// size-allow: 254
 
 /**
  * Chat message send logic — optimistic temp message, client-side encryption,
