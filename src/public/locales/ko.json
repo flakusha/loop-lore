@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 채팅 | F2 에셋 | F3 하네스 | F6 모델 | F7 설정 | F8 관리 | ? 도움말",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: 추가 | d: 삭제 | r: 새로고침 | Enter: 선택 | Esc: 닫기",
     "adminFooter": "관리: {url}"
-  },
+  }
+}

@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 чаты | F2 ресурсы | F3 харнесс | F6 модели | F7 настройки | F8 админ | ? справка",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: добавить | d: удалить | r: обновить | Enter: выбрать | Esc: закрыть",
     "adminFooter": "Админ: {url}"
-  },
+  }
+}

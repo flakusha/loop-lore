@@ -2959,8 +2959,7 @@
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
-  }
-}
+  },
 
   "tui": {
     "ready": "F1 チャット | F2 アセット | F3 ハーネス | F6 モデル | F7 設定 | F8 管理 | ? ヘルプ",
@@ -2979,4 +2978,5 @@
     },
     "userKeysHint": "a: 追加 | d: 削除 | r: 更新 | Enter: 選択 | Esc: 閉じる",
     "adminFooter": "管理: {url}"
-  },
+  }
+}
