@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 260
+// Cohesive single-purpose renderer; 253 code lines (3 over the 250 default).
 
 /**
  * Plan entry map — the generated lanes → tickets → epics navigation view.
