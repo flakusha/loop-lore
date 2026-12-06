@@ -218,6 +218,7 @@
   "TLS_CERT": "server.tls.cert",
   "TLS_KEY": "server.tls.key",
   "SERVER_TRUST_PROXY": "server.trustProxy",
+  "SERVER_HTTPS_PORT": "server.httpsPort",
   "SERVER_PUBLIC_ORIGIN": "server.publicOrigin",
   "MESH_PSK": "federation.meshPsk",
   "AUTH_GUEST_ACCESS": "auth.guestAccess",

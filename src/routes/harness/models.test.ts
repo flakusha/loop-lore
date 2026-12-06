@@ -112,6 +112,10 @@ describe("harnessModelRoutes", () => {
         model: "zai/glm-4.6",
         capabilities: null,
         discoveredAt: expect.any(Number,),
+        flavor: "omp",
+        free: null,
+        observedAt: expect.any(String,),
+        evidenceUrl: null,
       },
       {
         source: "static",
@@ -120,6 +124,10 @@ describe("harnessModelRoutes", () => {
         model: "q/fast",
         reason: "no live connection — reported from static profile config",
         capabilities: null,
+        flavor: "opencode",
+        free: null,
+        observedAt: null,
+        evidenceUrl: null,
       },
     ],);
   });

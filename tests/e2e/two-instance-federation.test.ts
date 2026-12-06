@@ -64,7 +64,7 @@ process.env.NO_PROXY = process.env.NO_PROXY
  * @param database Per-instance database
  * @returns Elysia app with CSRF enabled
  */
-function appFor(config: Config, database: Db,): Elysia {
+function appFor(config: Config, database: Db,) {
   const app = new Elysia()
     .derive(requestIdMiddleware(),)
     .derive(() => ({ sessionId: null, }));

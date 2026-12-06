@@ -17,6 +17,7 @@ const candidate = (costPer1kTokens: number | undefined,) => ({
   tier: "fast",
   model: "vendor/model",
   costPer1kTokens,
+  free: true,
 } as const);
 
 describe("harness model freshness", () => {

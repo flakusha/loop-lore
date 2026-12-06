@@ -11,7 +11,7 @@ import { createSqliteDialect, } from "../db";
 import { getMigrationFiles, } from "../db/migrate";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
-import { collectStartupChecks, setStartupReady, } from "./startup-checks";
+import { collectStartupChecks, isStartupReady, setStartupReady, STARTUP_CHECK_IDS, } from "./startup-checks";
 
 const ROOT = join(import.meta.dir, "..", "..", ".tmp", `startup-checks-${Math.random().toString(36,).slice(2, 10,)}`,);
 const STATE = join(ROOT, "state",);
@@ -101,5 +101,21 @@ describe("collectStartupChecks", () => {
     } finally {
       await db.destroy();
     }
+  });
+});
+
+describe("startup check identity", () => {
+  test("the published check ids are stable", () => {
+    expect(STARTUP_CHECK_IDS,).toContain("config.load",);
+    expect(STARTUP_CHECK_IDS,).toContain("db.schema",);
+    expect(STARTUP_CHECK_IDS.length,).toBeGreaterThan(10,);
+  });
+
+  test("isStartupReady reflects the boot transition", () => {
+    setStartupReady(true,);
+    expect(isStartupReady(),).toBe(true,);
+    setStartupReady(false,);
+    expect(isStartupReady(),).toBe(false,);
+    setStartupReady(true,);
   });
 });

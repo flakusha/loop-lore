@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-410 of 1089 operations have no `summary`/`description` in the spec; those rows render as `—`.
+410 of 1092 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -216,6 +216,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | DELETE | /api/v1/admin/federation/peers/{origin} | — |
 | PATCH | /api/v1/admin/federation/peers/{origin}/workload | — |
 | GET | /api/v1/admin/federation/usage | — |
+| POST | /api/v1/admin/grading/aliases | Approve a free-to-paid model alias |
 | GET | /api/v1/admin/grading/characteristics | Get shadow-grading characteristics |
 | GET | /api/v1/admin/grading/decisions | Get grading decisions |
 | GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
@@ -1073,6 +1074,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/worlds/{worldId}/maps/{mapId}/zone-at | Resolve zone at a tile |
 | GET | /api/v1/worlds/{worldId}/maps/{mapId}/zones | List map zones |
 | POST | /api/v1/worlds/{worldId}/maps/{mapId}/zones | Create map zone |
+| DELETE | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId} | Delete map zone |
+| PUT | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId} | Replace map zone |
 | POST | /api/v1/worlds/{worldId}/maps/{mapId}/zones/{zoneId}/anchor | Anchor zone to location |
 | GET | /api/v1/worlds/{worldId}/npc-states/{actorId} | Get NPC state |
 | PUT | /api/v1/worlds/{worldId}/npc-states/{actorId} | Update NPC state |
