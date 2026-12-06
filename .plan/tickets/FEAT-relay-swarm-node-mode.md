@@ -10,37 +10,48 @@
 
 **Status Note:**
 
+Residual relay-forwarding slice implemented 2026-12-06 in worktree `impl-relay-forwarding-1206` (evidence inline on the last five ACs). Ticket stays In Progress per assignment; no finalize.
+
 Operator-approved disposition (2026-11-18): Desirable / post-1.0.0. File now so the scope is recorded; do not pull this into 1.0.0.
+
+Groundwork shipped in the 2026-12-05 startup+federation integration lane (`tree/startup-federation-integration-1205/.tmp/intercom/FIXED-startup-federation-integration-1205.md`): `federation.nodeRole: instance|relay` skips provider/hook init and local `/api/peer-work/run` registration while advertisement, gossip, registry and admin stay live. Status moved to In Progress; multi-hop forwarding and the relay workload-class enum remain open as the residual scope below.
 
 **Summary:**
 
 Add an opt-in federation node mode in which a loop-lore instance advertises itself, persists the federated-instance list, and reroutes work without serving normal local chat/generation. The node is a registry + advertisement + routing participant, not a general-purpose app instance.
 
-**Current seams (verified 2026-11-18, dev):**
+**Current seams (verified 2026-12-06; integration-lane paths unless noted):**
 
 - Advertisement already exists: NodeInfo 2.1, host-meta/WebFinger and `/api/instance-state` with instance id, version, uptime, build hash, declared `capabilities` and gossip peers (`src/routes/federation.ts:58-188`). Opt-in via `config.federation.enabled`.
 - Federated instance list already exists in four places: `config.federation.peers`/`seeds` (`packages/core/src/config/schema/federation.ts:49-66`), the `mesh_peers` table with workload columns (migration `065_mesh_peer_workload_columns.ts:8-52`), the in-memory gossip `PeerTable` bounded at 1024 entries (`src/federation/gossip.ts:32-35`), and the admin peer panel (`src/frontend/alpine/admin-federation.ts:47-60`).
 - Rerouting already exists as workload offload, not general traffic relay: `resolvePeerRoute` (`src/federation/peer-router.ts:211`), `dispatchPeerWorkload` with one remote attempt and one local retry (`src/federation/peer-dispatch.ts:89`), wired into chat generation (`src/generation/generate-route/chat-peer-offload.ts:96,151`). The receiver executes locally at `/api/peer-work/run` (`src/routes/federation.ts:184-188`).
+- Node role groundwork is live in the integration lane: `federation.nodeRole` schema (`packages/core/src/config/schema/federation.ts:58`, `packages/core/src/config/schema-class/federation.ts:9`), advertised at `src/routes/federation.ts:163`, detected at `src/federation/peer-capabilities.ts:21-24`, covered by `src/routes/federation-node-role.test.ts:41-73`. Relay workload classes are excluded from selection.
 
 **Missing (why this is not 1.0.0):**
 
-1. No node role in config. `FederationConfig` has no mode; `PeerInstanceKind` (`src/db/enums-federation.ts:28-34`) is an operator label, not behavior.
+1. ~~No node role in config~~ — SHIPPED (see current seams): `nodeRole` is now an opt-in config seam. `PeerInstanceKind` (`src/db/enums-federation.ts:28-34`) is still an operator label, not behavior.
 2. No relay capability in the closed `PeerWorkloadClass` enum (`src/db/enums-federation.ts:14-22`), so a relay cannot advertise or be selected as one.
 3. No multi-hop forwarding: `/api/peer-work/run` runs locally; there is no TTL, hop count, loop detection, path header, or per-hop auth.
 4. Config trust and `mesh_peers` state are not reconciled; gossip-learned peers stay `pending` while config entries become `trusted` (`src/federation/gossip.ts:12-16`; see also `epic-federation-offload-quotas.md:121-131`).
 5. Enabling federation also mounts mesh content reserve/deliver and peer-work; a relay-only node needs an explicit decision on whether it stores content envelopes or only registry rows.
 6. Owning epics remain future work: `epic-federation-offload-quotas.md:8` Not Started, `epic-local-process-swarm.md:9` Not Started, `epic-multi-instance-reconciliation.md:13` Not Started.
 
-**Scope (minimal first slice):**
+**Scope — first slice (landed in the integration lane, 2026-12-05):**
 
-- Add `federation.nodeRole` with `full` (default) and `relay` (opt-in). In relay mode, skip local workload-executor registration and provider init; keep advertisement, gossip, peer registry and admin panel.
-- Add a `relay` workload capability to the closed enum plus the forward migration; publish it in `/api/instance-state` and persist observed values in `mesh_peers.capabilities`.
-- Make config/DB trust reconciliation explicit: one origin, one effective state; never let a gossip-learned origin gain workload trust without an admin grant.
-- Add a boot/health line and runbook stating the node is relay-only, plus tests for advertisement shape, registry persistence, and refusal to execute local workloads.
+- `federation.nodeRole` with `instance` (default) and `relay` (opt-in): relays skip provider/hook init and do not mount `/api/peer-work/run`, while advertisement, gossip, registry and admin stay live.
+- Boot/health line, runbook and tests for advertisement shape, registry persistence and refusal to execute local workloads.
+
+**Residual scope — relay forwarding (2026-12-06):**
+
+- Add a `relay` workload class to the closed `PeerWorkloadClass` enum (`src/db/enums-federation.ts:14-22`), its iteration list (`:26`), the forward migration, and the `/api/instance-state` capabilities advertisement (`src/routes/federation.ts:163`). `src/federation/peer-capabilities.ts:21-24` currently keys only off `nodeRole`; selection must still honor the class allow-list (`src/federation/peer-work-auth.ts:81-162`).
+- Implement multi-hop forwarding at `POST /api/peer-work/run` (`src/routes/federation.ts:185-191`), which registers only `createLocalPeerWorkExecutor`: bounded TTL/hop header, visited-origin path header for loop detection, per-hop auth (each relay verifies the upstream bearer/PSK before forwarding and authenticates the next hop), and fail-closed behavior when no next hop is eligible (`src/federation/peer-dispatch.ts:112-212`, `src/federation/peer-router.ts:238-299`). No TTL, hop count, loop detection or path header exists today (research `.tmp/research/operation-modes-2026-12-05.md:199-203`).
+- Reconcile config trust and `mesh_peers` state to one effective decision; a gossip-learned origin never gains workload trust without an admin grant.
+- Decide explicitly whether a relay stores mesh content envelopes or only registry rows when `config.federation.enabled` mounts the content plane.
+- Tests: a three-hop chain succeeds within TTL; a repeated origin is refused; a missing or tampered per-hop credential is refused; a relay with no eligible next hop fails closed and never executes the workload locally.
 
 **Explicitly NOT in this slice:**
 
-- Multi-hop forwarding of `/api/peer-work/run`. That is a separate follow-up requiring TTL, loop detection, path headers and per-hop auth. Do not call a registry-only node a relay until that seam exists.
+- Multi-hop forwarding of `/api/peer-work/run` was excluded from the first slice; it is now the residual scope above, not a new ticket. Do not call a registry-only node a relay until that seam exists.
 - CRDT/swarm state reconciliation, leader election, gossip-based placement, ActivityPub identity, or contributor compute nodes.
 - Postgres/Docker packaging (deferred by operator directive 2026-11-16).
 
@@ -57,8 +68,18 @@ Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current fed
 - [ ] A relay node does not register a local workload executor and cannot execute `/api/peer-work/run` locally.
 - [ ] Config trust and DB state reconcile to one effective trust decision, with default-deny for gossip-learned origins.
 - [ ] Runbook, health line and tests cover the new mode.
+- [x] A `relay` workload class is advertised in `/api/instance-state`, persisted in `mesh_peers.capabilities` and selectable by the router
+  - Evidence: `PEER_WORKLOAD_CLASSES` + `declaredWorkloadClasses` include `relay` for `nodeRole: relay`; migration `032_mesh_peer_node_role.ts` adds `mesh_peers.node_role` (default `instance`); `touchPeer` persists advertised `nodeRole`; relay next-hop selection uses `listWorkloadPeers("trusted")` + `resolvePeerRoute` with the class allow-list. `federation-node-role.test.ts` and `peer-capabilities.test.ts` pass.
+- [x] A three-hop peer-work chain succeeds with a bounded TTL and a visible hop path
+  - Evidence: `src/federation/relay-forwarding.test.ts` "three-hop chain succeeds in TTL with a visible hop path" — 3 requests origin → relay1 → relay2 → terminal, TTL 3, response `x-peer-hop-path` = origin,relay1,relay2, terminal executor called once.
+- [x] A repeated origin in the hop path is refused (loop detection); a missing or tampered per-hop credential is refused
+  - Evidence: same suite tests "a repeated origin is refused…" (400 `federation.workload_relay_loop`; visited hop skipped → 403 no-next-hop) and "missing, tampered and unavailable per-hop credentials are refused" (403 `federation.workload_credential_rejected` for absent/wrong bearer and for a next hop with no stored credential).
+- [x] A relay with no eligible next hop fails closed and never executes the workload locally
+  - Evidence: same suite test "a relay with no eligible next hop fails closed without local execution" (403 `federation.workload_relay_no_next_hop`, executor count 0) plus `federation-node-role.test.ts` relay case; relay branch never registers `runWorkload`.
+- [x] Default `instance` boot path is byte-identical; residual tests pass
+  - Evidence: `federationRoutes` still mounts `createLocalPeerWorkExecutor` for the default role; `relay-forwarding.test.ts` "the default instance path still executes locally" and 84/84 tests across 6 affected files pass; `dprint check` and eslint clean on changed files.
 
 ## Resolution
 
-Groundwork only (2026-12-05): `federation.nodeRole: instance|relay`; relays skip provider/hook init and do not mount `/api/peer-work/run`, while advertisement, gossip, registry and admin stay live. Relay workload classes are excluded from selection. Multi-hop forwarding (TTL, loop detection, path headers, per-hop auth) and relay-capability enum changes remain deferred; ticket stays In Progress.
+Groundwork only (2026-12-05): `federation.nodeRole: instance|relay`; relays skip provider/hook init and do not mount `/api/peer-work/run`, while advertisement, gossip, registry and admin stay live. Relay workload classes are excluded from selection. Multi-hop forwarding (TTL, loop detection, path headers, per-hop auth) and the relay-capability enum remain deferred; ticket stays In Progress.
 

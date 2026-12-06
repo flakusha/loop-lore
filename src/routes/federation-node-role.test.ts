@@ -4,6 +4,9 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 import type { Config, FederationConfig, } from "../config/schema";
 import type { Db, } from "../db";
+import { setPeerState, } from "../federation/coordinator";
+import { savePeerWorkload, } from "../federation/peer-registry";
+import { PeerWorkErrorCode, readPeerWorkErrorCode, } from "../federation/peer-work-wire";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { federationRoutes, } from "./federation";
 
@@ -35,34 +38,57 @@ function config(nodeRole: "instance" | "relay",): Config {
     server: { host: "127.0.0.1", port: 0, tls: undefined, },
     auth: { registrationOpen: false, },
     federation,
+    byoKey: { encryptionKey: "node-role-key", },
   } as unknown as Config;
 }
 
 describe("federation.nodeRole", () => {
-  test("relay advertises its role, keeps discovery, declares no workload class", async () => {
+  test("relay advertises its role and forwardable classes, keeps discovery", async () => {
     fixture = await createTestDb();
     const app = federationRoutes({ config: config("relay",), database: fixture.db as Db, },);
 
     const state = await app.handle(new Request("http://localhost/api/instance-state",),);
     expect(state.status,).toBe(200,);
-    expect(await state.json(),).toMatchObject({ nodeRole: "relay", capabilities: [], },);
+    expect(await state.json(),).toMatchObject({ nodeRole: "relay", capabilities: ["relay", "chat",], },);
     const discovery = await app.handle(new Request("http://localhost/.well-known/nodeinfo",),);
     expect(discovery.status,).toBe(200,);
   });
 
-  test("relay mounts no local workload executor", async () => {
+  test("relay never executes locally: it fails closed without a next hop", async () => {
     fixture = await createTestDb();
+    await savePeerWorkload(fixture.db, {
+      origin: "https://caller.example",
+      encryptionKey: "node-role-key",
+      authMode: "tls",
+      workloadTrust: true,
+      allowedWorkloadClasses: ["chat",],
+      sharedToken: "caller-token",
+    },);
+
+    await setPeerState(fixture.db, "https://caller.example", "trusted",);
     const app = federationRoutes({ config: config("relay",), database: fixture.db as Db, },);
 
     const work = await app.handle(
       new Request("http://localhost/api/peer-work/run", {
         method: "POST",
-        headers: { "content-type": "application/json", },
-        body: "{}",
+        headers: {
+          "content-type": "application/json",
+          "x-peer-origin": "https://caller.example",
+          authorization: "Bearer caller-token",
+          "x-peer-hop-ttl": "3",
+        },
+        body: JSON.stringify({
+          workloadClass: "chat",
+          assignmentKey: "assign-1",
+          provider: "local",
+          model: "test",
+          messages: [],
+        },),
       },),
     );
 
-    expect(work.status,).toBe(404,);
+    expect(work.status,).toBe(403,);
+    expect(readPeerWorkErrorCode(await work.json(),),).toBe(PeerWorkErrorCode.RelayNoNextHop,);
   });
 
   test("default instance role still advertises its declared classes", async () => {

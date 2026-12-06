@@ -19,12 +19,16 @@
  *      abort-before-output answer 499.
  */
 import type { Elysia, } from "elysia";
-import { isPeerWorkloadClass, } from "../federation/peer-capabilities";
+import { isPeerWorkloadClass, isRelayNode, } from "../federation/peer-capabilities";
 import { authorizePeerWork, } from "../federation/peer-work-auth";
 import { type PeerWorkExecutor, } from "../federation/peer-work-execute";
 import {
   encodePeerWorkChunk,
+  parseHopPath,
+  parseHopTtl,
   parsePeerWorkRunRequest,
+  PEER_HOP_PATH_HEADER,
+  PEER_HOP_TTL_HEADER,
   PEER_ORIGIN_HEADER,
   PEER_WORK_RUN_PATH,
   PEER_WORK_STREAM_TYPE,
@@ -32,6 +36,7 @@ import {
   type PeerWorkRunRequest,
 } from "../federation/peer-work-wire";
 import { admitPeerWork, } from "../federation/performance-quota-guard";
+import { type RelayRejection, streamRelayForward, } from "../federation/relay-forwarding";
 import { getChildLogger, } from "../logger";
 import { type MeshRouteOpts, } from "./federation-mesh";
 import { API_META, ErrorCode, HttpStatus, type HttpStatusCode, } from "./http-utils";
@@ -42,8 +47,10 @@ const HTTP_CLIENT_CLOSED = 499;
 export interface PeerWorkRouteOpts extends MeshRouteOpts {
   /** `config.byoKey.encryptionKey` — decrypts per-peer shared credentials. */
   encryptionKey: string;
-  /** Runs one admitted workload against the local provider chain. */
-  runWorkload: PeerWorkExecutor;
+  /** Runs one admitted workload locally. Absent on relay nodes. */
+  runWorkload?: PeerWorkExecutor;
+  /** Forwards one admitted workload to another peer. Relay nodes only. */
+  relay?: RelayForwarder;
 }
 
 /** Envelope `code` for each namespaced rejection, so clients read both. */
@@ -55,6 +62,9 @@ const ENVELOPE_CODE: Record<PeerWorkErrorCode, ErrorCode> = {
   [PeerWorkErrorCode.ClassNotAllowed]: "FORBIDDEN",
   [PeerWorkErrorCode.CredentialRejected]: "FORBIDDEN",
   [PeerWorkErrorCode.InvalidRequest]: "BAD_REQUEST",
+  [PeerWorkErrorCode.RelayLoopDetected]: "BAD_REQUEST",
+  [PeerWorkErrorCode.RelayHopLimitExceeded]: "BAD_REQUEST",
+  [PeerWorkErrorCode.RelayNoNextHop]: "FORBIDDEN",
   [PeerWorkErrorCode.QuotaExceeded]: ErrorCode.TooManyRequests,
   [PeerWorkErrorCode.Failed]: "SERVER_ERROR",
   [PeerWorkErrorCode.Cancelled]: "SERVER_ERROR",
@@ -123,9 +133,9 @@ type StreamVerdict = { ok: true } | { ok: false; response: Response };
  */
 export function mountPeerWorkApi(app: Elysia, opts: PeerWorkRouteOpts,): void {
   const { config, } = opts;
-  if (!config.federation.enabled) {
-    // Fail closed at the mount: a disabled instance never exposes the endpoint,
-    // whatever a caller wires up around it.
+  if (!config.federation.enabled || (opts.runWorkload === undefined && opts.relay === undefined)) {
+    // Fail closed at the mount: a disabled instance and a node with neither an
+    // executor nor a forwarder never expose the endpoint.
     return;
   }
 
@@ -165,12 +175,62 @@ export function mountPeerWorkApi(app: Elysia, opts: PeerWorkRouteOpts,): void {
       abort.abort();
     }, { once: true, },);
 
+    const nodeRole = isRelayNode(config,) ? "relay" : "instance";
+    if (opts.relay !== undefined) {
+      const ttl = parseHopTtl(request.headers.get(PEER_HOP_TTL_HEADER,),);
+      const path = parseHopPath(request.headers.get(PEER_HOP_PATH_HEADER,),);
+      const repeated = path !== null && path.includes(admission.origin,);
+      if (ttl === null || path === null || repeated) {
+        return peerWorkRejectionResponse({
+          status: HttpStatus.BadRequest,
+          errorCode: repeated ? PeerWorkErrorCode.RelayLoopDetected : PeerWorkErrorCode.InvalidRequest,
+          message: repeated ? "visited origin repeated" : "invalid relay hop headers",
+        },);
+      }
+
+      getChildLogger("federation/peer-work",)?.info("peer workload relay decision", {
+        role: nodeRole,
+        workloadClass: parsed.workloadClass,
+        ttl,
+        pathLength: path.length + 1,
+        upstream: admission.origin,
+      },);
+
+      return streamRelayForward({
+        forwarder: opts.relay,
+        parsed,
+        abort,
+        encoder,
+        ttl,
+        path: [...path, admission.origin,],
+        reject: (rejection: RelayRejection,) => peerWorkRejectionResponse(rejection,),
+      },);
+    }
+
+    getChildLogger("federation/peer-work",)?.info("peer workload local decision", {
+      role: nodeRole,
+      workloadClass: parsed.workloadClass,
+      origin: admission.origin,
+    },);
+
+    if (opts.runWorkload === undefined) {
+      return peerWorkRejectionResponse({
+        status: HttpStatus.InternalServerError,
+        errorCode: PeerWorkErrorCode.Failed,
+        message: "no workload executor",
+      },);
+    }
+
     return streamPeerWork({
       parsed,
       abort,
       encoder,
       executor: opts.runWorkload,
       origin: admission.origin,
+      hopPath: [
+        ...(parseHopPath(request.headers.get(PEER_HOP_PATH_HEADER,),) ?? []),
+        admission.origin,
+      ],
     },);
   }, {
     detail: {
@@ -199,8 +259,10 @@ async function streamPeerWork(options: {
   encoder: TextEncoder;
   executor: PeerWorkExecutor;
   origin: string;
+  /** Visited hops, echoed back so a caller can see the full forwarding path. */
+  hopPath?: readonly string[];
 },): Promise<Response> {
-  const { parsed, abort, encoder, executor, origin, } = options;
+  const { parsed, abort, encoder, executor, origin, hopPath, } = options;
   let settle!: (verdict: StreamVerdict,) => void;
   let streaming = false;
   const verdict = new Promise<StreamVerdict>((resolve,) => {
@@ -263,5 +325,12 @@ async function streamPeerWork(options: {
 
   const outcome = await verdict;
   if (!outcome.ok) { return outcome.response; }
-  return new Response(stream, { headers: { "content-type": PEER_WORK_STREAM_TYPE, }, },);
+  return new Response(stream, {
+    headers: {
+      "content-type": PEER_WORK_STREAM_TYPE,
+      ...(hopPath === undefined || hopPath.length === 0
+        ? {}
+        : { [PEER_HOP_PATH_HEADER]: hopPath.join(",",), }),
+    },
+  },);
 }

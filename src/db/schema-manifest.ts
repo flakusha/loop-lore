@@ -1044,6 +1044,7 @@ export const SCHEMA = new SchemaManifest()
     sticky_enabled: col("integer", { notNull: true, hasDefault: true, },),
     shared_token_enc: col("text",),
     key_version: col("integer", { notNull: true, hasDefault: true, },),
+    node_role: col("text", { notNull: true, hasDefault: true, },),
   },)
   .table("mesh_reservations", {
     id: col("text", { primaryKey: true, },),

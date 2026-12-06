@@ -5572,6 +5572,7 @@ export async function insertMeshPeers(
     sticky_enabled?: number;
     shared_token_enc?: string | null;
     key_version?: number;
+    node_role?: string;
   },
 ): Promise<string> {
   const { ...restOpts } = opts as Record<string, unknown>;

@@ -21,8 +21,10 @@ export const PEER_FETCH_TIMEOUT_MS = 5_000;
 export interface InstanceAdvertisement {
   /** Mesh origins known to the advertising peer. */
   peers?: unknown;
-  /** Workload classes the peer accepts (`PeerWorkloadClass` strings). */
+  /** Workload classes the peer accepts or forwards (`PeerWorkloadClass` strings). */
   capabilities?: unknown;
+  /** Declared node role; unknown values are read as `instance`. */
+  nodeRole?: unknown;
   /** Receiver-side inbound capacity in bytes, when the peer reports it. */
   capacityBytes?: unknown;
 }

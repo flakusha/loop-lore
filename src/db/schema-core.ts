@@ -2026,6 +2026,7 @@ export interface MeshPeers {
   sticky_enabled: Generated<number>;
   shared_token_enc: string | null;
   key_version: Generated<number>;
+  node_role: Generated<string>;
 }
 
 // ── mesh_negotiations ────────────────────────────────────────────

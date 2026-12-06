@@ -19,7 +19,17 @@ import {
   isPeerWorkloadClass,
   isRelayNode,
   parseAdvertisedClasses,
+  parseNodeRole,
 } from "./peer-capabilities";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * The closed workload-class enum and the declared vs advertised split.
+ * Declared comes from config (what we will run for others); advertised comes
+ * off the wire (what a peer says it accepts). Neither implies the other.
+ */
 
 function configWithClasses(classes: string[],): Config {
   return {
@@ -28,7 +38,7 @@ function configWithClasses(classes: string[],): Config {
 }
 
 describe("workload class enum", () => {
-  test("the class list is exactly the seven agreed classes", () => {
+  test("the class list includes relay for routing-only nodes", () => {
     expect(PEER_WORKLOAD_CLASSES,).toEqual([
       PeerWorkloadClass.Chat,
       PeerWorkloadClass.Image,
@@ -37,9 +47,24 @@ describe("workload class enum", () => {
       PeerWorkloadClass.Translation,
       PeerWorkloadClass.Embedding,
       PeerWorkloadClass.Vision,
+      PeerWorkloadClass.Relay,
     ],);
 
-    expect(PEER_WORKLOAD_CLASSES.length,).toBe(7,);
+    expect(PEER_WORKLOAD_CLASSES.length,).toBe(8,);
+  });
+
+  test("relay is declared for relay nodes and excluded for instances", () => {
+    expect(declaredWorkloadClasses(configWithClasses(["chat",],),),).toEqual(["chat",],);
+    expect(declaredWorkloadClasses({
+      federation: { enabled: true, nodeRole: "relay", workloadOffload: { classes: ["chat", "relay",], }, },
+    } as unknown as Config,),).toEqual(["relay", "chat",],);
+  });
+
+  test("advertised role is narrowed; self-promotion is refused", () => {
+    expect(parseNodeRole("relay",),).toBe("relay",);
+    expect(parseNodeRole("instance",),).toBe("instance",);
+    expect(parseNodeRole("admin",),).toBe("instance",);
+    expect(parseNodeRole(undefined,),).toBe("instance",);
   });
 
   test("the auth mode list is tls plus host-local", () => {

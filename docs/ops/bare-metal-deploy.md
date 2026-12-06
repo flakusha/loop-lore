@@ -331,6 +331,8 @@ The full network reference lives in `docs/ops/bare-metal/network.md`. Highlights
 - PostgreSQL port (5432) bound to `127.0.0.1` or the private VLAN.
 - llama-swap port (8081) bound to `127.0.0.1` only.
 - Federation peers: see `docs/spec/crypto.md` + `epic-anonymity-decentralization.md` for SPKI pinning + Tor considerations.
+- Relay mode (`config.federation.nodeRole: relay`) advertises, keeps the registry and forwards `/api/peer-work/run` with a bounded `x-peer-hop-ttl` (max 4) and a visited-origin `x-peer-hop-path`; it registers no local workload executor. With no eligible next hop it answers 403 `federation.workload_relay_no_next_hop` and never executes locally. Role and route decisions are logged with `role`, `workloadClass`, `ttl` and `target` fields.
+- Operator decision (2026-12-06): relays are **registry-only forwarders** — they do not store mesh content envelopes when the content plane is mounted. A gossip-learned origin never gains workload trust without an explicit admin grant (default deny); the per-peer shared token remains mandatory at every hop.
 
 For the canonical production topology (Caddy + Bun + Postgres), see `docs/spec/build-deploy.md`.
 
