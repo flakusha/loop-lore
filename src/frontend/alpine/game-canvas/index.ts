@@ -16,7 +16,8 @@ import { parseGridTransform, } from "../../../game-state/grid-transform";
 import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { activeChatId, } from "../story-state/derived";
-import { resolveClick, } from "./click";
+import { clampCell, describeAnalysis, describeToken, } from "./a11y";
+import { pointerToPixels, resolveAt, } from "./click";
 import type { GameCanvasEntity, GameStateBody, } from "./draw";
 import { containerWidth, MAX_RENDER_CELLS, renderScene, } from "./render";
 import { createCanvasWriteback, } from "./writeback";
@@ -34,6 +35,10 @@ export interface GameCanvasComponent {
   gameState: GameStateBody | null;
   analysis: GameStateBody["analysis"] | null;
   selected: GameCanvasEntity | null;
+  /** Index of the token under the keyboard cursor (-1 = none). */
+  cursorIndex: number;
+  /** Text mirrored into the single polite aria-live region. */
+  announcement: string;
   /** Last good zone layer; a failed read never clears it. */
   zones: CanvasZone[];
   loading: boolean;
@@ -42,6 +47,14 @@ export interface GameCanvasComponent {
   destroy(): void;
   refresh(): Promise<void>;
   onCanvasClick(event: MouseEvent,): void;
+  /** Shared hit-test + selection seam; x/y are drawn CSS-pixel grid coords. */
+  selectAt(x: number, y: number,): void;
+  /** Move the keyboard cursor through tokens, wrapping at both ends. */
+  cycleToken(delta: number,): void;
+  /** Select the token under the cursor via selectAt (no second hit test). */
+  activateToken(): void;
+  /** Arrow keys cycle tokens; Enter/Space selects the current one. */
+  onCanvasKeydown(event: KeyboardEvent,): void;
   /** Locate the canvas element (raw closure scope has no Alpine $refs proxy). */
   _canvas(): HTMLCanvasElement | null;
   /** Redraw the canvas from the current gameState (private render pass). */
@@ -67,6 +80,29 @@ export interface GameCanvasComponent {
   // x-show bindings update (raw `component` mutations bypass reactivity).
   let reactive: GameCanvasComponent = null as unknown as GameCanvasComponent;
   const writeSelection = createCanvasWriteback(() => destroyed);
+  /**
+   * Hand a drawn-space point to the server-owned writeback. A token hit
+   * resolves its own cell; bare ground resolves the clicked cell through the
+   * same transform (a no-op without a map binding).
+   * @param point - drawn CSS-pixel point and the rendered cell size
+   * @returns {void}
+   */
+  const commitAt = (point: { px: number; py: number; cell: number },): void => {
+    const state = component.gameState;
+    if (!state) { return; }
+    const hit = resolveAt(state.state, point.px, point.py, point.cell,);
+    writeSelection({
+      target: {
+        entity: hit.entity,
+        cellX: hit.cellX,
+        cellY: hit.cellY,
+        mapId: typeof state.state.mapId === "string" ? state.state.mapId : null,
+      },
+      chatId: component.chatId ?? activeChatId(),
+      transform: parseGridTransform(state.state,),
+    },);
+  };
+
   // One observer at a time: the container is replaced on htmx swaps, so
   // re-observing swaps the target instead of stacking observers.
   let resizeObserver: ResizeObserver | null = null;
@@ -115,6 +151,8 @@ export interface GameCanvasComponent {
     gameState: null,
     analysis: null,
     selected: null,
+    cursorIndex: -1,
+    announcement: "",
     zones: [],
     loading: false,
     error: null,
@@ -216,6 +254,8 @@ export interface GameCanvasComponent {
           component.gameState = null;
           component.analysis = null;
           component.selected = null;
+          component.cursorIndex = -1;
+          component.announcement = "No game state yet";
         } else if (!res.ok) {
           component.error = `Game state load failed (${String(res.status,)})`;
         } else {
@@ -240,6 +280,12 @@ export interface GameCanvasComponent {
           if (component.selected && !body.state.entities.some((e,) => e.id === component.selected?.id)) {
             component.selected = null;
           }
+
+          if (component.cursorIndex >= body.state.entities.length) {
+            component.cursorIndex = -1;
+          }
+
+          component.announcement = describeAnalysis(component.analysis,);
         }
       } catch (error) {
         component.error = error instanceof Error ? error.message : String(error,);
@@ -260,23 +306,89 @@ export interface GameCanvasComponent {
       if (!state) { return; }
       const canvas = component._canvas();
       if (!canvas) { return; }
-      const hit = resolveClick(state.state, canvas, component._cellSize(canvas,), event,);
-
-      reactive.selected = hit.entity;
-      component._draw();
+      const cell = component._cellSize(canvas,);
+      const { px, py, } = pointerToPixels(state.state, canvas, cell, event,);
+      component.selectAt(px, py,);
       // Selection stays local; the server owns both writes and rejects bad hops.
-      // A token hit resolves its own cell; bare ground resolves the clicked
-      // cell through the same transform (no-op without a map binding).
-      writeSelection({
-        target: {
-          entity: hit.entity,
-          cellX: hit.cellX,
-          cellY: hit.cellY,
-          mapId: typeof state.state.mapId === "string" ? state.state.mapId : null,
-        },
-        chatId: component.chatId ?? activeChatId(),
-        transform: parseGridTransform(state.state,),
-      },);
+      commitAt({ px, py, cell, },);
+    },
+
+    /**
+     * The one hit-test + selection seam. Pointer clicks map their coordinates
+     * into this CSS-pixel grid space; keyboard activation passes a token's
+     * center. Neither path repeats the nearest-token math.
+     * @param x - grid-space CSS pixel x
+     * @param y - grid-space CSS pixel y
+     * @returns {void}
+     */
+    selectAt(x: number, y: number,): void {
+      const state = component.gameState;
+      const canvas = component._canvas();
+      if (!state || !canvas) { return; }
+      const hit = resolveAt(state.state, x, y, component._cellSize(canvas,),);
+      reactive.selected = hit.entity;
+      reactive.cursorIndex = hit.entity ? state.state.entities.indexOf(hit.entity,) : -1;
+      reactive.announcement = hit.entity ? describeToken(hit.entity, "Selected",) : "Selection cleared";
+      component._draw();
+    },
+
+    /**
+     * Move the keyboard cursor through the entity list, wrapping at both ends.
+     * @param delta - -1 for previous, +1 for next
+     * @returns {void}
+     */
+    cycleToken(delta: number,): void {
+      const entities = component.gameState?.state.entities ?? [];
+      if (entities.length === 0) { return; }
+      const offset = reactive.cursorIndex + delta;
+      reactive.cursorIndex = ((offset % entities.length) + entities.length) % entities.length;
+      reactive.announcement = describeToken(entities[reactive.cursorIndex]!, "Focused",);
+      component._draw();
+    },
+
+    /**
+     * Select the token under the keyboard cursor by feeding its center to the
+     * shared seam, then commit the same server-owned write a click would.
+     * @returns {void}
+     */
+    activateToken(): void {
+      const state = component.gameState;
+      const entity = state?.state.entities[component.cursorIndex];
+      const canvas = component._canvas();
+      if (!state || !entity || !canvas) { return; }
+      const cols = Math.min(state.state.grid.width, MAX_RENDER_CELLS,);
+      const rows = Math.min(state.state.grid.height, MAX_RENDER_CELLS,);
+      const cell = component._cellSize(canvas,);
+      const x = (clampCell(entity.x, cols,) + 0.5) * cell;
+      const y = (clampCell(entity.y, rows,) + 0.5) * cell;
+      component.selectAt(x, y,);
+      commitAt({ px: x, py: y, cell, },);
+    },
+
+    /**
+     * Arrow keys move the token cursor; Enter/Space commits the selection.
+     * @param {KeyboardEvent} event
+     * @returns {void}
+     */
+    onCanvasKeydown(event: KeyboardEvent,): void {
+      if (event.altKey || event.ctrlKey || event.metaKey) { return; }
+      switch (event.key) {
+        case "ArrowLeft":
+        case "ArrowUp":
+          event.preventDefault();
+          component.cycleToken(-1,);
+          break;
+        case "ArrowRight":
+        case "ArrowDown":
+          event.preventDefault();
+          component.cycleToken(1,);
+          break;
+        case "Enter":
+        case " ":
+          event.preventDefault();
+          component.activateToken();
+          break;
+      }
     },
 
     /**
@@ -318,7 +430,7 @@ export interface GameCanvasComponent {
         ctx,
         payload: component.gameState,
         zones: component.zones,
-        selectedId: component.selected?.id ?? null,
+        selectedId: component.gameState?.state.entities[component.cursorIndex]?.id ?? component.selected?.id ?? null,
         cell: component._cellSize(canvas,),
         dpr: currentDpr(),
         maxWidth: containerWidth(canvas, root?.clientWidth,),
