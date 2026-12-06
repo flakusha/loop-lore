@@ -3,7 +3,6 @@
 
 import type { VnCastEntry, } from "../../../chat/vn-cast-projection";
 import type { ToolCall, } from "../../../generation/providers/types";
-import type { SpriteRosterEntry, } from "../../vn/sprite-stage";
 
 /** */
 export interface MessageAttachment {
