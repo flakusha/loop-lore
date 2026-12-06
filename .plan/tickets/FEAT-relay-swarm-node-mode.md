@@ -63,11 +63,16 @@ Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current fed
 
 **Acceptance Criteria:**
 
-- [ ] Relay mode is opt-in and the default boot path is byte-identical.
-- [ ] A relay node advertises its role/capability, persists peers in `mesh_peers`, and exposes them in the admin panel.
-- [ ] A relay node does not register a local workload executor and cannot execute `/api/peer-work/run` locally.
-- [ ] Config trust and DB state reconcile to one effective trust decision, with default-deny for gossip-learned origins.
-- [ ] Runbook, health line and tests cover the new mode.
+- [x] Relay mode is opt-in and the default boot path is byte-identical.
+  - Evidence: `federation.nodeRole` is optional (`packages/core/src/config/schema/federation.ts:58`) and defaults to `instance` (`src/routes/federation.ts:173,201`); the default branch still mounts `createLocalPeerWorkExecutor` (`federation.ts:221`) and `relay-forwarding.test.ts:315-332` pins local execution with HTTP 200 and one executor call.
+- [x] A relay node advertises its role/capability, persists peers in `mesh_peers`, and exposes them in the admin panel.
+  - Evidence: `/api/instance-state` returns `nodeRole` + `declaredWorkloadClasses` (`federation.ts:173-179`); `coordinator.ts:188` persists the role via migration `032_mesh_peer_node_role.ts`; the admin panel renders peers and their advertised classes from `/api/admin/federation/usage` (`admin-federation-panel.html:50-74`, `responses-federation.ts:74-89`).
+- [x] A relay node does not register a local workload executor and cannot execute `/api/peer-work/run` locally.
+  - Evidence: the relay branch mounts only `createRelayForwarder` (`federation.ts:199-221`); the no-next-hop test counts zero local executions (`relay-forwarding.test.ts:273-280`).
+- [x] Config trust and DB state reconcile to one effective trust decision, with default-deny for gossip-learned origins.
+  - Evidence: `authorizePeerWork` requires a trusted registry row and admin-granted classes (`peer-work-auth.ts:105-126`); next hops come only from the trusted registry (`relay-forwarding.ts:65`); `relay-forwarding.test.ts:282-313` shows a gossip origin has no workload trust and is refused 403.
+- [x] Runbook, health line and tests cover the new mode.
+  - Evidence: relay runbook entries at `docs/ops/bare-metal-deploy.md:334-335`; `/api/health` reports `nodeRole` (`src/routes/health.ts`); 84/84 targeted tests pass, dprint + eslint clean.
 - [x] A `relay` workload class is advertised in `/api/instance-state`, persisted in `mesh_peers.capabilities` and selectable by the router
   - Evidence: `PEER_WORKLOAD_CLASSES` + `declaredWorkloadClasses` include `relay` for `nodeRole: relay`; migration `032_mesh_peer_node_role.ts` adds `mesh_peers.node_role` (default `instance`); `touchPeer` persists advertised `nodeRole`; relay next-hop selection uses `listWorkloadPeers("trusted")` + `resolvePeerRoute` with the class allow-list. `federation-node-role.test.ts` and `peer-capabilities.test.ts` pass.
 - [x] A three-hop peer-work chain succeeds with a bounded TTL and a visible hop path
@@ -81,5 +86,5 @@ Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current fed
 
 ## Resolution
 
-Groundwork only (2026-12-05): `federation.nodeRole: instance|relay`; relays skip provider/hook init and do not mount `/api/peer-work/run`, while advertisement, gossip, registry and admin stay live. Relay workload classes are excluded from selection. Multi-hop forwarding (TTL, loop detection, path headers, per-hop auth) and the relay-capability enum remain deferred; ticket stays In Progress.
+All five acceptance criteria are satisfied by this ticket: opt-in relay mode, advertisement/persistence/admin visibility, no local executor, default-deny trust reconciliation, and runbook/health/test coverage. No residual scope remains; the ticket stays In Progress pending the owner's final review. Operator decisions are recorded in `docs/ops/bare-metal-deploy.md:334-335`.
 

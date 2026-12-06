@@ -49,6 +49,7 @@ export function healthRoutes(_opts: { database: Db; config: Config }, prefix = "
       status: degraded ? "degraded" : "ok",
       uptime,
       timestamp,
+      nodeRole: _opts.config?.federation?.nodeRole ?? "instance",
       providers: providerList,
     },);
   }, {
