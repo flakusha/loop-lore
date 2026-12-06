@@ -232,6 +232,7 @@ test("a container resize redraws and the observer is released on destroy", async
   const before = root.canvas.ctx.calls.length;
 
   observer?.trigger();
+  await new Promise((resolve,) => globalThis.setTimeout(resolve, 0,));
 
   expect(root.canvas.ctx.calls.length,).toBeGreaterThan(before,);
 

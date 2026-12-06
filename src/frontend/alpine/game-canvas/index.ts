@@ -140,7 +140,20 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
     if (!Observer) { return; }
     resizeObserver = new Observer(() => {
       if (destroyed) { return; }
-      component._draw();
+      if (resizeFrame !== null) { return; } // duplicate frame guard
+      const schedule = (cb: () => void,): number | ReturnType<typeof setTimeout> => {
+        if (typeof globalThis.requestAnimationFrame === "function") {
+          return globalThis.requestAnimationFrame(cb,);
+        }
+
+        return globalThis.setTimeout(cb, 0,);
+      };
+
+      resizeFrame = schedule(() => {
+        resizeFrame = null;
+        if (destroyed) { return; }
+        component._draw();
+      },);
     },);
 
     resizeObserver.observe(target,);
@@ -203,6 +216,16 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       resizeObserver?.disconnect();
       resizeObserver = null;
       observedTarget = null;
+      if (resizeFrame !== null) {
+        if (typeof globalThis.cancelAnimationFrame === "function" && typeof resizeFrame === "number") {
+          globalThis.cancelAnimationFrame(resizeFrame,);
+        } else {
+          globalThis.clearTimeout(resizeFrame as ReturnType<typeof setTimeout>,);
+        }
+
+        resizeFrame = null;
+      }
+
       if (pollTimer !== null) {
         globalThis.clearInterval(pollTimer,);
         pollTimer = null;
