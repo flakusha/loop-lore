@@ -52,6 +52,16 @@ import { ensureLocalServer, } from "../src/cli/server-autostart";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // --instance must apply before any config module freezes DATA_DIR at import.
 
+
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
+
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
  *

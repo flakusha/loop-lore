@@ -6,6 +6,7 @@
  * `main()` takes argv directly, so dispatch is checked without side effects.
  */
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test, } from "bun:test";
+import { resetEffectiveServerBindForTests, } from "../src/config/state-dir";
 
 interface Seen {
   kind: "autostart" | "tui" | "whoami";
@@ -59,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   exitSpy?.mockRestore();
+  resetEffectiveServerBindForTests();
 },);
 
 /**

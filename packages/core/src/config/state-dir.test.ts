@@ -4,7 +4,7 @@
 // Precedence + isolation tests for the XDG state root. All cases inject an
 // explicit env record, so they never touch process.env and are immune to
 // module-evaluation order (DATA_DIR freezes at first import).
-import { describe, expect, spyOn, test, } from "bun:test";
+import { beforeEach, describe, expect, spyOn, test, } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +29,11 @@ import {
   SQLITE_FILE_NAME,
   type StateEnv,
 } from "./state-dir";
+
+// Other suites may leave a process-wide effective bind behind; start clean.
+beforeEach(() => {
+  resetEffectiveServerBindForTests();
+},);
 
 describe("resolveStateRoot", () => {
   test("LOOP_LORE_STATE_DIR wins over everything", () => {
