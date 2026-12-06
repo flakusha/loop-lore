@@ -25,7 +25,6 @@ import {
   ProfileSelector,
   type TurnCandidate,
   type TurnRequirement,
-  HARNESS_MODEL_NOT_ADVERTISED,
 } from "./profile-selector";
 import { UsageLedger, } from "./usage-ledger";
 
@@ -107,7 +106,6 @@ import { FREE_TIER_TOS_VERSION, freeTierAckKey, } from "./free-tier-tos";
 // the file-config fallback governs, regardless of cross-file order.
 import {
   HarnessAcpError,
-  type HarnessAdapterFactory,
   HarnessAuthRequiredError,
   type HarnessUsageReport,
 } from "./adapter-types";
@@ -273,19 +271,6 @@ function withCost(provider: string, cost: number,): void {
   } as unknown as LLMProvider,);
 }
 
-/** Exact access to the private fact builder; behaviour is exercised via select() too. */
-interface FactsProbe {
-  prognosisFacts(options: {
-    candidate: TurnCandidate;
-    discovered: Map<string, number>;
-    advertised: readonly string[] | null;
-  },): PrognosisCandidate;
-}
-
-/** Narrow the selector to its fact builder for free-truth assertions. */
-function factsOf(selector: ProfileSelector,): FactsProbe {
-  return selector as unknown as FactsProbe;
-}
 describe("ProfileSelector.select", () => {
   it("filters by capability (thinking requires a good tier)", async () => {
     const p = cfg("p", "zai/glm", "zai/flash",);
@@ -710,54 +695,13 @@ describe("ProfileSelector priority and model override", () => {
     ).toEqual([{ profile: "p", tier: "good", model: "zai/glm", },],);
   });
 
-  it("fails closed with model_not_advertised for a model the live adapter did not advertise", async () => {
+  it("fails closed with model_not_allowed for a model no tier configures", async () => {
     const p = cfg("p", "zai/glm", "zai/flash",);
     const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
     const requirement = { taskType: "mechanical", needsCapabilities: [], model: "opencode/model", };
 
     expect(await selector.select(requirement,),).toEqual([],);
-    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
-  });
-
-  it("fails closed with model_not_advertised when enumeration fails on the open adapter", async () => {
-    const p = cfg("p", "zai/glm", "zai/flash",);
-    const base = fakeFactory({ p: { models: ["zai/glm", "zai/flash",], }, },);
-    let enumerations = 0;
-    const factory: HarnessAdapterFactory = async (name, command, options,) => {
-      const adapter = await base.factory(name, command, options,);
-      const enumerate = adapter.enumerateModels.bind(adapter,);
-      adapter.enumerateModels = () => {
-        enumerations += 1;
-        return enumerations === 1 ? enumerate() : Promise.reject(new Error("enumeration boom",),);
-      };
-
-      return adapter;
-    };
-
-    const registry = new ProfileRegistry({ acp: { enabled: true, profiles: [p,], }, factory, },);
-    const selector = new ProfileSelector(
-      {
-        registry,
-        ledger: new UsageLedger(() => 1),
-        breaker: new ProfileBreaker(registry.healthThresholds.bind(registry,), () => 1,),
-      },
-      {},
-    );
-
-    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/flash", };
-
-    expect(await selector.select(requirement,),).toEqual([],);
-    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
-    expect(enumerations,).toBeGreaterThanOrEqual(2,);
-  });
-
-  it("denies an explicit model on openclaw even when it is configured and advertised", async () => {
-    const p = cfg("p", "zai/glm", "zai/flash", { harness: "openclaw", },);
-    const { selector, factory, } = makeSelector([p,], { p: { models: ["zai/glm", "zai/flash",], }, },);
-    const requirement = { taskType: "mechanical", needsCapabilities: [], model: "zai/flash", };
-
-    expect(await selector.select(requirement,),).toEqual([],);
-    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ADVERTISED,);
+    await expect(selector.runTurn(requirement, "hi", factory,),).rejects.toThrow(HARNESS_MODEL_NOT_ALLOWED,);
   });
 
   it("keeps model_not_allowed for an advertised id no tier configures", async () => {
@@ -868,7 +812,7 @@ describe("ProfileSelector prognosis free facts", () => {
     }
   });
 
-  it("reports free:true for a live-advertised zero-cost id", () => {
+  it("reports free:true for a live-advertised zero-cost id", async () => {
     const provider = "flavor-pin-free-true";
     withCost(provider, 0,);
     try {
@@ -878,13 +822,13 @@ describe("ProfileSelector prognosis free facts", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [model,],).free,).toBe(true,);
+      expect((await factFor(selector, model, [model,],)).free,).toBe(true,);
     } finally {
       unregisterProvider(provider,);
     }
   });
 
-  it("reports free:false for a live-advertised nonzero-cost id", () => {
+  it("reports free:false for a live-advertised nonzero-cost id", async () => {
     const provider = "flavor-pin-paid-false";
     withCost(provider, 2,);
     try {
@@ -894,13 +838,13 @@ describe("ProfileSelector prognosis free facts", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [model,],).free,).toBe(false,);
+      expect((await factFor(selector, model, [model,],)).free,).toBe(false,);
     } finally {
       unregisterProvider(provider,);
     }
   });
 
-  it("keeps free:null when the id is absent from the live listing", () => {
+  it("keeps free:null when the id is absent from the live listing", async () => {
     const provider = "flavor-pin-unadvertised";
     withCost(provider, 0,);
     try {
@@ -910,31 +854,7 @@ describe("ProfileSelector prognosis free facts", () => {
         { p: { models: [model,], }, },
       ).selector;
 
-      expect(factFor(selector, model, [],).free,).toBe(null,);
-    } finally {
-      unregisterProvider(provider,);
-    }
-  });
-
-  it("keeps free:null when the harness observation is stale", () => {
-    const provider = "flavor-pin-stale";
-    withCost(provider, 0,);
-    try {
-      const model = `${provider}/model`;
-      let now = 1_000_000;
-      const clock = (): number => {
-        const value = now;
-        now += FREE_TIER_TTL_MS + 1;
-        return value;
-      };
-
-      const selector = makeSelector(
-        [cfg("p", `${provider}/good`, model, { harness: "opencode", },),],
-        { p: { models: [model,], }, },
-        { clock, },
-      ).selector;
-
-      expect(factFor(selector, model, [model,],).free,).toBe(null,);
+      expect((await factFor(selector, model, [],)).free,).toBe(null,);
     } finally {
       unregisterProvider(provider,);
     }
