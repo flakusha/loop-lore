@@ -402,6 +402,7 @@ describe("battle equipmentRoutes /loot auth", () => {
       .select("id",)
       .where("owner_actor_id", "=", actorId,)
       .execute();
+
     const res = await app.handle(
       new Request("http://localhost/api/battle/equipment/loot", {
         method: "POST",
@@ -415,6 +416,7 @@ describe("battle equipmentRoutes /loot auth", () => {
       .select("id",)
       .where("owner_actor_id", "=", actorId,)
       .execute();
+
     expect(after,).toHaveLength(before.length,);
   });
 });
