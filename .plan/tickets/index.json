@@ -28307,6 +28307,20 @@
     "title": "Add SkillCategory and ProficiencyLevel enums for character_skills",
     "type": "TASK"
   },
+  "TASK-ADD-TLS-COVERAGE-FOR-TWO-LOCAL-INSTANCES": {
+    "hash": "0d6df99",
+    "git_issue": "0d6df99",
+    "extid": "TASK-ADD-TLS-COVERAGE-FOR-TWO-LOCAL-INSTANCES",
+    "type": "TASK",
+    "title": "Add TLS coverage for two local instances",
+    "label": "task",
+    "priority": "medium",
+    "epic": "(none — proposed epic never materialized)",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-add-tls-coverage-for-two-local-instances.md",
+    "status": "in_progress"
+  },
   "TASK-ADD-TRACE-FATAL-LOG-LEVELS-AND-API-METHODS": {
     "epic": "epic-logging-telemetry",
     "extid": "TASK-ADD-TRACE-FATAL-LOG-LEVELS-AND-API-METHODS",
@@ -64315,6 +64329,20 @@
     ],
     "title": "Shared Schema Validation",
     "type": "TASK"
+  },
+  "TASK-SCOPE-FIRST-BOOT-CONFIG-LOCAL-YAML-PER-INSTANCE": {
+    "hash": "fa9d7c3",
+    "git_issue": "fa9d7c3",
+    "extid": "TASK-SCOPE-FIRST-BOOT-CONFIG-LOCAL-YAML-PER-INSTANCE",
+    "type": "TASK",
+    "title": "Scope first-boot config.local.yaml per instance",
+    "label": "task",
+    "priority": "medium",
+    "epic": "(none — proposed epic never materialized)",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-scope-first-boot-config-local-yaml-per-instance.md",
+    "status": "in_progress"
   },
   "TASK-SCOPED-COVERAGE-MUST-HANDLE-CORE-ONLY-DIFFS": {
     "hash": "6fd3769",
