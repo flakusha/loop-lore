@@ -14,7 +14,7 @@ import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants"
 import { warnUnsupportedDbType, } from "./db-warnings";
 import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
-import { ensureFirstBootPiiSecrets, } from "./first-boot";
+import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
 import { findConfigFile, firstExisting, } from "./fs";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
@@ -171,8 +171,9 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
   validateAuthSafety(config,);
   // Read-only callers (token lookup) must not create or rewrite local secrets.
   if (!options.skipFirstBootPromotion) {
-    config = ensureFirstBootPiiSecrets(directory, config,);
-    const upgraded = upgradePromotedConfig({ directory, inMemoryConfig: config, },);
+    const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
+    config = ensureFirstBootPiiSecrets(directory, config, firstBootDir,);
+    const upgraded = upgradePromotedConfig({ directory: firstBootDir, inMemoryConfig: config, },);
     if (upgraded.addedKeys.length > 0) {
       config = applyConfigUpgrade({ config, upgraded, },);
     }

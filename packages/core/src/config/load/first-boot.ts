@@ -28,12 +28,14 @@ import path from "node:path";
 import { getLogger, } from "../../logger";
 import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
+import { resolveInstanceDir, type ServerBind, type StateEnv, } from "../state-dir";
 import {
   DEFAULT_CONFIG_FILES,
   DOMAIN_CONFIG_EXTENSIONS,
   DOMAINS,
   LOCAL_CONFIG_FILES,
 } from "./constants";
+import { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 import { findConfigFile, } from "./fs";
 import { deepMerge, } from "./parse";
 import {
@@ -45,6 +47,21 @@ import {
 
 /** Gitignored per-developer file the generated secrets are promoted into. */
 export const FIRST_BOOT_FILE = "config.local.yaml";
+
+/**
+ * Resolve the state dir that owns this instance's promotion file. Passing the
+ * loaded server bind keeps the slug identical to the DB's at boot time.
+ * @param server - loaded server bind (host + port are enough)
+ * @param env - environment to read (defaults to process.env)
+ * @returns the per-instance state dir
+ * @throws When the slug is unstable (ephemeral port with no instance name)
+ */
+export function resolveFirstBootInstanceDir(
+  server: ServerBind,
+  env: StateEnv = process.env,
+): string {
+  return resolveInstanceDir(env, server,);
+}
 
 /** Random bytes per generated secret: 48 bytes -> 64 base64 chars. */
 export const GENERATED_SECRET_BYTES = 48;
@@ -270,6 +287,8 @@ function reclaimStaleClaim(target: string,): void {
  */
 export function writeFirstBootFile(directory: string, secrets: FirstBootSecrets,): "created" | "existed" {
   const target = path.join(directory, FIRST_BOOT_FILE,);
+  // The instance state dir may not exist yet at first boot.
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700, },);
   // NOTE: the tmp-write plus atomic rename below is a local-filesystem
   // guarantee; first boot on NFS or any other shared volume is out of scope
   // (single-host only).
@@ -516,16 +535,25 @@ export function publishOrAdoptFirstBootSecrets(
  * the boot summary line.
  * @param directory - Project root (loadConfig's cwd).
  * @param config - Merged config (file layers plus env overrides applied).
+ * @param promotionDirectory - State dir owning the promotion file; defaults to `directory`.
  * @returns The config with generated secrets merged in (or unchanged), plus
  * the promotion outcome.
  */
 export function ensureFirstBootPiiSecretsWithOutcome(
   directory: string,
   config: Config,
+  promotionDirectory: string = directory,
 ): { config: Config; promotion: FirstBootPromotion } {
   if (isDevEnv()) {
     lastFirstBootPromotion = "skipped-dev";
     return { config, promotion: "skipped-dev", };
+  }
+
+  // The legacy checkout-level file is itself a "config file". Migrate it
+  // before the operator-config guard so it cannot suppress per-instance
+  // promotion forever.
+  if (promotionDirectory !== directory) {
+    migrateLegacyFirstBootFile(directory, promotionDirectory, FIRST_BOOT_FILE,);
   }
 
   const generated: FirstBootSecrets = {};
@@ -543,7 +571,7 @@ export function ensureFirstBootPiiSecretsWithOutcome(
     // post-first-boot (service restart) boot; otherwise every secret came
     // from the operator (env or config file). The branch is classified from
     // the same state this decision used, not from re-checked env flags.
-    const promotion: FirstBootPromotion = fs.existsSync(path.join(directory, FIRST_BOOT_FILE,),)
+    const promotion: FirstBootPromotion = fs.existsSync(path.join(promotionDirectory, FIRST_BOOT_FILE,),)
       ? "existed-restart"
       : "skipped-operator-config";
     lastFirstBootPromotion = promotion;
@@ -557,7 +585,7 @@ export function ensureFirstBootPiiSecretsWithOutcome(
     return { config, promotion: "skipped-operator-config", };
   }
 
-  const published = publishOrAdoptFirstBootSecretsWithOutcome(directory, config, generated,);
+  const published = publishOrAdoptFirstBootSecretsWithOutcome(promotionDirectory, config, generated,);
   lastFirstBootPromotion = published.promotion;
   return published;
 }
@@ -568,8 +596,13 @@ export function ensureFirstBootPiiSecretsWithOutcome(
  * and operator-owned configs pass through untouched.
  * @param directory - Project root (loadConfig's cwd).
  * @param config - Merged config (file layers plus env overrides applied).
+ * @param promotionDirectory - State dir owning the promotion file; defaults to `directory`.
  * @returns The config with generated secrets merged in, or unchanged.
  */
-export function ensureFirstBootPiiSecrets(directory: string, config: Config,): Config {
-  return ensureFirstBootPiiSecretsWithOutcome(directory, config,).config;
+export function ensureFirstBootPiiSecrets(
+  directory: string,
+  config: Config,
+  promotionDirectory: string = directory,
+): Config {
+  return ensureFirstBootPiiSecretsWithOutcome(directory, config, promotionDirectory,).config;
 }

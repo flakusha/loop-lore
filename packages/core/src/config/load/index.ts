@@ -19,9 +19,12 @@ export {
   publishOrAdoptFirstBootSecretsWithOutcome,
   readWinnerFirstBootSecrets,
   renderFirstBootYaml,
+  resolveFirstBootInstanceDir,
   writeFirstBootFile,
 } from "./first-boot";
 export type { FirstBootPromotion, FirstBootSecrets, } from "./first-boot";
+export { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
+export type { LegacyFirstBootMigration, } from "./first-boot-migrate";
 export { loadConfig, validateConfig, } from "./load";
 export { coerceValue, deepMerge, setByPath, } from "./parse";
 export { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";

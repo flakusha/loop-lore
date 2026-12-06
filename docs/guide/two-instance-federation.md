@@ -98,6 +98,25 @@ root under `.tmp/` — so the printed table shows those scratch paths, the same
 ones the booted instances use. It then starts one more instance on an
 already-bound port and requires that instance to fail loudly.
 
+## Federation traffic over HTTPS (dev harness)
+
+`tests/e2e/two-instance-federation.test.ts` also boots two real HTTPS instances
+from this checkout. Each gets its own XDG state root, slug, and self-signed
+cert/key under `<state>/<instance>/certs/`; the TLS listener takes an ephemeral
+port (`server.httpsPort` stays at its default `0`, or set distinct
+`SERVER_HTTPS_PORT` values). No fixed ports, plaintext federation listener or
+external network are involved. Run it with the E2E safeguard:
+
+```bash
+E2E_SAFEGUARD=1 bun test tests/e2e/two-instance-federation.test.ts
+```
+
+The test derives a per-peer CA bundle and SPKI pin from each peer's own cert,
+drives one mesh reserve/deliver exchange and one peer-work dispatch over
+`https://127.0.0.1:<port>`, and verifies a request without the peer CA is
+refused. Loopback peers register with `host-local` auth in the workload
+registry; transport trust is still per-peer TLS.
+
 ## Verify isolation by hand
 
 1. Start two instances, e.g. `bun run start --instance alpha` and

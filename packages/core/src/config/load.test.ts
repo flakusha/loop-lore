@@ -797,12 +797,16 @@ type = "postgres"
       saved.set(key, process.env[key],);
       delete process.env[key];
     }
+    const previousStateDir = process.env["LOOP_LORE_STATE_DIR"];
+    process.env["LOOP_LORE_STATE_DIR"] = join(tmpDir, "state",);
     setupConfigFiles({},);
     try {
       const config = loadConfig(tmpDir,);
       expect(config.nsfw.piiSecret!.length,).toBeGreaterThanOrEqual(32,);
-      expect(existsSync(join(tmpDir, "config.local.yaml",),),).toBe(true,);
+      expect(existsSync(join(tmpDir, "state", "port-3000", "config.local.yaml",),),).toBe(true,);
     } finally {
+      if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
+      else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }
       for (const [key, value,] of saved) {
         if (value === undefined) { delete process.env[key]; }
         else { process.env[key] = value; }

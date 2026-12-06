@@ -34,8 +34,10 @@ import {
   publishOrAdoptFirstBootSecretsWithOutcome,
   readWinnerFirstBootSecrets,
   renderFirstBootYaml,
+  resolveFirstBootInstanceDir,
   writeFirstBootFile,
 } from "./first-boot";
+import { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 import { deepMerge, } from "./parse";
 import { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";
 
@@ -576,6 +578,97 @@ describe("publishOrAdoptFirstBootSecrets (concurrent loser)", () => {
     } finally {
       restore();
       cleanup();
+    }
+  });
+});
+
+describe("per-instance first-boot secrets", () => {
+  test("two instances get distinct secrets, no shared file, mode 0600", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    const alphaDir = join(dir, "state", "alpha",);
+    const betaDir = join(dir, "state", "beta",);
+    try {
+      mkdirSync(alphaDir, { recursive: true, },);
+      mkdirSync(betaDir, { recursive: true, },);
+      const alpha = ensureFirstBootPiiSecrets(dir, freshConfig(), alphaDir,);
+      const beta = ensureFirstBootPiiSecrets(dir, freshConfig(), betaDir,);
+
+      expect(alpha.nsfw.piiSecret,).not.toBe(beta.nsfw.piiSecret,);
+      expect(alpha.nsfw.reporterHashSecret,).not.toBe(beta.nsfw.reporterHashSecret,);
+      expect(alpha.observability?.telemetry?.piiSecret,).not.toBe(beta.observability?.telemetry?.piiSecret,);
+      expect(existsSync(join(dir, FIRST_BOOT_FILE,),),).toBe(false,);
+      for (const instanceDir of [alphaDir, betaDir,]) {
+        const file = join(instanceDir, FIRST_BOOT_FILE,);
+        expect(existsSync(file,),).toBe(true,);
+        expect(statSync(file,).mode & 0o777,).toBe(0o600,);
+      }
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("legacy checkout file migrates once and is never overwritten", () => {
+    const { dir, cleanup, } = scratchDir();
+    const restore = emptyEnv();
+    const alphaDir = join(dir, "state", "alpha",);
+    const betaDir = join(dir, "state", "beta",);
+    const legacy = join(dir, FIRST_BOOT_FILE,);
+    const legacySecrets = {
+      nsfwPiiSecret: generatePiiSecret(),
+      reporterHashSecret: generatePiiSecret(),
+      telemetryPiiSecret: generatePiiSecret(),
+    };
+    const legacyYaml = renderFirstBootYaml(legacySecrets,);
+    try {
+      writeFileSync(legacy, legacyYaml, { mode: 0o600, },);
+      // A real boot loads the legacy file into config before promotion runs.
+      const loaded = deepMerge(freshConfig(), Bun.YAML.parse(legacyYaml,) as Record<string, unknown>,);
+      const alpha = ensureFirstBootPiiSecretsWithOutcome(dir, loaded, alphaDir,);
+      expect(alpha.promotion,).toBe("existed-restart",);
+      expect(existsSync(legacy,),).toBe(false,);
+      const migrated = join(alphaDir, FIRST_BOOT_FILE,);
+      expect(readFileSync(migrated, "utf8",),).toBe(legacyYaml,);
+      expect(statSync(migrated,).mode & 0o777,).toBe(0o600,);
+
+      // The sibling instance never sees the legacy file and generates its own.
+      const beta = ensureFirstBootPiiSecretsWithOutcome(dir, freshConfig(), betaDir,);
+      expect(beta.promotion,).toBe("created",);
+      expect(beta.config.nsfw.piiSecret,).not.toBe(legacySecrets.nsfwPiiSecret,);
+
+      // Repeat boots leave both files untouched.
+      expect(migrateLegacyFirstBootFile(dir, betaDir, FIRST_BOOT_FILE,),).toBe("absent",);
+      expect(ensureFirstBootPiiSecretsWithOutcome(dir, loaded, alphaDir,).promotion,).toBe("existed-restart",);
+      expect(readFileSync(migrated, "utf8",),).toBe(legacyYaml,);
+    } finally {
+      restore();
+      cleanup();
+    }
+  });
+
+  test("resolves the promotion dir from the loaded server bind", () => {
+    const restore = emptyEnv();
+    const previousStateDir = process.env["LOOP_LORE_STATE_DIR"];
+    const previousInstance = process.env["LOOP_LORE_INSTANCE"];
+    const stateRoot = mkdtempSync(join(tmpdir(), "first-boot-state-",),);
+    try {
+      process.env["LOOP_LORE_STATE_DIR"] = stateRoot;
+      delete process.env["LOOP_LORE_INSTANCE"];
+      expect(resolveFirstBootInstanceDir({ host: "127.0.0.1", port: 8421, },),).toBe(
+        join(stateRoot, "port-8421-127.0.0.1",),
+      );
+      process.env["LOOP_LORE_INSTANCE"] = "named";
+      expect(resolveFirstBootInstanceDir({ host: "127.0.0.1", port: 8421, },),).toBe(
+        join(stateRoot, "named",),
+      );
+    } finally {
+      if (previousStateDir === undefined) { delete process.env["LOOP_LORE_STATE_DIR"]; }
+      else { process.env["LOOP_LORE_STATE_DIR"] = previousStateDir; }
+      if (previousInstance === undefined) { delete process.env["LOOP_LORE_INSTANCE"]; }
+      else { process.env["LOOP_LORE_INSTANCE"] = previousInstance; }
+      rmSync(stateRoot, { recursive: true, force: true, },);
+      restore();
     }
   });
 });

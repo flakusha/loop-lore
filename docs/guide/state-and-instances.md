@@ -180,8 +180,10 @@ pre-restore snapshot from the same `db/` directory the same way.
   inbound server is enabled, `0600`, self-healed on every read. A
   `--proxy` shim presents it on its handshake line; bad/missing tokens
   are refused and audited. Never copy it off the host.
-- `config.local.yaml` (`config/` dir, mode `0600`) — first-boot
-  generated PII secrets. This one lives with config, not state.
+- `$STATE/<instance>/config.local.yaml` (mode `0600`) — first-boot
+  generated PII secrets, scoped per instance. A legacy checkout-level
+  `config.local.yaml` is moved into the first booting instance's dir once
+  (never overwritten); later instances generate their own.
 
 ## Stdio while the server runs (Design B)
 
