@@ -396,7 +396,7 @@ describe("battle equipmentRoutes /loot auth", () => {
     await expect(claimLootRoll(db, { worldId: otherWorldId, rollId, },),).resolves.toBe(true,);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+  // both sides kept: dev rollId-validation test, then lane writeback-dedupe test.
   test("unbounded rollId is rejected before any mint", async () => {
     const app = authedApp(userId,);
     const before = await db.selectFrom("world_items",)
@@ -419,6 +419,8 @@ describe("battle equipmentRoutes /loot auth", () => {
       .execute();
 
     expect(after,).toHaveLength(before.length,);
+  });
+
   test("persistRolledLoot dedupes the service writeback leg by rollId", async () => {
     const rollId = `battle-${uid()}`;
     const loot = [{ itemId: itemDefId, quantity: 1, },];
