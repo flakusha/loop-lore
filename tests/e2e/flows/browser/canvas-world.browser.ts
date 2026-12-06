@@ -262,7 +262,7 @@ describe("Canvas and VN write-back", () => {
   // BLOCKED on dev: the game-state GET wraps the snapshot in `{ data }` while the canvas
   // component reads `payload.state` (see the header comment). The body below is the real
   // scenario and starts passing once the envelope is unwrapped on either side.
-  test.skip(
+  test(
     "seeded game state renders in the canvas and a token click fills the detail panel",
     async () => {
       const chatId = await seedChat("Canvas E2E",);
@@ -395,7 +395,7 @@ describe("Canvas and VN write-back", () => {
   // which already IS the choice (src/frontend/vn/choice-cards-select.ts:157 vs
   // src/routes/chats/vn-choices.ts:224-228), so it throws before `applyLocationConsequence`
   // runs and no `PUT /chats/:id/location` is ever issued. The body below is the real scenario.
-  test.skip(
+  test(
     "selecting a VN choice changes the chat location through the existing PUT",
     async () => {
       const { chatId, fromLocationId, toLocationId, } = await seedVnChat("VN location E2E",);
