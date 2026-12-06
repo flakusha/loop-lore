@@ -16,6 +16,7 @@ import {
   type PeerAuthMode,
   type PeerInstanceKind,
   type PeerLinkKind,
+  type PeerNodeRole,
   type PeerWorkloadClass,
 } from "../db/enums";
 import type { DB, } from "../db/schema";
@@ -52,6 +53,8 @@ export interface WorkloadPeer {
   allowedWorkloadClasses: PeerWorkloadClass[];
   /** Classes the peer actually advertised (observed, from `touchPeer`). */
   advertisedWorkloadClasses: PeerWorkloadClass[];
+  /** Role the peer advertised, defaulting to `instance`. */
+  nodeRole?: PeerNodeRole;
   /** Whether a workload token is stored — never the token itself. */
   hasSharedToken: boolean;
   capacityBytes: number | null;
@@ -108,6 +111,7 @@ function toWorkloadPeer(
       row.origin,
     ),
     advertisedWorkloadClasses: parseClassColumn(row.capabilities, "capabilities", row.origin,),
+    nodeRole: row.node_role === "relay" ? "relay" : "instance",
     hasSharedToken: row.shared_token_enc !== null,
     capacityBytes: row.capacity_bytes,
   };

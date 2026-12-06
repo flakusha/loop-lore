@@ -15,7 +15,7 @@ import { sql, } from "kysely";
 import { PEER_WORKLOAD_CLASSES, type PeerWorkloadClass, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
-import { parseAdvertisedClasses, } from "./peer-capabilities";
+import { parseAdvertisedClasses, parseNodeRole, } from "./peer-capabilities";
 import {
   canonicalOrigin,
   fetchPeerAdvertisement,
@@ -185,6 +185,7 @@ export async function touchPeer(
     .updateTable("mesh_peers",)
     .set({
       capabilities: encoded.value,
+      node_role: parseNodeRole(advertisement.nodeRole,),
       last_seen: sql`(datetime('now'))`,
       ...(capacity !== undefined ? { capacity_bytes: capacity, } : {}),
     },)

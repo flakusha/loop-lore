@@ -29,7 +29,10 @@ import { safeJsonParse, } from "../utils";
 import { safeFetch, } from "../utils/safe-fetch";
 import {
   assemblePeerWorkChunks,
+  parseHopPath,
   parsePeerWorkChunkLine,
+  PEER_HOP_PATH_HEADER,
+  PEER_HOP_TTL_HEADER,
   PEER_ORIGIN_HEADER,
   PEER_WORK_RUN_PATH,
   PeerWorkErrorCode,
@@ -82,7 +85,7 @@ export function parsePeerRetryAfterMs(raw: string | null | undefined,): number |
 
 /** The outcome of one peer attempt. `emitted` is what the caller already saw. */
 export type PeerWorkAttempt =
-  | { ok: true; response: GenerateResponse; emitted: number }
+  | { ok: true; response: GenerateResponse; emitted: number; path?: string[] }
   | { ok: false; failure: PeerWorkFailure; emitted: number };
 
 /** The HTTP seam, injectable so tests never open a socket. */
@@ -157,6 +160,8 @@ async function failureFromRejection(response: Response,): Promise<PeerWorkFailur
  * @param options.onChunk Receives each chunk as it arrives, in order.
  * @param options.trust Per-peer CA/SPKI overrides.
  * @param options.transport Test seam; defaults to `safeFetch`.
+ * @param options.hopTtl Remaining relay hops, when this caller is a relay.
+ * @param options.hopPath Canonical origins already visited, oldest first.
  * @returns {Promise<PeerWorkAttempt>}
  */
 export async function runPeerWorkload(options: {
@@ -169,6 +174,8 @@ export async function runPeerWorkload(options: {
   onChunk?: (chunk: ChunkEvent,) => void;
   trust?: FederationPeerTrustConfig;
   transport?: PeerWorkTransport;
+  hopTtl?: number;
+  hopPath?: readonly string[];
 },): Promise<PeerWorkAttempt> {
   const { callerOrigin, peer, request, bearer, signal, onChunk, trust, } = options;
   const timeoutMs = options.timeoutMs ?? PEER_WORK_DEFAULT_TIMEOUT_MS;
@@ -199,6 +206,10 @@ export async function runPeerWorkload(options: {
     };
 
     if (bearer !== null) { headers.authorization = `Bearer ${bearer}`; }
+    if (options.hopTtl !== undefined) { headers[PEER_HOP_TTL_HEADER] = String(options.hopTtl,); }
+    if (options.hopPath !== undefined && options.hopPath.length > 0) {
+      headers[PEER_HOP_PATH_HEADER] = options.hopPath.join(",",);
+    }
 
     const response = await transport({
       url: `${peer.origin}${PEER_WORK_RUN_PATH}`,
@@ -263,9 +274,11 @@ export async function runPeerWorkload(options: {
     if (buffer !== "") { return protocolFailure("truncated peer workload stream",); }
 
     const assembled = assemblePeerWorkChunks(chunks,);
+    const rawPath = response.headers.get(PEER_HOP_PATH_HEADER,);
+    const path = rawPath === null ? undefined : parseHopPath(rawPath,) ?? [];
     return assembled === null
       ? protocolFailure("peer workload stream did not complete",)
-      : { ok: true, response: assembled, emitted: chunks.length, };
+      : { ok: true, response: assembled, emitted: chunks.length, ...(path === undefined ? {} : { path, }), };
   } catch (error) {
     return {
       ok: false,

@@ -75,7 +75,7 @@ try {
 
 describe("migration roundtrip", () => {
   test("found the full migration chain", () => {
-    expect(migrationNames,).toHaveLength(31,);
+    expect(migrationNames,).toHaveLength(32,);
   });
 
   test("provider order matches the shared migration comparator", async () => {
@@ -172,6 +172,26 @@ describe("migration roundtrip", () => {
     for (const table of getTableNames(sqlite,)) {
       expect(getColumnNames(sqlite, table,).length, `${table} should have at least one column`,).toBeGreaterThan(0,);
     }
+
+    await db.destroy();
+    sqlite.close();
+  }, 15000,);
+
+  test("032 node role column applies, rolls back and reapplies", async () => {
+    const { db, sqlite, } = createFreshDb();
+    const migrator = new Migrator({ db, provider: buildMigrationProvider(), },);
+    await migrator.migrateToLatest();
+
+    expect(getColumnNames(sqlite, "mesh_peers",),).toContain("node_role",);
+    sqlite.run("INSERT INTO mesh_peers (origin) VALUES ('https://relay.example')",);
+    const rows = sqlite.query("SELECT node_role FROM mesh_peers",).all() as { node_role: string }[];
+    expect(rows[0]?.node_role,).toBe("instance",);
+
+    const migration = await import(path.join(__dirname, "migrations", "032_mesh_peer_node_role.ts",));
+    await migration.down(db,);
+    expect(getColumnNames(sqlite, "mesh_peers",),).not.toContain("node_role",);
+    await migration.up(db,);
+    expect(getColumnNames(sqlite, "mesh_peers",),).toContain("node_role",);
 
     await db.destroy();
     sqlite.close();

@@ -536,6 +536,7 @@ export const PeerWorkloadClassSchema = t.UnionEnum([
   "translation",
   "embedding",
   "vision",
+  "relay",
 ],);
 export const PinnedStateSchema = t.UnionEnum(["unpinned", "pinned", "archived",],);
 export const PlanItemKindSchema = t.UnionEnum(["story", "task", "context", "step", "creative", "draft",],);
@@ -3586,6 +3587,7 @@ export const MeshPeersSchema = t.Object({
   sticky_enabled: t.Optional(t.Number(),),
   shared_token_enc: t.Optional(t.String(),),
   key_version: t.Optional(t.Number(),),
+  node_role: t.Optional(t.String(),),
 },);
 
 // ── mesh_negotiations ────────────────────────────────────────────
