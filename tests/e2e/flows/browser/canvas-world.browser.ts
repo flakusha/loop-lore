@@ -507,7 +507,7 @@ describe("Canvas and VN write-back", () => {
   // composer's 409 branch (src/frontend/alpine/chat-send.ts:326-332) never runs — observed: no
   // `vn:navigate-to-scene` event and a "Network error" toast instead. The body below is the real
   // recovery scenario and starts passing once a non-2xx `Response` reaches the composer.
-  test.skip(
+  test(
     "the composer recovers from a pending_choice 409 with the returned sceneIndex",
     async () => {
       const chatId = await seedChat("Gate recovery E2E", {
