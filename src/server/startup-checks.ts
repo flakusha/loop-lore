@@ -6,23 +6,23 @@
  * Optional-configured surfaces (providers, TLS, plugins, cron, inbound proxy,
  * watchdog) report `off` without failing a healthy unconfigured instance.
  */
-import fs from "node:fs";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
-import { dirname, } from "node:path";
-import { frontendBundlePresent, } from "./init-asset-compression";
-import { getActiveStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
-import { getHealthCache, } from "../admin/provider-health";
-import { getIntegrityState, } from "../integrity/state";
-import { getMigrationFiles, } from "../db/migrate";
-import { getScheduler, } from "../cron/registry";
-import { registry, } from "../plugins/registry";
-import { resolveAssetRoots, } from "./asset-roots";
-import { resolveDbPath, resolveInstanceDir, } from "../config/state-dir";
-import { resolveWatchdogHealthUrl, watchdogBootMode, } from "./watchdog/boot";
 import { sql, } from "kysely";
-import { tuiLogPath, } from "../tui/log-path";
+import fs from "node:fs";
+import { dirname, } from "node:path";
+import { getHealthCache, } from "../admin/provider-health";
+import type { Config, } from "../config/schema";
+import { resolveDbPath, resolveInstanceDir, } from "../config/state-dir";
+import { getScheduler, } from "../cron/registry";
+import type { Db, } from "../db";
+import { getMigrationFiles, } from "../db/migrate";
+import { getActiveStdioProxyListener, } from "../integrations/inbound/stdio-proxy-listener";
+import { getIntegrityState, } from "../integrity/state";
+import { registry, } from "../plugins/registry";
 import { type SetupCheck, setupChecks, } from "../routes/setup/checks";
+import { tuiLogPath, } from "../tui/log-path";
+import { resolveAssetRoots, } from "./asset-roots";
+import { frontendBundlePresent, } from "./init-asset-compression";
+import { resolveWatchdogHealthUrl, watchdogBootMode, } from "./watchdog/boot";
 
 export interface StartupCheck {
   id: string;
@@ -164,7 +164,7 @@ export async function collectStartupChecks(opts: {
   const roots = resolveAssetRoots();
   const instanceDir = resolveInstanceDir(process.env, config.server,);
   const tuiLog = tuiLogPath(config.server,);
-  const tuiLogPresent = existsSync(tuiLog,);
+  const tuiLogPresent = fs.existsSync(tuiLog,);
   const paths = {
     instanceDir,
     db: resolveDbPath(process.env, config.server,),
