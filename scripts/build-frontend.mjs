@@ -14,7 +14,7 @@ import path from "node:path";
 
 const REPO_ROOT = import.meta.dir + "/..";
 const DIST = process.env.LOOP_LORE_ASSET_OUTPUT_DIR
-  ? path.join(process.env.LOOP_LORE_ASSET_OUTPUT_DIR, "public")
+  ? path.join(process.env.LOOP_LORE_ASSET_OUTPUT_DIR, "public",)
   : path.join(REPO_ROOT, "dist/public",);
 const SRC_PUBLIC = path.join(REPO_ROOT, "src/public",);
 const SRC_VIEWS = path.join(REPO_ROOT, "src/views",);

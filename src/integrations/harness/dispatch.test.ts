@@ -118,6 +118,7 @@ function priceProvider(name: string, costPer1kTokens: number,): void {
 
   pricedProviders.push(name,);
 }
+
 /** The BYOK master key the caller provider key is sealed with. */
 const BYOK_KEY = "byok-master-key-dispatch-persona";
 
@@ -571,6 +572,7 @@ it("refuses a denied alias candidate with a reason-only alias_denied error", asy
   expect(lines[0]?.result,).toBe("error",);
   expect(lines[0]?.error,).toBe("cap-exhausted",);
 });
+
 describe("dispatchHarnessTurn", () => {
   it("runs the turn through the composed runtime and lands the rows", async () => {
     const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);

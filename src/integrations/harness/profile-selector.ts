@@ -108,8 +108,6 @@ import { type UsageLedger, } from "./usage-ledger";
 // its provider-registry subtree breaks module linking when pulled into
 // heavily-mocked graphs (server bootstrap tests) at import time.
 
-import { publishedCost, } from "./model-discovery";
-
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 544

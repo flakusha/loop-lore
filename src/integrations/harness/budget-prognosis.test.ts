@@ -159,6 +159,7 @@ describe("prognose — rule 6 (free models)", () => {
     expect(patient.order.map((c,) => c.profile),).toEqual(["free", "paid",],);
   });
 });
+
 describe("prognose — verdict", () => {
   it("does not fit when no candidate survives the gates", () => {
     const decision = prognose(
