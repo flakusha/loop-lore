@@ -68,6 +68,9 @@ export interface GameCanvasComponent {
   // re-observing swaps the target instead of stacking observers.
   let resizeObserver: ResizeObserver | null = null;
   let observedTarget: Element | null = null;
+  // Pending resize-triggered redraw handle; canceled on destroy to avoid a
+  // redraw landing after teardown (and the observer-loop it can cause).
+  let resizeFrame: number | ReturnType<typeof setTimeout> | null = null;
   /** Current device pixel ratio (1 when the browser reports none). */
   const currentDpr = (): number => {
     const dpr = globalThis.devicePixelRatio;
@@ -85,7 +88,20 @@ export interface GameCanvasComponent {
     if (!Observer) { return; }
     resizeObserver = new Observer(() => {
       if (destroyed) { return; }
-      component._draw();
+      if (resizeFrame !== null) { return; } // duplicate frame guard
+      const schedule = (cb: () => void,): number | ReturnType<typeof setTimeout> => {
+        if (typeof globalThis.requestAnimationFrame === "function") {
+          return globalThis.requestAnimationFrame(cb,);
+        }
+
+        return globalThis.setTimeout(cb, 0,);
+      };
+
+      resizeFrame = schedule(() => {
+        resizeFrame = null;
+        if (destroyed) { return; }
+        component._draw();
+      },);
     },);
 
     resizeObserver.observe(target,);
@@ -147,6 +163,16 @@ export interface GameCanvasComponent {
       resizeObserver?.disconnect();
       resizeObserver = null;
       observedTarget = null;
+      if (resizeFrame !== null) {
+        if (typeof globalThis.cancelAnimationFrame === "function" && typeof resizeFrame === "number") {
+          globalThis.cancelAnimationFrame(resizeFrame,);
+        } else {
+          globalThis.clearTimeout(resizeFrame as ReturnType<typeof setTimeout>,);
+        }
+
+        resizeFrame = null;
+      }
+
       if (pollTimer !== null) {
         globalThis.clearInterval(pollTimer,);
         pollTimer = null;
