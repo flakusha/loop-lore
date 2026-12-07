@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { destroyGameCanvasRoots, } from "./game-canvas";
+import { refreshHtmx, } from "../dom";
 import { feFetch, getCsrfToken, } from "../fe-fetch";
+import { destroyGameCanvasRoots, } from "./game-canvas";
+import { normalizeHeaderSlot, } from "./htmx-header";
+import { t, } from "./i18n";
 import { jsonParseOr, safeResponseJson, } from "./json";
 import { log, } from "./logger";
-import { normalizeHeaderSlot, } from "./htmx-header";
-import { refreshHtmx, } from "../dom";
-import { t, } from "./i18n";
 
 const apiLog = log.child({ module: "api", },);
 
