@@ -74,6 +74,10 @@ function state(): HarnessReportsState {
     harnessReportsTotal: 0,
     harnessReportsOffset: 0,
     harnessReportsPageSize: 50,
+    harnessReportsSource: "",
+    harnessReportsCategory: "",
+    harnessReportsTool: "",
+    harnessReportsDedupeKey: "",
     loadingHarnessReports: false,
     harnessReportsError: "",
   };
@@ -143,5 +147,52 @@ describe("loadHarnessReports", () => {
     await harnessReports.prevHarnessReports.call(s,);
     expect(s.harnessReportsOffset,).toBe(0,);
     expect(calls[2],).toBe("/api/v1/harness/reports?limit=50&offset=0",);
+  });
+
+  test("filters are appended to the query with encoded values", async () => {
+    handler = async () => Response.json({ items: [REPORT,], total: 1, },);
+    const s = state();
+    s.harnessReportsSource = "harness";
+    s.harnessReportsCategory = "spawn";
+    s.harnessReportsTool = "omp";
+    s.harnessReportsDedupeKey = "spawn:omp/x";
+
+    await harnessReports.loadHarnessReports.call(s,);
+
+    expect(calls,).toEqual([
+      "/api/v1/harness/reports?limit=50&offset=0&source=harness&category=spawn&tool=omp&dedupe_key=spawn%3Aomp%2Fx",
+    ],);
+
+    expect(s.harnessReportRows,).toEqual([REPORT,],);
+  });
+
+  test("changing a filter resets the offset and re-fetches", async () => {
+    handler = async () => Response.json({ items: [REPORT,], total: 120, },);
+    const s = slice();
+    s.harnessReportsOffset = 50;
+    s.harnessReportsSource = "harness";
+
+    await harnessReports.refreshHarnessReports.call(s,);
+
+    expect(s.harnessReportsOffset,).toBe(0,);
+    expect(calls,).toEqual(["/api/v1/harness/reports?limit=50&offset=0&source=harness",],);
+    expect(s.harnessReportRows,).toEqual([REPORT,],);
+  });
+
+  test("clearing a filter drops its query param and resets the offset", async () => {
+    handler = async () => Response.json({ items: [REPORT,], total: 1, },);
+    const s = slice();
+    s.harnessReportsSource = "harness";
+    s.harnessReportsOffset = 50;
+
+    await harnessReports.refreshHarnessReports.call(s,);
+    expect(calls[0],).toBe("/api/v1/harness/reports?limit=50&offset=0&source=harness",);
+
+    s.harnessReportsSource = "";
+    s.harnessReportsOffset = 50;
+    await harnessReports.refreshHarnessReports.call(s,);
+
+    expect(calls[1],).toBe("/api/v1/harness/reports?limit=50&offset=0",);
+    expect(s.harnessReportsOffset,).toBe(0,);
   });
 });

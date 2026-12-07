@@ -2789,6 +2789,8 @@
       "colDuration": "Duration",
       "colCount": "Count",
       "colDetail": "Detail",
+      "filterCategory": "Category",
+      "filterDedupe": "Dedupe key",
       "prev": "Previous",
       "next": "Next",
       "range": "Showing"
