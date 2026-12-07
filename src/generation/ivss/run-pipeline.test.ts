@@ -20,7 +20,7 @@ import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { clearCachedDiscovery, } from "../discovery-cache";
 import type { ComfyUINodeInfo, ComfyUIOutputFile, ComfyUIOutputKind, ComfyUIWorkflow, } from "../providers/comfyui";
-import { cancelVideoJob, getVideoJob, listVideoJobs, } from "../video-jobs";
+import { cancelVideoJob, failVideoJob, getVideoJob, listVideoJobs, } from "../video-jobs";
 import { uploadIvssReferences, } from "./reference-upload";
 import {
   HonkboxVideoOffloadError,
@@ -412,6 +412,60 @@ describe("IVSS ComfyUI run pipeline", () => {
     expect(fragment.status,).toBe(FragmentStatus.Completed,);
     expect(fragment.output_asset_id,).toBeTruthy();
     expect(fragment.error,).toBeNull();
+  });
+
+  test("cancel flips a stale Running fragment even when the job is already terminal", async () => {
+    const seeded = await seedScene();
+    let release: (() => void) | undefined;
+    let resolveEntered: (() => void) | undefined;
+    const waitForFilesEntered = new Promise<void>((resolve,) => {
+      resolveEntered = resolve;
+    },);
+
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const { client, } = makeClient({
+      async waitForFiles(_promptId,) {
+        resolveEntered?.();
+        await gate;
+        return [{ kind: "video", file: { filename: "clip.webm", }, },];
+      },
+    },);
+
+    const handle = await startIvssFragmentRun({
+      database: seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      fragmentId: seeded.fragmentId,
+      client,
+      loadWorkflow: async () => PLAIN_FRAGMENT_GRAPH,
+      dispatch: immediateDispatch,
+    },);
+
+    await waitForFilesEntered;
+
+    // The video job reaches a terminal state through a path that never wrote
+    // the fragment row (the divergent job-store hole); the fragment is still
+    // Running when the cancel arrives.
+    failVideoJob(handle.jobId, "external failure", 502,);
+    await handle.cancel();
+
+    // The cancel itself — not run()'s unwind — flips the stale Running row.
+    const flipped = await seeded.db.selectFrom("scenario_fragments",).select("status",)
+      .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+    expect(flipped.status,).toBe(FragmentStatus.Cancelled,);
+
+    release?.();
+    const result = await handle.done;
+    expect(result.ok,).toBe(false,);
+    const fragment = await seeded.db.selectFrom("scenario_fragments",).select("status",)
+      .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+    expect(fragment.status,).toBe(FragmentStatus.Cancelled,);
+    expect(getVideoJob(handle.jobId,)?.status,).toBe("failed",);
   });
 
   test("package_path-derived descriptor captures the latent (option b)", async () => {
