@@ -5,9 +5,10 @@
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
 import type { UserRole, } from "../../db/enums-core/users";
+import { logEntryEnvelope, } from "../../db/log-entries";
 import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
-import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
+import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import {
   ADMIN_ROLES,
   AdminRoleUpdateBody,
@@ -224,10 +225,7 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               await db
                 .insertInto("log_entries",)
                 .values({
-                  id: uid(),
-                  level: 30, // INFO/WARN-equivalent
-                  timestamp: Date.now() / 1000,
-                  time: new Date().toISOString(),
+                  ...logEntryEnvelope(30,), // 30 = INFO/WARN-equivalent
                   message: `Role changed: user ${id} ${prior?.role ?? "unknown"} → ${role}`,
                   module: "admin-users",
                   user_id: userId,

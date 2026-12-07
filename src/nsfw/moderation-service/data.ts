@@ -6,6 +6,7 @@
  *
  * Exporting and deleting a user's moderation-related data (GDPR support).
  */
+import { logEntryEnvelope, } from "../../db/log-entries";
 import { jsonStringifyOr, } from "../../utils";
 import { mapFlag, } from "./flags";
 import type { ContentFlag, ModAction, NsfwModerationServiceContext, NsfwUserPrefs, } from "./types";
@@ -62,9 +63,7 @@ export async function exportUserData(
   // Emit the access-log row FIRST so even a downstream failure is
   // recorded. GDPR exports are subject to retention/audit policy.
   await thisL.db.insertInto("log_entries",).values({
-    id: crypto.randomUUID(),
-    level: 30,
-    timestamp: Date.now() / 1000,
+    ...logEntryEnvelope(30,),
     time: now,
     message: "NSFW moderation user-data export (audit log)",
     module: "nsfw-moderation",
@@ -145,9 +144,7 @@ export async function deleteUserData(
   await thisL.db.deleteFrom("nsfw_user_preferences",).where("user_id", "=", userId,).execute();
   // Audit trail of the destructive operation itself.
   await thisL.db.insertInto("log_entries",).values({
-    id: crypto.randomUUID(),
-    level: 30,
-    timestamp: Date.now() / 1000,
+    ...logEntryEnvelope(30,),
     time: now,
     message: "NSFW moderation user-data deletion (audit-preserving)",
     module: "nsfw-moderation",
