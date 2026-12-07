@@ -140,7 +140,7 @@ describeOrSkip("selectChoice effects", () => {
     await boot();
     apiHandler = (url,) =>
       jsonRes(
-        url.includes("/select",) ? { choice: { choice: SEED[0], locationId: "loc-9", }, } : { choices: SEED, },
+        url.includes("/select",) ? { choice: SEED[0], locationId: "loc-9", } : { choices: SEED, },
       );
 
     const result = await selectChoice("c1",);
@@ -155,7 +155,7 @@ describeOrSkip("selectChoice effects", () => {
 
   test("location change failure is best-effort: no event, result still returned", async () => {
     await boot();
-    const selectPayload = { choice: { choice: SEED[0], locationId: "loc-9", }, };
+    const selectPayload = { choice: SEED[0], locationId: "loc-9", };
     apiHandler = (url,) =>
       jsonRes(url.includes("/select",) ? selectPayload : { choices: SEED, }, url.includes("/location",) ? 500 : 200,);
 
@@ -177,8 +177,7 @@ describeOrSkip("selectChoice effects", () => {
   test("split consequence with two valid branches POSTs the split endpoint", async () => {
     await boot();
     const branches = [{ locationId: "loc-a", actorIds: ["x",], }, { locationId: "loc-b", actorIds: ["y", "z",], },];
-    apiHandler = () =>
-      jsonRes({ choice: { choice: { ...SEED[0], consequences: { action: "split", branches, }, }, }, },);
+    apiHandler = () => jsonRes({ choice: { ...SEED[0], consequences: { action: "split", branches, }, }, },);
 
     const result = await selectChoice("c1",);
     expect(result?.splitTriggered,).toBe(true,);
@@ -193,19 +192,17 @@ describeOrSkip("selectChoice effects", () => {
     apiHandler = () =>
       jsonRes({
         choice: {
-          choice: {
-            ...SEED[0],
-            consequences: {
-              action: "split",
-              branches: [
-                null,
-                "junk",
-                { locationId: "loc-a", actorIds: ["x",], },
-                { locationId: 7, actorIds: ["q",], },
-                { locationId: "loc-b", actorIds: [1, "z", {},], },
-                { locationId: "loc-c", actorIds: [], },
-              ],
-            },
+          ...SEED[0],
+          consequences: {
+            action: "split",
+            branches: [
+              null,
+              "junk",
+              { locationId: "loc-a", actorIds: ["x",], },
+              { locationId: 7, actorIds: ["q",], },
+              { locationId: "loc-b", actorIds: [1, "z", {},], },
+              { locationId: "loc-c", actorIds: [], },
+            ],
           },
         },
       },);
@@ -220,10 +217,8 @@ describeOrSkip("selectChoice effects", () => {
     apiHandler = () =>
       jsonRes({
         choice: {
-          choice: {
-            ...SEED[0],
-            consequences: { action: "split", branches: [{ locationId: "loc-a", actorIds: ["x",], },], },
-          },
+          ...SEED[0],
+          consequences: { action: "split", branches: [{ locationId: "loc-a", actorIds: ["x",], },], },
         },
       },);
 
@@ -240,7 +235,7 @@ describeOrSkip("selectChoice effects", () => {
       branches: [{ locationId: "a", actorIds: ["x",], }, { locationId: "b", actorIds: ["y",], },],
     };
 
-    apiHandler = () => jsonRes({ choice: { choice: { ...SEED[0], consequences: consequence, }, }, },);
+    apiHandler = () => jsonRes({ choice: { ...SEED[0], consequences: consequence, }, },);
     feHandler = () => jsonRes({ error: "no", }, 500,);
     expect((await selectChoice("c1",))?.splitTriggered,).toBe(false,);
     feHandler = () => {
@@ -254,7 +249,7 @@ describeOrSkip("selectChoice effects", () => {
     await boot();
     apiHandler = () =>
       jsonRes({
-        choice: { choice: { ...SEED[0], consequences: { action: "reunite", secondaryChatId: "chat-2", }, }, },
+        choice: { ...SEED[0], consequences: { action: "reunite", secondaryChatId: "chat-2", }, },
       },);
 
     const result = await selectChoice("c1",);
@@ -271,7 +266,7 @@ describeOrSkip("selectChoice effects", () => {
     feHandler = () => jsonRes({}, 500,);
     expect((await selectChoice("c1",))?.reunionTriggered,).toBe(false,);
     apiHandler = () =>
-      jsonRes({ choice: { choice: { ...SEED[0], consequences: { action: "reunite", secondaryChatId: 42, }, }, }, },);
+      jsonRes({ choice: { ...SEED[0], consequences: { action: "reunite", secondaryChatId: 42, }, }, },);
 
     feCalls = [];
     expect((await selectChoice("c1",))?.reunionTriggered,).toBe(false,);
