@@ -152,7 +152,7 @@ async function collectBlenderFrames(
       }
 
       let timer: ReturnType<typeof setTimeout> | undefined;
-      let chunk: ReadableStreamDefaultReadResult<Uint8Array>;
+      let chunk: Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>;
       try {
         chunk = await Promise.race([
           reader.read(),
