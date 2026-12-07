@@ -255,7 +255,7 @@ export function createTimescaleService(db: Kysely<DB>, options: TimescaleOptions
       await db
         .updateTable("world_timescale",)
         .set({
-          advanced_minutes: sql`advanced_minutes + ${worldMinutes}` as unknown as number,
+          advanced_minutes: sql<number>`advanced_minutes + ${worldMinutes}`,
           updated_at: now().toISOString(),
         },)
         .where("world_id", "=", worldId,)
