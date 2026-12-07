@@ -67339,6 +67339,20 @@
     "title": "Timeline steering: close roll race and empty timelineId gap",
     "type": "TASK"
   },
+  "TASK-TLS-AWARE-PROBE-FOR-LOLO-AUTOSTART": {
+    "hash": "2a4f12b",
+    "git_issue": "2a4f12b",
+    "extid": "TASK-TLS-AWARE-PROBE-FOR-LOLO-AUTOSTART",
+    "type": "TASK",
+    "title": "TLS-aware probe for lolo autostart",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-interaction-surfaces-audit.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-tls-aware-probe-for-lolo-autostart.md",
+    "status": "open"
+  },
   "TASK-TLS-CIPHER-SUITE-HARDENING-AND-SECURE-DEFAULTS": {
     "epic": "epic-certificate-and-tls-management",
     "extid": "TASK-TLS-CIPHER-SUITE-HARDENING-AND-SECURE-DEFAULTS",
