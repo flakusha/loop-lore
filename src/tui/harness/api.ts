@@ -3,8 +3,10 @@
 
 import type { Static, } from "@sinclair/typebox";
 import type {
+  HarnessDiscoveredModelSchema,
   HarnessEscalationDecisionResponse,
   HarnessEscalationsResponse,
+  HarnessModelsResponse,
   HarnessPendingEscalationSchema,
   HarnessPendingPermission,
   HarnessPermissionDecisionResponse,
@@ -37,6 +39,10 @@ export type QueueCancelResponse = Static<typeof HarnessQueueCancelResponse>;
 export type PendingEscalation = Static<typeof HarnessPendingEscalationSchema>;
 export type EscalationsView = Static<typeof HarnessEscalationsResponse>;
 export type EscalationDecisionResponse = Static<typeof HarnessEscalationDecisionResponse>;
+
+/** Model discovery wire shapes, derived from the canonical admin schema. */
+export type DiscoveredModel = Static<typeof HarnessDiscoveredModelSchema>;
+export type ModelsView = Static<typeof HarnessModelsResponse>;
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -228,6 +234,17 @@ export async function decideEscalation(
 ): Promise<HarnessFetchResult<EscalationDecisionResponse>> {
   const url = `${API_BASE}/api/v1/harness/escalations/${encodeURIComponent(id,)}/${decision}`;
   return buildResult(await postAction(url, sessionToken,),);
+}
+
+/**
+ * Load the read-only harness model discovery list (profiles in preference order).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the discovered models
+ */
+export async function loadModels(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ModelsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/models`, sessionToken,);
 }
 
 /** The acknowledgement body both decision POSTs share. */

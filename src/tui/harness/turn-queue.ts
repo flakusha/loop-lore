@@ -97,7 +97,11 @@ export class TurnQueue {
    */
   async cancel(sessionToken: string | undefined,): Promise<void> {
     const target = this.highlighted();
-    if (!target || target.status !== "queued" || this.cancelling) { return; }
+    if (!target || this.cancelling) { return; }
+    if (target.status !== "queued") {
+      this.error = "only queued turns can be cancelled";
+      return;
+    }
 
     this.cancelling = true;
     try {

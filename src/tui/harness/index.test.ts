@@ -10,7 +10,13 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { stripRows, tick, } from "../test-support";
-import { type PendingEscalation, type PendingPermission, type QueuedTurn, setFetch, } from "./api";
+import {
+  type DiscoveredModel,
+  type PendingEscalation,
+  type PendingPermission,
+  type QueuedTurn,
+  setFetch,
+} from "./api";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -98,6 +104,15 @@ const ESCALATION: PendingEscalation = {
   rationale: "write outside the sandbox",
   createdAt: "2026-01-01T00:00:00.000Z",
 };
+
+/** One discovered model, enough to make the read-only pane observable. */
+const MODEL: DiscoveredModel = {
+  profile: "omp-main",
+  harness: "opencode",
+  model: "gpt-5",
+  source: "harness",
+  capabilities: null,
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -114,6 +129,7 @@ function route(
   asks: PendingPermission[] = [],
   turns: QueuedTurn[] = [QUEUED_TURN,],
   escalations: PendingEscalation[] = [ESCALATION,],
+  models: DiscoveredModel[] = [MODEL,],
 ): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
@@ -121,6 +137,7 @@ function route(
       if (url.includes("/queue",)) { return ok({ items: turns, } as T,); }
       if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
       if (url.includes("/escalations",)) { return ok({ items: escalations, } as T,); }
+      if (url.includes("/models",)) { return ok({ items: models, } as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -392,6 +409,33 @@ describe("HarnessView", () => {
     await tick();
 
     expect(posts,).toEqual(["POST /api/v1/harness/escalations/esc-1/deny",],);
+  });
+
+  it("Tab reaches the read-only models pane; decision keys post nothing", async () => {
+    route(RUNS, [ASK,], [QUEUED_TURN,], [ESCALATION,], [MODEL,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getModels(),).toHaveLength(1,);
+
+    for (let i = 0; i < 4; i++) { view.handleInput("\t",); }
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Models ←",);
+    view.handleInput("a",);
+    view.handleInput("d",);
+    view.handleInput("x",);
+    await tick();
+
+    expect(posts,).toEqual([],); // no profile, key or escalation writes from this pane
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {
