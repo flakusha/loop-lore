@@ -29,7 +29,11 @@ const PUNCTUATION_PAUSES: Record<string, number> = {
 };
 
 let activeAnimation: ReturnType<typeof requestAnimationFrame> | null = null;
+/** The pending per-char `setTimeout` — where the animation actually waits. */
+let activeTimeout: ReturnType<typeof setTimeout> | null = null;
 let activeResolve: (() => void) | null = null;
+/** Bumped by every skip so an already-fired timer becomes inert. */
+let activeGeneration = 0;
 
 /**
  * Check if user prefers reduced motion.
@@ -60,10 +64,14 @@ export function typewrite(
 
   return new Promise((resolve,) => {
     activeResolve = resolve;
+    const generation = ++activeGeneration;
     container.textContent = "";
     let index = 0;
 
     const revealNext = (): void => {
+      // Skip already fired (or a newer animation started): a stale timer must
+      // stay inert instead of appending a stale character onto the full text.
+      if (generation !== activeGeneration) { return; }
       if (index >= text.length) {
         activeAnimation = null;
         activeResolve = null;
@@ -83,7 +91,7 @@ export function typewrite(
       }
 
       activeAnimation = requestAnimationFrame(() => {
-        setTimeout(revealNext, delay,);
+        activeTimeout = setTimeout(revealNext, delay,);
       },);
     };
 
@@ -98,6 +106,15 @@ export function typewrite(
  * @returns {void}
  */
 export function skipTypewrite(container: HTMLElement, fullText: string,): void {
+  // Invalidate any revealNext that already fired or fires later: the rAF id
+  // is stale within one frame (the loop lives in the setTimeout wait), so
+  // cancelAnimationFrame alone cannot stop the pending per-char timer.
+  activeGeneration++;
+  if (activeTimeout !== null) {
+    clearTimeout(activeTimeout,);
+    activeTimeout = null;
+  }
+
   if (activeAnimation !== null) {
     cancelAnimationFrame(activeAnimation,);
     activeAnimation = null;
