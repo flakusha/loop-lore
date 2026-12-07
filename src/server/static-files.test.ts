@@ -176,6 +176,14 @@ describeOrSkip("handleDocsRequest", () => {
     expect(await res?.text(),).toContain("Docs Root",);
   });
 
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
+  });
+
   test("serves the docs root index for /docs/", async () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "index.html", "<html>Docs Root</html>",);
