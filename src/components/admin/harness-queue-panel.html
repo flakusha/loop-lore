@@ -19,28 +19,39 @@
       </button>
     </div>
 
-    <div
-      x-show="sharedAdmission !== ''"
-      style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
-      x-text="sharedAdmission"
-      data-testid="harness-queue-occupancy"
-    >
-    </div>
+    <div style="display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3)">
+      <div
+        x-show="sharedAdmission !== ''"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="sharedAdmission"
+        data-testid="harness-queue-occupancy"
+      >
+      </div>
 
-    <div
-      x-show="profileAdmission !== ''"
-      style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
-      x-text="profileAdmission"
-      data-testid="harness-queue-profile-occupancy"
-    >
-    </div>
+      <div
+        x-show="profileAdmission !== ''"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="profileAdmission"
+        data-testid="harness-queue-profile-occupancy"
+      >
+      </div>
 
-    <div
-      x-show="liveFrame !== ''"
-      style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
-      x-text="liveFrame"
-      data-testid="harness-queue-live"
-    >
+      <div
+        x-show="liveFrame !== ''"
+        style="font-size: 12px; color: var(--text-secondary)"
+        x-text="liveFrame"
+        data-testid="harness-queue-live"
+      >
+      </div>
+
+      <button
+        class="btn btn-secondary btn-xs"
+        @click="load()"
+        :disabled="loading"
+        data-testid="harness-queue-refresh-inline"
+      >
+        {{{t("harnessQueue.refresh")}}}
+      </button>
     </div>
 
     <div style="padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px; margin-bottom: var(--space-4)">

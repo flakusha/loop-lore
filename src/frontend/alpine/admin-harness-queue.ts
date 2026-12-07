@@ -349,9 +349,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
         this.profileAdmission = formatProfileOccupancy(data.occupancy,);
       } catch (error) {
         this.error = harnessQueueErrorMessage(error, "harnessQueue.loadFailed",);
-        this.rows = [];
-        this.sharedAdmission = "";
-        this.profileAdmission = "";
+        // Keep the last good frame: a failed manual refresh must not blank the panel.
       } finally {
         this.loading = false;
       }
