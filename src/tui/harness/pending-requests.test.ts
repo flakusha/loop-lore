@@ -13,7 +13,7 @@ import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { decidePermission, loadPendingPermissions, setFetch, } from "./api";
 import { formatPendingPermission, formatPermissionInput, } from "./display";
-import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending";
+import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 
 afterEach(() => {
   setFetch(safeFetch,);
