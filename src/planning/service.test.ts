@@ -167,15 +167,17 @@ describe("createPlanningService", () => {
     expect(await service.listLinks(a.id,),).toHaveLength(1,);
   });
 
-  // `onConflict doNothing` + `executeTakeFirstOrThrow` means a duplicate edge
-  // returns NO row, so the call throws rather than resolving idempotently.
-  // Pinned so the route layer's error mapping is written against real
-  // behaviour instead of an assumed upsert.
-  test("addLink throws on a duplicate edge instead of duplicating it", async () => {
+  // Duplicate edges are idempotent: `onConflict doNothing` plus the
+  // existing-row fallback resolve to the stored link (route answers 201,
+  // not 500).
+  test("addLink resolves a duplicate edge to the existing link", async () => {
     const a = await service.create({ owner_id: ownerId, title: "a", },);
     const b = await service.create({ owner_id: ownerId, title: "b", },);
     await service.addLink(a.id, b.id, PlanLinkRelation.Blocks,);
-    expect(service.addLink(a.id, b.id, PlanLinkRelation.Blocks,),).rejects.toThrow();
+    const dup = await service.addLink(a.id, b.id, PlanLinkRelation.Blocks,);
+    expect(dup.from_id,).toBe(a.id,);
+    expect(dup.to_id,).toBe(b.id,);
+    expect(dup.relation,).toBe(PlanLinkRelation.Blocks,);
     // no duplicate row landed
     expect(await service.listLinks(a.id,),).toHaveLength(1,);
     // a different relation between the same pair IS a distinct edge
