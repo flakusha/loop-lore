@@ -114,8 +114,6 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Rejected GDPR export legs are logged** — a failed preferences or audit-log leg in the NSFW moderation export emits a structured warning and still degrades to `null`/`[]`, so an incomplete bundle is no longer silent.
 - **Game-state latest lookup keeps a legacy fallback** — a scoped lookup (`locationId` set) now also reaches pre-migration-031 NULL-location rows, ranking location-scoped rows first so a scoped snapshot wins on equal recency while legacy snapshots stay visible.
 
-
-
 - **Slash-less docs directory URLs answer 404 instead of 500** — `GET /docs/<existing-subdir>` without a trailing slash no longer reaches `readFileSync` on a directory (EISDIR → uncaught 500); the docs handler rejects directories with the same "Documentation not found" 404 as a missing document.
 - **The `docs.public` section whitelist actually matches sections** — the docs path kept its leading slash before the section was derived, so every section resolved to `"index"` and any configured whitelist 404'd every subsection page; the leading slash is stripped, so `docs.public: ["guide"]` serves `/docs/guide/*` and still 404s other sections.
 - **Equip slot conflicts compare mapped slots, not item categories** — the conflict check compared the raw `item_type`, so two different accessory-slot categories (e.g. `tool` then `misc`) could be equipped simultaneously, violating the one-per-slot invariant; the check now maps every equipped row through `slotForCategory` and conflicts on the shared slot.
