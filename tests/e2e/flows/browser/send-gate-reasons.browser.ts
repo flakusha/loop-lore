@@ -149,6 +149,16 @@ describe("Composer send-gate reason matrix", () => {
           if (!state) { throw new Error(`Missing chatState data on ${selector}`,); }
 
           state.sendBlockedReason = value;
+
+          // The write goes through Alpine's reactive proxy, but the hint's
+          // x-show/x-text effects captured their dependencies while the
+          // production getter was still installed. Re-run those effects so the
+          // bindings actually re-read the writable reason slot on every case
+          // instead of relying on an incidental refresh from unrelated state.
+          const hint = document.querySelector<HTMLElement>("[data-testid='turn-skip-hint']",);
+          for (const bound of hint ? [hint, ...hint.querySelectorAll<HTMLElement>("*",),] : []) {
+            (bound as HTMLElement & { _x_runEffects?: () => void })._x_runEffects?.();
+          }
         },
         [CHAT_STATE, reason,] as [string, string | null,],
       );
@@ -194,16 +204,37 @@ describe("Composer send-gate reason matrix", () => {
           return button?.disabled === true && button.title === hint;
         }, 10_000,);
 
+        // Web-first DOM assertion: the hint's visibility must follow the same
+        // explicit state/DOM synchronization as the disabled-button check.
+        // The predicate is serialized into the page, so its expected value is
+        // baked into one of two literal variants (no captured locals).
+        const hintIsVisible = () => {
+          const hintEl = document.querySelector<HTMLElement>("[data-testid='turn-skip-hint']",);
+          if (!hintEl) { return false; }
+          const style = getComputedStyle(hintEl,);
+          const box = hintEl.getBoundingClientRect();
+          const action = hintEl.querySelector<HTMLElement>("[data-testid='turn-skip-hint-action']",);
+          const actionBox = action?.getBoundingClientRect();
+          return style.display !== "none" && style.visibility !== "hidden" &&
+            box.width > 0 && box.height > 0 &&
+            action !== null && getComputedStyle(action,).visibility !== "hidden" &&
+            actionBox !== undefined && actionBox.width > 0 && actionBox.height > 0;
+        };
+
+        const hintIsHidden = () => {
+          const hintEl = document.querySelector<HTMLElement>("[data-testid='turn-skip-hint']",);
+          if (!hintEl) { return true; }
+          const style = getComputedStyle(hintEl,);
+          const box = hintEl.getBoundingClientRect();
+          return style.display === "none" || style.visibility === "hidden" ||
+            box.width === 0 || box.height === 0;
+        };
+
+        await waitForDomState(page, skip ? hintIsVisible : hintIsHidden, 10_000,);
+
         const hint = page.locator("[data-testid='turn-skip-hint']",);
         if (skip) {
-          await hint.waitFor({ state: "visible", timeout: 10_000, },);
           expect((await hint.locator("span",).textContent())?.trim(),).toBe(text,);
-          await hint.locator("[data-testid='turn-skip-hint-action']",).waitFor({
-            state: "visible",
-            timeout: 10_000,
-          },);
-        } else {
-          await hint.waitFor({ state: "hidden", timeout: 10_000, },);
         }
       }
 
