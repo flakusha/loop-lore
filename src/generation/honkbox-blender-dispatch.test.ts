@@ -222,6 +222,51 @@ describe("dispatchHonkboxBlenderJob", () => {
     expect(after.length,).toBe(before.length,);
   });
 
+  test("a stalled event stream rejects within the collection deadline", async () => {
+    const { db, ownerId, } = await makeDb();
+    const cancelled: Array<boolean> = [];
+    globalThis.fetch = (async (url: string | URL | Request,) => {
+      const href = String(url,);
+      if (href === `${BASE}/jobs/blender`) {
+        return Response.json({ job_id: JOB_ID, status: "queued", }, { status: 202, },);
+      }
+
+      if (href === `${BASE}/events`) {
+        // Never yields and never closes: a hung honkbox worker.
+        const body = new ReadableStream<Uint8Array>({
+          start(controller,) {
+            controller.enqueue(new TextEncoder().encode("event: keepalive\n\n",),);
+          },
+          cancel() {
+            cancelled.push(true,);
+          },
+        },);
+
+        return new Response(body, { headers: { "content-type": "text/event-stream", }, },);
+      }
+
+      throw new Error(`unexpected fetch ${href}`,);
+    }) as typeof fetch;
+
+    const outcome = await dispatchHonkboxBlenderJob({
+      ...target(),
+      request: requestBody() as never,
+      database: db,
+      uploadDir: makeUploadDir(),
+      ownerId,
+      links: [],
+      collectDeadlineMs: 50,
+    },);
+
+    expect(outcome,).toEqual({
+      ok: false,
+      reason: "failed",
+      detail: expect.stringContaining("deadline",),
+    },);
+
+    expect(await db.selectFrom("assets",).select("id",).execute(),).toHaveLength(0,);
+  }, { timeout: 5_000, },);
+
   test("a job with no model frame writes nothing", async () => {
     const { db, ownerId, } = await makeDb();
     stubHonkbox(frame({ event: "job_finished", id: JOB_ID, status: "ok", },), {},);

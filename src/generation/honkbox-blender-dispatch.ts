@@ -43,6 +43,13 @@ import {
 
 const REQUIRED_FEATURES = ["jobs", "blender", "artifactDelivery", "events",] as const;
 
+/**
+ * Overall deadline for the SSE event-collection loop. safeFetch exempts
+ * streaming bodies from its timeout, so a stalled honkbox event stream must
+ * be cut here or the request never settles.
+ */
+const COLLECT_DEADLINE_MS = 10 * 60 * 1000;
+
 /** Capability-ready honkbox endpoint, or undefined when not configured. */
 export interface HonkboxBlenderTarget {
   readonly endpoint: HonkboxEndpoint;
@@ -61,6 +68,8 @@ export interface DispatchHonkboxBlenderJobOptions extends HonkboxBlenderTarget {
   readonly localAdmission?: boolean;
   /** Replay key for the Blender submit, 1..=128 characters when supplied. */
   readonly idempotencyKey?: string;
+  /** Overall deadline for the SSE event-collection loop. Defaults to {@link COLLECT_DEADLINE_MS}. */
+  readonly collectDeadlineMs?: number;
 }
 
 /** Persisted GLB, or a named terminal job outcome; errors throw. */
@@ -119,6 +128,7 @@ function parseBlenderSseEnvelope(frame: string,): BlenderSseEnvelope {
 async function collectBlenderFrames(
   events: Response,
   jobId: string,
+  deadlineMs: number = COLLECT_DEADLINE_MS,
 ): Promise<
   | { readonly ok: true; readonly frames: HonkboxJobEvent[] }
   | { readonly ok: false; readonly reason: "cancelled" | "failed"; readonly detail: string }
@@ -129,9 +139,40 @@ async function collectBlenderFrames(
   const reader = events.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
+  const deadline = Date.now() + deadlineMs;
   try {
     for (;;) {
-      const { done, value, } = await reader.read();
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return {
+          ok: false,
+          reason: "failed",
+          detail: `job ${jobId} event stream exceeded the ${deadlineMs}ms collection deadline`,
+        };
+      }
+
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await Promise.race([
+          reader.read(),
+          new Promise<never>((_resolve, reject,) => {
+            timer = setTimeout(() => {
+              reject(new Error("collect deadline",),);
+            }, remaining,);
+          },),
+        ],);
+      } catch {
+        return {
+          ok: false,
+          reason: "failed",
+          detail: `job ${jobId} event stream exceeded the ${deadlineMs}ms collection deadline`,
+        };
+      } finally {
+        clearTimeout(timer,);
+      }
+
+      const { done, value, } = chunk;
       if (done) { break; }
       buf += decoder.decode(value, { stream: true, },);
       let idx: number;
@@ -160,7 +201,10 @@ async function collectBlenderFrames(
       }
     }
   } finally {
-    reader.releaseLock();
+    // Every early return (terminal events, deadline) must close the socket.
+    try {
+      await reader.cancel();
+    } catch { /* stream already closed */ }
   }
 
   return { ok: true, frames, };
@@ -195,7 +239,12 @@ export async function dispatchHonkboxBlenderJob(
   // ponytail: no /jobs snapshot recovery here, unlike the image ingest — a
   // dropped frame surfaces as no-model-artifact; add the reconcile pass when
   // the route needs the same gap cover.
-  const collected = await collectBlenderFrames(events, submitted.job_id,);
+  const collected = await collectBlenderFrames(
+    events,
+    submitted.job_id,
+    opts.collectDeadlineMs ?? COLLECT_DEADLINE_MS,
+  );
+
   if (!collected.ok) { return collected; }
 
   const persisted = await persistHonkboxBlenderGlb({
