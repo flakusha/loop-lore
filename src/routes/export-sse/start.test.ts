@@ -74,7 +74,11 @@ async function startStream(): Promise<Response> {
     },),);
 
   return await app.handle(
-    new Request("http://localhost/api/export/progress", { method: "POST", },),
+    new Request("http://localhost/api/export/progress", {
+      method: "POST",
+      headers: { "content-type": "application/json", },
+      body: "{}",
+    },),
   );
 }
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import crypto from "node:crypto";
 import { loadConfig, } from "../../config/load";
 import { getLogger, type Logger, } from "../../logger";
 import { resolveUserIdFromRequest, } from "../../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, } from "../http-utils";
-import { jobs, processExport, sseData, storeExportJob, } from "./jobs";
+import { type ExportSseBody, jobs, processExport, sseData, storeExportJob, } from "./jobs";
 import type { ExportJob, HandlerOpts, } from "./types";
 
 /**
@@ -67,7 +67,7 @@ export function startRoutes(
       // Start processing in background
       void (async () => {
         try {
-          await runExport(jobId, ctx.request, database, userId,);
+          await runExport(jobId, ctx.body as ExportSseBody, database, userId,);
         } catch (error) {
           log()?.error(
             "Export job failed",
@@ -174,6 +174,11 @@ export function startRoutes(
         },
       },);
     }, {
+      body: t.Object({
+        include: t.Optional(t.Array(t.String({ maxLength: 32, },),),),
+        format: t.Optional(t.String({ maxLength: 16, },),),
+        chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
+      },),
       response: {
         200: SuccessResponse,
         401: ErrorResponse,

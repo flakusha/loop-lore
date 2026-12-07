@@ -120,16 +120,25 @@ function sseData(obj: unknown,): string {
   return `data: ${r.ok ? r.value : '{"type":"error","error":"serialize failed"}'}\n\n`;
 }
 
+/** Validated SSE-export request body (same shape the plain export route takes). */
+export interface ExportSseBody {
+  include?: string[];
+  format?: string;
+  chat_ids?: string[];
+}
+
 /**
  * @param jobId
- * @param request
+ * @param body - the ALREADY-PARSED request body (Elysia has consumed the
+ *   request stream before this runs; re-reading it would throw and silently
+ *   fall back to the default include list)
  * @param database
  * @param userId
  * @returns resolves once the job has finished and left the in-memory store
  */
 async function processExport(
   jobId: string,
-  request: Request,
+  body: ExportSseBody,
   database: Kysely<DB>,
   userId: string,
 ): Promise<void> {
@@ -137,16 +146,9 @@ async function processExport(
   if (!job) { return; }
 
   try {
-    let body: Record<string, unknown> = {};
-    try {
-      body = (await request.json()) as Record<string, unknown>;
-    } catch {
-      // Empty body is fine
-    }
-
-    const include = (body.include as string[]) ?? ["characters", "chats",];
-    const format = (body.format as string) ?? "json";
-    const chatIds = body.chat_ids as string[] | undefined;
+    const include = body.include ?? ["characters", "chats",];
+    const format = body.format ?? "json";
+    const chatIds = body.chat_ids;
 
     const zip = new JSZip();
     const counts: Record<string, number> = {};
