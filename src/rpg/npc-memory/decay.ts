@@ -109,7 +109,9 @@ export async function decayMemories(db: Kysely<DB>, now: Date,): Promise<DecaySw
     // an unparseable stamp is measured from the epoch so a malformed row
     // decays fully instead of pinning itself in the store forever.
     const since = parseExpiryMs(row.last_reinforced_at,);
-    const elapsedDays = (since === null ? 0 : nowMs - since) / MS_PER_DAY;
+    // A null `since` measures from the epoch, so a malformed stamp has
+    // elapsed effectively forever and decays fully in one sweep.
+    const elapsedDays = (since === null ? nowMs : nowMs - since) / MS_PER_DAY;
     const next = clampImportance(
       row.importance - decayLoss({
         importance: row.importance,
