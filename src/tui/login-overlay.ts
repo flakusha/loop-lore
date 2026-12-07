@@ -39,9 +39,8 @@ const HINT = "Tab: switch field | Enter: sign in | Esc: close";
 
 /** Full-screen sign-in form. */
 export class LoginOverlay implements Component, Focusable {
-
   focused = false;
-
+  private visibleFlag = false;
 
   private field: "user" | "pass" = "user";
 
@@ -60,6 +59,7 @@ export class LoginOverlay implements Component, Focusable {
   private readonly onSignedIn: (() => void) | undefined;
 
   private readonly persistToken: (token?: string,) => void;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /** @param options - session token, repaint hooks and token callbacks */
   constructor(options: LoginOverlayOptions = {},) {
@@ -77,10 +77,12 @@ export class LoginOverlay implements Component, Focusable {
     this.password.prompt = "pass: ";
     this.password.mask = true;
     this.username.focused = true;
+  }
 
   /** @returns true while the form owns the keyboard */
   isTyping(): boolean {
     return this.visibleFlag;
+  }
 
   /**
    * The form reserves printable keys (including `q`) and its own Enter/Tab.
@@ -91,6 +93,7 @@ export class LoginOverlay implements Component, Focusable {
   capturesInput(data: string,): boolean {
     return this.visibleFlag && !SHELL_KEYS.some((key,) => matchesKey(data, key,)) &&
       !matchesKey(data, "escape",) && !matchesKey(data, "ctrl+c",);
+  }
 
   /** @param width */
   render(width: number,): readonly string[] {
@@ -108,6 +111,7 @@ export class LoginOverlay implements Component, Focusable {
       ...renderFramed({ title: "Sign in", rows: body, width, },),
       ` ${tagsToAnsi(this.status,)}`,
     ];
+  }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
@@ -130,28 +134,33 @@ export class LoginOverlay implements Component, Focusable {
     const input = this.field === "user" ? this.username : this.password;
     input.handleInput(data,);
     this.requestRender();
+  }
 
   /** Show the empty form. */
   show(): void {
     this.visibleFlag = true;
     this.status = HINT;
     this.requestRender();
+  }
 
   /** Hide the form and drop the in-memory secret. */
   hide(): void {
     this.visibleFlag = false;
     this.password.setValue("",);
     this.requestRender();
+  }
 
   /** @returns true when the form was open and is now closed */
   dismiss(): boolean {
     if (!this.visibleFlag) { return false; }
     this.hide();
     return true;
+  }
 
   /** @returns whether the form is currently shown */
   isVisible(): boolean {
     return this.visibleFlag;
+  }
 
   /** POST credentials, verify /auth/me, then persist the cookie token. */
   private async submit(): Promise<void> {
@@ -197,6 +206,7 @@ export class LoginOverlay implements Component, Focusable {
     } finally {
       this.submitting = false;
     }
+  }
 
   private readonly onSessionTokenChange: ((token?: string,) => void) | undefined;
 }

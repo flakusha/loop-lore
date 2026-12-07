@@ -113,11 +113,7 @@ afterEach(() => {
   setModelsFetch(safeFetch,);
   setApiBase(originalApiBase,);
 },);
-afterEach(() => {
-  setAssetFetch(safeFetch,);
-  setModelsFetch(safeFetch,);
-  setApiBase(originalApiBase,);
-},);
+
 afterEach(() => {
   setAssetFetch(safeFetch,);
   setModelsFetch(safeFetch,);
@@ -129,6 +125,13 @@ afterEach(() => {
   setModelsFetch(safeFetch,);
   setApiBase(originalApiBase,);
 },);
+
+afterEach(() => {
+  setAssetFetch(safeFetch,);
+  setModelsFetch(safeFetch,);
+  setApiBase(originalApiBase,);
+},);
+
 /**
  * Resource contract: every TUIApp constructed here is tracked and stopped in
  * `afterEach` (TUI.stop is idempotent, so the smoke test's own stop is
@@ -168,10 +171,12 @@ afterEach(() => {
     setGlobalLogger(savedLogger,);
   }
 },);
+
 function trackApp(app: TUIApp,): TUIApp {
   createdApps.push(app,);
   return app;
 }
+
 const originalApiBase = API_BASE;
 
 /** Every app test injects a fake handle; no real spawn or network. */
@@ -181,6 +186,7 @@ function readyAutostart(apiBase: string = API_BASE,): StartLocalServer {
     handle: { apiBase, stop: async (): Promise<void> => undefined, },
   });
 }
+
 describe("global key router", () => {
   it("Escape quits when nothing is open", () => {
     const { host, log, } = buildHost();

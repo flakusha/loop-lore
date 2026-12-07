@@ -47,21 +47,6 @@ import type { InferValue, } from "../src/cli/parser";
 
 import { ensureLocalServer, } from "../src/cli/server-autostart";
 
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
-
-
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
-
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
  *
@@ -203,10 +188,6 @@ Environment:
   LOOP_LORE_API_BASE_URL   API base URL (default: http://localhost:3000)
   LOOP_LORE_NO_AUTOSTART=1   Disable local server autostart
 `;
-
-// hint: Structural and logic conflict. Both design and behavior differ.
-
-// hint: Structural and logic conflict. Both design and behavior differ.
 
 /** Flags consumed only by the non-streaming generate path. */
 const STREAM_IGNORED_FLAGS = [
@@ -646,10 +627,16 @@ function runHelp(cmd: HelpCommand,): void {
   process.exitCode = 0;
 }
 
-async function main(): Promise<void> {
-  // Zero argv keeps the legacy TUI launch. Any argv goes through the grammar,
-  // so an unknown command is a parse error instead of an accidental TUI boot.
-  if (process.argv.length <= 2) {
+export async function main(argv: string[] = process.argv.slice(2,),): Promise<void> {
+  // `--no-autostart` is a global escape hatch, not grammar: strip it before
+  // parsing and forward it to the server boot below.
+  const noAutoStart = argv.includes("--no-autostart",);
+  const filtered = noAutoStart ? argv.filter((arg,) => arg !== "--no-autostart") : argv;
+  // Zero argv keeps the legacy TUI launch (after autostart). Any argv goes
+  // through the grammar, so an unknown command is a parse error instead of
+  // an accidental TUI boot.
+  if (filtered.length === 0) {
+    await ensureLocalServer({ noAutoStart, },);
     createTUIApp();
     return;
   }
@@ -673,13 +660,15 @@ async function main(): Promise<void> {
     help: { option: { names: ["-h", "--help",], }, },
     showDefault: true,
     errorExitCode: 2,
+    args: filtered,
   },);
 
   const token = resolveToken(parsed.token,);
   const command = parsed.command;
   if (command.action !== "uninstall" && command.action !== "backends") {
-    await ensureLocalServer();
+    await ensureLocalServer({ noAutoStart, },);
   }
+
   if (command.action === "chat") { await runChat(command.sub, parsed.json, token,); }
   else if (command.action === "generate") { await runGenerate(command, parsed.json, token,); }
   else if (command.action === "assets") { await runAssets(command.sub, parsed.json, token,); }

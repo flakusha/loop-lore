@@ -391,9 +391,12 @@ describe("bin/lolo.ts dispatch", () => {
         ["whoami", "--token", "cli-token", "--json",],
       ]
     ) {
-      const result = run(...args,);
-      expect(result.exitCode,).toBe(1,);
-      expect(result.stderr,).not.toContain("unknown",);
+      const proc = Bun.spawnSync(["bun", BIN, ...args,], {
+        env: { ...process.env, LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1", LOOP_LORE_NO_AUTOSTART: "1", },
+      },);
+
+      expect(proc.exitCode,).toBe(1,);
+      expect(proc.stderr.toString(),).not.toContain("unknown",);
     }
   });
 

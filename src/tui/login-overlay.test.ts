@@ -150,7 +150,6 @@ describe("LoginOverlay", () => {
     expect(overlay.isVisible(),).toBe(false,);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   it("ignores a second Enter while sign-in is in flight", async () => {
     const gates = [
       Promise.withResolvers<FetchResult<unknown>>(),
@@ -178,6 +177,7 @@ describe("LoginOverlay", () => {
     overlay.handleInput("\t",);
     type(overlay, "hunter2",);
     overlay.handleInput("\r",);
+    await flush();
     expect(overlay.render(70,).join("\n",),).toContain("Signing in…",);
     overlay.handleInput("\r",);
 
@@ -198,6 +198,7 @@ describe("LoginOverlay", () => {
     // The guard resets in finally: a later submit goes through and clears the new secret.
     type(overlay, "hunter2",);
     overlay.handleInput("\r",);
+    await flush();
     expect(loginCalls,).toBe(2,);
     expect(overlay.render(70,).join("\n",),).toContain("Signing in…",);
     gates[1]!.resolve({
@@ -210,6 +211,8 @@ describe("LoginOverlay", () => {
     await flush();
     await flush();
     expect(overlay.render(70,).join("\n",),).not.toContain("hunter2",);
+  });
+
   it("waits for server readiness instead of blaming credentials", async () => {
     const gate = Promise.withResolvers<void>();
     let logins = 0;

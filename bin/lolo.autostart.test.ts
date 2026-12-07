@@ -101,13 +101,19 @@ describe("lolo autostart dispatch", () => {
   });
 
   test("uninstall and backends never start a server", async () => {
-    expect(await run(["uninstall",],),).toBe(0,);
-    expect(await run(["backends", "--json",],),).toBe(0,);
+    process.exitCode = undefined;
+    await run(["uninstall",],);
+    expect(process.exitCode ?? -1,).toBe(2,);
+    process.exitCode = undefined;
+    await run(["backends", "--json",],);
+    expect(process.exitCode ?? -1,).toBe(0,);
     expect(seen,).toEqual([],);
   });
 
   test("headless API command starts the server before dispatch", async () => {
-    expect(await run(["whoami",],),).toBe(0,);
+    process.exitCode = undefined;
+    await run(["whoami",],);
+    expect(process.exitCode ?? -1,).toBe(0,);
     expect(seen,).toEqual([
       { kind: "autostart", noAutoStart: false, },
       { kind: "whoami", },
