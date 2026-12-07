@@ -155,7 +155,7 @@ describeOrSkip("selectChoice", () => {
     apiHandler = (url,) =>
       jsonRes(
         url.includes("/select",)
-          ? { choice: { choice: { ...SEED[0], relationship_impact: { rival: 1, }, }, }, }
+          ? { choice: { ...SEED[0], relationship_impact: { rival: 1, }, }, }
           : { choices: SEED, },
       );
 
