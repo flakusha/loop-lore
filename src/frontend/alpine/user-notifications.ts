@@ -121,11 +121,15 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {Promise<void>}
      */
     async markRead(id: string,) {
-      await apiFetch(`/api/v1/notifications/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", },
-        body: jsonBody({ read: true, },),
-      },);
+      try {
+        await apiFetch(`/api/v1/notifications/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ read: true, },),
+        },);
+      } catch {
+        return; // flaky network / non-2xx: keep state, no unhandled rejection
+      }
 
       this.items = Array.from(this.items, (i,) => (i.id === id ? { ...i, read: 1, } : i),);
       let unread = 0;
@@ -137,7 +141,12 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {Promise<void>}
      */
     async markAllRead() {
-      await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+      try {
+        await apiFetch("/api/v1/notifications/read-all", { method: "PATCH", },);
+      } catch {
+        return; // flaky network / non-2xx: keep state, no unhandled rejection
+      }
+
       this.items = Array.from(this.items, (i,) => ({ ...i, read: 1, }),);
       this.unreadCount = 0;
     },
@@ -147,7 +156,12 @@ globalThis.notificationsBell = function(): NotificationBellState {
      * @returns {Promise<void>}
      */
     async dismiss(id: string,) {
-      await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+      try {
+        await apiFetch(`/api/v1/notifications/${id}`, { method: "DELETE", },);
+      } catch {
+        return; // flaky network / non-2xx: keep state, no unhandled rejection
+      }
+
       const filteredItems: typeof this.items = [];
       for (const i of this.items) { if (i.id !== id) { filteredItems.push(i,); } }
       this.items = filteredItems;
