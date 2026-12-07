@@ -88,6 +88,22 @@ export async function exportUserData(
     thisL.getAuditLog(userId,),
   ],);
 
+  // A rejected leg must not silently shrink the GDPR export — the subject
+  // would receive an incomplete bundle with no trace of the gap.
+  if (preferences.status === "rejected") {
+    thisL.log.warn("Moderation GDPR export: preferences leg rejected", {
+      userId,
+      error: String(preferences.reason,),
+    },);
+  }
+
+  if (actions.status === "rejected") {
+    thisL.log.warn("Moderation GDPR export: audit-log leg rejected", {
+      userId,
+      error: String(actions.reason,),
+    },);
+  }
+
   const flagRows = await thisL.db.selectFrom("content_flags",).where("reporter_id", "=", userId,).orderBy(
     "created_at",
     "desc",
