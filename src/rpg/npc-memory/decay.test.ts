@@ -149,6 +149,20 @@ describe("decayMemories", () => {
     expect(await importanceOf(fragile.id,),).toBe(-1,);
   });
 
+  test("a malformed last_reinforced_at decays fully in one sweep", async () => {
+    const fragile = await addMemory({ content: "corrupt", importance: 50, decayRate: 5, },);
+    await db.updateTable("npc_memories",).set({ last_reinforced_at: "not-a-timestamp", },)
+      .where("id", "=", fragile.id,).execute();
+
+    clockMs += DAY_MS;
+    const result = await decayMemories(db, now(),);
+
+    // Measured from the epoch, so the elapsed time is effectively infinite
+    // and the row is forgotten instead of pinned forever.
+    expect(result.forgotten,).toBe(1,);
+    expect(await importanceOf(fragile.id,),).toBe(-1,);
+  });
+
   test("is idempotent when re-run at the same instant", async () => {
     await addMemory({ content: "stable", importance: 50, },);
     await decayMemories(db, now(),);
