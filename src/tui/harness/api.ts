@@ -3,6 +3,9 @@
 
 import type { Static, } from "@sinclair/typebox";
 import type {
+  HarnessEscalationDecisionResponse,
+  HarnessEscalationsResponse,
+  HarnessPendingEscalationSchema,
   HarnessPendingPermission,
   HarnessPermissionDecisionResponse,
   HarnessPermissionsView,
@@ -29,6 +32,11 @@ export type PermissionDecisionResponse = Static<typeof HarnessPermissionDecision
 export type QueuedTurn = Static<typeof HarnessQueuedTurnSchema>;
 export type QueueView = Static<typeof HarnessQueueResponse>;
 export type QueueCancelResponse = Static<typeof HarnessQueueCancelResponse>;
+
+/** Escalation wire shapes, derived from the same canonical admin schema. */
+export type PendingEscalation = Static<typeof HarnessPendingEscalationSchema>;
+export type EscalationsView = Static<typeof HarnessEscalationsResponse>;
+export type EscalationDecisionResponse = Static<typeof HarnessEscalationDecisionResponse>;
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -192,6 +200,33 @@ export async function cancelQueueTurn(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<QueueCancelResponse>> {
   const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/cancel`;
+  return buildResult(await postAction(url, sessionToken,),);
+}
+
+/**
+ * Load the pending repo-access escalation requests (oldest first).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the pending requests
+ */
+export async function loadEscalations(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/escalations`, sessionToken,);
+}
+
+/**
+ * Decide one escalation request — approving grants one later root change.
+ * @param id - the request row id
+ * @param decision - `approve` or `deny`
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the decision acknowledgement
+ */
+export async function decideEscalation(
+  id: string,
+  decision: PermissionDecision,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationDecisionResponse>> {
+  const url = `${API_BASE}/api/v1/harness/escalations/${encodeURIComponent(id,)}/${decision}`;
   return buildResult(await postAction(url, sessionToken,),);
 }
 

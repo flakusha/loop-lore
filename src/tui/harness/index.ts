@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 360
+// size-allow: 410
 /**
  * TUI Harness View (pi-tui)
  *
@@ -13,7 +13,7 @@
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
  * harness turns (`x` cancels a queued one). Tab cycles the Up/Down cursor
- * through runs, pending asks and the turn queue.
+ * through runs, pending asks, the turn queue and repo-access escalations.
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -26,11 +26,13 @@ import {
   loadRuns,
   loadStats,
   loadUsage,
+  type PendingEscalation,
   type PendingPermission,
   type PermissionDecision,
   type QueuedTurn,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+import { PendingEscalations, } from "./escalations";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 import { CANCEL_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
@@ -42,7 +44,9 @@ export function createHarnessView(options: HarnessViewOptions = {},): HarnessVie
 
 export {
   cancelQueueTurn,
+  decideEscalation,
   decidePermission,
+  loadEscalations,
   loadPendingPermissions,
   loadQueue,
   loadRunDetail,
@@ -84,8 +88,10 @@ export class HarnessView implements Component, Focusable {
   private readonly pending: PendingPermissions;
   /** Queued harness turns; only `queued` ones can be cancelled. */
   private readonly queue: TurnQueue;
+  /** Pending repo-access root-change requests. */
+  private readonly escalations: PendingEscalations;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -105,6 +111,7 @@ export class HarnessView implements Component, Focusable {
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
     this.pending = new PendingPermissions();
     this.queue = new TurnQueue();
+    this.escalations = new PendingEscalations();
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -142,6 +149,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(queueError,)}{/red-fg}`,);
     }
 
+    body.push(...this.escalations.render(inner, this.focus === "escalations",),);
+
+    const escalationError = this.failure ? null : this.escalations.loadError();
+    if (escalationError !== null) {
+      body.push(`{red-fg}Escalations unavailable: ${escapeMarkup(escalationError,)}{/red-fg}`,);
+    }
+
     if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.rows.length === 0) {
@@ -170,7 +184,12 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag) { return; }
 
     if (data === "\t" || matchesKey(data, "tab",)) {
-      this.focus = this.focus === "runs" ? "pending" : this.focus === "pending" ? "queue" : "runs";
+      this.focus = this.focus === "runs" ? "pending" : this.focus === "pending"
+        ? "queue"
+        : this.focus === "queue"
+        ? "escalations"
+        : "runs";
+
       this.requestRender();
       return;
     }
@@ -189,6 +208,13 @@ export class HarnessView implements Component, Focusable {
       }
 
       this.queue.handleInput(data,);
+    } else if (this.focus === "escalations" && this.escalations.hasItems()) {
+      if (data === APPROVE_KEY || data === DENY_KEY) {
+        void this.decideEscalation(data === APPROVE_KEY ? "approve" : "deny",);
+        return;
+      }
+
+      this.escalations.handleInput(data,);
     } else {
       this.menu.handleInput(data,);
     }
@@ -246,6 +272,9 @@ export class HarnessView implements Component, Focusable {
     await this.queue.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.escalations.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
@@ -294,6 +323,11 @@ export class HarnessView implements Component, Focusable {
     return this.queue.getItems();
   }
 
+  /** @returns the pending repo-access requests, oldest first */
+  getEscalations(): readonly PendingEscalation[] {
+    return this.escalations.getItems();
+  }
+
   /** @returns the highlighted row index */
   getCursor(): number {
     return this.menu.getCursor();
@@ -317,6 +351,18 @@ export class HarnessView implements Component, Focusable {
    */
   private async cancelQueued(): Promise<void> {
     await this.queue.cancel(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Approve or deny the highlighted escalation, then re-render.
+   * @param decision - `approve` or `deny`
+   * @throws never — a refusal lands on the escalation block's message
+   */
+  private async decideEscalation(decision: PermissionDecision,): Promise<void> {
+    if (!this.escalations.hasItems()) { return; }
+
+    await this.escalations.decide(decision, this.sessionToken,);
     this.requestRender();
   }
 

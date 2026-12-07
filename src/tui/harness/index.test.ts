@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { stripRows, tick, } from "../test-support";
-import { type PendingPermission, type QueuedTurn, setFetch, } from "./api";
+import { type PendingEscalation, type PendingPermission, type QueuedTurn, setFetch, } from "./api";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -88,6 +88,16 @@ const QUEUED_TURN: QueuedTurn = {
   createdAt: "2026-01-01T00:00:00.000Z",
   status: "queued",
 };
+
+/** One pending escalation, enough to make a decision observable. */
+const ESCALATION: PendingEscalation = {
+  id: "esc-1",
+  subjectId: "principal-1",
+  kind: "root_change",
+  targetPath: "/srv/project/notes.md",
+  rationale: "write outside the sandbox",
+  createdAt: "2026-01-01T00:00:00.000Z",
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -103,12 +113,14 @@ function route(
   runs: HarnessRunSummary[] = RUNS,
   asks: PendingPermission[] = [],
   turns: QueuedTurn[] = [QUEUED_TURN,],
+  escalations: PendingEscalation[] = [ESCALATION,],
 ): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       if (url.includes("/runs?",)) { return ok({ items: runs, } as T,); }
       if (url.includes("/queue",)) { return ok({ items: turns, } as T,); }
       if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
+      if (url.includes("/escalations",)) { return ok({ items: escalations, } as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -349,6 +361,37 @@ describe("HarnessView", () => {
     await tick();
 
     expect(paths,).toContain("/api/v1/harness/queue/turns/turn-2/cancel",);
+  });
+
+  it("Tab reaches escalations; a/d decide only from that pane", async () => {
+    route(RUNS, [ASK,], [QUEUED_TURN,], [ESCALATION,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getEscalations(),).toHaveLength(1,);
+
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("a",);
+    await tick();
+    expect(posts,).toEqual([],); // the queue pane owns the cursor, not escalations
+
+    view.handleInput("\t",);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Escalations ←",);
+    view.handleInput("d",);
+    await tick();
+
+    expect(posts,).toEqual(["POST /api/v1/harness/escalations/esc-1/deny",],);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {
