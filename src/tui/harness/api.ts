@@ -6,6 +6,8 @@ import type {
   HarnessDiscoveredModelSchema,
   HarnessEscalationDecisionResponse,
   HarnessEscalationsResponse,
+  HarnessLedgerResponse,
+  HarnessLedgerRowSchema,
   HarnessModelsResponse,
   HarnessPendingEscalationSchema,
   HarnessPendingPermission,
@@ -53,6 +55,10 @@ export type ModelsView = Static<typeof HarnessModelsResponse>;
 /** Settings view wire shapes, derived from the canonical admin schema. */
 export type SettingsView = Static<typeof HarnessSettingsResponse>;
 export type SettingsProfile = SettingsView["profiles"][number];
+
+/** Ledger wire shapes, derived from the canonical admin schema. */
+export type LedgerRow = Static<typeof HarnessLedgerRowSchema>;
+export type LedgerView = Static<typeof HarnessLedgerResponse>;
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -156,6 +162,19 @@ export async function loadStats(
  * @param sessionToken - admin session token
  * @returns the fetch result carrying the settings view
  */
+
+/**
+ * Read the raw harness usage ledger rows (insertion order).
+ * Read-only: the TUI never posts to the ledger route.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the ledger rows
+ */
+export async function loadLedger(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<LedgerView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
+}
+
 export async function loadSettings(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<SettingsView>> {

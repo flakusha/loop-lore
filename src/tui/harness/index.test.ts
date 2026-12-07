@@ -12,6 +12,7 @@ import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/type
 import { stripRows, tick, } from "../test-support";
 import {
   type DiscoveredModel,
+  type LedgerRow,
   type PendingEscalation,
   type PendingPermission,
   type QueuedTurn,
@@ -130,6 +131,14 @@ const SETTINGS: SettingsView = {
     availability: { available: true, version: "omp 1.2", },
   },],
 };
+
+/** One raw ledger row, enough to make the read-only pane observable. */
+const LEDGER_ROW: LedgerRow = {
+  profile: "omp-main",
+  dispatchesInWindow: 3,
+  tokensInDay: 1234,
+  quotaResetAt: Date.parse("2026-01-01T00:00:00.000Z",),
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -148,6 +157,7 @@ function route(
   escalations: PendingEscalation[] = [ESCALATION,],
   models: DiscoveredModel[] = [MODEL,],
   settings: SettingsView = SETTINGS,
+  ledger: LedgerRow[] = [LEDGER_ROW,],
 ): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
@@ -157,6 +167,7 @@ function route(
       if (url.includes("/escalations",)) { return ok({ items: escalations, } as T,); }
       if (url.includes("/models",)) { return ok({ items: models, } as T,); }
       if (url.includes("/settings",)) { return ok(settings as T,); }
+      if (url.includes("/ledger",)) { return ok({ items: ledger, } as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -496,6 +507,38 @@ describe("HarnessView", () => {
 
     expect(posts,).toEqual([],);
     expect(view.getSettings(),).toEqual(SETTINGS,);
+  });
+
+  it("Tab reaches the raw ledger pane; no key posts a write", async () => {
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getLedger(),).toEqual([LEDGER_ROW,],);
+
+    for (let i = 0; i < 6; i++) { view.handleInput("\t",); }
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Ledger ←",);
+    expect(rows,).toContain("3 disp  1234 tok  reset 2026-01-01T00:00:00.000Z",);
+
+    for (const key of ["a", "d", "x", "e", "n", "\r",]) {
+      view.handleInput(key,);
+    }
+
+    await tick();
+
+    expect(posts,).toEqual([],);
+    expect(view.getLedger(),).toEqual([LEDGER_ROW,],);
   });
 
   it("n opens the inline prompt and posts the canonical enqueue body", async () => {
