@@ -53,24 +53,25 @@ export interface HarnessViewOptions {
 
 /** */
 export class HarnessView implements Component, Focusable {
-
   focused = false;
 
   private sessionToken: string | undefined;
-
+  private rows: string[] = [];
   /** Detail rows (already ANSI-converted, multi-line block). */
-
+  private detailLines: string[] = [];
   /** Unified usage rows, rendered below the run detail. */
-
+  private usageLines: string[] = [];
   /** Rendered in place of the list when loading failed. */
 
   private failure: string | null = null;
-
+  private runs: HarnessRunSummary[] = [];
   /** The parked permission asks, with the operator's approve/deny keys. */
+  private readonly pending: PendingPermissions;
 
   /** True while Up/Down drive the pending list instead of the runs. */
 
   private pendingFocus = false;
+  private visibleFlag = false;
 
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
 
@@ -79,6 +80,8 @@ export class HarnessView implements Component, Focusable {
   private readonly menu: MenuList;
 
   private readonly requestRender: () => void;
+  private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -99,10 +102,12 @@ export class HarnessView implements Component, Focusable {
       },
       vi: true,
     },);
+  }
 
   /** @param token - token written at login or cleared at logout */
   setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
+  }
 
   /** @param width */
   render(width: number,): readonly string[] {
@@ -141,6 +146,7 @@ export class HarnessView implements Component, Focusable {
     while (body.length < bodyHeight) { body.push("",); }
 
     return renderFramed({ title: "Harness Runs", rows: body, width, color: "cyan", },);
+  }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
@@ -164,16 +170,19 @@ export class HarnessView implements Component, Focusable {
     }
 
     this.requestRender();
+  }
 
   /** Show the overlay. */
   show(): void {
     this.visibleFlag = true;
     this.requestRender();
+  }
 
   /** Hide the overlay. */
   hide(): void {
     this.visibleFlag = false;
     this.requestRender();
+  }
 
   /** Toggle overlay visibility; opening refreshes the run list. */
   toggle(): void {
@@ -183,6 +192,7 @@ export class HarnessView implements Component, Focusable {
       this.show();
       void this.refresh();
     }
+  }
 
   /**
    * Close the panel if it is open. The app calls this from its global Esc/q/Ctrl-C
@@ -194,10 +204,12 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag) { return false; }
     this.hide();
     return true;
+  }
 
   /** @returns whether the overlay is currently shown */
   isVisible(): boolean {
     return this.visibleFlag;
+  }
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
@@ -241,18 +253,22 @@ export class HarnessView implements Component, Focusable {
         this.requestRender();
       }
     }
+  }
 
   /** @returns the loaded run summaries */
   getRuns(): HarnessRunSummary[] {
     return this.runs;
+  }
 
   /** @returns the parked permission asks, oldest first */
   getPending(): readonly PendingPermission[] {
     return this.pending.getItems();
+  }
 
   /** @returns the highlighted row index */
   getCursor(): number {
     return this.menu.getCursor();
+  }
 
   /**
    * Approve or deny the highlighted pending ask, then re-render.
@@ -264,7 +280,7 @@ export class HarnessView implements Component, Focusable {
 
     await this.pending.decide(decision, this.sessionToken,);
     this.requestRender();
-
+  }
 
   private renderList(): void {
     if (this.runs.length === 0) {
@@ -273,6 +289,7 @@ export class HarnessView implements Component, Focusable {
     }
 
     this.rows = this.runs.map((run,) => formatRunLine(run,));
+  }
 
   /**
    * Load one run's detail into the bottom pane.
@@ -301,6 +318,7 @@ export class HarnessView implements Component, Focusable {
 
     this.detailLines = tagsToAnsi(formatRunDetail(result.data,),).split("\n",);
     this.requestRender();
+  }
 
   /** Boot gate; a no-op default keeps the component usable in tests. */
 }

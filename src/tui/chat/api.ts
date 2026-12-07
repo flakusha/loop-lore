@@ -18,6 +18,7 @@ export let API_BASE = getApiBase();
 export function setApiBase(base: string,): void {
   API_BASE = base;
 }
+
 /** One row of GET /api/v1/commands, narrowed to what the TUI renders. */
 export interface CommandDescriptor {
   name: string;
