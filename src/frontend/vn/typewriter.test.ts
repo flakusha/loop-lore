@@ -169,6 +169,25 @@ describe("skipTypewrite", () => {
     expect(el.textContent,).toBe("done",);
     expect(isTypewriting(),).toBe(false,);
   });
+
+  // Regression: skip fired during the per-char setTimeout window used to
+  // cancel an already-fired rAF id; the pending timer still ran revealNext,
+  // appending stale characters onto the completed fullText ("abcdefghcdefgh").
+  test("skip mid-delay leaves exactly the full text (no duplicate)", async () => {
+    const el = makeEl();
+    const pending = typewrite(el, "abcdefgh", { speed: 30, pausePunctuation: false, },);
+
+    // Let one revealNext happen and enter the setTimeout(delay) window.
+    await tick();
+    await tick();
+    skipTypewrite(el, "abcdefgh",);
+    await pending;
+
+    // Long enough that a stale 30ms timer would have fired if not cancelled.
+    await new Promise((resolve,) => setTimeout(resolve, 120,));
+    expect(el.textContent,).toBe("abcdefgh",);
+    expect(isTypewriting(),).toBe(false,);
+  });
 });
 
 // ── resolveDialoguePacing ──────────────────────────────────────────────────

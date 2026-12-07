@@ -107,6 +107,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **VN typewriter skip no longer duplicates the remaining text** — clicking the scene mid-animation now clears the pending per-character `setTimeout` (the loop actually waits there, not in the already-fired rAF) and generations-guard stale timer callbacks, so the reveal ends at exactly `fullText` instead of appending stale characters like `"abcdefghcdefgh"`.
 - **`POST /worlds/:id/autonomy` `step` is documented and reported as movement-only** — the route's docstring no longer claims BDI/travel/discovery/GM-beat coverage (those targets are cron-driver-only), and the step response carries `dispatch: "movement-only"` so an owner previewing a tick cannot mistake a movement-only result for a full one.
 
 - **Blog list clamps a client-supplied limit** — `blog/posts` list requests with a negative, non-integer or oversized `?limit` are clamped to a positive page size capped at 100 (default 20) in `BlogService.listPosts`, instead of letting SQLite treat a negative `LIMIT` as unbounded.
