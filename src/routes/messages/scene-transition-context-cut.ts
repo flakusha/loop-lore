@@ -49,7 +49,7 @@ export async function applyContextCut(
     ] = await Promise.allSettled([
       database
         .selectFrom("messages",)
-        .select(["id", "role", "content", "created_at",],)
+        .select(["id", "role", "content", "content_plaintext", "key_id", "created_at",],)
         .where("chat_id", "=", chatId,)
         .where("visibility", "=", "visible",)
         .orderBy("created_at", "asc",)
@@ -73,13 +73,22 @@ export async function applyContextCut(
     const chatCtx = chatCtxResult.value;
     const participants = participantsResult.value;
 
-    const messageRefs: MessageRef[] = Array.from(promotionCandidates, (m,) => ({
-      messageId: m.id,
-      role: m.role,
-      content: m.content ?? "",
-      tokenCount: estimateTokens(m.content ?? "",),
-      createdAt: m.created_at,
-    }),);
+    // Plaintext-mirror rule (same as `memory/extraction-burst.ts`): for
+    // encrypt-at-rest / compressed chats `messages.content` is ciphertext —
+    // promote the plaintext mirror and skip rows that have no mirror.
+    const messageRefs: MessageRef[] = Array.from(promotionCandidates, (m,) => {
+      if (m.key_id && !m.content_plaintext) { return null; }
+      const content = m.content_plaintext ?? m.content ?? "";
+      const ref: MessageRef = {
+        messageId: m.id,
+        role: m.role,
+        content,
+        tokenCount: estimateTokens(content,),
+        createdAt: m.created_at,
+      };
+
+      return ref;
+    },).filter((m,): m is MessageRef => m !== null);
 
     promotedMemoryIds = await promoteMessagesToMemories(database, {
       messages: messageRefs,
