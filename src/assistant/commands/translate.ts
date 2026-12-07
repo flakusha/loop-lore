@@ -64,18 +64,24 @@ export interface TranslateDeps {
 function parseTextToLang(
   words: string[],
 ): { text: string; targetLang: string } | null {
-  const toIndex = words.lastIndexOf("to",);
-  if (toIndex === -1 || toIndex + 1 >= words.length) { return null; }
+  let toIndex = words.lastIndexOf("to",);
+  while (toIndex !== -1) {
+    if (toIndex + 1 >= words.length) { return null; }
 
-  const candidate = (words[toIndex + 1] ?? "").toLowerCase();
-  if (
-    candidate === "" ||
-    (LANGUAGES[candidate] === undefined && LANG_BY_NAME[candidate] === undefined &&
-      !isWellFormedBcp47(candidate,))
-  ) {
-    return null;
+    const candidate = (words[toIndex + 1] ?? "").toLowerCase();
+    const isLang = candidate !== "" &&
+      (LANGUAGES[candidate] !== undefined || LANG_BY_NAME[candidate] !== undefined ||
+        isWellFormedBcp47(candidate,));
+
+    if (isLang) { break; }
+
+    // Prose ` to X ` — keep scanning left for an earlier ` to <lang> `.
+    toIndex = words.lastIndexOf("to", toIndex - 1,);
   }
 
+  if (toIndex === -1) { return null; }
+
+  const candidate = (words[toIndex + 1] ?? "").toLowerCase();
   const text = words.slice(0, toIndex,).join(" ",);
   if (text === "") { return null; }
 
