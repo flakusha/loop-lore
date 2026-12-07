@@ -84,6 +84,28 @@ const parser = object({
   jobs: optional(option("--jobs", string(),),),
 },);
 
+// Optique reads the next token as an option's value even when it is another
+// flag, so `--jobs --report-ls` would swallow --report-ls and start the whole
+// sweep. Render a missing/flag-looking value as `--flag=`; the empty value
+// still registers the option, while parseGateFlags/profile validation keep
+// deciding what the value means. `--jobs` has no empty form, so drop the bare
+// flag and leave the following option for Optique to consume.
+const VALUE_FLAGS = ["--diff-base", "--gates", "--skip-gates", "--profile", "--jobs",];
+function normalizeArgv(argv,) {
+  const normalized = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (VALUE_FLAGS.includes(arg,) && (i + 1 >= argv.length || argv[i + 1].startsWith("--",))) {
+      if (arg !== "--jobs") {
+        normalized.push(`${arg}=`,);
+      }
+      continue;
+    }
+    normalized.push(arg,);
+  }
+  return normalized;
+}
+
 // ── Main ────────────────────────────────────────────────────────
 
 async function main(args,) {
@@ -150,6 +172,7 @@ if (import.meta.main) {
       brief: "Run loop-lore's checks in parallel; gate flags are parsed once here.",
       help: "option",
       errorExitCode: 2,
+      args: normalizeArgv(process.argv.slice(2,),),
     },);
 
     const fail = (msg,) => {
