@@ -107,6 +107,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Story GM panel no longer bleeds state across chat switches** — each `storyState.refresh()` captures a sequence token that loaders re-check after every await, so a slow in-flight refresh for chat A drops its writes (world/turn/quest data and the story-stream re-subscribe) once the user has switched to chat B; the `chat-context-refresh` listener is now removed in a `destroy()` hook instead of leaking per re-mounted scope.
 - **VN typewriter skip no longer duplicates the remaining text** — clicking the scene mid-animation now clears the pending per-character `setTimeout` (the loop actually waits there, not in the already-fired rAF) and generations-guard stale timer callbacks, so the reveal ends at exactly `fullText` instead of appending stale characters like `"abcdefghcdefgh"`.
 - **`POST /worlds/:id/autonomy` `step` is documented and reported as movement-only** — the route's docstring no longer claims BDI/travel/discovery/GM-beat coverage (those targets are cron-driver-only), and the step response carries `dispatch: "movement-only"` so an owner previewing a tick cannot mistake a movement-only result for a full one.
 
