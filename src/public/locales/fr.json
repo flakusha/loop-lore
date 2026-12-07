@@ -2979,7 +2979,8 @@
     "invalidOptional": "Priority must be a number and deadline an ISO date-time.",
     "colReason": "Reason",
     "sharedAdmission": "Shared admission (harness turns, agent worktrees, model backends): {used} of {ceiling} slots in use",
-    "sharedAdmissionDisabled": "Shared admission (harness turns, agent worktrees, model backends): disabled (no ceiling configured)"
+    "sharedAdmissionDisabled": "Shared admission (harness turns, agent worktrees, model backends): disabled (no ceiling configured)",
+    "profileAdmission": "{profile}: {queued} queued, {running} running"
   },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
