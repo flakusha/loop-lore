@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../utils";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import type { ChatState, Message, } from "./types";
 
@@ -96,9 +97,9 @@ export const chatSeenMethods: Partial<ChatState> & ThisType<ChatState> = {
     const seen = seenState.filter((s,) => s.state === "seen").length;
     const processing = seenState.filter((s,) => s.state === "processing").length;
     const parts = [];
-    if (seen > 0) { parts.push(`${seen} seen`,); }
-    if (processing > 0) { parts.push(`${processing} processing`,); }
-    return parts.join(", ",) || "No viewers";
+    if (seen > 0) { parts.push(t("chats.seenCount", { count: seen, },),); }
+    if (processing > 0) { parts.push(t("chats.processingCount", { count: processing, },),); }
+    return parts.join(", ",) || t("chats.noViewers",);
   },
 
   /**

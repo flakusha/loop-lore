@@ -10,6 +10,7 @@
 import { safeResponseJson, } from "../../utils";
 import { chatStateData, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 
 interface ContextWindowState {
   currentTokens: number;
@@ -217,7 +218,7 @@ interface ContextWindowState {
       const event = new CustomEvent("show-toast", {
         detail: {
           type: "warning",
-          message: `Context window at ${this.percentage}% — consider pruning or summarizing.`,
+          message: t("chats.contextWindowPruneHint", { percentage: this.percentage, },),
         },
       },);
 

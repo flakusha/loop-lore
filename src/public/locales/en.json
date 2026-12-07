@@ -1672,6 +1672,10 @@
     "outboxEmpty": "Nothing queued — offline sends deliver automatically.",
     "outboxQueuedAt": "Queued {time}",
     "outboxDiscard": "Discard",
+    "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
+    "seenCount": "{count} seen",
+    "processingCount": "{count} processing",
+    "noViewers": "No viewers",
     "outboxDiscardConfirm": "Discard this queued message? It will not be sent."
   },
   "participants": {

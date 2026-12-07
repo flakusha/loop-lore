@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "./i18n.test-helper";
 import { chatSeenMethods, } from "./chat-seen";
 import type { Message, } from "./types";
 
