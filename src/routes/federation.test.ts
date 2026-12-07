@@ -326,6 +326,40 @@ describe("federationRoutes — mesh-deliver", () => {
     expect(res.status,).toBe(400,);
   });
 
+  test("non-finite clock envelope returns 400 and stores nothing", async () => {
+    const app = await appFor(PSK_CONFIG,);
+    const raw = JSON.stringify({
+      envelope: {
+        id: "inf-clock-route-1",
+        origin: "https://a.example",
+        clock: 1,
+        type: "blob",
+        hash: "h",
+        size: 1,
+        ciphertext: "x",
+      },
+      reservationId: "r",
+    },).replace('"clock":1', '"clock":1e999',);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/mesh-deliver", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: raw,
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+
+    const db = await dbFor();
+    const row = await db.selectFrom("mesh_deliveries",)
+      .selectAll()
+      .where("content_id", "=", "inf-clock-route-1",)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   /** Register a trusted peer and hold a reservation for `sizeBytes`. */
   async function reserveFor(
     origin: string,
