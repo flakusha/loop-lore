@@ -43,8 +43,16 @@ function pngWithTextChunk(type: string, keyword: string, text: string,): Buffer 
     const compressed = deflateSync(Buffer.from(text, "utf8",),);
     chunkData = Buffer.concat([keyBuf, nullByte, Buffer.from([0,],), compressed,],);
   } else {
-    // iTXt: keyword \u0000 compressionFlag(0) lang \u0000 translatedKey \u0000 text
-    chunkData = Buffer.concat([keyBuf, nullByte, Buffer.from([0, 0,],), nullByte, Buffer.from(text, "utf8",),],);
+    // iTXt: keyword \u0000 method(0) flag(0) lang \u0000 translated \u0000 text
+    chunkData = Buffer.concat([
+      keyBuf,
+      nullByte,
+      Buffer.from([0, 0,],),
+      Buffer.from("en", "latin1",),
+      nullByte,
+      nullByte,
+      Buffer.from(text, "utf8",),
+    ],);
   }
 
   return Buffer.concat([PNG_SIG, pngChunk(type, chunkData,),],);
@@ -127,6 +135,48 @@ describe("extractCharacterDataFromPng", () => {
     expect(result,).not.toBeNull();
     expect(result!.spec,).toBe("chara_card_v2",);
     expect((result!.data as { name: string }).name,).toBe("Dorian",);
+  });
+
+  test("extracts data from a spec-compliant compressed iTXt chunk", () => {
+    // iTXt: keyword \0 method(0) flag(1) lang \0 translated \0 zlib text
+    const card = makeV2Card("Edda",);
+    const raw = JSON.stringify(card,);
+    const chunkData = Buffer.concat([
+      Buffer.from("chara", "latin1",),
+      Buffer.from([0, 0, 1,],),
+      Buffer.from("en", "latin1",),
+      Buffer.from([0,],),
+      Buffer.from("chara", "latin1",),
+      Buffer.from([0,],),
+      deflateSync(Buffer.from(raw, "utf8",),),
+    ],);
+
+    const png = Buffer.concat([PNG_SIG, pngChunk("iTXt", chunkData,),],);
+    const result = extractCharacterDataFromPng(png,);
+    expect(result,).not.toBeNull();
+    expect((result!.data as { name: string }).name,).toBe("Edda",);
+  });
+
+  test("refuses a compressed chunk past the inflate cap without full inflation", () => {
+    // ~40 MiB of zeros deflates to a tiny stream but inflates past the cap.
+    const compressed = deflateSync(Buffer.alloc(40 * 1024 * 1024,),);
+    // Some runtimes emit raw deflate; normalize to a zlib stream so the
+    // chunk is spec-valid (method byte 0 = zlib) either way. The cap error
+    // fires during inflation, before any trailing checksum matters.
+    const zlibStream = compressed[0] === 0x78
+      ? compressed
+      : Buffer.concat([Buffer.from([0x78, 0x9c,],), compressed,],);
+
+    const chunkData = Buffer.concat([
+      Buffer.from("chara", "latin1",),
+      Buffer.from([0,],), // keyword terminator
+      Buffer.from([0,],), // compression method 0 (zlib)
+      zlibStream,
+    ],);
+
+    const png = Buffer.concat([PNG_SIG, pngChunk("zTXt", chunkData,),],);
+    expect(() => extractCharacterDataFromPng(png,))
+      .toThrow(/inflate limit/,);
   });
 
   test("handles zTXt with deflate garbage gracefully", () => {

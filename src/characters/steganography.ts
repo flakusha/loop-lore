@@ -27,13 +27,24 @@ export interface ExtractedCharacter {
 
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10,];
 
+/** Per-chunk inflate output cap (mirrors the CHARX per-entry limit). */
+const PNG_MAX_INFLATED_BYTES = 32 * 1024 * 1024;
+/** Running cap across every compressed text chunk in one file. */
+const PNG_MAX_TOTAL_INFLATED_BYTES = 128 * 1024 * 1024;
+/** Running total of inflated bytes for one extract pass. */
+interface InflateBudget {
+  total: number;
+}
+
 /**
  * Extract embedded character data from a PNG buffer.
  * @param buffer raw PNG file bytes
  * @returns parsed card payload, or null if not a PNG / no data found
+ * @throws {Error} when compressed text chunks exceed the inflate caps
  */
 export function extractCharacterDataFromPng(buffer: Buffer,): ExtractedCharacter | null {
   if (buffer.length < 8) { return null; }
+  const budget: InflateBudget = { total: 0, };
   for (const [i, element,] of PNG_SIGNATURE.entries()) {
     if (buffer[i] !== element) { return null; }
   }
@@ -47,7 +58,7 @@ export function extractCharacterDataFromPng(buffer: Buffer,): ExtractedCharacter
     if (dataEnd + 4 > buffer.length) { break; }
 
     if (["tEXt", "zTXt", "iTXt",].includes(type,)) {
-      const text = decodeTextChunk(buffer, dataStart, length, type,);
+      const text = decodeTextChunk(buffer, dataStart, length, type, budget,);
       const parsed = tryParseCharacter(text,);
       if (parsed) { return parsed; }
     }
@@ -59,13 +70,54 @@ export function extractCharacterDataFromPng(buffer: Buffer,): ExtractedCharacter
 }
 
 /**
+ * Inflate a compressed PNG text chunk under the byte caps.
+ * @param compressed raw deflate stream
+ * @param budget running total across the file being extracted
+ * @returns inflated latin1 text
+ * @throws {Error} when the chunk or the file total exceeds the inflate caps
+ */
+function inflateTextChunk(compressed: Buffer, budget: InflateBudget,): string {
+  let out: Buffer;
+  try {
+    out = inflateSync(compressed, { maxOutputLength: PNG_MAX_INFLATED_BYTES, },);
+  } catch (err: unknown) {
+    if ((err as NodeJS.ErrnoException)?.code === "ERR_BUFFER_TOO_LARGE") {
+      throw new Error(`PNG text chunk exceeds the ${PNG_MAX_INFLATED_BYTES}-byte inflate limit`,);
+    }
+
+    return ""; // corrupt deflate — not a card payload, caller treats as absent
+  }
+
+  // Runtime runtimes without maxOutputLength support still must not pass a
+  // bomb through: enforce the per-entry cap on the inflated size as well.
+  if (out.length > PNG_MAX_INFLATED_BYTES) {
+    throw new Error(`PNG text chunk exceeds the ${PNG_MAX_INFLATED_BYTES}-byte inflate limit`,);
+  }
+
+  budget.total += out.length;
+  if (budget.total > PNG_MAX_TOTAL_INFLATED_BYTES) {
+    throw new Error(`PNG text chunks exceed the ${PNG_MAX_TOTAL_INFLATED_BYTES}-byte total inflate limit`,);
+  }
+
+  return out.toString("latin1",);
+}
+
+/**
  * @param buffer
  * @param start
  * @param length
  * @param type
+ * @param budget running inflate budget for the enclosing extract pass
  * @returns string
+ * @throws {Error} when a compressed chunk exceeds the inflate caps
  */
-function decodeTextChunk(buffer: Buffer, start: number, length: number, type: string,): string | null {
+function decodeTextChunk(
+  buffer: Buffer,
+  start: number,
+  length: number,
+  type: string,
+  budget: InflateBudget,
+): string | null {
   const end = start + length;
   const nullIdx = buffer.indexOf(0, start, "latin1",);
   if (nullIdx === -1 || nullIdx >= end) { return null; }
@@ -77,31 +129,25 @@ function decodeTextChunk(buffer: Buffer, start: number, length: number, type: st
   if (type === "zTXt") {
     const method = buffer[nullIdx + 1];
     if (method !== 0) { return null; }
-    const compressed = buffer.subarray(nullIdx + 2, end,);
-    try {
-      return inflateSync(compressed,).toString("latin1",);
-    } catch {
-      return null;
-    }
+    const inflated = inflateTextChunk(buffer.subarray(nullIdx + 2, end,), budget,);
+    return inflated === "" ? null : inflated;
   }
 
-  // iTXt
-  const compressionFlag = buffer[nullIdx + 1];
-  let cursor = nullIdx + 2;
+  // iTXt: keyword \0 compression-method(1) compression-flag(1) language \0
+  // translated \0 text (PNG spec). Method 0 is zlib deflate.
+  const method = buffer[nullIdx + 1];
+  const compressionFlag = buffer[nullIdx + 2];
+  const cursor = nullIdx + 3;
   const langEnd = buffer.indexOf(0, cursor, "latin1",);
   if (langEnd === -1 || langEnd >= end) { return null; }
-  cursor = langEnd + 1;
-  const transEnd = buffer.indexOf(0, cursor, "latin1",);
+  const transEnd = buffer.indexOf(0, langEnd + 1, "latin1",);
   if (transEnd === -1 || transEnd >= end) { return null; }
   const textStart = transEnd + 1;
 
   if (compressionFlag === 1) {
-    const compressed = buffer.subarray(textStart, end,);
-    try {
-      return inflateSync(compressed,).toString("latin1",);
-    } catch {
-      return null;
-    }
+    if (method !== 0) { return null; } // only zlib is supported
+    const inflated = inflateTextChunk(buffer.subarray(textStart, end,), budget,);
+    return inflated === "" ? null : inflated;
   }
 
   return buffer.toString("latin1", textStart, end,);
