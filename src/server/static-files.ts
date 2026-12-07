@@ -141,7 +141,7 @@ export function handleDocsRequest(
   if (!url.pathname.startsWith("/docs/",)) { return null; }
 
   let docPath = url.pathname.slice(5,);
-  const section = docPath.split("/", 1,)[0] || "index";
+  const section = docPath.replace(/^\//, "",).split("/", 1,)[0] || "index";
 
   if (docs.public && docs.public.length > 0 && !docs.public.includes(section,)) {
     return new Response("Documentation not found", { status: 404, },);
