@@ -228,7 +228,7 @@ function clickToken(component: GameCanvasComponent, x: number,): void {
 test("a token matching a server choice posts VN select without a travel", async () => {
   const component = await makeTokenComponent(1,);
   apiFetchMock.mockImplementation(async (url: string,) =>
-    url.endsWith("/vn-choices",)
+    url.includes("/vn-choices?sceneIndex=",)
       ? Response.json({ choices: [{ id: "c1", text: "Open gate", },], },)
       : Response.json({ ok: true, },)
   );
@@ -251,7 +251,7 @@ test("a token resolving a zone posts travel once; a redraw does not repeat it", 
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);
   apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.includes("/vn-choices?sceneIndex=",)) { return Response.json({ choices: [], },); }
     if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
     if (url.includes("/zone-at?",)) { return Response.json({ data: { id: "z1", locationId: "loc-b", }, },); }
     if (url.endsWith("/game-state",)) { return Response.json(component.gameState,); }
@@ -417,7 +417,7 @@ test("unresolved tiles and server-rejected hops surface a toast", async () => {
   currentChat = { id: "chat-1", world_id: "w1", current_location_id: "loc-a", };
   const component = await makeTokenComponent(2,);
   apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.includes("/vn-choices?sceneIndex=",)) { return Response.json({ choices: [], },); }
     if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
     if (url.includes("/zone-at?",)) { return Response.json({ data: null, },); }
     return Response.json({ ok: true, },);
@@ -429,7 +429,7 @@ test("unresolved tiles and server-rejected hops surface a toast", async () => {
 
   toastMock.mockClear();
   apiFetchMock.mockImplementation(async (url: string,) => {
-    if (url.endsWith("/vn-choices",)) { return Response.json({ choices: [], },); }
+    if (url.includes("/vn-choices?sceneIndex=",)) { return Response.json({ choices: [], },); }
     if (url.endsWith("/maps",)) { return Response.json({ data: [{ id: "map-1", },], },); }
     if (url.includes("/zone-at?",)) { return Response.json({ data: { locationId: "loc-b", }, },); }
     if (url.endsWith("/travel",)) { return new Response(null, { status: 403, },); }

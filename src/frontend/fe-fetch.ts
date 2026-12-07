@@ -106,29 +106,11 @@ export function getThrownErrorMessage(error: unknown, fallback: string,): string
  */
 export async function feFetch(
   url: string,
-  options: RequestInit & {
-    idempotencyKey?: string | true;
-    stream?: boolean;
-    throwOnError?: boolean;
-    throwOnHttpError?: boolean;
-    throwOnNon2xx?: boolean;
-    allowNon2xx?: boolean;
-    allowNon2xxResponse?: boolean;
-    returnNon2xx?: boolean;
-    returnNon2xxResponse?: boolean;
-    returnResponseOnError?: boolean;
-  } = {},
+  options: RequestInit & { idempotencyKey?: string | true; stream?: boolean; allowNon2xx?: boolean } = {},
 ): Promise<Response> {
   const csrf = getCsrfToken();
 
-  const throwOnError = options.throwOnError !== false &&
-    options.throwOnHttpError !== false &&
-    options.throwOnNon2xx !== false &&
-    options.allowNon2xx !== true &&
-    options.allowNon2xxResponse !== true &&
-    options.returnNon2xx !== true &&
-    options.returnNon2xxResponse !== true &&
-    options.returnResponseOnError !== true;
+  const throwOnError = options.allowNon2xx !== true;
 
   // When the caller asks for an idempotency key (or supplies its own), mint
   // a fresh UUID per logical request and surface it as the Idempotency-Key
