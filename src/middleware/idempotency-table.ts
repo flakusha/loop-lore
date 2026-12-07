@@ -21,7 +21,7 @@
 import type { AsyncStore, RequestResultRow, } from "../async/store";
 import { getLogger, } from "../logger";
 import { parseExpiryMs, } from "../utils/date";
-import type { IdempotencyBackendApi, InMemoryEntry, } from "./idempotency-memory";
+import { type IdempotencyBackendApi, type InMemoryEntry, sweepCache, } from "./idempotency-memory";
 
 /**
  * Bare `getLogger()` (not `.child()`), re-fetched per call so test transports
@@ -109,6 +109,7 @@ export function createTableBackend(ttlMs: number, asyncStore: AsyncStore,): Idem
       return null;
     },
     markInFlight(key, meta,) {
+      sweepCache(cache, ttlMs,);
       // Reserve the slot locally so concurrent same-process re-fires see the
       // in-flight marker immediately (no DB round-trip).
       const entry: InMemoryEntry = {
@@ -135,6 +136,7 @@ export function createTableBackend(ttlMs: number, asyncStore: AsyncStore,): Idem
     recordResponse(key, meta, args,) {
       // Update the local fast path first so same-process re-fires replay
       // immediately without a DB round-trip.
+      sweepCache(cache, ttlMs,);
       cache.set(key, {
         status: args.status,
         headers: args.headers,
@@ -204,6 +206,7 @@ async function hydrateFromTable(
       ) { return; }
 
       cache.set(key, entry,);
+      sweepCache(cache, ttlMs,);
     }
   } catch (error) {
     // Background hydration failures are logged at warn so observability
