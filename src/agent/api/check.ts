@@ -85,26 +85,32 @@ function sseCheckResponse(execution: CheckExecution, cwd: string, timeoutMs: num
   const encoder = new TextEncoder();
   const startMs = Date.now();
   let timedOut = false;
+  /** The consumer went away: the child and its reader are torn down with it. */
+  let cancelled = false;
+  /** Hoisted so `cancel` can stop a stream nobody reads any more. */
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
   const body = new ReadableStream<Uint8Array>({
     async start(controller,) {
       const send = (event: unknown,) => {
+        if (cancelled) { return; }
         const payload = safeJsonStringify(event,);
         controller.enqueue(encoder.encode(`data: ${payload.ok ? payload.value : "{}"}\n\n`,),);
       };
 
       const timer = setTimeout(() => {
+        if (cancelled) { return; }
         timedOut = true;
         execution.kill();
       }, timeoutMs,);
 
       const seen = new Map<string, GateEvent["status"]>();
       try {
-        const reader = execution.stream.getReader();
+        reader = execution.stream.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         try {
-          while (true) {
+          while (!cancelled) {
             const { done, value, } = await reader.read();
             if (done) { break; }
             buffer += decoder.decode(value, { stream: true, },);
@@ -131,6 +137,10 @@ function sseCheckResponse(execution: CheckExecution, cwd: string, timeoutMs: num
         } finally {
           reader.releaseLock();
         }
+
+        // The consumer hung up mid-run: the cancel path already killed the
+        // child, and nothing is left to report.
+        if (cancelled) { return; }
 
         const exitCode = await execution.exited;
         let summary: Summary | undefined;
@@ -183,7 +193,22 @@ function sseCheckResponse(execution: CheckExecution, cwd: string, timeoutMs: num
         },);
       } finally {
         clearTimeout(timer,);
-        controller.close();
+        if (!cancelled) { controller.close(); }
+      }
+    },
+    // A client that hangs up must not leave a full `bun run check` running
+    // for its whole timeout with nobody reading it: kill the child and stop
+    // pumping its stdout.
+    cancel() {
+      cancelled = true;
+      execution.kill();
+      try {
+        const pending = reader?.cancel();
+        if (pending !== undefined) {
+          void pending.catch(() => {/* observed: the pump owns the reader exit */},);
+        }
+      } catch {
+        // The pump already released the reader; its loop has exited.
       }
     },
   },);
