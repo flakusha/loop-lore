@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **World-bundle imports coerce enum fields instead of persisting arbitrary strings** — `importWorldBundle` validates `publication_status`/`kind`/`visibility`/difficulty/lore `enabled`+`position`/quest `type`+`status` against their enum vocabularies, falling back to the default with a logged coercion, so a hand-edited bundle can no longer write impossible enum values or trip a CHECK constraint as a raw 500.
+
 - **Image generation request bodies are validated at the boundary** — `POST /api/v1/generation/image` now checks `width`/`height` (positive multiples of 32), `n` (1..4) and finite `steps`/`cfgScale`/`seed` (TypeBox contract in `src/generation/image-gen-body.ts`) before the quota gate and provider dispatch, answering 400 instead of a 502 provider failure or a silent zero-image run.
 
 - **IVSS cancellation no longer flips a settled fragment** — `cancelRun` applies its fragment UPDATE only when the video job was still pending AND the fragment is still planned/queued/running, so a cancel racing a successful settle keeps the fragment `Completed` with its attached assets instead of marking it `Cancelled`.
