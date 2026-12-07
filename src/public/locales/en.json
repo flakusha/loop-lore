@@ -2754,7 +2754,8 @@
       "flavor": "Harness",
       "usageClass": "Usage class",
       "tosNote": "Provider ToS note",
-      "ack": "Acknowledged"
+      "ack": "Acknowledged",
+      "availability": "Binary availability"
     },
     "taskType": {
       "harnessCode": "Code",
@@ -2772,6 +2773,15 @@
     "profilesEmpty": "No harness profiles configured.",
     "ungatedBadge": "Ungated",
     "ungatedNote": "Local execution and direct API access are not limited by provider terms of service and stay ungated — only subscription-backed harness-as-provider usage requires acknowledgement.",
+    "availability": {
+      "available": "Available",
+      "unavailable": "Unavailable"
+    },
+    "reports": {
+      "title": "Tooling failure reports",
+      "empty": "No tooling failure reports for this instance.",
+      "loadFailed": "Could not load tooling failure reports."
+    },
     "toggle": {
       "enable": "Enable harness ACP",
       "disable": "Disable harness ACP"

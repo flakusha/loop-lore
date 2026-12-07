@@ -17,6 +17,7 @@
 import { safeResponseJson, } from "../../utils";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
 import {
+  type HarnessAvailabilityView,
   HarnessSettingsNullable,
   type HarnessSettingsView,
 } from "./admin-harness-schema";
@@ -44,6 +45,8 @@ export interface HarnessProfileRow {
   noteKey: string;
   subscriptionBacked: boolean;
   acknowledged: boolean;
+  /** Binary availability verdict from the canonical settings wire type. */
+  availability: HarnessAvailabilityView;
 }
 
 /** Settings state the tab owns inside `adminHarness`. */
@@ -138,6 +141,7 @@ export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): Ha
     noteKey: p.noteKey,
     subscriptionBacked: p.subscriptionBacked,
     acknowledged: p.tosGrayzoneAcknowledged,
+    availability: p.availability,
   }));
 }
 

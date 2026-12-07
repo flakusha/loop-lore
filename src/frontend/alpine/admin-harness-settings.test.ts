@@ -78,7 +78,7 @@ const SETTINGS = {
       subscriptionBacked: false,
       noteKey: "harness.tos.note.omp",
       tosGrayzoneAcknowledged: false,
-      availability: { available: false, reason: "loop-lore-no-such-binary not found on PATH", },
+      availability: { available: true, version: "omp 1.2.3", },
     },
     {
       name: "cc-sub",
@@ -157,6 +157,15 @@ describe("buildProfileRows", () => {
     expect(rows[0]?.usageBadges.every((b,) => b.ungated),).toBe(true,);
     expect(rows[1]?.usageBadges.filter((b,) => b.value === "subscription-backed")[0]?.ungated,)
       .toBe(false,);
+  });
+
+  test("carries the canonical availability verdict onto each row", () => {
+    const rows = buildProfileRows(SETTINGS.profiles as never,);
+    expect(rows[0]?.availability,).toEqual({ available: true, version: "omp 1.2.3", },);
+    expect(rows[1]?.availability,).toEqual({
+      available: false,
+      reason: "loop-lore-no-such-binary not found on PATH",
+    },);
   });
 
   test("settings contract: schema constants and the settings URL stay aligned", () => {

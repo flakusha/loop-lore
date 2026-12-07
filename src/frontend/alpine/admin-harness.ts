@@ -31,6 +31,7 @@ import {
 } from "./admin-harness-files";
 import { harnessModels, MODELS_URL, } from "./admin-harness-models";
 import { harnessPermissions, } from "./admin-harness-permissions";
+import { harnessReports, } from "./admin-harness-reports";
 import {
   buildGapRows,
   buildModelRows,
@@ -181,6 +182,9 @@ export const adminHarness = {
   // Usage ledger + breaker slice (state owned by ./admin-harness-usage).
   ...harnessUsage,
 
+  // Tooling failure reports slice (state owned by ./admin-harness-reports).
+  ...harnessReports,
+
   // Settings/profiles slice (state owned by ./admin-harness-settings).
   harnessSettingsEnabled: false,
   harnessProfileRows: [] as HarnessProfileRow[],
@@ -226,6 +230,7 @@ export const adminHarness = {
         apiFetch(STATS_URL, JSON_HEADERS,),
         apiFetch(MODELS_URL, JSON_HEADERS,),
         loadHarnessSettings(this,),
+        this.loadHarnessReports(),
         this.refreshHarnessPermissions(),
         this.refreshHarnessEscalations(),
       ],);
