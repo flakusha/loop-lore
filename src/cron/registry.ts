@@ -37,6 +37,8 @@ interface LiveJob {
   /** Parsed once at boot, refreshed once per run — never per status poll. */
   nextRunAt: string | null;
   runCount: number;
+  /** In-flight flag for the overlap guard (one run per job at a time). */
+  running: boolean;
 }
 
 /**
@@ -104,17 +106,29 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
    * @param ctx
    */
   async function invoke(job: LiveJob, ctx: JobContext,): Promise<unknown> {
+    // Per-job overlap guard: a run that outlives its interval, or an admin
+    // runOnce fired mid-flight, must not stack a second concurrent run of
+    // the same job.
+    if (job.running) {
+      ctx.logger.warn(`cron job skipped: ${job.def.name} already in flight`, undefined, { module: "cron", },);
+      return { skipped: "in_flight", };
+    }
+
+    job.running = true;
     try {
-      const result = await job.def.run(ctx,);
-      job.lastRunAt = new Date().toISOString();
-      job.lastError = null;
-      job.runCount += 1;
-      return result;
-    } catch (error: unknown) {
-      job.lastError = String(error,);
-      ctx.logger.error(`cron job failed: ${job.def.name}`, undefined, { error: String(error,), },);
-      throw error;
+      try {
+        const result = await job.def.run(ctx,);
+        job.lastRunAt = new Date().toISOString();
+        job.lastError = null;
+        job.runCount += 1;
+        return result;
+      } catch (error: unknown) {
+        job.lastError = String(error,);
+        ctx.logger.error(`cron job failed: ${job.def.name}`, undefined, { error: String(error,), },);
+        throw error;
+      }
     } finally {
+      job.running = false;
       // Refresh once per actual run; getStatus() is polled and must not parse.
       try {
         job.nextRunAt = Bun.cron.parse(job.schedule,)?.toISOString() ?? null;
@@ -139,6 +153,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
       lastError: null,
       nextRunAt: null,
       runCount: 0,
+      running: false,
     };
 
     live.set(def.name, job,);
