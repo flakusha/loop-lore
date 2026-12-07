@@ -20,9 +20,15 @@
  * producing `{open{close}` - blessed does not do that, and the display tests
  * pin the single-pass output.
  *
+ * Control bytes (C0/C1) are stripped first — everything except `\n` (line
+ * structure) and `\t` (indentation the renderer relies on) — so a crafted
+ * message cannot inject CSI/OSC sequences (cursor moves, screen clears,
+ * window-title/OSC 8 spoofing) into the terminal.
+ *
  * @param text - untrusted user-supplied text
  * @returns text safe to interpolate into a `tags: true` blessed element
  */
 export function escapeMarkup(text: string,): string {
-  return text.replace(/[{}]/g, (ch,) => (ch === "{" ? "{open}" : "{close}"),);
+  const stripped = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, "",);
+  return stripped.replace(/[{}]/g, (ch,) => (ch === "{" ? "{open}" : "{close}"),);
 }

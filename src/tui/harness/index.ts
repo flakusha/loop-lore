@@ -642,7 +642,7 @@ export class HarnessView implements Component, Focusable {
     const result = await loadRunDetail(run.runId, this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
-      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
+      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${escapeMarkup(result.error,)}{/red-fg}`,),];
       this.requestRender();
       return;
     }
