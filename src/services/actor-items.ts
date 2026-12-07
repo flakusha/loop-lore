@@ -179,14 +179,19 @@ export class ActorItemsService {
 
     // Reject a second item in the same slot (allow multiple accessories
     // via a per-item accessory flag? No — keep one-per-slot for now).
-    const conflict = await this.db
+    // The slot is the mapped EquipSlot, not the raw category: several
+    // categories share the "accessory" slot, so compare mapped slots.
+    const equippedTypes = await this.db
       .selectFrom("actor_items",)
-      .select("id",)
+      .select("item_type",)
       .where("actor_id", "=", actorId,)
       .where("equipped", "=", EquipState.Equipped,)
       .where("id", "!=", itemId,)
-      .where("item_type", "=", item.item_type,)
-      .executeTakeFirst();
+      .execute();
+
+    const conflict = equippedTypes.some(
+      (row,) => slotForCategory(row.item_type,) === slot,
+    );
 
     if (conflict) { throw new SlotConflictError(slot,); }
 
