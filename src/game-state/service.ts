@@ -154,19 +154,20 @@ export async function getLatestGameState(
     .select(["id", "message_id", "state", "created_at",],)
     .where("chat_id", "=", args.chatId,);
 
-  if (args.locationId != null) {
+  const locationId = args.locationId;
+  if (locationId != null) {
     // Legacy rows (pre-migration-031) carry NULL location_id: keep them
     // reachable, but rank a location-scoped row above them so a scoped
     // snapshot wins on equal recency while the fallback stays visible.
     query = query.where((eb,) =>
       eb.or([
-        eb("location_id", "=", args.locationId,),
+        eb("location_id", "=", locationId,),
         eb("location_id", "is", null,),
       ],)
     );
 
     query = query
-      .orderBy(sql`case when location_id = ${args.locationId} then 1 else 0 end`, "desc",)
+      .orderBy(sql`case when location_id = ${locationId} then 1 else 0 end`, "desc",)
       .orderBy("created_at", "desc",)
       .orderBy(sql`rowid`, "desc",);
   } else {
