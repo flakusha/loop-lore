@@ -417,7 +417,7 @@ export class HarnessView implements Component, Focusable {
       if (this.files.hasView()) {
         this.files.handleInput(data,);
       }
-    } else {
+    } else if (this.focus === "runs") {
       const run = this.runs[this.menu.getCursor()];
       if (data === FILES_KEY && run !== undefined) {
         void this.files.load(this.sessionToken, run.runId, "",);
@@ -425,6 +425,8 @@ export class HarnessView implements Component, Focusable {
       } else {
         this.menu.handleInput(data,);
       }
+    } else {
+      this.menu.handleInput(data,);
     }
 
     this.requestRender();

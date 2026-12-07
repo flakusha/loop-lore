@@ -602,6 +602,35 @@ describe("HarnessView", () => {
     expect(stripRows(view.render(80,),).join("\n",),).toContain("Runs ←",);
   });
 
+  it("f in another pane never opens the sandbox or changes focus", async () => {
+    const fileCalls: string[] = [];
+    route(RUNS, [ASK,], undefined, undefined, undefined, SETTINGS, [LEDGER_ROW,], FILES, fileCalls,);
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    for (
+      const label of [
+        "Pending requests",
+        "Turn queue",
+        "Escalations",
+        "Models",
+        "Harness settings",
+        "Ledger",
+      ]
+    ) {
+      view.handleInput("\t",);
+      const before = stripRows(view.render(80,),).join("\n",);
+      expect(before,).toContain(`${label} ←`,);
+
+      view.handleInput("f",);
+      await tick(2,);
+      expect(fileCalls,).toEqual([],);
+      expect(stripRows(view.render(80,),).join("\n",),).toContain(`${label} ←`,);
+    }
+  });
+
   it("n opens the inline prompt and posts the canonical enqueue body", async () => {
     route(RUNS, [], [], [], [],);
     const posts: { path: string; body: unknown }[] = [];
