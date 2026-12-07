@@ -34,6 +34,8 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   _msgSearchIndex: 0,
   _msgSearchLoading: false,
   _msgSearchDebounce: null as ReturnType<typeof setTimeout> | null,
+  /** Bumped per request; a stale response is dropped before it writes state. */
+  _msgSearchToken: 0,
 
   /**
    * @returns {void}
@@ -81,12 +83,15 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     this._msgSearchLoading = true;
+    const token = ++this._msgSearchToken;
     try {
       const url = `/api/v1/search?chatId=${encodeURIComponent(chatId,)}&q=${
         encodeURIComponent(q,)
       }&limit=${SEARCH_LIMIT}`;
 
       const res = await apiFetch(url,);
+      // A newer query (or a chat switch) supersedes this response.
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
       if (!res.ok) {
         this._msgSearchMatches = [];
         this._msgSearchTotal = 0;
@@ -97,6 +102,7 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
         messages?: { messageId: string }[];
       };
 
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
       if (body === null) {
         throw new Error("Malformed JSON response",);
       }
@@ -124,6 +130,10 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     scope.querySelectorAll<HTMLElement>(".search-match-active",).forEach((el,) =>
       el.classList.remove("search-match-active",)
     );
+
+    // Clear the previous query's marks first, or bubbles that no longer match
+    // keep their .search-match class and the counter undercounts highlights.
+    scope.querySelectorAll<HTMLElement>(".search-match",).forEach((el,) => el.classList.remove("search-match",));
 
     const matches = this._msgSearchMatches;
     if (matches.length > 0) {
