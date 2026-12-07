@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
-import { checkChatAccess, } from "../../chat/service";
+import { checkChatAccess, checkChatSettingsAccess, } from "../../chat/service";
 import { recordLocationChange, } from "../../chat/service/location-events";
 import { ensureSectionForLocation, } from "../../chat/service/section-transition";
 import { autoSyncChatBackground, } from "../chat-backgrounds";
@@ -37,6 +37,13 @@ export function transferRoutes(opts: HandlerOpts, prefix = "/api",) {
           // Check access
           const access = await checkChatAccess(database, chatId, userId, userRole,);
           if (!access.ok) { return forbidden(); }
+
+          // Write-tier authority: a location transfer mutates chat-level
+          // state, so the read-tier guard above (which admits any reader of
+          // a public chat) is not sufficient — mirror
+          // `routes/chats/moderation.ts`.
+          const settingsAccess = await checkChatSettingsAccess(database, chatId, userId, userRole,);
+          if (!settingsAccess.ok) { return forbidden(); }
 
           // Get chat to check world_id and capture the previous location
           const chat = await database
