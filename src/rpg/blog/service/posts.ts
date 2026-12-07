@@ -124,6 +124,12 @@ export async function getPost(
  * @param filters.userId
  * @returns {Promise<BlogPostWithTags[]>}
  */
+/** Clamp a client-supplied page size to a positive integer ≤ 100, default 20. */
+function sanitizeLimit(raw: number | undefined,): number {
+  if (raw === undefined || !Number.isInteger(raw,) || raw <= 0) { return 20; }
+  return Math.min(raw, 100,);
+}
+
 export async function listPosts(
   db: Kysely<any>,
   filters: {
@@ -172,7 +178,7 @@ export async function listPosts(
 
   query = query
     .orderBy("created_at", "desc",)
-    .limit(filters.limit ?? 20,)
+    .limit(sanitizeLimit(filters.limit,),)
     .offset(filters.offset ?? 0,);
 
   const rows = (await query.execute()) as BlogPostRow[];
