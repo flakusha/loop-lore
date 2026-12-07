@@ -12,6 +12,7 @@
 import { Elysia, t, } from "elysia";
 import {
   HarnessQueueCancelResponse,
+  HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
 } from "../../frontend/alpine/admin-harness-schema";
@@ -32,30 +33,7 @@ const NOT_COMPOSED = {
   code: ErrorCode.ServiceUnavailable,
 } as const;
 
-/** One enqueued turn: profile + prompt + the chat/actor the rows land in. */
-const turnSpec = t.Object({
-  profile: t.String({ minLength: 1, },),
-  prompt: t.String({ minLength: 1, },),
-  chatId: t.String({ minLength: 1, },),
-  actorId: t.String({ minLength: 1, },),
-  turnKey: t.Optional(t.String({ minLength: 1, },),),
-  /** Explicit provider/id model; must be configured for this profile. */
-  model: t.Optional(t.String({ minLength: 1, },),),
-  /** Higher priority prefers the good tier; non-positive keeps the fast default. */
-  priority: t.Optional(t.Number(),),
-  /** Absolute admission deadline (ISO 8601); an expired turn fails `deadline_expired`. */
-  deadline: t.Optional(t.String({ format: "date-time", },),),
-  worktreeRef: t.Optional(t.String({},),),
-},);
-
-/** The enqueue body: one or more turns; all turns of the POST share a batch.
- * Emptiness is the SERVICE's refusal (a typed `empty_batch` → 400), not a
- * schema minimum — one refusal vocabulary, not two. */
-const enqueueBody = t.Object({
-  turns: t.Array(turnSpec,),
-  batchId: t.Optional(t.String({ minLength: 1, },),),
-},);
-
+/** The enqueue body is `HarnessQueueEnqueueRequest` from the canonical schema. */
 /**
  * Build the harness queue route plugin.
  * @param prefix - Mount prefix. Admin-gated like the rest of the harness
@@ -162,7 +140,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
             },);
           }
         }, {
-          body: enqueueBody,
+          body: HarnessQueueEnqueueRequest,
           response: { 200: HarnessQueueEnqueueResponse, 400: ErrorResponse, 503: ErrorResponse, ...denied, },
         },)
         .get(`${prefix}/harness/queue`, async (ctx,) => {
