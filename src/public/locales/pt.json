@@ -2983,7 +2983,9 @@
     "profileAdmission": "{profile}: {queued} queued, {running} running",
     "startedAt": "Started {at}",
     "finishedAt": "Finished {at}",
-    "resultMessageId": "Result message {id}"
+    "resultMessageId": "Result message {id}",
+    "streamRun": "Live: {profile} · {result}",
+    "streamJobs": "Live: {count} pending asks"
   },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
