@@ -98,6 +98,32 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           const userRole = ctx.userRole as string | null;
           if (!can(userRole, "admin.chat",)) {
             qb = qb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
+            qb = qb.where(({ not, exists, selectFrom, ref, },) =>
+              not(
+                exists(
+                  selectFrom("moderation_actions",)
+                    .select("moderation_actions.id",)
+                    .where("moderation_actions.target_user_id", "=", userId,)
+                    .where("moderation_actions.deleted_at", "is", null,)
+                    .where("moderation_actions.action_type", "in", ["ban", "block",],)
+                    .where((mb,) =>
+                      mb.or([
+                        mb("moderation_actions.scope", "=", "global",),
+                        mb.and([
+                          mb("moderation_actions.scope", "=", "chat",),
+                          mb("moderation_actions.scope_id", "=", ref("chats.id",),),
+                        ],),
+                      ],)
+                    )
+                    .where((mb,) =>
+                      mb.or([
+                        mb("moderation_actions.expires_at", "is", null,),
+                        mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
+                      ],)
+                    ),
+                ),
+              )
+            );
           }
 
           const countRow = await database
@@ -210,6 +236,32 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           if (!can(auth.userRole, "admin.chat",)) {
             chatQb = chatQb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
+            chatQb = chatQb.where(({ not, exists, selectFrom, ref, },) =>
+              not(
+                exists(
+                  selectFrom("moderation_actions",)
+                    .select("moderation_actions.id",)
+                    .where("moderation_actions.target_user_id", "=", userId,)
+                    .where("moderation_actions.deleted_at", "is", null,)
+                    .where("moderation_actions.action_type", "in", ["ban", "block",],)
+                    .where((mb,) =>
+                      mb.or([
+                        mb("moderation_actions.scope", "=", "global",),
+                        mb.and([
+                          mb("moderation_actions.scope", "=", "chat",),
+                          mb("moderation_actions.scope_id", "=", ref("chats.id",),),
+                        ],),
+                      ],)
+                    )
+                    .where((mb,) =>
+                      mb.or([
+                        mb("moderation_actions.expires_at", "is", null,),
+                        mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
+                      ],)
+                    ),
+                ),
+              )
+            );
           }
 
           const chatsByActor = new Map<

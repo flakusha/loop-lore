@@ -4,6 +4,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import { getLocationHistory, } from "../../chat/service";
+import { getModerationBlock, } from "../../chat/service/access";
 import { ChatParticipantRole, ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
@@ -60,6 +61,14 @@ async function checkJoinGate(
     .where("chat_id", "=", chatId,)
     .where("actor_id", "=", userId,)
     .executeTakeFirst();
+
+  const moderation = await getModerationBlock(database, chatId, userId,);
+  if (moderation) {
+    return {
+      reason: moderation === "ban" ? "User is banned" : "User is blocked",
+      alreadyParticipant: participant !== undefined,
+    };
+  }
 
   if (owner || participant) {
     return { reason: null, alreadyParticipant: participant !== undefined, };
