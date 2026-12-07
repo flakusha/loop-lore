@@ -69,7 +69,20 @@ const REPORT = {
 };
 
 function state(): HarnessReportsState {
-  return { harnessReportRows: [], loadingHarnessReports: false, harnessReportsError: "", };
+  return {
+    harnessReportRows: [],
+    harnessReportsTotal: 0,
+    harnessReportsOffset: 0,
+    harnessReportsPageSize: 50,
+    loadingHarnessReports: false,
+    harnessReportsError: "",
+  };
+}
+
+/** Plain state plus a loader bound to it, for the paging methods. */
+function slice(): HarnessReportsState & { loadHarnessReports(): Promise<void> } {
+  const s = state();
+  return Object.assign(s, { loadHarnessReports: () => harnessReports.loadHarnessReports.call(s,), },);
 }
 
 describe("loadHarnessReports", () => {
@@ -81,7 +94,8 @@ describe("loadHarnessReports", () => {
     expect(s.harnessReportRows,).toEqual([REPORT,],);
     expect(s.harnessReportsError,).toBe("",);
     expect(s.loadingHarnessReports,).toBe(false,);
-    expect(calls,).toEqual(["/api/v1/harness/reports?limit=50",],);
+    expect(calls,).toEqual(["/api/v1/harness/reports?limit=50&offset=0",],);
+    expect(s.harnessReportsTotal,).toBe(1,);
   });
 
   test("a shape mismatch clears stale rows and shows the shape error", async () => {
@@ -93,5 +107,41 @@ describe("loadHarnessReports", () => {
     expect(s.harnessReportRows,).toEqual([],);
     expect(s.harnessReportsError,).not.toBe("",);
     expect(s.loadingHarnessReports,).toBe(false,);
+    expect(s.harnessReportsTotal,).toBe(0,);
+  });
+
+  test("secondary wire fields survive the canonical decode", async () => {
+    handler = async () => Response.json({ items: [REPORT,], total: 1, },);
+    const s = state();
+    await harnessReports.loadHarnessReports.call(s,);
+
+    const row = s.harnessReportRows[0];
+    expect(row?.profile,).toBe("omp-main",);
+    expect(row?.branch,).toBe("dev",);
+    expect(row?.git_sha,).toBe("abc123",);
+    expect(row?.attempt,).toBe(1,);
+    expect(row?.max_attempts,).toBe(3,);
+    expect(row?.duration_ms,).toBe(12,);
+    expect(row?.dedupe_key,).toBe("spawn:omp",);
+    expect(row?.last_seen,).toBe("2026-12-07T00:00:01.000Z",);
+  });
+
+  test("Prev/Next move the offset and re-fetch through the same decode path", async () => {
+    handler = async () => Response.json({ items: [REPORT,], total: 120, },);
+    const s = slice();
+
+    await harnessReports.nextHarnessReports.call(s,);
+    expect(s.harnessReportsOffset,).toBe(50,);
+    expect(calls,).toEqual(["/api/v1/harness/reports?limit=50&offset=50",],);
+    expect(s.harnessReportsTotal,).toBe(120,);
+    expect(s.harnessReportRows,).toEqual([REPORT,],);
+
+    await harnessReports.prevHarnessReports.call(s,);
+    expect(s.harnessReportsOffset,).toBe(0,);
+    expect(calls[1],).toBe("/api/v1/harness/reports?limit=50&offset=0",);
+
+    await harnessReports.prevHarnessReports.call(s,);
+    expect(s.harnessReportsOffset,).toBe(0,);
+    expect(calls[2],).toBe("/api/v1/harness/reports?limit=50&offset=0",);
   });
 });

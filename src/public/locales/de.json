@@ -2558,7 +2558,18 @@
     "reports": {
       "title": "Tooling failure reports",
       "empty": "No tooling failure reports for this instance.",
-      "loadFailed": "Could not load tooling failure reports."
+      "loadFailed": "Could not load tooling failure reports.",
+      "colWhen": "When",
+      "colSource": "Source",
+      "colTool": "Tool",
+      "colProfile": "Profile",
+      "colAttempt": "Attempt",
+      "colDuration": "Duration",
+      "colCount": "Count",
+      "colDetail": "Detail",
+      "prev": "Previous",
+      "next": "Next",
+      "range": "Showing"
     }
   },
   "branches": {

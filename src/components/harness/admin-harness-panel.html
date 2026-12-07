@@ -432,19 +432,78 @@
       <div class="icon">📄</div>
       <div class="title">{{{t("harness.reports.empty")}}}</div>
     </div>
-    <ul
+    <table
       x-show="harnessReportsError === '' && harnessReportRows.length > 0"
-      style="font-size: 12px; color: var(--text-secondary); margin: 0; padding-left: var(--space-4)"
+      class="admin-table"
+      style="min-width: 900px"
       data-testid="harness-reports-list"
     >
-      <template x-for="row in harnessReportRows" :key="row.id">
-        <li
-          x-text="row.ts + ' · ' + row.source + '/' + row.category + ' · ' + row.tool + ' ×' + row.count + ' — ' + row.detail"
-          data-testid="harness-report-row"
-        >
-        </li>
-      </template>
-    </ul>
+      <thead>
+        <tr>
+          <th>{{{t("harness.reports.colWhen")}}}</th>
+          <th>{{{t("harness.reports.colSource")}}}</th>
+          <th>{{{t("harness.reports.colTool")}}}</th>
+          <th>{{{t("harness.reports.colProfile")}}}</th>
+          <th>{{{t("harness.reports.colAttempt")}}}</th>
+          <th>{{{t("harness.reports.colDuration")}}}</th>
+          <th>{{{t("harness.reports.colCount")}}}</th>
+          <th>{{{t("harness.reports.colDetail")}}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="row in harnessReportRows" :key="row.id">
+          <tr data-testid="harness-report-row">
+            <td
+              :title="row.last_seen ? row.last_seen : row.ts"
+              x-text="row.ts"
+            >
+            </td>
+            <td x-text="row.source + '/' + row.category"></td>
+            <td x-text="row.tool"></td>
+            <td
+              :title="row.branch ? row.branch + '@' + (row.git_sha ?? '') + ' · ' + row.instance_id : row.instance_id"
+              x-text="row.profile ?? '—'"
+            >
+            </td>
+            <td x-text="(row.attempt ?? '—') + '/' + (row.max_attempts ?? '—')"></td>
+            <td x-text="(row.duration_ms ?? '—') + ' ms'"></td>
+            <td
+              :title="row.dedupe_key ?? ''"
+              x-text="row.count"
+            >
+            </td>
+            <td x-text="row.detail"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div
+      x-show="harnessReportsError === '' && harnessReportsTotal > 0"
+      style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3)"
+      data-testid="harness-reports-paging"
+    >
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessReportsOffset === 0 || loadingHarnessReports"
+        @click="prevHarnessReports()"
+        data-testid="harness-reports-prev"
+      >
+        {{{t("harness.reports.prev")}}}
+      </button>
+      <span
+        style="font-size: 11px; color: var(--text-secondary)"
+        x-text="t('harness.reports.range') + ' ' + (harnessReportsOffset + 1) + '–' + Math.min(harnessReportsOffset + harnessReportsPageSize, harnessReportsTotal) + ' / ' + harnessReportsTotal"
+        data-testid="harness-reports-range"
+      ></span>
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessReportsOffset + harnessReportsPageSize >= harnessReportsTotal || loadingHarnessReports"
+        @click="nextHarnessReports()"
+        data-testid="harness-reports-next"
+      >
+        {{{t("harness.reports.next")}}}
+      </button>
+    </div>
   </div>
 
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: var(--space-2)">
