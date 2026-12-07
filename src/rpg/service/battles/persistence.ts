@@ -86,6 +86,7 @@ export async function requireActiveBattle(
  * @param combatants
  * @param logEntries
  * @param status
+ * @param readUpdatedAt - The `updated_at` of the battle row the action was computed from; a concurrent write since that read makes this update a no-op that throws.
  * @throws {Error} When roster/log serialization fails or the battle was concurrently modified.
  * @returns {Promise<void>}
  */
@@ -97,6 +98,7 @@ export async function persistBattle(
   combatants: Combatant[],
   logEntries: CombatAction[],
   status: BattleStatus,
+  readUpdatedAt: string,
 ): Promise<void> {
   const serializedRoster = safeJsonStringify(combatants,);
   if (!serializedRoster.ok) {
@@ -123,6 +125,9 @@ export async function persistBattle(
     },)
     .where("id", "=", battleId,)
     .where("status", "=", BattleStatus.Active,)
+    // Optimistic concurrency: the write must land on the same snapshot the
+    // action was computed from, not just on any still-active row.
+    .where("updated_at", "=", readUpdatedAt,)
     .executeTakeFirst();
 
   if (Number(result.numUpdatedRows ?? 0,) === 0) {
