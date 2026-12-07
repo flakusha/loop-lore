@@ -59,7 +59,7 @@ async function readFrames(res: Response,): Promise<SseFrame[]> {
   return frames;
 }
 
-async function startStream(): Promise<Response> {
+async function startStream(body?: string,): Promise<Response> {
   const app = new Elysia({ name: "test-export-sse-start", },)
     .derive(() => ({ userId: "user-1", userRole: "user", }))
     .use(startRoutes({
@@ -77,7 +77,7 @@ async function startStream(): Promise<Response> {
     new Request("http://localhost/api/export/progress", {
       method: "POST",
       headers: { "content-type": "application/json", },
-      body: "{}",
+      body: body ?? "{}",
     },),
   );
 }
@@ -95,6 +95,22 @@ afterEach(() => {
   for (const id of createdJobIds) { jobs.delete(id,); }
   createdJobIds.clear();
 },);
+
+describe("POST /api/export/progress — no-body tolerance", () => {
+  test("an empty-body POST still starts the job and streams", async () => {
+    runBehavior = async (job,) => {
+      job.progress = 1;
+      job.total = 1;
+      job.currentStep = "Done";
+      job.status = "completed";
+    };
+
+    const res = await startStream(undefined,);
+    const frames = await readFrames(res,);
+    expect(frames.some((f,) => f.type === "job_created"),).toBe(true,);
+    expect(frames.some((f,) => f.type === "completed"),).toBe(true,);
+  });
+});
 
 describe("POST /api/export/progress — live SSE stream (start.ts coverage)", () => {
   test("emits job_created, progress and completed frames, then closes", async () => {

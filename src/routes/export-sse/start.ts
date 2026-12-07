@@ -67,7 +67,7 @@ export function startRoutes(
       // Start processing in background
       void (async () => {
         try {
-          await runExport(jobId, ctx.body as ExportSseBody, database, userId,);
+          await runExport(jobId, (ctx.body ?? {}) as ExportSseBody, database, userId,);
         } catch (error) {
           log()?.error(
             "Export job failed",
@@ -174,11 +174,13 @@ export function startRoutes(
         },
       },);
     }, {
-      body: t.Object({
+      // t.Optional so an empty-body POST (old clients, curl one-liners)
+      // still validates and falls back to the characters+chats defaults.
+      body: t.Optional(t.Object({
         include: t.Optional(t.Array(t.String({ maxLength: 32, },),),),
         format: t.Optional(t.String({ maxLength: 16, },),),
         chat_ids: t.Optional(t.Array(t.String({ maxLength: 128, },),),),
-      },),
+      },),),
       response: {
         200: SuccessResponse,
         401: ErrorResponse,
