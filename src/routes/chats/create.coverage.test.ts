@@ -16,7 +16,7 @@ import { VARIANT_DEFAULTS, } from "../../chat/types/variants";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import { insertActorMemories, insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { chatsRoutes, } from "./index";
 
 const testConfig = {
@@ -467,6 +467,33 @@ describe("chats/create — variant taxonomy wiring", () => {
       expect(await loadChat(db, `Denied ${userRole}`,),).toBeUndefined();
     }
 
+    await db.destroy();
+  });
+
+  test("memoryCarry full duplicates the first participant\x27s memories into the new chat", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await insertActors(db, "Companion", { id: "carry-actor", user_id: USER_ID, owner_id: USER_ID, } as never,);
+    await insertActorMemories(db, "carry-actor", "remembers the old road",);
+    await insertActorMemories(db, "carry-actor", "owes the innkeeper",);
+
+    const res = await postChat(makeApp(db, USER_ID,), {
+      name: "Carried chat",
+      participantIds: ["carry-actor",],
+      memoryCarry: "full",
+    },);
+
+    expect(res.status,).toBe(201,);
+    const chatId =
+      (await db.selectFrom("chats",).select("id",).where("name", "=", "Carried chat",).executeTakeFirst())!.id;
+    const carried = await db
+      .selectFrom("actor_memories",)
+      .select("content",)
+      .where("source_chat_id", "=", chatId,)
+      .execute();
+
+    expect(carried.map((m,) => m.content).sort(),).toEqual(["owes the innkeeper", "remembers the old road",],);
+    expect(await loadChat(db, "Carried chat",),).toBeDefined();
     await db.destroy();
   });
 
