@@ -116,13 +116,44 @@ function visibleToViewer(
         ? []
         : [
           eb("chats.created_by", "=", userId,),
-          eb.exists(
-            eb
-              .selectFrom("chat_participants",)
-              .select("chat_participants.chat_id",)
-              .whereRef("chat_participants.chat_id", "=", "chats.id",)
-              .where("chat_participants.actor_id", "=", userId,),
-          ),
+          eb.and([
+            eb.exists(
+              eb
+                .selectFrom("chat_participants",)
+                .select("chat_participants.chat_id",)
+                .whereRef("chat_participants.chat_id", "=", "chats.id",)
+                .where("chat_participants.actor_id", "=", userId,),
+            ),
+            ...(can(userRole, "admin.chat",)
+              ? []
+              : [
+                eb.not(
+                  eb.exists(
+                    eb
+                      .selectFrom("moderation_actions",)
+                      .select("moderation_actions.id",)
+                      .where("moderation_actions.target_user_id", "=", userId,)
+                      .where("moderation_actions.deleted_at", "is", null,)
+                      .where("moderation_actions.action_type", "in", ["ban", "block",],)
+                      .where((mb,) =>
+                        mb.or([
+                          mb("moderation_actions.scope", "=", "global",),
+                          mb.and([
+                            mb("moderation_actions.scope", "=", "chat",),
+                            mb("moderation_actions.scope_id", "=", eb.ref("chats.id",),),
+                          ],),
+                        ],)
+                      )
+                      .where((mb,) =>
+                        mb.or([
+                          mb("moderation_actions.expires_at", "is", null,),
+                          mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
+                        ],)
+                      ),
+                  ),
+                ),
+              ]),
+          ],),
         ]),
     ],);
 }
