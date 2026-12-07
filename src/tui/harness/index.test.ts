@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { stripRows, tick, } from "../test-support";
-import { type PendingPermission, setFetch, } from "./api";
+import { type PendingPermission, type QueuedTurn, setFetch, } from "./api";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -77,6 +77,17 @@ const ASK = {
   arrival: 1_700_000_000_000,
 } as PendingPermission;
 
+/** One queued harness turn, enough to make cancel observable. */
+const QUEUED_TURN: QueuedTurn = {
+  id: "turn-1",
+  batchId: "batch-1",
+  profile: "omp-main",
+  prompt: "check the queue",
+  chatId: "chat-1",
+  actorId: "actor-1",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  status: "queued",
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -88,10 +99,15 @@ function gate<T,>(): { promise: Promise<T>; resolve: (value: T,) => void } {
 }
 
 /** Route every harness endpoint from the fixtures above. */
-function route(runs: HarnessRunSummary[] = RUNS, asks: PendingPermission[] = [],): void {
+function route(
+  runs: HarnessRunSummary[] = RUNS,
+  asks: PendingPermission[] = [],
+  turns: QueuedTurn[] = [QUEUED_TURN,],
+): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       if (url.includes("/runs?",)) { return ok({ items: runs, } as T,); }
+      if (url.includes("/queue",)) { return ok({ items: turns, } as T,); }
       if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
@@ -272,6 +288,67 @@ describe("HarnessView", () => {
     const rows = stripRows(view.render(80,),).join("\n",);
     expect(rows,).toContain("fresh run",);
     expect(rows,).not.toContain("stale run",);
+  });
+
+  it("Tab cycles to the queue; x cancels only while that pane has focus", async () => {
+    route(RUNS, [ASK,], [QUEUED_TURN,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      _input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getQueue(),).toHaveLength(1,);
+
+    view.handleInput("x",);
+    await tick();
+    expect(posts,).toEqual([],);
+
+    view.handleInput("\t",); // pending asks own the cursor
+    view.handleInput("x",);
+    await tick();
+    expect(posts,).toEqual([],);
+
+    view.handleInput("\t",); // turn queue owns the cursor
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Turn queue ←",);
+    view.handleInput("x",);
+    await tick();
+    expect(posts,).toEqual(["POST",],);
+  });
+
+  it("cancel posts the highlighted turn id, not the first row", async () => {
+    route(RUNS, [], [
+      { ...QUEUED_TURN, id: "turn-1", prompt: "first", },
+      { ...QUEUED_TURN, id: "turn-2", prompt: "second", },
+    ],);
+
+    const paths: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      _init?: RequestInit,
+    ) => {
+      paths.push(new URL(String(input,),).pathname,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("\x1b[B",);
+    view.handleInput("x",);
+    await tick();
+
+    expect(paths,).toContain("/api/v1/harness/queue/turns/turn-2/cancel",);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {
