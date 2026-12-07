@@ -277,6 +277,45 @@ describe("WorldConditionsStreamer", () => {
     expect(nextCursor,).toBe(500,);
   });
 
+  test("250 arrivals on one tick do not wedge the cursor", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Overflow World", { id: arrivalWorldId, } as never,);
+    const seen = new Set<string>();
+    const subjectIds: string[] = [];
+
+    // One tick holding more rows than a full page: page 1 is full, and once
+    // every page-1 row is seen the cursor must still reach the remainder.
+    for (let i = 0; i < 250; i++) {
+      const subjectId = uid();
+      subjectIds.push(subjectId,);
+      await emitWorldEvent(discoveryDb(db,), {
+        worldId: arrivalWorldId,
+        eventType: WORLD_ARRIVAL_EVENT,
+        subjectId,
+        actorId: null,
+        tick: 42,
+        payload: { stopId: `s-${i}`, },
+        dedupeKey: `overflow:${arrivalWorldId}:${i}`,
+      },);
+    }
+
+    const first = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(first.deltas,).toHaveLength(200,);
+    expect(first.nextCursor,).toBe(42,);
+    for (const delta of first.deltas) { seen.add(delta.id,); }
+
+    const second = await loadArrivalDeltas(db, arrivalWorldId, seen, first.nextCursor,);
+    expect(second.deltas,).toHaveLength(50,);
+    expect(second.nextCursor,).toBe(42,);
+    const emitted = new Set([...first.deltas, ...second.deltas,].map((delta,) => delta.subjectId),);
+    expect(emitted,).toEqual(new Set(subjectIds,),);
+    for (const delta of second.deltas) { seen.add(delta.id,); }
+
+    const third = await loadArrivalDeltas(db, arrivalWorldId, seen, second.nextCursor,);
+    expect(third.deltas,).toEqual([],);
+    expect(third.nextCursor,).toBe(42,);
+  });
+
   test("emits again only when conditions change", async () => {
     const res = new WorldConditionsStreamer(db, worldId, 25,).open();
     const reader = res.body!.getReader();

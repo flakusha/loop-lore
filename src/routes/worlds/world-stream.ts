@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 270
+// size-allow: 283
 
 /**
  * World conditions SSE stream. Pushes the world's current conditions —
@@ -76,25 +76,38 @@ export async function loadArrivalDeltas(
   seen: ReadonlySet<string>,
   cursorTick: number,
 ): Promise<{ deltas: WorldArrivalDelta[]; nextCursor: number }> {
-  const { data, } = await listWorldEvents(discoveryDb(database,), {
-    worldId,
-    eventType: WORLD_ARRIVAL_EVENT,
-    minTick: cursorTick,
-    page: 1,
-    pageSize: ARRIVAL_PAGE_SIZE,
-  },);
+  // Forward progress: page 1 of a >ARRIVAL_PAGE_SIZE-row single tick can come
+  // back full with every row already seen (same-tick overflow). Stopping there
+  // would pin the cursor on that tick forever, so keep paging within the tick
+  // until an unseen row surfaces or the window ends. Remaining limitation: the
+  // cursor is still tick-granular — a tick that keeps growing re-scans its
+  // already-seen pages on every beat until the tick drains.
+  let page = 1;
+  for (;;) {
+    const { data, } = await listWorldEvents(discoveryDb(database,), {
+      worldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      minTick: cursorTick,
+      page,
+      pageSize: ARRIVAL_PAGE_SIZE,
+    },);
 
-  const nextCursor = data.reduce((max, row,) => Math.max(max, row.tick_index,), cursorTick,);
-  const deltas = data
-    .filter((row,) => !seen.has(row.id,))
-    .map((row,) => ({
-      id: row.id,
-      subjectId: row.subject_id,
-      tickIndex: row.tick_index,
-      payload: row.payload,
-    }));
+    const nextCursor = data.reduce((max, row,) => Math.max(max, row.tick_index,), cursorTick,);
+    const deltas = data
+      .filter((row,) => !seen.has(row.id,))
+      .map((row,) => ({
+        id: row.id,
+        subjectId: row.subject_id,
+        tickIndex: row.tick_index,
+        payload: row.payload,
+      }));
 
-  return { deltas, nextCursor, };
+    if (deltas.length > 0 || data.length < ARRIVAL_PAGE_SIZE) {
+      return { deltas, nextCursor, };
+    }
+
+    page += 1;
+  }
 }
 
 /** One forecast day as pushed over SSE. */
