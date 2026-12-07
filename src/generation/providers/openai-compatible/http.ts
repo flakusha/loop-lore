@@ -6,7 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Each dispatcher is
 // Threaded with an explicit `state` handle (the class's private fields).
 
-// size-allow: 300
+// size-allow: 375
 
 import { safeFetch, safeJsonStringify, safeResponseJson, } from "../../../utils";
 import type { GenerationMessage, } from "../../gen-types-options";
@@ -187,6 +187,56 @@ export async function fetchRaw(
   }, state.timeout,);
 
   const effectiveApiKey = apiKeyOverride ?? state.apiKey;
+  // The deadline stays armed until the response BODY is fully consumed: a
+  // stalled upstream (headers sent, then no bytes) must not hang a
+  // generation attempt forever. Only when we return an error Response (its
+  // body is already buffered) does the timer release here.
+  let armed = true;
+
+  /**
+   * @param body - the upstream body stream to guard
+   * @returns a stream that races each read against the deadline, aborting
+   *   the upstream on stall and releasing the timer once the body is done,
+   *   errored, or cancelled
+   */
+  function guardBody(body: ReadableStream<Uint8Array>,): ReadableStream<Uint8Array> {
+    const reader = body.getReader();
+    return new ReadableStream<Uint8Array>({
+      async pull(out,) {
+        let readTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const deadline = new Promise<never>((_resolve, reject,) => {
+            readTimer = setTimeout(() => {
+              // Abort the fetch controller so a real fetch tears down the socket.
+              controller.abort();
+              reject(new DOMException("Aborted", "AbortError",),);
+            }, state.timeout,);
+          },);
+
+          const result = await Promise.race([reader.read(), deadline,],);
+          clearTimeout(readTimer,);
+          if (result.done) {
+            armed = false;
+            clearTimeout(timeoutId,);
+            out.close();
+            return;
+          }
+
+          out.enqueue(result.value,);
+        } catch (error) {
+          clearTimeout(readTimer,);
+          armed = false;
+          clearTimeout(timeoutId,);
+          out.error(error,);
+        }
+      },
+      cancel() {
+        armed = false;
+        clearTimeout(timeoutId,);
+        void reader.cancel();
+      },
+    },);
+  }
 
   try {
     const serializedBody = body ? safeJsonStringify(body,) : undefined;
@@ -204,7 +254,21 @@ export async function fetchRaw(
       handle401: false,
     },);
 
-    if (result.ok) { return result.data; }
+    if (result.ok) {
+      const data = result.data;
+      if (!data.body) {
+        armed = false;
+        clearTimeout(timeoutId,);
+        return data;
+      }
+
+      return new Response(guardBody(data.body,), {
+        status: data.status,
+        statusText: data.statusText,
+        headers: data.headers,
+      },);
+    }
+
     if (result.status === undefined) {
       // Network failure or abort: fetch used to reject here. Preserve the
       // throw (and the AbortError shape the retry policy classifies on).
@@ -233,9 +297,11 @@ export async function fetchRaw(
       ? encoded.value
       : result.error.message;
 
+    armed = false;
+    clearTimeout(timeoutId,);
     return new Response(bodyText, { status: result.status, headers: result.headers, },);
   } finally {
-    clearTimeout(timeoutId,);
+    if (armed) { clearTimeout(timeoutId,); }
   }
 }
 
