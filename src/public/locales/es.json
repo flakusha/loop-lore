@@ -2334,7 +2334,8 @@
     "imgedit": "Edit the latest chat image with a template (/imgedit <template> [prompt])",
     "ctx": "Call a lean-ctx tool from chat (/ctx <tool> <json-args>)",
     "rtk": "Run a read-only rtk command from chat (/rtk <subcommand> [args...])",
-    "tools": "List available external tool integrations (/tools)"
+    "tools": "List available external tool integrations (/tools)",
+    "mcp": "Call a bridge-registered MCP tool from chat (/mcp <namespace__tool> <json-args>)"
   },
   "participants": {
     "title": "Participants",

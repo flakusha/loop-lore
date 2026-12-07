@@ -4,7 +4,7 @@
 import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
 import { ChatParticipantRole, } from "../../db/enums-core/actors";
 import { EXTERNAL_TOOLS_ENV, } from "../../harness/external-tools";
-import type { ToolRegistryEntry, } from "../../harness/tool-registry";
+import { TOOL_REGISTRY, type ToolRegistryEntry, } from "../../harness/tool-registry";
 import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, ToolDefinition, } from "../../plugins/types";
 import { gatePluginToolsByRole, } from "./tool-gate";
@@ -218,4 +218,55 @@ describe("registry-metadata authorization", () => {
       expect(gated.map((t,) => t.name),).toEqual(testCase.expected,);
     },);
   }
+});
+
+describe("MCP rows in the role gate", () => {
+  const mcpName = "files__read_file";
+  const mcpRows: readonly ToolRegistryEntry[] = [
+    row(mcpName, { domain: "mcp", sideEffects: "write", requiresExternalTools: true, },),
+  ];
+
+  const staticRow = TOOL_REGISTRY.find((entry,) => entry.name === "rtk_run")!;
+
+  beforeEach(() => {
+    registry.unregisterAll();
+    registry.register(plugin,);
+    registry.addTools("tool-gate-test", [tool(mcpName,), tool(staticRow.name,), tool("ordinary",),],);
+    registry.addAgentRoles("tool-gate-test", [{
+      id: "mcp-role",
+      name: "MCP role",
+      description: "names MCP and static external tools",
+      systemPrompt: "",
+      tools: [mcpName, staticRow.name, "ordinary",],
+    },],);
+  },);
+
+  test("discovered MCP row obeys requiresExternalTools like the static control row", () => {
+    setFlag(false,);
+    const gated = gatePluginToolsByRole("mcp-role", ChatParticipantRole.Owner, TOOL_REGISTRY, mcpRows,).map((t,) =>
+      t.name
+    );
+
+    expect(gated,).not.toContain(mcpName,);
+    expect(gated,).not.toContain(staticRow.name,);
+    expect(gated,).toEqual(["ordinary",],);
+  });
+
+  test("an assigned owner gets the MCP tool once the flag is on", () => {
+    setFlag(true,);
+    const gated = gatePluginToolsByRole("mcp-role", ChatParticipantRole.Owner, TOOL_REGISTRY, mcpRows,).map((t,) =>
+      t.name
+    );
+
+    expect(gated,).toContain(mcpName,);
+    expect(gated,).toContain(staticRow.name,);
+    expect(gated,).toContain("ordinary",);
+  });
+
+  test("an unassigned persona never receives the discovered write tool", () => {
+    setFlag(true,);
+    const gated = gatePluginToolsByRole(null, ChatParticipantRole.Owner, TOOL_REGISTRY, mcpRows,).map((t,) => t.name);
+    expect(gated,).not.toContain(mcpName,);
+    expect(gated,).toEqual(["ordinary",],);
+  });
 });

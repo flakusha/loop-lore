@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Single protocol adapter class; structural split tracked as size debt (see ticket).
-// size-allow: 620
+// size-allow: 1000
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
@@ -16,12 +16,17 @@
 
 import { isAbsolute, } from "node:path";
 import { getChildLogger, } from "../../logger";
+import { safeJsonStringify, } from "../../utils";
 import { ACP_AUTH_REQUIRED_REASON, isAcpAuthRequired, } from "./acp-auth-required";
-import { narrowSessionUpdate, } from "./acp-session-update";
+import { type HarnessAvailableCommand, narrowSessionUpdate, } from "./acp-session-update";
 import {
   type HarnessAcpAdapter,
   HarnessAcpError,
+  type HarnessAcpSessionInfo,
   type HarnessAdapterCommandOptions,
+  type HarnessAuthMethod,
+  type HarnessPromptContent,
+  type HarnessPromptInput,
   type HarnessQuotaSurface,
   type HarnessTurnResult,
   type HarnessUsageReport,
@@ -149,6 +154,170 @@ interface RawUsage {
   totalTokens?: unknown;
 }
 
+/** Prompt-content ceilings, enforced before any block reaches the wire. */
+const MAX_PROMPT_BLOCKS = 32;
+const MAX_PROMPT_BYTES = 1_000_000;
+const MAX_TEXT_BYTES = 200_000;
+const MAX_DATA_CHARS = 600_000;
+const MAX_URI_CHARS = 2_048;
+const MAX_FIELD_CHARS = 256;
+const IMAGE_MIME = /^image\/(png|jpeg|gif|webp)$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** Narrow an unknown value to a plain record, or null. */
+function asRecord(value: unknown,): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
+}
+
+/** A non-empty string within `max` characters, or null. */
+function bounded(value: unknown, max: number,): string | null {
+  return typeof value === "string" && value.length > 0 && value.length <= max ? value : null;
+}
+
+/** A string within `max` UTF-8 bytes, or null. */
+function boundedBytes(value: unknown, max: number,): string | null {
+  return typeof value === "string" && new TextEncoder().encode(value,).length <= max ? value : null;
+}
+
+/** A bounded base64 payload, or null. */
+function boundedData(value: unknown,): string | null {
+  return typeof value === "string" && value.length <= MAX_DATA_CHARS && BASE64.test(value,) ? value : null;
+}
+
+/**
+ * Reject an invalid block with a fixed, payload-free message.
+ * @throws {HarnessAcpError} kind `prompt`, always
+ */
+function rejectContent(message: string,): never {
+  throw new HarnessAcpError("prompt", message,);
+}
+
+/** Validate one content block, copying only the fields the ACP schema allows. */
+function normalizeBlock(value: unknown,): HarnessPromptContent {
+  const block = asRecord(value,);
+  if (!block) { return rejectContent("invalid prompt content block",); }
+  switch (block.type) {
+    case "text": {
+      const text = boundedBytes(block.text, MAX_TEXT_BYTES,);
+      if (text === null) { return rejectContent("invalid text content block",); }
+      return { type: "text", text, };
+    }
+
+    case "image": {
+      const data = boundedData(block.data,);
+      const mimeType = bounded(block.mimeType, MAX_FIELD_CHARS,);
+      if (!data || !mimeType || !IMAGE_MIME.test(mimeType,)) { return rejectContent("invalid image content block",); }
+      const uri = block.uri === undefined ? undefined : bounded(block.uri, MAX_URI_CHARS,);
+      if (block.uri !== undefined && !uri) { return rejectContent("invalid image uri",); }
+      return { type: "image", data, mimeType, ...(uri ? { uri, } : {}), };
+    }
+
+    case "resource": {
+      const resource = asRecord(block.resource,);
+      const uri = resource ? bounded(resource.uri, MAX_URI_CHARS,) : null;
+      const text = resource?.text === undefined ? undefined : boundedBytes(resource.text, MAX_TEXT_BYTES,) ?? undefined;
+      const blob = resource?.blob === undefined ? undefined : boundedData(resource.blob,) ?? undefined;
+      if (!uri || (text === undefined) === (blob === undefined)) {
+        return rejectContent("invalid resource content block",);
+      }
+
+      const mimeType = resource?.mimeType === undefined ? undefined : bounded(resource.mimeType, MAX_FIELD_CHARS,);
+      return {
+        type: "resource",
+        resource: {
+          uri,
+          ...(text !== undefined ? { text, } : {}),
+          ...(blob !== undefined ? { blob, } : {}),
+          ...(mimeType ? { mimeType, } : {}),
+        },
+      };
+    }
+
+    case "resource_link": {
+      const uri = bounded(block.uri, MAX_URI_CHARS,);
+      const name = bounded(block.name, MAX_FIELD_CHARS,);
+      if (!uri || !name) { return rejectContent("invalid resource_link content block",); }
+      const size = block.size;
+      if (size !== undefined && (typeof size !== "number" || !Number.isInteger(size,) || size < 0)) {
+        return rejectContent("invalid resource_link size",);
+      }
+
+      const mimeType = block.mimeType === undefined ? undefined : bounded(block.mimeType, MAX_FIELD_CHARS,);
+      const title = block.title === undefined ? undefined : bounded(block.title, MAX_FIELD_CHARS,);
+      const description = block.description === undefined ? undefined : bounded(block.description, 2_048,);
+      return {
+        type: "resource_link",
+        uri,
+        name,
+        ...(mimeType ? { mimeType, } : {}),
+        ...(title ? { title, } : {}),
+        ...(description ? { description, } : {}),
+        ...(size !== undefined ? { size, } : {}),
+      };
+    }
+
+    default:
+      return rejectContent("unsupported prompt content block type",);
+  }
+}
+
+/**
+ * Turn a string or a caller-supplied block list into bounded ACP content.
+ * String callers keep sending exactly one text block.
+ * @param input - prompt text or structured blocks
+ * @returns validated blocks safe to put on the wire
+ * @throws {HarnessAcpError} kind `prompt` on an invalid or oversized payload
+ */
+export function normalizePromptInput(input: HarnessPromptInput,): HarnessPromptContent[] {
+  const raw = typeof input === "string" ? [{ type: "text", text: input, },] : input;
+  if (!Array.isArray(raw,) || raw.length === 0 || raw.length > MAX_PROMPT_BLOCKS) {
+    throw new HarnessAcpError("prompt", `prompt must carry 1..${MAX_PROMPT_BLOCKS} content blocks`,);
+  }
+
+  const blocks: HarnessPromptContent[] = [];
+  let bytes = 0;
+  for (const item of raw) {
+    const block = normalizeBlock(item,);
+    const encoded = safeJsonStringify(block,);
+    if (!encoded.ok) { throw new HarnessAcpError("prompt", "prompt content cannot be serialized",); }
+    bytes += new TextEncoder().encode(encoded.value,).length;
+    if (bytes > MAX_PROMPT_BYTES) { throw new HarnessAcpError("prompt", "prompt content exceeds the byte budget",); }
+    blocks.push(block,);
+  }
+
+  return blocks;
+}
+
+/** Capture only stable auth descriptors; terminal args/env may carry secrets. */
+function toAuthMethods(value: unknown,): HarnessAuthMethod[] {
+  if (!Array.isArray(value,)) { return []; }
+  const methods: HarnessAuthMethod[] = [];
+  for (const item of value.slice(0, 16,)) {
+    const entry = asRecord(item,);
+    const id = entry ? bounded(entry.id, MAX_FIELD_CHARS,) : null;
+    const name = entry ? bounded(entry.name, MAX_FIELD_CHARS,) : null;
+    if (!id || !name) { continue; }
+    methods.push({
+      id,
+      name,
+      description: entry && typeof entry.description === "string" ? entry.description.slice(0, 512,) : null,
+      type: entry?.type === "terminal" ? "terminal" : "agent",
+    },);
+  }
+
+  return methods;
+}
+
+/** `logout` is callable only when the agent advertised it at initialize. */
+function advertisesLogout(init: { agentCapabilities?: unknown; capabilities?: unknown } | null,): boolean {
+  for (const caps of [init?.agentCapabilities, init?.capabilities,]) {
+    const auth = asRecord(asRecord(caps,)?.auth,);
+    if (auth && "logout" in auth && auth.logout !== undefined && auth.logout !== null) { return true; }
+  }
+
+  return false;
+}
+
 /**
  * One live ACP connection to a harness profile. All methods may reject with
  * {@link HarnessAcpError}; the caller records the failure with its breaker.
@@ -185,6 +354,12 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   private version: number | null = null;
   /** Agent capabilities from the initialize result; {} when the agent sent none. */
   private agentCapabilities: Record<string, unknown> = {};
+  /** Auth methods advertised at initialize; terminal args/env are never copied. */
+  private authMethods: HarnessAuthMethod[] = [];
+  /** Slash commands the agent advertised for this session. */
+  private availableCommands: HarnessAvailableCommand[] = [];
+  /** Whether the agent advertised the spec's `auth.logout` capability. */
+  private logoutSupported = false;
 
   /**
    * @param options - spawn argv + cwd; the handshake is lazy (typed probe failure).
@@ -403,6 +578,20 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
   }
 
   /**
+   * Read-only handshake/session facts. Callers get copies: mutating them
+   * cannot change what the adapter will use on the wire.
+   */
+  sessionInfo(): HarnessAcpSessionInfo {
+    return {
+      protocolVersion: this.version,
+      modeId: this.modeId,
+      authMethods: this.authMethods.map((method,) => ({ ...method, })),
+      availableCommands: this.availableCommands.map((command,) => ({ ...command, })),
+      logoutSupported: this.logoutSupported,
+    };
+  }
+
+  /**
    * Delete a remembered session via the v2-only `session/delete` method.
    * ACP v2 gates this method on `capabilities.session.delete`; a v1 agent or
    * one that did not advertise it never sees the request (version alone is
@@ -435,16 +624,54 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
    * @throws {HarnessAcpError} kind `auth_required` when not opted in or the
    *   request fails; the error message never echoes wire data.
    */
-  async authenticate(): Promise<void> {
+  async authenticate(methodId?: string,): Promise<void> {
     if (!this.opts.terminalAuth) {
       throw new HarnessAcpError("auth_required", ACP_AUTH_REQUIRED_REASON,);
     }
 
     try {
       await this.ensureTransport();
-      await this.rpc!.request("authenticate", { methodId: "opencode-login", },);
+      const selected = this.authMethodId(methodId,);
+      await this.rpc!.request("authenticate", { methodId: selected, },);
     } catch (error) {
       throw toAcpError("auth_required", error,);
+    }
+  }
+
+  /**
+   * Pick a protocol-driven method from the advertised catalog.
+   * @throws {HarnessAcpError} kind `auth_required` for an unadvertised id
+   */
+  private authMethodId(requested: string | undefined,): string {
+    const agentMethods = this.authMethods.filter((method,) => method.type !== "terminal");
+    if (requested !== undefined) {
+      if (!agentMethods.some((method,) => method.id === requested)) {
+        throw new HarnessAcpError("auth_required", "requested auth method is not advertised",);
+      }
+
+      return requested;
+    }
+
+    // Agents that advertise nothing keep the historical login-only id.
+    return agentMethods[0]?.id ?? "opencode-login";
+  }
+
+  /**
+   * End the authenticated state via ACP's `logout` method (there is no
+   * `auth/logout` method in the protocol). An agent that did not advertise
+   * `agentCapabilities.auth.logout` never sees the request.
+   * @throws {HarnessAcpError} kind `auth` when unadvertised or rejected
+   */
+  async logout(): Promise<void> {
+    try {
+      await this.ensureTransport();
+      if (!this.logoutSupported) {
+        throw new HarnessAcpError("auth", "logout is not advertised by this agent",);
+      }
+
+      await this.rpc!.request("logout", {},);
+    } catch (error) {
+      throw toAcpError("auth", error,);
     }
   }
 
@@ -452,7 +679,8 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
    * Run one prompt turn and collect the response.
    * @throws {HarnessAcpError} kind `prompt` on failure
    */
-  async prompt(prompt: string,): Promise<HarnessTurnResult> {
+  async prompt(input: HarnessPromptInput,): Promise<HarnessTurnResult> {
+    const content = normalizePromptInput(input,);
     const dispatched = Promise.withResolvers<void>();
     this.promptDispatched = dispatched.promise;
     // Reset BEFORE the handshake: a session-setup failure must not inherit
@@ -463,7 +691,7 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       const sessionId = (await this.ensureSession()).sessionId;
       const requestPromise = this.rpc!.request("session/prompt", {
         sessionId,
-        prompt: [{ type: "text", text: prompt, },],
+        prompt: content,
       },);
 
       dispatched.resolve();
@@ -501,6 +729,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         sideEffects: { toolCalls, toolResults, },
       },);
     }
+  }
+
+  /** Structured form of {@link prompt} for callers with image/resource blocks. */
+  async promptContent(blocks: HarnessPromptContent[],): Promise<HarnessTurnResult> {
+    return this.prompt(blocks,);
   }
 
   /**
@@ -598,6 +831,9 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
     this.session = null;
     this.version = null;
     this.agentCapabilities = {};
+    this.authMethods = [];
+    this.availableCommands = [];
+    this.logoutSupported = false;
     const parked = this.permission !== null;
     this.permission = null;
     if (parked) { this.opts.onPermissionWithdrawn?.(); }
@@ -648,6 +884,11 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
         }
 
         for (const event of narrowSessionUpdate(params,)) {
+          if (event.type === "commands") {
+            this.availableCommands = event.commands;
+            continue;
+          }
+
           if (event.type === "usage") {
             // A cost-less update never clears a reported cost: the session
             // keeps the latest cost the harness REPORTED, and null means the
@@ -687,7 +928,12 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
           elicitation: { form: {}, },
           ...(this.opts.terminalAuth ? { auth: { terminal: true, }, } : {}),
         },
-      },) as { protocolVersion?: unknown; capabilities?: unknown } | null;
+      },) as {
+        protocolVersion?: unknown;
+        capabilities?: unknown;
+        agentCapabilities?: unknown;
+        authMethods?: unknown;
+      } | null;
 
       // The agent's answer is authoritative: v2-only methods are gated on
       // what it selected AND advertised, never on what we requested.
@@ -703,6 +949,9 @@ export abstract class GenericAcpAdapter implements HarnessAcpAdapter {
       this.agentCapabilities = init && typeof init.capabilities === "object" && init.capabilities !== null
         ? init.capabilities as Record<string, unknown>
         : {};
+
+      this.authMethods = toAuthMethods(init?.authMethods,);
+      this.logoutSupported = advertisesLogout(init,);
 
       // Absolute roots ride `session/new`; a relative entry is rejected
       // locally before the request goes out.

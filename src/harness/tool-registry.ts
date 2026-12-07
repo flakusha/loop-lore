@@ -262,13 +262,14 @@ export function toolsForWorktree(
 export function schemaFor(
   name: string,
   registry: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
+  definitions: Readonly<Record<string, ToolDefinition>> = {},
 ): {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
 } | undefined {
   if (!registry.some((entry,) => entry.name === name)) { return undefined; }
-  const tool = TOOL_DEFINITIONS[name];
+  const tool = definitions[name] ?? TOOL_DEFINITIONS[name];
   if (!tool) { return undefined; }
   return { name: tool.name, description: tool.description, parameters: tool.parameters, };
 }
@@ -282,3 +283,5 @@ export function schemaFor(
 export function subagentSubset(allowWrite = false,): readonly ToolRegistryEntry[] {
   return TOOL_REGISTRY.filter((entry,) => allowWrite || entry.sideEffects === "none");
 }
+
+export { type McpDiscoveryOptions, mcpRegistryEntries, mcpToolDefinitions, } from "../integrations/mcp/client";

@@ -14,9 +14,8 @@
  * purpose: temperature/maxTokens editors, the capabilities registry, plugin
  * toggles, anything destructive.
  *
- * Keybinding is **F6**. F1/F2/F3 are chat picker / assets / harness, F4 is
- * reserved by TASK-harness-topic-tui-surface and F5 is refresh, so F6 is the
- * next free key in the same block.
+ * Keybinding is **F6**. F1/F2/F3 are chat picker / assets / harness and F5 is
+ * refresh, so F6 is the next free key in the same block.
  *
  * Why `source` is rendered on every row: it is the diagnostic that matters
  * when a generation is behaving badly over ssh with no browser. A role reading

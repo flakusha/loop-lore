@@ -98,7 +98,7 @@ export class UserKeysOverlay implements Component, Focusable {
     this.providerMenu.setHeight(Math.max(1, bodyHeight - 4,),);
 
     const body: string[] = [];
-    if (this.failure) { body.push(`{red-fg}${this.failure}{/red-fg}`,); }
+    if (this.failure) { body.push(`{red-fg}${escapeMarkup(this.failure,)}{/red-fg}`,); }
     else if (this.rows.length === 0) { body.push("No stored keys",); }
     else { body.push(...this.menu.render(width - 2,),); }
 

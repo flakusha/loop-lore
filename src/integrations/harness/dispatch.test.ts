@@ -21,10 +21,11 @@ import { registerProvider, unregisterProvider, } from "../../generation/provider
 import type { LLMProvider, } from "../../generation/providers/types";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
 import { approveAlias, } from "../../models/free-to-paid-alias";
+import { isTelemetryEnabled, } from "../../telemetry/service";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
-import { type HarnessAdapterFactory, type ThreadSpawnScope, } from "./adapter-types";
+import { type HarnessAdapterFactory, type HarnessPromptInput, type ThreadSpawnScope, } from "./adapter-types";
 import {
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
@@ -1058,3 +1059,107 @@ describe("dispatchHarnessTurn", () => {
     expect(existsSync(fixtureDir,),).toBe(true,);
   });
 });
+
+const describeTelemetry = isTelemetryEnabled() ? describe : describe.skip;
+
+describeTelemetry("dispatch turn telemetry", () => {
+  /** Drain the fire-and-forget record() promises with two macrotasks. */
+  async function turnEvents(): Promise<Array<{ event_type: string; event_data: string }>> {
+    await Bun.sleep(0,);
+    await Bun.sleep(0,);
+    return fixture.db
+      .selectFrom("telemetry_events",)
+      .select(["event_type", "event_data",],)
+      .where("event_type", "like", "harness.turn.%",)
+      .execute();
+  }
+
+  it("records start and finish facts without prompt text or raw ids", async () => {
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "answer", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "secret-prompt-witness",
+      database: fixture.db,
+      chatId,
+      actorId,
+      turnKey: "telemetry-turn-ok",
+    },);
+
+    const rows = await turnEvents();
+    expect(rows.map((row,) => row.event_type).sort(),).toEqual([
+      "harness.turn.completed",
+      "harness.turn.started",
+    ],);
+
+    const started = JSON.parse(
+      rows.find((row,) => row.event_type === "harness.turn.started")?.event_data ?? "{}",
+    ) as Record<string, unknown>;
+
+    expect(started,).toMatchObject({ taskType: "harness", profile: "omp", },);
+    const completed = JSON.parse(
+      rows.find((row,) => row.event_type === "harness.turn.completed")?.event_data ?? "{}",
+    ) as Record<string, unknown>;
+
+    expect(completed,).toMatchObject({ profile: "omp", model: "zai/flash", totalTokens: 15, },);
+    expect(typeof completed.durationMs,).toBe("number",);
+    expect(JSON.stringify(rows,),).not.toContain("secret-prompt-witness",);
+    expect(JSON.stringify(rows,),).not.toContain("fake-session",);
+  });
+
+  it("records a failed turn with a machine code only", async () => {
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], failPrompt: "prompt", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "failing prompt",
+      database: fixture.db,
+      chatId,
+      actorId,
+      turnKey: "telemetry-turn-fail",
+    },).catch(() => undefined);
+
+    const rows = await turnEvents();
+    expect(rows.map((row,) => row.event_type),).toEqual(["harness.turn.started", "harness.turn.failed",],);
+    const failed = JSON.parse(rows[1]?.event_data ?? "{}",) as Record<string, unknown>;
+    expect(failed,).toMatchObject({ code: "turn_failed", },);
+    expect(typeof failed.durationMs,).toBe("number",);
+  });
+
+  it("records a cancelled finish when the harness stops with cancelled", async () => {
+    const { factory: base, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    const factory: HarnessAdapterFactory = async (profile, command, options,) => {
+      const adapter = await base(profile, command, options,);
+      return {
+        ...adapter,
+        // This dispatch passes a plain string prompt; the fake stays string-only.
+        prompt: async (input: HarnessPromptInput,) => ({
+          ...(await adapter.prompt(input as string,)),
+          stopReason: "cancelled",
+        }),
+      };
+    };
+
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "cancel me",
+      database: fixture.db,
+      chatId,
+      actorId,
+      turnKey: "telemetry-turn-cancel",
+    },);
+
+    const rows = await turnEvents();
+    expect(rows.map((row,) => row.event_type),).toEqual(["harness.turn.started", "harness.turn.cancelled",],);
+  });
+},);

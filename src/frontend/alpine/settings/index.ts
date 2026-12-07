@@ -4,6 +4,7 @@
 import { uiSettingDefaults, } from "../../../../packages/core/src/config/sections/user-settings";
 import { api, } from "./api";
 import { backup, } from "./backup";
+import { byok, } from "./byok";
 import { chat, } from "./chat";
 import { general, } from "./general";
 import { keynav, } from "./keynav";
@@ -42,6 +43,7 @@ settingsPage = function(): Partial<SettingsState> & ThisType<SettingsState> {
     ...general(),
     ...chat(),
     ...api(),
+    ...byok(),
     ...quota(),
     ...backup(),
     ...restartBanner(),

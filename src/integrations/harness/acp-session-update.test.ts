@@ -272,6 +272,66 @@ describe("narrowSessionUpdate", () => {
       update: { sessionUpdate: "plan", entries: [{ priority: "high", },], },
     },),).toEqual([],);
   });
+
+  it("narrows an available_commands_update to a bounded commands event", () => {
+    const events = narrowSessionUpdate({
+      sessionId: "s1",
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [
+          {
+            name: "compact",
+            description: "Summarize the session",
+            input: { hint: "extra focus", },
+            args: ["--secret",],
+          },
+          { name: "bad", description: "", },
+          { name: "compact", description: "duplicate", },
+        ],
+      },
+    },);
+
+    expect(events,).toEqual([{
+      type: "commands",
+      commands: [{ name: "compact", description: "Summarize the session", hint: "extra focus", },],
+    },],);
+  });
+
+  it("caps command count and field lengths", () => {
+    const commands = Array.from({ length: 70, }, (_unused, i,) => ({ name: `c${i}`, description: "d", }),);
+    const events = narrowSessionUpdate({
+      update: { sessionUpdate: "available_commands_update", availableCommands: commands, },
+    },);
+
+    const event = events[0];
+    if (event?.type !== "commands") { throw new Error("expected a commands event",); }
+    expect(event.commands,).toHaveLength(64,);
+
+    const capped = narrowSessionUpdate({
+      update: {
+        sessionUpdate: "available_commands_update",
+        availableCommands: [{ name: "n".repeat(100,), description: "d".repeat(600,), },],
+      },
+    },);
+
+    const first = capped[0];
+    if (first?.type !== "commands") { throw new Error("expected a commands event",); }
+    expect(first.commands[0]?.name,).toHaveLength(64,);
+    expect(first.commands[0]?.description,).toHaveLength(512,);
+  });
+
+  it("yields no commands event for an empty catalog or an unknown variant", () => {
+    expect(narrowSessionUpdate({
+      update: { sessionUpdate: "available_commands_update", availableCommands: [], },
+    },),).toEqual([],);
+
+    expect(narrowSessionUpdate({
+      update: {
+        sessionUpdate: "other_update",
+        availableCommands: [{ name: "x", description: "y", },],
+      },
+    },),).toEqual([],);
+  });
 });
 
 describe("isTerminalToolStatus", () => {
