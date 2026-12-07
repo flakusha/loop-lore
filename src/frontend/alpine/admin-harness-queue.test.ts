@@ -52,6 +52,7 @@ function queued(id: string,): HarnessQueueTurn {
     actorId: `actor-${id}`,
     createdAt: "2026-11-22 10:00:00",
     status: "queued",
+    details: "",
   };
 }
 
@@ -231,6 +232,79 @@ test("load rejects a malformed per-profile occupancy shape", async () => {
     expect(state.rows,).toEqual([],);
     expect(state.profileAdmission,).toBe("",);
     expect(state.sharedAdmission,).toBe("",);
+    expect(state.error,).toBe("Unexpected harness response shape — see the console for details.",);
+  },);
+});
+
+test("load renders started, finished and result details for a completed turn", async () => {
+  await withFetch(async () =>
+    Response.json({
+      items: [{
+        ...queued("qf-detail-completed",),
+        status: "completed",
+        startedAt: "2026-11-22 10:01:00",
+        finishedAt: "2026-11-22 10:05:00",
+        resultMessageId: "msg-42",
+      },],
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows[0]!.startedAt,).toBe("2026-11-22 10:01:00",);
+    expect(state.rows[0]!.finishedAt,).toBe("2026-11-22 10:05:00",);
+    expect(state.rows[0]!.resultMessageId,).toBe("msg-42",);
+    expect(state.rows[0]!.details,).toBe(
+      "Started 2026-11-22 10:01:00 · Finished 2026-11-22 10:05:00 · Result message msg-42",
+    );
+  },);
+});
+
+test("load renders only the fields a failed or cancelled turn sent", async () => {
+  await withFetch(async () =>
+    Response.json({
+      items: [
+        {
+          ...queued("qf-detail-failed",),
+          status: "failed",
+          startedAt: null,
+          finishedAt: "2026-11-22 10:05:00",
+          errorCode: "harness_disabled",
+          errorMessage: "disabled",
+        },
+        {
+          ...queued("qf-detail-cancelled",),
+          status: "cancelled",
+          finishedAt: null,
+        },
+      ],
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows[0]!.details,).toBe("Finished 2026-11-22 10:05:00",);
+    expect(state.rows[0]!.errorMessage,).toBe("disabled",);
+    expect(state.rows[1]!.details,).toBe("",);
+  },);
+});
+
+test("load renders no detail line for a queued turn and rejects malformed detail fields", async () => {
+  await withFetch(async () => Response.json({ items: [queued("qf-detail-queued",),], },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows[0]!.details,).toBe("",);
+  },);
+
+  await withFetch(async () =>
+    Response.json({
+      items: [{
+        ...queued("qf-detail-malformed",),
+        status: "completed",
+        startedAt: "2026-11-22 10:01:00",
+        finishedAt: "2026-11-22 10:05:00",
+        resultMessageId: 42,
+      },],
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows,).toEqual([],);
     expect(state.error,).toBe("Unexpected harness response shape — see the console for details.",);
   },);
 });

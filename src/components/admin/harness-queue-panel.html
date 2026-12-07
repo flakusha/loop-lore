@@ -162,7 +162,16 @@
           >
             <span class="status-badge" x-text="row.status" data-testid="harness-queue-status"></span>
             <span x-text="row.profile"></span>
-            <span x-text="row.prompt" style="overflow-wrap: anywhere"></span>
+            <div>
+              <span x-text="row.prompt" style="overflow-wrap: anywhere"></span>
+              <div
+                x-show="row.details !== ''"
+                x-text="row.details"
+                style="font-size: 10px; color: var(--text-secondary); overflow-wrap: anywhere"
+                data-testid="harness-queue-details"
+              >
+              </div>
+            </div>
             <span x-text="row.chatId" style="overflow-wrap: anywhere"></span>
             <span x-text="row.actorId" style="overflow-wrap: anywhere"></span>
             <span x-text="row.createdAt"></span>
