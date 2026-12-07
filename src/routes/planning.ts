@@ -18,10 +18,11 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../chat/service";
 import { PlanItemKind, PlanItemState, PlanLinkRelation, } from "../db/enums-story/plans";
 import type { DB, } from "../db/schema";
 import { createPlanningService, type PlanningService, } from "../planning/service";
-import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import { extractAuth, jsonError, jsonResponse, requireUserId, } from "./http-utils";
 
 /**
  * @param opts
@@ -68,6 +69,20 @@ export function planningRoutes({ database, }: { database: Kysely<DB> }, prefix =
         const body = ctx.body as Record<string, unknown>;
         if (!body.title || typeof body.title !== "string") {
           return jsonError("title is required", 400,);
+        }
+
+        // Validate a concrete chat reference before the insert — an unknown
+        // or inaccessible chat is a client error (400), not a foreign-key 500.
+        const chatId = typeof body.chat_id === "string" && body.chat_id.length > 0
+          ? body.chat_id
+          : null;
+
+        if (chatId && !chatId.startsWith("workflow:",)) {
+          const { userRole, } = extractAuth(ctx,);
+          const access = await checkChatAccess(database, chatId, userId, userRole,);
+          if (!access.ok) {
+            return jsonError("chat_id does not reference an accessible chat", 400,);
+          }
         }
 
         const item = await service.create({
