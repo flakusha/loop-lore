@@ -2569,7 +2569,9 @@
       "colDetail": "Detail",
       "prev": "Previous",
       "next": "Next",
-      "range": "Showing"
+      "range": "Showing",
+      "filterCategory": "Category",
+      "filterDedupe": "Dedupe key"
     }
   },
   "branches": {

@@ -33,6 +33,11 @@ export interface HarnessReportsState {
   harnessReportsOffset: number;
   /** Requested page size, shared by the loader and the template. */
   harnessReportsPageSize: number;
+  /** Optional exact-match filters; empty means no query param. */
+  harnessReportsSource: string;
+  harnessReportsCategory: string;
+  harnessReportsTool: string;
+  harnessReportsDedupeKey: string;
   loadingHarnessReports: boolean;
   harnessReportsError: string;
 }
@@ -48,6 +53,10 @@ export const harnessReports = {
   harnessReportsTotal: 0,
   harnessReportsOffset: 0,
   harnessReportsPageSize: REPORTS_PAGE_SIZE,
+  harnessReportsSource: "",
+  harnessReportsCategory: "",
+  harnessReportsTool: "",
+  harnessReportsDedupeKey: "",
   loadingHarnessReports: false,
   harnessReportsError: "",
 
@@ -59,8 +68,25 @@ export const harnessReports = {
     this.loadingHarnessReports = true;
     this.harnessReportsError = "";
     try {
-      const query = `?limit=${this.harnessReportsPageSize}&offset=${this.harnessReportsOffset}`;
-      const res = await apiFetch(`${REPORTS_URL}${query}`, JSON_HEADERS,);
+      const filters: Record<string, string> = {
+        source: this.harnessReportsSource,
+        category: this.harnessReportsCategory,
+        tool: this.harnessReportsTool,
+        dedupe_key: this.harnessReportsDedupeKey,
+      };
+
+      const queryParts = [
+        `limit=${this.harnessReportsPageSize}`,
+        `offset=${this.harnessReportsOffset}`,
+      ];
+
+      for (const [key, value,] of Object.entries(filters,)) {
+        if (value !== "") {
+          queryParts.push(`${key}=${encodeURIComponent(value,)}`,);
+        }
+      }
+
+      const res = await apiFetch(`${REPORTS_URL}?${queryParts.join("&",)}`, JSON_HEADERS,);
       const failure = await harnessFailure(res, "harness.reports.loadFailed",);
       if (failure !== null) {
         this.harnessReportRows = [];
@@ -101,6 +127,12 @@ export const harnessReports = {
   /** Step one page forward; the button is disabled past the last page. */
   async nextHarnessReports(this: HarnessReportsSlice,): Promise<void> {
     this.harnessReportsOffset += this.harnessReportsPageSize;
+    await this.loadHarnessReports();
+  },
+
+  /** Re-fetch from page zero after a filter input changes. */
+  async refreshHarnessReports(this: HarnessReportsSlice,): Promise<void> {
+    this.harnessReportsOffset = 0;
     await this.loadHarnessReports();
   },
 };
