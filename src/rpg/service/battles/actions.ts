@@ -87,6 +87,7 @@ export async function performAttack(
     updated,
     [...battle.log, action,],
     over ? BattleStatus.Completed : BattleStatus.Active,
+    battle.updatedAt,
   );
 
   if (over) {
@@ -166,6 +167,7 @@ export async function performHeal(
     updated,
     [...battle.log, action,],
     BattleStatus.Active,
+    battle.updatedAt,
   );
 
   return { combatant: healedCombatant, combatants: updated, healed, battleId: battle.id, };
@@ -206,7 +208,16 @@ export async function advanceTurn(
 
   const updated = nextRound === battle.round ? withTurnReset : resetRoundReactions(withTurnReset,);
 
-  await persistBattle(deps, battle.id, nextRound, nextTurn, updated, battle.log, BattleStatus.Active,);
+  await persistBattle(
+    deps,
+    battle.id,
+    nextRound,
+    nextTurn,
+    updated,
+    battle.log,
+    BattleStatus.Active,
+    battle.updatedAt,
+  );
 
   return { ...battle, round: nextRound, turnIndex: nextTurn, combatants: updated, };
 }

@@ -306,6 +306,7 @@ export async function useBattleItem(
       updated,
       [...battle.log, action,],
       BattleStatus.Active,
+      battle.updatedAt,
     );
   },);
 

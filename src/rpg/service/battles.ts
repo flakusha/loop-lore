@@ -100,20 +100,15 @@ export async function startBattle(
     },
   );
 
-  return {
-    id,
-    chatId: params.chatId,
-    worldId: params.worldId ?? null,
-    status: BattleStatus.Active,
-    round: 1,
-    turnIndex: 0,
-    combatants: sorted,
-    log: [],
-    createdBy: params.createdBy,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    endedAt: null,
-  };
+  // Return the MATERIALIZED row: a fabricated stamp would disagree with the
+  // DB-written `updated_at`, and the action flows CAS their battle writes on
+  // exactly that value.
+  const created = await getBattle(deps, id,);
+  if (!created) {
+    throw new Error(`Battle ${id} vanished immediately after creation.`,);
+  }
+
+  return created;
 }
 
 /**
