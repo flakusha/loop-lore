@@ -9,7 +9,7 @@
  * reason. The async wrapper is the only DB-touching part and is called from
  * `send-intake.ts`, beside the other pre-insert gates.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { ChatType, TurnStrategy, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { checkPaused, } from "../../group-chat/turn-selector";
@@ -207,6 +207,7 @@ export async function enforceTurnSendGate(
       .where("chat_id", "=", chatId,)
       .where("visibility", "=", "visible",)
       .orderBy("created_at", "desc",)
+      .orderBy(sql`rowid`, "desc",)
       .limit(1,)
       .executeTakeFirst();
 
