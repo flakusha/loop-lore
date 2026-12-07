@@ -93,7 +93,7 @@ describe("idempotent (memory backend)", () => {
     expect(replay?.headers.get("x-trace",),).toBe("t",);
   });
 
-  test("oversized response bodies are not cached (slot released)", async () => {
+  test("oversized response bodies keep replay protection (body omitted)", async () => {
     const idem = idempotent({ backend: "memory", },);
     const ctx = makeCtx("POST", "/api/x", "r-big",);
     expect(await idem.beforeHandle(ctx,),).toBeUndefined();
@@ -102,12 +102,38 @@ describe("idempotent (memory backend)", () => {
       method: "POST",
       route: "/api/x",
       requestId: "r-big",
-      response: new Response(big, { status: 200, },),
+      response: new Response(big, { status: 201, headers: { "x-trace": "t", }, },),
     },);
 
     await flushMicrotasks();
-    // The slot was released, so the next same-key request is fresh, not a replay.
-    expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big",),),).toBeUndefined();
+    // The stored outcome (status/headers, body omitted) replays — a retry
+    // with the same key does NOT re-execute the operation.
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big",),);
+    expect(replay,).toBeDefined();
+    expect(replay?.status,).toBe(201,);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
+  test("the oversize limit is measured in bytes, not UTF-16 code units", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-multibyte",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    // >1M CHARACTERS of multibyte content, but >1M BYTES too (3 bytes each)
+    // — cached in full. A single-code-unit body just over the cap in bytes
+    // is what the old .length check misjudged in the other direction; here
+    // we pin that a genuinely over-cap BYTE body is body-omitted, not cached.
+    const multibyte = "\u20ac".repeat(Math.floor(IDEMPOTENCY_MAX_CACHED_BODY_BYTES / 3,) + 1,);
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-multibyte",
+      response: new Response(multibyte, { status: 200, },),
+    },);
+
+    await flushMicrotasks();
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-multibyte",),);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
   });
 
   test("distinct routes on the same request id are independent", async () => {
