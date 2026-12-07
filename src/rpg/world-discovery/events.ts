@@ -120,6 +120,7 @@ export async function listWorldEvents(db: DiscoveryDb, query: WorldEventListQuer
   // Total order: tick_index is not unique, so `id` breaks ties.
   let rows = db.selectFrom("world_event_log",).select(LISTED_COLUMNS,).where("world_id", "=", query.worldId,);
   if (query.eventType) { rows = rows.where("event_type", "=", query.eventType,); }
+  if (query.minTick !== undefined) { rows = rows.where("tick_index", ">=", query.minTick,); }
 
   // Sequential, not Promise.all: both are read-only counts, so overlap buys
   // nothing and Promise.all would leave the first rejection unobserved once

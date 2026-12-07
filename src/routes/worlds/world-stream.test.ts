@@ -230,12 +230,51 @@ describe("WorldConditionsStreamer", () => {
 
     expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(true,);
     const seen = new Set<string>();
-    const first = await loadArrivalDeltas(db, arrivalWorldId, seen,);
-    expect(first,).toHaveLength(1,);
-    for (const delta of first) { seen.add(delta.id,); }
+    const first = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(first.deltas,).toHaveLength(1,);
+    expect(first.nextCursor,).toBe(9,);
+    for (const delta of first.deltas) { seen.add(delta.id,); }
 
     expect(await emitWorldEvent(discoveryDb(db,), event,),).toBe(false,);
-    expect(await loadArrivalDeltas(db, arrivalWorldId, seen,),).toEqual([],);
+    const repeat = await loadArrivalDeltas(db, arrivalWorldId, seen, first.nextCursor,);
+    expect(repeat.deltas,).toEqual([],);
+  });
+
+  test("arrivals beyond the first page are still emitted via the tick cursor", async () => {
+    const arrivalWorldId = uid();
+    await insertWorlds(db, ownerId, "Cursor World", { id: arrivalWorldId, } as never,);
+    const seen = new Set<string>();
+
+    // Fill the window with noise on older ticks so a plain page-1 read of
+    // arrivals would miss the newer arrival entirely.
+    for (let i = 0; i < 200; i++) {
+      const filler = uid();
+      await emitWorldEvent(discoveryDb(db,), {
+        worldId: arrivalWorldId,
+        eventType: "discovery:probe",
+        subjectId: filler,
+        actorId: null,
+        tick: i,
+        payload: {},
+        dedupeKey: `filler:${arrivalWorldId}:${i}`,
+      },);
+    }
+
+    const lateId = uid();
+    await emitWorldEvent(discoveryDb(db,), {
+      worldId: arrivalWorldId,
+      eventType: WORLD_ARRIVAL_EVENT,
+      subjectId: lateId,
+      actorId: null,
+      tick: 500,
+      payload: { stopId: "late", },
+      dedupeKey: `${WORLD_ARRIVAL_EVENT}:${lateId}:late:500`,
+    },);
+
+    const { deltas, nextCursor, } = await loadArrivalDeltas(db, arrivalWorldId, seen, -1,);
+    expect(deltas,).toHaveLength(1,);
+    expect(deltas[0]?.subjectId,).toBe(lateId,);
+    expect(nextCursor,).toBe(500,);
   });
 
   test("emits again only when conditions change", async () => {
