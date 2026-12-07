@@ -51,8 +51,38 @@ export async function computeActivity(
 
   if (participants.length === 0) { return {}; }
 
-  const chatIds = participants.map((p,) => p.chat_id);
-  const unseenByChat = new Map(participants.map((p,) => [p.chat_id, p.unread_count,] as const),);
+  const blocked = await database
+    .selectFrom("moderation_actions",)
+    .select("scope_id",)
+    .where("target_user_id", "=", userId,)
+    .where("deleted_at", "is", null,)
+    .where("action_type", "in", ["ban", "block",],)
+    .where((eb,) =>
+      eb.or([
+        eb("scope", "=", "global",),
+        eb.and([eb("scope", "=", "chat",), eb("scope_id", "is not", null,),],),
+      ],)
+    )
+    .where((eb,) =>
+      eb.or([
+        eb("expires_at", "is", null,),
+        eb("expires_at", ">", new Date().toISOString(),),
+      ],)
+    )
+    .execute();
+
+  const globallyBlocked = blocked.some((row,) => row.scope_id === null);
+  const blockedChatIds = new Set(
+    blocked.map((row,) => row.scope_id).filter((id,): id is string => typeof id === "string"),
+  );
+  const visibleParticipants = globallyBlocked
+    ? []
+    : participants.filter((p,) => !blockedChatIds.has(p.chat_id,));
+
+  if (visibleParticipants.length === 0) { return {}; }
+
+  const chatIds = visibleParticipants.map((p,) => p.chat_id);
+  const unseenByChat = new Map(visibleParticipants.map((p,) => [p.chat_id, p.unread_count,] as const),);
 
   const chats = await database
     .selectFrom("chats",)
