@@ -486,6 +486,7 @@ describe("chats/create — variant taxonomy wiring", () => {
     expect(res.status,).toBe(201,);
     const chatId =
       (await db.selectFrom("chats",).select("id",).where("name", "=", "Carried chat",).executeTakeFirst())!.id;
+
     const carried = await db
       .selectFrom("actor_memories",)
       .select("content",)
