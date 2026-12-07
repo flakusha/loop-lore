@@ -12,8 +12,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, } from "bun:test
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 
-import { getApiBase, } from "../utils/api-base";
 import {
+  HEADLESS_API_BASE,
   headlessAssetLink,
   headlessAssetUpload,
   headlessCharacterCreate,
@@ -128,7 +128,7 @@ describe("headless chat", () => {
     expect(res,).toEqual({ ok: true, data: { id: "id-1", }, },);
 
     const post = postTo("/messages",);
-    expect(post?.url,).toBe(`${getApiBase()}/api/v1/chats/chat%2F1/messages`,);
+    expect(post?.url,).toBe(`${HEADLESS_API_BASE}/api/v1/chats/chat%2F1/messages`,);
     expect(JSON.parse(String(post?.body,),),).toEqual({
       content: "hi",
       idempotencyKey: "k1",
@@ -284,7 +284,7 @@ describe("headless assets", () => {
     expect(res,).toEqual({ ok: true, data: { id: "id-1", }, },);
 
     const post = postTo("/links",);
-    expect(post?.url,).toBe(`${getApiBase()}/api/v1/assets/a1/links`,);
+    expect(post?.url,).toBe(`${HEADLESS_API_BASE}/api/v1/assets/a1/links`,);
     expect(JSON.parse(String(post?.body,),),).toEqual({ entityType: "chat", entityId: "c1", },);
   });
 });
