@@ -17,12 +17,55 @@ interface CharxResult {
   assets: CharacterAsset[];
 }
 
+/** Per-entry uncompressed-size cap. A crafted CHARX must not expand one asset beyond this. */
+export const CHARX_MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+/** Cumulative uncompressed-size cap across every entry of one import. */
+export const CHARX_MAX_TOTAL_BYTES = 128 * 1024 * 1024;
+
+/** The JSZip entry surface the pre-decompression size check needs. */
+interface ZipEntrySizes {
+  name: string;
+  _data?: { uncompressedSize?: number };
+}
+
+/**
+ * Refuse entries whose declared uncompressed size busts the per-entry or
+ * cumulative cap BEFORE any decompression happens — a max-ratio deflate
+ * archive can otherwise expand a few MiB of upload into gigabytes of heap
+ * (zip bomb).
+ * @param file - JSZip entry (reads its declared uncompressedSize)
+ * @param usedSoFar - uncompressed bytes already accepted from this archive
+ * @returns the running total including this entry
+ * @throws {Error} when the entry or the archive exceeds the caps, or the
+ *   declared size is unavailable
+ */
+function assertEntryWithinCaps(file: ZipEntrySizes, usedSoFar: number,): number {
+  const declared = file._data?.uncompressedSize;
+  if (typeof declared !== "number") {
+    throw new Error(`CHARX archive entry ${file.name} has no declared uncompressed size`,);
+  }
+
+  if (declared > CHARX_MAX_ENTRY_BYTES) {
+    throw new Error(
+      `CHARX archive entry ${file.name} exceeds the ${CHARX_MAX_ENTRY_BYTES}-byte per-entry limit`,
+    );
+  }
+
+  if (usedSoFar + declared > CHARX_MAX_TOTAL_BYTES) {
+    throw new Error(
+      `CHARX archive exceeds the ${CHARX_MAX_TOTAL_BYTES}-byte total uncompressed-size limit`,
+    );
+  }
+
+  return usedSoFar + declared;
+}
+
 /**
  * Extract character card and assets from CHARX buffer.
  * @param buffer
  * @returns Promise<unknown>
- * @throws {Error}
- * @throws {Error}
+ * @throws {Error} on a missing/invalid card.json or an archive whose entries
+ *   exceed the decompressed-size caps
  */
 export async function extractCharx(buffer: Buffer,): Promise<CharxResult> {
   const zip = await JSZip.loadAsync(buffer,);
@@ -33,6 +76,7 @@ export async function extractCharx(buffer: Buffer,): Promise<CharxResult> {
     throw new Error("CHARX archive missing card.json",);
   }
 
+  let totalBytes = assertEntryWithinCaps(cardFile, 0,);
   const cardText = await cardFile.async("text",);
   const card = jsonParseOr(cardText, null,);
   if (!card || typeof card !== "object") {
@@ -55,6 +99,8 @@ export async function extractCharx(buffer: Buffer,): Promise<CharxResult> {
       const path = file.name;
       const parts = path.split("/",);
       if (parts.length < 3) { continue; }
+
+      totalBytes = assertEntryWithinCaps(file, totalBytes,);
 
       const type = parts[1] ?? "unknown";
       const filename = parts[parts.length - 1] ?? "";
