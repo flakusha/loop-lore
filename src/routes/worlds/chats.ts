@@ -4,6 +4,7 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { can, } from "../../users/permissions";
 import { unauthorized, } from "../../validation/middleware";
 import { extractAuth, jsonResponse, routeSpec, } from "../http-utils";
 import { requireWorldAccess, } from "./access";
@@ -51,6 +52,35 @@ async function handleListWorldChats(
         .select("chat_id",)
         .where("actor_id", "=", userId,),
     );
+
+  if (!can(userRole, "admin.chat",)) {
+    query = query.where(({ not, exists, selectFrom, ref, },) =>
+      not(
+        exists(
+          selectFrom("moderation_actions",)
+            .select("moderation_actions.id",)
+            .where("moderation_actions.target_user_id", "=", userId,)
+            .where("moderation_actions.deleted_at", "is", null,)
+            .where("moderation_actions.action_type", "in", ["ban", "block",],)
+            .where((mb,) =>
+              mb.or([
+                mb("moderation_actions.scope", "=", "global",),
+                mb.and([
+                  mb("moderation_actions.scope", "=", "chat",),
+                  mb("moderation_actions.scope_id", "=", ref("chats.id",),),
+                ],),
+              ],)
+            )
+            .where((mb,) =>
+              mb.or([
+                mb("moderation_actions.expires_at", "is", null,),
+                mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
+              ],)
+            ),
+        ),
+      )
+    );
+  }
 
   if (locationId) {
     query = query.where("chats.current_location_id", "=", locationId,);
