@@ -15,7 +15,7 @@ import type { DB, } from "../../../../../src/db/schema";
 import { MATTING_SOURCE_LABEL, } from "../../../../../src/generation/matting/service";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertAssetLinks, insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
-import { deleteAsset, } from "./delete";
+import { deleteAsset, hasLiveLink, } from "./delete";
 
 const ASSET_ID = "c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 const STORAGE_PATH = "raw/c1/a2/c1a2b3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.png";
@@ -163,6 +163,38 @@ describe("deleteAsset", () => {
 
       const child = await db.selectFrom("assets",).selectAll().where("id", "=", childId,).executeTakeFirst();
       expect(child,).toBeUndefined();
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("skips a derivative that still carries a live link", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-del-",),);
+    try {
+      await insertUsers(db, OWNER, "Delete Owner",);
+      const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
+        .executeTakeFirstOrThrow();
+
+      const parentId = "00000000-0000-4000-8000-0000000000c1";
+      const childId = "00000000-0000-4000-8000-0000000000c2";
+      await insertAssets(db, owner.id, "parent.png", "image/png", "image" as never, 8, "raw/00/p-live.png", {
+        id: parentId as never,
+      },);
+
+      await insertAssets(db, owner.id, "child.png", "image/png", "image" as never, 8, "raw/00/c-live.png", {
+        id: childId as never,
+      },);
+
+      await insertAssetLinks(db, childId, AssetLinkEntity.Asset, parentId,);
+      await insertAssetLinks(db, childId, AssetLinkEntity.Message, "msg-live",);
+
+      expect(await deleteAsset({ database: db, assetId: parentId, uploadDir, },),).toBe(true,);
+
+      const child = await db.selectFrom("assets",).selectAll().where("id", "=", childId,).executeTakeFirst();
+      expect(child,).toBeDefined();
+      expect(await hasLiveLink(db, childId,),).toBe(true,);
     } finally {
       sqlite.close();
       rmSync(uploadDir, { recursive: true, force: true, },);
