@@ -622,3 +622,74 @@ test("a failed refresh keeps the last rows and message", async () => {
     expect(state.loading,).toBe(false,);
   },);
 });
+
+test("enqueue sends filled optional fields through the POST body", async () => {
+  await withFetch(async (url,) =>
+    url.includes("/harness/queue?",)
+      ? Response.json({ items: [], },)
+      : Response.json({ batchId: "batch-qf-opt", turnIds: ["qf-opt",], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.profile = "omp";
+    state.prompt = " hi ";
+    state.chatId = "chat";
+    state.actorId = "actor";
+    state.model = " zai/flash ";
+    state.priority = " 2 ";
+    state.deadline = "2026-12-05T10:00:00Z";
+    state.worktreeRef = " queue-optional ";
+    await state.enqueue();
+    expect(calls[0]!.url,).toBe("/api/v1/harness/queue",);
+    expect(JSON.parse(String(calls[0]!.opts?.body,),),).toEqual({
+      turns: [{
+        profile: "omp",
+        prompt: "hi",
+        chatId: "chat",
+        actorId: "actor",
+        model: "zai/flash",
+        priority: 2,
+        deadline: "2026-12-05T10:00:00.000Z",
+        worktreeRef: "queue-optional",
+      },],
+    },);
+
+    expect(state.submitting,).toBe(false,);
+  },);
+});
+
+test("enqueue omits blank optionals and blocks invalid ones before a request", async () => {
+  const required = { profile: "omp", prompt: "hi", chatId: "chat", actorId: "actor", };
+  const blank = () => ({
+    ...required,
+    turnKey: "",
+    model: " ",
+    priority: "",
+    deadline: "",
+    worktreeRef: "",
+    batchId: "",
+  });
+
+  await withFetch(async (url,) =>
+    url.includes("/harness/queue?",)
+      ? Response.json({ items: [], },)
+      : Response.json({ batchId: "batch-qf-blank", turnIds: ["qf-blank",], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    Object.assign(state, blank(),);
+    await state.enqueue();
+    expect(JSON.parse(String(calls[0]!.opts?.body,),),).toEqual({
+      turns: [required,],
+    },);
+  },);
+
+  for (const invalid of [{ priority: "NaN", }, { deadline: "2026-12-05", },]) {
+    await withFetch(async () => {
+      throw new Error("should not POST",);
+    }, async (calls,) => {
+      const state = createAdminHarnessQueue();
+      Object.assign(state, blank(), invalid,);
+      await state.enqueue();
+      expect(calls,).toEqual([],);
+      expect(state.error,).toBe("Priority must be a number and deadline an ISO date-time.",);
+      expect(state.submitting,).toBe(false,);
+    },);
+  }
+});
