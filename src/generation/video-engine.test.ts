@@ -88,6 +88,32 @@ function happyFetch(promptId: string, filename: string, onPrompt?: (init?: Reque
 }
 
 describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
+  test("timeout path interrupts the remote prompt (cancelExecution)", async () => {
+    let interrupts = 0;
+    const handler: FetchHandler = async (url,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-timeout", },); }
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      // History never completes — the render stalls past the deadline.
+      if (target.includes("/history",)) { return Response.json({},); }
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const slow = provider("slow-box", "txt2video", { generationTimeout: 80, },);
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([slow,], REQUEST, undefined, stubLoader,);
+      if (outcome.ok) { throw new Error("expected the stalled render to fail",); }
+      expect(outcome.status,).toBe(504,);
+    },);
+
+    expect(interrupts,).toBeGreaterThan(0,);
+  });
+
   test("answers 501 when no video provider is configured", async () => {
     const outcome = await generateVideoWithFailover(undefined, REQUEST,);
 

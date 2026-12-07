@@ -80,11 +80,45 @@ function failure(error: string, status: number,): VideoGenOutcome {
  * @param loadWorkflow - workflow loader seam (tests inject a stub)
  * @returns the clip outcome; the LAST candidate's failure when all fail
  */
+/** Options threaded into the failover loop for cancellation wiring. */
+export interface VideoFailoverOptions {
+  /** Job id, used to register/clear the in-flight remote prompt. */
+  jobId?: string;
+  /** Polled between candidates so a cancelled job stops resubmitting. */
+  isCancelled?: () => boolean;
+}
+
+/** Remote prompt still executing per job id, for best-effort interruption. */
+const activeRemotePrompts = new Map<string, { client: ComfyUIClient; promptId: string }>();
+
+/**
+ * Best-effort interrupt of a job's still-running remote ComfyUI prompt
+ * (`POST /interrupt`). Logged, never throws — the remote box frees itself
+ * at its own deadline even when the call fails.
+ * @param jobId - the job whose in-flight prompt to interrupt
+ */
+export async function cancelActiveVideoPrompt(jobId: string,): Promise<void> {
+  const active = activeRemotePrompts.get(jobId,);
+  if (!active) { return; }
+
+  activeRemotePrompts.delete(jobId,);
+  try {
+    await active.client.cancelExecution(active.promptId,);
+    log?.info("interrupted remote ComfyUI prompt on cancel", { promptId: active.promptId, },);
+  } catch (error) {
+    log?.warn("failed to interrupt remote ComfyUI prompt", {
+      promptId: active.promptId,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+  }
+}
+
 export async function generateVideoWithFailover(
   providers: VideoProviderConfig[] | undefined,
   request: VideoGenRequest,
   resolveApiKey?: VideoApiKeyResolver,
   loadWorkflow: VideoWorkflowLoader = loadComfyUIWorkflow,
+  options: VideoFailoverOptions = {},
 ): Promise<VideoGenOutcome> {
   const candidates = providers ?? [];
   if (candidates.length === 0) {
@@ -96,11 +130,17 @@ export async function generateVideoWithFailover(
 
   let last: VideoGenOutcome | undefined;
   for (const candidate of candidates) {
+    if (options.isCancelled?.()) { return failure("Generation cancelled", 409,); }
+
     const apiKey = await resolveApiKey?.(candidate.name,);
-    const outcome = await runCandidate(candidate, request, apiKey, loadWorkflow,);
+    const outcome = await runCandidate(candidate, request, apiKey, loadWorkflow, options.jobId,);
     if (outcome.ok) { return outcome; }
 
     last = outcome;
+    if (options.isCancelled?.()) {
+      await cancelActiveVideoPrompt(options.jobId ?? "",);
+      return failure("Generation cancelled", 409,);
+    }
   }
 
   return last!;
@@ -119,6 +159,7 @@ async function runCandidate(
   request: VideoGenRequest,
   apiKey: string | undefined,
   loadWorkflow: VideoWorkflowLoader,
+  jobId?: string,
 ): Promise<VideoGenOutcome> {
   const client = new ComfyUIClient({
     baseUrl: candidate.baseUrl,
@@ -164,6 +205,10 @@ async function runCandidate(
     // runWorkflowFiles) so the file REF survives — the sink's filename
     // determines the mime type (mp4/webm/mkv differ per node pack).
     const { prompt_id, } = await client.submitWorkflow(workflow,);
+    if (jobId !== undefined) {
+      activeRemotePrompts.set(jobId, { client, promptId: prompt_id, },);
+    }
+
     const refs = await client.waitForFiles(prompt_id,);
     const clip = pickVideoSink(refs,);
     if (!clip) {
@@ -186,11 +231,29 @@ async function runCandidate(
       timedOut,
     },);
 
+    // A timed-out (or otherwise failed) candidate's remote prompt keeps
+    // occupying the box — interrupt it best-effort so the next admitted
+    // render does not share the GPU with a zombie.
+    try {
+      await client.cancelExecution();
+      log?.info("interrupted remote ComfyUI prompt after failure", {
+        workflow: candidate.workflow,
+        timedOut,
+      },);
+    } catch (cancelError) {
+      log?.warn("failed to interrupt remote ComfyUI prompt", {
+        workflow: candidate.workflow,
+        error: cancelError instanceof Error ? cancelError.message : String(cancelError,),
+      },);
+    }
+
     return failure(
       timedOut
         ? `Video generation timed out after ${candidate.generationTimeout}ms`
         : `Video generation failed: ${message}`,
       timedOut ? 504 : 502,
     );
+  } finally {
+    if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }
   }
 }
