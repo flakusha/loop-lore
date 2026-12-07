@@ -16,6 +16,7 @@ import type {
   HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessSettingsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
 import { jsonParseOr, jsonStringifyOr, safeFetch as _realFetch, } from "../../utils";
 import { API_BASE, } from "../chat";
@@ -48,6 +49,10 @@ export type EscalationDecisionResponse = Static<typeof HarnessEscalationDecision
 /** Model discovery wire shapes, derived from the canonical admin schema. */
 export type DiscoveredModel = Static<typeof HarnessDiscoveredModelSchema>;
 export type ModelsView = Static<typeof HarnessModelsResponse>;
+
+/** Settings view wire shapes, derived from the canonical admin schema. */
+export type SettingsView = Static<typeof HarnessSettingsResponse>;
+export type SettingsProfile = SettingsView["profiles"][number];
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -143,6 +148,18 @@ export async function loadStats(
 ): Promise<HarnessFetchResult<HarnessStats>> {
   const url = `${API_BASE}/api/v1/harness/stats`;
   return doFetch(url, sessionToken,);
+}
+
+/**
+ * Read the effective harness admin settings, with per-profile availability.
+ * Read-only: the TUI never calls the settings PUT route.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view
+ */
+export async function loadSettings(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/settings`, sessionToken,);
 }
 
 /**

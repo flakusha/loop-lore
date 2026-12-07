@@ -588,6 +588,7 @@ const TUI_ENDPOINTS: TuiEndpoint[] = [
   },
   { method: "POST", path: "/api/v1/harness/escalations/:id/deny", caller: "harness/api.ts decideEscalation deny", },
   { method: "GET", path: "/api/v1/harness/models", caller: "harness/api.ts loadModels", },
+  { method: "GET", path: "/api/v1/harness/settings", caller: "harness/api.ts loadSettings", },
   { method: "GET", path: "/api/v1/admin/model-roles", caller: "models-api.ts loadRoles", },
   { method: "GET", path: "/api/v1/admin/providers", caller: "models-api.ts loadProviders", },
   { method: "GET", path: "/api/v1/admin/providers/:name/models", caller: "models-api.ts loadProviderModels", },
@@ -625,7 +626,7 @@ describe("TUI endpoint inventory — real createApp() route registry", () => {
   });
 
   test("the pin list is the full inventory, not a five-endpoint sample", () => {
-    expect(TUI_ENDPOINTS.length,).toBe(47,);
+    expect(TUI_ENDPOINTS.length,).toBe(48,);
   });
 });
 
