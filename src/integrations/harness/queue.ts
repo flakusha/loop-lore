@@ -281,17 +281,19 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       // failure (no retry; re-enqueue is the operator explicit retry).
       const deadlineMs = parseExpiryMs(row.deadline_at,);
       if (deadlineMs !== null && deadlineMs <= Date.now()) {
-        await failQueuedTurn(options.database, row.id, {
+        const failed = await failQueuedTurn(options.database, row.id, {
           errorCode: HarnessQueueErrorCode.DeadlineExpired,
           errorMessage: `the turn deadline ${row.deadline_at} passed before it was claimed`,
           finishedAt: new Date().toISOString(),
         },);
 
-        log()?.warn("harness queued turn expired", {
-          turnId: row.id,
-          batchId: row.batch_id,
-          deadline: row.deadline_at,
-        },);
+        if (failed > 0) {
+          log()?.warn("harness queued turn expired", {
+            turnId: row.id,
+            batchId: row.batch_id,
+            deadline: row.deadline_at,
+          },);
+        }
 
         return;
       }
@@ -375,15 +377,15 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
 
           return;
         }
-      }
 
-      log()?.warn("harness queued turn failed", {
-        turnId: row.id,
-        batchId: row.batch_id,
-        profile: row.profile,
-        code,
-        error: (error as Error).message,
-      },);
+        log()?.warn("harness queued turn failed", {
+          turnId: row.id,
+          batchId: row.batch_id,
+          profile: row.profile,
+          code,
+          error: (error as Error).message,
+        },);
+      }
     } finally {
       lease.release();
       inFlight.delete(row.profile,);
@@ -484,11 +486,17 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       // this cancel already sees it; the DB verdict stays authoritative below.
       cancelled.add(row.id,);
 
-      const changed = await cancelRunningTurn(options.database, {
-        id: row.id,
-        now: new Date().toISOString(),
-        reason: "cancelled by caller via ACP session/cancel",
-      },);
+      let changed: number;
+      try {
+        changed = await cancelRunningTurn(options.database, {
+          id: row.id,
+          now: new Date().toISOString(),
+          reason: "cancelled by caller via ACP session/cancel",
+        },);
+      } catch (error) {
+        cancelled.delete(row.id,);
+        throw error;
+      }
 
       if (changed === 0) {
         cancelled.delete(row.id,);
