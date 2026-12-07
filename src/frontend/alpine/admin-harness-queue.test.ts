@@ -573,3 +573,52 @@ test("a terminal run frame reloads the queue; jobs and malformed frames do not",
     },)
   );
 });
+
+test("a manual refresh reloads the queue from the read route", async () => {
+  let turn = 0;
+  await withFetch(async () => Response.json({ items: [queued(`qf-refresh-${++turn}`,),], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows.map((row,) => row.id),).toEqual(["qf-refresh-1",],);
+    await state.load();
+    expect(calls.length,).toBe(2,);
+    expect(state.rows.map((row,) => row.id),).toEqual(["qf-refresh-2",],);
+    expect(state.error,).toBe("",);
+    expect(state.loading,).toBe(false,);
+  },);
+});
+
+test("a refresh is inert while a load is in flight", async () => {
+  let resolveResponse!: (value: Response,) => void;
+  await withFetch(async () =>
+    new Promise<Response>((resolve,) => {
+      resolveResponse = resolve;
+    },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    const pending = state.load();
+    expect(state.loading,).toBe(true,);
+    await state.load();
+    expect(calls.length,).toBe(1,);
+    resolveResponse(Response.json({ items: [], },),);
+    await pending;
+    expect(state.loading,).toBe(false,);
+  },);
+});
+
+test("a failed refresh keeps the last rows and message", async () => {
+  let fail = false;
+  await withFetch(async () => {
+    if (fail) { throw new Error("offline",); }
+    return Response.json({ items: [queued("qf-keep-1",),], },);
+  }, async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    state.message = "Turn enqueued.";
+    fail = true;
+    await state.load();
+    expect(state.rows.map((row,) => row.id),).toEqual(["qf-keep-1",],);
+    expect(state.message,).toBe("Turn enqueued.",);
+    expect(state.error,).toBe("Failed to load harness turns.",);
+    expect(state.loading,).toBe(false,);
+  },);
+});
