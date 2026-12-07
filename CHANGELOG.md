@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Blog list clamps a client-supplied limit** — `blog/posts` list requests with a negative, non-integer or oversized `?limit` are clamped to a positive page size capped at 100 (default 20) in `BlogService.listPosts`, instead of letting SQLite treat a negative `LIMIT` as unbounded.
+
 - **Honkbox Blender dispatch bounds the SSE event feed** — the frame-collection loop now races each read against an overall deadline (10 minutes by default, caller-tunable) and cancels the reader on every early return, so a stalled honkbox event stream rejects within the deadline instead of pinning the request forever and leaking the socket.
 
 - **Blender bridge timeouts actually stop the child** — the spawn is detached into its own process group and a deadline hit escalates from SIGTERM to a group SIGKILL with a bounded 100 ms output-drain grace (mirroring the Python bridge), so a SIGTERM-trapping blender can no longer hang the job forever and wedge the per-instance FIFO lock.
