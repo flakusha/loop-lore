@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 410
+// size-allow: 460
 /**
  * TUI Harness View (pi-tui)
  *
@@ -13,7 +13,7 @@
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
  * harness turns (`x` cancels a queued one). Tab cycles the Up/Down cursor
- * through runs, pending asks, the turn queue and repo-access escalations.
+ * through runs, pending asks, the turn queue, escalations and read-only models.
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -22,6 +22,7 @@ import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
 import {
+  type DiscoveredModel,
   loadRunDetail,
   loadRuns,
   loadStats,
@@ -33,6 +34,7 @@ import {
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { PendingEscalations, } from "./escalations";
+import { HarnessModels, } from "./harness-models";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 import { CANCEL_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
@@ -47,6 +49,7 @@ export {
   decideEscalation,
   decidePermission,
   loadEscalations,
+  loadModels,
   loadPendingPermissions,
   loadQueue,
   loadRunDetail,
@@ -90,8 +93,10 @@ export class HarnessView implements Component, Focusable {
   private readonly queue: TurnQueue;
   /** Pending repo-access root-change requests. */
   private readonly escalations: PendingEscalations;
+  /** Read-only harness model discovery rows. */
+  private readonly models: HarnessModels;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -112,6 +117,7 @@ export class HarnessView implements Component, Focusable {
     this.pending = new PendingPermissions();
     this.queue = new TurnQueue();
     this.escalations = new PendingEscalations();
+    this.models = new HarnessModels();
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -156,6 +162,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Escalations unavailable: ${escapeMarkup(escalationError,)}{/red-fg}`,);
     }
 
+    body.push(...this.models.render(inner, this.focus === "models",),);
+
+    const modelsError = this.failure ? null : this.models.loadError();
+    if (modelsError !== null) {
+      body.push(`{red-fg}Models unavailable: ${escapeMarkup(modelsError,)}{/red-fg}`,);
+    }
+
     if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.rows.length === 0) {
@@ -188,33 +201,45 @@ export class HarnessView implements Component, Focusable {
         ? "queue"
         : this.focus === "queue"
         ? "escalations"
+        : this.focus === "escalations"
+        ? "models"
         : "runs";
 
       this.requestRender();
       return;
     }
 
-    if (this.focus === "pending" && this.pending.hasItems()) {
-      if (data === APPROVE_KEY || data === DENY_KEY) {
-        void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
-        return;
-      }
+    if (this.focus === "pending") {
+      if (this.pending.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
 
-      this.pending.handleInput(data,);
-    } else if (this.focus === "queue" && this.queue.hasItems()) {
-      if (data === CANCEL_KEY) {
-        void this.cancelQueued();
-        return;
+        this.pending.handleInput(data,);
       }
+    } else if (this.focus === "queue") {
+      if (this.queue.hasItems()) {
+        if (data === CANCEL_KEY) {
+          void this.cancelQueued();
+          return;
+        }
 
-      this.queue.handleInput(data,);
-    } else if (this.focus === "escalations" && this.escalations.hasItems()) {
-      if (data === APPROVE_KEY || data === DENY_KEY) {
-        void this.decideEscalation(data === APPROVE_KEY ? "approve" : "deny",);
-        return;
+        this.queue.handleInput(data,);
       }
+    } else if (this.focus === "escalations") {
+      if (this.escalations.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decideEscalation(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
 
-      this.escalations.handleInput(data,);
+        this.escalations.handleInput(data,);
+      }
+    } else if (this.focus === "models") {
+      if (this.models.hasItems()) {
+        this.models.handleInput(data,);
+      }
     } else {
       this.menu.handleInput(data,);
     }
@@ -275,6 +300,9 @@ export class HarnessView implements Component, Focusable {
     await this.escalations.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.models.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
@@ -326,6 +354,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the pending repo-access requests, oldest first */
   getEscalations(): readonly PendingEscalation[] {
     return this.escalations.getItems();
+  }
+
+  /** @returns the discovered harness models, profiles in preference order */
+  getModels(): readonly DiscoveredModel[] {
+    return this.models.getItems();
   }
 
   /** @returns the highlighted row index */
