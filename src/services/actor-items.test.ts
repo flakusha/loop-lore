@@ -96,6 +96,26 @@ describe("ActorItemsService", () => {
     },);
   });
 
+  test("equip rejects a different category mapping to the same slot", async () => {
+    await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
+      .where("equipped", "=", EquipState.Equipped,).execute();
+
+    await insertActorItems(db, actorId, "Tinker Kit", "tool", { weight: 2, },);
+    await insertActorItems(db, actorId, "Brass Charm", "misc", { weight: 1, },);
+    const rows = await db.selectFrom("actor_items",)
+      .where("name", "in", ["Tinker Kit", "Brass Charm",],).selectAll().execute();
+
+    const tool = rows.find((r,) => r.item_type === "tool")!;
+    const misc = rows.find((r,) => r.item_type === "misc")!;
+
+    await svc().equip(actorId, tool.id,);
+    // Both categories map to the "accessory" slot — the conflict must fire
+    // even though the item_type values differ.
+    await expect(svc().equip(actorId, misc.id,),).rejects.toMatchObject({
+      tag: "actor-item-slot-conflict",
+    },);
+  });
+
   test("equip throws for unknown item", async () => {
     await expect(svc().equip(actorId, "missing",),).rejects.toMatchObject({
       tag: "actor-item-not-found",
@@ -119,6 +139,11 @@ describe("ActorItemsService", () => {
   });
 
   test("getEquipped returns only equipped items", async () => {
+    // Reset equipped state — earlier tests equip accessory-slot items and
+    // the accessory slot is one-per-slot across categories now.
+    await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
+      .where("equipped", "=", EquipState.Equipped,).execute();
+
     await insertActorItems(db, actorId, "Leeks", "consumable", { weight: 1, },);
     const items = await db.selectFrom("actor_items",).where("name", "=", "Leeks",).selectAll().execute();
     const item = items[items.length - 1]!;
