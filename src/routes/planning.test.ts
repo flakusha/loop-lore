@@ -125,6 +125,39 @@ describe("planningRoutes ownership guards", () => {
     expect(links.length,).toBe(0,);
   });
 
+  test("POST /plans/:id/links is idempotent for a duplicate link", async () => {
+    const app = makeApp(db, "user1",);
+    const first = await app.handle(linkRequest("plan-own", "plan-own-target", "blocks",),);
+    expect(first.status,).toBe(201,);
+
+    const second = await app.handle(linkRequest("plan-own", "plan-own-target", "blocks",),);
+    expect(second.status,).toBe(201,);
+    const body = (await second.json()) as { from_id: string; to_id: string; relation: string };
+    expect(body.from_id,).toBe("plan-own",);
+    expect(body.to_id,).toBe("plan-own-target",);
+    expect(body.relation,).toBe("blocks",);
+  });
+
+  test("POST /plans returns 400 for an inaccessible chat_id", async () => {
+    const app = makeApp(db, "user1",);
+    const res = await app.handle(
+      new Request("http://localhost/api/plans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ title: "x", chat_id: "chat-does-not-exist", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const rows = await db
+      .selectFrom("plan_items",)
+      .selectAll()
+      .where("title", "=", "x",)
+      .execute();
+
+    expect(rows,).toEqual([],);
+  });
+
   // ── Sibling :id routes ────────────────────────────────────
 
   test("GET /plans/:id returns 404 for a foreign plan item", async () => {
