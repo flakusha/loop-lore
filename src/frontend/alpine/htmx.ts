@@ -29,18 +29,7 @@ addEventListener("error", (e: ErrorEvent,) => {
  */
 export async function apiFetch(
   url: string,
-  options?: RequestInit & {
-    idempotencyKey?: string | true;
-    stream?: boolean;
-    throwOnError?: boolean;
-    throwOnHttpError?: boolean;
-    throwOnNon2xx?: boolean;
-    allowNon2xx?: boolean;
-    allowNon2xxResponse?: boolean;
-    returnNon2xx?: boolean;
-    returnNon2xxResponse?: boolean;
-    returnResponseOnError?: boolean;
-  },
+  options?: RequestInit & { idempotencyKey?: string | true; stream?: boolean; allowNon2xx?: boolean },
 ): Promise<Response> {
   const method = options?.method ?? "GET";
   const start = performance.now();
@@ -57,6 +46,8 @@ globalThis.safeResponseJson = safeResponseJson;
 // ── htmx event handlers ───────────────────────────────────
 
 document.addEventListener("htmx:config:request", (e: Event,) => {
+  const detail = (e as CustomEvent<{ ctx?: { request?: { headers: Record<string, string> } }; path?: unknown }>)
+  const detail = (e as CustomEvent<{ ctx?: { request?: { headers: Record<string, string> } }; path?: unknown }>)
   const detail = (e as CustomEvent<{ ctx?: { request?: { headers: Record<string, string> } }; path?: unknown }>)
   const detail = (e as CustomEvent<{ ctx?: { request?: { headers: Record<string, string> } }; path?: unknown }>)
     ?.detail;
@@ -78,6 +69,8 @@ document.addEventListener("htmx:before:swap", (e: Event,) => {
   // htmx fires before the old DOM is replaced — tear down only its canvas roots.
   const swapEvent = e as CustomEvent<{ elt?: Element; target?: Element }>;
   const swapEvent = e as CustomEvent<{ elt?: Element; target?: Element }>;
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
   const departing = swapEvent.detail?.elt ?? swapEvent.detail?.target;
   if (departing) {
     destroyGameCanvasRoots(departing as HTMLElement,);
@@ -97,6 +90,12 @@ function triggerPageLoaders(): void {
 }
 
 document.addEventListener("htmx:after:init", (e: Event,) => {
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
+  const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
   const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
   const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
   const evt = e as unknown as { target?: Element; elt?: Element; detail?: { elt?: Element } };
@@ -179,6 +178,8 @@ document.addEventListener("DOMContentLoaded", triggerPageLoaders,);
 
 // ── hx-on::after-request replacements (success events) ──────
 document.addEventListener("htmx:after:request", (e: Event,) => {
+  const detail = (e as CustomEvent<{ successful?: boolean; elt?: HTMLElement }>)?.detail;
+  const detail = (e as CustomEvent<{ successful?: boolean; elt?: HTMLElement }>)?.detail;
   const detail = (e as CustomEvent<{ successful?: boolean; elt?: HTMLElement }>)?.detail;
   const detail = (e as CustomEvent<{ successful?: boolean; elt?: HTMLElement }>)?.detail;
   if (!detail?.successful) { return; }

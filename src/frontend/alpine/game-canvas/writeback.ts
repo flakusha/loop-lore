@@ -7,6 +7,7 @@
  */
 import { cellToWorld, type GridTransform, } from "../../../game-state/grid-transform";
 import { safeResponseJson, } from "../../../utils";
+import { getSceneIndex, } from "../../vn/choice-cards-state";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import { toast, } from "../story-state/derived";
@@ -62,9 +63,13 @@ async function selectMatchingChoice(
   chatId: string,
   isDestroyed: () => boolean,
 ): Promise<boolean> {
-  const choicesRes = await apiFetch(`/api/v1/chats/${encodeURIComponent(chatId,)}/vn-choices`, {
-    headers: { Accept: "application/json", },
-  },);
+  // The list route requires the current scene index; the shared VN state owns it.
+  const choicesRes = await apiFetch(
+    `/api/v1/chats/${encodeURIComponent(chatId,)}/vn-choices?sceneIndex=${getSceneIndex()}`,
+    {
+      headers: { Accept: "application/json", },
+    },
+  );
 
   if (isDestroyed() || !choicesRes.ok) { return false; }
   const body = await safeResponseJson(choicesRes,) as { choices?: ChoiceWire[] } | null;
