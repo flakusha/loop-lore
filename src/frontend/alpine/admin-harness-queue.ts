@@ -43,6 +43,14 @@ export interface HarnessQueueTurn {
   errorCode?: string;
   /** Why the turn failed — failed turns only. */
   errorMessage?: string;
+  /** When the turn started, when the schema carried one. */
+  startedAt?: string;
+  /** When the turn finished, when the schema carried one. */
+  finishedAt?: string;
+  /** The assistant row a completed turn landed in. */
+  resultMessageId?: string;
+  /** Pre-formatted detail line (empty when no per-state fields were sent). */
+  details: string;
 }
 
 /** One canonical queue turn — the union the route sends, one shape per status. */
@@ -51,8 +59,9 @@ type QueuedTurn = Static<typeof HarnessQueuedTurnSchema>;
 /**
  * Flatten a canonical queue turn into the panel's row shape.
  *
- * The wire shape is a union with one member per status, so a failure reason
- * only exists on a failed turn — the row carries it there and nowhere else.
+ * The wire shape is a union with one member per status, so per-state fields
+ * only exist on the states that sent them — the row carries them there and
+ * nowhere else, and pre-formats the compact detail line.
  * @param item - the decoded turn
  * @returns the row the table renders
  */
@@ -66,12 +75,18 @@ export function toHarnessQueueRow(item: QueuedTurn,): HarnessQueueTurn {
     actorId: item.actorId,
     createdAt: item.createdAt,
     status: item.status,
+    details: "",
   };
 
   if (item.status === "failed") {
     row.errorCode = item.errorCode;
     row.errorMessage = item.errorMessage;
   }
+
+  if ("startedAt" in item && item.startedAt) { row.startedAt = item.startedAt; }
+  if ("finishedAt" in item && item.finishedAt) { row.finishedAt = item.finishedAt; }
+  if (item.status === "completed") { row.resultMessageId = item.resultMessageId; }
+  row.details = formatHarnessQueueDetails(row,);
 
   return row;
 }
@@ -106,6 +121,19 @@ export function formatProfileOccupancy(occupancy: HarnessQueueOccupancy | undefi
       running: entry.running,
     },)
   ).join(" · ",);
+}
+
+/**
+ * Format the compact detail line for a turn's per-state fields.
+ * @param row - the flattened turn
+ * @returns localized started/finished/result segments, or "" when none were sent
+ */
+export function formatHarnessQueueDetails(row: HarnessQueueTurn,): string {
+  const parts: string[] = [];
+  if (row.startedAt) { parts.push(t("harnessQueue.startedAt", { at: row.startedAt, },),); }
+  if (row.finishedAt) { parts.push(t("harnessQueue.finishedAt", { at: row.finishedAt, },),); }
+  if (row.resultMessageId) { parts.push(t("harnessQueue.resultMessageId", { id: row.resultMessageId, },),); }
+  return parts.join(" · ",);
 }
 
 /**

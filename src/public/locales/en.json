@@ -2684,7 +2684,10 @@
     "colActions": "Actions",
     "sharedAdmission": "Shared admission (harness turns, agent worktrees, model backends): {used} of {ceiling} slots in use",
     "sharedAdmissionDisabled": "Shared admission (harness turns, agent worktrees, model backends): disabled (no ceiling configured)",
-    "profileAdmission": "{profile}: {queued} queued, {running} running"
+    "profileAdmission": "{profile}: {queued} queued, {running} running",
+    "startedAt": "Started {at}",
+    "finishedAt": "Finished {at}",
+    "resultMessageId": "Result message {id}"
   },
   "harness": {
     "tabLabel": "Harness",
