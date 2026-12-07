@@ -160,9 +160,18 @@ export function actorMemoriesRoutes(opts: { database: Db; config: Config }, pref
       const actorId = params.actorId;
       const memoryId = params.entityId;
       const userId = (ctx as unknown as { userId: string | null }).userId;
-      // Skip writes that did not actually mutate state (4xx handler returned early).
+      // Skip writes that did not actually mutate state (4xx handler returned
+      // early). Handlers return raw `Response` objects, and `ctx.set.status`
+      // stays 200 for those — the only truthful status lives on the returned
+      // response itself (see the idempotency hook in elysia-app.ts).
       const setStatus = (ctx as unknown as { set?: { status?: number | string } }).set?.status;
-      const status = typeof setStatus === "number" ? setStatus : 200;
+      const response = (ctx as unknown as { response?: unknown }).response;
+      const status = response instanceof Response
+        ? response.status
+        : typeof setStatus === "number"
+        ? setStatus
+        : 200;
+
       if (status >= 400) { return; }
       if (!actorId || !memoryId) { return; }
 

@@ -143,6 +143,39 @@ describe("actorMemoriesRoutes", () => {
     expect(JSON.parse(row.keywords as string,),).toEqual(["moonstone", "lantern",],);
   });
 
+  test("a denied write is not audited as a successful modify", async () => {
+    await insertUsers(db, "user2", "User Two", { id: "user2" as never, },);
+    await insertActors(db, "User Two", {
+      id: "user2" as never,
+      actor_type: "user" as never,
+      user_id: "user2" as never,
+    },);
+
+    const foreignMemory = "mem-foreign-audit" as never;
+    await db.insertInto("actor_memories",).values({
+      id: foreignMemory,
+      actor_id: "user2" as never,
+      content: "Secret memory",
+    },).execute();
+
+    const res = await makeApp(db, "user1",).handle(
+      new Request("http://localhost/api/actors/user2/memories/mem-foreign-audit", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ content: "hijacked", },),
+      },),
+    );
+
+    expect(res.status,).toBe(404,);
+    const audits = await db
+      .selectFrom("memory_audit_log",)
+      .selectAll()
+      .where("memory_id", "=", "mem-foreign-audit" as never,)
+      .execute();
+
+    expect(audits,).toEqual([],);
+  });
+
   test("PUT keywords rejects an over-cap array at the trust boundary", async () => {
     const createRes = await makeApp(db, "user1",).handle(
       new Request("http://localhost/api/actors/user1/memories", {
