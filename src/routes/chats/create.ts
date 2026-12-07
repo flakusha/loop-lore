@@ -286,6 +286,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
             maxTurns: resolvedMaxTurns ?? (hasExplicit("maxTurns",) ? body.maxTurns : undefined),
             autoAdvance: resolvedAutoAdvance ?? (hasExplicit("autoAdvance",) ? body.autoAdvance : undefined),
             talkativity: resolvedTalkativity ?? (hasExplicit("talkativity",) ? body.talkativity : undefined),
+            memoryCarry: hasExplicit("memoryCarry",) ? body.memoryCarry : undefined,
+            memoryCarryIds: hasExplicit("memoryCarryIds",) ? body.memoryCarryIds : undefined,
             promptOverride: resolvedPromptOverride ??
               (hasExplicit("promptOverride",) ? body.promptOverride : undefined),
           },);
