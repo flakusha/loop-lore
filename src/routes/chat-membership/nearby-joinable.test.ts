@@ -131,6 +131,15 @@ describe("nearby joinable actors", () => {
     expect(body.data[0]!.chats.map((chat,) => chat.chatId),).toEqual([nearChat,],);
     expect(body.data[1]!.chats.map((chat,) => chat.chatId),).toEqual([midChat,],);
     expect(body.pagination.total,).toBe(2,);
+
+    // Total counts every matched actor (pre-slice), not the returned page.
+    const paged = await createApp(db, userId,).handle(
+      new Request(`http://localhost/api/chats/joinable/nearby?location=${anchorId}&radius=10&limit=1`,),
+    );
+
+    const pagedBody = (await paged.json()) as NearbyBody;
+    expect(pagedBody.data,).toHaveLength(1,);
+    expect(pagedBody.pagination.total,).toBe(2,);
   });
 
   test("returns nothing from a world the caller cannot access", async () => {

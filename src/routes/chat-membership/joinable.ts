@@ -100,6 +100,10 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             qb = qb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
           }
 
+          const countRow = await database
+            .selectFrom(qb.clearOrderBy().clearLimit().clearOffset().as("filtered",),)
+            .select((eb,) => eb.fn.countAll<number>().as("total",)).executeTakeFirst();
+
           const results = await qb
             .orderBy("chats.updated_at", "desc",)
             .limit(limit,)
@@ -110,7 +114,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonPaginated({
             data: results,
-            total: results.length,
+            total: countRow?.total ?? 0,
             page: Math.floor(offset / limit,) + 1,
             pageSize: limit,
           },);
@@ -224,20 +228,18 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
             chatsByActor.set(row.actorId, chats,);
           }
 
-          const results = nearby
-            .filter((row,) => chatsByActor.has(row.actorId,))
-            .slice(offset, offset + limit,)
-            .map((row,) => ({
-              actorId: row.actorId,
-              locationId: row.locationId,
-              distance: Math.round(row.distance * 100,) / 100,
-              chats: chatsByActor.get(row.actorId,)!,
-            }));
+          const matched = nearby.filter((row,) => chatsByActor.has(row.actorId,));
+          const results = matched.slice(offset, offset + limit,).map((row,) => ({
+            actorId: row.actorId,
+            locationId: row.locationId,
+            distance: Math.round(row.distance * 100,) / 100,
+            chats: chatsByActor.get(row.actorId,)!,
+          }));
 
           log().info("Nearby joinable actors", { location: query.location, radius, resultCount: results.length, },);
           return jsonPaginated({
             data: results,
-            total: results.length,
+            total: matched.length,
             page: Math.floor(offset / limit,) + 1,
             pageSize: limit,
           },);
