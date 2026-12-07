@@ -47,6 +47,15 @@ import type { InferValue, } from "../src/cli/parser";
 
 import { ensureLocalServer, } from "../src/cli/server-autostart";
 
+import { collectDoctorChecks, doctorParser, runDoctorReport, } from "../src/cli/doctor";
+import { initParser, runInit, } from "../src/cli/init";
+import { getDatabase, } from "../src/db";
+
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
+
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
  *
@@ -70,7 +79,7 @@ if (!packageJson.ok) { throw new Error("could not read package.json version",); 
 const VERSION = packageJson.value.version;
 
 const DESCRIPTION = `Subcommands: chat, generate, assets, characters, login, logout, whoami,
-byok, uninstall, backends, help. Run <command> --help for its flags and defaults.
+byok, init, doctor, uninstall, backends, help. Run <command> --help for its flags and defaults.
 
 Defaults: chat create --name untitled; chat history --page 1 --page-size 20;
 generate mints an idempotency key when --idempotency-key is absent.
@@ -114,6 +123,8 @@ lolo whoami
 lolo byok list | byok add --provider P --key K | byok delete --provider P
 lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
 lolo backends [--strict]
+lolo init [--force] [--with-vendor]
+lolo doctor [--json]
 lolo help [command]
 `;
 
@@ -147,6 +158,8 @@ const USAGE: Record<string, string> = {
   ].join("\n",),
   uninstall: "  uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]   Print the uninstall plan (no changes)",
   backends: "  backends [--json] [--strict]                 Check backend availability",
+  init: "  init [--force] [--with-vendor]                  Promote first-boot config (local, no server)",
+  doctor: "  doctor [--json]                                Print startup checks (local, no server)",
   help: "  help [command]                              Show this help text (or one command usage)",
 };
 
@@ -360,6 +373,20 @@ const loloParser = object({
       },),
     ),
     command(
+      "init",
+      object({
+        action: constant("init",),
+        options: initParser,
+      },),
+    ),
+    command(
+      "doctor",
+      object({
+        action: constant("doctor",),
+        options: doctorParser,
+      },),
+    ),
+    command(
       "help",
       object({
         action: constant("help",),
@@ -367,7 +394,7 @@ const loloParser = object({
       },),
     ),
   ),
-},);
+}, { allowDuplicates: true, },);
 
 type LoloCommand = InferValue<typeof loloParser>["command"];
 type ChatSub = Extract<LoloCommand, { action: "chat" }>["sub"];
@@ -379,7 +406,8 @@ type UninstallCommand = Extract<LoloCommand, { action: "uninstall" }>;
 type BackendsCommand = Extract<LoloCommand, { action: "backends" }>;
 type LoginCommand = Extract<LoloCommand, { action: "login" }>;
 type HelpCommand = Extract<LoloCommand, { action: "help" }>;
-
+type InitCommand = Extract<LoloCommand, { action: "init" }>;
+type DoctorCommand = Extract<LoloCommand, { action: "doctor" }>;
 function resolveToken(cliToken: string | undefined,): string | undefined {
   return cliToken ?? readSessionToken();
 }
@@ -616,6 +644,35 @@ async function runByok(
   }
 }
 
+/** Local init: reuse the shipped runner, message sink and exit-code contract. */
+function runInitCommand(parsed: InitCommand,): void {
+  try {
+    const result = runInit({ directory: process.cwd(), ...parsed.options, },);
+    const sink = result.code === 0 ? process.stdout : process.stderr;
+    sink.write(`${result.message}\n`,);
+    process.exitCode = result.code;
+  } catch (error) {
+    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
+    process.exitCode = 2;
+  }
+}
+
+/** Local doctor: reuse the shipped report renderer and exit-code contract. */
+async function runDoctorCommand(command: DoctorCommand, json: boolean,): Promise<void> {
+  try {
+    const report = await collectDoctorChecks(loadConfig(process.cwd(),), getDatabase(),);
+    process.exitCode = runDoctorReport({
+      report,
+      json: json || command.options.json,
+      write: (text,) => {
+        process.stdout.write(text,);
+      },
+    },);
+  } catch (error) {
+    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
+    process.exitCode = 2;
+  }
+}
 function runHelp(cmd: HelpCommand,): void {
   const target = cmd.target;
   if (target && USAGE[target]) {
@@ -663,12 +720,23 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
     args: filtered,
   },);
 
-  const token = resolveToken(parsed.token,);
   const command = parsed.command;
+
+  // Local preflight/diagnostic commands: no token, API base, or server boot.
+  if (command.action === "init") {
+    runInitCommand(command,);
+    return;
+  }
+
+  if (command.action === "doctor") {
+    await runDoctorCommand(command, parsed.json,);
+    return;
+  }
+
+  const token = resolveToken(parsed.token,);
   if (command.action !== "uninstall" && command.action !== "backends") {
     await ensureLocalServer({ noAutoStart, },);
   }
-
   if (command.action === "chat") { await runChat(command.sub, parsed.json, token,); }
   else if (command.action === "generate") { await runGenerate(command, parsed.json, token,); }
   else if (command.action === "assets") { await runAssets(command.sub, parsed.json, token,); }

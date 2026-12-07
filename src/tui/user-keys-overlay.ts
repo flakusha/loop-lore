@@ -10,6 +10,7 @@
 import {
   addUserKey,
   deleteUserKey,
+  listUserKeyProviders,
   listUserKeys,
   type StoredKey,
 } from "./account-api";
@@ -40,14 +41,17 @@ export class UserKeysOverlay implements Component, Focusable {
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private keys: StoredKey[] = [];
+  private providers: string[] = [];
+  private providerFailure: string | null = null;
+  private selectedProvider = "";
   private rows: string[] = [];
   private failure: string | null = null;
   private status = HINT;
   private addOpen = false;
   private field: "provider" | "key" = "provider";
-  private readonly provider = new PiInput();
   private readonly apiKey = new PiInput();
   private readonly menu: MenuList;
+  private readonly providerMenu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
 
@@ -56,12 +60,17 @@ export class UserKeysOverlay implements Component, Focusable {
     this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
     this.requestRender = options.onRequestRender ?? noop;
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
-    this.provider.prompt = "provider: ";
     this.apiKey.prompt = "api key: ";
     this.apiKey.mask = true;
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: () => undefined,
+      vi: true,
+    },);
+
+    this.providerMenu = new MenuList({
+      rows: () => this.providers.map((name,) => escapeMarkup(name,)),
+      onSelect: (index,) => this.selectProvider(index,),
       vi: true,
     },);
   }
@@ -86,6 +95,7 @@ export class UserKeysOverlay implements Component, Focusable {
   render(width: number,): readonly string[] {
     const bodyHeight = Math.max(1, Math.max(8, this.getViewportRows(),) - 3,);
     this.menu.setHeight(Math.max(1, bodyHeight - (this.addOpen ? 4 : 0),),);
+    this.providerMenu.setHeight(Math.max(1, bodyHeight - 4,),);
 
     const body: string[] = [];
     if (this.failure) { body.push(`{red-fg}${this.failure}{/red-fg}`,); }
@@ -93,11 +103,16 @@ export class UserKeysOverlay implements Component, Focusable {
     else { body.push(...this.menu.render(width - 2,),); }
 
     if (this.addOpen) {
-      body.push(
-        "",
-        ...this.provider.render(Math.max(8, width - 2,),),
-        ...this.apiKey.render(Math.max(8, width - 2,),),
-      );
+      body.push("",);
+      if (this.providerFailure) {
+        body.push(`{red-fg}${escapeMarkup(this.providerFailure,)}{/red-fg}`,);
+      } else if (this.providers.length === 0) {
+        body.push("No providers configured",);
+      } else {
+        body.push(...this.providerMenu.render(Math.max(8, width - 2,),),);
+      }
+
+      body.push(...this.apiKey.render(Math.max(8, width - 2,),),);
     }
 
     while (body.length < bodyHeight) { body.push("",); }
@@ -120,19 +135,22 @@ export class UserKeysOverlay implements Component, Focusable {
 
       if (matchesKey(data, "tab",)) {
         this.field = this.field === "provider" ? "key" : "provider";
-        this.provider.focused = this.field === "provider";
+        this.providerMenu.focused = this.field === "provider";
         this.apiKey.focused = this.field === "key";
         this.requestRender();
         return;
       }
 
       if (matchesKey(data, "enter",)) {
-        void this.save();
+        if (this.field === "provider") { this.selectProvider(this.providerMenu.getCursor(),); }
+        else { void this.save(); }
+
         return;
       }
 
-      const input = this.field === "provider" ? this.provider : this.apiKey;
-      input.handleInput(data,);
+      if (this.field === "provider") { this.providerMenu.handleInput(data,); }
+      else { this.apiKey.handleInput(data,); }
+
       this.requestRender();
       return;
     }
@@ -184,14 +202,16 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** Load keys from the server. */
   async refresh(): Promise<void> {
-    const result = await listUserKeys(this.sessionToken,);
-    if (!result.ok) {
+    const keys = await listUserKeys(this.sessionToken,);
+    const providers = await listUserKeyProviders(this.sessionToken,);
+
+    if (!keys.ok) {
       this.rows = [];
       this.keys = [];
-      this.failure = result.error;
+      this.failure = keys.error;
       this.status = HINT;
     } else {
-      this.keys = result.data;
+      this.keys = keys.data;
       this.rows = this.keys.map((key,) =>
         `${escapeMarkup(key.provider_name,)}  ${escapeMarkup(key.created_at ?? "",)}`
       );
@@ -201,6 +221,16 @@ export class UserKeysOverlay implements Component, Focusable {
       this.status = `${this.keys.length} keys | ${HINT}`;
     }
 
+    if (!providers.ok) {
+      this.providers = [];
+      this.providerFailure = providers.error;
+    } else {
+      this.providers = providers.data;
+      this.providerFailure = null;
+    }
+
+    this.providerMenu.resetCursor();
+
     this.requestRender();
   }
 
@@ -208,9 +238,10 @@ export class UserKeysOverlay implements Component, Focusable {
   private startAdd(): void {
     this.addOpen = true;
     this.field = "provider";
-    this.provider.setValue("",);
+    this.selectedProvider = "";
     this.apiKey.setValue("",);
-    this.provider.focused = true;
+    this.providerMenu.resetCursor();
+    this.providerMenu.focused = true;
     this.apiKey.focused = false;
     this.status = FORM_HINT;
     this.requestRender();
@@ -219,16 +250,28 @@ export class UserKeysOverlay implements Component, Focusable {
   /** Close the add form without keeping the secret. */
   private cancelAdd(): void {
     this.addOpen = false;
+    this.selectedProvider = "";
     this.apiKey.setValue("",);
     this.status = HINT;
     this.requestRender();
   }
 
+  /** @param index - highlighted provider row */
+  private selectProvider(index: number,): void {
+    const provider = this.providers[index];
+    if (!provider) { return; }
+    this.selectedProvider = provider;
+    this.field = "key";
+    this.providerMenu.focused = false;
+    this.apiKey.focused = true;
+    this.requestRender();
+  }
+
   /** POST the masked key, then reload the list. */
   private async save(): Promise<void> {
-    const provider = this.provider.getValue().trim();
+    const provider = this.selectedProvider;
     const apiKey = this.apiKey.getValue();
-    if (!provider || !apiKey) {
+    if (!provider || !this.providers.includes(provider,) || !apiKey) {
       this.status = "{red-fg}Provider and key are required{/red-fg} | " + HINT;
       this.requestRender();
       return;
@@ -237,11 +280,13 @@ export class UserKeysOverlay implements Component, Focusable {
     const result = await addUserKey({ provider, apiKey, sessionToken: this.sessionToken, },);
     this.apiKey.setValue("",);
     this.addOpen = false;
+    this.selectedProvider = "";
     if (result.ok) {
       await this.refresh();
       this.status = `Saved ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
-      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg} | ${HINT}`;
+      const hint = result.status === 400 ? " | check F7 → Models for configured names" : "";
+      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}${hint} | ${HINT}`;
     }
 
     this.requestRender();

@@ -19,10 +19,13 @@
  * paths — order-independent under the parallel runner.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { type Kysely, } from "kysely";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { dirname, join, } from "node:path";
 import { type HarnessAcpConfig, } from "../../config/schema/harness";
+import { type DB, } from "../../db/schema";
 import { resetExecLogPath, setExecLogPath, } from "../../harness/exec-log";
+import { getLogger, type Logger, setGlobalLogger, } from "../../logger";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
@@ -172,6 +175,48 @@ async function rowsByPrompt(): Promise<
     result_message_id: row.result_message_id,
     attempts: row.attempts,
   },]),);
+}
+
+/** A database whose every UPDATE explodes — the pump's claim rejects. */
+function explodingDatabase(database: Kysely<DB>,): Kysely<DB> {
+  return new Proxy(database, {
+    get(target, property,) {
+      if (property === "updateTable") {
+        return () => {
+          throw new Error("claim exploded",);
+        };
+      }
+
+      const value = Reflect.get(target, property,);
+      return typeof value === "function" ? value.bind(target,) : value;
+    },
+  },);
+}
+
+/** Run `body` under a root logger that records `error` messages; restores the prior root. */
+async function withErrorLog(body: (errors: string[],) => Promise<void>,): Promise<void> {
+  const errors: string[] = [];
+  const recorder = {
+    debug: () => {},
+    info: () => {},
+    warn: () => {},
+    error: (message: string | Record<string, unknown>,) => {
+      errors.push(String(message,),);
+    },
+    child: () => recorder,
+  } as unknown as Logger;
+
+  let prior: Logger | null = null;
+  try {
+    prior = getLogger();
+  } catch { /* no root logger was composed */ }
+
+  setGlobalLogger(recorder,);
+  try {
+    await body(errors,);
+  } finally {
+    setGlobalLogger(prior as Logger,);
+  }
 }
 
 beforeEach(async () => {
@@ -590,6 +635,48 @@ describe("cancel", () => {
     stub.settle("head", "msg-head",);
     await single.idle();
     expect((await rowsByPrompt()).get("head",)?.status,).toBe("cancelled",);
+  });
+});
+
+describe("pump failure", () => {
+  it("observes a rejecting pump instead of discarding it, and stays armed", async () => {
+    const budget = createSharedAdmissionBudget(1,);
+    const failing = createHarnessTurnQueue({
+      database: explodingDatabase(fixture.db,),
+      runtime: () => FAKE_RUNTIME,
+      dispatch: stub.dispatch,
+      budget,
+    },);
+
+    await withErrorLog(async (errors,) => {
+      await failing.enqueue({
+        requestedBy: userId,
+        requestedRole: "admin",
+        turns: [spec("omp", "stuck",),],
+      },);
+
+      await failing.idle();
+      await flush();
+
+      expect(errors,).toEqual(["harness queue pump failed",],);
+
+      // The rejected claim gave its slot back — a stranded lease would leave
+      // the process-wide ceiling permanently unable to admit a turn.
+      expect(budget.inUse,).toBe(0,);
+
+      // The queue is not left un-armed: the next trigger pumps again (and its
+      // rejection is observed too).
+      await failing.enqueue({
+        requestedBy: userId,
+        requestedRole: "admin",
+        turns: [spec("omp", "stuck-again",),],
+      },);
+
+      await failing.idle();
+      await flush();
+
+      expect(errors,).toEqual(["harness queue pump failed", "harness queue pump failed",],);
+    },);
   });
 });
 

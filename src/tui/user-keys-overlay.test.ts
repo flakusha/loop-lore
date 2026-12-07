@@ -4,7 +4,7 @@
 /** BYOK overlay: masked add form, delete-by-provider and secret-free output. */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
-import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
+import type { FetchFailure, FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import { setFetch, } from "./account-api";
 import { UserKeysOverlay, } from "./user-keys-overlay";
 
@@ -31,6 +31,12 @@ function stub(result: (url: string, options: SafeFetchOptions,) => Promise<Fetch
 
 function type(overlay: UserKeysOverlay, text: string,): void {
   for (const char of text) { overlay.handleInput(char,); }
+}
+
+function failedWithBody(status: number, body: unknown,): Promise<FetchResult<never>> {
+  const error = new Error(`HTTP ${status}: Bad Request`,) as FetchFailure;
+  error.body = body;
+  return Promise.resolve({ ok: false, error, status, headers: new Headers(), },);
 }
 
 afterEach(() => {
@@ -65,10 +71,14 @@ describe("UserKeysOverlay", () => {
   });
 
   it("adds a masked key and never echoes it into a rendered row", async () => {
-    stub((_url, options,) =>
+    stub((url, options,) =>
       Promise.resolve({
         ok: true,
-        data: options.method === "POST" ? true : [],
+        data: options.method === "POST"
+          ? true
+          : url.includes("/providers",)
+          ? { providers: ["sdcpp",], }
+          : [],
         status: 200,
         headers: new Headers(),
       },)
@@ -78,8 +88,7 @@ describe("UserKeysOverlay", () => {
     overlay.show();
     await flush();
     overlay.handleInput("a",);
-    type(overlay, "sdcpp",);
-    overlay.handleInput("\t",);
+    overlay.handleInput("\r",);
     type(overlay, "sk-topsecret",);
 
     expect(overlay.render(70,).join("\n",),).not.toContain("sk-topsecret",);
@@ -121,16 +130,61 @@ describe("UserKeysOverlay", () => {
     expect(overlay.capturesInput("x",),).toBe(true,);
   });
 
-  it("explains an unknown provider on 400 without echoing the key", async () => {
-    stub((_url, options,) =>
-      options.method === "POST"
-        ? Promise.resolve({
-          ok: false,
-          error: new Error("body: sk-topsecret",),
-          status: 400,
-          headers: new Headers(),
-        },)
+  it("surfaces a sanitized server reason on 400 without echoing the key", async () => {
+    stub((url, options,) =>
+      url.includes("/providers",)
+        ? Promise.resolve({ ok: true, data: { providers: ["typo",], }, status: 200, headers: new Headers(), },)
+        : options.method === "POST"
+        ? failedWithBody(400, { error: "<b>Unknown provider</b>   typo", code: "UNKNOWN_PROVIDER", meta: {}, },)
         : Promise.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("a",);
+    overlay.handleInput("\r",);
+    type(overlay, "sk-topsecret",);
+    overlay.handleInput("\r",);
+    await flush();
+    await flush();
+
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("Unknown provider typo",);
+    expect(rows,).not.toContain("<b>",);
+    expect(rows,).toContain("check F7 → Models for configured names",);
+    expect(rows,).toContain("a: add | d: delete | r: refresh | Enter: pick | Esc: close",);
+    expect(rows,).not.toContain("sk-topsecret",);
+  });
+
+  it("offers exactly the server provider names in the add form", async () => {
+    stub((url,) =>
+      Promise.resolve({
+        ok: true,
+        data: url.includes("/providers",) ? { providers: ["openai", "sdcpp",], } : [],
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("a",);
+    const rows = overlay.render(70,).join("\n",);
+    expect(rows,).toContain("openai",);
+    expect(rows,).toContain("sdcpp",);
+    expect(rows,).not.toContain("claude",);
+  });
+
+  it("cannot submit a provider that was not offered by the server", async () => {
+    stub((url,) =>
+      Promise.resolve({
+        ok: true,
+        data: url.includes("/providers",) ? { providers: ["openai",], } : [],
+        status: 200,
+        headers: new Headers(),
+      },)
     );
 
     const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
@@ -142,11 +196,41 @@ describe("UserKeysOverlay", () => {
     type(overlay, "sk-topsecret",);
     overlay.handleInput("\r",);
     await flush();
-    await flush();
+    expect(calls.some((call,) => call.options.method === "POST"),).toBe(false,);
+    expect(overlay.render(70,).join("\n",),).toContain("Provider and key are required",);
+  });
 
+  it("shows a bounded error and no options when the provider fetch fails", async () => {
+    stub((url,) =>
+      url.includes("/providers",)
+        ? failedWithBody(500, { error: "<b>providers down</b>   try later", },)
+        : Promise.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("a",);
     const rows = overlay.render(70,).join("\n",);
-    expect(rows,).toContain("Unknown provider — check F7 → Models for configured names",);
-    expect(rows,).toContain("a: add | d: delete | r: refresh | Enter: pick | Esc: close",);
-    expect(rows,).not.toContain("sk-topsecret",);
+    expect(rows,).toContain("providers down try later",);
+    expect(rows,).not.toContain("<b>",);
+    expect(rows,).not.toContain("No providers configured",);
+  });
+
+  it("handles an empty provider list without a crash", async () => {
+    stub((url,) =>
+      Promise.resolve({
+        ok: true,
+        data: url.includes("/providers",) ? { providers: [], } : [],
+        status: 200,
+        headers: new Headers(),
+      },)
+    );
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("a",);
+    expect(overlay.render(70,).join("\n",),).toContain("No providers configured",);
   });
 });

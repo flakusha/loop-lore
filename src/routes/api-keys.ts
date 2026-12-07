@@ -6,13 +6,14 @@
  *
  * BYO API key management:
  *   GET    /api/user-api-keys           — list user's stored keys
+ *   GET    /api/user-api-keys/providers — list BYOK-eligible provider names
  *   POST   /api/user-api-keys           — store a new API key
  *   DELETE /api/user-api-keys/:provider — delete a stored key
  *
  * Elysia plugin — uses auth guard for authentication.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import { BYOK_KEY_VERSION, deriveUserKek, encryptVersioned, kekAad, } from "../crypto";
@@ -26,6 +27,19 @@ import { uid, } from "../utils";
 import { forbidden, notFound, } from "../validation/middleware";
 import { ApiKeyCreateBody, ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
+
+/**
+ * The provider instance names the BYO key store accepts — the registry-backed
+ * instances plus the configured image (sd) and video instances. One source for
+ * the POST validation and the provider listing, so they cannot drift.
+ */
+function knownProviderNames(config: Config,): string[] {
+  return [
+    ...listProviderInstances(config,).map((instance,) => instance.name),
+    ...listSdProviderInstances(config,).map((instance,) => instance.name),
+    ...listVideoProviderInstances(config,).map((instance,) => instance.name),
+  ];
+}
 
 /**
  * @param root0
@@ -62,6 +76,28 @@ export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>
         tags: ["Admin", "API Keys",],
       },
     },)
+    .get(`${prefix}/user-api-keys/providers`, (ctx,) =>
+      withUserAuth(ctx, async () => {
+        if (!config.byoKey.enabled) {
+          return forbidden("BYO API key feature is disabled",);
+        }
+
+        // The same union the POST route validates against, so a name the user
+        // can type is never one the server rejects.
+        const providers = [...new Set(knownProviderNames(config,),),].sort();
+
+        return jsonResponse({ providers, },);
+      },), {
+      response: {
+        200: t.Object({ providers: t.Array(t.String(),), },),
+        401: ErrorResponse,
+      },
+      detail: {
+        summary: "List BYOK-eligible provider names",
+        description: "Returns the sorted, de-duplicated provider instance names a BYO API key may be stored for.",
+        tags: ["Admin", "API Keys",],
+      },
+    },)
     .post(`${prefix}/user-api-keys`, (ctx,) =>
       withUserAuth(ctx, async (userId,) => {
         if (!config.byoKey.enabled) {
@@ -83,11 +119,7 @@ export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>
         // registry can dispatch to, plus the configured image and video
         // providers (generation.providers.sd / .video) so ComfyUI workflow
         // engines are BYO-keyable (epic-byok-api-keys.md Known Gap).
-        const knownProviders = [
-          ...listProviderInstances(config,).map((instance,) => instance.name),
-          ...listSdProviderInstances(config,).map((instance,) => instance.name),
-          ...listVideoProviderInstances(config,).map((instance,) => instance.name),
-        ];
+        const knownProviders = knownProviderNames(config,);
 
         if (!knownProviders.includes(providerName,)) {
           return jsonError({ message: `Unknown provider: ${providerName}`, status: HttpStatus.BadRequest, },);

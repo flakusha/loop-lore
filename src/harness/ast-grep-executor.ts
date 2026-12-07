@@ -14,6 +14,7 @@ import {
   type ExternalProcess,
   type ExternalSpawn,
   MAX_EXTERNAL_OUTPUT_BYTES,
+  readCappedText,
 } from "./external-tools";
 
 /** Fixed binary — caller argv can never select another executable. */
@@ -37,9 +38,13 @@ function timerDeadline(timeoutMs: number,): AstGrepDeadline {
   return { promise, cancel: () => clearTimeout(timer,), };
 }
 
-async function readCapped(stream: ReadableStream<Uint8Array>, limit: number,): Promise<string> {
-  const text = await new Response(stream,).text();
-  return text.length > limit ? text.slice(0, limit,) : text;
+/**
+ * Read a child stream up to the character cap without buffering it whole.
+ * @throws when the child stream errors mid-read
+ */
+export async function readCapped(stream: ReadableStream<Uint8Array>, limit: number,): Promise<string> {
+  const { text, } = await readCappedText(stream, limit,);
+  return text;
 }
 
 function boundedMessage(error: unknown,): string {

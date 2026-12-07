@@ -4,10 +4,11 @@
 /** Wire contract for the account/BYOK calls: cookie token, form body, no secret echo. */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../utils";
-import type { FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
+import type { FetchFailure, FetchResult, SafeFetchOptions, } from "../utils/safe-fetch/types";
 import {
   addUserKey,
   deleteUserKey,
+  listUserKeyProviders,
   listUserKeys,
   llTokenFromCookies,
   loadMe,
@@ -38,6 +39,12 @@ function ok<T,>(data: T, headers = new Headers(),): Promise<FetchResult<T>> {
 
 function fail(status: number,): Promise<FetchResult<never>> {
   return Promise.resolve({ ok: false, error: new Error(`body: secret`,), status, headers: new Headers(), },);
+}
+
+function failWithBody(status: number, body: unknown,): Promise<FetchResult<never>> {
+  const error = new Error(`HTTP ${status}: Bad Request`,) as FetchFailure;
+  error.body = body;
+  return Promise.resolve({ ok: false, error, status, headers: new Headers(), },);
 }
 
 afterEach(() => {
@@ -120,12 +127,32 @@ describe("account-api", () => {
     expect(calls[1]!.options.method,).toBe("DELETE",);
   });
 
-  it("explains a 400 from addUserKey without echoing the rejected secret", async () => {
-    stubBy(() => fail(400,));
+  it("loads the configured provider names from the providers endpoint", async () => {
+    stubBy(() => ok({ providers: ["openai", "sdcpp",], },));
+    expect(await listUserKeyProviders("tok",),).toEqual({
+      ok: true,
+      data: ["openai", "sdcpp",],
+    },);
+
+    expect(calls[0]!.url,).toContain("/api/v1/user-api-keys/providers",);
+    expect(calls[0]!.options.auth,).toEqual({ sessionToken: "tok", },);
+  });
+
+  it("surfaces a sanitized 400 reason from addUserKey without echoing the key", async () => {
+    stubBy(() =>
+      failWithBody(400, {
+        error: "<b>Unknown provider</b>   typo\nsk-secret",
+        code: "UNKNOWN_PROVIDER",
+        meta: {},
+      },)
+    );
+
     const result = await addUserKey({ provider: "typo", apiKey: "sk-secret", sessionToken: "tok", },);
     expect(result.ok,).toBe(false,);
     if (!result.ok) {
-      expect(result.error,).toBe("Unknown provider — check F7 → Models for configured names",);
+      expect(result.error,).toBe("Unknown provider typo [redacted]",);
+      expect(result.error,).not.toContain("<b>",);
+      expect(calls[0]!.options.includeErrorBody,).toBe(true,);
       expect(result.error,).not.toContain("sk-secret",);
       expect(result.status,).toBe(400,);
     }

@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-411 of 1094 operations have no `summary`/`description` in the spec; those rows render as `—`.
+411 of 1095 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -959,6 +959,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/user-api-keys | List user's stored API keys |
 | POST | /api/v1/user-api-keys | Store or update a BYO API key |
 | DELETE | /api/v1/user-api-keys/{provider} | Delete a stored API key |
+| GET | /api/v1/user-api-keys/providers | List BYOK-eligible provider names |
 | DELETE | /api/v1/users/{id} | Delete user |
 | GET | /api/v1/users/{id} | Get user by ID |
 | PUT | /api/v1/users/{id} | Update user by ID |

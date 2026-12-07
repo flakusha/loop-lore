@@ -182,13 +182,19 @@ export async function claimNextQueuedTurn(
   return claimed[0] ?? null;
 }
 
-/** Mark a finished turn `completed` with the assistant row it produced. */
+/**
+ * Mark a finished turn `completed` with the assistant row it produced. The
+ * write is conditional on the row still being `running`, so a terminal
+ * verdict already on it (a cancel) always wins — a late completion can never
+ * resurrect a cancelled turn.
+ * @returns 1 when the row moved running → completed, else 0.
+ */
 export async function completeQueuedTurn(
   database: Kysely<DB>,
   id: string,
   patch: { resultMessageId: string; finishedAt: string },
-): Promise<void> {
-  await database
+): Promise<number> {
+  const result = await database
     .updateTable("harness_queue_turns",)
     .set({
       status: HarnessQueueTurnStatus.Completed,
@@ -196,16 +202,23 @@ export async function completeQueuedTurn(
       finished_at: patch.finishedAt,
     },)
     .where("id", "=", id,)
+    .where("status", "=", HarnessQueueTurnStatus.Running,)
     .execute();
+
+  return Number(result[0]?.numUpdatedRows ?? 0,);
 }
 
-/** Mark a turn `failed` with the closed refusal vocabulary. */
+/**
+ * Mark a turn `failed` with the closed refusal vocabulary. Same terminal-wins
+ * guard as {@link completeQueuedTurn}: a cancelled row keeps its verdict.
+ * @returns 1 when the row moved running → failed, else 0.
+ */
 export async function failQueuedTurn(
   database: Kysely<DB>,
   id: string,
   patch: { errorCode: HarnessQueueErrorCode; errorMessage: string; finishedAt: string },
-): Promise<void> {
-  await database
+): Promise<number> {
+  const result = await database
     .updateTable("harness_queue_turns",)
     .set({
       status: HarnessQueueTurnStatus.Failed,
@@ -214,7 +227,10 @@ export async function failQueuedTurn(
       finished_at: patch.finishedAt,
     },)
     .where("id", "=", id,)
+    .where("status", "=", HarnessQueueTurnStatus.Running,)
     .execute();
+
+  return Number(result[0]?.numUpdatedRows ?? 0,);
 }
 
 /**
