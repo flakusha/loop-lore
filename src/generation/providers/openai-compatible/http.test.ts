@@ -327,6 +327,39 @@ describe("combineAbortSignals", () => {
 // ── fetchRaw ──────────────────────────────────────────────
 
 describe("fetchRaw", () => {
+  test("a stream that stalls after the first chunk rejects within the timeout", async () => {
+    const stalledState: OpenAiCompatibleState = { ...state, timeout: 100, };
+    const stall = new ReadableStream<Uint8Array>({
+      start(controller,) {
+        controller.enqueue(new TextEncoder().encode('data: {"x":1}\n\n',),);
+        // Never closes, never errors — a half-open upstream.
+      },
+    },);
+
+    const originalFetch = globalThis.fetch;
+    (globalThis as Record<string, unknown>).fetch = () =>
+      new Response(stall, { status: 200, headers: { "content-type": "text/event-stream", }, },);
+
+    try {
+      const resp = await fetchRaw(stalledState, "https://provider.example/chat/completions", undefined, undefined,);
+      expect(resp.ok,).toBe(true,);
+      const reader = resp.body!.getReader();
+      const first = await reader.read();
+      expect(first.done,).toBe(false,);
+
+      const result = await Promise.race([
+        reader.read().then(() => "resolved").catch((error: unknown,) =>
+          error instanceof DOMException && error.name === "AbortError" ? "aborted" : "other-error"
+        ),
+        new Promise<string>((resolve,) => setTimeout(() => resolve("hung",), 2000,)),
+      ],);
+
+      expect(result,).toBe("aborted",);
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = originalFetch;
+    }
+  });
+
   /**
    * @param handler
    * @param fn
