@@ -5,9 +5,11 @@
 // quota eviction.
 //
 // Two invariants the sweep never breaks:
-//   1. An asset referenced by a LIVE chat message is never a candidate. A
-//      sweep that deletes one breaks a conversation, so `asset_links` rows
-//      with `archived_at IS NULL` on a chat/message are an absolute veto.
+//   1. An asset carrying a LIVE link of ANY entity type (chat, message,
+//      character, actor, persona avatar, world, …) is never a candidate. A
+//      sweep that deletes one breaks a conversation or strips an in-use
+//      image, so `asset_links` rows with `archived_at IS NULL` are an
+//      absolute veto (the shared `hasLiveLink` predicate).
 //   2. The budget is never exceeded to make room. When nothing is evictable
 //      the caller refuses the write; this sweep returns `freedBytes: 0`.
 //
@@ -17,7 +19,7 @@
 
 import { type Kysely, sql, } from "kysely";
 import { deleteAsset, } from "../assets/service/delete";
-import { AssetLinkEntity, type StorageBudgetScope, } from "../db/enums";
+import { type StorageBudgetScope, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
@@ -28,9 +30,6 @@ const getLog = () => getChildLogger("federation/storage-eviction",);
 /** Why an asset was chosen — the first tier to yield bytes wins. */
 const EVICTION_REASON_ARCHIVED = "archived-unreferenced";
 const EVICTION_REASON_ORPHAN = "unreferenced";
-
-/** Link entities whose un-archived link blocks eviction outright. */
-const LIVE_LINK_ENTITIES = [AssetLinkEntity.Chat, AssetLinkEntity.Message,] as const;
 
 /** One asset the sweep removed. */
 export interface EvictedAsset {
@@ -91,8 +90,7 @@ async function evictionCandidates({
         selectFrom("asset_links",)
           .select("asset_links.asset_id",)
           .whereRef("asset_links.asset_id", "=", "assets.id",)
-          .where("asset_links.archived_at", "is", null,)
-          .where("asset_links.entity_type", "in", [...LIVE_LINK_ENTITIES,],),
+          .where("asset_links.archived_at", "is", null,),
       ),)
     );
 

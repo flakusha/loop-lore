@@ -9,12 +9,32 @@
  * reverts the source asset's `alpha_status` to `raw` so matting can re-run.
  */
 
+import type { Kysely, } from "kysely";
 import { AssetAlphaStatus, AssetLinkEntity, } from "../../../../../src/db/enums";
+import type { DB, } from "../../../../../src/db/schema";
 import { MATTING_SOURCE_LABEL, } from "../../../../../src/generation/matting/service";
 import { getChildLogger, } from "../../../../../src/logger";
 import { deleteFile, } from "./file-system";
 import { deleteAssetTags, } from "./tags";
 import type { DeleteAssetOpts, } from "./types";
+
+/**
+ * Whether the asset carries at least one un-archived `asset_links` row —
+ * a LIVE reference of any entity type. Shared by the delete cascade (which
+ * must not GC a live-linked derivative) and the eviction sweep veto.
+ * @param database
+ * @param assetId
+ * @returns {Promise<boolean>}
+ */
+export async function hasLiveLink(database: Kysely<DB>, assetId: string,): Promise<boolean> {
+  const row = await database
+    .selectFrom("asset_links",)
+    .select("asset_id",)
+    .where("asset_id", "=", assetId,)
+    .where("archived_at", "is", null,)
+    .executeTakeFirst();
+  return row !== undefined;
+}
 
 /**
  * Lazily resolve the module logger (null before logger init).
@@ -120,7 +140,10 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
 
   // Delete derivatives after the raw record is gone (recursive, depth-bounded
   // by the link structure: derivatives never link to other derivatives).
+  // A derivative that still carries a LIVE link of any entity type survives —
+  // evicting the archived source must never orphan an in-use derivative.
   for (const derivative of derivatives) {
+    if (await hasLiveLink(database, derivative.asset_id,)) { continue; }
     await deleteAsset({ database, assetId: derivative.asset_id, uploadDir, },);
   }
 

@@ -383,4 +383,35 @@ describe("eviction", () => {
       cleanup();
     }
   });
+
+  test("a live avatar link of any entity type vetoes eviction", async () => {
+    const { db, } = await createTestDb();
+    const { dir, cleanup, } = tempDir();
+    try {
+      await insertUsers(db, "owner", "Owner", { id: OWNER, },);
+      await seedAsset(db, dir, { id: "avatar", bytes: 900, createdAt: "2026-01-01T00:00:00Z", },);
+      await insertAssetLinks(db, "avatar", AssetLinkEntity.Character, "char-1",);
+
+      await insertInstanceStorageBudgets(db, {
+        asset_class: StorageBudgetScope.Image,
+        hard_limit_bytes: 1_000,
+        eviction_policy: StorageEvictionPolicy.OldestFirst,
+      },);
+
+      const refusal = await refusalFrom(() =>
+        assertStorageWriteAllowed({
+          database: db,
+          uploadDir: dir,
+          incomingBytes: 500,
+          assetType: AssetType.Image,
+        },)
+      );
+
+      expect(refusal?.errorCode,).toBe("federation.quota_exceeded",);
+      const survivors = await db.selectFrom("assets",).select("id",).execute();
+      expect(survivors.map((row,) => row.id),).toEqual(["avatar",],);
+    } finally {
+      cleanup();
+    }
+  });
 });
