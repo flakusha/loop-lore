@@ -3,7 +3,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import type { AstGrepDeadline, } from "./ast-grep-executor";
-import { AST_GREP_BINARY, createAstGrepExecutor, } from "./ast-grep-executor";
+import { AST_GREP_BINARY, createAstGrepExecutor, readCapped, } from "./ast-grep-executor";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 
 function stream(text: string,): ReadableStream<Uint8Array> {
@@ -78,6 +78,53 @@ describe("ast-grep executor", () => {
     expect(result.stdout.length,).toBe(50,);
     expect(result.stderr?.length,).toBe(50,);
     expect(result.exitCode,).toBe(2,);
+  });
+
+  test("caps oversized stdout at the character limit and cancels the child stream", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(1_024,),);
+    let produced = 0;
+    let cancelled = false;
+    const spawn = (): ExternalProcess => ({
+      stdout: new ReadableStream<Uint8Array>({
+        pull(controller,) {
+          if (produced >= 64) {
+            controller.close();
+            return;
+          }
+
+          produced++;
+          controller.enqueue(chunk,);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },),
+      stderr: stream("",),
+      exited: Promise.resolve(0,),
+      kill: () => {},
+    });
+
+    const execute = createAstGrepExecutor({ spawn, deadline: fakeDeadline([],), maxOutputChars: 50, },);
+
+    const result = await execute({ argv, cwd: "/repo", timeoutMs: 10, },);
+
+    expect(result.stdout.length,).toBe(50,);
+    expect(cancelled,).toBe(true,);
+    expect(produced,).toBeLessThan(8,);
+  });
+
+  test("returns under-limit output unchanged", async () => {
+    const text = await readCapped(stream("héllo ✓\n",), 100,);
+
+    expect(text,).toBe("héllo ✓\n",);
+  });
+
+  test("cuts at a character boundary so the cap leaves no half surrogate", async () => {
+    const text = await readCapped(stream("a".repeat(49,) + "😀tail",), 50,);
+
+    expect(text.length,).toBe(49,);
+    expect(text.includes("\uFFFD",),).toBe(false,);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(text,),).toBe(false,);
   });
 
   test("reports spawn faults as typed failures", async () => {

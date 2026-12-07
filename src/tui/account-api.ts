@@ -12,6 +12,7 @@
  */
 
 import { safeFetch as _realFetch, } from "../utils";
+import type { FetchFailure, } from "../utils/safe-fetch/types";
 
 import { API_BASE, } from "./chat";
 
@@ -52,16 +53,46 @@ export function llTokenFromCookies(header: string,): string | undefined {
 }
 
 /**
- * Status-only error text: never include the response body (it may carry a
- * rejected secret) or the exception message (it may carry the request URL).
+ * Server reasons are untrusted text: strip markup, bound length, and redact
+ * the submitted secret before it can reach an overlay.
+ */
+function sanitizeReason(text: string, secret?: string,): string | undefined {
+  let value = text.replace(/<[^>]*>/g, "",).replace(/\s+/g, " ",).trim();
+  if (secret) { value = value.split(secret,).join("[redacted]",); }
+  if (!value) { return undefined; }
+  return value.length > 200 ? `${value.slice(0, 200,)}…` : value;
+}
+
+/** @param error - failed fetch, whose body is present only when opted in */
+function serverReason(error: Error,): string | undefined {
+  const body = (error as FetchFailure).body;
+  if (typeof body === "string") { return body; }
+  if (body !== null && typeof body === "object" && "error" in body && typeof body.error === "string") {
+    return body.error;
+  }
+
+  return undefined;
+}
+
+/**
+ * Map a refusal to text. 401 / 403 / 429 stay status-only; other statuses
+ * use the server's own reason when it supplied one.
  * @param status - HTTP status, when the server answered
  * @param fallback - message for 401 / network failures
  */
-function failure<T,>(status: number | undefined, fallback: string,): AccountResult<T> {
+function failure<T,>(
+  status: number | undefined,
+  fallback: string,
+  reason?: string,
+  secret?: string,
+): AccountResult<T> {
   if (status === 401) { return { ok: false, error: fallback, status, }; }
   if (status === 403) { return { ok: false, error: "sign in required", status, }; }
   if (status === 429) { return { ok: false, error: "Too many attempts — try again later", status, }; }
-  return { ok: false, error: status !== undefined ? `HTTP ${status}` : fallback, status, };
+  const message = sanitizeReason(reason ?? "", secret,) ??
+    (status !== undefined ? `HTTP ${status}` : fallback);
+
+  return { ok: false, error: message, status, };
 }
 
 interface CallOptions {
@@ -69,6 +100,7 @@ interface CallOptions {
   body?: unknown;
   fallback: string;
   parseJson?: boolean;
+  redact?: string;
 }
 
 /** One authenticated call under /api/v1. */
@@ -83,12 +115,13 @@ async function call<T,>(
       auth: sessionToken ? { sessionToken, } : undefined,
       body: options.body,
       parseJson: options.parseJson,
+      includeErrorBody: true,
       handle401: false,
     },);
 
     return result.ok
       ? { ok: true, data: result.data, }
-      : failure(result.status, options.fallback,);
+      : failure(result.status, options.fallback, serverReason(result.error,), options.redact,);
   } catch {
     return { ok: false, error: options.fallback, };
   }
@@ -165,6 +198,20 @@ export async function listUserKeys(
   };
 }
 
+/** @param sessionToken - bearer token */
+export async function listUserKeyProviders(
+  sessionToken: string | undefined,
+): Promise<AccountResult<string[]>> {
+  const result = await call<{ providers: string[] }>(
+    "/user-api-keys/providers",
+    sessionToken,
+    { fallback: "Could not load providers", },
+  );
+
+  if (!result.ok) { return result; }
+  return { ok: true, data: Array.isArray(result.data?.providers,) ? result.data.providers : [], };
+}
+
 /**
  * Store or replace a provider's encrypted key. The secret goes only in the
  * POST body; success text names the provider, never the key.
@@ -182,15 +229,8 @@ export async function addUserKey(options: {
       api_key: options.apiKey,
     },
     fallback: "Could not save API key",
+    redact: options.apiKey,
   },);
-
-  if (!result.ok && result.status === 400) {
-    return {
-      ok: false,
-      error: "Unknown provider — check F7 → Models for configured names",
-      status: 400,
-    };
-  }
 
   return result;
 }

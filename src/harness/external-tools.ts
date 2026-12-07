@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// hint: Cosmetic change on both sides. Pick either version or combine formatting.
 // size-allow: 300
 
 /**
@@ -118,28 +119,41 @@ export function errorResult(message: string,): ToolResult {
   return { content: jsonStringifyOr({ error: message, },), isError: true, };
 }
 
-async function readCapped(stream: ReadableStream<Uint8Array>,): Promise<string> {
-  // Read incrementally under the byte budget: a runaway child is cut off
-  // (reader cancelled) once the ceiling is reached instead of being fully
-  // buffered until exit.
+/** A capped child-stream read: the decoded text plus the truncation flag. */
+export interface CappedRead {
+  text: string;
+  truncated: boolean;
+}
+
+/**
+ * Read a child stream up to `limit` characters without buffering it whole.
+ * @throws when the child stream errors mid-read
+ */
+export async function readCappedText(stream: ReadableStream<Uint8Array>, limit: number,): Promise<CappedRead> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
-  let bytes = 0;
   let text = "";
   for (;;) {
     const { done, value, } = await reader.read();
-    if (done || value === undefined) { break; }
+    if (done) {
+      text += decoder.decode();
+      break;
+    }
+
     text += decoder.decode(value, { stream: true, },);
-    bytes += value.byteLength;
-    if (bytes >= MAX_EXTERNAL_OUTPUT_BYTES) {
+    if (text.length > limit) {
       await reader.cancel();
       break;
     }
   }
 
-  return text.length > MAX_EXTERNAL_OUTPUT_BYTES ? text.slice(0, MAX_EXTERNAL_OUTPUT_BYTES,) : text;
+  const truncated = text.length >= limit;
+  const cut = text.slice(0, limit,);
+  const last = cut.charCodeAt(cut.length - 1,);
+  // A cap landing inside a surrogate pair would leave a lone high surrogate.
+  const clean = last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1,) : cut;
+  return { text: clean, truncated, };
 }
-
 interface ExternalRun {
   code: number;
   stdout: string;
@@ -219,8 +233,8 @@ async function runExternal(
     const giveUpTimer = setTimeout(() => gaveUp.resolve(["", "",],), KILL_GRACE_MS * 2,);
 
     const drained = (async () => {
-      const stdout = await readCapped(child.stdout,);
-      const stderr = await readCapped(child.stderr,);
+      const stdout = (await readCappedText(child.stdout, MAX_EXTERNAL_OUTPUT_BYTES,)).text;
+      const stderr = (await readCappedText(child.stderr, MAX_EXTERNAL_OUTPUT_BYTES,)).text;
       return [stdout, stderr,] as const;
     })();
 
@@ -238,14 +252,14 @@ async function runExternal(
     signal?.removeEventListener("abort", onAbort,);
   }
 
-  const stdout = await readCapped(child.stdout,);
-  const stderr = await readCapped(child.stderr,);
+  const out = await readCappedText(child.stdout, MAX_EXTERNAL_OUTPUT_BYTES,);
+  const err = await readCappedText(child.stderr, MAX_EXTERNAL_OUTPUT_BYTES,);
 
   return {
     code: await child.exited,
-    stdout,
-    stderr,
-    truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES,
+    stdout: out.text,
+    stderr: err.text,
+    truncated: out.truncated,
   };
 }
 

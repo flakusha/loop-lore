@@ -15,6 +15,7 @@ import {
   EXTERNAL_TOOLS_ENV,
   externalToolsEnabled,
   MAX_EXTERNAL_OUTPUT_BYTES,
+  readCappedText,
   RTK_RUN,
   RTK_SUBCOMMANDS,
   rtkRunTool,
@@ -126,6 +127,68 @@ describe("external harness tools", () => {
       "--json",
       JSON.stringify({ path: "src/a.ts", mode: "anchored", },),
     ],);
+  });
+
+  it("stops at the output cap and cancels the rest of the child stream", async () => {
+    const chunk = new TextEncoder().encode("x".repeat(65_536,),);
+    let produced = 0;
+    let cancelled = false;
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: new ReadableStream<Uint8Array>({
+        pull(controller,) {
+          if (produced >= 64) {
+            controller.close();
+            return;
+          }
+
+          produced++;
+          controller.enqueue(chunk,);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },),
+      stderr: stream("",),
+      exited: Promise.resolve(0,),
+      kill: () => {},
+    });
+
+    const tool = createCtxCallTool({ spawn, cwd: "/repo", },);
+    const result = await tool.handler({ tool: "ctx_read", args: { path: "src/a.ts", }, },);
+
+    expect(result.content.length,).toBe(MAX_EXTERNAL_OUTPUT_BYTES,);
+    expect(result.metadata?.truncated,).toBe(true,);
+    expect(cancelled,).toBe(true,);
+    expect(produced,).toBeLessThan(8,);
+  });
+
+  it("keeps under-cap output unchanged", async () => {
+    const fake = fakeSpawn({ stdout: "héllo ✓\n", },);
+    const tool = createCtxCallTool({ spawn: fake.spawn, cwd: "/repo", },);
+    const result = await tool.handler({ tool: "ctx_read", args: { path: "src/a.ts", }, },);
+
+    expect(result.content,).toBe("héllo ✓\n",);
+    expect(result.metadata?.truncated,).toBe(false,);
+  });
+
+  it("cuts at a character boundary so the cap leaves no half surrogate", async () => {
+    const fake = fakeSpawn({ stdout: "a".repeat(MAX_EXTERNAL_OUTPUT_BYTES - 1,) + "😀tail", },);
+    const tool = createCtxCallTool({ spawn: fake.spawn, cwd: "/repo", },);
+    const result = await tool.handler({ tool: "ctx_read", args: { path: "src/a.ts", }, },);
+
+    expect(result.metadata?.truncated,).toBe(true,);
+    const content = result.content;
+    expect(content.length,).toBe(MAX_EXTERNAL_OUTPUT_BYTES - 1,);
+    expect(content.includes("\uFFFD",),).toBe(false,);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(content,),).toBe(false,);
+    expect(/[\uDC00-\uDFFF](?![\uD800-\uDBFF])/.test(content,),).toBe(false,);
+  });
+
+  it("reads a child stream up to an explicit limit and reports truncation", async () => {
+    const read = await readCappedText(stream("hello world",), 5,);
+
+    expect(read.text,).toBe("hello",);
+    expect(read.truncated,).toBe(true,);
   });
 
   it("rejects unlisted lean-ctx tools and non-object args", async () => {

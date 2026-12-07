@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 390
+// size-allow: 425
 // Cohesive turn queue: enqueue, claim, dispatch, recover, cancel.
 
 /**
@@ -204,6 +204,19 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     },);
   }
 
+  /**
+   * Fire-and-forget queue work whose rejection is OBSERVED, never discarded:
+   * an unobserved rejection would leave the queue silently un-armed.
+   */
+  function detach(work: Promise<unknown>, what: string,): void {
+    void track(work,).catch((error: unknown,) => {
+      log()?.error(
+        `harness queue ${what} failed`,
+        error instanceof Error ? error : new Error(String(error,),),
+      );
+    },);
+  }
+
   /** Claim and start every turn the caps admit; re-armed after each finish. */
   async function pump(): Promise<void> {
     if (pumping) { return; }
@@ -212,10 +225,18 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       while (inFlight.size < maxConcurrent) {
         const lease = budget.tryAcquire();
         if (!lease) { break; }
-        const claimed = await claimNextQueuedTurn(options.database, {
-          now: new Date().toISOString(),
-          instanceSlug,
-        },);
+        let claimed: QueuedTurnRow | null;
+        try {
+          claimed = await claimNextQueuedTurn(options.database, {
+            now: new Date().toISOString(),
+            instanceSlug,
+          },);
+        } catch (error) {
+          // A failed claim must not strand the slot: the ceiling is process-wide,
+          // so a leaked lease would leave the queue permanently unable to pump.
+          lease.release();
+          throw error;
+        }
 
         if (!claimed) {
           lease.release();
@@ -223,7 +244,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         }
 
         inFlight.set(claimed.profile, claimed.id,);
-        void track(runClaimed(claimed, lease,),);
+        detach(runClaimed(claimed, lease,), "turn",);
       }
     } finally {
       pumping = false;
@@ -306,10 +327,20 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
 
       if (cancelled.has(row.id,)) { return; }
 
-      await completeQueuedTurn(options.database, row.id, {
+      const completed = await completeQueuedTurn(options.database, row.id, {
         resultMessageId: outcome.messageId,
         finishedAt: new Date().toISOString(),
       },);
+
+      // The DB verdict is authoritative: a cancel that landed first keeps the row.
+      if (completed === 0) {
+        log()?.warn("harness queued turn completion lost to a terminal verdict", {
+          turnId: row.id,
+          batchId: row.batch_id,
+        },);
+
+        return;
+      }
 
       log()?.info("harness queued turn completed", {
         turnId: row.id,
@@ -330,11 +361,20 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         : HarnessQueueErrorCode.TurnFailed;
 
       if (!cancelled.has(row.id,)) {
-        await failQueuedTurn(options.database, row.id, {
+        const failed = await failQueuedTurn(options.database, row.id, {
           errorCode: code,
           errorMessage: (error as Error).message,
           finishedAt: new Date().toISOString(),
         },);
+
+        if (failed === 0) {
+          log()?.warn("harness queued turn failure lost to a terminal verdict", {
+            turnId: row.id,
+            batchId: row.batch_id,
+          },);
+
+          return;
+        }
       }
 
       log()?.warn("harness queued turn failed", {
@@ -348,7 +388,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       lease.release();
       inFlight.delete(row.profile,);
       cancelled.delete(row.id,);
-      void track(pump(),);
+      detach(pump(), "pump",);
     }
   }
 
@@ -392,7 +432,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         profiles: [...new Set(turns.map((turn,) => turn.profile),),],
       },);
 
-      void track(pump(),);
+      detach(pump(), "pump",);
 
       return { batchId, turnIds: turns.map((turn,) => turn.id), };
     },
@@ -440,6 +480,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         };
       }
 
+      // Mark the turn cancelled BEFORE the terminal write so a completion racing
+      // this cancel already sees it; the DB verdict stays authoritative below.
+      cancelled.add(row.id,);
+
       const changed = await cancelRunningTurn(options.database, {
         id: row.id,
         now: new Date().toISOString(),
@@ -447,10 +491,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       },);
 
       if (changed === 0) {
+        cancelled.delete(row.id,);
         return { ok: false, code: "not_cancellable", reason: "the turn finished before the cancel could be recorded", };
       }
 
-      cancelled.add(row.id,);
       return { ok: true, };
     },
 

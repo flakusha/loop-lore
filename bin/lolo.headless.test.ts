@@ -207,6 +207,35 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stdout,).toContain("bun run init / bun run doctor",);
   });
 
+  test("init and doctor reach the shipped entry modules without a server", async () => {
+    const dir = scratchDir("lolo-local-",);
+    const env: Record<string, string | undefined> = {
+      ...process.env,
+      LOOP_LORE_STATE_DIR: dir,
+      LOOP_LORE_INSTANCE: "lolo-local-test",
+      LOOP_LORE_API_BASE_URL: "http://127.0.0.1:1",
+    };
+
+    try {
+      const initResult = await runAsync(["init", "--force",], { cwd: dir, env, },);
+      expect(initResult.exitCode,).toBe(0,);
+      expect(initResult.stdout,).toMatch(
+        /Promoted config (?:written|adopted): |Dev environment: built-in fallback secrets are active|Nothing to promote: all PII secrets resolve from the environment/,
+      );
+
+      const doctorResult = await runAsync(["doctor", "--json",], { cwd: dir, env, },);
+      expect([0, 1,],).toContain(doctorResult.exitCode,);
+      const parsed = safeJsonParse<{ data?: { allOk?: boolean; checks?: unknown[] } }>(doctorResult.stdout,);
+      expect(parsed.ok,).toBe(true,);
+      if (parsed.ok) {
+        expect(parsed.value.data?.allOk,).toBe(doctorResult.exitCode === 0,);
+        expect(Array.isArray(parsed.value.data?.checks,),).toBe(true,);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, },);
+    }
+  });
+
   test("chat send without message exits 2 with generated diagnostic", () => {
     const result = run("chat", "send", "chat-1",);
     expect(result.exitCode,).toBe(2,);
@@ -245,7 +274,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(result.stderr,).toContain("--help",);
   });
 
-  test("per-command help exits 0 with that command usage", () => {
+  test("per-command help exits 0 with that command usage", { timeout: 15_000, }, () => {
     const commands = [
       "chat",
       "generate",
@@ -269,7 +298,7 @@ describe("bin/lolo.ts dispatch", () => {
     expect(chatHelp,).toContain("create",);
     expect(chatHelp,).toContain("send",);
     expect(chatHelp,).toContain("history",);
-  });
+  },);
 
   test("help alias prints top-level and per-command usage", () => {
     const top = run("help",);

@@ -24,6 +24,7 @@ import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import {
   cancelQueuedTurn,
+  cancelRunningTurn,
   claimNextQueuedTurn,
   completeQueuedTurn,
   failQueuedTurn,
@@ -169,11 +170,14 @@ describe("insertQueuedTurns + getQueuedTurn", () => {
 
   it("allows re-enqueue after the first turn reached a terminal state", async () => {
     await insertQueuedTurns(db, [turn("t1", { turnKey: "dup-terminal", },),],);
-    await failQueuedTurn(db, "t1", {
-      errorCode: HarnessQueueErrorCode.TurnFailed,
-      errorMessage: "first attempt failed",
-      finishedAt: T1,
-    },);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(
+      await failQueuedTurn(db, "t1", {
+        errorCode: HarnessQueueErrorCode.TurnFailed,
+        errorMessage: "first attempt failed",
+        finishedAt: T1,
+      },),
+    ).toBe(1,);
 
     await insertQueuedTurns(db, [turn("t2", { turnKey: "dup-terminal", createdAt: T2, },),],);
     expect((await getQueuedTurn(db, "t2",))?.status,).toBe(HarnessQueueTurnStatus.Queued,);
@@ -296,7 +300,8 @@ describe("claimNextQueuedTurn", () => {
 describe("completeQueuedTurn / failQueuedTurn", () => {
   it("completes a turn with the assistant row it produced", async () => {
     await insertQueuedTurns(db, [turn("t1",),],);
-    await completeQueuedTurn(db, "t1", { resultMessageId: "msg-9", finishedAt: T2, },);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(await completeQueuedTurn(db, "t1", { resultMessageId: "msg-9", finishedAt: T2, },),).toBe(1,);
 
     const row = await getQueuedTurn(db, "t1",);
     expect(row?.status,).toBe(HarnessQueueTurnStatus.Completed,);
@@ -307,11 +312,14 @@ describe("completeQueuedTurn / failQueuedTurn", () => {
 
   it("fails a turn with the closed refusal vocabulary", async () => {
     await insertQueuedTurns(db, [turn("t1",),],);
-    await failQueuedTurn(db, "t1", {
-      errorCode: HarnessQueueErrorCode.RoleDenied,
-      errorMessage: "role denied by the gate",
-      finishedAt: T2,
-    },);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(
+      await failQueuedTurn(db, "t1", {
+        errorCode: HarnessQueueErrorCode.RoleDenied,
+        errorMessage: "role denied by the gate",
+        finishedAt: T2,
+      },),
+    ).toBe(1,);
 
     const row = await getQueuedTurn(db, "t1",);
     expect(row?.status,).toBe(HarnessQueueTurnStatus.Failed,);
@@ -323,14 +331,80 @@ describe("completeQueuedTurn / failQueuedTurn", () => {
 
   it("leave unknown ids untouched and do not throw", async () => {
     await insertQueuedTurns(db, [turn("t1",),],);
-    await completeQueuedTurn(db, "ghost", { resultMessageId: "m", finishedAt: T2, },);
-    await failQueuedTurn(db, "ghost", {
-      errorCode: HarnessQueueErrorCode.TurnFailed,
-      errorMessage: "e",
-      finishedAt: T2,
-    },);
+    expect(await completeQueuedTurn(db, "ghost", { resultMessageId: "m", finishedAt: T2, },),).toBe(0,);
+    expect(
+      await failQueuedTurn(db, "ghost", {
+        errorCode: HarnessQueueErrorCode.TurnFailed,
+        errorMessage: "e",
+        finishedAt: T2,
+      },),
+    ).toBe(0,);
 
     expect(await getQueuedTurn(db, "t1",),).toEqual(queuedRow("t1",),);
+  });
+
+  it("refuses to complete a turn a cancel already took", async () => {
+    await insertQueuedTurns(db, [turn("t-cancel-wins",),],);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(
+      await cancelRunningTurn(db, {
+        id: "t-cancel-wins",
+        now: T2,
+        reason: "cancelled by caller via ACP session/cancel",
+      },),
+    ).toBe(1,);
+
+    // The late completion must not resurrect the cancelled row.
+    expect(await completeQueuedTurn(db, "t-cancel-wins", { resultMessageId: "msg-9", finishedAt: T3, },),).toBe(0,);
+
+    const row = await getQueuedTurn(db, "t-cancel-wins",);
+    expect(row?.status,).toBe(HarnessQueueTurnStatus.Cancelled,);
+    expect(row?.result_message_id,).toBeNull();
+    expect(row?.finished_at,).toBe(T2,);
+  });
+
+  it("refuses to fail a turn a cancel already took", async () => {
+    await insertQueuedTurns(db, [turn("t-cancel-wins-fail",),],);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(
+      await cancelRunningTurn(db, {
+        id: "t-cancel-wins-fail",
+        now: T2,
+        reason: "cancelled by caller via ACP session/cancel",
+      },),
+    ).toBe(1,);
+
+    expect(
+      await failQueuedTurn(db, "t-cancel-wins-fail", {
+        errorCode: HarnessQueueErrorCode.TurnFailed,
+        errorMessage: "the dispatch blew up after the cancel",
+        finishedAt: T3,
+      },),
+    ).toBe(0,);
+
+    const row = await getQueuedTurn(db, "t-cancel-wins-fail",);
+    expect(row?.status,).toBe(HarnessQueueTurnStatus.Cancelled,);
+    expect(row?.error_code,).toBeNull();
+    expect(row?.finished_at,).toBe(T2,);
+  });
+
+  it("refuses to cancel a turn that already completed", async () => {
+    await insertQueuedTurns(db, [turn("t-complete-wins",),],);
+    await claimNextQueuedTurn(db, { now: T1, instanceSlug: "instance-a", },);
+    expect(await completeQueuedTurn(db, "t-complete-wins", { resultMessageId: "msg-9", finishedAt: T2, },),).toBe(1,);
+
+    expect(
+      await cancelRunningTurn(db, {
+        id: "t-complete-wins",
+        now: T3,
+        reason: "too late",
+      },),
+    ).toBe(0,);
+
+    const row = await getQueuedTurn(db, "t-complete-wins",);
+    expect(row?.status,).toBe(HarnessQueueTurnStatus.Completed,);
+    expect(row?.result_message_id,).toBe("msg-9",);
+    expect(row?.finished_at,).toBe(T2,);
   });
 });
 
