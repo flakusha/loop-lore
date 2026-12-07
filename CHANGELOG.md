@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **World-clock advances are atomic** — `advance` increments `world_timescale.advanced_minutes` in SQL (`advanced_minutes + delta`) and re-reads the row, so overlapping advances (a conditions tick racing a manual advance) no longer overwrite each other and lose world-minutes; the first-touch row insert no longer double-inserts under the same race.
+
 - **World-bundle imports coerce enum fields instead of persisting arbitrary strings** — `importWorldBundle` validates `publication_status`/`kind`/`visibility`/difficulty/lore `enabled`+`position`/quest `type`+`status` against their enum vocabularies, falling back to the default with a logged coercion, so a hand-edited bundle can no longer write impossible enum values or trip a CHECK constraint as a raw 500.
 
 - **Image generation request bodies are validated at the boundary** — `POST /api/v1/generation/image` now checks `width`/`height` (positive multiples of 32), `n` (1..4) and finite `steps`/`cfgScale`/`seed` (TypeBox contract in `src/generation/image-gen-body.ts`) before the quota gate and provider dispatch, answering 400 instead of a 502 provider failure or a silent zero-image run.
