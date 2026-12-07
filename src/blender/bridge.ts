@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 400
 
 /**
  * Local headless Blender bridge: fail-soft capability probe and serialized
@@ -16,6 +17,9 @@ import { spawn, } from "bun";
 import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+
+/** Fixed post-kill stream grace before cancelling the drain (mirrors python bridge). */
+const STREAM_GRACE_MS = 100;
 
 export const REQUIRED_BLENDER_VERSION = "4.5.15";
 export const BLENDER_STAGES = ["voxel-remesh", "quadriflow", "smart-uv", "bake", "export-glb",] as const;
@@ -123,6 +127,54 @@ interface ProcessOutcome {
   provenance: BlenderProvenance;
 }
 
+/** Drained bytes survive a cancelled read so timeout results keep partial output. */
+interface StreamCollector {
+  done: Promise<void>;
+  text: () => string;
+  stop: () => void;
+}
+
+function collectStream(stream: ReadableStream<Uint8Array> | null,): StreamCollector {
+  if (!stream) {
+    // No pipe to drain; stop is a deliberate no-op.
+    const noop = () => {/* nothing to cancel */};
+    return { done: Promise.resolve(), text: () => "", stop: noop, };
+  }
+
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let stopped = false;
+  const done = (async () => {
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done || stopped) { break; }
+        text += decoder.decode(chunk.value, { stream: true, },);
+      }
+
+      if (!stopped) { text += decoder.decode(); }
+    } catch {
+      // A killed child can close a pipe mid-read; keep bytes already read.
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch { /* reader already cancelled */ }
+    }
+  })();
+
+  return {
+    done,
+    text: () => text,
+    stop: () => {
+      stopped = true;
+      try {
+        void reader.cancel().catch(() => undefined);
+      } catch { /* already drained */ }
+    },
+  };
+}
+
 async function runProcess(argv: string[], timeoutMs: number, scriptDigest: string,): Promise<ProcessOutcome> {
   const startedAt = new Date().toISOString();
   const started = Date.now();
@@ -137,33 +189,67 @@ async function runProcess(argv: string[], timeoutMs: number, scriptDigest: strin
     timedOut,
   });
 
+  const detached = process.platform !== "win32";
   let proc;
   try {
-    proc = spawn({ cmd: argv, stdout: "pipe", stderr: "pipe", },);
+    proc = spawn({ cmd: argv, stdout: "pipe", stderr: "pipe", detached, },);
   } catch {
     return { stdout: "", stderr: "", exitCode: null, timedOut: false, provenance: stamp(null, false,), };
   }
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<boolean>((resolve,) => {
-    timer = setTimeout(() => {
+  // A SIGTERM-trapping child (CUDA init, a recipe catching it) would otherwise
+  // wedge the per-instance FIFO lock forever: escalate to a process-group SIGKILL.
+  const killTree = () => {
+    if (detached && proc.pid !== undefined) {
+      try {
+        process.kill(-proc.pid, "SIGKILL",);
+        return;
+      } catch { /* fall back to the direct child */ }
+    }
+
+    try {
       proc.kill();
-      resolve(true,);
-    }, timeoutMs,);
-  },);
+    } catch { /* already gone */ }
+  };
+
+  const stdout = collectStream(proc.stdout,);
+  const stderr = collectStream(proc.stderr,);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = Promise.withResolvers<boolean>();
+  timer = setTimeout(() => {
+    killTree();
+    timedOut.resolve(true,);
+  }, timeoutMs,);
 
   try {
-    const stdoutText = new Response(proc.stdout,).text();
-    const stderrText = new Response(proc.stderr,).text();
-    const expired = await Promise.race([proc.exited.then(() => false), timedOut,],);
-    const stdout = await stdoutText;
-    const stderr = await stderrText;
+    const expired = await Promise.race([
+      proc.exited.then(() => false, () => false,),
+      timedOut.promise,
+    ],);
+
+    if (expired) {
+      // ponytail: fixed 100ms post-kill stream grace; add a configurable drain if late bytes matter.
+      const grace = Promise.withResolvers<void>();
+      timer = setTimeout(grace.resolve, STREAM_GRACE_MS,);
+      await Promise.race([Promise.allSettled([stdout.done, stderr.done,],), grace.promise,],);
+      stdout.stop();
+      stderr.stop();
+      return {
+        stdout: stdout.text(),
+        stderr: stderr.text(),
+        exitCode: null,
+        timedOut: true,
+        provenance: stamp(null, true,),
+      };
+    }
+
+    await Promise.allSettled([stdout.done, stderr.done,],);
     return {
-      stdout,
-      stderr,
-      exitCode: expired ? null : proc.exitCode,
-      timedOut: expired,
-      provenance: stamp(expired ? null : proc.exitCode, expired,),
+      stdout: stdout.text(),
+      stderr: stderr.text(),
+      exitCode: proc.exitCode,
+      timedOut: false,
+      provenance: stamp(proc.exitCode, false,),
     };
   } finally {
     clearTimeout(timer,);
