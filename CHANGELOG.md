@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Honkbox Blender dispatch bounds the SSE event feed** — the frame-collection loop now races each read against an overall deadline (10 minutes by default, caller-tunable) and cancels the reader on every early return, so a stalled honkbox event stream rejects within the deadline instead of pinning the request forever and leaking the socket.
+
 - **Blender bridge timeouts actually stop the child** — the spawn is detached into its own process group and a deadline hit escalates from SIGTERM to a group SIGKILL with a bounded 100 ms output-drain grace (mirroring the Python bridge), so a SIGTERM-trapping blender can no longer hang the job forever and wedge the per-instance FIFO lock.
 
 - **Chat title suggestion no longer clobbers a user rename** — the advisory untitled-chat title UPDATE is now conditional on the chat name still being the untitled placeholder it read, so a rename made while the AUX call is in flight wins over the generated title.
