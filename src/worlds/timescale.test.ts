@@ -167,6 +167,21 @@ describe("advance", () => {
     expect(row.advanced_minutes,).toBe(180,);
   });
 
+  test("concurrent advances both land (sum preserved)", async () => {
+    const service = makeService();
+    // Two overlapping advances for the same world must not overwrite each
+    // other: the SQL-side increment keeps every world-minute.
+    const [first, second,] = await Promise.all([
+      service.advance("w1", 1,),
+      service.advance("w1", 2,),
+    ],);
+
+    expect(first.worldMinutes,).toBe(60,);
+    expect(second.worldMinutes,).toBe(120,);
+    const row = await service.getTimescale("w1",);
+    expect(row.advanced_minutes,).toBe(180,);
+  });
+
   test("auto-creates the default row first", async () => {
     const service = makeService();
     const result = await service.advance("w1", 1,);
