@@ -143,21 +143,38 @@ describe("isUntitledChatName", () => {
 });
 
 describeOrSkip("titleUntitledChatFromFirstMessage", () => {
-  function mockChatDb(captured: { name?: string }, fail = false,) {
+  function mockChatDb(captured: { name?: string; wheres?: unknown[] }, fail = false,) {
     return {
       updateTable: () => ({
         set: (values: { name: string },) => {
           captured.name = values.name;
-          return {
-            where: () => ({
-              execute: async () => {
-                if (fail) { throw new Error("db down",); }
-              },
-            }),
+          const wheres: unknown[] = [];
+          const chain = {
+            where: (lhs: unknown, op?: unknown, rhs?: unknown,) => {
+              wheres.push(op === undefined ? lhs : [lhs, op, rhs,],);
+              return chain;
+            },
+            execute: async () => {
+              if (fail) { throw new Error("db down",); }
+              captured.wheres = wheres;
+            },
           };
+
+          return chain;
         },
       }),
     } as any;
+  }
+
+  /** Evaluate the CAS predicate against a fake expression builder. */
+  function evalCasPredicate(wheres: unknown[],): { column: string; op: string; value: unknown } | undefined {
+    for (const w of wheres) {
+      if (typeof w !== "function") { continue; }
+      const fakeEb = (column: string, op: string, value: unknown,) => ({ column, op, value, });
+      return (w as (eb: typeof fakeEb,) => { column: string; op: string; value: unknown })(fakeEb,);
+    }
+
+    return undefined;
   }
 
   it("titles an untitled group chat from the first message", async () => {
@@ -198,6 +215,23 @@ describeOrSkip("titleUntitledChatFromFirstMessage", () => {
     },);
 
     expect(captured.name,).toBeUndefined();
+  });
+
+  it("keeps a rename that happened during the suggestion window", async () => {
+    callAuxMock.mockResolvedValue(null,);
+    const captured: { name?: string; wheres?: unknown[] } = {};
+    await titleUntitledChatFromFirstMessage({
+      config: noAuxConfig,
+      db: mockChatDb(captured,),
+      chatId: "chat-1",
+      chatRecord: { name: "New Chat", mode: "group", },
+      firstMessage: "Explore the dark forest",
+    },);
+
+    // The UPDATE must carry the CAS predicate on the untitled name, so a
+    // user rename during the AUX call is not clobbered.
+    const cas = evalCasPredicate(captured.wheres ?? [],);
+    expect(cas,).toEqual({ column: "name", op: "in", value: ["New Chat", "", "New Chat",], },);
   });
 
   it("never rejects when the update fails", async () => {

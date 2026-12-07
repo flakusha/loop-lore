@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Chat title suggestion no longer clobbers a user rename** — the advisory untitled-chat title UPDATE is now conditional on the chat name still being the untitled placeholder it read, so a rename made while the AUX call is in flight wins over the generated title.
+
 - **Turn send gate breaks same-second message ties by insertion order** — the strict-turn-order current-speaker lookup adds a `rowid desc` tie-breaker, so two visible messages landing in the same `created_at` second resolve the later-inserted one instead of SQLite scan order, ending spurious `not_your_turn` 409s in fast group chats.
 
 - **safeFetch enforces `maxSize` while streaming the body** — the buffering paths (JSON, raw text, error bodies) read incrementally and cancel the stream the moment the cap is exceeded, so a headerless/chunked/gzip body larger than `maxSize` is rejected without being buffered in full; the streaming `Response` passthrough contract is unchanged.

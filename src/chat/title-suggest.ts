@@ -120,10 +120,16 @@ export async function titleUntitledChatFromFirstMessage(args: {
       firstMessage: args.firstMessage,
     },);
 
+    // CAS on the untitled name: a user rename during the AUX call wins.
     await args.db
       .updateTable("chats",)
       .set({ name: title, updated_at: new Date().toISOString(), },)
       .where("id", "=", args.chatId,)
+      .where((eb,) =>
+        record.name === null
+          ? eb("name", "is", null,)
+          : eb("name", "in", [record.name, "", "New Chat",],)
+      )
       .execute();
   } catch (error) {
     getLogger()
