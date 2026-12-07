@@ -202,9 +202,11 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
       const envelope = request?.envelope;
       if (
         !envelope || typeof envelope.id !== "string" || typeof envelope.origin !== "string" ||
-        !Number.isSafeInteger(envelope.clock,) || envelope.clock <= 0 ||
+        typeof envelope.clock !== "number" || !Number.isSafeInteger(envelope.clock,) ||
+        envelope.clock <= 0 ||
         typeof envelope.type !== "string" ||
-        typeof envelope.hash !== "string" || !Number.isFinite(envelope.size,) ||
+        typeof envelope.hash !== "string" || typeof envelope.size !== "number" ||
+        !Number.isFinite(envelope.size,) ||
         typeof envelope.ciphertext !== "string"
       ) {
         return jsonError({

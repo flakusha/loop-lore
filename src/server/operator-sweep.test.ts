@@ -191,6 +191,21 @@ describe("runOwnerSweep", () => {
     expect(await readOwnerSweepAudit(db,),).toHaveLength(2,);
   });
 
+  test("an audit-write failure rolls the whole apply back", async () => {
+    const ids = await seedOwnerSweepFixture(db,);
+    fixture.sqlite.run("DROP TABLE log_entries",);
+    const before = await readSweepSnapshot(db,);
+
+    await expect(run({ mode: "apply", },),).rejects.toThrow();
+
+    // No partial mutation: every store keeps its pre-sweep state.
+    expect(await readSweepSnapshot(db,),).toEqual(before,);
+    expect(
+      await db.selectFrom("harness_queue_turns",).select("status",).where("id", "=", ids.turn,)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: HarnessQueueTurnStatus.Running, },);
+  });
+
   test("an unknown slug previews and applies as all zeros with no audit row on preview", async () => {
     await seedOwnerSweepFixture(db,);
 
