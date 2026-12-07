@@ -8,9 +8,10 @@
  * injects it for this chat without affecting other chats (per-chat inclusion).
  */
 import { Elysia, t, } from "elysia";
-import type { Selectable, } from "kysely";
+import type { Selectable, Transaction, } from "kysely";
 import { checkChatAccess, } from "../chat/service";
 import type { Db, } from "../db";
+import type { DB as SchemaDB, } from "../db/schema";
 import type { ActorMemories, } from "../db/schema-story";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
@@ -46,8 +47,12 @@ export function memoryCarryPlugin(
   const ownership = (actorId: string, userId: string | null, userRole: string | null,) =>
     checkOwnership(opts.database, entityConfig, actorId, userId, userRole,);
 
-  const insertCopy = (source: MemoryRow, chatId: string,) =>
-    opts.database
+  const insertCopyOn = (
+    db: Db | Transaction<SchemaDB>,
+    source: MemoryRow,
+    chatId: string,
+  ) =>
+    db
       .insertInto("actor_memories",)
       .values({
         id: crypto.randomUUID(),
@@ -65,6 +70,8 @@ export function memoryCarryPlugin(
         updated_at: new Date().toISOString(),
       },)
       .execute();
+
+  const insertCopy = (source: MemoryRow, chatId: string,) => insertCopyOn(opts.database, source, chatId,);
 
   return new Elysia({ name: "memories-carry", },)
     .post(
@@ -142,9 +149,13 @@ export function memoryCarryPlugin(
           .execute() as MemoryRow[];
 
         const toCarry = sources.filter((s,) => !carriedContents.has(s.content,));
-        for (const source of toCarry) {
-          await insertCopy(source, body.chatId,);
-        }
+        // One transaction: a mid-loop failure must not leave a partial
+        // selective carry behind while the route reports success.
+        await opts.database.transaction().execute(async (trx,) => {
+          for (const source of toCarry) {
+            await insertCopyOn(trx, source, body.chatId,);
+          }
+        },);
 
         return jsonResponse({ ok: true, carried: toCarry.length, },);
       },
