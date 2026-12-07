@@ -162,11 +162,23 @@ describeOrSkip("handleDocsRequest", () => {
     expect(await res?.text(),).toContain("Guide Body",);
   });
 
-  // BUG (reported, not fixed): handleDocsRequest extracts the section via
-  // url.pathname.slice(5), which leaves a leading slash, so the section is
-  // always "index" for any /docs/ path. docs.public = ["guide"] therefore
-  // 404s /docs/guide/ even though "guide" is public. The public-check tests
-  // below use the root path /docs/ where the section legitimately is "index".
+  test("serves a whitelisted section page when docs.public matches", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/page.html", "<html>Guide Page</html>",);
+    const [url, request,] = docsRequest("/docs/guide/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(200,);
+    expect(await res?.text(),).toContain("Guide Page",);
+  });
+
+  test("404s a section outside docs.public", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "other/page.html", "<html>Other</html>",);
+    const [url, request,] = docsRequest("/docs/other/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(404,);
+  });
+
   test("serves the root index when 'index' is in docs.public", async () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "index.html", "<html>Docs Root</html>",);
@@ -174,6 +186,14 @@ describeOrSkip("handleDocsRequest", () => {
     const res = handleDocsRequest(url, request, { public: ["index",], },);
     expect(res?.status,).toBe(200,);
     expect(await res?.text(),).toContain("Docs Root",);
+  });
+
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
   });
 
   test("404s a slash-less existing subdirectory instead of throwing", () => {
