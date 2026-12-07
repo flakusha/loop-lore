@@ -20,9 +20,10 @@ import {
   type PeerInstanceKind,
   type PeerWorkloadClass,
 } from "../../db/enums";
+import { logEntryEnvelope, } from "../../db/log-entries";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { safeJsonStringify, uid, } from "../../utils";
+import { safeJsonStringify, } from "../../utils";
 import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
 
 /** Logger tag for every line this surface emits. */
@@ -128,10 +129,7 @@ export async function auditFederationChange(options: {
     await options.database
       .insertInto("log_entries",)
       .values({
-        id: uid(),
-        level: 30,
-        timestamp: Date.now() / 1000,
-        time: new Date().toISOString(),
+        ...logEntryEnvelope(30,),
         message: options.message,
         module: "admin-federation",
         user_id: options.actorId,
