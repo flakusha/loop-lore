@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Harness turn queue: load/refusal and cancel targeting, driven through the
+ * same fetch seams as the rest of the TUI harness client. Resource contract:
+ * both seams are restored after every test; no ports, no subprocess, no DB.
+ */
+import { afterEach, describe, expect, it, } from "bun:test";
+import { safeFetch, } from "../../utils";
+import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
+import { type QueuedTurn, setFetch, } from "./api";
+import { CANCEL_KEY, formatQueuedTurn, TurnQueue, } from "./turn-queue";
+
+const originalFetch = globalThis.fetch;
+
+const QUEUED: QueuedTurn = {
+  id: "turn-1",
+  batchId: "batch-1",
+  profile: "omp-main",
+  prompt: "check the gate",
+  chatId: "chat-1",
+  actorId: "actor-1",
+  createdAt: "2026-01-01T00:00:00.000Z",
+  status: "queued",
+};
+
+const RUNNING: QueuedTurn = {
+  ...QUEUED,
+  id: "turn-2",
+  status: "running",
+  startedAt: "2026-01-01T00:00:01.000Z",
+};
+
+const FAILED: QueuedTurn = {
+  ...QUEUED,
+  id: "turn-3",
+  status: "failed",
+  startedAt: null,
+  finishedAt: "2026-01-01T00:00:02.000Z",
+  errorCode: "harness_disabled",
+  errorMessage: "off",
+};
+
+interface Call {
+  path: string;
+  method: string;
+}
+
+/** Answer queue GETs from the fixture, recording the path and method. */
+function route(body: unknown, status = 200,): Call[] {
+  const calls: Call[] = [];
+  setFetch(
+    (async (url: string, opts?: SafeFetchOptions,) => {
+      calls.push({ path: new URL(url,).pathname, method: opts?.method ?? "GET", },);
+      return { ok: true, data: body, status, headers: new Headers(), } as FetchResult<unknown>;
+    }) as Parameters<typeof setFetch>[0],
+  );
+
+  return calls;
+}
+
+/** A fetch stub that refuses every queue read. */
+function refuse(): void {
+  setFetch(
+    (async () => ({
+      ok: false,
+      error: new Error("forbidden",),
+      status: 403,
+      headers: new Headers(),
+    })) as unknown as Parameters<typeof setFetch>[0],
+  );
+}
+
+/** Answer the cancel POST with a raw Response, recording path and method. */
+function routeDecision(body: unknown, status = 200,): Call[] {
+  const calls: Call[] = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+    calls.push({ path: new URL(String(input,),).pathname, method: init?.method ?? "GET", },);
+    return new Response(JSON.stringify(body,), {
+      status,
+      headers: { "Content-Type": "application/json", },
+    },);
+  }) as unknown as typeof fetch;
+
+  return calls;
+}
+
+afterEach(() => {
+  setFetch(safeFetch,);
+  globalThis.fetch = originalFetch;
+},);
+
+describe("TurnQueue load", () => {
+  it("reads the canonical queue endpoint and keeps the listed turns", async () => {
+    const calls = route({ items: [QUEUED, RUNNING,], },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+
+    expect(calls[0],).toEqual({ path: "/api/v1/harness/queue", method: "GET", },);
+    expect(queue.getItems(),).toEqual([QUEUED, RUNNING,],);
+    expect(queue.highlighted()?.id,).toBe("turn-1",);
+  });
+
+  it("reports a refusal as an empty queue instead of a blank panel", async () => {
+    refuse();
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+
+    expect(queue.hasItems(),).toBe(false,);
+    expect(queue.loadError(),).toBe("admin only",);
+    expect(queue.render(60, true,),).toEqual([],);
+  });
+});
+
+describe("TurnQueue cancel", () => {
+  it("posts the highlighted turn id to its own endpoint, then reloads", async () => {
+    const calls = route({ items: [QUEUED,], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.cancel("tok",);
+
+    expect(posts[0],).toEqual({ path: "/api/v1/harness/queue/turns/turn-1/cancel", method: "POST", },);
+    expect(calls.map((call,) => call.method),).toEqual(["GET", "GET",],);
+  });
+
+  it("encodes a turn id so a stray slash cannot escape the path", async () => {
+    route({ items: [{ ...QUEUED, id: "a/b", },], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.cancel("tok",);
+
+    expect(posts[0]?.path,).toBe("/api/v1/harness/queue/turns/a%2Fb/cancel",);
+  });
+
+  it("does not post for a turn that already started", async () => {
+    route({ items: [RUNNING, FAILED,], },);
+    const posts = routeDecision({ ok: true, },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.cancel("tok",);
+    queue.handleInput("\x1b[B",);
+    await queue.cancel("tok",);
+
+    expect(posts,).toEqual([],);
+  });
+
+  it("keeps the server's message when the cancel is refused", async () => {
+    route({ items: [QUEUED,], },);
+    routeDecision({ error: "turn already running", }, 409,);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.cancel("tok",);
+
+    expect(queue.render(60, true,).join("\n",),).toContain("turn already running",);
+  });
+
+  it("ignores a second cancel while the first is in flight", async () => {
+    const { promise: inFlight, resolve: started, } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release, } = Promise.withResolvers<void>();
+    route({ items: [QUEUED,], },);
+    const posts: Call[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      posts.push({ path: new URL(String(input,),).pathname, method: init?.method ?? "GET", },);
+      started();
+      await gate;
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    const first = queue.cancel("tok",);
+    await inFlight;
+    const second = queue.cancel("tok",);
+    expect(posts.filter((call,) => call.method === "POST"),).toHaveLength(1,);
+
+    release();
+    await first;
+    await second;
+  });
+});
+
+describe("TurnQueue render", () => {
+  it("renders the rows with the cancel hint and focus marker", async () => {
+    route({ items: [QUEUED,], },);
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    const rows = queue.render(60, true,).join("\n",);
+
+    expect(rows,).toContain("Turn queue ←",);
+    expect(rows,).toContain("queued",);
+    expect(rows,).toContain("check the gate",);
+    expect(rows,).toContain(`[${CANCEL_KEY}] cancel queued`,);
+  });
+
+  it("formats a prompt preview and escapes braces from the wire body", () => {
+    const line = formatQueuedTurn({ ...FAILED, prompt: "{evil}  gate", },);
+
+    expect(line,).toContain("harness_disabled",);
+    expect(line,).toContain("{open}evil{close}",);
+    expect(line,).not.toContain("{evil}",);
+  });
+});
