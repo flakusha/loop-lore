@@ -90,8 +90,8 @@ export const PROJECT_ROOT = path.resolve(import.meta.dir, "../../..",),
 // how the check was invoked so fix/ci runs can't masquerade as plain ones.
 // check-parallel.mjs parses argv once and applies these before gate modules
 // load; importing this module never reads argv.
-export let MODE = "plain",
-  IS_REPORT_LS = false;
+export let MODE = "plain";
+let IS_REPORT_LS = false;
 
 /** Apply the entry point's argv-derived values. */
 export function configureConfig({ mode, isReportLs, },) {
