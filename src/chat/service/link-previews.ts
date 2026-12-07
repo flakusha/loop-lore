@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 340
+
 /**
  * Generic link-preview unfurl (TASK-link-previews-unfurl).
  *
@@ -53,6 +55,7 @@ export type UnfurlResult =
 // ── Limits ─────────────────────────────────────────────────────────────────
 
 const FETCH_TIMEOUT_MS = 3000;
+const MAX_REDIRECTS = 3;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_TITLE = 200;
@@ -204,21 +207,56 @@ function hashUrl(url: string,): string {
   return createHash("sha256",).update(url,).digest("hex",);
 }
 
-/** Fetch the URL with a hard timeout and 1MB cap. */
-async function fetchDocument(url: string,): Promise<string | null> {
-  const result = await safeFetch<string>(url, {
-    timeout: FETCH_TIMEOUT_MS,
-    maxSize: MAX_RESPONSE_BYTES,
-    parseJson: false,
-    redirect: "follow",
-    headers: {
-      "accept": "text/html,application/xhtml+xml",
-      "user-agent": "loop-lore-link-preview/1.0",
-    },
-  },);
+/**
+ * Resolve a 3xx response\x27s Location against the current URL, or null when
+ * the response is not a redirect with a usable Location.
+ */
+function redirectTarget(url: string, status: number, headers: Headers | undefined,): string | null {
+  if (status < 300 || status >= 400 || !headers) { return null; }
+  const location = headers.get("location",);
+  if (!location) { return null; }
+  try {
+    return new URL(location, url,).href;
+  } catch {
+    return null;
+  }
+}
 
-  if (!result.ok || typeof result.data !== "string") { return null; }
-  return result.data;
+/**
+ * Fetch the URL with a hard timeout, 1MB cap, and a bounded manual-redirect
+ * loop. `redirect: "follow"` would let the SSRF guard be bypassed: only the
+ * initial URL is validated, and a public page could 302 into a private
+ * host. Every hop is resolved against the current URL and re-validated, so
+ * a private or invalid target stops the fetch with null.
+ */
+async function fetchDocument(url: string,): Promise<string | null> {
+  let current = url;
+  for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
+    if (validatePreviewUrl(current,) !== null) { return null; }
+
+    const result = await safeFetch<string>(current, {
+      timeout: FETCH_TIMEOUT_MS,
+      maxSize: MAX_RESPONSE_BYTES,
+      parseJson: false,
+      redirect: "manual",
+      headers: {
+        "accept": "text/html,application/xhtml+xml",
+        "user-agent": "loop-lore-link-preview/1.0",
+      },
+    },);
+
+    if (result.ok) {
+      return typeof result.data === "string" ? result.data : null;
+    }
+
+    // safeFetch surfaces a manual 3xx as a non-ok result carrying status
+    // and headers; follow the Location ourselves within the hop budget.
+    const next = redirectTarget(current, result.status, result.headers,);
+    if (next === null) { return null; }
+    current = next;
+  }
+
+  return null;
 }
 
 /**
