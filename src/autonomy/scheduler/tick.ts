@@ -46,6 +46,13 @@ const RETRY_BACKOFF_MS = 5_000;
 /** `last_error` column budget; telemetry carries the full text. */
 const ERROR_MAX_CHARS = 500;
 
+/** Per-process claim set: worlds currently being ticked. Two overlapping
+ *  passes (a cron tick that outlives its interval, or a concurrent admin
+ *  run) must never dispatch the same world twice — the second pass skips
+ *  the claimed world and lets the first pass commit the cursor.
+ */
+const inFlightWorlds = new Set<string>();
+
 /** The scheduler-owned state one per-world tick reads. */
 export interface TickDeps {
   readonly db: Kysely<DB>;
@@ -70,6 +77,34 @@ export interface TickDeps {
  * @returns the world's result plus the cursor it was committed at
  */
 export async function tickWorld(deps: TickDeps, entry: WorldScheduleEntry, nowMs: number,): Promise<WorldTickResult> {
+  const { worldId, state, } = entry;
+
+  // Claim the world for this pass; a concurrent pass already ticking it is
+  // skipped without dispatch (and without advancing the cursor — the pass
+  // that holds the claim owns the cursor commit).
+  if (inFlightWorlds.has(worldId,)) {
+    return {
+      worldId,
+      nextTickAt: state.next_tick_at,
+      outcome: { skipped: "in_flight", },
+    };
+  }
+  inFlightWorlds.add(worldId,);
+
+  try {
+    return await runClaimedTick(deps, entry, nowMs,);
+  } finally {
+    inFlightWorlds.delete(worldId,);
+  }
+}
+
+/** Tick body for a world this process holds the claim on.
+ * @param deps the scheduler-owned state this tick reads
+ * @param entry the due world and the state it was selected on
+ * @param nowMs
+ * @returns the world result plus the committed cursor
+ */
+async function runClaimedTick(deps: TickDeps, entry: WorldScheduleEntry, nowMs: number,): Promise<WorldTickResult> {
   const { worldId, state, } = entry;
   emitSchedulerEvent(deps.db, EV_STARTED, {
     world_id: worldId,

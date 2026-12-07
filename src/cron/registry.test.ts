@@ -143,6 +143,43 @@ describe("cron registry", () => {
     }
   });
 
+  test("overlapping runOnce does not double-run an in-flight job", async () => {
+    const captured: Captured[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+    let runs = 0;
+    const scheduler = startScheduler(makeDeps({
+      cronImpl: makeFactory(captured,),
+      jobs: [
+        defineJob({
+          name: "a.slow",
+          schedule: "@hourly",
+          enabled: true,
+          run: async () => {
+            runs += 1;
+            await gate;
+            return { runs, };
+          },
+        },),
+      ],
+    },),);
+
+    try {
+      const first = scheduler.runOnce("a.slow",);
+      const second = await scheduler.runOnce("a.slow",);
+      expect(second,).toEqual({ skipped: "in_flight", },);
+
+      release();
+      await expect(first,).resolves.toEqual({ runs: 1, },);
+      expect(runs,).toBe(1,);
+      expect(scheduler.getStatus()[0]?.runCount,).toBe(1,);
+    } finally {
+      scheduler.stop();
+    }
+  });
+
   test("rejects unknown overrides and invalid schedules", () => {
     const captured: Captured[] = [];
     expect(() =>
