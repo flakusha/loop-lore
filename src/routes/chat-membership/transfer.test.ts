@@ -219,4 +219,31 @@ describe("chat membership transfer", () => {
     expect(sections,).toHaveLength(2,);
     expect(sections.map((s,) => s.location_id),).toEqual([locationB, locationA,],);
   });
+
+  test("forbids a non-member stranger from transferring a public chat", async () => {
+    const publicChatId = crypto.randomUUID();
+    await insertChats(db, "Public Chat", userId, {
+      id: publicChatId,
+      world_id: worldId,
+      visibility: "public",
+    } as never,);
+
+    const strangerId = crypto.randomUUID();
+    await insertUsers(db, `user-${strangerId}`, "Stranger", { id: strangerId, } as never,);
+
+    const app = createApp(db, strangerId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${publicChatId}/transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ locationId: locationB, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+
+    const chat = await db.selectFrom("chats",).select("current_location_id",)
+      .where("id", "=", publicChatId,).executeTakeFirst();
+    expect(chat?.current_location_id,).toBeNull();
+  });
 });
