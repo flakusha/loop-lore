@@ -448,6 +448,7 @@ describe("battle equipmentRoutes /loot auth", () => {
       .select("id",)
       .where("dedupe_key", "=", `loot:${worldId}:${rollId}`,)
       .execute();
+
     expect(claims,).toHaveLength(0,);
 
     const retry = await persistRolledLoot(db, { loot: goodLoot, worldId, locationId, rollId, },);
