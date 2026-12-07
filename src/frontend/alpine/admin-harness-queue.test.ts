@@ -140,13 +140,49 @@ test("load lists turns from the read route", async () => {
   },);
 });
 
-test("load tolerates a response without an items array", async () => {
+test("load reports an unexpected response shape instead of an empty table", async () => {
   await withFetch(async () => Response.json({},), async () => {
     const state = createAdminHarnessQueue();
     await state.init();
     expect(state.rows,).toEqual([],);
-    expect(state.error,).toBe("",);
+    expect(state.error,).toBe("Unexpected harness response shape — see the console for details.",);
   },);
+});
+
+test("load surfaces a failed turn's reason and the shared admission occupancy", async () => {
+  await withFetch(async () =>
+    Response.json({
+      items: [{
+        ...queued("qf-failed-1",),
+        status: "failed",
+        startedAt: null,
+        finishedAt: "2026-11-22 10:05:00",
+        errorCode: "harness_disabled",
+        errorMessage: "the harness is disabled for profile omp",
+      },],
+      occupancy: { shared: { inUse: 3, ceiling: 10, }, byProfile: [], },
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows[0]!.errorCode,).toBe("harness_disabled",);
+    expect(state.rows[0]!.errorMessage,).toBe("the harness is disabled for profile omp",);
+    expect(state.sharedAdmission,).toBe(
+      "Shared admission (harness turns, agent worktrees, model backends): 3 of 10 slots in use",
+    );
+  },);
+});
+
+test("load says the shared admission budget is disabled when no ceiling is set", async () => {
+  await withFetch(
+    async () => Response.json({ items: [], occupancy: { shared: { inUse: 0, ceiling: null, }, byProfile: [], }, },),
+    async () => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      expect(state.sharedAdmission,).toBe(
+        "Shared admission (harness turns, agent worktrees, model backends): disabled (no ceiling configured)",
+      );
+    },
+  );
 });
 
 test("load maps a 403 to a message instead of crashing", async () => {

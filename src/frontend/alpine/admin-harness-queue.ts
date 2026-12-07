@@ -16,13 +16,20 @@
  * never sends that request. 401/403 are ordinary states on this admin page and
  * render as messages rather than crashing the panel.
  */
+import { type Static, } from "@sinclair/typebox";
 import { safeResponseJson, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { getThrownErrorMessage, } from "../fe-fetch";
+import {
+  HarnessQueuedTurnSchema,
+  type HarnessQueueOccupancy,
+  HarnessQueueResponse,
+} from "./admin-harness-schema";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
+import { parseOr, } from "./validation";
 
-/** One turn row from `GET /api/v1/harness/queue`. */
+/** One turn row from `GET /api/v1/harness/queue` (the canonical shape, flattened). */
 export interface HarnessQueueTurn {
   id: string;
   batchId: string;
@@ -32,6 +39,58 @@ export interface HarnessQueueTurn {
   actorId: string;
   createdAt: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  /** The dispatch refusal vocabulary (`harness_disabled` …) — failed turns only. */
+  errorCode?: string;
+  /** Why the turn failed — failed turns only. */
+  errorMessage?: string;
+}
+
+/** One canonical queue turn — the union the route sends, one shape per status. */
+type QueuedTurn = Static<typeof HarnessQueuedTurnSchema>;
+
+/**
+ * Flatten a canonical queue turn into the panel's row shape.
+ *
+ * The wire shape is a union with one member per status, so a failure reason
+ * only exists on a failed turn — the row carries it there and nowhere else.
+ * @param item - the decoded turn
+ * @returns the row the table renders
+ */
+export function toHarnessQueueRow(item: QueuedTurn,): HarnessQueueTurn {
+  const row: HarnessQueueTurn = {
+    id: item.id,
+    batchId: item.batchId,
+    profile: item.profile,
+    prompt: item.prompt,
+    chatId: item.chatId,
+    actorId: item.actorId,
+    createdAt: item.createdAt,
+    status: item.status,
+  };
+
+  if (item.status === "failed") {
+    row.errorCode = item.errorCode;
+    row.errorMessage = item.errorMessage;
+  }
+
+  return row;
+}
+
+/**
+ * Format the shared admission budget occupancy for the panel.
+ *
+ * The budget is process-wide: harness turns, agent worktree slots and local
+ * model backends all draw from it, so the queue panel shows the shared
+ * in-use count against the operator's ceiling. Per-profile occupancy is left
+ * out — the table below already lists every turn's profile and state.
+ * @param occupancy - the occupancy signal, when the route sent one
+ * @returns the pre-formatted line, or "" when the route sent none
+ */
+export function formatSharedAdmission(occupancy: HarnessQueueOccupancy | undefined,): string {
+  if (!occupancy) { return ""; }
+  const { inUse, ceiling, } = occupancy.shared;
+  if (ceiling === null) { return t("harnessQueue.sharedAdmissionDisabled",); }
+  return t("harnessQueue.sharedAdmission", { used: inUse, ceiling, },);
 }
 
 /**
@@ -153,6 +212,8 @@ export function harnessQueueErrorMessage(error: unknown, fallbackKey: string,): 
 /** Alpine component state for the harness queue panel. */
 export interface AdminHarnessQueueState {
   rows: HarnessQueueTurn[];
+  /** Pre-formatted shared admission budget line (empty when the route sent none). */
+  sharedAdmission: string;
   loading: boolean;
   submitting: boolean;
   cancellingId: string | null;
@@ -188,6 +249,7 @@ export interface AdminHarnessQueueState {
 export function createAdminHarnessQueue(): AdminHarnessQueueState {
   return {
     rows: [],
+    sharedAdmission: "",
     loading: false,
     submitting: false,
     cancellingId: null,
@@ -217,15 +279,21 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
           headers: { Accept: "application/json", },
         },);
 
-        const body = await safeResponseJson(res,) as { items?: HarnessQueueTurn[] };
+        const body = await safeResponseJson(res,);
         if (body === null) {
           throw new Error("Malformed JSON response",);
         }
 
-        this.rows = Array.isArray(body.items,) ? body.items : [];
+        const data = parseOr(HarnessQueueResponse, body, { items: [] as QueuedTurn[], }, () => {
+          this.error = t("harness.errorShape",);
+        },);
+
+        this.rows = data.items.map(toHarnessQueueRow,);
+        this.sharedAdmission = formatSharedAdmission(data.occupancy,);
       } catch (error) {
         this.error = harnessQueueErrorMessage(error, "harnessQueue.loadFailed",);
         this.rows = [];
+        this.sharedAdmission = "";
       } finally {
         this.loading = false;
       }
