@@ -185,6 +185,56 @@ test("load says the shared admission budget is disabled when no ceiling is set",
   );
 });
 
+test("load shows per-profile occupancy beside the shared admission line", async () => {
+  await withFetch(async () =>
+    Response.json({
+      items: [queued("qf-profile-1",),],
+      occupancy: {
+        shared: { inUse: 3, ceiling: 10, },
+        byProfile: [
+          { profile: "omp", queued: 2, running: 1, },
+          { profile: "codex", queued: 0, running: 3, },
+        ],
+      },
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.profileAdmission,).toBe("omp: 2 queued, 1 running · codex: 0 queued, 3 running",);
+    expect(state.sharedAdmission,).toBe(
+      "Shared admission (harness turns, agent worktrees, model backends): 3 of 10 slots in use",
+    );
+  },);
+});
+
+test("load renders no per-profile strip when no profile is occupied", async () => {
+  await withFetch(
+    async () => Response.json({ items: [], occupancy: { shared: { inUse: 0, ceiling: null, }, byProfile: [], }, },),
+    async () => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      expect(state.profileAdmission,).toBe("",);
+    },
+  );
+});
+
+test("load rejects a malformed per-profile occupancy shape", async () => {
+  await withFetch(async () =>
+    Response.json({
+      items: [],
+      occupancy: {
+        shared: { inUse: 0, ceiling: 10, },
+        byProfile: [{ profile: "omp", queued: "2", running: 1, },],
+      },
+    },), async () => {
+    const state = createAdminHarnessQueue();
+    await state.init();
+    expect(state.rows,).toEqual([],);
+    expect(state.profileAdmission,).toBe("",);
+    expect(state.sharedAdmission,).toBe("",);
+    expect(state.error,).toBe("Unexpected harness response shape — see the console for details.",);
+  },);
+});
+
 test("load maps a 403 to a message instead of crashing", async () => {
   await withFetch(async () => {
     throw Object.assign(new Error("Forbidden",), { status: 403, },);

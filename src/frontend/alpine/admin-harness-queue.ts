@@ -81,8 +81,7 @@ export function toHarnessQueueRow(item: QueuedTurn,): HarnessQueueTurn {
  *
  * The budget is process-wide: harness turns, agent worktree slots and local
  * model backends all draw from it, so the queue panel shows the shared
- * in-use count against the operator's ceiling. Per-profile occupancy is left
- * out — the table below already lists every turn's profile and state.
+ * in-use count against the operator's ceiling.
  * @param occupancy - the occupancy signal, when the route sent one
  * @returns the pre-formatted line, or "" when the route sent none
  */
@@ -91,6 +90,22 @@ export function formatSharedAdmission(occupancy: HarnessQueueOccupancy | undefin
   const { inUse, ceiling, } = occupancy.shared;
   if (ceiling === null) { return t("harnessQueue.sharedAdmissionDisabled",); }
   return t("harnessQueue.sharedAdmission", { used: inUse, ceiling, },);
+}
+
+/**
+ * Format the per-profile occupancy strip shown beside the shared budget.
+ * @param occupancy - the occupancy signal, when the route sent one
+ * @returns one localized segment per profile, or "" when none are occupied
+ */
+export function formatProfileOccupancy(occupancy: HarnessQueueOccupancy | undefined,): string {
+  if (!occupancy) { return ""; }
+  return occupancy.byProfile.map((entry,) =>
+    t("harnessQueue.profileAdmission", {
+      profile: entry.profile,
+      queued: entry.queued,
+      running: entry.running,
+    },)
+  ).join(" · ",);
 }
 
 /**
@@ -214,6 +229,8 @@ export interface AdminHarnessQueueState {
   rows: HarnessQueueTurn[];
   /** Pre-formatted shared admission budget line (empty when the route sent none). */
   sharedAdmission: string;
+  /** Pre-formatted per-profile occupancy strip (empty when no profile is occupied). */
+  profileAdmission: string;
   loading: boolean;
   submitting: boolean;
   cancellingId: string | null;
@@ -250,6 +267,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
   return {
     rows: [],
     sharedAdmission: "",
+    profileAdmission: "",
     loading: false,
     submitting: false,
     cancellingId: null,
@@ -290,10 +308,12 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
 
         this.rows = data.items.map(toHarnessQueueRow,);
         this.sharedAdmission = formatSharedAdmission(data.occupancy,);
+        this.profileAdmission = formatProfileOccupancy(data.occupancy,);
       } catch (error) {
         this.error = harnessQueueErrorMessage(error, "harnessQueue.loadFailed",);
         this.rows = [];
         this.sharedAdmission = "";
+        this.profileAdmission = "";
       } finally {
         this.loading = false;
       }
