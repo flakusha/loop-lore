@@ -15,7 +15,7 @@ const BASE_ENV = { ...process.env, };
 delete BASE_ENV.CHECK_DEFAULT_SKIP_GATES;
 delete BASE_ENV.CHECK_JOBS;
 
-function spawnCheck(args, env = {},) {
+function spawnCheck(args: string[], env: Record<string, string> = {},) {
   const result = Bun.spawnSync({
     cmd: [process.execPath, SCRIPT, ...args,],
     cwd: ROOT,
@@ -106,6 +106,26 @@ describe("check-parallel argv (parsed once at the entry point)", () => {
     expect(r.stderr,).toContain(
       'warn: Invalid --jobs/CHECK_JOBS value "nope"; falling back to 4.',
     );
+  });
+
+  test("--jobs --report-ls keeps the flag and short-circuits", () => {
+    const r = spawnCheck(["--jobs", "--report-ls",],);
+    expect(r.exitCode,).toBe(0,);
+    expect(r.stdout,).toContain("=== Check reports across worktrees ===",);
+    expect(r.stderr,).not.toContain("Invalid --jobs",);
+  });
+
+  test("bare --gates and bare --profile keep the legacy usage messages", () => {
+    const gates = spawnCheck(["--gates",],);
+    expect(gates.exitCode,).toBe(2,);
+    expect(gates.stderr,).toContain(
+      "error: --gates requires a comma-separated list of gate names",
+    );
+
+    const profile = spawnCheck(["--profile",],);
+    expect(profile.exitCode,).toBe(2,);
+    expect(profile.stderr,).toContain("error: --profile requires a profile name",);
+    expect(profile.stderr,).toContain("valid profiles: full, business-only",);
   });
 
   test("--report-ls still short-circuits the gate sweep", () => {
