@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 285
+// size-allow: 350
 
 /**
  * Global idempotency middleware for re-fired requests.
@@ -33,7 +33,11 @@
 import type { AsyncStore, } from "../async/store";
 import { getLogger, } from "../logger";
 import { ErrorCode, HttpStatus, jsonError, } from "../routes/http-utils";
-import { createMemoryBackend, type IdempotencyBackendApi, } from "./idempotency-memory";
+import {
+  createMemoryBackend,
+  IDEMPOTENCY_MAX_CACHED_BODY_BYTES,
+  type IdempotencyBackendApi,
+} from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 import { filterReplayHeaders, makeKey, } from "./idempotency-utils";
 import { isValidRequestId, } from "./request-id";
@@ -206,6 +210,19 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       // instead of permanently hitting the in-flight conflict.
       const snapshot = args.response.clone();
       void snapshot.text().then((body,) => {
+        // Oversized bodies are never cached: holding a multi-megabyte string
+        // forever in the replay map is the memory-growth vector. Release the
+        // slot the way SSE responses already do — the next request re-runs.
+        if (body.length > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
+          backend.release(key, meta,);
+          getLog()?.warn("idempotency.record_response.body_too_large", {
+            module: "idempotency",
+            methodRoute: redactKeyForLog(key,),
+          },);
+
+          return;
+        }
+
         const headers: Record<string, string> = {};
         snapshot.headers.forEach((value, name,) => {
           headers[name] = value;

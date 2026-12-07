@@ -5,6 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import type { LogEntry, Transport, } from "../logger/types";
 import { type IdempotencyCtx, idempotent, } from "./idempotency";
+import { IDEMPOTENCY_MAX_CACHED_BODY_BYTES, } from "./idempotency-memory";
 
 /**
  * @param method
@@ -90,6 +91,23 @@ describe("idempotent (memory backend)", () => {
     const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-3",),);
     expect(replay?.headers.get("set-cookie",),).toBeNull();
     expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
+  test("oversized response bodies are not cached (slot released)", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-big",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    const big = "x".repeat(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,);
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-big",
+      response: new Response(big, { status: 200, },),
+    },);
+
+    await flushMicrotasks();
+    // The slot was released, so the next same-key request is fresh, not a replay.
+    expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big",),),).toBeUndefined();
   });
 
   test("distinct routes on the same request id are independent", async () => {

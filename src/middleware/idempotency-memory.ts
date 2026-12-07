@@ -64,6 +64,44 @@ export interface IdempotencyBackendApi {
   clear(): void;
 }
 
+/** Hard cap on completed+in-flight entries per process-local fast path. */
+export const IDEMPOTENCY_CACHE_MAX_ENTRIES = 512;
+
+/** Bodies above this size are never cached (the slot is released instead). */
+export const IDEMPOTENCY_MAX_CACHED_BODY_BYTES = 1024 * 1024;
+
+/**
+ * Drop completed entries past their TTL, then evict the oldest completed
+ * entries while the cache is at/over the hard entry cap. In-flight entries
+ * are never swept or evicted — their slots are owned by live requests.
+ * Called at insert time so an idle key is bounded even if it is never read
+ * again.
+ * @param cache - process-local entry map
+ * @param ttlMs - TTL for completed entries in ms
+ */
+export function sweepCache(cache: Map<string, InMemoryEntry>, ttlMs: number,): void {
+  const now = Date.now();
+  for (const [key, entry,] of cache) {
+    if (entry.completedAt !== null && now - entry.completedAt > ttlMs) {
+      cache.delete(key,);
+    }
+  }
+
+  while (cache.size >= IDEMPOTENCY_CACHE_MAX_ENTRIES) {
+    let oldestKey: string | null = null;
+    let oldest = Number.POSITIVE_INFINITY;
+    for (const [key, entry,] of cache) {
+      if (!entry.inFlight && entry.completedAt !== null && entry.completedAt < oldest) {
+        oldest = entry.completedAt;
+        oldestKey = key;
+      }
+    }
+
+    if (oldestKey === null) { break; }
+    cache.delete(oldestKey,);
+  }
+}
+
 /**
  * Build a fresh memory backend bound to a TTL.
  * @param ttlMs - TTL for completed entries in ms.
@@ -93,6 +131,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
      * @returns {InMemoryEntry}
      */
     markInFlight(key,) {
+      sweepCache(cache, ttlMs,);
       const entry: InMemoryEntry = {
         status: 0,
         headers: {},
@@ -112,6 +151,7 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
      * @returns {void}
      */
     recordResponse(key, _meta, args,) {
+      sweepCache(cache, ttlMs,);
       cache.set(key, {
         status: args.status,
         headers: args.headers,

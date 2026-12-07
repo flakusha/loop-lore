@@ -18,6 +18,7 @@ import { type AsyncStore, createAsyncStore, } from "../async";
 import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import type { LogEntry, Transport, } from "../logger/types";
 import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
+import { IDEMPOTENCY_CACHE_MAX_ENTRIES, } from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 
 const META = { method: "POST", route: "/api/x", userId: "user-1", };
@@ -39,6 +40,23 @@ describe("createTableBackend", () => {
   test("returns null for absent keys without throwing on the hot path", () => {
     const backend = createTableBackend(60_000, asyncStore,);
     expect(backend.get("k",),).toBeNull();
+  });
+
+  test("cap evicts the oldest completed fast-path entries", () => {
+    const backend = createTableBackend(60_000, asyncStore,);
+    const total = IDEMPOTENCY_CACHE_MAX_ENTRIES + 5;
+    for (let i = 0; i < total; i++) {
+      backend.markInFlight(`k-${i}`, META,);
+      backend.recordResponse(`k-${i}`, META, {
+        status: 200,
+        headers: {},
+        body: "ok",
+        startedAt: Date.now(),
+      },);
+    }
+
+    expect(backend.get("k-0",),).toBeNull();
+    expect(backend.get(`k-${total - 1}`,)?.body,).toBe("ok",);
   });
 
   test("markInFlight reserves an in-memory slot synchronously (no DB read required)", () => {
