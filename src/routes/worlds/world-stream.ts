@@ -59,29 +59,31 @@ export interface WorldArrivalDelta {
 const ARRIVAL_PAGE_SIZE = 200;
 
 /**
- * Read arrival rows this connection has not emitted yet, reusing the
- * shared listing helper. Ids are random text, so a per-connection set
- * is the cursor instead of a numeric one.
- * ponytail: one 200-row page per beat; a world bursting past that needs a
- * windowed cursor before this scales.
+ * Read arrival rows at/after the cursor tick not yet emitted. The tick
+ * cursor keeps arrivals past the first page reachable; the per-connection
+ * id set dedupes same-tick rows a cursor repeat re-reads.
  * @param database
  * @param worldId
  * @param seen ids already sent on this connection
- * @returns the new arrival deltas, newest tick first
+ * @param cursorTick inclusive floor on tick_index
+ * @returns new deltas (newest first) and the advanced cursor
  */
 export async function loadArrivalDeltas(
   database: Kysely<DB>,
   worldId: string,
   seen: ReadonlySet<string>,
-): Promise<WorldArrivalDelta[]> {
+  cursorTick: number,
+): Promise<{ deltas: WorldArrivalDelta[]; nextCursor: number }> {
   const { data, } = await listWorldEvents(discoveryDb(database,), {
     worldId,
     eventType: WORLD_ARRIVAL_EVENT,
+    minTick: cursorTick,
     page: 1,
     pageSize: ARRIVAL_PAGE_SIZE,
   },);
 
-  return data
+  const nextCursor = data.reduce((max, row,) => Math.max(max, row.tick_index,), cursorTick,);
+  const deltas = data
     .filter((row,) => !seen.has(row.id,))
     .map((row,) => ({
       id: row.id,
@@ -89,6 +91,8 @@ export async function loadArrivalDeltas(
       tickIndex: row.tick_index,
       payload: row.payload,
     }));
+
+  return { deltas, nextCursor, };
 }
 
 /** One forecast day as pushed over SSE. */
@@ -194,6 +198,8 @@ export class WorldConditionsStreamer {
   open(): Response {
     let lastFingerprint = "";
     const seenArrivals = new Set<string>();
+    // Ticks are non-negative; -1 makes the first beat read the whole window.
+    let arrivalCursor = -1;
 
     const beat = async (send: SseSend,) => {
       // loadWorldConditions never rejects for query failures; a transient DB
@@ -211,8 +217,15 @@ export class WorldConditionsStreamer {
 
       // Same beat as conditions: no second timer, no per-client poll loop.
       try {
-        const arrivals = await loadArrivalDeltas(this.database, this.worldId, seenArrivals,);
-        for (const arrival of arrivals) {
+        const { deltas, nextCursor, } = await loadArrivalDeltas(
+          this.database,
+          this.worldId,
+          seenArrivals,
+          arrivalCursor,
+        );
+
+        arrivalCursor = nextCursor;
+        for (const arrival of deltas) {
           seenArrivals.add(arrival.id,);
           send(WORLD_ARRIVAL_EVENT, arrival,);
         }
