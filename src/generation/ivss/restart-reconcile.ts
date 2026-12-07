@@ -182,9 +182,11 @@ export async function reconcileInterruptedFragments(
     return { interrupted: 0, adopted, scenesFailed: 0, };
   }
 
-  const summary = await database.transaction().execute(async (tx,) => {
+  const apply = async (
+    handle: Kysely<DB>,
+  ): Promise<{ interrupted: number; scenesFailed: number }> => {
     const now = clock().toISOString();
-    const interruptedResult = await tx.updateTable("scenario_fragments",).set({
+    const interruptedResult = await handle.updateTable("scenario_fragments",).set({
       status: FragmentStatus.Failed,
       error: RESTART_INTERRUPTED_REASON,
       updated_at: now,
@@ -194,7 +196,7 @@ export async function reconcileInterruptedFragments(
       inFlight.filter((row,) => failedIds.includes(row.id,)),
     );
 
-    await tx.updateTable("scenario_scenes",).set({
+    await handle.updateTable("scenario_scenes",).set({
       status: SceneStatus.Failed,
       updated_at: now,
     },).where("id", "in", sceneIds,).execute();
@@ -204,7 +206,14 @@ export async function reconcileInterruptedFragments(
       interrupted: Number(interruptedResult.numUpdatedRows ?? 0n,),
       scenesFailed: sceneIds.length,
     };
-  },);
+  };
+
+  // A caller already inside a transaction (operator owner sweep) contributes
+  // to that transaction instead of opening a nested one; `apply` always runs
+  // on the handle it is given, never the outer database.
+  const summary = database.isTransaction
+    ? await apply(database,)
+    : await database.transaction().execute(apply,);
 
   return { ...summary, adopted, };
 }

@@ -163,28 +163,33 @@ export async function runOwnerSweep(options: OwnerSweepOptions,): Promise<OwnerS
   }
 
   // Same order as the boot registry: journaled jobs release their rows before
-  // the request sweep reads the `background_jobs` mirror.
-  const counts: MutableOwnerSweepCounts = {
-    generation_attempts: 0,
-    request_results: 0,
-    scenario_fragments: 0,
-    generation_jobs: (await reconcileInterruptedJobs(database, scope,)).interrupted,
-    background_jobs: 0,
-    harness_queue_turns: 0,
-  };
+  // the request sweep reads the `background_jobs` mirror. One transaction: a
+  // failure leaves no partial mutation, and success always carries its audit
+  // row.
+  const counts: MutableOwnerSweepCounts = await database.transaction().execute(async (trx,) => {
+    const swept: MutableOwnerSweepCounts = {
+      generation_attempts: 0,
+      request_results: 0,
+      scenario_fragments: 0,
+      generation_jobs: (await reconcileInterruptedJobs(trx, scope,)).interrupted,
+      background_jobs: 0,
+      harness_queue_turns: 0,
+    };
 
-  counts.generation_attempts = (await reconcileInterruptedAttempts(database, scope,)).interrupted;
-  counts.background_jobs = await failJournaledJobs({ database, logger, ownerSlug: targetSlug, },);
-  counts.request_results = (await reconcileInterruptedRequests(database, scope,)).interrupted;
-  counts.scenario_fragments =
-    (await reconcileInterruptedFragments(database, { ...scope, provider: null, },)).interrupted;
+    swept.generation_attempts = (await reconcileInterruptedAttempts(trx, scope,)).interrupted;
+    swept.background_jobs = await failJournaledJobs({ database: trx, logger, ownerSlug: targetSlug, },);
+    swept.request_results = (await reconcileInterruptedRequests(trx, scope,)).interrupted;
+    swept.scenario_fragments = (await reconcileInterruptedFragments(trx, { ...scope, provider: null, },)).interrupted;
 
-  counts.harness_queue_turns = await recoverInterruptedTurns(database, {
-    now: new Date().toISOString(),
-    instanceSlug: targetSlug,
+    swept.harness_queue_turns = await recoverInterruptedTurns(trx, {
+      now: new Date().toISOString(),
+      instanceSlug: targetSlug,
+    },);
+
+    await writeOwnerSweepAudit({ database: trx, actor: mode.actor, targetSlug, counts: swept, },);
+    return swept;
   },);
 
-  await writeOwnerSweepAudit({ database, actor: mode.actor, targetSlug, counts, },);
   logger.info("operator swept in-flight rows of a retired instance", { targetSlug, ...counts, },);
   return { ok: true, applied: true, counts, };
 }
