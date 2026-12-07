@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 600
+// size-allow: 680
 /**
  * TUI Harness View (pi-tui)
  *
@@ -13,7 +13,8 @@
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
  * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
- * through runs, pending asks, the turn queue, escalations and read-only models.
+ * through runs, pending asks, the turn queue, escalations, read-only models
+ * and the read-only admin settings view.
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -33,10 +34,12 @@ import {
   type PermissionDecision,
   type QueuedTurn,
   type QueueEnqueuePayload,
+  type SettingsView,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { PendingEscalations, } from "./escalations";
 import { HarnessModels, } from "./harness-models";
+import { HarnessSettings, } from "./harness-settings";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
@@ -56,6 +59,7 @@ export {
   loadQueue,
   loadRunDetail,
   loadRuns,
+  loadSettings,
   loadStats,
   loadUsage,
 } from "./api";
@@ -115,8 +119,10 @@ export class HarnessView implements Component, Focusable {
   private readonly escalations: PendingEscalations;
   /** Read-only harness model discovery rows. */
   private readonly models: HarnessModels;
+  /** Read-only harness admin settings view. */
+  private readonly settings: HarnessSettings;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" | "models" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -138,6 +144,7 @@ export class HarnessView implements Component, Focusable {
     this.queue = new TurnQueue();
     this.escalations = new PendingEscalations();
     this.models = new HarnessModels();
+    this.settings = new HarnessSettings();
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -275,6 +282,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Models unavailable: ${escapeMarkup(modelsError,)}{/red-fg}`,);
     }
 
+    body.push(...this.settings.render(inner, this.focus === "settings",),);
+
+    const settingsError = this.failure ? null : this.settings.loadError();
+    if (settingsError !== null) {
+      body.push(`{red-fg}Settings unavailable: ${escapeMarkup(settingsError,)}{/red-fg}`,);
+    }
+
     if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.rows.length === 0) {
@@ -321,6 +335,8 @@ export class HarnessView implements Component, Focusable {
         ? "escalations"
         : this.focus === "escalations"
         ? "models"
+        : this.focus === "models"
+        ? "settings"
         : "runs";
 
       this.requestRender();
@@ -359,6 +375,8 @@ export class HarnessView implements Component, Focusable {
       if (this.models.hasItems()) {
         this.models.handleInput(data,);
       }
+    } else if (this.focus === "settings") {
+      this.settings.handleInput(data,);
     } else {
       this.menu.handleInput(data,);
     }
@@ -422,6 +440,9 @@ export class HarnessView implements Component, Focusable {
     await this.models.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.settings.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
@@ -478,6 +499,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the discovered harness models, profiles in preference order */
   getModels(): readonly DiscoveredModel[] {
     return this.models.getItems();
+  }
+
+  /** @returns the read-only settings view, or null when unavailable */
+  getSettings(): SettingsView | null {
+    return this.settings.getView();
   }
 
   /** @returns the highlighted row index */

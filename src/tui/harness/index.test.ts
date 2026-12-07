@@ -16,6 +16,7 @@ import {
   type PendingPermission,
   type QueuedTurn,
   setFetch,
+  type SettingsView,
 } from "./api";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
@@ -113,6 +114,22 @@ const MODEL: DiscoveredModel = {
   source: "harness",
   capabilities: null,
 };
+
+/** The effective settings view, enough to make the read-only pane observable. */
+const SETTINGS: SettingsView = {
+  enabled: true,
+  repoAccessEnabled: true,
+  profiles: [{
+    name: "omp-main",
+    flavor: "omp",
+    transport: "acp",
+    usageClasses: [],
+    subscriptionBacked: true,
+    noteKey: "harness.tos.note.omp",
+    tosGrayzoneAcknowledged: true,
+    availability: { available: true, version: "omp 1.2", },
+  },],
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -130,6 +147,7 @@ function route(
   turns: QueuedTurn[] = [QUEUED_TURN,],
   escalations: PendingEscalation[] = [ESCALATION,],
   models: DiscoveredModel[] = [MODEL,],
+  settings: SettingsView = SETTINGS,
 ): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
@@ -138,6 +156,7 @@ function route(
       if (url.includes("/permissions",)) { return ok({ items: asks, } as T,); }
       if (url.includes("/escalations",)) { return ok({ items: escalations, } as T,); }
       if (url.includes("/models",)) { return ok({ items: models, } as T,); }
+      if (url.includes("/settings",)) { return ok(settings as T,); }
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -443,6 +462,40 @@ describe("HarnessView", () => {
     await tick();
 
     expect(posts,).toEqual([],); // no profile, key or escalation writes from this pane
+  });
+
+  it("Tab reaches the read-only settings pane; no key posts a write", async () => {
+    route(RUNS, [], [], [], [], SETTINGS,);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(view.getSettings(),).toEqual(SETTINGS,);
+
+    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Harness settings ←",);
+    expect(rows,).toContain("enabled: on  repo access: on",);
+    expect(rows,).toContain("acknowledged",);
+    expect(rows,).toContain("available omp 1.2",);
+
+    for (const key of ["a", "d", "x", "e", "n", "\r",]) {
+      view.handleInput(key,);
+    }
+
+    await tick();
+
+    expect(posts,).toEqual([],);
+    expect(view.getSettings(),).toEqual(SETTINGS,);
   });
 
   it("n opens the inline prompt and posts the canonical enqueue body", async () => {
