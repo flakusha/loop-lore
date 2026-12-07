@@ -20,39 +20,37 @@ import { removeMemoryAnnotationsForChat, } from "../../proactive/annotations";
  * @returns {Promise<void>}
  */
 export async function deleteChat(database: Kysely<DB>, chatId: string,): Promise<void> {
-  await database.transaction().execute((trx,) => {
-    return (
-      trx.deleteFrom("generation_attempts",).where("chat_id", "=", chatId,).execute(),
-        trx
-          .deleteFrom("world_states",)
-          .where((eb,) =>
-            eb.or([
-              eb(
-                "trigger_message_id",
-                "in",
-                trx.selectFrom("messages",).select("id",).where("chat_id", "=", chatId,),
-              ),
-              eb(
-                "trigger_turn_id",
-                "in",
-                trx.selectFrom("story_turns",).select("id",).where("chat_id", "=", chatId,),
-              ),
-            ],)
-          )
-          .execute(),
-        trx.deleteFrom("story_turns",).where("chat_id", "=", chatId,).execute(),
-        trx.deleteFrom("quest_progress",).where("chat_id", "=", chatId,).execute(),
-        trx.deleteFrom("synthetic_data",).where("chat_id", "=", chatId,).execute(),
-        trx.deleteFrom("actor_memories",).where("source_chat_id", "=", chatId,).execute(),
-        trx
-          .deleteFrom("asset_links",)
-          .where("entity_type", "=", "chat",)
-          .where("entity_id", "=", chatId,)
-          .execute(),
-        trx.deleteFrom("messages",).where("chat_id", "=", chatId,).execute(),
-        trx.deleteFrom("chat_participants",).where("chat_id", "=", chatId,).execute(),
-        trx.deleteFrom("chats",).where("id", "=", chatId,).execute()
-    );
+  await database.transaction().execute(async (trx,) => {
+    await trx.deleteFrom("generation_attempts",).where("chat_id", "=", chatId,).execute();
+    await trx
+      .deleteFrom("world_states",)
+      .where((eb,) =>
+        eb.or([
+          eb(
+            "trigger_message_id",
+            "in",
+            trx.selectFrom("messages",).select("id",).where("chat_id", "=", chatId,),
+          ),
+          eb(
+            "trigger_turn_id",
+            "in",
+            trx.selectFrom("story_turns",).select("id",).where("chat_id", "=", chatId,),
+          ),
+        ],)
+      )
+      .execute();
+    await trx.deleteFrom("story_turns",).where("chat_id", "=", chatId,).execute();
+    await trx.deleteFrom("quest_progress",).where("chat_id", "=", chatId,).execute();
+    await trx.deleteFrom("synthetic_data",).where("chat_id", "=", chatId,).execute();
+    await trx.deleteFrom("actor_memories",).where("source_chat_id", "=", chatId,).execute();
+    await trx
+      .deleteFrom("asset_links",)
+      .where("entity_type", "=", "chat",)
+      .where("entity_id", "=", chatId,)
+      .execute();
+    await trx.deleteFrom("messages",).where("chat_id", "=", chatId,).execute();
+    await trx.deleteFrom("chat_participants",).where("chat_id", "=", chatId,).execute();
+    await trx.deleteFrom("chats",).where("id", "=", chatId,).execute();
   },);
 
   // In-memory note/quest annotations are process-local, not in the
