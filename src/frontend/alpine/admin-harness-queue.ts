@@ -25,6 +25,7 @@ import {
   type HarnessQueueOccupancy,
   HarnessQueueResponse,
 } from "./admin-harness-schema";
+import { connectHarnessStream, disconnectHarnessStream, } from "./admin-harness-stream";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { parseOr, } from "./validation";
@@ -259,6 +260,10 @@ export interface AdminHarnessQueueState {
   sharedAdmission: string;
   /** Pre-formatted per-profile occupancy strip (empty when no profile is occupied). */
   profileAdmission: string;
+  /** Latest compact line from the read-only harness SSE tail. */
+  liveFrame: string;
+  /** Internal: the one open EventSource (null when the panel is hidden). */
+  _harnessStream: EventSource | null;
   loading: boolean;
   submitting: boolean;
   cancellingId: string | null;
@@ -284,6 +289,8 @@ export interface AdminHarnessQueueState {
   cancel(id: string,): Promise<void>;
   /** Whether the cancel control is offered for a row. */
   canCancel(row: HarnessQueueTurn,): boolean;
+  /** Alpine teardown hook — closes the SSE tail when the tab hides the panel. */
+  destroy(): void;
 }
 
 /**
@@ -296,6 +303,8 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     rows: [],
     sharedAdmission: "",
     profileAdmission: "",
+    liveFrame: "",
+    _harnessStream: null,
     loading: false,
     submitting: false,
     cancellingId: null,
@@ -313,6 +322,7 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     batchId: "",
 
     async init() {
+      connectHarnessStream(this,);
       await this.load();
     },
 
@@ -400,6 +410,10 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
       } finally {
         this.cancellingId = null;
       }
+    },
+
+    destroy() {
+      disconnectHarnessStream(this,);
     },
 
     canCancel(row: HarnessQueueTurn,) {

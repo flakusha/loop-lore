@@ -466,3 +466,110 @@ test("the component is registered globally for the panel partial", () => {
     createAdminHarnessQueue,
   );
 });
+
+/** Minimal EventSource stand-in: one instance per connect, named frames. */
+class StubEventSource {
+  static instances: StubEventSource[] = [];
+  static readonly CLOSED = 2;
+  readyState = 0;
+  readonly handlers = new Map<string, ((event: Event,) => void)[]>();
+  constructor(readonly url: string,) {
+    StubEventSource.instances.push(this,);
+  }
+  addEventListener(type: string, handler: (event: Event,) => void,): void {
+    const list = this.handlers.get(type,) ?? [];
+    list.push(handler,);
+    this.handlers.set(type, list,);
+  }
+  emit(type: string, data: unknown,): void {
+    this.emitRaw(type, JSON.stringify(data,),);
+  }
+  emitRaw(type: string, data: string,): void {
+    for (const handler of this.handlers.get(type,) ?? []) {
+      handler(new MessageEvent(type, { data, },),);
+    }
+  }
+  close(): void {
+    this.readyState = StubEventSource.CLOSED;
+  }
+}
+
+/** Install a per-test EventSource stub and always restore the original. */
+async function withEventSource<T,>(body: () => Promise<T> | T,): Promise<T> {
+  const globals = globalThis as { EventSource?: typeof EventSource };
+  const original = globals.EventSource;
+  StubEventSource.instances = [];
+  globals.EventSource = StubEventSource as unknown as typeof EventSource;
+  try {
+    return await body();
+  } finally {
+    globals.EventSource = original;
+  }
+}
+
+test("the panel opens one stream on init and closes it on teardown", async () => {
+  await withEventSource(async () =>
+    withFetch(async () => Response.json({ items: [], },), async () => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      await state.init();
+      expect(StubEventSource.instances,).toHaveLength(1,);
+      expect(StubEventSource.instances[0]!.url,).toBe("/api/v1/harness/stream",);
+      state.destroy();
+      expect(StubEventSource.instances[0]!.readyState,).toBe(StubEventSource.CLOSED,);
+      expect(state._harnessStream,).toBe(null,);
+      expect(state.liveFrame,).toBe("",);
+    },)
+  );
+});
+
+test("a frame summary shows run/job state without raw payloads", async () => {
+  await withEventSource(async () =>
+    withFetch(async () => Response.json({ items: [], },), async (calls,) => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      const source = StubEventSource.instances[0]!;
+      const baseline = calls.length;
+      source.emit("jobs", {
+        items: [
+          { id: "p1", profile: "omp", tool: null, arrival: 1, },
+          { id: "p2", profile: "codex", tool: "write", arrival: 2, },
+        ],
+      },);
+
+      expect(state.liveFrame,).toBe("Live: 2 pending asks",);
+      expect(calls.length,).toBe(baseline,);
+      source.emit("run", {
+        runId: "r1",
+        result: "ok",
+        profile: "omp",
+        task: "secret prompt",
+      },);
+
+      expect(state.liveFrame,).toBe("Live: omp · ok",);
+      expect(state.liveFrame.includes("secret prompt",),).toBe(false,);
+      state.destroy();
+    },)
+  );
+});
+
+test("a terminal run frame reloads the queue; jobs and malformed frames do not", async () => {
+  await withEventSource(async () =>
+    withFetch(async () => Response.json({ items: [], },), async (calls,) => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      const source = StubEventSource.instances[0]!;
+      const baseline = calls.length;
+      source.emit("jobs", { items: [], },);
+      expect(state.liveFrame,).toBe("Live: 0 pending asks",);
+      source.emitRaw("run", "{not json",);
+      source.emit("run", { runId: 1, result: "ok", },);
+      expect(state.liveFrame,).toBe("Live: 0 pending asks",);
+      expect(calls.length,).toBe(baseline,);
+      source.emit("run", { runId: "r2", result: "error", profile: null, },);
+      expect(state.liveFrame,).toBe("Live: — · error",);
+      expect(calls.length,).toBe(baseline + 1,);
+      state.destroy();
+    },)
+  );
+});
