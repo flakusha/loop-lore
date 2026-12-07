@@ -114,6 +114,46 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
     expect(interrupts,).toBeGreaterThan(0,);
   });
 
+  test("cancel during waitForFiles interrupts the remote prompt via the settle/loop cancel", async () => {
+    let interrupts = 0;
+    let cancelled = false;
+    const handler: FetchHandler = async (url, init,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) {
+        return Response.json({ prompt_id: "p-cancel", },);
+      }
+
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      if (target.includes("/history",)) {
+        // The flip happens once the render is in flight, mid-wait.
+        cancelled = true;
+        return completedHistory("p-cancel", "clip.mp4",);
+      }
+
+      if (target.includes("/view",)) { return new Response(MP4_BYTES,); }
+      void init;
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const box = provider("cancel-box",);
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([box,], REQUEST, undefined, stubLoader, {
+        jobId: "cancel-mid-wait",
+        isCancelled: () => cancelled,
+      },);
+
+      if (outcome.ok) { throw new Error("expected the cancelled render to fail",); }
+      expect(outcome.status,).toBe(409,);
+    },);
+
+    expect(interrupts,).toBe(1,);
+  });
+
   test("answers 501 when no video provider is configured", async () => {
     const outcome = await generateVideoWithFailover(undefined, REQUEST,);
 

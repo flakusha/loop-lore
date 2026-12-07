@@ -133,7 +133,15 @@ export async function generateVideoWithFailover(
     if (options.isCancelled?.()) { return failure("Generation cancelled", 409,); }
 
     const apiKey = await resolveApiKey?.(candidate.name,);
-    const outcome = await runCandidate(candidate, request, apiKey, loadWorkflow, options.jobId,);
+    const outcome = await runCandidate(
+      candidate,
+      request,
+      apiKey,
+      loadWorkflow,
+      options.jobId,
+      options.isCancelled,
+    );
+
     if (outcome.ok) { return outcome; }
 
     last = outcome;
@@ -152,6 +160,10 @@ export async function generateVideoWithFailover(
  * @param request - generation request inputs
  * @param apiKey - resolved credential (BYO or operator); undefined = anonymous
  * @param loadWorkflow - workflow loader seam (tests inject a stub)
+ * @param jobId - job id used to register/clear the in-flight remote prompt
+ * @param isCancelled - polled after the remote wait so a cancel during
+ * `waitForFiles` still interrupts the prompt and keeps its map entry alive
+ * for the caller's `cancelActiveVideoPrompt`
  * @returns the clip outcome for this candidate
  */
 async function runCandidate(
@@ -160,6 +172,7 @@ async function runCandidate(
   apiKey: string | undefined,
   loadWorkflow: VideoWorkflowLoader,
   jobId?: string,
+  isCancelled?: () => boolean,
 ): Promise<VideoGenOutcome> {
   const client = new ComfyUIClient({
     baseUrl: candidate.baseUrl,
@@ -210,13 +223,22 @@ async function runCandidate(
     }
 
     const refs = await client.waitForFiles(prompt_id,);
+    // A cancel that landed while the render was in flight must interrupt the
+    // remote prompt; the map entry STAYS so the failover loop / settle path's
+    // cancelActiveVideoPrompt (which owns the logged interrupt) still finds it.
+    if (isCancelled?.()) {
+      return failure("Generation cancelled", 409,);
+    }
+
     const clip = pickVideoSink(refs,);
     if (!clip) {
+      if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }
       return failure("ComfyUI workflow produced no video output", 503,);
     }
 
     const buffer = await client.downloadFile(clip.file,);
 
+    if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }
     return {
       ok: true,
       buffer,
@@ -247,13 +269,12 @@ async function runCandidate(
       },);
     }
 
+    if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }
     return failure(
       timedOut
         ? `Video generation timed out after ${candidate.generationTimeout}ms`
         : `Video generation failed: ${message}`,
       timedOut ? 504 : 502,
     );
-  } finally {
-    if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }
   }
 }
