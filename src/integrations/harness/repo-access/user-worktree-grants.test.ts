@@ -155,4 +155,37 @@ describe("user worktree grant store", () => {
     expect(await revokeUserWorktree(db, { userId: user, worktreeRef: "agent-1", revokedBy: admin, },),)
       .toMatchObject({ ok: false, code: "grant_conflict", },);
   });
+
+  test("an ISO expiry earlier today is normalized and is not live", async () => {
+    const { user, admin, } = await users();
+    const past = new Date(Date.now() - 60_000,).toISOString();
+    const granted = await grantUserWorktree(db, {
+      userId: user,
+      worktreeRef: "agent-1",
+      grantedBy: admin,
+      expiresAt: past,
+    },);
+
+    expect(granted.ok,).toBe(true,);
+    if (!granted.ok) { return; }
+    expect(granted.grant.expiresAt,).toBe(past.slice(0, 19,).replace("T", " ",),);
+
+    expect(
+      await resolveUserWorktreeGrant({ database: db, userId: user, worktreeRef: "agent-1", },),
+    ).toMatchObject({ ok: false, code: "no_active_grant", },);
+  });
+
+  test("an unparseable expiry is refused, not stored verbatim", async () => {
+    const { user, admin, } = await users();
+    expect(
+      await grantUserWorktree(db, {
+        userId: user,
+        worktreeRef: "agent-1",
+        grantedBy: admin,
+        expiresAt: "not-a-date",
+      },),
+    ).toMatchObject({ ok: false, code: "expires_at_invalid", },);
+
+    expect((await listUserWorktreeGrants(db, user,)).grants,).toHaveLength(0,);
+  });
 });

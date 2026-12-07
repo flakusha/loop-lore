@@ -11,6 +11,7 @@
 import { type Kysely, type Selectable, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { DB, } from "../../../db/schema";
+import { parseExpiryMs, toDate, } from "../../../utils/date";
 import { isTurnWorktreeRef, } from "./principal-scope";
 
 /** One grant as callers see it: identity and timestamps, never a path. */
@@ -30,7 +31,7 @@ export type GrantMutationResult =
   | { ok: true; grant: UserWorktreeGrant }
   | {
     ok: false;
-    code: "worktree_ref_invalid" | "user_not_found" | "admin_not_found" | "grant_conflict";
+    code: "worktree_ref_invalid" | "user_not_found" | "admin_not_found" | "grant_conflict" | "expires_at_invalid";
     message: string;
   };
 
@@ -80,6 +81,21 @@ export async function grantUserWorktree(
     return fail("worktree_ref_invalid", "worktree ref must be a single segment",);
   }
 
+  // Normalize a caller-supplied expiry at the service choke point: the SQL
+  // liveness check compares TEXT against `datetime(\x27now\x27)` (UTC
+  // \x27YYYY-MM-DD HH:MM:SS\x27), so an ISO string with a trailing zone or an
+  // already-passed same-day ISO instant must be converted or it stays live
+  // past its moment. Unparseable input is refused, not stored verbatim.
+  let expiresAt: string | null = null;
+  if (input.expiresAt != null) {
+    const ms = parseExpiryMs(input.expiresAt,);
+    if (ms === null) {
+      return fail("expires_at_invalid", "expires_at must be a parseable date/time string",);
+    }
+
+    expiresAt = toDate(ms,).toISOString().slice(0, 19,).replace("T", " ",);
+  }
+
   if (!await hasUser(database, input.userId,)) {
     return fail("user_not_found", "user does not exist",);
   }
@@ -104,7 +120,7 @@ export async function grantUserWorktree(
       user_id: input.userId,
       worktree_ref: input.worktreeRef,
       granted_by: input.grantedBy,
-      expires_at: input.expiresAt ?? null,
+      expires_at: expiresAt,
     },)
     .returningAll()
     .executeTakeFirstOrThrow();
