@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **`POST /worlds/:id/autonomy` `step` is documented and reported as movement-only** — the route's docstring no longer claims BDI/travel/discovery/GM-beat coverage (those targets are cron-driver-only), and the step response carries `dispatch: "movement-only"` so an owner previewing a tick cannot mistake a movement-only result for a full one.
+
 - **Blog list clamps a client-supplied limit** — `blog/posts` list requests with a negative, non-integer or oversized `?limit` are clamped to a positive page size capped at 100 (default 20) in `BlogService.listPosts`, instead of letting SQLite treat a negative `LIMIT` as unbounded.
 
 - **Honkbox Blender dispatch bounds the SSE event feed** — the frame-collection loop now races each read against an overall deadline (10 minutes by default, caller-tunable) and cancels the reader on every early return, so a stalled honkbox event stream rejects within the deadline instead of pinning the request forever and leaking the socket.
