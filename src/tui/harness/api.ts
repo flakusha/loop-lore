@@ -157,13 +157,6 @@ export async function loadStats(
 }
 
 /**
- * Read the effective harness admin settings, with per-profile availability.
- * Read-only: the TUI never calls the settings PUT route.
- * @param sessionToken - admin session token
- * @returns the fetch result carrying the settings view
- */
-
-/**
  * Read the raw harness usage ledger rows (insertion order).
  * Read-only: the TUI never posts to the ledger route.
  * @param sessionToken - admin session token
@@ -175,6 +168,12 @@ export async function loadLedger(
   return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
 }
 
+/**
+ * Read the effective harness admin settings, with per-profile availability.
+ * Read-only: the TUI never calls the settings PUT route.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view
+ */
 export async function loadSettings(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<SettingsView>> {
