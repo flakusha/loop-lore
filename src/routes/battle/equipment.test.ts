@@ -436,6 +436,26 @@ describe("battle equipmentRoutes /loot auth", () => {
     expect(after.length,).toBe(before.length + 1,);
   });
 
+  test("a failed mint rolls back the claim so the same rollId can retry", async () => {
+    const rollId = `retry-${uid()}`;
+    const badLoot = [{ itemId: "no-such-item-def", quantity: 1, },];
+    const goodLoot = [{ itemId: itemDefId, quantity: 1, },];
+
+    const failed = await persistRolledLoot(db, { loot: badLoot, worldId, locationId, rollId, },);
+    expect(failed.status,).toBe(500,);
+
+    const claims = await db.selectFrom("world_event_log",)
+      .select("id",)
+      .where("dedupe_key", "=", `loot:${worldId}:${rollId}`,)
+      .execute();
+    expect(claims,).toHaveLength(0,);
+
+    const retry = await persistRolledLoot(db, { loot: goodLoot, worldId, locationId, rollId, },);
+    expect(retry.status,).toBe(200,);
+    const repeat = await persistRolledLoot(db, { loot: goodLoot, worldId, locationId, rollId, },);
+    expect(repeat.status,).toBe(409,);
+  });
+
   test("lootWritebackRoutes standalone mount serves the no-persistence roll branch", async () => {
     const app = new Elysia().use(lootWritebackRoutes({ database: db, config: {} as never, },),);
     const before = await db.selectFrom("world_items",).select("id",).execute();
