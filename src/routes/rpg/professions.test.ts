@@ -207,7 +207,7 @@ describe("professionsRoutes", () => {
     expect(missing.status,).toBe(404,);
   });
 
-  test("specialize stores and enforces requirement level", async () => {
+  test("specialize stores, rejects duplicate names and unbounded bonuses", async () => {
     const app = authedApp();
     const ok = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
@@ -219,15 +219,27 @@ describe("professionsRoutes", () => {
 
     expect(ok.status,).toBe(201,);
 
-    const early = await app.handle(
+    // Duplicate active (profession_id, name) → 400 from the service.
+    const dup = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
         method: "POST",
         headers: { "Content-Type": "application/json", },
-        body: JSON.stringify({ name: "Too Early", bonusType: "speed", bonusValue: 5, requirementLevel: 99, },),
+        body: JSON.stringify({ name: "Rune Weaving", bonusType: "speed", bonusValue: 5, },),
       },),
     );
 
-    expect(early.status,).toBe(400,);
+    expect(dup.status,).toBe(400,);
+
+    // bonusValue above the schema cap (100) → 422 at the schema layer.
+    const greedy = await app.handle(
+      new Request(`http://localhost/api/rpg/professions/${professionId}/specialize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ name: "Gilded Runs", bonusType: "speed", bonusValue: 500, },),
+      },),
+    );
+
+    expect(greedy.status,).toBe(422,);
 
     const missing = await app.handle(
       new Request(`http://localhost/api/rpg/professions/${uid()}/specialize`, {
