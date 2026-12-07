@@ -110,7 +110,7 @@ export function startScheduler(deps: SchedulerDeps,): Scheduler {
     // runOnce fired mid-flight, must not stack a second concurrent run of
     // the same job.
     if (job.running) {
-      ctx.logger.warn(`cron job skipped: ${job.def.name} already in flight`, undefined, { module: "cron", },);
+      ctx.logger.warn(`cron job skipped: ${job.def.name} already in flight`, { module: "cron", },);
       return { skipped: "in_flight", };
     }
 
