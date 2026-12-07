@@ -74,24 +74,29 @@ export async function persistRolledLoot(
   const { loot, worldId, actorId, locationId, rollId, } = params;
 
   try {
-    if (rollId) {
-      const fresh = await claimLootRoll(database, { worldId, actorId, locationId, rollId, },);
-      if (!fresh) {
-        return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
+    // Claim + mint run in one transaction: a failed mint rolls the dedupe
+    // claim back, so a retry with the same rollId can still mint instead of
+    // being refused 409 forever.
+    return await database.transaction().execute(async (trx,) => {
+      if (rollId) {
+        const fresh = await claimLootRoll(trx, { worldId, actorId, locationId, rollId, },);
+        if (!fresh) {
+          return jsonError({ message: "duplicate rollId: loot already minted", status: HttpStatus.Conflict, },);
+        }
       }
-    }
 
-    const items = new ItemsService(database,);
-    const worldItemIds: string[] = [];
-    for (const drop of loot) {
-      const id = actorId
-        ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
-        : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
+      const items = new ItemsService(trx,);
+      const worldItemIds: string[] = [];
+      for (const drop of loot) {
+        const id = actorId
+          ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
+          : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
 
-      worldItemIds.push(id,);
-    }
+        worldItemIds.push(id,);
+      }
 
-    return jsonResponse({ loot, worldItemIds, },);
+      return jsonResponse({ loot, worldItemIds, },);
+    },);
   } catch (error) {
     return internalError(log(), "Failed to generate loot", error,);
   }
