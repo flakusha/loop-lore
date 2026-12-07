@@ -264,6 +264,18 @@
       {{{t("harness.settingsDescription")}}}
     </p>
     <div
+      style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+      data-testid="harness-repo-access-status"
+    >
+      <span x-text="t('harness.repoAccess.status')"></span>
+      <span
+        :style="harnessRepoAccessEnabled ? 'color:#28a745' : 'color:#8897a2'"
+        x-text="harnessRepoAccessEnabled ? t('harness.statusEnabled') : t('harness.statusDisabled')"
+        data-testid="harness-repo-access-state"
+      ></span>
+      <span x-text="t('harness.repoAccess.approvals')"></span>
+    </div>
+    <div
       x-show="harnessSettingsError !== ''"
       class="empty-state"
       style="padding: var(--space-6)"

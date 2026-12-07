@@ -2767,6 +2767,10 @@
     "settingsDescription": "External harness profiles configured on this server. Subscription-backed profiles drive a provider subscription when loop-lore uses the harness as a provider for RPG or other non-chat functionality.",
     "statusEnabled": "Enabled",
     "statusDisabled": "Disabled",
+    "repoAccess": {
+      "status": "Repo access:",
+      "approvals": "Approvals live in the pending escalations section below (read-only here)."
+    },
     "settingsLoadFailed": "Could not load harness settings.",
     "errorLoadSettings": "Could not load harness settings.",
     "errorSaveSettings": "Could not save harness settings.",

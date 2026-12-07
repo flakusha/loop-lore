@@ -52,6 +52,8 @@ export interface HarnessProfileRow {
 /** Settings state the tab owns inside `adminHarness`. */
 export interface HarnessSettingsState {
   harnessSettingsEnabled: boolean;
+  /** Read-only mirror of the canonical wire field; never writable here. */
+  harnessRepoAccessEnabled: boolean;
   harnessProfileRows: HarnessProfileRow[];
   loadingHarnessSettings: boolean;
   harnessSettingsError: string;
@@ -67,6 +69,7 @@ export interface HarnessSettingsState {
 export function emptyHarnessSettingsState(): HarnessSettingsState {
   return {
     harnessSettingsEnabled: false,
+    harnessRepoAccessEnabled: false,
     harnessProfileRows: [],
     loadingHarnessSettings: false,
     harnessSettingsError: "",
@@ -90,6 +93,7 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     if (failure !== null) {
       state.harnessProfileRows = [];
       state.harnessSettingsEnabled = false;
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = failure;
       return;
     }
@@ -99,6 +103,7 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     },);
 
     if (data === null) {
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = t("harness.errorShape",);
       return;
     }
@@ -120,6 +125,8 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
  */
 export function applySettings(state: HarnessSettingsState, data: HarnessSettingsView,): void {
   state.harnessSettingsEnabled = data.enabled;
+  // Optional wire field: absent means off, never silently enable a dangerous tier.
+  state.harnessRepoAccessEnabled = data.repoAccessEnabled ?? false;
   state.harnessProfileRows = buildProfileRows(data.profiles,);
 }
 
