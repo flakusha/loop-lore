@@ -95,6 +95,27 @@ test("probe maps timeout and malformed output to structured statuses", async () 
   if (!bad.ok) { expect(bad.status,).toBe("malformed",); }
 });
 
+test("a SIGTERM-ignoring child is killed and the probe settles", async () => {
+  // Trap SIGTERM: without the process-group SIGKILL escalation the probe
+  // would hang past its deadline and wedge the per-instance FIFO lock.
+  const stubborn = writeStub(
+    "stubborn.sh",
+    `trap '' TERM
+i=0
+while [ $i -lt 100 ]; do sleep 1; i=$((i+1)); done`,
+  );
+
+  const started = Date.now();
+  const result = await probeBlender({ binary: stubborn, timeoutMs: 80, },);
+  expect(result.ok,).toBe(false,);
+  if (!result.ok) {
+    expect(result.status,).toBe("timeout",);
+    expect(result.provenance?.timedOut,).toBe(true,);
+  }
+
+  expect(Date.now() - started,).toBeLessThan(5_000,);
+}, { timeout: 10_000, },);
+
 test("parser ignores unrelated lines and non-object payloads", () => {
   expect(parseBlenderCapabilities("noise\nBLENDER_CAP=not-json",),).toBeNull();
   expect(parseBlenderCapabilities("BLENDER_CAP=null",),).toBeNull();

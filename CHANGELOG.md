@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Blender bridge timeouts actually stop the child** — the spawn is detached into its own process group and a deadline hit escalates from SIGTERM to a group SIGKILL with a bounded 100 ms output-drain grace (mirroring the Python bridge), so a SIGTERM-trapping blender can no longer hang the job forever and wedge the per-instance FIFO lock.
+
 - **Chat title suggestion no longer clobbers a user rename** — the advisory untitled-chat title UPDATE is now conditional on the chat name still being the untitled placeholder it read, so a rename made while the AUX call is in flight wins over the generated title.
 
 - **Turn send gate breaks same-second message ties by insertion order** — the strict-turn-order current-speaker lookup adds a `rowid desc` tie-breaker, so two visible messages landing in the same `created_at` second resolve the later-inserted one instead of SQLite scan order, ending spurious `not_your_turn` 409s in fast group chats.
