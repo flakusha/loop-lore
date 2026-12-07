@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **safeFetch enforces `maxSize` while streaming the body** — the buffering paths (JSON, raw text, error bodies) read incrementally and cancel the stream the moment the cap is exceeded, so a headerless/chunked/gzip body larger than `maxSize` is rejected without being buffered in full; the streaming `Response` passthrough contract is unchanged.
+
 - **World-clock advances are atomic** — `advance` increments `world_timescale.advanced_minutes` in SQL (`advanced_minutes + delta`) and re-reads the row, so overlapping advances (a conditions tick racing a manual advance) no longer overwrite each other and lose world-minutes; the first-touch row insert no longer double-inserts under the same race.
 
 - **World-bundle imports coerce enum fields instead of persisting arbitrary strings** — `importWorldBundle` validates `publication_status`/`kind`/`visibility`/difficulty/lore `enabled`+`position`/quest `type`+`status` against their enum vocabularies, falling back to the default with a logged coercion, so a hand-edited bundle can no longer write impossible enum values or trip a CHECK constraint as a raw 500.

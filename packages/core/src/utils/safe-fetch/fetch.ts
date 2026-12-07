@@ -1,3 +1,4 @@
+// size-allow: 270
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
@@ -101,6 +102,44 @@ function buildRequestHeaders(
 }
 
 /**
+ * Read a response body incrementally under a byte budget. `response.text()`
+ * buffers an arbitrarily large (chunked or gzip/br) body before the size
+ * check could run; this cancels the stream the moment the cap is exceeded so
+ * the oversized body is never fully buffered.
+ * @param response - the live response whose body is read
+ * @param maxSize - the maximum accepted body size in bytes
+ * @returns The decoded text, or null when the body exceeded `maxSize`
+ * @throws when the body stream itself fails (caller decides the fallback)
+ */
+async function readTextCapped(response: Response, maxSize: number,): Promise<string | null> {
+  const body = response.body;
+  if (!body) { return ""; }
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  for (;;) {
+    const { done, value, } = await reader.read();
+    if (done) { break; }
+    total += value.byteLength;
+    if (total > maxSize) {
+      try {
+        await reader.cancel("response body exceeded maxSize",);
+      } catch {
+        // Cancel is best-effort: the size error below is what matters.
+      }
+      return null;
+    }
+
+    text += decoder.decode(value, { stream: true, },);
+  }
+
+  text += decoder.decode();
+  return text;
+}
+
+/**
  * Read a failed response's body for the error: parsed JSON when the content
  * type says JSON, otherwise the raw text.
  *
@@ -112,8 +151,8 @@ function buildRequestHeaders(
  */
 async function readErrorBody(response: Response, maxSize: number,): Promise<unknown> {
   try {
-    const text = await response.text();
-    if (text.length > maxSize) { return undefined; }
+    const text = await readTextCapped(response, maxSize,);
+    if (text === null) { return undefined; }
 
     const contentType = response.headers.get("content-type",) ?? "";
     if (contentType.includes("json",)) {
@@ -255,13 +294,15 @@ export async function safeFetch<T = unknown,>(
       return { ok: true, data: response as unknown as T, status: response.status, headers: response.headers, };
     }
 
-    // Read and optionally parse body
+    // Read and optionally parse body — incrementally under maxSize, so a
+    // headerless/chunked/gzip body is cancelled mid-stream once it exceeds
+    // the cap instead of being buffered in full.
     if (parseJson) {
-      const text = await response.text();
-      if (text.length > maxSize) {
+      const text = await readTextCapped(response, maxSize,);
+      if (text === null) {
         return {
           ok: false,
-          error: new Error(`Response body too large: ${text.length} chars (max: ${maxSize})`,),
+          error: new Error(`Response body too large: over ${maxSize} bytes (max: ${maxSize})`,),
           status: response.status,
           headers: response.headers,
         };
@@ -280,12 +321,12 @@ export async function safeFetch<T = unknown,>(
       return { ok: true, data: jsonResult.value, status: response.status, headers: response.headers, };
     }
 
-    // Return raw text
-    const text = await response.text();
-    if (text.length > maxSize) {
+    // Return raw text (same incremental cap as the JSON path)
+    const text = await readTextCapped(response, maxSize,);
+    if (text === null) {
       return {
         ok: false,
-        error: new Error(`Response body too large: ${text.length} chars (max: ${maxSize})`,),
+        error: new Error(`Response body too large: over ${maxSize} bytes (max: ${maxSize})`,),
         status: response.status,
         headers: response.headers,
       };
