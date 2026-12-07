@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Image generation request bodies are validated at the boundary** — `POST /api/v1/generation/image` now checks `width`/`height` (positive multiples of 32), `n` (1..4) and finite `steps`/`cfgScale`/`seed` (TypeBox contract in `src/generation/image-gen-body.ts`) before the quota gate and provider dispatch, answering 400 instead of a 502 provider failure or a silent zero-image run.
+
 - **IVSS cancellation no longer flips a settled fragment** — `cancelRun` applies its fragment UPDATE only when the video job was still pending AND the fragment is still planned/queued/running, so a cancel racing a successful settle keeps the fragment `Completed` with its attached assets instead of marking it `Cancelled`.
 
 - **Worktree grant expiry is validated and compared in UTC** — `grantUserWorktree` now parses a caller-supplied `expiresAt` (`parseExpiryMs`), normalizes it to the UTC `YYYY-MM-DD HH:MM:SS` form the SQL liveness check compares against `datetime(\x27now\x27)`, and refuses unparseable input with a typed `expires_at_invalid` error (HTTP 400), so an ISO expiry that already passed earlier today no longer keeps a grant live.

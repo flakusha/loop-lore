@@ -44,6 +44,8 @@ import { setAssetAsChatBackground, } from "../routes/chat-backgrounds/service";
 
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
+import { validateImageGenNumericBody, } from "./image-gen-body";
+
 /**
  * Flat per-image byte estimate for the PRE-PROVIDER quota gate, taken before
  * the output size is known. One 1024x1024 PNG is roughly this big; refusing
@@ -253,6 +255,17 @@ export async function handleImageGeneration(
 
   if (!userId) {
     return Response.json({ error: "Authentication required", status: 401, }, { status: 401, },);
+  }
+
+  // Numeric boundary validation: a malformed width/height/n/steps/cfgScale/
+  // seed is a client error (400) before the quota gate and provider dispatch —
+  // never a 502 provider failure or a silent zero-image run.
+  const bodyCheck = validateImageGenNumericBody(body,);
+  if (!bodyCheck.ok) {
+    return Response.json(
+      { error: `Invalid request field(s): ${bodyCheck.fields.join(", ",)}`, status: 400, },
+      { status: 400, },
+    );
   }
 
   // Normalize + validate LoRAs at the boundary; bad strengths never reach generation.
