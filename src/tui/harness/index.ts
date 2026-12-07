@@ -43,7 +43,7 @@ import {
   PendingPermissions,
   SETTINGS_KEY,
   TurnQueue,
-} from "./pending";
+} from "./pending-requests";
 import type { HarnessRunSummary, } from "./types";
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
@@ -80,7 +80,7 @@ export {
   PendingPermissions,
   SETTINGS_KEY,
   TurnQueue,
-} from "./pending";
+} from "./pending-requests";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
