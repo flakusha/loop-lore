@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **IVSS cancellation no longer flips a settled fragment** — `cancelRun` applies its fragment UPDATE only when the video job was still pending AND the fragment is still planned/queued/running, so a cancel racing a successful settle keeps the fragment `Completed` with its attached assets instead of marking it `Cancelled`.
+
 - **Worktree grant expiry is validated and compared in UTC** — `grantUserWorktree` now parses a caller-supplied `expiresAt` (`parseExpiryMs`), normalizes it to the UTC `YYYY-MM-DD HH:MM:SS` form the SQL liveness check compares against `datetime(\x27now\x27)`, and refuses unparseable input with a typed `expires_at_invalid` error (HTTP 400), so an ISO expiry that already passed earlier today no longer keeps a grant live.
 - **Link previews re-validate every redirect hop** — the unfurl fetch uses `redirect: "manual"` and follows at most 3 `Location` hops itself, running each resolved target through the same `validatePreviewUrl` guard, so a public page can no longer 302 the preview fetch into a loopback/private address.
 - **Chat creation forwards `memoryCarry`/`memoryCarryIds`** — the `POST /api/v1/chats` route now passes the validated memory-carry fields to `createChat`, so `memoryCarry: "full"`/"selective" actually duplicates the first participant\x27s memories into the new chat instead of being silently dropped.
