@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 460
+// size-allow: 600
 /**
  * TUI Harness View (pi-tui)
  *
@@ -12,7 +12,7 @@
  *
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
- * harness turns (`x` cancels a queued one). Tab cycles the Up/Down cursor
+ * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
  * through runs, pending asks, the turn queue, escalations and read-only models.
  */
 
@@ -20,9 +20,10 @@ import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
+import { type Component, type Focusable, matchesKey, PiInput, truncateToWidth, } from "../pi";
 import {
   type DiscoveredModel,
+  enqueueQueueTurn,
   loadRunDetail,
   loadRuns,
   loadStats,
@@ -31,12 +32,13 @@ import {
   type PendingPermission,
   type PermissionDecision,
   type QueuedTurn,
+  type QueueEnqueuePayload,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { PendingEscalations, } from "./escalations";
 import { HarnessModels, } from "./harness-models";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
-import { CANCEL_KEY, TurnQueue, } from "./turn-queue";
+import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
@@ -60,10 +62,13 @@ export {
 export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
-export { CANCEL_KEY, } from "./turn-queue";
+export { CANCEL_KEY, ENQUEUE_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+/** The canonical required fields, asked for in this order by the enqueue prompt. */
+const ENQUEUE_FIELDS = ["profile", "chatId", "actorId", "prompt",] as const;
+type EnqueueField = typeof ENQUEUE_FIELDS[number];
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -91,6 +96,21 @@ export class HarnessView implements Component, Focusable {
   private readonly pending: PendingPermissions;
   /** Queued harness turns; only `queued` ones can be cancelled. */
   private readonly queue: TurnQueue;
+  /** Which canonical field the inline enqueue prompt is collecting, when open. */
+  private enqueueField: number | null = null;
+  /** Raw typed values; the route owns all validation and authorization. */
+  private enqueueDraft: Record<EnqueueField, string> = {
+    profile: "",
+    chatId: "",
+    actorId: "",
+    prompt: "",
+  };
+  /** Last enqueue refusal, rendered beside the queue block. */
+  private enqueueError: string | null = null;
+  /** True while an enqueue POST is in flight. */
+  private submitting = false;
+  /** The shell's existing single-line input, reused without a new UI system. */
+  private readonly enqueueInput = new PiInput();
   /** Pending repo-access root-change requests. */
   private readonly escalations: PendingEscalations;
   /** Read-only harness model discovery rows. */
@@ -132,6 +152,80 @@ export class HarnessView implements Component, Focusable {
     this.sessionToken = token;
   }
 
+  /** @returns whether the inline enqueue prompt owns the keyboard */
+  isEnqueuePromptOpen(): boolean {
+    return this.enqueueField !== null;
+  }
+
+  /**
+   * Keep Esc/`q` inside the prompt instead of letting the shell close the
+   * overlay; function keys still belong to the shell.
+   * @param _data - raw key data (only the open state matters)
+   * @returns true while the enqueue prompt is collecting a field
+   */
+  capturesInput(_data: string,): boolean {
+    return this.visibleFlag && this.enqueueField !== null;
+  }
+
+  /** Open the prompt on the first canonical field; one POST per completed form. */
+  private startEnqueue(): void {
+    if (this.submitting || this.enqueueField !== null) { return; }
+    this.enqueueDraft = { profile: "", chatId: "", actorId: "", prompt: "", };
+    this.enqueueError = null;
+    this.enqueueField = 0;
+    this.enqueueInput.setValue("",);
+    this.enqueueInput.prompt = `${ENQUEUE_FIELDS[0]}: `;
+  }
+
+  /** Commit one field, then ask for the next or POST the finished body. */
+  private commitEnqueueField(): void {
+    if (this.enqueueField === null) { return; }
+    const field = ENQUEUE_FIELDS[this.enqueueField];
+    if (field === undefined) { return; }
+    this.enqueueDraft[field] = this.enqueueInput.getValue();
+    const next = this.enqueueField + 1;
+    if (next < ENQUEUE_FIELDS.length) {
+      this.enqueueField = next;
+      this.enqueueInput.setValue("",);
+      this.enqueueInput.prompt = `${ENQUEUE_FIELDS[next]}: `;
+      return;
+    }
+
+    this.enqueueField = null;
+    void this.enqueueQueued();
+  }
+
+  /** Drop the prompt; a POST already in flight still finishes on its own. */
+  private cancelEnqueue(): void {
+    this.enqueueField = null;
+    this.enqueueInput.setValue("",);
+  }
+
+  /**
+   * POST the typed fields as the canonical enqueue body and reload the queue.
+   * @throws never — a refusal lands on the queue message
+   */
+  private async enqueueQueued(): Promise<void> {
+    if (this.submitting) { return; }
+    this.submitting = true;
+    const { profile, chatId, actorId, prompt, } = this.enqueueDraft;
+    const payload: QueueEnqueuePayload = { turns: [{ profile, prompt, chatId, actorId, },], };
+
+    try {
+      const result = await enqueueQueueTurn(payload, this.sessionToken,);
+      if (!result.ok) {
+        this.enqueueError = result.error;
+        return;
+      }
+
+      this.enqueueError = null;
+      await this.queue.load(this.sessionToken,);
+    } finally {
+      this.submitting = false;
+      this.requestRender();
+    }
+  }
+
   /** @param width */
   render(width: number,): readonly string[] {
     const viewport = Math.max(10, this.getViewportRows(),);
@@ -153,6 +247,18 @@ export class HarnessView implements Component, Focusable {
     const queueError = this.failure ? null : this.queue.loadError();
     if (queueError !== null) {
       body.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(queueError,)}{/red-fg}`,);
+    }
+
+    if (this.focus === "queue" && !this.queue.hasItems() && this.enqueueField === null) {
+      body.push(`{gray-fg}[${ENQUEUE_KEY}] enqueue a turn{/gray-fg}`,);
+    }
+
+    if (this.enqueueField !== null) {
+      body.push("", ...this.enqueueInput.render(Math.max(1, inner - 2,),),);
+    }
+
+    if (this.enqueueError !== null) {
+      body.push(`{red-fg}Enqueue failed: ${escapeMarkup(this.enqueueError,)}{/red-fg}`,);
     }
 
     body.push(...this.escalations.render(inner, this.focus === "escalations",),);
@@ -196,6 +302,18 @@ export class HarnessView implements Component, Focusable {
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
 
+    if (this.enqueueField !== null) {
+      if (matchesKey(data, "escape",)) { this.cancelEnqueue(); }
+      else if (matchesKey(data, "enter",)) {
+        this.commitEnqueueField();
+      } else {
+        this.enqueueInput.handleInput(data,);
+      }
+
+      this.requestRender();
+      return;
+    }
+
     if (data === "\t" || matchesKey(data, "tab",)) {
       this.focus = this.focus === "runs" ? "pending" : this.focus === "pending"
         ? "queue"
@@ -219,7 +337,8 @@ export class HarnessView implements Component, Focusable {
         this.pending.handleInput(data,);
       }
     } else if (this.focus === "queue") {
-      if (this.queue.hasItems()) {
+      if (data === ENQUEUE_KEY) { this.startEnqueue(); }
+      else if (this.queue.hasItems()) {
         if (data === CANCEL_KEY) {
           void this.cancelQueued();
           return;

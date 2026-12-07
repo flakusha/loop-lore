@@ -155,6 +155,13 @@ function build() {
   return view;
 }
 
+/** Fill the four canonical fields through the overlay's inline prompt. */
+function submitEnqueue(view: HarnessView, values: readonly string[],): void {
+  for (const value of values) {
+    for (const char of value) { view.handleInput(char,); }
+    view.handleInput("\r",);
+  }
+}
 describe("HarnessView", () => {
   it("loads runs on refresh and renders list + first detail", async () => {
     route();
@@ -436,6 +443,99 @@ describe("HarnessView", () => {
     await tick();
 
     expect(posts,).toEqual([],); // no profile, key or escalation writes from this pane
+  });
+
+  it("n opens the inline prompt and posts the canonical enqueue body", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: { path: string; body: unknown }[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      posts.push({
+        path: new URL(String(input,),).pathname,
+        body: JSON.parse(String(init?.body ?? "{}",),),
+      },);
+
+      return new Response('{"batchId":"b-2","turnIds":["t-2"]}', {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    expect(view.isEnqueuePromptOpen(),).toBe(true,);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("profile:",);
+
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing",],);
+    await tick(2,);
+
+    expect(posts,).toEqual([{
+      path: "/api/v1/harness/queue",
+      body: {
+        turns: [{ profile: "omp-main", prompt: "do the thing", chatId: "chat-9", actorId: "actor-9", },],
+      },
+    },],);
+
+    expect(view.isEnqueuePromptOpen(),).toBe(false,);
+  });
+
+  it("keeps the server's enqueue refusal as a message", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit,) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"error":"queue full"}', {
+        status: 409,
+        headers: { "Content-Type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room",],);
+    await tick(2,);
+
+    expect(posts,).toEqual(["POST",],);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Enqueue failed: queue full",);
+  });
+
+  it("does not open a second enqueue form while a POST is in flight", async () => {
+    route(RUNS, [], [], [], [],);
+    const { promise: inFlight, resolve: started, } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release, } = Promise.withResolvers<void>();
+    let posts = 0;
+    globalThis.fetch = (async (_input: string | URL | Request, _init?: RequestInit,) => {
+      posts++;
+      started();
+      await gate;
+      return new Response('{"batchId":"b-3","turnIds":[]}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first",],);
+    await inFlight;
+
+    view.handleInput("n",);
+    expect(view.isEnqueuePromptOpen(),).toBe(false,);
+    expect(posts,).toBe(1,);
+    release();
+    await tick(2,);
+    expect(posts,).toBe(1,);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {

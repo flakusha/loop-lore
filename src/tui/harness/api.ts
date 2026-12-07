@@ -13,9 +13,11 @@ import type {
   HarnessPermissionsView,
   HarnessQueueCancelResponse,
   HarnessQueuedTurnSchema,
+  HarnessQueueEnqueueRequest,
+  HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
 } from "../../frontend/alpine/admin-harness-schema";
-import { jsonParseOr, safeFetch as _realFetch, } from "../../utils";
+import { jsonParseOr, jsonStringifyOr, safeFetch as _realFetch, } from "../../utils";
 import { API_BASE, } from "../chat";
 import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -34,6 +36,9 @@ export type PermissionDecisionResponse = Static<typeof HarnessPermissionDecision
 export type QueuedTurn = Static<typeof HarnessQueuedTurnSchema>;
 export type QueueView = Static<typeof HarnessQueueResponse>;
 export type QueueCancelResponse = Static<typeof HarnessQueueCancelResponse>;
+/** Enqueue body + acknowledgement, derived from the admin panel wire types. */
+export type QueueEnqueuePayload = Static<typeof HarnessQueueEnqueueRequest>;
+export type QueueEnqueueResponse = Static<typeof HarnessQueueEnqueueResponse>;
 
 /** Escalation wire shapes, derived from the same canonical admin schema. */
 export type PendingEscalation = Static<typeof HarnessPendingEscalationSchema>;
@@ -181,7 +186,7 @@ export async function decidePermission(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<PermissionDecisionResponse>> {
   const url = `${API_BASE}/api/v1/harness/permissions/${encodeURIComponent(id,)}/${decision}`;
-  return buildResult(await postAction(url, sessionToken,),);
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
 }
 
 /**
@@ -196,6 +201,23 @@ export async function loadQueue(
 }
 
 /**
+ * Enqueue one harness turn. The body follows the admin panel's canonical
+ * payload type; profile, prompt, chat and actor are the only required fields
+ * and the route owns every other decision.
+ * @param payload - the canonical enqueue body
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the accepted batch
+ */
+export async function enqueueQueueTurn(
+  payload: QueueEnqueuePayload,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
+  return buildResult(
+    await postAction<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, sessionToken, payload,),
+  );
+}
+
+/**
  * Cancel one queued turn — the route refuses turns that already started.
  * @param id - the turn row id
  * @param sessionToken - admin session token
@@ -206,7 +228,7 @@ export async function cancelQueueTurn(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<QueueCancelResponse>> {
   const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/cancel`;
-  return buildResult(await postAction(url, sessionToken,),);
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
 }
 
 /**
@@ -233,7 +255,7 @@ export async function decideEscalation(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<EscalationDecisionResponse>> {
   const url = `${API_BASE}/api/v1/harness/escalations/${encodeURIComponent(id,)}/${decision}`;
-  return buildResult(await postAction(url, sessionToken,),);
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
 }
 
 /**
@@ -253,22 +275,28 @@ interface OkResponse {
 }
 
 /**
- * Post a decision and keep the server's message.
- * @param url - the decision endpoint
+ * Post JSON and keep the server's message.
+ * @param url - the POST endpoint
  * @param sessionToken - admin session token
+ * @param body - optional JSON body; decisions post none
  * @returns the raw fetch result: the body on success, the message on failure
  */
-async function postAction(
+async function postAction<T,>(
   url: string,
   sessionToken: string | undefined,
-): Promise<RawFetchResult<OkResponse>> {
+  body?: unknown,
+): Promise<RawFetchResult<T>> {
   let response: Response;
   let text: string;
   try {
     // eslint-disable-next-line no-restricted-syntax -- raw Response: safeFetch drops the error body for non-2xx.
     response = await fetch(url, {
       method: "POST",
-      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {},
+      headers: {
+        "Content-Type": "application/json",
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {}),
+      },
+      body: body === undefined ? undefined : jsonStringifyOr(body,),
       signal: AbortSignal.timeout(30000,),
     },);
 
@@ -289,9 +317,8 @@ async function postAction(
     };
   }
 
-  const body = bodyObject(text,);
-  const ok = body !== null && typeof body["ok"] === "boolean" ? body["ok"] : true;
-  return { ok: true, data: { ok, }, status: response.status, };
+  const parsed = bodyObject(text,);
+  return { ok: true, data: (parsed ?? {}) as T, status: response.status, };
 }
 
 /**

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 290
+// size-allow: 540
 
 /**
  * Wire shapes for the read-only harness endpoints (`/api/v1/harness/*`).
@@ -405,6 +405,27 @@ export const HarnessQueueResponse = Type.Object({
   occupancy: Type.Optional(HarnessQueueOccupancySchema,),
 },);
 
+/**
+ * `POST /api/v1/harness/queue` create body, shared by the route and the TUI.
+ * Emptiness stays a service refusal (`empty_batch`), not a schema minimum.
+ */
+export const HarnessQueueEnqueueRequest = Type.Object({
+  turns: Type.Array(Type.Object({
+    profile: Type.String({ minLength: 1, },),
+    prompt: Type.String({ minLength: 1, },),
+    chatId: Type.String({ minLength: 1, },),
+    actorId: Type.String({ minLength: 1, },),
+    turnKey: Type.Optional(Type.String({ minLength: 1, },),),
+    model: Type.Optional(Type.String({ minLength: 1, },),),
+    priority: Type.Optional(Type.Number(),),
+    deadline: Type.Optional(Type.String({ format: "date-time", },),),
+    worktreeRef: Type.Optional(Type.String(),),
+  },),),
+  batchId: Type.Optional(Type.String({ minLength: 1, },),),
+},);
+
+/** Static view of {@link HarnessQueueEnqueueRequest}. */
+export type HarnessQueueEnqueueRequest = Static<typeof HarnessQueueEnqueueRequest>;
 /** `POST /api/v1/harness/queue` body — the batch was accepted and queued. */
 export const HarnessQueueEnqueueResponse = Type.Object({
   batchId: Type.String({},),

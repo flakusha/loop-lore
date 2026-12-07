@@ -12,6 +12,8 @@ import { cancelQueueTurn, loadQueue, type QueuedTurn, } from "./api";
 
 /** Key that cancels the highlighted queued turn. */
 export const CANCEL_KEY = "x";
+/** Key that opens the enqueue prompt from the queue pane. */
+export const ENQUEUE_KEY = "n";
 const MAX_VISIBLE = 5;
 const MAX_PROMPT_PREVIEW = 40;
 
@@ -150,7 +152,7 @@ export class TurnQueue {
     }
 
     lines.push(
-      `{gray-fg}[${CANCEL_KEY}] cancel queued  [Tab] switch list{/gray-fg}`,
+      `{gray-fg}[${ENQUEUE_KEY}] enqueue  [${CANCEL_KEY}] cancel queued  [Tab] switch list{/gray-fg}`,
     );
 
     return lines;
