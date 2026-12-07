@@ -107,6 +107,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Turn send gate breaks same-second message ties by insertion order** — the strict-turn-order current-speaker lookup adds a `rowid desc` tie-breaker, so two visible messages landing in the same `created_at` second resolve the later-inserted one instead of SQLite scan order, ending spurious `not_your_turn` 409s in fast group chats.
+
 - **safeFetch enforces `maxSize` while streaming the body** — the buffering paths (JSON, raw text, error bodies) read incrementally and cancel the stream the moment the cap is exceeded, so a headerless/chunked/gzip body larger than `maxSize` is rejected without being buffered in full; the streaming `Response` passthrough contract is unchanged.
 
 - **World-clock advances are atomic** — `advance` increments `world_timescale.advanced_minutes` in SQL (`advanced_minutes + delta`) and re-reads the row, so overlapping advances (a conditions tick racing a manual advance) no longer overwrite each other and lose world-minutes; the first-touch row insert no longer double-inserts under the same race.

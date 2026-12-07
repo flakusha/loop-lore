@@ -225,6 +225,29 @@ describe("enforceTurnSendGate", () => {
     expect(await enforceTurnSendGate(db, direct, ownerId,),).toBeNull();
   });
 
+  test("same-second messages resolve the later-inserted one as current speaker", async () => {
+    const chat = await insertChats(db, "Tie", ownerId, {
+      type: "group",
+      turn_strategy: TurnStrategy.RoundRobin,
+    },);
+
+    for (const id of [ownerId, otherId,]) {
+      await db.insertInto("chat_participants",).values({ chat_id: chat, actor_id: id, role_in_chat: "member", },)
+        .execute();
+    }
+
+    // Two visible messages inside one created_at second: the tie must be
+    // broken by insertion order, not by SQLite scan order.
+    await insertMessages(db, chat, ownerId, MessageRole.User, "first", { created_at: "2026-12-07 12:00:00", },);
+    await insertMessages(db, chat, otherId, MessageRole.Assistant, "second", { created_at: "2026-12-07 12:00:00", },);
+
+    expect(await reasonOf(await enforceTurnSendGate(db, chat, ownerId,),),).toEqual({
+      status: 409,
+      reason: "not_your_turn",
+      speaker: otherId,
+    },);
+  });
+
   test("an unknown chat leaves the send to the access gate", async () => {
     expect(await enforceTurnSendGate(db, uid(), ownerId,),).toBeNull();
   });
