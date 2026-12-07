@@ -280,6 +280,32 @@ describe("promptTemplateRoutes", () => {
     expect(body.tokenCount,).toBeGreaterThan(0,);
   });
 
+  test("apply refuses a foreign actor with 403 without rendering", async () => {
+    const foreignActor = uid();
+    await insertActors(db, "Mallory", { id: foreignActor, user_id: otherId, system_prompt: "Secret.", } as never,);
+    const res = await createThenApply({
+      app: makeApp(db, userId,),
+      template: LLM_BODY,
+      apply: { actorId: foreignActor, chatId, },
+    },);
+
+    expect(res.status,).toBe(403,);
+    const body = (await res.json()) as { error: string };
+    expect(JSON.stringify(body,),).not.toContain("Secret.",);
+  });
+
+  test("apply refuses a chat the caller cannot access with 404", async () => {
+    const foreignChat = uid();
+    await insertChats(db, "Private chat", otherId, { id: foreignChat, visibility: "private", } as never,);
+    const res = await createThenApply({
+      app: makeApp(db, userId,),
+      template: LLM_BODY,
+      apply: { actorId, chatId: foreignChat, },
+    },);
+
+    expect(res.status,).toBe(404,);
+  });
+
   test("apply rejects a workflow template instead of rendering the graph", async () => {
     const res = await createThenApply({ app: makeApp(db, userId,), template: WORKFLOW_BODY, apply: {}, },);
     expect(res.status,).toBe(400,);

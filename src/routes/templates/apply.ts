@@ -14,6 +14,7 @@ import { Type, } from "@sinclair/typebox";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { PromptAssembler, } from "../../assistant/prompt-assembler";
+import { checkChatAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import {
   applyImageTemplate,
@@ -31,7 +32,8 @@ import {
   TemplateApplyBody,
   type TemplateApplyBodyT,
 } from "../../validation/schemas";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { resolveActorAccess, } from "../actor-access";
+import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 
 const ApplyParams = Type.Object({ id: Type.String(), },);
 
@@ -49,6 +51,7 @@ export function templateApplyRoutes(
     .post(`${prefix}/templates/:id/apply`, async (ctx,) => {
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
+      const { userRole, } = extractAuth(ctx,);
       const { id, } = ctx.params;
       // Elysia cannot statically infer bodies through Type.Unknown payload
       // schemas — assert the validated shape once at the boundary.
@@ -64,6 +67,15 @@ export function templateApplyRoutes(
             status: HttpStatus.BadRequest,
           },);
         }
+
+        // The assembler loads actor + chat rows by id only, so both must be
+        // access-checked here — this route bypasses the send pipeline that
+        // normally authorizes the chat. Fail closed so the response does not
+        // reveal which of the two ids failed.
+        const actorDenied = await resolveActorAccess(database, body.actorId, userId,);
+        if (actorDenied) { return actorDenied; }
+        const chatAccess = await checkChatAccess(database, body.chatId, userId, userRole,);
+        if (!chatAccess.ok) { return notFound("Template not found",); }
 
         const assembler = new PromptAssembler(database,);
         const assembled = await assembler.assembleWithTemplateOverride(
