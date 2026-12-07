@@ -262,7 +262,10 @@ describe("joinableRoutes", () => {
     expect(body.data,).toHaveLength(1,);
     expect(body.pagination.pageSize,).toBe(1,);
     expect(body.pagination.page,).toBe(1,);
-    expect(body.pagination.total,).toBeGreaterThanOrEqual(1,);
+    // Total is the filtered count, not the page size: worldA holds the three
+    // paged chats plus earlier seeds, so it must exceed the single returned row.
+    expect(body.pagination.total,).toBeGreaterThanOrEqual(3,);
+    expect(body.pagination.total,).toBeGreaterThan(body.data.length,);
   });
 
   test("default limit is 20 when no limit is supplied", async () => {
