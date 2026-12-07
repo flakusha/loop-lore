@@ -210,11 +210,27 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       // instead of permanently hitting the in-flight conflict.
       const snapshot = args.response.clone();
       void snapshot.text().then((body,) => {
-        // Oversized bodies are never cached: holding a multi-megabyte string
-        // forever in the replay map is the memory-growth vector. Release the
-        // slot the way SSE responses already do — the next request re-runs.
-        if (body.length > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
-          backend.release(key, meta,);
+        const headers: Record<string, string> = {};
+        snapshot.headers.forEach((value, name,) => {
+          headers[name] = value;
+        },);
+
+        // Oversized bodies are never cached in full: holding a multi-megabyte
+        // string forever in the replay map is the memory-growth vector. But a
+        // SUCCESSFUL mutating 2xx must keep its replay protection — release
+        // the slot and a client retry with the same key would re-execute the
+        // operation. Instead the status/headers are stored with the body
+        // omitted (the closest safe option to the SSE precedent's
+        // metadata-only capture); a retry replays the stored outcome.
+        if (Buffer.byteLength(body,) > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
+          headers["x-idempotency-body"] = "omitted-oversized";
+          backend.recordResponse(key, meta, {
+            status: snapshot.status,
+            headers,
+            body: "",
+            startedAt: Date.now(),
+          },);
+
           getLog()?.warn("idempotency.record_response.body_too_large", {
             module: "idempotency",
             methodRoute: redactKeyForLog(key,),
@@ -222,11 +238,6 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
 
           return;
         }
-
-        const headers: Record<string, string> = {};
-        snapshot.headers.forEach((value, name,) => {
-          headers[name] = value;
-        },);
 
         backend.recordResponse(key, meta, {
           status: snapshot.status,
