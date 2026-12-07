@@ -53,9 +53,9 @@ export interface ExtractAndStoreArgs extends DbOptions {
 export interface ChatQueryArgs extends DbOptions {
   chatId: string;
   /**
-   * Scope the latest-row lookup to one location. When set, rows stored
-   * without a location are excluded; when null/undefined the lookup stays
-   * chat-wide (legacy behavior).
+   * Scope the latest-row lookup to one location. When set, rows stored for
+   * that location win and legacy NULL-location rows remain visible as a
+   * fallback; when null/undefined the lookup stays chat-wide.
    */
   locationId?: string | null;
 }
@@ -139,8 +139,9 @@ export async function extractAndStore(
  * against the previous persisted state.
  *
  * Ordering: `created_at` descending, ties broken by rowid descending.
- * When `locationId` is set, only rows stored for that location are
- * considered, so a snapshot taken elsewhere never leaks into the view.
+ * When `locationId` is set, rows stored for that location and legacy
+ * NULL-location rows are considered (scoped rows ranked first, so a
+ * snapshot taken elsewhere never wins the view).
  * @param args - db handle, chat id, and optional location scope to query
  * @returns the latest snapshot with `analysis` (null when there is no
  *   previous row — first-state semantics), or null when no rows exist
@@ -154,12 +155,25 @@ export async function getLatestGameState(
     .where("chat_id", "=", args.chatId,);
 
   if (args.locationId != null) {
-    query = query.where("location_id", "=", args.locationId,);
+    // Legacy rows (pre-migration-031) carry NULL location_id: keep them
+    // reachable, but rank a location-scoped row above them so a scoped
+    // snapshot wins on equal recency while the fallback stays visible.
+    query = query.where((eb,) =>
+      eb.or([
+        eb("location_id", "=", args.locationId,),
+        eb("location_id", "is", null,),
+      ],)
+    );
+
+    query = query
+      .orderBy(sql`case when location_id = ${args.locationId} then 1 else 0 end`, "desc",)
+      .orderBy("created_at", "desc",)
+      .orderBy(sql`rowid`, "desc",);
+  } else {
+    query = query.orderBy("created_at", "desc",).orderBy(sql`rowid`, "desc",);
   }
 
   const rows = await query
-    .orderBy("created_at", "desc",)
-    .orderBy(sql`rowid`, "desc",)
     .limit(2,)
     .execute();
 

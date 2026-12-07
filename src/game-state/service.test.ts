@@ -268,7 +268,7 @@ describe("game-state service", () => {
       expect(latest?.analysis?.added,).toEqual(["hero",],);
     });
 
-    it("serves legacy NULL-location snapshots until the chat gets a location", async () => {
+    it("serves legacy NULL-location snapshots, also when the chat has a location", async () => {
       const userId = await insertUsers(database, `gs-null-${crypto.randomUUID()}`, "Null",);
       const chatIdLegacy = await insertChats(database, `gs-null-${crypto.randomUUID()}`, userId,);
       await insertGameStates(database, chatIdLegacy, {
@@ -278,7 +278,29 @@ describe("game-state service", () => {
       expect((await getLatestGameState({ database, chatId: chatIdLegacy, },))?.state.entities,)
         .toEqual([entity("hero", 4, 4,),],);
 
-      expect(await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },),).toBeNull();
+      // Legacy fallback: NULL-location rows stay reachable through a scoped
+      // lookup, even though the chat itself carries a location.
+      expect((await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },))?.state.entities,)
+        .toEqual([entity("hero", 4, 4,),],);
+    });
+
+    it("a location-scoped row wins over an equally recent legacy NULL-location row", async () => {
+      const userId = await insertUsers(database, `gs-mix-${crypto.randomUUID()}`, "Mixed",);
+      const mixedChatId = await insertChats(database, `gs-mix-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      await insertGameStates(database, mixedChatId, {
+        state: JSON.stringify(snapshot([entity("legacy", 1, 1,),],),),
+      },);
+
+      await insertGameStates(database, mixedChatId, {
+        state: JSON.stringify(snapshot([entity("scoped", 2, 2,),],),),
+        location_id: "loc-a",
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: mixedChatId, locationId: "loc-a", },);
+      expect(latest?.state.entities,).toEqual([entity("scoped", 2, 2,),],);
     });
 
     it("degrades a legacy invalid row to null instead of a 5xx response", async () => {
@@ -398,9 +420,10 @@ describe("game-state service", () => {
       const atA = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-a", },);
       expect(JSON.parse(JSON.stringify(atA?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
 
-      // Rows from other locations (and legacy chat-wide rows) never leak in.
+      // Rows from other locations never win the view; the legacy chat-wide
+      // row remains visible as the fallback.
       const atB = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-b", },);
-      expect(atB,).toBeNull();
+      expect(atB?.state.entities,).toEqual([entity("hero", 0, 0,),],);
     });
   });
 });
