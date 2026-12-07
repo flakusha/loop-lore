@@ -2572,6 +2572,10 @@
       "range": "Showing",
       "filterCategory": "Category",
       "filterDedupe": "Dedupe key"
+    },
+    "repoAccess": {
+      "status": "Repo access:",
+      "approvals": "Approvals live in the pending escalations section below (read-only here)."
     }
   },
   "branches": {

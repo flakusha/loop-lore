@@ -106,6 +106,7 @@ describe("loadHarnessSettings", () => {
     expect(state.loadingHarnessSettings,).toBe(false,);
     expect(state.harnessSettingsError,).toBe("",);
     expect(state.harnessSettingsEnabled,).toBe(false,);
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
     expect(state.harnessProfileRows,).toHaveLength(2,);
 
     const omp = state.harnessProfileRows[0];
@@ -148,6 +149,28 @@ describe("loadHarnessSettings", () => {
     expect(state.harnessSettingsError,).not.toBe("",);
     expect(state.harnessProfileRows,).toEqual([],);
     expect(state.loadingHarnessSettings,).toBe(false,);
+  });
+
+  test("surfaces the canonical repo-access verdict as read-only state", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+    expect(state.harnessSettingsEnabled,).toBe(false,);
+    expect(state.harnessProfileRows,).toHaveLength(2,);
+  });
+
+  test("a failed reload clears a stale repo-access verdict", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+
+    handler = async () => new Response("", { status: 403, },);
+    await loadHarnessSettings(state,);
+
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
   });
 });
 
