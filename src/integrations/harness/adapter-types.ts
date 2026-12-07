@@ -19,6 +19,7 @@
  */
 
 import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
+import { type HarnessAvailableCommand, } from "./acp-session-update";
 import { type HarnessTurnTranscript, } from "./turn-transcript";
 
 /** Quota report status, as published by harness `_omp/usage`-style reports. */
@@ -185,6 +186,58 @@ export class PermissionDecisionRefusedError extends PermissionAskGoneError {
   }
 }
 
+/** Stable, bounded content blocks accepted by ACP `session/prompt`. */
+export interface HarnessTextContent {
+  type: "text";
+  text: string;
+}
+export interface HarnessImageContent {
+  type: "image";
+  data: string;
+  mimeType: string;
+  uri?: string;
+}
+export interface HarnessResourceContent {
+  type: "resource";
+  resource: { uri: string; text?: string; blob?: string; mimeType?: string };
+}
+export interface HarnessResourceLinkContent {
+  type: "resource_link";
+  uri: string;
+  name: string;
+  mimeType?: string;
+  title?: string;
+  description?: string;
+  size?: number;
+}
+export type HarnessPromptContent =
+  | HarnessTextContent
+  | HarnessImageContent
+  | HarnessResourceContent
+  | HarnessResourceLinkContent;
+/** A plain string prompt keeps working; blocks carry images and resources. */
+export type HarnessPromptInput = string | HarnessPromptContent[];
+
+/**
+ * One auth method from the `initialize` result. Terminal `args`/`env` are
+ * deliberately not copied — they may carry secrets and are never echoed.
+ */
+export interface HarnessAuthMethod {
+  id: string;
+  name: string;
+  description: string | null;
+  type: "agent" | "terminal";
+}
+
+/** Read-only session facts: the adapter's status/session-info surface. */
+export interface HarnessAcpSessionInfo {
+  protocolVersion: number | null;
+  modeId: string | null;
+  authMethods: HarnessAuthMethod[];
+  availableCommands: HarnessAvailableCommand[];
+  logoutSupported: boolean;
+}
+
 /**
  * One live connection to a harness profile. All methods may reject with
  * {@link HarnessAcpError}; the caller records the failure with its breaker.
@@ -200,10 +253,12 @@ export interface HarnessAcpAdapter {
   setModel(modelId: string,): Promise<void>;
   /**
    * Run one prompt turn and collect the response.
-   * @param prompt - the user prompt text
+   * @param prompt - prompt text or bounded structured content blocks
    * @throws {HarnessAcpError} kind `prompt` on failure
    */
   prompt(prompt: string,): Promise<HarnessTurnResult>;
+  /** Structured variant for callers with image/resource blocks; optional for string-only adapters. */
+  promptContent?(prompt: HarnessPromptContent[],): Promise<HarnessTurnResult>;
   /**
    * Cancel the in-flight prompt turn via the `session/cancel` notification.
    * @throws {HarnessAcpError} kind `session` when no live session exists
@@ -221,6 +276,8 @@ export interface HarnessAcpAdapter {
    * the only quota bound on the profile.
    */
   readonly quotaSurface: HarnessQuotaSurface;
+  /** Read-only handshake/session facts; never transport or credential values. */
+  sessionInfo?(): HarnessAcpSessionInfo;
   /** The open server-originated permission request, when one awaits an outcome. */
   pendingPermission(): PendingPermission | null;
   /**

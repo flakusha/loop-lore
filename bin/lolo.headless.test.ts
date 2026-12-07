@@ -284,6 +284,8 @@ describe("bin/lolo.ts dispatch", () => {
       "logout",
       "whoami",
       "byok",
+      "admin",
+      "harness",
       "uninstall",
       "backends",
     ];
@@ -543,6 +545,165 @@ describe("bin/lolo.ts dispatch", () => {
       if (parsed.ok) { expect(parsed.value.error,).toBe(error,); }
     } finally {
       server.stop(true,);
+    }
+  });
+});
+
+describe("bin/lolo.ts admin/harness dispatch", () => {
+  /** Local stub server: exercises the real subprocess without a live backend. */
+  function operatorStub(
+    responder: (request: Request,) => Response,
+  ): {
+    env: Record<string, string | undefined>;
+    calls: { method: string; path: string; auth: string | null }[];
+    stop: () => void;
+  } {
+    const dir = scratchDir("lolo-operator-",);
+    const calls: { method: string; path: string; auth: string | null }[] = [];
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request,) {
+        const url = new URL(request.url,);
+        calls.push({
+          method: request.method,
+          path: `${url.pathname}${url.search}`,
+          auth: request.headers.get("authorization",),
+        },);
+
+        return responder(request,);
+      },
+    },);
+
+    return {
+      env: {
+        ...process.env,
+        LOOP_LORE_STATE_DIR: dir,
+        LOOP_LORE_INSTANCE: `operator-${Math.random().toString(36,).slice(2,)}`,
+        LOOP_LORE_API_BASE_URL: `http://127.0.0.1:${server.port}`,
+      },
+      calls,
+      stop() {
+        server.stop(true,);
+        rmSync(dir, { recursive: true, force: true, },);
+      },
+    };
+  }
+
+  test("admin reads hit the API with the shared token and a JSON envelope", async () => {
+    const stub = operatorStub((request,) => {
+      const path = new URL(request.url,).pathname;
+      return Response.json(path === "/api/health" ? { status: "ok", providers: [], } : { count: 7, },);
+    },);
+
+    try {
+      const health = await runAsync(["admin", "health", "--json", "--token", "tok",], { env: stub.env, },);
+      expect(health.exitCode,).toBe(0,);
+      const parsed = safeJsonParse<{ data?: { status?: string } }>(health.stdout,);
+      expect(parsed.ok && parsed.value.data?.status,).toBe("ok",);
+      expect(stub.calls[0],).toEqual({ method: "GET", path: "/api/health", auth: "Bearer tok", },);
+
+      const users = await runAsync(
+        ["admin", "users", "--page", "2", "--q", "al", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(users.exitCode,).toBe(0,);
+      expect(stub.calls[1]?.path,).toBe("/api/v1/admin/users?page=2&q=al",);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("harness reads and confirmed mutations never boot the TUI", async () => {
+    const stub = operatorStub((request,) => {
+      const path = new URL(request.url,).pathname;
+      return Response.json(path.includes("/cancel",) || path.includes("/approve",) ? { ok: true, } : { items: [], },);
+    },);
+
+    try {
+      const runs = await runAsync(
+        ["harness", "runs", "--limit", "2", "--task-type", "codex", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(runs.exitCode,).toBe(0,);
+      expect(runs.stdout,).not.toContain("Show the full key map",);
+      expect(stub.calls[0]?.path,).toBe("/api/v1/harness/runs?limit=2&taskType=codex",);
+
+      const cancel = await runAsync(
+        ["harness", "queue", "cancel", "turn-1", "--yes", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(cancel.exitCode,).toBe(0,);
+      expect(stub.calls[1],).toEqual({
+        method: "POST",
+        path: "/api/v1/harness/queue/turns/turn-1/cancel",
+        auth: "Bearer tok",
+      },);
+
+      const approve = await runAsync(
+        ["harness", "escalations", "approve", "esc-1", "--yes", "--json", "--token", "tok",],
+        { env: stub.env, },
+      );
+
+      expect(approve.exitCode,).toBe(0,);
+      expect(stub.calls[2]?.path,).toBe("/api/v1/harness/escalations/esc-1/approve",);
+      expect(stub.calls[2]?.method,).toBe("POST",);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("mutations without --yes exit 2 before any request", async () => {
+    const stub = operatorStub(() => Response.json({ ok: true, },));
+
+    try {
+      for (
+        const args of [
+          ["harness", "queue", "cancel", "turn-1", "--json",],
+          ["harness", "escalations", "deny", "esc-1", "--json",],
+        ]
+      ) {
+        const result = await runAsync(args, { env: stub.env, },);
+        expect(result.exitCode,).toBe(2,);
+        expect(result.stderr,).toContain("--yes",);
+      }
+
+      expect(stub.calls,).toHaveLength(0,);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("API errors keep the JSON envelope, human errors go to stderr", async () => {
+    const stub = operatorStub(() => Response.json({ error: "forbidden", }, { status: 403, },));
+
+    try {
+      const json = await runAsync(["admin", "stats", "--json", "--token", "tok",], { env: stub.env, },);
+      expect(json.exitCode,).toBe(1,);
+      const parsed = safeJsonParse<{ error?: string }>(json.stdout,);
+      expect(parsed.ok && parsed.value.error,).toBe("forbidden",);
+
+      const human = await runAsync(["harness", "stats", "--token", "tok",], { env: stub.env, },);
+      expect(human.exitCode,).toBe(1,);
+      expect(human.stderr,).toContain("error: forbidden",);
+    } finally {
+      stub.stop();
+    }
+  });
+
+  test("human output stays flat and readable without --json", async () => {
+    const stub = operatorStub(() => Response.json({ status: "ok", uptime: 3, },));
+
+    try {
+      const result = await runAsync(["admin", "health", "--token", "tok",], { env: stub.env, },);
+      expect(result.exitCode,).toBe(0,);
+      expect(result.stdout,).toContain("status: ok",);
+      expect(result.stdout,).toContain("uptime: 3",);
+    } finally {
+      stub.stop();
     }
   });
 });

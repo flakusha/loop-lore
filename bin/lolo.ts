@@ -23,7 +23,6 @@ import {
 import { login, logout, promptPassword, whoami, } from "../src/cli/login";
 import { loadConfig, } from "../src/config/load";
 import { setEffectiveServerBind, } from "../src/config/state-dir";
-import { createLogger, } from "../src/logger";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
@@ -47,10 +46,31 @@ import type { InferValue, } from "../src/cli/parser";
 
 import { ensureLocalServer, } from "../src/cli/server-autostart";
 
-import { collectDoctorChecks, doctorParser, runDoctorReport, } from "../src/cli/doctor";
 import { initParser, runInit, } from "../src/cli/init";
 import { getDatabase, } from "../src/db";
 
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
+
+import { adminHealth, adminStats, adminUsers, adminWatchdog, } from "../src/cli/admin";
+import {
+  cancelQueueTurn,
+  decideEscalation,
+  harnessEscalations,
+  harnessPermissions,
+  harnessQueue,
+  harnessRun,
+  harnessRuns,
+  harnessStats,
+  harnessUsage,
+} from "../src/cli/harness";
+
+#!/usr/bin/env bun
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// --instance must apply before any config module freezes DATA_DIR at import.
 #!/usr/bin/env bun
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -79,7 +99,7 @@ if (!packageJson.ok) { throw new Error("could not read package.json version",); 
 const VERSION = packageJson.value.version;
 
 const DESCRIPTION = `Subcommands: chat, generate, assets, characters, login, logout, whoami,
-byok, init, doctor, uninstall, backends, help. Run <command> --help for its flags and defaults.
+byok, admin, harness, init, doctor, uninstall, backends, help. Run <command> --help for its flags and defaults.
 
 Defaults: chat create --name untitled; chat history --page 1 --page-size 20;
 generate mints an idempotency key when --idempotency-key is absent.
@@ -125,6 +145,9 @@ lolo uninstall [--purge] [--keep-data] [--backup-first] [--dry-run]
 lolo backends [--strict]
 lolo init [--force] [--with-vendor]
 lolo doctor [--json]
+lolo admin health | stats | watchdog | users [--json]
+lolo harness runs | run <runId> | stats | usage | permissions | queue | escalations [--json]
+lolo harness queue cancel <id> --yes | escalations approve|deny <id> --yes [--json]
 lolo help [command]
 `;
 
@@ -160,6 +183,22 @@ const USAGE: Record<string, string> = {
   backends: "  backends [--json] [--strict]                 Check backend availability",
   init: "  init [--force] [--with-vendor]                  Promote first-boot config (local, no server)",
   doctor: "  doctor [--json]                                Print startup checks (local, no server)",
+  admin: [
+    "  admin health [--json]                       Public health probe",
+    "  admin stats [--json]                        Admin overview counts",
+    "  admin watchdog [--limit N] [--json]          Watchdog event tail",
+    "  admin users [--page N] [--page-size N] [--q Q]",
+    "              [--role R] [--status S] [--json] Paginated user list",
+  ].join("\n",),
+  harness: [
+    "  harness runs [--limit N] [--task-type T] [--result R] [--turn-id ID] [--json]",
+    "  harness run <runId> [--json]",
+    "  harness stats | usage | permissions [--json]",
+    "  harness queue [--batch-id B] [--limit N] [--json]",
+    "  harness queue cancel <id> --yes [--json]",
+    "  harness escalations [--json]",
+    "  harness escalations approve|deny <id> --yes [--json]",
+  ].join("\n",),
   help: "  help [command]                              Show this help text (or one command usage)",
 };
 
@@ -379,11 +418,100 @@ const loloParser = object({
         options: initParser,
       },),
     ),
+    command("doctor", object({ action: constant("doctor",), },),),
     command(
-      "doctor",
+      "admin",
       object({
-        action: constant("doctor",),
-        options: doctorParser,
+        action: constant("admin",),
+        sub: or(
+          command("health", object({ action: constant("health",), },),),
+          command("stats", object({ action: constant("stats",), },),),
+          command(
+            "watchdog",
+            object({
+              action: constant("watchdog",),
+              limit: optional(option("--limit", string(),),),
+            },),
+          ),
+          command(
+            "users",
+            object({
+              action: constant("users",),
+              page: optional(option("--page", string(),),),
+              pageSize: optional(option("--page-size", string(),),),
+              q: optional(option("--q", string(),),),
+              role: optional(option("--role", string(),),),
+              status: optional(option("--status", string(),),),
+            },),
+          ),
+        ),
+      },),
+    ),
+    command(
+      "harness",
+      object({
+        action: constant("harness",),
+        sub: or(
+          command(
+            "runs",
+            object({
+              action: constant("runs",),
+              limit: optional(option("--limit", string(),),),
+              taskType: optional(option("--task-type", string(),),),
+              result: optional(option("--result", string(),),),
+              turnId: optional(option("--turn-id", string(),),),
+            },),
+          ),
+          command(
+            "run",
+            object({ action: constant("run",), runId: argument(string(),), },),
+          ),
+          command("stats", object({ action: constant("stats",), },),),
+          command("usage", object({ action: constant("usage",), },),),
+          command("permissions", object({ action: constant("permissions",), },),),
+          command(
+            "queue",
+            object({
+              action: constant("queue",),
+              batchId: optional(option("--batch-id", string(),),),
+              limit: optional(option("--limit", string(),),),
+              sub: optional(or(
+                command(
+                  "cancel",
+                  object({
+                    action: constant("cancel",),
+                    id: argument(string(),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+              ),),
+            },),
+          ),
+          command(
+            "escalations",
+            object({
+              action: constant("escalations",),
+              sub: optional(or(
+                command(
+                  "approve",
+                  object({
+                    action: constant("approve",),
+                    id: argument(string(),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+                command(
+                  "deny",
+                  object({
+                    action: constant("deny",),
+                    id: argument(string(),),
+                    yes: withDefault(flag("--yes",), false,),
+                  },),
+                ),
+              ),),
+            },),
+          ),
+        ),
       },),
     ),
     command(
@@ -394,7 +522,7 @@ const loloParser = object({
       },),
     ),
   ),
-}, { allowDuplicates: true, },);
+},);
 
 type LoloCommand = InferValue<typeof loloParser>["command"];
 type ChatSub = Extract<LoloCommand, { action: "chat" }>["sub"];
@@ -407,7 +535,10 @@ type BackendsCommand = Extract<LoloCommand, { action: "backends" }>;
 type LoginCommand = Extract<LoloCommand, { action: "login" }>;
 type HelpCommand = Extract<LoloCommand, { action: "help" }>;
 type InitCommand = Extract<LoloCommand, { action: "init" }>;
-type DoctorCommand = Extract<LoloCommand, { action: "doctor" }>;
+type AdminCommand = Extract<LoloCommand, { action: "admin" }>;
+type AdminSub = AdminCommand["sub"];
+type HarnessCommand = Extract<LoloCommand, { action: "harness" }>;
+type HarnessSub = HarnessCommand["sub"];
 function resolveToken(cliToken: string | undefined,): string | undefined {
   return cliToken ?? readSessionToken();
 }
@@ -658,12 +789,12 @@ function runInitCommand(parsed: InitCommand,): void {
 }
 
 /** Local doctor: reuse the shipped report renderer and exit-code contract. */
-async function runDoctorCommand(command: DoctorCommand, json: boolean,): Promise<void> {
+async function runDoctorCommand(json: boolean,): Promise<void> {
   try {
     const report = await collectDoctorChecks(loadConfig(process.cwd(),), getDatabase(),);
     process.exitCode = runDoctorReport({
       report,
-      json: json || command.options.json,
+      json,
       write: (text,) => {
         process.stdout.write(text,);
       },
@@ -671,6 +802,88 @@ async function runDoctorCommand(command: DoctorCommand, json: boolean,): Promise
   } catch (error) {
     process.stderr.write(`error: ${error instanceof Error ? error.message : String(error,)}\n`,);
     process.exitCode = 2;
+  }
+}
+
+/** Admin reads: same JSON envelope and token resolution as the other headless paths. */
+async function runAdmin(
+  sub: AdminSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  switch (sub.action) {
+    case "health":
+      return emit(json, await adminHealth({ token, },),);
+    case "stats":
+      return emit(json, await adminStats({ token, },),);
+    case "watchdog":
+      return emit(json, await adminWatchdog({ token, limit: sub.limit, },),);
+    case "users":
+      return emit(
+        json,
+        await adminUsers({
+          token,
+          page: sub.page,
+          pageSize: sub.pageSize,
+          q: sub.q,
+          role: sub.role,
+          status: sub.status,
+        },),
+      );
+  }
+}
+
+/** Harness reads plus the two explicitly confirmed mutations. */
+async function runHarness(
+  sub: HarnessSub,
+  json: boolean,
+  token: string | undefined,
+): Promise<void> {
+  switch (sub.action) {
+    case "runs":
+      return emit(
+        json,
+        await harnessRuns({
+          token,
+          limit: sub.limit,
+          taskType: sub.taskType,
+          result: sub.result,
+          turnId: sub.turnId,
+        },),
+      );
+    case "run":
+      return emit(json, await harnessRun({ token, runId: sub.runId, },),);
+    case "stats":
+      return emit(json, await harnessStats({ token, },),);
+    case "usage":
+      return emit(json, await harnessUsage({ token, },),);
+    case "permissions":
+      return emit(json, await harnessPermissions({ token, },),);
+    case "queue": {
+      if (sub.sub === undefined) {
+        return emit(json, await harnessQueue({ token, batchId: sub.batchId, limit: sub.limit, },),);
+      }
+
+      if (!sub.sub.yes) {
+        process.stderr.write("error: harness queue cancel needs --yes to confirm\n",);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emit(json, await cancelQueueTurn({ token, id: sub.sub.id, },),);
+    }
+
+    case "escalations": {
+      if (sub.sub === undefined) { return emit(json, await harnessEscalations({ token, },),); }
+
+      if (!sub.sub.yes) {
+        process.stderr.write(`error: harness escalations ${sub.sub.action} needs --yes to confirm\n`,);
+        process.exitCode = 2;
+        return;
+      }
+
+      return emit(json, await decideEscalation({ token, id: sub.sub.id, decision: sub.sub.action, },),);
+    }
   }
 }
 function runHelp(cmd: HelpCommand,): void {
@@ -699,7 +912,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   }
 
   // Pin the effective bind before any token or instance-dir resolution.
-  createLogger();
+  setGlobalLogger(createLogger({ level: "error", },),);
   try {
     setEffectiveServerBind(loadConfig().server,);
   } catch {
@@ -729,7 +942,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   }
 
   if (command.action === "doctor") {
-    await runDoctorCommand(command, parsed.json,);
+    await runDoctorCommand(parsed.json,);
     return;
   }
 
@@ -748,6 +961,8 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   else if (command.action === "characters") { await runCharacters(command.sub, parsed.json, token,); }
   else if (command.action === "help") { runHelp(command,); }
   else if (command.action === "backends") { await runBackends(parsed.json, command,); }
+  else if (command.action === "admin") { await runAdmin(command.sub, parsed.json, token,); }
+  else if (command.action === "harness") { await runHarness(command.sub, parsed.json, token,); }
 }
 
 // Entry-point guard — inert on import; subcommand dispatch and TUI boot

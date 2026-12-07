@@ -9,7 +9,13 @@
 
 import { ChatParticipantRole, } from "../../db/enums-core/actors";
 import { externalToolsEnabled, } from "../../harness/external-tools";
-import { registryEntryFor, roleRank, TOOL_REGISTRY, type ToolRegistryEntry, } from "../../harness/tool-registry";
+import {
+  mcpRegistryEntries,
+  registryEntryFor,
+  roleRank,
+  TOOL_REGISTRY,
+  type ToolRegistryEntry,
+} from "../../harness/tool-registry";
 import { getLogger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import type { ToolDefinition, } from "../../plugins/types";
@@ -36,19 +42,22 @@ import type { ToolDefinition, } from "../../plugins/types";
  * @param agentRole - The actor's assigned plugin agent role id (or null)
  * @param participantRole - The actor's `chat_participants.role_in_chat` (or null)
  * @param rows - registry rows to authorize against (defaults to the shipped registry)
+ * @param mcpRows - discoverable MCP rows (defaults to the configured bridge catalog)
  * @returns The filtered list of plugin tool definitions
  */
 export function gatePluginToolsByRole(
   agentRole: string | null,
   participantRole: string | null = null,
   rows: readonly ToolRegistryEntry[] = TOOL_REGISTRY,
+  mcpRows: readonly ToolRegistryEntry[] = mcpRegistryEntries(),
 ): ToolDefinition[] {
   const pluginTools = registry.getAllTools();
   const auth: GateAuthorization = {
     assigned: Boolean(agentRole,),
     participantRole,
     externalTools: externalToolsEnabled(),
-    rows,
+    // Static rows first: an authored row always wins over a discovered one.
+    rows: [...rows, ...mcpRows,],
   };
 
   if (!agentRole) {

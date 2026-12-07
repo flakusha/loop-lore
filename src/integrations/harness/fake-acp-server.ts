@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // Test fake: one fixture server for the ACP suites; split would scatter the fixture.
-// size-allow: 355
+// size-allow: 400
 
 /**
  * Fake ACP server fixture (test-only; imported exclusively by *.test.ts).
@@ -152,6 +152,8 @@ process.stdin.on("data", (c) => {
       if (process.env.FAKE_MALFORMED) { process.stdout.write("this is not json\n{broken\n"); continue; }
       const initResult = { protocolVersion: process.env.FAKE_PROTOCOL_VERSION ? Number(process.env.FAKE_PROTOCOL_VERSION) : 1, agentInfo: { name: "fake" } };
       if (process.env.FAKE_CAPABILITIES) { initResult.capabilities = JSON.parse(process.env.FAKE_CAPABILITIES); }
+      if (process.env.FAKE_AUTH_METHODS) { initResult.authMethods = JSON.parse(process.env.FAKE_AUTH_METHODS); }
+      if (process.env.FAKE_LOGOUT === "1") { initResult.agentCapabilities = { auth: { logout: {} } }; }
       send({ jsonrpc: "2.0", id: m.id, result: initResult });
     } else if (m.method === "session/new") {
       if (process.env.FAKE_LOG_PARAMS) { logEvent({ event: "session_new", params: m.params }); }
@@ -165,6 +167,9 @@ process.stdin.on("data", (c) => {
           models: { availableModels: models.map((v) => ({ modelId: v, name: v })), currentModelId: models[0] ?? "" },
         } });
         continue;
+      }
+      if (process.env.FAKE_AVAILABLE_COMMANDS) {
+        send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-session-1", update: { sessionUpdate: "available_commands_update", availableCommands: JSON.parse(process.env.FAKE_AVAILABLE_COMMANDS) } } });
       }
       send({ jsonrpc: "2.0", id: m.id, result: {
         sessionId: "fake-session-1",
@@ -204,6 +209,9 @@ process.stdin.on("data", (c) => {
     } else if (m.method === "session/load") {
       activeSession = typeof m.params?.sessionId === "string" && m.params.sessionId !== "" ? m.params.sessionId : activeSession;
       logEvent({ event: "load_session", sessionId: typeof m.params?.sessionId === "string" ? m.params.sessionId : null });
+      if (process.env.FAKE_AVAILABLE_COMMANDS) {
+        send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: activeSession, update: { sessionUpdate: "available_commands_update", availableCommands: JSON.parse(process.env.FAKE_AVAILABLE_COMMANDS) } } });
+      }
       send({ jsonrpc: "2.0", method: "session/update", params: {
         sessionId: activeSession,
         update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_REPLY ?? "ok" } },
@@ -219,11 +227,20 @@ process.stdin.on("data", (c) => {
       if (process.env.FAKE_EXIT_ON_PROMPT && m.params.prompt?.[0]?.text === process.env.FAKE_EXIT_ON_PROMPT) {
         process.exit(1);
       }
+      if (process.env.FAKE_LOG_PROMPT) {
+        logEvent({ event: "prompt", blocks: (m.params?.prompt ?? []).map((b) => ({ type: b?.type, text: typeof b?.text === "string" ? b.text.slice(0, 200) : undefined, dataBytes: typeof b?.data === "string" ? b.data.length : undefined, mimeType: typeof b?.mimeType === "string" ? b.mimeType : undefined })) });
+      }
       runPromptFlow(m.id);
     } else if (m.method === "session/cancel") {
       logEvent({ event: "cancel", sessionId: typeof (m.params ?? {}).sessionId === "string" ? m.params.sessionId : null });
       if (cancelWaiter) { const wake = cancelWaiter; cancelWaiter = null; wake(); }
       if (m.id !== undefined) { send({ jsonrpc: "2.0", id: m.id, result: {} }); }
+    } else if (m.method === "authenticate") {
+      logEvent({ event: "authenticate", methodId: typeof m.params?.methodId === "string" ? m.params.methodId : null });
+      send({ jsonrpc: "2.0", id: m.id, result: {} });
+    } else if (m.method === "logout") {
+      logEvent({ event: "logout" });
+      send({ jsonrpc: "2.0", id: m.id, result: {} });
     } else if (m.method === "_omp/usage") {
       send({ jsonrpc: "2.0", id: m.id, result: { reports: process.env.FAKE_USAGE ? JSON.parse(process.env.FAKE_USAGE) : [] } });
     } else if (m.id !== undefined) {
@@ -297,6 +314,14 @@ export interface FakeAcpEnv {
   FAKE_PROTOCOL_VERSION?: string;
   /** JSON agent capabilities object included in the initialize result. */
   FAKE_CAPABILITIES?: string;
+  /** JSON auth methods included in the initialize result. */
+  FAKE_AUTH_METHODS?: string;
+  /** When set, initialize advertises `auth.logout`. */
+  FAKE_LOGOUT?: string;
+  /** JSON `available_commands_update` catalog sent on session/new and session/load. */
+  FAKE_AVAILABLE_COMMANDS?: string;
+  /** When set, log a bounded shape of each received prompt block array. */
+  FAKE_LOG_PROMPT?: string;
 }
 
 /** One observed client reaction, as logged by the fixture child. */
@@ -309,7 +334,10 @@ export type FakeAcpLogEntry =
   | { event: "delete_session"; sessionId: string | null }
   | { event: "load_session"; sessionId: string | null }
   | { event: "initialize"; params: Record<string, unknown> }
-  | { event: "session_new"; params: Record<string, unknown> };
+  | { event: "session_new"; params: Record<string, unknown> }
+  | { event: "prompt"; blocks: Array<Record<string, unknown>> }
+  | { event: "authenticate"; methodId: string | null }
+  | { event: "logout" };
 
 /** Event discriminators `readLog` accepts. */
 const LOG_EVENTS = new Set([
@@ -322,6 +350,9 @@ const LOG_EVENTS = new Set([
   "load_session",
   "initialize",
   "session_new",
+  "prompt",
+  "authenticate",
+  "logout",
 ],);
 
 /** Narrow a parsed log line to a known event shape. */

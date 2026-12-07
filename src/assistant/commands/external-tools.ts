@@ -9,9 +9,12 @@
  * Output comes back as a system message: dispatchCommand inserts it into the
  * chat row set, which is what the web assistant and TUI both render.
  */
+import type { McpConfig, } from "../../config/schema";
 import {
   catalogLines,
   filterRegistry,
+  mcpRegistryEntries,
+  mcpToolDefinitions,
   schemaFor,
   TOOL_REGISTRY,
   type ToolRegistryEntry,
@@ -67,6 +70,9 @@ export interface ExternalCommandDeps {
   readonly toolsForRoot?: (root: string,) => readonly ToolDefinition[];
   /** Registry entries the /tools surface resolves against (test seam). */
   registry?: readonly ToolRegistryEntry[];
+  /** MCP config/definition seams; production reads `[mcp]` and the bridge lazily. */
+  readonly mcpConfig?: McpConfig;
+  readonly mcpTools?: readonly ToolDefinition[];
 }
 
 /** Local extension: harness tools read `scope` without a plugin-package change. */
@@ -130,6 +136,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
   const rtkTool = deps.rtkTool ?? rtkRunTool;
   const ctxTool = deps.ctxTool ?? ctxCallTool;
   const execute = deps.execute ?? executePluginTool;
+  const mcpOptions = { config: deps.mcpConfig, tools: deps.mcpTools, };
 
   /** Resolve an optional `--worktree` flag; no flag keeps the default tools. */
   const resolveInvocation = async (
@@ -219,11 +226,12 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     if (!enabled()) { return disabledResult("tools",); }
     const [selector,] = args;
     const role = ctx.userRole ?? null;
-    const registry = deps.registry ?? TOOL_REGISTRY;
+    const registry = [...(deps.registry ?? TOOL_REGISTRY), ...mcpRegistryEntries(mcpOptions,),];
+    const mcpDefinitions = Object.fromEntries(mcpToolDefinitions(mcpOptions,).map((tool,) => [tool.name, tool,]),);
     if (selector) {
       // Schema expansion is role-filtered like the catalog: a tool above the
       // caller's rank is simply unknown to them.
-      const schema = schemaFor(selector, filterRegistry({ role, allowWrite: true, }, registry,),);
+      const schema = schemaFor(selector, filterRegistry({ role, allowWrite: true, }, registry,), mcpDefinitions,);
       if (!schema) {
         const known = filterRegistry({ role, allowWrite: true, }, registry,).map((e,) => e.name).join(", ",) || "none";
         return { systemMessage: `Unknown tool ${selector}. Registered: ${known}.`, handled: true, };
@@ -239,7 +247,33 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     };
   };
 
-  return { rtk, ctx, tools, };
+  // /mcp calls a bridge-registered tool through the same executor as /rtk
+  // and /ctx — no second execution path, and no connection made here.
+  const mcp: CommandHandler = async (args, ctx,) => {
+    if (!enabled()) { return disabledResult("mcp",); }
+    const [name, ...rest] = args;
+    if (!name || rest.length === 0) {
+      return { systemMessage: "Usage: /mcp <namespace__tool> <json-args>", handled: true, };
+    }
+
+    const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
+    if (!parsedResult.ok) { return { systemMessage: "Invalid JSON args for /mcp.", handled: true, }; }
+    const parsed = parsedResult.value;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed,)) {
+      return { systemMessage: "/mcp args must be a JSON object.", handled: true, };
+    }
+
+    const defs = mcpToolDefinitions(mcpOptions,);
+    const tool = defs.find((def,) => def.name === name);
+    if (!tool) {
+      const known = defs.map((def,) => def.name).join(", ",) || "none";
+      return { systemMessage: `Unknown MCP tool ${name}. Registered: ${known}.`, handled: true, };
+    }
+
+    return formatResult(name, await execute(tool, parsed as Record<string, unknown>, toolContext(ctx,),),);
+  };
+
+  return { rtk, ctx, tools, mcp, };
 }
 
 const commands = createExternalToolCommands();
@@ -264,4 +298,12 @@ registerCommand("tools", commands.tools, {
   available: false,
   capabilities: ["read-lore",],
   limits: { timeoutMs: 5_000, memoryMb: 64, },
+},);
+
+// MCP tools stay hidden like /rtk and /ctx; callers need the external flag.
+registerCommand("mcp", commands.mcp, {
+  available: false,
+  requiredRole: "owner",
+  capabilities: ["admin-only", "read-lore", "write-lore",],
+  limits: { timeoutMs: 25_000, memoryMb: 64, },
 },);

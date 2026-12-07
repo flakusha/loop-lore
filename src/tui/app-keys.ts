@@ -110,8 +110,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F4 is
-    // reserved by TASK-harness-topic-tui-surface, F5 is refresh.
+    // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F5 is refresh.
     if (matchesKey(data, "f1",)) {
       if (chatPicker.isVisible()) {
         chatPicker.hide();
@@ -147,8 +146,7 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // F6 - toggle the models overlay. F4 stays reserved by
-    // TASK-harness-topic-tui-surface; F6 is the next free key in this block.
+    // F6 - toggle the models overlay; F5 is refresh, so F6 is the next free key.
     if (matchesKey(data, "f6",)) {
       if (models.isVisible()) {
         models.hide();

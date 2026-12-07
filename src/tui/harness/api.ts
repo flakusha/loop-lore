@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 350
+
 import type { Static, } from "@sinclair/typebox";
 import type {
+  HarnessEscalationDecisionResponse,
+  HarnessEscalationsResponse,
   HarnessPendingPermission,
   HarnessPermissionDecisionResponse,
   HarnessPermissionsView,
+  HarnessQueueCancelResponse,
+  HarnessQueueEnqueueResponse,
+  HarnessQueueResponse,
+  HarnessSandboxFilesSchema,
+  HarnessSettingsView,
 } from "../../frontend/alpine/admin-harness-schema";
-import { jsonParseOr, safeFetch as _realFetch, } from "../../utils";
+import { jsonParseOr, safeFetch as _realFetch, safeJsonStringify, } from "../../utils";
 import { API_BASE, } from "../chat";
 import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
@@ -159,26 +168,42 @@ export async function decidePermission(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<PermissionDecisionResponse>> {
   const url = `${API_BASE}/api/v1/harness/permissions/${encodeURIComponent(id,)}/${decision}`;
-  return buildResult(await postDecision(url, sessionToken,),);
+  return buildResult(await sendJson<PermissionDecisionResponse>(url, "POST", sessionToken,),);
 }
 
 /**
- * Post the decision and keep the server's message.
- * @param url - the decision endpoint
+ * Write through a raw fetch so the server's refusal message survives a
+ * non-2xx response (`safeFetch` drops that body).
+ * @param url - the endpoint
+ * @param method - POST for decisions/enqueue/cancel, PUT for settings
  * @param sessionToken - admin session token
+ * @param body - JSON body; omitted for bodyless decisions and cancellations
  * @returns the raw fetch result: the body on success, the message on failure
  */
-async function postDecision(
+async function sendJson<T,>(
   url: string,
+  method: "POST" | "PUT",
   sessionToken: string | undefined,
-): Promise<RawFetchResult<PermissionDecisionResponse>> {
+  body?: unknown,
+): Promise<RawFetchResult<T>> {
+  let encodedBody: string | undefined;
+  if (body !== undefined) {
+    const encoded = safeJsonStringify(body,);
+    if (!encoded.ok) { return { ok: false, error: encoded.error, }; }
+    encodedBody = encoded.value;
+  }
+
   let response: Response;
   let text: string;
   try {
     // eslint-disable-next-line no-restricted-syntax -- raw Response: safeFetch drops the error body for non-2xx.
     response = await fetch(url, {
-      method: "POST",
-      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {},
+      method,
+      headers: {
+        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json", }),
+      },
+      ...(encodedBody === undefined ? {} : { body: encodedBody, }),
       signal: AbortSignal.timeout(30000,),
     },);
 
@@ -199,8 +224,8 @@ async function postDecision(
     };
   }
 
-  const body = bodyObject(text,);
-  return { ok: true, data: (body as PermissionDecisionResponse | null) ?? { ok: true, }, status: response.status, };
+  const parsed = bodyObject(text,);
+  return { ok: true, data: (parsed as T | null) ?? ({ ok: true, } as T), status: response.status, };
 }
 
 /**
@@ -214,4 +239,151 @@ function bodyObject(text: string,): Record<string, unknown> | null {
   if (typeof parsed !== "object" || parsed === null) { return null; }
 
   return parsed as Record<string, unknown>;
+}
+
+export type QueueResponse = Static<typeof HarnessQueueResponse>;
+export type QueuedTurn = QueueResponse["items"][number];
+export type QueueEnqueueResponse = Static<typeof HarnessQueueEnqueueResponse>;
+export type QueueCancelResponse = Static<typeof HarnessQueueCancelResponse>;
+export type EscalationsResponse = Static<typeof HarnessEscalationsResponse>;
+export type Escalation = EscalationsResponse["items"][number];
+export type EscalationDecisionResponse = Static<typeof HarnessEscalationDecisionResponse>;
+export type SandboxFiles = Static<typeof HarnessSandboxFilesSchema>;
+
+/** One enqueue input; the route validates the model, principal and worktree. */
+export interface QueueTurnInput {
+  profile: string;
+  prompt: string;
+  chatId: string;
+  actorId: string;
+  turnKey?: string;
+  model?: string;
+  priority?: number;
+  deadline?: string;
+  worktreeRef?: string;
+}
+
+/** Settings patch; omitted fields are left untouched by the server. */
+export interface HarnessSettingsPatch {
+  enabled?: boolean;
+  acknowledgements?: Record<string, boolean>;
+  repoAccessEnabled?: boolean;
+}
+
+/**
+ * List harness turns, newest first.
+ * @param limit - optional row cap
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the turns and live occupancy
+ */
+export async function loadQueue(
+  limit: number | undefined,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueResponse>> {
+  const suffix = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit,),)}`;
+  return doFetch(`${API_BASE}/api/v1/harness/queue${suffix}`, sessionToken,);
+}
+
+/**
+ * Enqueue one or more turns as a batch.
+ * @param turns - the turns to queue
+ * @param sessionToken - admin session token
+ * @param batchId - optional caller-supplied batch id
+ * @returns the fetch result carrying the accepted turn ids
+ */
+export async function enqueueTurns(
+  turns: QueueTurnInput[],
+  sessionToken: string | undefined,
+  batchId?: string,
+): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
+  const body = batchId === undefined ? { turns, } : { turns, batchId, };
+  return buildResult(
+    await sendJson<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, "POST", sessionToken, body,),
+  );
+}
+
+/**
+ * Cancel a turn that has not started. The route owns the queued-only rule.
+ * @param id - the queued turn id
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the cancellation acknowledgement
+ */
+export async function cancelQueueTurn(
+  id: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueCancelResponse>> {
+  const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/cancel`;
+  return buildResult(await sendJson<QueueCancelResponse>(url, "POST", sessionToken,),);
+}
+
+/**
+ * List the pending repo-access escalations (oldest first).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the parked requests
+ */
+export async function loadEscalations(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationsResponse>> {
+  return doFetch(`${API_BASE}/api/v1/harness/escalations`, sessionToken,);
+}
+
+/**
+ * Approve or deny one escalation. No request is auto-approved.
+ * @param id - the escalation id
+ * @param decision - `approve` or `deny`
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the decision acknowledgement
+ */
+export async function decideEscalation(
+  id: string,
+  decision: PermissionDecision,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationDecisionResponse>> {
+  const url = `${API_BASE}/api/v1/harness/escalations/${encodeURIComponent(id,)}/${decision}`;
+  return buildResult(await sendJson<EscalationDecisionResponse>(url, "POST", sessionToken,),);
+}
+
+/**
+ * Read the harness master switch and per-profile ToS acknowledgements.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view
+ */
+export async function loadSettings(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<HarnessSettingsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/settings`, sessionToken,);
+}
+
+/**
+ * Save harness settings; omitted fields are not written.
+ * @param patch - the fields to change
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view after the save
+ */
+export async function saveSettings(
+  patch: HarnessSettingsPatch,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<HarnessSettingsView>> {
+  return buildResult(
+    await sendJson<HarnessSettingsView>(`${API_BASE}/api/v1/harness/settings`, "PUT", sessionToken, patch,),
+  );
+}
+
+/**
+ * List one level of a run's sandbox tree (the route's read-only file surface).
+ * @param runId - the run whose sandbox is listed
+ * @param relPath - repo-relative directory inside the sandbox, "" for the root
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the directory entries
+ */
+export async function loadRunFiles(
+  runId: string,
+  relPath: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SandboxFiles>> {
+  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}/files?path=${
+    encodeURIComponent(relPath,)
+  }`;
+
+  return doFetch(url, sessionToken,);
 }

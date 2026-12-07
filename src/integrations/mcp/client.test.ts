@@ -14,7 +14,15 @@ import { createMcpBridgePlugin, } from "../../../packages/plugins/core/mcp-bridg
 import type { McpServerEntry, } from "../../config/schema";
 import type { PluginContext, } from "../../plugins/types";
 import type { McpClientConfig, McpClientLike, McpToolInfo, } from "./client";
-import { McpClient, mcpToolToDefinition, toolErrorResult, transportFor, } from "./client";
+import {
+  MAX_MCP_RESULT_CHARS,
+  MAX_MCP_TOOLS,
+  McpClient,
+  mcpErrorText,
+  mcpToolToDefinition,
+  toolErrorResult,
+  transportFor,
+} from "./client";
 
 const SERVER: McpServerEntry = { transport: "stdio", command: "lean-ctx", allowlist: ["ctx_read",], timeoutMs: 1234, };
 const CONFIG: McpClientConfig = { namespace: "lean-ctx", server: SERVER, };
@@ -193,6 +201,39 @@ describe("createMcpBridgePlugin", () => {
     await other.onLoad?.({} as PluginContext,);
     expect(connect,).not.toHaveBeenCalled();
   });
+
+  test("redacts credentials in the unavailable-server warning", async () => {
+    const warnings: string[] = [];
+    const logger = {
+      info() {},
+      error() {},
+      debug() {},
+      warn: (message: string, meta: { error: string },) => {
+        warnings.push(`${message} ${meta.error}`,);
+      },
+    };
+
+    const context = { registerTool() {}, logger, } as unknown as PluginContext;
+    const manifest = createMcpBridgePlugin({
+      config: {
+        enabled: true,
+        servers: { files: { transport: "http", url: "http://127.0.0.1:1/mcp", allowlist: ["read_file",], }, },
+      },
+      createClient: () =>
+        newClient({
+          connect: mock(async () => {
+            throw new Error("connect https://user:pass@example.com/mcp?token=s3cr3t failed: Bearer abc123",);
+          },),
+        },),
+    },);
+
+    await manifest.onLoad?.(context,);
+    const logged = warnings.join("\n",);
+    expect(logged,).toContain("MCP server unavailable",);
+    expect(logged,).not.toContain("pass@",);
+    expect(logged,).not.toContain("s3cr3t",);
+    expect(logged,).not.toContain("abc123",);
+  });
 });
 
 describe("toolErrorResult", () => {
@@ -206,5 +247,46 @@ describe("toolErrorResult", () => {
       content: '{"error":"plain failure"}',
       isError: true,
     },);
+  });
+});
+
+describe("bounded MCP listing and results", () => {
+  test("listTools caps a large remote listing", async () => {
+    const tools = Array.from({ length: MAX_MCP_TOOLS + 10, }, (_, i,) => ({
+      name: `tool_${i}`,
+      inputSchema: { type: "object", },
+    }),);
+
+    const client = newClient({ listTools: mock(async () => ({ tools, })), },);
+    const listed = await client.listTools();
+    expect(listed.length,).toBe(MAX_MCP_TOOLS,);
+  });
+
+  test("a tool result caps text and non-text output but keeps isError", async () => {
+    const client = newClient({
+      callTool: mock(async () => ({
+        content: [
+          { type: "text", text: "x".repeat(MAX_MCP_RESULT_CHARS + 100,), },
+          ...Array.from({ length: 12, }, () => ({ type: "image", data: "y", }),),
+        ],
+        isError: true,
+      })),
+    },);
+
+    const result = await client.callTool("big", {},);
+    expect(result.isError,).toBe(true,);
+    expect(result.content.length,).toBeLessThan(MAX_MCP_RESULT_CHARS + 100,);
+    expect(result.content,).toContain("truncated after",);
+    const blocks = result.metadata?.nonTextContent;
+    expect(Array.isArray(blocks,) ? blocks.length : 0,).toBe(8,);
+  });
+
+  test("credential-bearing errors are redacted before they become results", () => {
+    const message = "fetch https://user:pass@example.com/mcp?token=s3cr3t failed: Bearer abc123";
+    const redacted = mcpErrorText(new Error(message,),);
+    expect(redacted,).not.toContain("pass@",);
+    expect(redacted,).not.toContain("s3cr3t",);
+    expect(redacted,).not.toContain("abc123",);
+    expect(toolErrorResult(new Error(message,),).content,).not.toContain("s3cr3t",);
   });
 });

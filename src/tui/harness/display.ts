@@ -3,8 +3,15 @@
 
 import { safeJsonStringify, } from "../../utils";
 import { escapeMarkup, } from "../markup";
-import type { PendingPermission, } from "./api";
-import type { HarnessProfileUsage, HarnessResult, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
+import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, } from "./api";
+import type {
+  HarnessProfileUsage,
+  HarnessResult,
+  HarnessRunDetail,
+  HarnessRunSummary,
+  HarnessSettingsView,
+  HarnessStats,
+} from "./types";
 
 const MAX_TASK_LEN = 48;
 /** Longest raw-input preview kept on one pending-ask line. */
@@ -203,5 +210,68 @@ export function formatUsage(rows: HarnessProfileUsage[] | undefined,): string {
 
       return `${escapeMarkup(row.profile,)}  ${tokens}  ${rpm}  breaker ${row.breakerOpen ? "open" : "closed"}`;
     },),
+  ].join("\n",);
+}
+
+/**
+ * Format one queued turn. The prompt is deliberately omitted: it is
+ * operator-supplied text and can carry secrets.
+ * @param turn - a listed turn
+ * @returns one blessed markup line
+ */
+export function formatQueueTurn(turn: QueuedTurn,): string {
+  return `${escapeMarkup(turn.profile,)}  {blue-fg}${escapeMarkup(turn.status,)}{/blue-fg}  ${
+    escapeMarkup(turn.chatId,)
+  }  ${escapeMarkup(turn.id.slice(0, 8,),)}`;
+}
+
+/**
+ * Format one pending escalation. Rationale is shortened with the same
+ * single-line preview the permission rows use.
+ * @param item - a parked repo-access request
+ * @returns one blessed markup line
+ */
+export function formatEscalation(item: Escalation,): string {
+  return `${escapeMarkup(item.kind,)}  ${escapeMarkup(item.subjectId,)}  ${escapeMarkup(item.targetPath,)}  {gray-fg}${
+    escapeMarkup(formatPermissionInput(item.rationale,),)
+  }{/gray-fg}`;
+}
+
+/**
+ * Format the master-switch line of the harness settings view.
+ * @param settings - the decoded settings response
+ * @returns one blessed markup line
+ */
+export function formatSettingsSummary(settings: HarnessSettingsView,): string {
+  const repo = settings.repoAccessEnabled === undefined ? "—" : settings.repoAccessEnabled ? "on" : "off";
+  return `{bold}Harness settings{/bold}  enabled ${settings.enabled ? "on" : "off"}  repoAccess ${repo}`;
+}
+
+/**
+ * Format one settings profile row (name, flavor, ToS state, ToS note key).
+ * @param profile - one configured harness profile
+ * @returns one blessed markup line
+ */
+export function formatSettingsProfile(profile: HarnessSettingsView["profiles"][number],): string {
+  const ack = profile.tosGrayzoneAcknowledged ? "{green-fg}ack{/green-fg}" : "{red-fg}pending{/red-fg}";
+  return `${escapeMarkup(profile.name,)}  ${escapeMarkup(profile.flavor,)}  ToS ${ack}  ${
+    escapeMarkup(profile.noteKey,)
+  }`;
+}
+
+/**
+ * Format one level of a run's sandbox listing. Names and paths are escaped;
+ * file contents are never fetched by this surface.
+ * @param files - the decoded listing
+ * @returns blessed markup lines for the files pane
+ */
+export function formatRunFiles(files: SandboxFiles,): string {
+  return [
+    `{bold}Run files{/bold} /${escapeMarkup(files.path,)}`,
+    ...files.entries.map((entry,) =>
+      `${entry.type === "dir" ? "/" : " "} ${escapeMarkup(entry.name,)}  ${
+        entry.type === "file" ? `${entry.size}b` : "dir"
+      }`
+    ),
   ].join("\n",);
 }

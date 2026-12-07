@@ -13,7 +13,7 @@
 import type { McpConfig, } from "../../../../src/config/schema";
 import { loadConfig, } from "../../../../src/config/load";
 import type { McpClientConfig, } from "../../../../src/integrations/mcp/client";
-import { McpClient, mcpToolToDefinition, } from "../../../../src/integrations/mcp/client";
+import { McpClient, mcpErrorText, mcpToolToDefinition, } from "../../../../src/integrations/mcp/client";
 import { registry, } from "../../../../src/plugins/registry";
 import type { PluginManifest, } from "../../../../src/plugins/types";
 
@@ -76,7 +76,7 @@ export function createMcpBridgePlugin(deps: McpBridgeDeps = {},): PluginManifest
           if (client) { await client.close().catch(() => {}); }
           context.logger.warn("MCP server unavailable — no tools registered", {
             namespace,
-            error: error instanceof Error ? error.message : String(error),
+            error: mcpErrorText(error,),
           },);
         }
       }

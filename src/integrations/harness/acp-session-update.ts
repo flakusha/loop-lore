@@ -22,6 +22,8 @@
  * - `plan` (v1) / `plan_update` (v2):
  *   `{ update: { sessionUpdate: "plan", entries: [{ content, priority }] } }`
  *   `{ update: { sessionUpdate: "plan_update", plan: { planId, entries: [{ content, priority }] } } }`
+ * - `available_commands_update`:
+ *   `{ update: { sessionUpdate: "available_commands_update", availableCommands: [{ name, description, input?: { hint } }] } }`
  */
 
 import { jsonStringifyOr, } from "../../utils";
@@ -59,6 +61,10 @@ export type HarnessTurnEvent =
     planId: string | null;
     /** Entries in the order the harness sent them. */
     entries: HarnessPlanEntry[];
+  }
+  | {
+    type: "commands";
+    commands: HarnessAvailableCommand[];
   };
 
 /** One step of an agent-reported plan: what to do and how urgent it is. */
@@ -69,11 +75,27 @@ export interface HarnessPlanEntry {
   priority: string | null;
 }
 
+/** One slash command advertised by an ACP agent for the session. */
+export interface HarnessAvailableCommand {
+  /** Command name, without the leading slash, as advertised on the wire. */
+  name: string;
+  /** Human-readable description of the command. */
+  description: string;
+  /** Optional argument hint, when the agent declared one. */
+  hint?: string;
+}
+
+/** Caps on one `available_commands_update`: descriptive fields only, never wire extras. */
+const MAX_AVAILABLE_COMMANDS = 64;
+const MAX_COMMAND_NAME_CHARS = 64;
+const MAX_COMMAND_DESCRIPTION_CHARS = 512;
+const MAX_COMMAND_HINT_CHARS = 256;
+
 /**
  * The events the transcript collector folds. `usage` is telemetry about the
  * session, not turn content, so it stays out of the transcript.
  */
-export type HarnessContentEvent = Exclude<HarnessTurnEvent, { type: "usage" }>;
+export type HarnessContentEvent = Exclude<HarnessTurnEvent, { type: "usage" } | { type: "commands" }>;
 
 /** Tool-call statuses that mean the call is over — only these become rows. */
 const TERMINAL_TOOL_STATUSES = new Set(["completed", "failed",],);
@@ -145,6 +167,39 @@ function planEvent(update: Record<string, unknown>,): HarnessTurnEvent[] {
 
   if (entries.length === 0) { return []; }
   return [{ type: "plan", planId: plan ? asString(plan["planId"],) : null, entries, },];
+}
+
+/**
+ * Narrow an agent's `available_commands_update` to the catalog loop-lore
+ * retains. Only stable descriptive fields cross the boundary: wire extras
+ * (args, env, metadata) are dropped and every list/string is bounded so a
+ * hostile agent cannot push an unbounded catalog into adapter state.
+ * @param update - the raw `update` object
+ */
+function availableCommandsEvent(update: Record<string, unknown>,): HarnessTurnEvent[] {
+  const raw = Array.isArray(update.availableCommands,) ? update.availableCommands : [];
+  const commands: HarnessAvailableCommand[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const entry = asRecord(item,);
+    const name = entry ? asString(entry.name,) : null;
+    const description = entry ? asString(entry.description,) : null;
+    if (!name || !description) { continue; }
+    const boundedName = name.slice(0, MAX_COMMAND_NAME_CHARS,);
+    if (seen.has(boundedName,)) { continue; }
+    seen.add(boundedName,);
+    const input = entry ? asRecord(entry.input,) : null;
+    const hint = input ? asString(input.hint,) : null;
+    commands.push({
+      name: boundedName,
+      description: description.slice(0, MAX_COMMAND_DESCRIPTION_CHARS,),
+      ...(hint ? { hint: hint.slice(0, MAX_COMMAND_HINT_CHARS,), } : {}),
+    },);
+
+    if (commands.length >= MAX_AVAILABLE_COMMANDS) { break; }
+  }
+
+  return commands.length > 0 ? [{ type: "commands", commands, },] : [];
 }
 
 /** Narrow an unknown value to an entry list, or empty. */
@@ -261,6 +316,10 @@ export function narrowSessionUpdate(params: unknown,): HarnessTurnEvent[] {
 
   if (variant === "plan" || variant === "plan_update") {
     return planEvent(update,);
+  }
+
+  if (variant === "available_commands_update") {
+    return availableCommandsEvent(update,);
   }
 
   if (variant === "usage_update") {

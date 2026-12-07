@@ -16,9 +16,19 @@ import { Client, } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport, } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport, } from "@modelcontextprotocol/sdk/shared/transport.js";
-import type { McpServerEntry, } from "../../config/schema";
+import { loadConfig, } from "../../config/load";
+import type { McpConfig, McpServerEntry, } from "../../config/schema";
+import { ChatParticipantRole, } from "../../db/enums-core/actors";
+import type { ToolRegistryEntry, } from "../../harness/tool-registry";
+import { registry, } from "../../plugins/registry";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { jsonStringifyOr, } from "../../utils";
+/** Bound the advertised tool list so one server cannot flood a turn. */
+export const MAX_MCP_TOOLS = 50;
+/** Bound a single tool result before it re-enters the model turn. */
+export const MAX_MCP_RESULT_CHARS = 64 * 1024;
+/** Non-text blocks are capped alongside `content`. */
+const MAX_MCP_NON_TEXT_BLOCKS = 8;
 
 /** One configured server plus the registry namespace its tools are given. */
 export interface McpClientConfig {
@@ -93,9 +103,10 @@ export class McpClient {
   }
 
   /** List tools, dropping malformed schemas instead of registering them. */
-  async listTools(): Promise<McpToolInfo[]> {
+  async listTools(limit = MAX_MCP_TOOLS,): Promise<McpToolInfo[]> {
     const result = await this.client.listTools();
-    return result.tools.filter(isMcpTool,);
+    const cap = Math.max(0, Math.min(limit, MAX_MCP_TOOLS,),);
+    return result.tools.filter(isMcpTool,).slice(0, cap,);
   }
 
   /** Call a remote tool; every failure becomes an error result, never a throw. */
@@ -158,10 +169,19 @@ export function mcpToolToDefinition(
   };
 }
 
+/** Strip userinfo, bearer tokens and secret-looking query values from error text. */
+export function mcpErrorText(error: unknown,): string {
+  const message = error instanceof Error ? error.message : String(error,);
+  return message
+    .replace(/\/\/[^/@\s]+@/g, "//***@",)
+    .replace(/\b(Bearer|token|api[_-]?key|authorization)\s+([^\s,;]+)/gi, "$1 ***",)
+    .replace(/([?&](?:token|key|api[_-]?key|access_token)=)[^&#\s]+/gi, "$1***",);
+}
+
 /** Canonical error shape shared with `executePluginTool`. */
 export function toolErrorResult(error: unknown,): ToolResult {
   return {
-    content: jsonStringifyOr({ error: error instanceof Error ? error.message : String(error,), },),
+    content: jsonStringifyOr({ error: mcpErrorText(error,), },),
     isError: true,
   };
 }
@@ -178,8 +198,12 @@ function mcpResultToToolResult(raw: unknown,): ToolResult {
     else { other.push(block,); }
   }
 
-  const content = texts.length > 0 ? texts.join("\n",) : jsonStringifyOr(raw,);
-  const metadata = other.length > 0 ? { nonTextContent: other, } : undefined;
+  const joined = texts.length > 0 ? texts.join("\n",) : jsonStringifyOr(raw,);
+  const content = joined.length > MAX_MCP_RESULT_CHARS
+    ? `${joined.slice(0, MAX_MCP_RESULT_CHARS,)}\n… truncated after ${MAX_MCP_RESULT_CHARS} characters`
+    : joined;
+
+  const metadata = other.length > 0 ? { nonTextContent: other.slice(0, MAX_MCP_NON_TEXT_BLOCKS,), } : undefined;
   return metadata
     ? { content, metadata, isError: record?.isError === true, }
     : { content, isError: record?.isError === true, };
@@ -202,4 +226,73 @@ function asRecord(value: unknown,): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value,)
     ? value as Record<string, unknown>
     : undefined;
+}
+
+/** Native namespaces already shipped as first-class tools — never duplicate them. */
+const MCP_NATIVE_NAMESPACES = new Set(["rtk", "lean-ctx",],);
+
+/** Seams for MCP catalog discovery; no client, transport or network is created. */
+export interface McpDiscoveryOptions {
+  config?: McpConfig;
+  tools?: readonly ToolDefinition[];
+}
+
+/** Resolve config and definitions without connecting to any server. */
+function mcpDiscoveryContext(options: McpDiscoveryOptions,) {
+  let config = options.config;
+  if (config === undefined) {
+    try {
+      config = loadConfig().mcp;
+    } catch {
+      config = undefined;
+    }
+  }
+
+  return { config, tools: options.tools ?? registry.getAllTools(), };
+}
+
+/** Fail-closed metadata shared by every MCP row. */
+const MCP_ROW = {
+  domain: "mcp",
+  cost: "cheap",
+  sideEffects: "write",
+  minRole: ChatParticipantRole.Guest,
+  requiresExternalTools: true,
+  discoveryOnly: false,
+  vendor: null,
+} satisfies Partial<ToolRegistryEntry>;
+
+/**
+ * Registry rows for MCP tools already registered by the core bridge plugin.
+ * Unreachable or unregistered tools are omitted; nothing connects here.
+ * @param options config/definition seams (production uses the defaults)
+ * @returns metadata rows limited to MAX_MCP_TOOLS
+ */
+export function mcpRegistryEntries(options: McpDiscoveryOptions = {},): ToolRegistryEntry[] {
+  const { config, tools, } = mcpDiscoveryContext(options,);
+  if (!config?.enabled) { return []; }
+  const registered = new Set(tools.map((tool,) => tool.name),);
+  const rows: ToolRegistryEntry[] = [];
+  for (const [namespace, server,] of Object.entries(config.servers ?? {},)) {
+    if (server.enabled === false || MCP_NATIVE_NAMESPACES.has(namespace,)) { continue; }
+    for (const toolName of (server.allowlist ?? []).slice(0, MAX_MCP_TOOLS,)) {
+      const name = `${namespace}__${toolName}`;
+      if (!registered.has(name,) || rows.some((row,) => row.name === name)) { continue; }
+      rows.push({ name, ...MCP_ROW, },);
+      if (rows.length >= MAX_MCP_TOOLS) { return rows; }
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * The callable MCP definitions the assistant commands may invoke.
+ * @param options config/definition seams
+ * @returns bridge-registered definitions matching the configured allowlists
+ */
+export function mcpToolDefinitions(options: McpDiscoveryOptions = {},): readonly ToolDefinition[] {
+  const { config, tools, } = mcpDiscoveryContext(options,);
+  const allowed = new Set(mcpRegistryEntries({ config, tools, },).map((row,) => row.name),);
+  return tools.filter((tool,) => allowed.has(tool.name,));
 }

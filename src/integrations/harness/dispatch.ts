@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 319
+// size-allow: 385
 // Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
 
 /**
@@ -47,6 +47,7 @@ import {
   loadAliasRegistry,
   type ModelIdentity,
 } from "../../models/free-to-paid-alias";
+import { hashId, record, } from "../../telemetry/service";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, } from "./adapter-types";
@@ -70,7 +71,7 @@ import { createHarnessTurnSink, } from "./turn-sink";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 319
+// size-allow: 385
 // Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
 /**
  * dispatch.ts — the production caller of the outbound ACP stack.
@@ -497,6 +498,20 @@ export async function dispatchHarnessTurn(
     : undefined;
 
   const startedAt = Date.now();
+  // Metadata only: no prompt text, tool arguments or credential values.
+  void record(options.database, {
+    eventType: "harness.turn.started",
+    sessionId: turnKey,
+    userId: options.userId,
+    chatId: options.chatId,
+    data: {
+      taskType: HARNESS_TASK_TYPE,
+      profile: options.profile ?? null,
+      tier: options.tier ?? null,
+      requestedModel: options.requestedModel ?? null,
+    },
+  },);
+
   let attributed: AttributedTurn;
   try {
     attributed = await options.runtime.selector.runTurn(
@@ -523,12 +538,21 @@ export async function dispatchHarnessTurn(
     );
   } catch (error) {
     const failure = toHarnessDispatchError(error,);
+    const durationMs = Date.now() - startedAt;
+    void record(options.database, {
+      eventType: "harness.turn.failed",
+      sessionId: turnKey,
+      userId: options.userId,
+      chatId: options.chatId,
+      data: { code: failure.code, durationMs, profile: options.profile ?? null, },
+    },);
+
     recordExecRun({
       ...run,
       // No selector resolution on failure: never stamp the caller's alias.
       profile: "unresolved",
       model: "",
-      runMs: Date.now() - startedAt,
+      runMs: durationMs,
       result: "error",
       error: failure.message,
     },);
@@ -539,10 +563,30 @@ export async function dispatchHarnessTurn(
   // Exec-log attribution: the profile the selector resolved, never the
   // caller's name (which may be the `default` alias).
   const { result, } = attributed;
+  const durationMs = Date.now() - startedAt;
+  void record(options.database, {
+    eventType: result.stopReason === "cancelled" ? "harness.turn.cancelled" : "harness.turn.completed",
+    sessionId: turnKey,
+    userId: options.userId,
+    chatId: options.chatId,
+    data: {
+      durationMs,
+      stopReason: result.stopReason.slice(0, 64,),
+      profile: attributed.profile,
+      tier: attributed.tier,
+      model: attributed.model,
+      inputTokens: result.usage?.inputTokens ?? 0,
+      outputTokens: result.usage?.outputTokens ?? 0,
+      totalTokens: result.usage?.totalTokens ?? 0,
+      costUsd: result.costUsd,
+      acpSessionId: hashId(result.acpSessionId,),
+    },
+  },);
+
   const okRecord = buildRunRecord({
     ...run,
     model: attributed.model,
-    runMs: Date.now() - startedAt,
+    runMs: durationMs,
     result: "ok",
     usage: result.usage
       ? { promptTokens: result.usage.inputTokens, completionTokens: result.usage.outputTokens, }

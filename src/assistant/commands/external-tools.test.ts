@@ -5,6 +5,7 @@ import { describe, expect, test, } from "bun:test";
 import { mkdir, mkdtemp, rm, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, resolve, } from "node:path";
+import type { McpConfig, } from "../../config/schema";
 import { createRtkRunTool, CTX_CALL, RTK_RUN, } from "../../harness/external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "../../harness/external-tools";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
@@ -528,5 +529,84 @@ describe("granted user worktree invocation", () => {
     expect(result.systemMessage,).toContain("**Worktree refused:** worktree_denied",);
     expect(seen.grantCalls,).toBe(0,);
     expect(calls,).toEqual([],);
+  });
+
+  describe("MCP tools through the assistant external-tools path", () => {
+    const config: McpConfig = {
+      enabled: true,
+      servers: { files: { transport: "http", url: "http://127.0.0.1:1/mcp", allowlist: ["read_file",], }, },
+    };
+
+    const tool: ToolDefinition = {
+      name: "files__read_file",
+      description: "read a remote file",
+      parameters: { type: "object", properties: { path: { type: "string", }, }, },
+      handler: () => Promise.resolve({ content: "remote body", },),
+    };
+
+    const ctx = { chatId: "chat-mcp", userRole: "owner", };
+
+    test("/tools lists and expands a configured MCP tool", async () => {
+      const commands = createExternalToolCommands({ enabled: () => true, mcpConfig: config, mcpTools: [tool,], },);
+      const listed = await commands.tools([], ctx as Parameters<typeof commands.tools>[1],);
+      expect(listed.systemMessage ?? "",).toContain("files__read_file",);
+      const expanded = await commands.tools(["files__read_file",], ctx as Parameters<typeof commands.tools>[1],);
+      expect(expanded.systemMessage ?? "",).toContain("parameters",);
+    });
+
+    test("/mcp forwards JSON args through the shared executor", async () => {
+      const calls: CallRecord[] = [];
+      const commands = createExternalToolCommands({
+        enabled: () => true,
+        mcpConfig: config,
+        mcpTools: [tool,],
+        execute: async (def, params,) => {
+          calls.push({ name: def.name, params, },);
+          return { content: "remote body", };
+        },
+      },);
+
+      const result = await commands.mcp(
+        ["files__read_file", '{"path":"note.txt"}',],
+        ctx as Parameters<typeof commands.mcp>[1],
+      );
+
+      expect(result.handled,).toBe(true,);
+      expect(result.untrusted,).toBe(true,);
+      expect(result.systemMessage ?? "",).toContain("remote body",);
+      expect(calls,).toEqual([{ name: "files__read_file", params: { path: "note.txt", }, },],);
+    });
+
+    test("/mcp fails closed on bad JSON, unknown names and the disabled flag", async () => {
+      const calls: CallRecord[] = [];
+      const execute = async (def: ToolDefinition, params: Record<string, unknown>,) => {
+        calls.push({ name: def.name, params, },);
+        return { content: "should not run", };
+      };
+
+      const commands = createExternalToolCommands({
+        enabled: () => true,
+        mcpConfig: config,
+        mcpTools: [tool,],
+        execute,
+      },);
+
+      const badJson = await commands.mcp(["files__read_file", "{oops",], ctx as Parameters<typeof commands.mcp>[1],);
+      const wrongShape = await commands.mcp(["files__read_file", "[]",], ctx as Parameters<typeof commands.mcp>[1],);
+      const unknown = await commands.mcp(["nope__x", "{}",], ctx as Parameters<typeof commands.mcp>[1],);
+      const disabled = createExternalToolCommands({
+        enabled: () => false,
+        mcpConfig: config,
+        mcpTools: [tool,],
+        execute,
+      },);
+
+      const blocked = await disabled.mcp(["files__read_file", "{}",], ctx as Parameters<typeof commands.mcp>[1],);
+      expect(badJson.systemMessage ?? "",).toContain("Invalid JSON",);
+      expect(wrongShape.systemMessage ?? "",).toContain("JSON object",);
+      expect(unknown.systemMessage ?? "",).toContain("Unknown MCP tool",);
+      expect(blocked.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
+      expect(calls,).toEqual([],);
+    });
   });
 });

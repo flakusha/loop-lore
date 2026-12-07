@@ -10,11 +10,16 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { createExternalToolCommands, } from "../assistant/commands/external-tools";
+import type { McpConfig, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
+import { MAX_MCP_TOOLS, } from "../integrations/mcp/client";
+import type { ToolDefinition, } from "../plugins/types";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import {
   catalogLines,
   filterRegistry,
+  mcpRegistryEntries,
+  mcpToolDefinitions,
   registryEntryFor,
   roleRank,
   schemaFor,
@@ -274,5 +279,58 @@ describe("role ranking and entry lookup", () => {
     expect(registryEntryFor("rtk_run",)?.domain,).toBe("source-code",);
     expect(registryEntryFor("ctx_call",)?.sideEffects,).toBe("write",);
     expect(registryEntryFor("nope",),).toBeUndefined();
+  });
+});
+
+describe("MCP catalog discovery without connections", () => {
+  const config: McpConfig = {
+    enabled: true,
+    servers: {
+      "lean-ctx": { transport: "stdio", command: "x", allowlist: ["ctx_read",], },
+      files: { transport: "http", url: "http://127.0.0.1:1/mcp", allowlist: ["read_file", "missing",], },
+      off: { transport: "http", url: "http://127.0.0.1:2/mcp", enabled: false, allowlist: ["read_file",], },
+    },
+  };
+
+  const tool = (name: string,): ToolDefinition => ({
+    name,
+    description: name,
+    parameters: { type: "object", },
+    handler: () => Promise.resolve({ content: name, },),
+  });
+
+  const tools = [
+    tool("lean-ctx__ctx_read",),
+    tool("files__read_file",),
+    tool("files__missing",),
+    tool("off__read_file",),
+    tool("unconfigured__tool",),
+  ];
+
+  test("advertises only bridge-registered allowlisted tools, never native namespaces", () => {
+    const rows = mcpRegistryEntries({ config, tools, },);
+    expect(rows.map((row,) => row.name),).toEqual(["files__read_file", "files__missing",],);
+    for (const row of rows) {
+      expect(row.domain,).toBe("mcp",);
+      expect(row.sideEffects,).toBe("write",);
+      expect(row.requiresExternalTools,).toBe(true,);
+    }
+
+    expect(rows.length,).toBeLessThanOrEqual(MAX_MCP_TOOLS,);
+  });
+
+  test("unconfigured MCP yields nothing without touching a transport", () => {
+    const empty: McpConfig = { enabled: false, servers: {}, };
+    expect(mcpRegistryEntries({ config: empty, tools, },),).toEqual([],);
+    expect(mcpToolDefinitions({ config: empty, tools, },),).toEqual([],);
+  });
+
+  test("callable definitions match advertised rows and schemas expand on demand", () => {
+    const defs = mcpToolDefinitions({ config, tools, },);
+    expect(defs.map((def,) => def.name),).toEqual(["files__read_file", "files__missing",],);
+    const rows = mcpRegistryEntries({ config, tools, },);
+    const schemas = Object.fromEntries(defs.map((def,) => [def.name, def,]),);
+    expect(schemaFor("files__read_file", rows, schemas,)?.name,).toBe("files__read_file",);
+    expect(schemaFor("off__read_file", rows, schemas,),).toBeUndefined();
   });
 });
