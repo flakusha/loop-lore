@@ -104,6 +104,12 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             updates.settings = settingsResult.value;
           }
 
+          // An empty patch would compile to `UPDATE users SET  WHERE …` —
+          // reject it instead of issuing invalid SQL.
+          if (Object.keys(updates,).length === 0) {
+            return jsonError({ message: "No fields to update", status: HttpStatus.BadRequest, },);
+          }
+
           // Check target user exists
           const targetUser = await opts.database
             .selectFrom("users",)

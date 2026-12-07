@@ -98,6 +98,34 @@ describe("usersRoutes", () => {
     expect(res.status,).toBe(401,);
   });
 
+  // ── Empty-patch guard (empty UPDATE was invalid SQL → 500) ──
+
+  test("PUT /api/users/me with an empty body returns 400", async () => {
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("PUT /api/users/:id with an empty body returns 400", async () => {
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/users/${userId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
   // ── PATCH /api/users/me/settings ────────────────────────────
 
   test("PATCH /api/users/me/settings merges settings", async () => {
