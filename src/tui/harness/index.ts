@@ -13,8 +13,8 @@
  * A "Pending requests" block sits above the runs when the harness parked
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
  * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
- * through runs, pending asks, the turn queue, escalations, read-only models
- * and the read-only admin settings view.
+ * through runs, pending asks, the turn queue, escalations, read-only models,
+ * the read-only admin settings view and the raw usage ledger.
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -25,6 +25,7 @@ import { type Component, type Focusable, matchesKey, PiInput, truncateToWidth, }
 import {
   type DiscoveredModel,
   enqueueQueueTurn,
+  type LedgerRow,
   loadRunDetail,
   loadRuns,
   loadStats,
@@ -38,6 +39,7 @@ import {
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { PendingEscalations, } from "./escalations";
+import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
 import { HarnessSettings, } from "./harness-settings";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
@@ -54,6 +56,7 @@ export {
   decideEscalation,
   decidePermission,
   loadEscalations,
+  loadLedger,
   loadModels,
   loadPendingPermissions,
   loadQueue,
@@ -121,8 +124,10 @@ export class HarnessView implements Component, Focusable {
   private readonly models: HarnessModels;
   /** Read-only harness admin settings view. */
   private readonly settings: HarnessSettings;
+  /** Raw usage ledger rows, in insertion order. */
+  private readonly ledger: HarnessLedger;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -145,6 +150,7 @@ export class HarnessView implements Component, Focusable {
     this.escalations = new PendingEscalations();
     this.models = new HarnessModels();
     this.settings = new HarnessSettings();
+    this.ledger = new HarnessLedger();
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -289,6 +295,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Settings unavailable: ${escapeMarkup(settingsError,)}{/red-fg}`,);
     }
 
+    body.push(...this.ledger.render(inner, this.focus === "ledger",),);
+
+    const ledgerError = this.failure ? null : this.ledger.loadError();
+    if (ledgerError !== null) {
+      body.push(`{red-fg}Ledger unavailable: ${escapeMarkup(ledgerError,)}{/red-fg}`,);
+    }
+
     if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.rows.length === 0) {
@@ -337,6 +350,8 @@ export class HarnessView implements Component, Focusable {
         ? "models"
         : this.focus === "models"
         ? "settings"
+        : this.focus === "settings"
+        ? "ledger"
         : "runs";
 
       this.requestRender();
@@ -377,6 +392,10 @@ export class HarnessView implements Component, Focusable {
       }
     } else if (this.focus === "settings") {
       this.settings.handleInput(data,);
+    } else if (this.focus === "ledger") {
+      if (this.ledger.hasItems()) {
+        this.ledger.handleInput(data,);
+      }
     } else {
       this.menu.handleInput(data,);
     }
@@ -443,6 +462,9 @@ export class HarnessView implements Component, Focusable {
     await this.settings.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.ledger.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
@@ -504,6 +526,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the read-only settings view, or null when unavailable */
   getSettings(): SettingsView | null {
     return this.settings.getView();
+  }
+
+  /** @returns the raw ledger rows, in insertion order */
+  getLedger(): readonly LedgerRow[] {
+    return this.ledger.getItems();
   }
 
   /** @returns the highlighted row index */
