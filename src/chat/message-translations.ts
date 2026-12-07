@@ -94,7 +94,10 @@ export async function translateMessageToLocale(
     return { translated: false, stored: false, locale, reason: "skip-heuristic", };
   }
 
-  const result = await runTranslate([locale, opts.plaintext,], { chatId: opts.chatId, }, deps,);
+  // Named-lang entry point: positional `<text> to <lang>` parsing must not
+  // decide the target for the service path — prose containing ` to ` would
+  // otherwise steal the language slot.
+  const result = await runTranslate([opts.plaintext,], { chatId: opts.chatId, namedArgs: { lang: locale, }, }, deps,);
   const payload = result.actionPayload as { translated?: unknown; fallback?: unknown } | undefined;
   const translated = typeof payload?.translated === "string" ? payload.translated : "";
   if (payload?.fallback === true || !translated) {
