@@ -12,7 +12,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertChats, } from "../test-utils/insert-helpers";
+import { insertActors, insertChats, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { actorMemoriesRoutes, } from "./actor-memories";
 
@@ -152,6 +152,75 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
       .execute();
 
     expect(copies.map((c,) => c.content).sort((a, b,) => a.localeCompare(b,)),).toEqual(["alpha", "gamma",],);
+  });
+
+  test("a failing insert mid-carry rolls the whole carry-except back", async () => {
+    const app = createApp(db, userId, "user",);
+    const actor = uid();
+    await insertActors(db, "Carry Fail Actor", {
+      id: actor,
+      user_id: userId,
+    } as never,);
+
+    const memA = uid();
+    const memB = uid();
+    for (const [id, content,] of [[memA, "carry-fail-a",], [memB, "carry-fail-b",],] as const) {
+      await db.insertInto("actor_memories",).values({
+        id,
+        actor_id: actor,
+        content,
+        source_chat_id: null,
+      } as never,).execute();
+    }
+
+    // Deterministic mid-loop failure: the second copy's generated id
+    // collides with a pre-seeded row, tripping the UNIQUE constraint after
+    // the first copy already inserted.
+    const secondCopyId = uid();
+    await db.insertInto("actor_memories",).values({
+      id: secondCopyId,
+      actor_id: actor,
+      content: "collision-seed",
+      source_chat_id: null,
+    } as never,).execute();
+
+    const realUuid = globalThis.crypto.randomUUID.bind(globalThis.crypto,);
+    let call = 0;
+    globalThis.crypto.randomUUID = (): `${string}-${string}-${string}-${string}-${string}` => {
+      call += 1;
+      return (call === 2 ? secondCopyId : realUuid()) as `${string}-${string}-${string}-${string}-${string}`;
+    };
+
+    try {
+      const res = await app.handle(
+        new Request(`http://localhost/api/actors/${actor}/memories/carry-except`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ chatId, excludeId: uid(), },),
+        },),
+      );
+
+      expect(res.status,).toBeGreaterThanOrEqual(500,);
+      // Rollback: neither copy survives, and the sources are untouched.
+      const copies = await db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actor,)
+        .where("source_chat_id", "=", chatId,)
+        .execute();
+
+      expect(copies,).toEqual([],);
+      const sources = await db
+        .selectFrom("actor_memories",)
+        .selectAll()
+        .where("actor_id", "=", actor,)
+        .where("source_chat_id", "is", null,)
+        .execute();
+
+      expect(sources,).toHaveLength(3,);
+    } finally {
+      globalThis.crypto.randomUUID = realUuid;
+    }
   });
 
   test("carry on behalf of a non-owner returns 404", async () => {
