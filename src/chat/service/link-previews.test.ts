@@ -197,6 +197,29 @@ describe("unfurlLinkPreview", () => {
     expect(fetchCalls,).toHaveLength(0,);
   });
 
+  it("does not follow a redirect into a private host", async () => {
+    mockFetch((url,) => {
+      if (url === "https://example.com/redirect") {
+        return new Response(null, { status: 302, headers: { location: "http://127.0.0.1/x", }, },);
+      }
+
+      return new Response(OG_HTML, { status: 200, },);
+    },);
+
+    const result = await unfurlLinkPreview({
+      database,
+      chatId: "chat-1",
+      userId: "u-owner",
+      userRole: null,
+      url: "https://example.com/redirect",
+    },);
+
+    expect(result.ok,).toBe(false,);
+    if (result.ok) { return; }
+    expect(result.error.code,).toBe("bad_request",);
+    expect(fetchCalls,).toEqual(["https://example.com/redirect",],);
+  });
+
   it("propagates not_found for non-participants", async () => {
     mockFetch(null,);
     const result = await unfurlLinkPreview({
