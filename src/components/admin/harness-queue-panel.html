@@ -19,6 +19,14 @@
       </button>
     </div>
 
+    <div
+      x-show="sharedAdmission !== ''"
+      style="font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+      x-text="sharedAdmission"
+      data-testid="harness-queue-occupancy"
+    >
+    </div>
+
     <div style="padding: var(--space-3); background: var(--bg-secondary, #f8f9fa); border: 1px solid var(--border-default, #e9ecef); border-radius: 6px; margin-bottom: var(--space-4)">
       <div style="font-size: 13px; font-weight: 600; margin-bottom: var(--space-2)">
         {{{t("harnessQueue.enqueueTitle")}}}
@@ -127,7 +135,7 @@
     <template x-if="!loading && error === '' && rows.length > 0">
       <div style="display: grid; gap: var(--space-1); overflow-x: auto">
         <div
-          style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px 110px; gap: var(--space-2); font-size: 11px; color: var(--text-secondary); text-transform: uppercase; min-width: 800px"
+          style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px minmax(160px, 1fr) 110px; gap: var(--space-2); font-size: 11px; color: var(--text-secondary); text-transform: uppercase; min-width: 1060px"
           data-testid="harness-queue-header"
         >
           <span>{{{t("harnessQueue.colStatus")}}}</span>
@@ -136,11 +144,12 @@
           <span>{{{t("harnessQueue.colChat")}}}</span>
           <span>{{{t("harnessQueue.colActor")}}}</span>
           <span>{{{t("harnessQueue.colCreated")}}}</span>
+          <span>{{{t("harnessQueue.colReason")}}}</span>
           <span>{{{t("harnessQueue.colActions")}}}</span>
         </div>
         <template x-for="row in rows" :key="row.id">
           <div
-            style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px 110px; gap: var(--space-2); font-size: 12px; padding: var(--space-2) 0; border-top: 1px solid var(--border-default, #e9ecef); min-width: 800px"
+            style="display: grid; grid-template-columns: 90px 110px minmax(140px, 1fr) 120px 120px 150px minmax(160px, 1fr) 110px; gap: var(--space-2); font-size: 12px; padding: var(--space-2) 0; border-top: 1px solid var(--border-default, #e9ecef); min-width: 1060px"
             data-testid="harness-queue-row"
           >
             <span class="status-badge" x-text="row.status" data-testid="harness-queue-status"></span>
@@ -149,6 +158,13 @@
             <span x-text="row.chatId" style="overflow-wrap: anywhere"></span>
             <span x-text="row.actorId" style="overflow-wrap: anywhere"></span>
             <span x-text="row.createdAt"></span>
+            <span
+              x-text="row.errorMessage || ''"
+              :title="row.errorCode || ''"
+              style="overflow-wrap: anywhere"
+              data-testid="harness-queue-reason"
+            >
+            </span>
             <button
               class="btn btn-secondary btn-xs"
               @click="cancel(row.id)"

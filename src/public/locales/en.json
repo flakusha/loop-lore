@@ -2680,7 +2680,10 @@
     "colChat": "Chat",
     "colActor": "Actor",
     "colCreated": "Created",
-    "colActions": "Actions"
+    "colReason": "Reason",
+    "colActions": "Actions",
+    "sharedAdmission": "Shared admission (harness turns, agent worktrees, model backends): {used} of {ceiling} slots in use",
+    "sharedAdmissionDisabled": "Shared admission (harness turns, agent worktrees, model backends): disabled (no ceiling configured)"
   },
   "harness": {
     "tabLabel": "Harness",
