@@ -68,7 +68,7 @@ export function gameStateRoutes(opts: HandleOpts, prefix = "/api/v1",): Elysia {
           if (!access.ok) { return notFound("Chat not found",); }
 
           // Scope to the chat current location so a move stops serving the
-          // old grid; a chat without a location falls back to legacy rows.
+          // old grid; legacy NULL-location rows stay visible as a fallback.
           const chat = await database
             .selectFrom("chats",)
             .select("current_location_id",)
