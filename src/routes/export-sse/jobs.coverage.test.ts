@@ -122,13 +122,8 @@ describe("export-sse jobs helpers", () => {
 
   test("processExport completes an empty-database export", async () => {
     const job = stageJob(db,);
-    const req = new Request("http://localhost/api/export/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: JSON.stringify({ include: ["chats",], format: "json", },),
-    },);
 
-    await processExport(job.id, req, db, "cov-user",);
+    await processExport(job.id, { include: ["chats",], format: "json", }, db, "cov-user",);
     const done = jobs.get(job.id,);
     expect(done?.status,).toBe("completed",);
     expect(done?.currentStep,).toBe("Export completed",);
@@ -136,16 +131,51 @@ describe("export-sse jobs helpers", () => {
     jobs.delete(job.id,);
   });
 
-  test("processExport tolerates malformed request bodies", async () => {
+  test("processExport tolerates a sparse body", async () => {
     const job = stageJob(db,);
-    const req = new Request("http://localhost/api/export/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: "{{{",
-    },);
 
-    await processExport(job.id, req, db, "cov-user",);
+    await processExport(job.id, {}, db, "cov-user",);
     expect(jobs.get(job.id,)?.status,).toBe("completed",);
+    jobs.delete(job.id,);
+  });
+
+  test("processExport honours the include filter from the parsed body", async () => {
+    const stamp2 = Date.now().toString(36,);
+    await db.insertInto("users",).values({
+      id: "cov-user2",
+      username: `cov-export2-${stamp2}`,
+      display_name: "Cov Export 2",
+      secret_hash: "h",
+      role: "user",
+      status: "active",
+      settings: "{}",
+    },).execute();
+
+    await db.insertInto("actors",).values({
+      id: `cov-actor2-${stamp2}`,
+      actor_type: "character",
+      display_name: "Cov Character 2",
+      user_id: "cov-user2",
+      owner_id: "cov-user2",
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+      visibility: "private",
+      import_spec: "{}",
+    },).execute();
+
+    await db.insertInto("chats",).values({
+      id: `cov-chat2-${stamp2}`,
+      name: "Cov Chat 2",
+      created_by: "cov-user2",
+    },).execute();
+
+    const job = stageJob(db,);
+    // worlds-only include: characters/chats must NOT reach the count.
+    await processExport(job.id, { include: ["worlds",], format: "json", }, db, "cov-user2",);
+    const done = jobs.get(job.id,);
+    expect(done?.status,).toBe("completed",);
+    expect(done?.total,).toBe(0,);
     jobs.delete(job.id,);
   });
 
@@ -193,16 +223,16 @@ describe("export-sse jobs helpers", () => {
     },).execute();
 
     const job = stageJob(db,);
-    const req = new Request("http://localhost/api/export/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: JSON.stringify({
+    await processExport(
+      job.id,
+      {
         include: ["characters", "chats", "worlds", "assets", "locations", "story",],
         format: "json",
-      },),
-    },);
+      },
+      db,
+      "cov-user",
+    );
 
-    await processExport(job.id, req, db, "cov-user",);
     const done = jobs.get(job.id,);
     expect(done?.status,).toBe("completed",);
     // character + chat + world + location + story(world count): no assets seeded.
@@ -212,17 +242,11 @@ describe("export-sse jobs helpers", () => {
   });
 
   test("processExport ignores unknown job ids and marks DB failures", async () => {
-    const req = new Request("http://localhost/api/export/progress", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", },
-      body: JSON.stringify({},),
-    },);
-
-    await processExport("cov-missing", req, db, "cov-user",);
+    await processExport("cov-missing", {}, db, "cov-user",);
     const broken = (await createTestDb()).db;
     await broken.destroy();
     const job = stageJob(db,);
-    await processExport(job.id, req, broken as Kysely<DB>, "cov-user",);
+    await processExport(job.id, {}, broken as Kysely<DB>, "cov-user",);
     const failed = jobs.get(job.id,);
     expect(failed?.status,).toBe("failed",);
     expect(failed?.error?.length ?? 0,).toBeGreaterThan(0,);
@@ -288,6 +312,8 @@ describe("export-sse routes", () => {
     const res = await app.handle(
       new Request("http://localhost/api/export/progress", {
         method: "POST",
+        headers: { "content-type": "application/json", },
+        body: "{}",
       },),
     );
 
@@ -544,6 +570,8 @@ describe("export-sse routes", () => {
     const res = await app.handle(
       new Request("http://localhost/api/export/progress", {
         method: "POST",
+        headers: { "content-type": "application/json", },
+        body: "{}",
       },),
     );
 
@@ -571,6 +599,8 @@ describe("export-sse routes", () => {
       const res = await solo.handle(
         new Request("http://localhost/api/export/progress", {
           method: "POST",
+          headers: { "content-type": "application/json", },
+          body: "{}",
         },),
       );
 
