@@ -139,6 +139,39 @@ describe("POST /agent/check SSE", () => {
     expect((await runPost(raw, worktreeId, () => fakeExecution("", 0,), { gates: "a;rm -rf /", },)).status,).toBe(400,);
   });
 
+  test("a client that hangs up kills the check child", async () => {
+    const { raw, worktreeId, } = await setup();
+    let kills = 0;
+    let resolveExit!: (code: number,) => void;
+    const exited = new Promise<number>((resolve,) => {
+      resolveExit = resolve;
+    },);
+
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const execution: CheckExecution = {
+      stream: new ReadableStream<Uint8Array>({
+        start(c,) {
+          controller = c;
+          c.enqueue(new TextEncoder().encode("PASS: lint - eslint\n",),);
+        },
+      },),
+      exited,
+      kill: () => {
+        kills++;
+        resolveExit(1,);
+        controller.close();
+      },
+    };
+
+    const res = await runPost(raw, worktreeId, () => execution,);
+    expect(res.status,).toBe(200,);
+    const reader = res.body!.getReader();
+    // One gate event proves the pump is live before the client goes away.
+    expect(new TextDecoder().decode((await reader.read()).value,),).toContain("lint - eslint",);
+    await reader.cancel();
+    expect(kills,).toBe(1,);
+  });
+
   test("an unknown worktree is 404", async () => {
     const { raw, } = await setup();
     expect((await runPost(raw, crypto.randomUUID(), () => fakeExecution("", 0,),)).status,).toBe(404,);

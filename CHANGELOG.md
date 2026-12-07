@@ -225,6 +225,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Honkbox health checks read the API, not the UI fallback** — the OpenAI-compatible catalog filter drops non-LLM `kind` entries before health checks and capability registration, and the managed-server probe checks `/health` instead of treating the UI fallback on `/` as liveness.
 - **Overlapping map zones are rejected instead of resolving order-dependently** — creating or updating a world-map zone whose rectangle shares a tile with another zone on the same map and layer now fails with a `MapError`; the point lookup still resolves the first match for zones that already overlap in the database.
 - **The `/caption` command no longer trusts an unchecked response-body cast** — the caption route response is parsed with the shared safe JSON helper and narrowed before `error`/`data` are read, so a non-JSON body, a JSON array, or an unexpected object shape fails as a malformed response instead of being read as an empty caption list.
+- **A client that hangs up on `POST /api/v1/agent/check` no longer leaves the check child running** — the SSE body had no `cancel` seam, so an aborted stream kept a full `bun run check` alive for its whole timeout with nobody reading it (and every further frame threw on the closed controller). Cancelling the stream now kills the child and stops pumping its stdout.
 
 ## [1.0.0] - 2026-11-18
 
@@ -279,6 +280,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 
 - **The browser E2E suite gates the release paths, and the gate can actually finish (TASK-browser-suite-release-gate-wiring)** — the suite ran in CI, but the release workflows never installed a Chromium, so the browser gate inside `bun run check:ci` could only fail on the release path (missing-browser error), and the gate-suite job timeouts could not outlast the browser gate's own budget — which runs last in the suite, so the job was killed as the gate expired. `release.yml` and `dev-release.yml` install a Chromium before the gate suite runs, the three gate-suite jobs get 90 minutes, and CI installs Chromium without `--with-deps`: the runner image already ships all 26 shared libraries Playwright asks apt for, the extra apt packages are FONT packages whose download fails with DNS errors, and the browser specs assert DOM state, never rendered pixels. The `wiring - check` gate (`scripts/check/release-gate-wiring.ts`) now fails when a workflow JOB runs a browser-backed step without installing a browser first in that same job.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 ## [0.1.0] - 2026-11-09
 
 First release. Clean-room reimplementation of SillyTavern-style RPG chat.
@@ -458,6 +460,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.
@@ -494,6 +497,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - In-range dependency bumps (kysely, smol-toml, js-yaml, alpine, eslint, unicorn, typescript-eslint, etc.).
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Fixed
 
 - **The story-state panel no longer re-subscribes on every snapshot (TASK-clarify-story-state-sse-subscription-contract)** — the client opened the world story-stream after every successful `refresh()`, and the server replays its snapshot on every subscribe, so each snapshot triggered a refresh that opened a new stream, which replayed another snapshot: an endless subscribe/reload loop that hammered the server with a fresh connection plus five panel queries per round. `connectStoryStream` (`src/frontend/alpine/story-state/stream.ts`) now keeps the live subscription for the current world and only re-subscribes when the world changed or the stream died — the browser's own EventSource reconnect already covers a dropped connection, and the server replays the snapshot on subscribe. Regression test: a snapshot-driven refresh keeps exactly one subscription (`src/frontend/alpine/story-state.test.ts`).
@@ -648,6 +652,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Image-edit input images reach ComfyUI as uploaded bytes** — the ComfyUI image-edit provider now uploads every `image`-typed parameter (`input_image`, `mask_image`, `control_image`) before the workflow is built and substitutes the name ComfyUI stored the bytes under, so a `LoadImage` node no longer names a file the server never uploaded. The parameter carries the ASSET ID of an image the caller owns: the provider checks the owner, decrypts with the chat key when the asset is encrypted, and reads the bytes through the asset row — a path on the server is never opened. The run body is validated against one shared TypeBox schema (`src/validation/schemas/image-edit.ts`): the route declares it as its `body:` — so the served OpenAPI document carries the contract — and `handleRun` applies the same validator, which covers the chain-run executor that calls the handler directly.
 
+// hint: Structural change (rename/retype). Check callers of this entity.
 ### Removed
 
 - **Dead `src/actors/` layer** — deleted the directory: 11 files with zero importers, surfaced by the widened knip scan, including a third parallel actor-items implementation (`src/actors/actor-items.ts`) alongside `src/services/actor-items.ts` and `src/services/actor-items/`.
