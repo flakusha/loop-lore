@@ -138,7 +138,10 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
     resizeObserver.observe(target,);
   };
 
-  const component: GameCanvasComponent = {
+  // Rebound to the Alpine reactive proxy in init(): methods close over this
+  // binding, so their writes notify x-show/x-text instead of mutating the raw
+  // object behind the proxy.
+  let component: GameCanvasComponent = {
     chatId: null,
     gameState: null,
     analysis: null,
@@ -157,6 +160,8 @@ function describeAnalysis(analysis: GameStateBody["analysis"] | null,): string {
       // Alpine injects $el on the component proxy; raw callers have no magic.
       const alpineThis = this as unknown as { $el?: HTMLElement };
       root = alpineThis.$el ?? null;
+      // `this` is the Alpine proxy when invoked by x-data; write through it.
+      component = this as GameCanvasComponent;
 
       onVisibility = () => {
         if (document.visibilityState === "visible") {

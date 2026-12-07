@@ -154,7 +154,11 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
 
     const data = await safeResponseJson(res,) as any;
     if (data === null) { throw new Error("Malformed JSON response",); }
-    const { choice: returned, locationId, } = (data.choice ?? data.data) as { choice: VnChoice; locationId?: string };
+    // The select route answers `{ choice, locationId }`; older wiring wrapped
+    // that payload in `data`. Read both without assuming `data.choice` is an
+    // envelope.
+    const payload = (data.data ?? data) as { choice: VnChoice; locationId?: string };
+    const { choice: returned, locationId, } = payload;
     const returnedLabel = returned.label ?? returned.text ?? t("vn.untitledChoice",);
 
     const updated = { ...returned, selected: true, label: returnedLabel, } as VnChoice;
