@@ -14,7 +14,13 @@ import type { Config, ObservabilityConfig, } from "../config/schema";
 import type { AcpProfileConfig, } from "../config/schema/harness";
 import { fakeFactory, } from "../integrations/harness/fakes";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../integrations/harness/runtime";
-import { recordGameStateBlock, recordWorldEvent, resetCanvasCounters, } from "../observability/canvas-counters";
+import {
+  GAME_STATE_RESULTS,
+  recordGameStateBlock,
+  recordWorldEvent,
+  resetCanvasCounters,
+} from "../observability/canvas-counters";
+import { canvasMetricsBlock, } from "./harness/prometheus";
 import { metricsRoutes, renderMetrics, } from "./metrics";
 
 // The harness runtime is a process singleton: reset it around every test so
@@ -214,6 +220,9 @@ describe("renderMetrics", () => {
 
 describe("canvas/world counters", () => {
   test("renders both families with fixed allowlisted labels", () => {
+    expect(GAME_STATE_RESULTS,).toEqual(["stored", "dropped",],);
+    const block = canvasMetricsBlock();
+    expect(block,).toContain('loop_lore_game_state_blocks_total{result="stored"} 0',);
     const out = renderMetrics();
     expect(out,).toContain('loop_lore_game_state_blocks_total{result="stored"} 0',);
     expect(out,).toContain('loop_lore_game_state_blocks_total{result="dropped"} 0',);
