@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 300
+// size-allow: 340
 // One transactional bundle import: every section shares the id maps built for
 // the sections before it (locations -> quests/lore remap), so the sections
 // cannot be split without threading those maps through each helper.
@@ -20,6 +20,7 @@ import {
   WorldVisibility,
 } from "../../db/enums-story";
 import type { DB, Locations, LocationStates, Quests, WorldLoreEntries, Worlds, WorldStates, } from "../../db/schema";
+import { getLogger, type Logger, } from "../../logger";
 import { indexWorldLoreSearchTokens, } from "../../search";
 import { jsonStringifyOr, safeJsonParse, uid, } from "../../utils";
 import type { WorldBundle, } from "../export-shared";
@@ -36,6 +37,36 @@ export class ImportCycleError extends Error {
     super(message,);
     this.name = "ImportCycleError";
   }
+}
+
+const importLog = (): Logger => getLogger().child({ module: "world-import", },);
+
+/**
+ * Coerce a bundle enum field to its vocabulary. An out-of-vocabulary value
+ * falls back to the default (logged) instead of the unchecked `as` cast that
+ * persisted arbitrary strings or tripped a CHECK constraint as a raw 500.
+ * @param value - the raw bundle value
+ * @param allowed - the enum value map
+ * @param field - the bundle field name, for the coercion log line
+ * @param fallback - the default used when the value is absent or invalid
+ */
+function enumOr<T extends string,>(
+  value: unknown,
+  allowed: Record<string, T>,
+  field: string,
+  fallback: T,
+): T {
+  const match = Object.entries(allowed,).find((entry,) => entry[1] === value);
+  if (match) { return match[1]; }
+  if (value !== undefined && value !== null) {
+    importLog().warn("world bundle enum coerced to default", {
+      field,
+      value: String(value,),
+      fallback,
+    },);
+  }
+
+  return fallback;
 }
 
 /**
@@ -139,14 +170,29 @@ export async function importWorldBundle(
       name: str(world ?? {}, "name",) ?? "Imported World",
       description: strOrNull(world ?? {}, "description",),
       lore: strOrNull(world ?? {}, "lore",),
-      publication_status: (world?.publication_status as PublicationStatus) ?? PublicationStatus.Draft,
-      kind: (world?.kind as WorldKind) ?? WorldKind.Rpg,
-      visibility: (world?.visibility as WorldVisibility) ?? WorldVisibility.Private,
+      publication_status: enumOr(
+        world?.publication_status,
+        PublicationStatus,
+        "world.publication_status",
+        PublicationStatus.Draft,
+      ),
+      kind: enumOr(world?.kind, WorldKind, "world.kind", WorldKind.Rpg,),
+      visibility: enumOr(world?.visibility, WorldVisibility, "world.visibility", WorldVisibility.Private,),
       scan_depth: num(world ?? {}, "scan_depth",) ?? 100,
       token_budget: num(world ?? {}, "token_budget",) ?? 2000,
       difficulty_modifier: num(world ?? {}, "difficulty_modifier",) ?? 1,
-      difficulty_reroll: (world?.difficulty_reroll as DifficultyReroll) ?? DifficultyReroll.None,
-      difficulty_state: (world?.difficulty_state as DifficultyState) ?? DifficultyState.Normal,
+      difficulty_reroll: enumOr(
+        world?.difficulty_reroll,
+        DifficultyReroll,
+        "world.difficulty_reroll",
+        DifficultyReroll.None,
+      ),
+      difficulty_state: enumOr(
+        world?.difficulty_state,
+        DifficultyState,
+        "world.difficulty_state",
+        DifficultyState.Normal,
+      ),
       nsfw_override: strOrNull(world ?? {}, "nsfw_override",),
     };
 
@@ -172,7 +218,12 @@ export async function importWorldBundle(
         world_id: worldId,
         name: str(row, "name",) ?? "Unnamed Location",
         description: strOrNull(row, "description",),
-        publication_status: (row.publication_status as PublicationStatus) ?? PublicationStatus.Draft,
+        publication_status: enumOr(
+          row.publication_status,
+          PublicationStatus,
+          "location.publication_status",
+          PublicationStatus.Draft,
+        ),
         parent_location_id: null,
         connections: str(row, "connections",) ?? "[]",
       },);
@@ -236,9 +287,9 @@ export async function importWorldBundle(
           secondary_keys: strOrNull(row, "secondary_keys",),
           selective: num(row, "selective",) ?? 0,
           case_sensitive: num(row, "case_sensitive",) ?? 0,
-          enabled: (row.enabled as LoreEntryStatus) ?? LoreEntryStatus.Enabled,
+          enabled: enumOr(row.enabled, LoreEntryStatus, "lore.enabled", LoreEntryStatus.Enabled,),
           constant: num(row, "constant",) ?? 0,
-          position: (row.position as LorePosition) ?? LorePosition.InChar,
+          position: enumOr(row.position, LorePosition, "lore.position", LorePosition.InChar,),
           insertion_order: num(row, "insertion_order",) ?? 0,
           priority: num(row, "priority",) ?? 0,
           comment: strOrNull(row, "comment",),
@@ -276,8 +327,8 @@ export async function importWorldBundle(
           creator_id: userId,
           name: str(row, "name",) ?? "Quest",
           description: strOrNull(row, "description",),
-          type: (row.type as QuestType) ?? QuestType.Discovery,
-          status: (row.status as QuestStatus) ?? QuestStatus.Active,
+          type: enumOr(row.type, QuestType, "quest.type", QuestType.Discovery,),
+          status: enumOr(row.status, QuestStatus, "quest.status", QuestStatus.Active,),
           priority: num(row, "priority",) ?? 0,
           config: str(row, "config",) ?? "{}",
           progress: num(row, "progress",) ?? 0,

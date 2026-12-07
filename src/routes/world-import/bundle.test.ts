@@ -2,9 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
+import {
+  LoreEntryStatus,
+  LorePosition,
+  PublicationStatus,
+  QuestStatus,
+  QuestType,
+  WorldKind,
+  WorldVisibility,
+} from "../../db/enums-story";
 import { LOCATION_DEPTH_LIMIT, } from "../../db/enums-story/world";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { insertUsers, } from "../../test-utils/insert-helpers";
+import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import type { WorldBundle, } from "../export-shared";
 import { ImportCycleError, importWorldBundle, } from "./bundle";
 
@@ -149,5 +158,66 @@ describe("importWorldBundle — parent graph guard", () => {
     expect(root?.parent_location_id,).toBeNull();
     expect(child?.parent_location_id,).toBe(root?.id,);
     expect(child?.path,).toBe(`/${root?.id}/${child?.id}/`,);
+  });
+});
+
+describe("importWorldBundle — enum vocabulary", () => {
+  test("coerces out-of-vocabulary enum values to defaults without a 500", async () => {
+    // quests.creator_id references actors.id (same id as the importing user).
+    await insertActors(testDb.db, "Bundle Import Owner", { id: userId, },);
+    const name = "BundleBadEnums";
+    const bundle = {
+      world: { name, publication_status: "pwned", kind: "pwned", visibility: "pwned", },
+      locations: [{ id: randomUUID(), name: "Root", parent_location_id: null, publication_status: "pwned", },],
+      world_lore_entries: [
+        { name: "Lore", content: "text", enabled: "nope", position: "pwned", },
+      ],
+      quests: [
+        { name: "Quest", type: "pwned", status: "pwned", },
+      ],
+      world_states: [],
+      location_states: [],
+    } as unknown as WorldBundle;
+
+    const { worldId, counts, } = await importWorldBundle(testDb.db, userId, bundle,);
+    expect(counts.locations,).toBe(1,);
+    expect(counts.world_lore_entries,).toBe(1,);
+    expect(counts.quests,).toBe(1,);
+
+    const world = await testDb.db
+      .selectFrom("worlds",)
+      .select(["publication_status", "kind", "visibility",],)
+      .where("id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    expect(world.publication_status,).toBe(PublicationStatus.Draft,);
+    expect(world.kind,).toBe(WorldKind.Rpg,);
+    expect(world.visibility,).toBe(WorldVisibility.Private,);
+
+    const location = await testDb.db
+      .selectFrom("locations",)
+      .select("publication_status",)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    expect(location.publication_status,).toBe(PublicationStatus.Draft,);
+
+    const lore = await testDb.db
+      .selectFrom("world_lore_entries",)
+      .select(["enabled", "position",],)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    expect(lore.enabled,).toBe(LoreEntryStatus.Enabled,);
+    expect(lore.position,).toBe(LorePosition.InChar,);
+
+    const quest = await testDb.db
+      .selectFrom("quests",)
+      .select(["type", "status",],)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirstOrThrow();
+
+    expect(quest.type,).toBe(QuestType.Discovery,);
+    expect(quest.status,).toBe(QuestStatus.Active,);
   });
 });
