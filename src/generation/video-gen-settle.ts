@@ -31,7 +31,12 @@ import {
   VIDEO_QUEUE_WAIT_MS,
   VideoQueueWaitError,
 } from "./video-dispatch-gate";
-import { generateVideoWithFailover, type VideoApiKeyResolver, type VideoGenRequest, } from "./video-engine";
+import {
+  cancelActiveVideoPrompt,
+  generateVideoWithFailover,
+  type VideoApiKeyResolver,
+  type VideoGenRequest,
+} from "./video-engine";
 import {
   cancelVideoJob,
   completeVideoJob,
@@ -148,7 +153,10 @@ async function runVideoRender(job: {
         if (admitted) { admitted.deadline = Date.now() + job.generationTimeout; }
       },
       run: () =>
-        generateVideoWithFailover(job.providers, job.request, job.resolveApiKey,).then(
+        generateVideoWithFailover(job.providers, job.request, job.resolveApiKey, undefined, {
+          jobId: job.jobId,
+          isCancelled: () => isDiscarded(job.jobId, job.discard,),
+        },).then(
           (settled,) => {
             outcome = settled;
           },
@@ -175,6 +183,7 @@ async function runVideoRender(job: {
   }
 
   if (isDiscarded(job.jobId, job.discard,)) {
+    await cancelActiveVideoPrompt(job.jobId,);
     cancelVideoJob(job.jobId, job.ownerId, "Generation cancelled",);
     return;
   }
