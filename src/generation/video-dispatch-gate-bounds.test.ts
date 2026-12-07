@@ -97,6 +97,45 @@ describe("video dispatch gate — bounds", () => {
     expect(VIDEO_QUEUE_WAIT_MS,).toBe(300_000,);
   });
 
+  test("onAdmitted fires after the queue, just before run", async () => {
+    const first = deferred();
+    const events: string[] = [];
+    const one = dispatchThroughVideoGate({
+      providers: [{ localBox: "box-b", },],
+      onAdmitted: () => {
+        events.push("admitted",);
+      },
+      run: async () => {
+        await first.promise;
+        events.push("run-one",);
+      },
+    },);
+
+    let twoRan = false;
+    const two = dispatchThroughVideoGate({
+      providers: [{ localBox: "box-b", },],
+      onAdmitted: () => {
+        events.push("admitted-2",);
+      },
+      run: async () => {
+        twoRan = true;
+        events.push("run-two",);
+      },
+    },);
+
+    // Let both dispatches reach their slot awaits, then check.
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    // The queued job is not admitted while the box is busy.
+    expect(events,).toEqual(["admitted",],);
+
+    first.release();
+    await one;
+    await two;
+    expect(twoRan,).toBe(true,);
+    expect(events,).toEqual(["admitted", "run-one", "admitted-2", "run-two",],);
+  });
+
   test("a honkbox retry-after verdict denies before enqueueing", async () => {
     const decision: HonkboxQueueDecision = {
       action: "deny",
