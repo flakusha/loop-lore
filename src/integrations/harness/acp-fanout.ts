@@ -102,6 +102,10 @@ export function createAcpFanout(
     | { kind: "acp"; adapter: HarnessAcpAdapter; cancelled: boolean }
     | { kind: "peer"; controller: AbortController; cancelled: boolean };
   const active = new Map<string, Active>();
+  // One memoized adapter per profile (see ProfileRegistry): two concurrent
+  // prompt() calls on the same adapter clobber each other's transcript and
+  // cancel state, so a profile is single-slot while a send is in flight.
+  const busyProfiles = new Set<string>();
 
   return {
     get inFlight(): number {
@@ -125,6 +129,17 @@ export function createAcpFanout(
       if (!runtime.acp.profiles.some((p,) => p.name === request.profile)) {
         return { ok: false, status: 404, error: "profile_not_found", message: "harness profile not configured", };
       }
+
+      if (busyProfiles.has(request.profile,)) {
+        return {
+          ok: false,
+          status: 409,
+          error: "profile_in_flight",
+          message: "a send to this profile is already active",
+        };
+      }
+
+      busyProfiles.add(request.profile,);
 
       await runtime.registry.ensureProbed(request.profile,);
       const adapter = runtime.registry.connection(request.profile,);
@@ -172,6 +187,7 @@ export function createAcpFanout(
         };
       } finally {
         active.delete(request.correlationId,);
+        busyProfiles.delete(request.profile,);
       }
     },
 

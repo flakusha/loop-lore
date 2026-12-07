@@ -227,6 +227,68 @@ describe("outbound ACP fan-out (injected runtime)", () => {
     expect(fanout.inFlight,).toBe(0,);
   });
 
+  test("rejects a second concurrent send to the same profile with 409", async () => {
+    const gate = deferred<void>();
+    const pending = deferred<HarnessTurnResult>();
+    const adapters = new Map<string, HarnessAcpAdapter>([
+      [
+        "p1",
+        fakeAdapter(() => {
+          gate.resolve();
+          return pending.promise;
+        },),
+      ],
+    ],);
+
+    const fanout = createAcpFanout(() => fakeRuntime(adapters, [],), { maxInFlight: 4, },);
+    const first = fanout.send({ correlationId: "busy-1", profile: "p1", prompt: "x", },);
+    await gate.promise;
+
+    const second = await fanout.send({ correlationId: "busy-2", profile: "p1", prompt: "y", },);
+    expect(second,).toEqual({
+      ok: false,
+      status: 409,
+      error: "profile_in_flight",
+      message: "a send to this profile is already active",
+    },);
+
+    pending.resolve(turnResult("done",),);
+    expect(await first,).toEqual({ ok: true, status: 200, text: "done", stopReason: "end_turn", },);
+
+    adapters.set("p1", fakeAdapter(async () => turnResult("next",)),);
+    const after = await fanout.send({ correlationId: "busy-3", profile: "p1", prompt: "z", },);
+    expect(after.ok,).toBe(true,);
+    expect(fanout.inFlight,).toBe(0,);
+  });
+
+  test("sends to different profiles still run concurrently", async () => {
+    const gates = [deferred<void>(), deferred<void>(),];
+    const pendings = [deferred<HarnessTurnResult>(), deferred<HarnessTurnResult>(),];
+    const makeAdapter = (index: number,): HarnessAcpAdapter =>
+      fakeAdapter(() => {
+        gates[index]?.resolve();
+        return pendings[index]!.promise;
+      },);
+
+    const adapters = new Map<string, HarnessAcpAdapter>([
+      ["p1", makeAdapter(0,),],
+      ["p2", makeAdapter(1,),],
+    ],);
+
+    const fanout = createAcpFanout(() => fakeRuntime(adapters, [],), { maxInFlight: 4, },);
+    const first = fanout.send({ correlationId: "par-1", profile: "p1", prompt: "x", },);
+    await gates[0]!.promise;
+    const second = fanout.send({ correlationId: "par-2", profile: "p2", prompt: "y", },);
+    await gates[1]!.promise;
+
+    expect(fanout.inFlight,).toBe(2,);
+    pendings[0]!.resolve(turnResult("a",),);
+    pendings[1]!.resolve(turnResult("b",),);
+    expect((await first).ok,).toBe(true,);
+    expect((await second).ok,).toBe(true,);
+    expect(fanout.inFlight,).toBe(0,);
+  });
+
   test("main-to-main sends over the shipped peer-work wire path", async () => {
     const seen: Array<{ url: string; headers: Record<string, string>; body: unknown }> = [];
     const encoder = new TextEncoder();
@@ -342,25 +404,33 @@ describe("default fan-out caps", () => {
   test("a default-constructed fan-out enforces DEFAULT_ACP_FANOUT_CAPS", async () => {
     expect(DEFAULT_ACP_FANOUT_CAPS,).toEqual({ maxInFlight: 4, },);
 
-    const gate = deferred<void>();
-    const pending = deferred<HarnessTurnResult>();
+    const gates = [0, 1, 2, 3,].map(() => deferred<void>());
+    const pendings = [0, 1, 2, 3,].map(() => deferred<HarnessTurnResult>());
     const adapters = new Map<string, HarnessAcpAdapter>([
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+    ].map((profile, index,) =>
       [
-        "p1",
+        profile,
         fakeAdapter(() => {
-          gate.resolve();
-          return pending.promise;
+          gates[index]?.resolve();
+          return pendings[index]!.promise;
         },),
-      ],
-    ],);
+      ] as const
+    ),);
 
     const fanout = createAcpFanout(() => fakeRuntime(adapters, [],));
 
-    const sends = [0, 1, 2, 3,].map((index,) =>
-      fanout.send({ correlationId: `dflt-${index}`, profile: "p1", prompt: "x", },)
+    const sends = ["p1", "p2", "p3", "p4",].map((profile, index,) =>
+      fanout.send({ correlationId: `dflt-${index}`, profile, prompt: "x", },)
     );
 
-    await gate.promise;
+    for (const gate of gates) {
+      await gate.promise;
+    }
+
     expect(fanout.inFlight,).toBe(DEFAULT_ACP_FANOUT_CAPS.maxInFlight,);
 
     const capped = await fanout.send({ correlationId: "dflt-over", profile: "p1", prompt: "y", },);
@@ -371,10 +441,12 @@ describe("default fan-out caps", () => {
       message: "global ACP fan-out cap reached",
     },);
 
-    pending.resolve(turnResult("done",),);
+    for (const pending of pendings) {
+      pending.resolve(turnResult("done",),);
+    }
+
     for (const send of sends) {
-      const result = await send;
-      expect(result.ok,).toBe(true,);
+      expect((await send).ok,).toBe(true,);
     }
 
     expect(fanout.inFlight,).toBe(0,);
