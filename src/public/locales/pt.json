@@ -1684,7 +1684,11 @@
     "participantKindUser": "Users",
     "participantKindCharacter": "Characters",
     "participantKindAssistant": "Assistants",
-    "participantKindPlain": "Plain"
+    "participantKindPlain": "Plain",
+    "contextWindowPruneHint": "Context window at {percentage}% — consider pruning or summarizing.",
+    "seenCount": "{count} seen",
+    "processingCount": "{count} processing",
+    "noViewers": "No viewers"
   },
   "personas": {
     "title": "Personas",
