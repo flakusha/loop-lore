@@ -2467,7 +2467,8 @@
       "source": "Source",
       "reason": "Reason",
       "contextWindow": "Context window",
-      "capabilities": "Capabilities"
+      "capabilities": "Capabilities",
+      "availability": "Binary availability"
     },
     "taskType": {
       "harnessCode": "代码",
@@ -2549,7 +2550,16 @@
     },
     "discoveredModels": "Discovered models",
     "noDiscoveredModels": "No models discovered yet",
-    "errorLoadModels": "Could not load the discovered models."
+    "errorLoadModels": "Could not load the discovered models.",
+    "availability": {
+      "available": "Available",
+      "unavailable": "Unavailable"
+    },
+    "reports": {
+      "title": "Tooling failure reports",
+      "empty": "No tooling failure reports for this instance.",
+      "loadFailed": "Could not load tooling failure reports."
+    }
   },
   "branches": {
     "title": "分支",
@@ -2947,20 +2957,17 @@
     "batchId": "Batch ID",
     "invalidOptional": "Priority must be a number and deadline an ISO date-time."
   },
-
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
     "noSceneState": "No scene state yet",
     "refresh": "Refresh"
   },
-
   "vn": {
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
   },
-
   "tui": {
     "ready": "F1 聊天 | F2 资源 | F3 框架 | F6 模型 | F7 设置 | F8 管理 | ? 帮助",
     "notSignedIn": "未登录 — 按 F7 再按 i（或 lolo login）",

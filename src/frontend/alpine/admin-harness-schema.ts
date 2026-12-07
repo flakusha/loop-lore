@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 260
+// size-allow: 290
 
 /**
  * Wire shapes for the read-only harness endpoints (`/api/v1/harness/*`).
@@ -474,3 +474,40 @@ const HARNESS_ADMIN_FAMILIES = [
 export function decodeHarnessAdminSignals(text: string,): string[] {
   return text.split("\n",).filter((line,) => HARNESS_ADMIN_FAMILIES.some((family,) => line.startsWith(`${family}{`,)));
 }
+
+// ── Tooling failure reports ────────────────────────────────────────────────
+
+/**
+ * One row of `GET /api/v1/harness/reports` — mirrors the route's
+ * `ToolingReportRow` wire shape (snake_case columns as served).
+ */
+export const HarnessReportRowSchema = Type.Object({
+  id: Type.String(),
+  ts: Type.String(),
+  source: Type.String(),
+  category: Type.String(),
+  tool: Type.String(),
+  attempt: Type.Union([Type.Integer(), Type.Null(),],),
+  max_attempts: Type.Union([Type.Integer(), Type.Null(),],),
+  detail: Type.String(),
+  duration_ms: Type.Union([Type.Integer(), Type.Null(),],),
+  profile: Type.Union([Type.String(), Type.Null(),],),
+  branch: Type.Union([Type.String(), Type.Null(),],),
+  git_sha: Type.Union([Type.String(), Type.Null(),],),
+  instance_id: Type.String(),
+  dedupe_key: Type.Union([Type.String(), Type.Null(),],),
+  count: Type.Number(),
+  last_seen: Type.Union([Type.String(), Type.Null(),],),
+},);
+
+/** `GET /api/v1/harness/reports` body. */
+export const HarnessReportsResponse = Type.Object({
+  items: Type.Array(HarnessReportRowSchema,),
+  total: Type.Number(),
+},);
+
+/** Nullable for `parseOr`: no list loaded is the same state as a bad response. */
+export const HarnessReportsNullable = Type.Union([HarnessReportsResponse, Type.Null(),],);
+
+/** Static view of one tooling report row, for typed table shaping. */
+export type HarnessReportRow = Static<typeof HarnessReportRowSchema>;

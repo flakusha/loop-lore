@@ -2467,7 +2467,8 @@
       "source": "Source",
       "reason": "Reason",
       "contextWindow": "Context window",
-      "capabilities": "Capabilities"
+      "capabilities": "Capabilities",
+      "availability": "Binary availability"
     },
     "taskType": {
       "harnessCode": "コード",
@@ -2549,7 +2550,16 @@
     },
     "discoveredModels": "Discovered models",
     "noDiscoveredModels": "No models discovered yet",
-    "errorLoadModels": "Could not load the discovered models."
+    "errorLoadModels": "Could not load the discovered models.",
+    "availability": {
+      "available": "Available",
+      "unavailable": "Unavailable"
+    },
+    "reports": {
+      "title": "Tooling failure reports",
+      "empty": "No tooling failure reports for this instance.",
+      "loadFailed": "Could not load tooling failure reports."
+    }
   },
   "branches": {
     "title": "分岐",
@@ -2947,20 +2957,17 @@
     "batchId": "Batch ID",
     "invalidOptional": "Priority must be a number and deadline an ISO date-time."
   },
-
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",
     "kindCoords": " — {kind} ({x}, {y})",
     "noSceneState": "No scene state yet",
     "refresh": "Refresh"
   },
-
   "vn": {
     "customAction": "Custom action",
     "selectChoiceFailed": "Failed to select choice",
     "untitledChoice": "Untitled choice"
   },
-
   "tui": {
     "ready": "F1 チャット | F2 アセット | F3 ハーネス | F6 モデル | F7 設定 | F8 管理 | ? ヘルプ",
     "notSignedIn": "未ログイン — F7 → i（または lolo login）",
