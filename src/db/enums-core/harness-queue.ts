@@ -5,7 +5,7 @@
  * DB Schema Enums — harness turn queue (TASK-harness-multi-agent-turn-queue).
  *
  * `HarnessQueueTurnStatus` is the row's lifecycle (`harness_queue_turns.status`,
- * migration 100): a turn is enqueued `queued`, claimed `running`, and ends
+ * migration 001_core): a turn is enqueued `queued`, claimed `running`, and ends
  * `completed`, `failed` or `cancelled`. There is no numeric state — the
  * string IS the state.
  *
