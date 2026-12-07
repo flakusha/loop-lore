@@ -261,6 +261,51 @@ describe("outbound ACP fan-out (injected runtime)", () => {
     expect(fanout.inFlight,).toBe(0,);
   });
 
+  test("a rejected probe releases the profile slot and returns 503", async () => {
+    const adapters = new Map<string, HarnessAcpAdapter>([["p1", fakeAdapter(async () => turnResult()),],],);
+    const runtime = fakeRuntime(adapters, [],);
+    let probesLeft = 1;
+    const registry = runtime.registry as { ensureProbed: (profile: string,) => Promise<unknown> };
+    registry.ensureProbed = async () => {
+      if (probesLeft > 0) {
+        probesLeft -= 1;
+        throw new Error("probe failed",);
+      }
+    };
+
+    const fanout = createAcpFanout(() => runtime, { maxInFlight: 4, },);
+    const result = await fanout.send({ correlationId: "probe-1", profile: "p1", prompt: "x", },);
+    expect(result,).toEqual({
+      ok: false,
+      status: 503,
+      error: "profile_unavailable",
+      message: "harness profile probe failed",
+    },);
+
+    adapters.set("p1", fakeAdapter(async () => turnResult("recovered",)),);
+    const after = await fanout.send({ correlationId: "probe-2", profile: "p1", prompt: "y", },);
+    expect(after.ok,).toBe(true,);
+    expect(fanout.inFlight,).toBe(0,);
+  });
+
+  test("a profile with no live adapter releases the slot on the 503 path", async () => {
+    const adapters = new Map<string, HarnessAcpAdapter>([["p1", fakeAdapter(async () => turnResult()),],],);
+    const probes: string[] = [];
+    const runtime = fakeRuntime(adapters, probes,);
+    adapters.delete("p1",);
+
+    const fanout = createAcpFanout(() => runtime, { maxInFlight: 4, },);
+    const result = await fanout.send({ correlationId: "dead-1", profile: "p1", prompt: "x", },);
+    expect(result.ok,).toBe(false,);
+    expect(result.ok ? null : result.status,).toBe(503,);
+    expect(result.ok ? null : result.error,).toBe("profile_unavailable",);
+
+    adapters.set("p1", fakeAdapter(async () => turnResult("back",)),);
+    const after = await fanout.send({ correlationId: "dead-2", profile: "p1", prompt: "y", },);
+    expect(after.ok,).toBe(true,);
+    expect(fanout.inFlight,).toBe(0,);
+  });
+
   test("sends to different profiles still run concurrently", async () => {
     const gates = [deferred<void>(), deferred<void>(),];
     const pendings = [deferred<HarnessTurnResult>(), deferred<HarnessTurnResult>(),];

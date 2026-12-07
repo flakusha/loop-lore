@@ -140,53 +140,65 @@ export function createAcpFanout(
       }
 
       busyProfiles.add(request.profile,);
-
-      await runtime.registry.ensureProbed(request.profile,);
-      const adapter = runtime.registry.connection(request.profile,);
-      if (!adapter) {
-        return {
-          ok: false,
-          status: 503,
-          error: "profile_unavailable",
-          message: "harness profile has no live session",
-        };
-      }
-
-      // The cap and correlation checks above ran before the probe await, so
-      // concurrent sends all passed them: re-check synchronously with the
-      // reservation, or N sends blow past the cap and a duplicate id
-      // overwrites (and then frees) another send's entry.
-      if (active.size >= caps.maxInFlight) {
-        return { ok: false, status: 429, error: "fanout_cap_exceeded", message: "global ACP fan-out cap reached", };
-      }
-
-      if (active.has(request.correlationId,)) {
-        return { ok: false, status: 409, error: "correlation_in_flight", message: "correlation id already in flight", };
-      }
-
-      const entry: Active = { kind: "acp", adapter, cancelled: false, };
-      active.set(request.correlationId, entry,);
       try {
-        const result = await adapter.prompt(request.prompt,);
-        // Never forward the transcript: tool results can carry credentials.
-        if (entry.cancelled) {
-          return { ok: false, status: 409, error: "cancelled", message: "ACP fan-out cancelled", };
+        try {
+          await runtime.registry.ensureProbed(request.profile,);
+        } catch {
+          return {
+            ok: false,
+            status: 503,
+            error: "profile_unavailable",
+            message: "harness profile probe failed",
+          };
         }
 
-        return { ok: true, status: 200, text: result.text, stopReason: result.stopReason, };
-      } catch (error: unknown) {
-        if (entry.cancelled) {
-          return { ok: false, status: 409, error: "cancelled", message: "ACP fan-out cancelled", };
+        const adapter = runtime.registry.connection(request.profile,);
+        if (!adapter) {
+          return {
+            ok: false,
+            status: 503,
+            error: "profile_unavailable",
+            message: "harness profile has no live session",
+          };
         }
 
-        return {
-          ok: false,
-          status: 502,
-          error: error instanceof Error ? error.name : "prompt_failed",
-          message: "ACP fan-out prompt failed",
-        };
+        // The cap and correlation checks above ran before the probe await, so
+        // concurrent sends all passed them: re-check synchronously with the
+        // reservation, or N sends blow past the cap and a duplicate id
+        // overwrites (and then frees) another send's entry.
+        if (active.size >= caps.maxInFlight) {
+          return { ok: false, status: 429, error: "fanout_cap_exceeded", message: "global ACP fan-out cap reached", };
+        }
+
+        if (active.has(request.correlationId,)) {
+          return { ok: false, status: 409, error: "correlation_in_flight", message: "correlation id already in flight", };
+        }
+
+        const entry: Active = { kind: "acp", adapter, cancelled: false, };
+        active.set(request.correlationId, entry,);
+        try {
+          const result = await adapter.prompt(request.prompt,);
+          // Never forward the transcript: tool results can carry credentials.
+          if (entry.cancelled) {
+            return { ok: false, status: 409, error: "cancelled", message: "ACP fan-out cancelled", };
+          }
+
+          return { ok: true, status: 200, text: result.text, stopReason: result.stopReason, };
+        } catch (error: unknown) {
+          if (entry.cancelled) {
+            return { ok: false, status: 409, error: "cancelled", message: "ACP fan-out cancelled", };
+          }
+
+          return {
+            ok: false,
+            status: 502,
+            error: error instanceof Error ? error.name : "prompt_failed",
+            message: "ACP fan-out prompt failed",
+          };
+        } finally {
+          active.delete(request.correlationId,);
+        }
       } finally {
-        active.delete(request.correlationId,);
         busyProfiles.delete(request.profile,);
       }
     },
