@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 270
+// size-allow: 300
 
 /**
  * external-tools.ts — rtk and lean-ctx exposed as harness tools.
@@ -63,12 +63,15 @@ const MAX_CTX_ARGS_BYTES = 32 * 1024;
 /** Default child timeout for every external tool. */
 export const DEFAULT_TIMEOUT_MS = 20_000;
 
+/** Grace between the SIGTERM and the SIGKILL escalation (and drain wait bound). */
+const KILL_GRACE_MS = 250;
+
 /** Minimal structural contract satisfied by `Bun.spawn`. */
 export interface ExternalProcess {
   stdout: ReadableStream<Uint8Array>;
   stderr: ReadableStream<Uint8Array>;
   exited: Promise<number>;
-  kill: () => void;
+  kill: (signal?: "SIGTERM" | "SIGKILL",) => void;
 }
 
 /** Options passed to the spawn seam. */
@@ -116,7 +119,24 @@ export function errorResult(message: string,): ToolResult {
 }
 
 async function readCapped(stream: ReadableStream<Uint8Array>,): Promise<string> {
-  const text = await new Response(stream,).text();
+  // Read incrementally under the byte budget: a runaway child is cut off
+  // (reader cancelled) once the ceiling is reached instead of being fully
+  // buffered until exit.
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  for (;;) {
+    const { done, value, } = await reader.read();
+    if (done || value === undefined) { break; }
+    text += decoder.decode(value, { stream: true, },);
+    bytes += value.byteLength;
+    if (bytes >= MAX_EXTERNAL_OUTPUT_BYTES) {
+      await reader.cancel();
+      break;
+    }
+  }
+
   return text.length > MAX_EXTERNAL_OUTPUT_BYTES ? text.slice(0, MAX_EXTERNAL_OUTPUT_BYTES,) : text;
 }
 
@@ -163,10 +183,18 @@ async function runExternal(
 
   let killReason: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
   const deadline = Promise.withResolvers<never>();
+  // After SIGTERM, a short grace then SIGKILL: a child that ignores
+  // SIGTERM must not keep the tool call alive past its deadline.
+  const terminate = (): void => {
+    child.kill();
+    hardTimer = setTimeout(() => child.kill("SIGKILL",), KILL_GRACE_MS,);
+  };
+
   timer = setTimeout(() => {
     killReason = `external tool timed out after ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS}ms`;
-    child.kill();
+    terminate();
     deadline.reject(new Error(killReason,),);
   }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS,);
 
@@ -174,7 +202,7 @@ async function runExternal(
   const onAbort = () => {
     killReason = "external tool aborted";
     deadline.reject(new Error(killReason,),);
-    child.kill();
+    terminate();
   };
 
   if (signal?.aborted) { onAbort(); }
@@ -184,13 +212,29 @@ async function runExternal(
     await Promise.race([child.exited, deadline.promise,],);
   } catch (error) {
     if (!killReason) { throw error; }
-    // Drain partial output before surfacing the timeout/abort.
-    const stdout = await readCapped(child.stdout,);
-    const stderr = await readCapped(child.stderr,);
-    const code = await child.exited.catch(() => -1);
+    // Drain partial output before surfacing the timeout/abort, but bound
+    // the wait: a child that ignores both SIGTERM and the SIGKILL
+    // escalation must not hang the call.
+    const gaveUp = Promise.withResolvers<[string, string,]>();
+    const giveUpTimer = setTimeout(() => gaveUp.resolve(["", "",],), KILL_GRACE_MS * 2,);
+
+    const drained = (async () => {
+      const stdout = await readCapped(child.stdout,);
+      const stderr = await readCapped(child.stderr,);
+      return [stdout, stderr,] as const;
+    })();
+
+    const [stdout, stderr,] = await Promise.race([drained, gaveUp.promise,],);
+    clearTimeout(giveUpTimer,);
+    const code = await Promise.race([
+      child.exited.catch(() => -1),
+      gaveUp.promise.then(() => -1),
+    ],);
+
     return { code, stdout, stderr, truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES, errorMessage: killReason, };
   } finally {
     clearTimeout(timer,);
+    if (hardTimer !== undefined) { clearTimeout(hardTimer,); }
     signal?.removeEventListener("abort", onAbort,);
   }
 

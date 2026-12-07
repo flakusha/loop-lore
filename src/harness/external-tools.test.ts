@@ -168,6 +168,60 @@ describe("external harness tools", () => {
     expect(result.content,).toContain("aborted",);
   });
 
+  it("truncates an oversized stream without buffering it all", async () => {
+    const CHUNK = "y".repeat(8 * 1024,);
+    let enqueued = 0;
+    let cancelled = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        controller.enqueue(new TextEncoder().encode(CHUNK,),);
+        enqueued += CHUNK.length;
+      },
+      cancel() {
+        cancelled = true;
+      },
+    },);
+
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: endless,
+      stderr: stream("",),
+      exited: Promise.resolve(0,),
+      kill: () => {},
+    });
+
+    const tool = createCtxCallTool({ spawn, cwd: "/repo", },);
+    const result = await tool.handler({ tool: "ctx_read", args: { path: "src/a.ts", }, },);
+
+    expect(result.content.length,).toBe(MAX_EXTERNAL_OUTPUT_BYTES,);
+    expect(result.metadata?.truncated,).toBe(true,);
+    expect(cancelled,).toBe(true,);
+    // Only a few chunks past the ceiling were ever pulled from the child;
+    // an unbounded stream can never be fully buffered.
+    expect(enqueued,).toBeLessThan(MAX_EXTERNAL_OUTPUT_BYTES * 2,);
+  });
+
+  it("resolves on timeout even when the child ignores SIGTERM", async () => {
+    const signals: string[] = [];
+    const exited = Promise.withResolvers<number>();
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: stream("partial",),
+      stderr: stream("",),
+      exited: exited.promise,
+      kill: (signal = "SIGTERM",) => {
+        signals.push(signal,);
+        if (signal === "SIGKILL") { exited.resolve(-9,); }
+      },
+    });
+
+    const tool = createRtkRunTool({ spawn, timeoutMs: 60, },);
+    const result = await tool.handler({ argv: ["status",], },);
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("timed out",);
+    expect(signals[0],).toBe("SIGTERM",);
+    expect(signals,).toContain("SIGKILL",);
+  });
+
   it("preserves partial stdout when a child times out", async () => {
     let killed = false;
     const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => {
