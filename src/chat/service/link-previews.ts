@@ -251,6 +251,7 @@ async function fetchDocument(url: string,): Promise<string | null> {
 
     // safeFetch surfaces a manual 3xx as a non-ok result carrying status
     // and headers; follow the Location ourselves within the hop budget.
+    if (result.status === undefined) { return null; }
     const next = redirectTarget(current, result.status, result.headers,);
     if (next === null) { return null; }
     current = next;
