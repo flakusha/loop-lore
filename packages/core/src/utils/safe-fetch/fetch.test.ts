@@ -182,6 +182,31 @@ describe("safeFetch — size limits", () => {
       expect(result.ok,).toBe(true,);
     },);
   });
+
+  test("rejects a chunked oversized body without fully buffering it", async () => {
+    // Four 100-byte chunks stream in; the cap is 150 bytes. A body that was
+    // buffered in full would pull all four chunks; the incremental cap must
+    // cancel the stream after the second.
+    let pulled = 0;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        pulled++;
+        controller.enqueue(encoder.encode("y".repeat(100,),),);
+        if (pulled >= 4) { controller.close(); }
+      },
+    },);
+
+    await withMockFetch(
+      mock(() => new Response(stream, { status: 200, headers: { "Content-Type": "application/json", }, },)),
+      async () => {
+        const result = await safeFetch("https://example.com/big", { maxSize: 150, },);
+        expect(result.ok,).toBe(false,);
+        if (!result.ok) { expect(result.error.message,).toContain("Response body too large",); }
+        expect(pulled,).toBeLessThan(4,);
+      },
+    );
+  });
 });
 
 describe("safeFetch — timeout and abort", () => {
