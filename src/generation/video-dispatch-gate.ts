@@ -43,6 +43,8 @@ export interface VideoGateDispatchOptions {
   now?: () => number;
   /** Pre-dispatch runner (tests inject a stub; production passes the engine). */
   run?: () => Promise<void>;
+  /** Called once the job is admitted (past the queue) and just before `run`. */
+  onAdmitted?: () => void;
 }
 
 /** Named queue-wait ceiling: 5 minutes. Past it the job fails 429. */
@@ -231,6 +233,7 @@ export async function dispatchThroughVideoGate(opts: VideoGateDispatchOptions,):
   try {
     getChildLogger("video-dispatch-gate",)?.info("video render admitted", { boxKey: key, },);
     await runVideoPreDispatchHook(key,);
+    opts.onAdmitted?.();
 
     await run();
   } finally {

@@ -140,6 +140,13 @@ async function runVideoRender(job: {
       queueDecision: job.queueDecision ??
         (process.env.HONKBOX_BASE_URL ? await honkboxVideoQueueDecision() : undefined),
       queueWaitMs: VIDEO_QUEUE_WAIT_MS,
+      // Per docs/spec/integrations/video-generation.md the render budget
+      // starts at gate admission — queue-wait is NOT part of
+      // generationTimeoutMs — so re-stamp the deadline when admitted.
+      onAdmitted: () => {
+        const admitted = getVideoJob(job.jobId,);
+        if (admitted) { admitted.deadline = Date.now() + job.generationTimeout; }
+      },
       run: () =>
         generateVideoWithFailover(job.providers, job.request, job.resolveApiKey,).then(
           (settled,) => {
