@@ -552,12 +552,20 @@ export async function startIvssFragmentRun(
     notifyCancel?.();
     await tryCancelRemote();
 
-    cancelVideoJob(jobId, opts.ownerId, "IVSS run cancelled",);
-    await db.updateTable("scenario_fragments",).set({
-      status: FragmentStatus.Cancelled,
-      error: "cancelled",
-      updated_at: timestamp(),
-    },).where("id", "=", fragment.id,).execute();
+    cancelVideoJob(jobId, opts.ownerId, "IVSS run cancelled",) &&
+      // CAS against settle-outputs: a fragment that already reached a terminal
+      // status (e.g. Completed in the race with run()'s return) keeps its settled
+      // status and attached assets — only an in-flight fragment flips.
+      await db.updateTable("scenario_fragments",).set({
+        status: FragmentStatus.Cancelled,
+        error: "cancelled",
+        updated_at: timestamp(),
+      },).where("id", "=", fragment.id,)
+        .where("status", "in", [
+          FragmentStatus.Planned,
+          FragmentStatus.Queued,
+          FragmentStatus.Running,
+        ],).execute();
   };
 
   // Owner-scoped HTTP cancel reaches the live closure through the job store.

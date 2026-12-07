@@ -386,6 +386,34 @@ describe("IVSS ComfyUI run pipeline", () => {
     expect(fragment.latent_asset_id,).toBe(result.latentAssetId ?? null,);
   });
 
+  test("cancel after settle leaves the fragment Completed", async () => {
+    const seeded = await seedScene();
+    const { client, calls, } = makeClient();
+    const handle = await startIvssFragmentRun({
+      database: seeded.db,
+      uploadDir,
+      ownerId: seeded.ownerId,
+      fragmentId: seeded.fragmentId,
+      client,
+      loadWorkflow: async () => PLAIN_FRAGMENT_GRAPH,
+      dispatch: immediateDispatch,
+    },);
+
+    const result = await handle.done;
+    expect(result.ok,).toBe(true,);
+
+    // The HTTP cancel raced the successful settle: the fragment keeps its
+    // Completed status and attached assets, and is not flipped to Cancelled.
+    await handle.cancel();
+    expect(calls.cancelled,).toEqual(["prompt-1",],);
+    const fragment = await seeded.db.selectFrom("scenario_fragments",).selectAll()
+      .where("id", "=", seeded.fragmentId,).executeTakeFirstOrThrow();
+
+    expect(fragment.status,).toBe(FragmentStatus.Completed,);
+    expect(fragment.output_asset_id,).toBeTruthy();
+    expect(fragment.error,).toBeNull();
+  });
+
   test("package_path-derived descriptor captures the latent (option b)", async () => {
     const seeded = await seedScene();
     // Option (b): the poll side maps the MiniMaxH3LQPackageSave package_path
