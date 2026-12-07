@@ -166,6 +166,12 @@ export function handleDocsRequest(
     return new Response("Documentation not found", { status: 404, },);
   }
 
+  // A directory cannot be served as a file (readFileSync would throw EISDIR);
+  // slash-less directory URLs get the same 404 as a missing document.
+  if (existsSync(fullPath,) && statSync(fullPath,).isDirectory()) {
+    return new Response("Documentation not found", { status: 404, },);
+  }
+
   if (existsSync(fullPath,)) {
     const acceptEncoding = request.headers.get("accept-encoding",) ?? "";
     const ifNoneMatch = request.headers.get("if-none-match",);
