@@ -270,6 +270,28 @@ describe("exportUserData", () => {
     expect(row?.meta,).toContain("10.0.0.1",);
   });
 
+  test("a rejected leg is warned and degrades to null/[] instead of silently shrinking the bundle", async () => {
+    const ctx = makeCtx();
+    const failingCtx: NsfwModerationServiceContext = {
+      ...ctx,
+      getPreferences: mock(async () => {
+        throw new Error("prefs store unavailable",);
+      },),
+      getAuditLog: mock(async () => {
+        throw new Error("audit store unavailable",);
+      },),
+    };
+
+    const exported = await exportUserData({ thisL: failingCtx, userId: TARGET, exportedBy: ADMIN, },);
+
+    expect(exported.preferences,).toBeNull();
+    expect(exported.actions,).toEqual([],);
+    const warn = failingCtx.log.warn as ReturnType<typeof mock>;
+    expect(warn.mock.calls.length,).toBe(2,);
+    expect(String(warn.mock.calls[0],),).toContain("preferences",);
+    expect(String(warn.mock.calls[1],),).toContain("audit-log",);
+  });
+
   test("free-text fields (`reason`, `description`) are length-capped to a preview in the bundle", async () => {
     const ctx = makeCtx();
     const longReason = "X".repeat(500,);
