@@ -48,7 +48,11 @@ function recordingDocument(): void {
     addEventListener: (type: string, fn: unknown,) => {
       if (type === OUTBOX_CHANGED_EVENT) { changeListeners.push(fn as () => void,); }
     },
-    removeEventListener: () => {},
+    removeEventListener: (type: string, fn: unknown,) => {
+      if (type === OUTBOX_CHANGED_EVENT) {
+        changeListeners = changeListeners.filter((l,) => l !== fn);
+      }
+    },
     dispatchEvent: () => true,
     querySelector: () => null,
   } as unknown as Document;
@@ -149,6 +153,27 @@ describe("outbox badge change-event bridge", () => {
     expect(changeListeners,).toHaveLength(1,);
     expect(badge.depth,).toBe(1,);
     expect(badge.entries[0]?.snippet,).toBe("queued",);
+  });
+
+  // Regression: each re-mounted scope stacked an anonymous listener that kept
+  // refreshing the dead instance on every outbox change.
+  test("destroy removes the change listener", () => {
+    recordingDocument();
+    const store = createOutbox({ storage: fakeStorage(), },);
+    const badge = createOutboxBadge({ outbox: store, confirmFn: () => true, },);
+
+    badge.init();
+    expect(changeListeners,).toHaveLength(1,);
+
+    badge.destroy();
+    expect(changeListeners,).toHaveLength(0,);
+
+    store.enqueue({ chatId: "chat-a", idempotencyKey: "key-1", body: "{}", },);
+    dispatchChanged();
+    expect(badge.depth,).toBe(0,);
+
+    // Idempotent: a second destroy does not throw.
+    badge.destroy();
   });
 });
 
