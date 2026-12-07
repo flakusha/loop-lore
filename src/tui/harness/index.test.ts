@@ -16,6 +16,7 @@ import {
   type PendingEscalation,
   type PendingPermission,
   type QueuedTurn,
+  type SandboxFilesView,
   setFetch,
   type SettingsView,
 } from "./api";
@@ -139,6 +140,19 @@ const LEDGER_ROW: LedgerRow = {
   tokensInDay: 1234,
   quotaResetAt: Date.parse("2026-01-01T00:00:00.000Z",),
 };
+
+/** One sandbox row, enough to make the read-only pane observable. */
+const FILES: SandboxFilesView = {
+  root: "tree/harness-tui-1207/.harness/r-1",
+  path: "",
+  entries: [{
+    name: "notes.md",
+    path: "notes.md",
+    type: "file",
+    size: 42,
+    mtimeMs: Date.parse("2026-01-01T00:00:00.000Z",),
+  },],
+};
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -158,6 +172,8 @@ function route(
   models: DiscoveredModel[] = [MODEL,],
   settings: SettingsView = SETTINGS,
   ledger: LedgerRow[] = [LEDGER_ROW,],
+  files: SandboxFilesView = FILES,
+  fileCalls: string[] = [],
 ): void {
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
@@ -168,6 +184,11 @@ function route(
       if (url.includes("/models",)) { return ok({ items: models, } as T,); }
       if (url.includes("/settings",)) { return ok(settings as T,); }
       if (url.includes("/ledger",)) { return ok({ items: ledger, } as T,); }
+      if (url.includes("/files",)) {
+        fileCalls.push(url,);
+        return ok(files as T,);
+      }
+
       if (url.endsWith("/stats",)) { return ok(STATS as T,); }
       if (url.includes("/runs/",)) { return ok(DETAIL as T,); }
       return ok({} as T,);
@@ -539,6 +560,46 @@ describe("HarnessView", () => {
 
     expect(posts,).toEqual([],);
     expect(view.getLedger(),).toEqual([LEDGER_ROW,],);
+  });
+
+  it("f opens the highlighted run's sandbox on demand; no auto-load or posts", async () => {
+    const fileCalls: string[] = [];
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, fileCalls,);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    expect(fileCalls,).toEqual([],);
+
+    view.handleInput("f",);
+    await tick(2,);
+    expect(fileCalls,).toHaveLength(1,);
+    const url = new URL(fileCalls[0]!,);
+    expect(url.pathname,).toBe("/api/v1/harness/runs/r-1/files",);
+    expect(url.searchParams.get("path",),).toBe("",);
+
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Sandbox files ←",);
+    expect(rows,).toContain("notes.md",);
+
+    for (const key of ["a", "d", "x", "n", "\r",]) {
+      view.handleInput(key,);
+    }
+
+    await tick();
+    expect(posts,).toEqual([],);
+
+    view.handleInput("\t",);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("Runs ←",);
   });
 
   it("n opens the inline prompt and posts the canonical enqueue body", async () => {

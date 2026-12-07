@@ -14,7 +14,8 @@
  * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
  * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
  * through runs, pending asks, the turn queue, escalations, read-only models,
- * the read-only admin settings view and the raw usage ledger.
+ * the read-only admin settings view, the raw usage ledger and the selected
+ * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -35,10 +36,12 @@ import {
   type PermissionDecision,
   type QueuedTurn,
   type QueueEnqueuePayload,
+  type SandboxFilesView,
   type SettingsView,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
 import { PendingEscalations, } from "./escalations";
+import { FILES_KEY, HarnessFiles, } from "./harness-files";
 import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
 import { HarnessSettings, } from "./harness-settings";
@@ -62,12 +65,14 @@ export {
   loadQueue,
   loadRunDetail,
   loadRuns,
+  loadSandboxFiles,
   loadSettings,
   loadStats,
   loadUsage,
 } from "./api";
 export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+export { FILES_KEY, } from "./harness-files";
 export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
 export { CANCEL_KEY, ENQUEUE_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
@@ -126,8 +131,10 @@ export class HarnessView implements Component, Focusable {
   private readonly settings: HarnessSettings;
   /** Raw usage ledger rows, in insertion order. */
   private readonly ledger: HarnessLedger;
+  /** Read-only one-level sandbox listing of the selected run. */
+  private readonly files: HarnessFiles;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" | "files" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -151,6 +158,7 @@ export class HarnessView implements Component, Focusable {
     this.models = new HarnessModels();
     this.settings = new HarnessSettings();
     this.ledger = new HarnessLedger();
+    this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -302,6 +310,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Ledger unavailable: ${escapeMarkup(ledgerError,)}{/red-fg}`,);
     }
 
+    body.push(...this.files.render(inner, this.focus === "files",),);
+
+    const filesError = this.failure ? null : this.files.loadError();
+    if (filesError !== null) {
+      body.push(`{red-fg}Sandbox files unavailable: ${escapeMarkup(filesError,)}{/red-fg}`,);
+    }
+
     if (this.failure) {
       body.push(`{red-fg}${this.failure}{/red-fg}`,);
     } else if (this.rows.length === 0) {
@@ -352,6 +367,8 @@ export class HarnessView implements Component, Focusable {
         ? "settings"
         : this.focus === "settings"
         ? "ledger"
+        : this.focus === "ledger"
+        ? "files"
         : "runs";
 
       this.requestRender();
@@ -396,8 +413,18 @@ export class HarnessView implements Component, Focusable {
       if (this.ledger.hasItems()) {
         this.ledger.handleInput(data,);
       }
+    } else if (this.focus === "files") {
+      if (this.files.hasView()) {
+        this.files.handleInput(data,);
+      }
     } else {
-      this.menu.handleInput(data,);
+      const run = this.runs[this.menu.getCursor()];
+      if (data === FILES_KEY && run !== undefined) {
+        void this.files.load(this.sessionToken, run.runId, "",);
+        this.focus = "files";
+      } else {
+        this.menu.handleInput(data,);
+      }
     }
 
     this.requestRender();
@@ -531,6 +558,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the raw ledger rows, in insertion order */
   getLedger(): readonly LedgerRow[] {
     return this.ledger.getItems();
+  }
+
+  /** @returns the selected run's current sandbox listing, or null */
+  getFilesView(): SandboxFilesView | null {
+    return this.files.getView();
   }
 
   /** @returns the highlighted row index */

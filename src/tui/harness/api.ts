@@ -18,6 +18,7 @@ import type {
   HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessSandboxFilesSchema,
   HarnessSettingsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
 import { jsonParseOr, jsonStringifyOr, safeFetch as _realFetch, } from "../../utils";
@@ -59,6 +60,10 @@ export type SettingsProfile = SettingsView["profiles"][number];
 /** Ledger wire shapes, derived from the canonical admin schema. */
 export type LedgerRow = Static<typeof HarnessLedgerRowSchema>;
 export type LedgerView = Static<typeof HarnessLedgerResponse>;
+
+/** Sandbox file wire shapes, derived from the canonical admin schema. */
+export type SandboxFilesView = Static<typeof HarnessSandboxFilesSchema>;
+export type SandboxEntry = SandboxFilesView["entries"][number];
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -178,6 +183,25 @@ export async function loadSettings(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<SettingsView>> {
   return doFetch(`${API_BASE}/api/v1/harness/settings`, sessionToken,);
+}
+
+/**
+ * List one level of a run's sandbox tree. Read-only: no write route.
+ * @param sessionToken - admin session token
+ * @param runId - run whose sandbox is listed
+ * @param relPath - repo-relative subdirectory, empty for the root
+ * @returns the fetch result carrying the sandbox listing
+ */
+export async function loadSandboxFiles(
+  sessionToken: string | undefined,
+  runId: string,
+  relPath: string,
+): Promise<HarnessFetchResult<SandboxFilesView>> {
+  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}/files?path=${
+    encodeURIComponent(relPath,)
+  }`;
+
+  return doFetch(url, sessionToken,);
 }
 
 /**
