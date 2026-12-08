@@ -132,6 +132,33 @@ describe("actorMemoriesRoutes — carry endpoints", () => {
     expect(copies[0]?.id,).not.toBe("mem-a",);
   });
 
+  // Regression: `carry` had no idempotence guard, so a double-click or retry
+  // stacked a second identical chat-scoped copy of the same memory — and each
+  // copy is injected verbatim into that chat's prompt. `carry-except` already
+  // deduped by content; `carry` now shares the guard.
+  test("carrying the same memory twice does not stack duplicate copies", async () => {
+    const carry = () =>
+      createApp(db, userId, "user",).handle(
+        new Request(`http://localhost/api/actors/${actorId}/memories/mem-a/carry`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: JSON.stringify({ chatId, },),
+        },),
+      );
+
+    expect((await carry()).status,).toBe(200,);
+    expect((await carry()).status,).toBe(200,);
+
+    const copies = await db
+      .selectFrom("actor_memories",)
+      .selectAll()
+      .where("source_chat_id", "=", chatId,)
+      .where("content", "=", "alpha",)
+      .execute();
+
+    expect(copies,).toHaveLength(1,);
+  });
+
   test("carry-except copies every memory except the excluded and already-carried ones", async () => {
     const res = await createApp(db, userId, "user",).handle(
       new Request(`http://localhost/api/actors/${actorId}/memories/carry-except`, {

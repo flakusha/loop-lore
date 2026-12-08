@@ -47,12 +47,27 @@ export function memoryCarryPlugin(
   const ownership = (actorId: string, userId: string | null, userRole: string | null,) =>
     checkOwnership(opts.database, entityConfig, actorId, userId, userRole,);
 
-  const insertCopyOn = (
+  /**
+   * Idempotent copy. Every chat-scoped copy is injected verbatim into that
+   * chat's prompt, so a repeated carry (double-click, retry) must not stack a
+   * second identical row.
+   */
+  const insertCopyOn = async (
     db: Db | Transaction<SchemaDB>,
     source: MemoryRow,
     chatId: string,
-  ) =>
-    db
+  ): Promise<void> => {
+    const already = await db
+      .selectFrom("actor_memories",)
+      .select("id",)
+      .where("actor_id", "=", source.actor_id,)
+      .where("source_chat_id", "=", chatId,)
+      .where("content", "=", source.content,)
+      .executeTakeFirst();
+
+    if (already) { return; }
+
+    await db
       .insertInto("actor_memories",)
       .values({
         id: crypto.randomUUID(),
@@ -70,6 +85,7 @@ export function memoryCarryPlugin(
         updated_at: new Date().toISOString(),
       },)
       .execute();
+  };
 
   const insertCopy = (source: MemoryRow, chatId: string,) => insertCopyOn(opts.database, source, chatId,);
 
