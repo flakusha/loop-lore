@@ -90,7 +90,7 @@ describe("outbound ACP fan-out (injected runtime)", () => {
     const results = await Promise.all(sends,);
 
     expect(results.filter((result,) => result.ok).length,).toBe(2,);
-    expect(results.filter((result,) => result.error === "fanout_cap_exceeded").length,).toBe(3,);
+    expect(results.filter((result,) => !result.ok && result.error === "fanout_cap_exceeded").length,).toBe(3,);
     expect(fanout.inFlight,).toBe(0,);
   });
 

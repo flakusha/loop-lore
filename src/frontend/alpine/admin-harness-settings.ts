@@ -149,6 +149,7 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     state.loadingHarnessSettings = false;
   }
 }
+
 /**
  * Any subscription-backed profile in the current rows? The enable toggle is
  * gated by the ToS confirmation modal exactly when the answer is yes —
@@ -249,21 +250,3 @@ export async function applyHarnessSettings(
     state.savingHarnessSettings = false;
   }
 }
-
-  applySettings,
-
-  confirmHarnessProfileDelete,
-
-  buildProfileRows,
-
-  requestHarnessProfileDelete,
-
-  cancelHarnessProfileDelete,
-
-  openHarnessProfileAdd,
-
-  closeHarnessProfileForm,
-
-  saveHarnessProfileForm,
-
-  openHarnessProfileEdit,

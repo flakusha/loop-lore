@@ -345,6 +345,7 @@
               x-text="row.availability.available ? t('harness.availability.available') + (row.availability.version ? ' · ' + row.availability.version : '') : t('harness.availability.unavailable') + ': ' + row.availability.reason"
               :data-testid="row.availability.available ? 'harness-profile-available' : 'harness-profile-unavailable'"
             >
+            </td>
             <td>
               <span
                 x-show="row.fileCommandRequired"
