@@ -28,6 +28,7 @@ const NOTES_CONFIG: EntityConfig = {
   ownershipTable: "actors",
   ownershipFkColumn: "user_id",
   orderBy: [{ column: "created_at", dir: "desc", },],
+  filterField: { param: "category", column: "category", },
   fieldMappings: {
     title: "title",
     content: "content",
@@ -164,6 +165,35 @@ describe("createEntityRoutes", () => {
     expect(body.pagination,).toBeDefined();
     expect(body.pagination.total,).toBeGreaterThanOrEqual(1,);
     expect(body.pagination.page,).toBe(1,);
+  });
+
+  // Regression: the list route called `where()` on the immutable Kysely
+  // builders and threw the returned builder away, so `?category=` was
+  // silently ignored — the response carried every row of the parent while
+  // the pagination total claimed the same unfiltered count.
+  test("GET list applies the configured filterField query parameter", async () => {
+    await db
+      .insertInto("actor_notes",)
+      .values([
+        { id: uid(), actor_id: actorId, title: "combat note", content: "x", category: "combat", },
+        { id: uid(), actor_id: actorId, title: "general note", content: "y", category: "general", },
+      ],)
+      .execute();
+
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes?category=combat`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as {
+      data: Array<{ category: string }>;
+      pagination: { total: number };
+    };
+
+    expect(body.data.length,).toBe(1,);
+    expect(body.data[0]?.category,).toBe("combat",);
+    expect(body.pagination.total,).toBe(1,);
   });
 
   test("GET returns 404 when parent not found", async () => {
