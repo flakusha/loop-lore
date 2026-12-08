@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Context, Elysia, } from "elysia";
-import { type Expression, type ExpressionBuilder, type SqlBool, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
-import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { jsonError, jsonPaginated, requireUserId, } from "../http-utils";
 import { log, } from "./log";
@@ -32,42 +31,6 @@ function accessibleWorlds(database: Database, userId: string,) {
             .where("world_members.actor_id", "=", userId,),
         ),
       ],)
-    );
-}
-
-/**
- * Chats without a live ban/block against the viewer: a global row, or a
- * chat-scoped row bound to the chat, that is neither revoked nor expired.
- * @param userId `target_user_id` to match
- * @returns a `where()` callback for a `chats` query
- */
-function withoutModerationBlock(
-  userId: string,
-): (eb: ExpressionBuilder<DB, "chats">,) => Expression<SqlBool> {
-  return (eb,) =>
-    eb.not(
-      eb.exists(
-        eb.selectFrom("moderation_actions",)
-          .select("moderation_actions.id",)
-          .where("moderation_actions.target_user_id", "=", userId,)
-          .where("moderation_actions.deleted_at", "is", null,)
-          .where("moderation_actions.action_type", "in", ["ban", "block",],)
-          .where((mb,) =>
-            mb.or([
-              mb("moderation_actions.scope", "=", "global",),
-              mb.and([
-                mb("moderation_actions.scope", "=", "chat",),
-                mb("moderation_actions.scope_id", "=", eb.ref("chats.id",),),
-              ],),
-            ],)
-          )
-          .where((mb,) =>
-            mb.or([
-              mb("moderation_actions.expires_at", "is", null,),
-              mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
-            ],)
-          ),
-      ),
     );
 }
 
@@ -136,7 +99,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           const userRole = ctx.userRole as string | null;
           if (!can(userRole, "admin.chat",)) {
             qb = qb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
-            qb = qb.where(withoutModerationBlock(userId,),);
+            qb = qb.where(chatsWithoutModerationBlock(userId,),);
           }
 
           const countRow = await database
@@ -249,7 +212,7 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           if (!can(auth.userRole, "admin.chat",)) {
             chatQb = chatQb.where("chats.world_id", "in", accessibleWorlds(database, userId,),);
-            chatQb = chatQb.where(withoutModerationBlock(userId,),);
+            chatQb = chatQb.where(chatsWithoutModerationBlock(userId,),);
           }
 
           const chatsByActor = new Map<

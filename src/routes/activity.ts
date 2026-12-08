@@ -16,6 +16,7 @@
 
 import { Elysia, } from "elysia";
 import { type Kysely, } from "kysely";
+import { hiddenChatsByModeration, } from "../chat/service/moderation-visibility";
 import type { DB, } from "../db/schema";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
@@ -53,16 +54,10 @@ export async function computeActivity(
 
   const blocked = await database
     .selectFrom("moderation_actions",)
-    .select("scope_id",)
+    .select(["scope", "scope_id",],)
     .where("target_user_id", "=", userId,)
     .where("deleted_at", "is", null,)
     .where("action_type", "in", ["ban", "block",],)
-    .where((eb,) =>
-      eb.or([
-        eb("scope", "=", "global",),
-        eb.and([eb("scope", "=", "chat",), eb("scope_id", "is not", null,),],),
-      ],)
-    )
     .where((eb,) =>
       eb.or([
         eb("expires_at", "is", null,),
@@ -71,10 +66,7 @@ export async function computeActivity(
     )
     .execute();
 
-  const globallyBlocked = blocked.some((row,) => row.scope_id === null);
-  const blockedChatIds = new Set(
-    blocked.map((row,) => row.scope_id).filter((id,): id is string => typeof id === "string"),
-  );
+  const { globallyBlocked, blockedChatIds, } = hiddenChatsByModeration(blocked,);
 
   const visibleParticipants = globallyBlocked
     ? []
