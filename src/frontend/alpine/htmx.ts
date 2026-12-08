@@ -5,7 +5,7 @@ import { feFetch, getCsrfToken, } from "../fe-fetch";
 import { destroyGameCanvasRoots, } from "./game-canvas";
 import { normalizeHeaderSlot, } from "./htmx-header";
 import { t, } from "./i18n";
-import { jsonParseOr, } from "./json";
+import { jsonParseOr, safeResponseJson, } from "./json";
 import { log, } from "./logger";
 
 const apiLog = log.child({ module: "api", },);
@@ -41,6 +41,7 @@ export async function apiFetch(
 }
 
 globalThis.apiFetch = apiFetch;
+globalThis.safeResponseJson = safeResponseJson;
 
 // ── htmx event handlers ───────────────────────────────────
 
