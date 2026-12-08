@@ -17,6 +17,9 @@
  * root (`./worktree-scope`): outside-scope paths fail unless the call
  * escalated via `ctx.requestRootChange`, in which case the crossing is
  * logged.
+ *
+ * Community tools, and opt-in local tools, never reach that in-process path:
+ * they run behind `./worker-host` with an allowlisted context bridge.
  */
 
 import type {
@@ -25,11 +28,16 @@ import type {
   ToolResult,
 } from "./types";
 import { assertToolPolicySatisfied } from "./tool-policy";
+import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
 import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
 import { jsonStringifyOr, } from "../../../../src/utils";
 
 /** Default handler timeout when `tool.timeoutMs` is unset. */
 export const DEFAULT_TOOL_TIMEOUT_MS = 30_000;
+
+// One-time hook on the registry choke point; every addTools call, including
+// onLoad registrations, records the tool owner origin before execution.
+installToolOriginTracking();
 
 /**
  * Execute a plugin tool.
@@ -51,6 +59,15 @@ export async function executePluginTool(
     : { ...ctx, signal: controller.signal, };
   try {
     assertToolPolicySatisfied(tool,);
+    const owner = getToolOwner(tool,);
+    if (owner && needsWorker(owner,)) {
+      await assertParamsWithinScope({
+        toolName: tool.name,
+        params,
+        requestRootChange: ctx?.requestRootChange,
+      },);
+      return await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },);
+    }
     // Residual TOCTOU (accepted): the guard validates the params as passed,
     // but the handler below receives the same original (unresolved) params
     // and opens paths itself — a path component swapped between this check

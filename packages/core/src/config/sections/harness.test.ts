@@ -128,6 +128,25 @@ describe("harness.acp config section", () => {
       .toThrow();
   });
 
+  it("accepts every shipped flavor and still refuses an unshipped one", () => {
+    expect(HARNESS_FLAVORS.slice(0, 7,),).toEqual([
+      "omp",
+      "opencode",
+      "codex",
+      "claude-code",
+      "hermes",
+      "openclaw",
+      "antigravity",
+    ],);
+    for (const flavor of HARNESS_FLAVORS) {
+      expect(() => validateAcpProfiles(acp([profile({ harness: flavor, },),],),)).not.toThrow();
+    }
+
+    expect(() => validateAcpProfiles(acp([profile({ harness: "bedrock", },),],),)).toThrow(
+      /unknown harness flavor/,
+    );
+  });
+
   it("accepts strategy failover", () => {
     expect(() => validateAcpProfiles(acp([profile({ strategy: "failover", },),],),)).not.toThrow();
   });

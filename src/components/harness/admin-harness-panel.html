@@ -307,6 +307,7 @@
           <th>{{{t("harness.column.tosNote")}}}</th>
           <th>{{{t("harness.column.ack")}}}</th>
           <th>{{{t("harness.column.availability")}}}</th>
+          <th>{{{t("common.edit")}}} / {{{t("common.delete")}}}</th>
         </tr>
       </thead>
       <tbody>
@@ -344,6 +345,29 @@
               x-text="row.availability.available ? t('harness.availability.available') + (row.availability.version ? ' · ' + row.availability.version : '') : t('harness.availability.unavailable') + ': ' + row.availability.reason"
               :data-testid="row.availability.available ? 'harness-profile-available' : 'harness-profile-unavailable'"
             >
+            <td>
+              <span
+                x-show="row.fileCommandRequired"
+                style="font-size: 11px; color: var(--color-danger); margin-right: var(--space-2)"
+                x-text="t('harness.statusDisabled') + ' (file_command_required)'"
+                :data-testid="'harness-profile-draft'"
+              ></span>
+              <button
+                class="btn btn-secondary btn-xs"
+                :disabled="harnessProfileCrudBusy"
+                @click="openHarnessProfileEdit(row.name)"
+                :data-testid="'harness-profile-edit-' + row.name"
+              >
+                {{{t("common.edit")}}}
+              </button>
+              <button
+                class="btn btn-secondary btn-xs"
+                :disabled="harnessProfileCrudBusy"
+                @click="requestHarnessProfileDelete(row.name)"
+                :data-testid="'harness-profile-delete-' + row.name"
+              >
+                {{{t("common.delete")}}}
+              </button>
             </td>
           </tr>
         </template>
@@ -356,6 +380,105 @@
     >
       {{{t("harness.ungatedNote")}}}
     </p>
+    <!--
+      Admin profile CRUD: add/edit/delete redacted fields only. The form has
+      no command, env or credential input — those stay in the file config.
+    -->
+    <div style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); flex-wrap: wrap">
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessProfileCrudBusy"
+        @click="openHarnessProfileAdd()"
+        data-testid="harness-profile-add"
+      >
+        {{{t("common.add")}}}
+      </button>
+      <span
+        x-show="harnessProfileFormError !== ''"
+        style="font-size: 11px; color: var(--color-danger)"
+        x-text="harnessProfileFormError"
+        data-testid="harness-profile-form-error"
+      ></span>
+    </div>
+    <div
+      x-show="harnessProfileFormOpen"
+      style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap"
+      data-testid="harness-profile-form"
+    >
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 180px"
+        type="text"
+        x-model="harnessProfileFormName"
+        :disabled="harnessProfileEditingName !== ''"
+        :placeholder="t('harness.column.profile')"
+        aria-label="Profile name"
+        data-testid="harness-profile-form-name"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 140px"
+        type="text"
+        x-model="harnessProfileFormFlavor"
+        :placeholder="t('harness.column.flavor')"
+        aria-label="Harness flavor"
+        data-testid="harness-profile-form-flavor"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 200px"
+        type="text"
+        x-model="harnessProfileFormModel"
+        placeholder="provider/id"
+        aria-label="Model (provider/id)"
+        data-testid="harness-profile-form-model"
+      />
+      <button
+        class="btn btn-primary btn-sm"
+        :disabled="harnessProfileCrudBusy"
+        @click="saveHarnessProfileForm()"
+        data-testid="harness-profile-form-save"
+      >
+        {{{t("common.save")}}}
+      </button>
+      <button
+        class="btn btn-secondary btn-sm"
+        @click="closeHarnessProfileForm()"
+        data-testid="harness-profile-form-cancel"
+      >
+        {{{t("common.cancel")}}}
+      </button>
+    </div>
+    <div
+      x-show="harnessProfileDeleteName !== ''"
+      style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 1000"
+      role="dialog"
+      aria-modal="true"
+      data-testid="harness-profile-delete-modal"
+    >
+      <div style="background: var(--bg-primary, #1b1f27); border: 1px solid var(--border-default); border-radius: 8px; padding: var(--space-5); max-width: 420px; width: 90%">
+        <p style="font-size: 13px; margin: 0 0 var(--space-4)">
+          {{{t("common.delete")}}}: <span x-text="harnessProfileDeleteName"></span>?
+        </p>
+        <div style="display: flex; justify-content: flex-end; gap: var(--space-2)">
+          <button
+            class="btn btn-secondary btn-sm"
+            @click="cancelHarnessProfileDelete()"
+            data-testid="harness-profile-delete-cancel"
+          >
+            {{{t("common.cancel")}}}
+          </button>
+          <button
+            class="btn btn-primary btn-sm"
+            :disabled="harnessProfileCrudBusy"
+            @click="confirmHarnessProfileDelete()"
+            data-testid="harness-profile-delete-confirm"
+          >
+            {{{t("common.delete")}}}
+          </button>
+        </div>
+      </div>
+    </div>
     <div style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3)">
       <button
         class="btn btn-secondary btn-sm"

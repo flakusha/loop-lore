@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Plugin tool policy tags — a process requirement, NOT isolation.
+ * Tool requirements and execution-boundary policy.
  *
- * Plugin tools run in-process (`src/plugins/loader.ts` `await import()`s them
- * into the server), so there is no filesystem or network boundary here and
- * this module must never be described as one. The single control it enforces
- * is that the process was started with Bun's
+ * Core tools keep the in-process path. Community tools always run behind the
+ * worker bridge (`./worker-host`), as do local tools whose manifest opts in;
+ * the bridge carries only explicitly allowlisted identity fields.
+ *
+ * The `requires-strict-codegen` tag is a process requirement, NOT isolation:
+ * it checks the process was started with the Bun flag
  * `--disallow-code-generation-from-strings=strict`, which refuses the
  * string-to-code escape (`eval`, `new Function`, `node:vm`, runtime `data:`
  * imports) for the whole process, Workers included.
@@ -16,12 +18,11 @@
  * before its tag was known is still gated, and a tool that gains a tag after a
  * first invocation cannot keep that first decision.
  *
- * Stronger isolation is future work: `Bun.ModuleGraph` gives memory isolation
- * without request routing but is experimental and states plainly that it is
- * not a security sandbox.
- *
  * @module plugin-tool-policy
  */
+
+import { PLUGIN_ORIGIN_CAPABILITIES, PluginTrustRefusal, } from "./registry-policy";
+import type { PluginOrigin, } from "./types";
 
 /** Bun flag that turns off string-to-code for the whole process. */
 export const STRICT_CODEGEN_FLAG = "--disallow-code-generation-from-strings=strict";
@@ -96,4 +97,36 @@ export function assertToolPolicySatisfied(tool: ToolPolicySubject,): void {
   if (tool.policy === "requires-strict-codegen" && !isStrictCodegenActive()) {
     throw new ToolPolicyError(tool.name, tool.policy,);
   }
+}
+
+/** Where a tool handler runs. */
+export type ToolIsolation = "in-process" | "worker";
+
+/** Capability fields explicitly allowed across the worker bridge. */
+export const TOOL_BRIDGE_CAPABILITIES = ["actorId", "chatId",] as const;
+
+/** Origin tags consulted at invocation time. */
+export interface ToolIsolationSubject {
+  readonly origin: PluginOrigin;
+  readonly isolateTools?: boolean;
+}
+
+/**
+ * Resolve a tool boundary from the registry origin trust tiers.
+ * @param subject - origin recorded at registration and its manifest opt-in
+ * @returns "worker" for community and opt-in local, else "in-process"
+ * @throws {PluginTrustRefusal} When the origin may not register tools at all
+ */
+export function toolIsolationFor(subject: ToolIsolationSubject,): ToolIsolation {
+  if (!PLUGIN_ORIGIN_CAPABILITIES[subject.origin].includes("tools",)) {
+    throw new PluginTrustRefusal({
+      reason: "capability",
+      pluginName: "tool:" + subject.origin,
+      origin: subject.origin,
+      capability: "tools",
+    },);
+  }
+  return subject.origin === "community" || (subject.origin === "local" && subject.isolateTools === true)
+    ? "worker"
+    : "in-process";
 }

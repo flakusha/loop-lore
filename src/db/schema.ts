@@ -280,4 +280,5 @@ export interface DB {
   user_worktree_grants: import("./schema-core").UserWorktreeGrants;
   grading_runs: import("./schema-core").GradingRuns;
   model_characteristics: import("./schema-core").ModelCharacteristics;
+  acp_sessions: import("./schema-core").AcpSessions;
 }

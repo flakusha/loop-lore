@@ -15,8 +15,13 @@ import { type HarnessAcpConfig, type HarnessFlavor, } from "../../config/schema/
 import { type HarnessAdapterFactory, type HarnessQuotaSurface, } from "./adapter-types";
 import { createAntigravityAdapter, } from "./antigravity";
 import { createClaudeCodeAdapter, } from "./claude-code";
+import { createClineAdapter, } from "./cline";
 import { createCodexAdapter, } from "./codex";
+import { createCursorAdapter, } from "./cursor";
+import { createGeminiCliAdapter, } from "./gemini-cli";
+import { createGooseAdapter, } from "./goose";
 import { createHermesAdapter, } from "./hermes";
+import { createKiroAdapter, } from "./kiro";
 import { createOmpAdapter, } from "./omp";
 import { createOpenClawAdapter, } from "./openclaw";
 import { createOpenCodeAdapter, } from "./opencode";
@@ -24,7 +29,7 @@ import { createOpenCodeAdapter, } from "./opencode";
 /** Flavor assumed when a profile omits `harness` (back-compat with pre-flavor configs). */
 export const DEFAULT_HARNESS_FLAVOR: HarnessFlavor = "omp";
 
-// TODO(operator, 2026-12-05): materialize extra flavors only with evidence; keep the closed seven-flavor set until then.
+// Operator request (2026-12-07): gemini-cli, cline, cursor, goose and kiro are now explicitly requested flavors; they register in both maps below.
 /** Flavor → factory. `omp` is the reference adapter; new flavors register here. */
 export const HARNESS_ADAPTER_FACTORIES: Record<HarnessFlavor, HarnessAdapterFactory> = {
   omp: createOmpAdapter,
@@ -34,6 +39,11 @@ export const HARNESS_ADAPTER_FACTORIES: Record<HarnessFlavor, HarnessAdapterFact
   hermes: createHermesAdapter,
   openclaw: createOpenClawAdapter,
   antigravity: createAntigravityAdapter,
+  "gemini-cli": createGeminiCliAdapter,
+  cline: createClineAdapter,
+  cursor: createCursorAdapter,
+  goose: createGooseAdapter,
+  kiro: createKiroAdapter,
 };
 
 /**
@@ -51,6 +61,11 @@ export const FLAVOR_QUOTA_SURFACES: Record<HarnessFlavor, HarnessQuotaSurface> =
   hermes: "none",
   openclaw: "none",
   antigravity: "none",
+  "gemini-cli": "none",
+  cline: "none",
+  cursor: "none",
+  goose: "none",
+  kiro: "none",
 };
 /**
  * Resolve the adapter factory for a profile's `harness` flavor.
@@ -77,6 +92,7 @@ export function resolveAdapterFactory(flavor?: string,): HarnessAdapterFactory {
  * @returns the flavor-dispatching factory.
  */
 export function harnessAdapterFactoryFor(acp: HarnessAcpConfig,): HarnessAdapterFactory {
+  // eslint-disable-next-line local/options-object-params -- must match HarnessAdapterFactory (profile, command, options) signature
   return (profile, command, options,) => {
     const configured = acp.profiles.find((p,) => p.name === profile);
     if (!configured) {

@@ -38,6 +38,8 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
   subscriptionBacked: boolean;
   noteKey: string;
   tosGrayzoneAcknowledged: boolean;
+  enabled: boolean;
+  fileCommandRequired: boolean;
 } {
   const tos = providerTosInfo(p.flavor,);
   return {
@@ -48,6 +50,8 @@ function decorateProfile(p: HarnessProfileSettingsView,): {
     subscriptionBacked: tos.subscriptionBacked,
     noteKey: tos.noteKey,
     tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged,
+    enabled: p.enabled,
+    fileCommandRequired: p.fileCommandRequired,
   };
 }
 

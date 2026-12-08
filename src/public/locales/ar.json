@@ -2516,7 +2516,12 @@
         "claude-code": "يسجّل Claude Code الدخول باشتراك خطة Claude — استخدامه كمزود لـ loop-lore لألعاب RPG أو وظائف أخرى خارج الدردشة قد يتعارض مع شروط Anthropic ويتطلب تأكيدًا صريحًا.",
         "hermes": "يعمل Hermes بمفاتيح API والمزودين المُهيّأين في Hermes نفسه — الوصول المباشر عبر API يُحاسب وفق شروط API للمزود لا وفق اتفاقية اشتراك.",
         "openclaw": "يُمرّر OpenClaw الطلبات إلى البوابة المُهيّأة لديه — يقع الوصول تحت شروط مزود الجهاز المضيف للبوابة لا تحت اتفاقية اشتراك.",
-        "antigravity": "يُسجَّل Antigravity الدخول بحساب Google — قد يتعارض استخدامه كمزود loop-lore لألعاب تقمص الأدوار أو وظائف غير الدردشة مع شروط Google ويتطلب إقرارًا صريحًا."
+        "antigravity": "يُسجَّل Antigravity الدخول بحساب Google — قد يتعارض استخدامه كمزود loop-lore لألعاب تقمص الأدوار أو وظائف غير الدردشة مع شروط Google ويتطلب إقرارًا صريحًا.",
+        "gemini-cli": "Gemini CLI runs with the credentials and providers configured in the CLI itself — direct API access is billed under the provider API terms, not a subscription agreement.",
+        "cline": "Cline runs with the credentials and providers configured in Cline itself — direct API access is billed under the provider API terms, not a subscription agreement.",
+        "cursor": "Cursor runs with the credentials and providers configured in Cursor itself — direct API access is billed under the provider API terms, not a subscription agreement.",
+        "goose": "Goose runs with the credentials and providers configured in Goose itself — direct API access is billed under the provider API terms, not a subscription agreement.",
+        "kiro": "Kiro runs with the credentials and providers configured in Kiro itself — direct API access is billed under the provider API terms, not a subscription agreement."
       }
     },
     "escalations": {

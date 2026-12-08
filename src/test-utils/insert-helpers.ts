@@ -3662,7 +3662,7 @@ export async function insertChatBranches(
   chat_id: string,
   parent_message_id: string,
   name: string,
-  opts?: { id?: string; created_at?: string; is_active?: number },
+  opts?: { id?: string; created_at?: string; is_active?: number; capability_grants?: string | null },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
   const id = providedId ?? crypto.randomUUID();
@@ -7196,6 +7196,26 @@ export async function insertModelCharacteristics(
     window_start,
     window_end,
     rubric_version,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a acp_sessions row. */
+export async function insertAcpSessions(
+  db: Db,
+  owner_key: string,
+  chat_id: string,
+  additional_directories: string,
+  opts?: { id?: string; cwd?: string | null; mode_id?: string | null; model_id?: string | null },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("acp_sessions",).values({
+    id,
+    owner_key,
+    chat_id,
+    additional_directories,
     ...restOpts,
   } as any,).execute();
   return id;

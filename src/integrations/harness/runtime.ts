@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // hint: Logic changed on both sides. Requires understanding intent of each change.
-// size-allow: 428
+// size-allow: 470
+// Composition root: one place wires the ACP stack; split when another subsystem is added.
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -36,26 +37,43 @@
 import type { Kysely, } from "kysely";
 import { type FileHandle, open, realpath, } from "node:fs/promises";
 import { resolve, } from "node:path";
+import { loadConfig, } from "../../config/load";
+import type { Config, } from "../../config/schema";
 import { type HarnessAcpConfig, HarnessFsRootRequiredError, } from "../../config/schema/harness";
+import { getDatabase, } from "../../db/index";
 import type { DB, } from "../../db/schema";
 import { PathOutsideScopeError, resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import { principalKind, } from "../../middleware/principal-kind";
+import { createRequestContext, } from "../../middleware/types";
 import { loadGradingBoardScores, } from "../../models/grading-routing";
 import type { GradingCharacteristicRow, } from "../../models/grading-shadow";
 import { jsonStringifyOr, } from "../../utils";
+import { facadeContextFromRequestContext, } from "../loop-lore-facade/types";
 import { type HarnessAdapterFactory, } from "./adapter-types";
 import { isSecretBasename, } from "./env-scrub";
 import { harnessAdapterFactoryFor, } from "./flavor-factories";
 import { beneathTarget, readFdUpto, withBeneathFd, writeFdTruncated, } from "./fs-openat2";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
+import type { McpOverAcpOptions, } from "./mcp-over-acp";
 import { PermissionQueue, type PermissionRespondable, } from "./permission-queue";
 import { ProfileBreaker, } from "./profile-breaker";
 import { ProfileRegistry, } from "./profile-registry";
 import { ProfileSelector, } from "./profile-selector";
+import type { TerminalBridgeOptions, } from "./terminal-bridge";
 import { UsageLedger, } from "./usage-ledger";
 
 /** Logger; null-safe — composition happens beside boot. */
 const log = (): ReturnType<typeof getChildLogger> | null => getChildLogger("harness-acp",);
+
+/** Process deps for the default MCP context; bound on first use, never per call. */
+let facadeDeps: { database: Kysely<DB>; config: Config } | null = null;
+
+/** @returns the boot database/config for facade ops over ACP. */
+function defaultFacadeDeps(): { database: Kysely<DB>; config: Config } {
+  facadeDeps ??= { database: getDatabase(), config: loadConfig(), };
+  return facadeDeps;
+}
 
 /** The composed outbound ACP stack, shared by every consumer of the process. */
 export interface HarnessRuntime {
@@ -90,6 +108,10 @@ export interface CreateHarnessRuntimeOptions {
   characteristics?: readonly GradingCharacteristicRow[];
   /** Explicit opt-in for the advisory tie-break; off by default. */
   characteristicTieBreak?: boolean;
+  /** MCP-over-ACP facade deps; omitted uses the thread-bound principal. */
+  mcp?: McpOverAcpOptions;
+  /** Terminal bridge ceilings; the root always comes from the profile. */
+  terminal?: Omit<TerminalBridgeOptions, "sandboxRoot">;
 }
 /** The most bytes one `fs/read_text_file` answer carries. */
 const MAX_READ_BYTES = 1024 * 1024;
@@ -393,6 +415,29 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
     }
 
     const root = sandboxRoot ?? opts?.cwd;
+    // A thread carries a server-resolved user: that is the only identity an
+    // MCP-over-ACP call may use. A shared/admin connection has none and gets
+    // no bridge, so it cannot execute facade ops under a made-up principal.
+    const mcp: McpOverAcpOptions | undefined = opts?.mcp ?? (thread === undefined
+      ? undefined
+      : {
+        context: () => {
+          const deps = defaultFacadeDeps();
+          const rc = createRequestContext({
+            userId: thread.userId,
+            userRole: null,
+            sessionId: null,
+            principalKind: principalKind("user",),
+          },);
+
+          return facadeContextFromRequestContext(
+            { ...rc, requestId: thread.threadId, },
+            deps.database,
+            deps.config,
+          );
+        },
+      });
+
     const adapter = await baseFactory(profile, command, {
       ...opts,
       cwd: root,
@@ -412,6 +457,8 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
         ? undefined
         : configuredProfile?.additionalDirectories ?? opts?.additionalDirectories,
       mode: configuredProfile?.mode ?? opts?.mode,
+      ...(mcp === undefined ? {} : { mcp, }),
+      ...(options.terminal === undefined ? {} : { terminal: options.terminal, }),
       onPermissionRequest: (pending,) => {
         void permissions
           .submit({

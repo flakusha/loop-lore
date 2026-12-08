@@ -58,6 +58,13 @@ import {
   type HarnessProfileRow,
   loadHarnessSettings,
   onHarnessToggle,
+  closeHarnessProfileForm,
+  confirmHarnessProfileDelete,
+  openHarnessProfileAdd,
+  cancelHarnessProfileDelete,
+  openHarnessProfileEdit,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
 } from "./admin-harness-settings";
 import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
@@ -65,6 +72,23 @@ import { parseOr, } from "./validation";
 
 import { safeResponseJson, } from "../../utils";
 
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ */
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 410
@@ -194,6 +218,15 @@ export const adminHarness = {
   harnessToggleIntent: false,
   harnessAckModalOpen: false,
   savingHarnessSettings: false,
+  // Profile CRUD form state (owned by ./admin-harness-settings).
+  harnessProfileFormOpen: false,
+  harnessProfileEditingName: "",
+  harnessProfileFormName: "",
+  harnessProfileFormFlavor: "omp",
+  harnessProfileFormModel: "",
+  harnessProfileFormError: "",
+  harnessProfileDeleteName: "",
+  harnessProfileCrudBusy: false,
 
   /** Enable/disable intent; opens the ToS modal for subscription-backed setups. */
   async toggleHarness(): Promise<void> {
@@ -208,6 +241,41 @@ export const adminHarness = {
   /** Modal decline — nothing is sent; flag stays unset, toggle stays off. */
   declineHarnessAck(): void {
     declineHarnessAck(this,);
+  },
+
+  /** Open the redacted add form. */
+  openHarnessProfileAdd(): void {
+    openHarnessProfileAdd(this,);
+  },
+
+  /** Open the redacted edit form for one row. */
+  openHarnessProfileEdit(name: string,): void {
+    openHarnessProfileEdit(this, name,);
+  },
+
+  /** Close the add/edit form without sending anything. */
+  closeHarnessProfileForm(): void {
+    closeHarnessProfileForm(this,);
+  },
+
+  /** Save the current add/edit form. */
+  async saveHarnessProfileForm(): Promise<void> {
+    await saveHarnessProfileForm(this,);
+  },
+
+  /** Ask for explicit confirmation before deleting one profile. */
+  requestHarnessProfileDelete(name: string,): void {
+    requestHarnessProfileDelete(this, name,);
+  },
+
+  /** Dismiss the delete confirmation. */
+  cancelHarnessProfileDelete(): void {
+    cancelHarnessProfileDelete(this,);
+  },
+
+  /** Delete the confirmed profile. */
+  async confirmHarnessProfileDelete(): Promise<void> {
+    await confirmHarnessProfileDelete(this,);
   },
 
   /** Escape hatch for tests/direct patches. */

@@ -67,7 +67,14 @@ describe("tosDenied", () => {
     const file = cfg("p", { harness: "codex", tosGrayzoneAcknowledged: false, },);
     const effective: HarnessAdminSettingsView = {
       enabled: true,
-      profiles: [{ name: "p", flavor: "codex", transport: "acp", tosGrayzoneAcknowledged: true, },],
+      profiles: [{
+        name: "p",
+        flavor: "codex",
+        transport: "acp",
+        tosGrayzoneAcknowledged: true,
+        enabled: true,
+        fileCommandRequired: false,
+      },],
     };
 
     expect(tosDenied(file, effective,),).toBe(false,);

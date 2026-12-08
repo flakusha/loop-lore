@@ -15,7 +15,7 @@
  * reset per build, no ports/env; the write sink is an in-memory array.
  */
 
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
@@ -26,7 +26,14 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/crea
 import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../test-utils/insert-helpers";
 import { getFacadeRegistry, resetFacadeRegistry, } from "../loop-lore-facade/instance";
 import type { FacadeContext, } from "../loop-lore-facade/types";
-import { ACP_ERRORS, ACP_PROTOCOL_VERSION, createAcpAgentHandler, extractReplyText, } from "./agent-server";
+import {
+  ACP_ADVERTISED_CAPABILITIES,
+  ACP_ERRORS,
+  ACP_PROTOCOL_VERSION,
+  ACP_SUPPORTED_PROTOCOL_VERSIONS,
+  createAcpAgentHandler,
+  extractReplyText,
+} from "./agent-server";
 
 const USER = "acp-agent-user";
 const CHAT = "acp-agent-chat";
@@ -93,6 +100,12 @@ beforeAll(async () => {
   await insertChatParticipants(db, CHAT, USER, { role_in_chat: "owner", },);
 },);
 
+beforeEach(async () => {
+  // Persisted sessions are the isolation unit: every test starts with the
+  // empty store that v1 wire parity is defined against.
+  await db.deleteFrom("acp_sessions",).execute();
+},);
+
 afterAll(async () => {
   resetFacadeRegistry();
   await destroyTestDb(testDb,);
@@ -112,6 +125,131 @@ describe("inbound ACP agent server", () => {
       expect((message.result?.agentInfo as Record<string, unknown>).name,).toBe("loop-lore",);
       expect(message.id,).toBe(i + 1,);
     }
+  });
+
+  test("v1 initialize and an empty session/list keep their exact wire shape", async () => {
+    resetFacadeRegistry();
+    const { out, handler, } = makeAgent(ctxFor("read", "acp-v1-shape",),);
+
+    await handler(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {}, },),);
+    expect(Object.keys(out[0]?.result ?? {},),).toEqual(["protocolVersion", "agentInfo", "authMethods",],);
+    expect(out[0]?.result,).toEqual({
+      protocolVersion: ACP_PROTOCOL_VERSION,
+      agentInfo: { name: "loop-lore", version: expect.any(String,), title: "Loop Lore", },
+      authMethods: [],
+    },);
+
+    out.length = 0;
+    await handler(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/list", params: {}, },),);
+    expect(out[0]?.result,).toEqual({ sessions: [], },);
+  });
+
+  test("initialize negotiates v2 only when asked, advertising implemented methods", async () => {
+    resetFacadeRegistry();
+    const { out, handler, } = makeAgent(ctxFor("read", "acp-v2-init",),);
+
+    await handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: 2, },
+    },),);
+
+    expect(out[0]?.result?.protocolVersion,).toBe(2,);
+    expect(out[0]?.result?.protocolVersions,).toEqual([...ACP_SUPPORTED_PROTOCOL_VERSIONS,],);
+    expect(out[0]?.result?.capabilities,).toEqual(ACP_ADVERTISED_CAPABILITIES,);
+    expect(JSON.stringify(out[0]?.result?.capabilities,),).not.toContain("compact",);
+
+    out.length = 0;
+    await handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "initialize",
+      params: { protocolVersion: 9, },
+    },),);
+
+    expect(out[0]?.result?.protocolVersion,).toBe(ACP_PROTOCOL_VERSION,);
+    expect(out[0]?.result?.capabilities,).toBeUndefined();
+  });
+
+  test("sessions, mode and prompt survive a fresh handler over the same DB", async () => {
+    resetFacadeRegistry();
+    const first = makeAgent(ctxFor("chat-write", "acp-restart-first",),);
+    await first.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "session/new",
+      params: { loopLoreChatId: CHAT, cwd: "/restart", additionalDirectories: ["/extra",], },
+    },),);
+
+    const sessionId = first.out[0]?.result?.sessionId as string;
+    await first.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "session/set_mode",
+      params: { sessionId, modeId: "plan", },
+    },),);
+
+    // A new handler has no in-memory state; only the persisted row survives.
+    const second = makeAgent(ctxFor("chat-write", "acp-restart-second",),);
+    await second.handler(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "session/list", params: {}, },),);
+    expect(second.out[0]?.result?.sessions,).toEqual([{
+      sessionId,
+      cwd: "/restart",
+      additionalDirectories: ["/extra",],
+      modeId: "plan",
+      modelId: null,
+    },],);
+
+    await second.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "session/resume",
+      params: { sessionId, },
+    },),);
+
+    expect(second.out[1]?.result,).toEqual({ sessionId, cwd: "/restart", },);
+
+    await second.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 5,
+      method: "session/prompt",
+      params: { sessionId, prompt: [{ type: "text", text: "after restart", },], },
+    },),);
+
+    expect(second.out.some((message,) => message.method === "session/update"),).toBe(true,);
+    expect(second.out[second.out.length - 1]?.result,).toEqual({ stopReason: "end_turn", },);
+  });
+
+  test("wire identity params cannot select another principal's persisted session", async () => {
+    resetFacadeRegistry();
+    const owner = makeAgent(ctxFor("read", "acp-owner",),);
+    await owner.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "session/new",
+      params: { chatId: CHAT, },
+    },),);
+
+    const sessionId = owner.out[0]?.result?.sessionId as string;
+
+    const otherCtx = ctxFor("read", "acp-other",);
+    const other = makeAgent({
+      ...otherCtx,
+      principal: { ...otherCtx.principal, userId: "acp-agent-other", },
+    },);
+
+    await other.handler(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/list", params: {}, },),);
+    expect(other.out[0]?.result,).toEqual({ sessions: [], },);
+
+    await other.handler(JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "session/resume",
+      params: { sessionId, userId: USER, principalId: USER, credentialId: "inbound-acp-stdio", },
+    },),);
+
+    expect(other.out[1]?.error?.code,).toBe(ACP_ERRORS.unknownSession,);
   });
 
   test("session/new + session/prompt delivers the reply as agent_message_chunk then end_turn", async () => {

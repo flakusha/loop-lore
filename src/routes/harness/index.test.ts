@@ -16,6 +16,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { deleteConfig, } from "../../admin/config";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import type { DB, } from "../../db/schema";
 import { setExecLogPath, } from "../../harness/exec-log";
@@ -29,7 +30,12 @@ import type {
   HarnessTaskType,
 } from "../../harness/types";
 import { serializeRun, toSummary, } from "../../harness/types";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import {
+  HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_PROFILES_KEY,
+  initHarnessAdminSettings,
+  resetHarnessAdminSettings,
+} from "../../integrations/harness/admin-settings";
 import * as realAvailability from "../../integrations/harness/availability";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -218,6 +224,63 @@ describe("harnessRoutes", () => {
     it("denies an unauthenticated request", async () => {
       expect((await get(null, "/api/v1/harness/runs",)).status,).toBe(403,);
     });
+
+    it("denies non-admin and unauthenticated profile CRUD", async () => {
+      const body = { action: "add", name: "draft", changes: { flavor: "omp", transport: "acp", tiers: {}, }, };
+      expect((await send("user", "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send(null, "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", body, "PUT",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",)).status,).toBe(403,);
+    });
+  });
+
+  describe("admin profile CRUD endpoints", () => {
+    const draftBody = {
+      action: "add",
+      name: "draft",
+      changes: {
+        flavor: "omp",
+        transport: "acp",
+        tiers: { good: { model: "provider/model", capabilities: ["tools",], }, },
+      },
+    };
+
+    afterEach(async () => {
+      resetHarnessAdminSettings();
+      await deleteConfig(db, HARNESS_SETTINGS_PROFILES_KEY,);
+      await deleteConfig(db, HARNESS_SETTINGS_ACKS_KEY,);
+    },);
+
+    it("adds a disabled draft and deletes it through the admin gate", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      const added = await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      expect(added.status,).toBe(200,);
+      const payload = await added.json() as {
+        profiles: Array<{ name: string; enabled: boolean; fileCommandRequired: boolean }>;
+      };
+
+      expect(payload.profiles.find((p,) => p.name === "draft"),).toMatchObject({
+        enabled: false,
+        fileCommandRequired: true,
+      },);
+
+      const deleted = await send("admin", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",);
+      expect(deleted.status,).toBe(200,);
+    });
+
+    it("returns the file_command_required refusal when a draft is enabled", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      const res = await send("admin", "/api/v1/harness/settings/profiles/draft", {
+        action: "edit",
+        name: "draft",
+        changes: { enabled: true, },
+      }, "PUT",);
+
+      expect(res.status,).toBe(400,);
+      const error = (await res.json()) as { error: string };
+      expect(error.error,).toContain("file_command_required",);
+    });
   });
 
   describe("GET /api/v1/harness/settings", () => {
@@ -251,6 +314,8 @@ describe("harnessRoutes", () => {
             subscriptionBacked: boolean;
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
+            enabled: boolean;
+            fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
           }
         >;
@@ -266,6 +331,8 @@ describe("harnessRoutes", () => {
         subscriptionBacked: false,
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
+        enabled: true,
+        fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },
       },);
 

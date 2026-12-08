@@ -18,6 +18,7 @@
  * Subagents inherit a SUBSET: read-only entries (`sideEffects: "none"`)
  * by default; write tools need an explicit grant (`allowWrite`).
  */
+import { createSkillsTool, SKILLS, skillsTool, } from "../agents/skills/tool";
 import type { McpServerEntry, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
@@ -156,6 +157,17 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     discoveryOnly: false,
     vendor: { level: "VENDOR", command: AST_GREP_BINARY, },
   },
+  {
+    // Native deferred catalog: list/load/read, no external binary.
+    name: SKILLS,
+    domain: "skills",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
 ];
 
 /** Filter inputs shared by registry queries. */
@@ -231,6 +243,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [SANDBOX_RUN]: sandboxRunTool,
   [AST_GREP_SEARCH]: astGrepSearchTool,
   [AST_GREP_REWRITE]: astGrepRewriteTool,
+  [SKILLS]: skillsTool,
 };
 
 /**
@@ -248,6 +261,7 @@ export function toolsForWorktree(
     createCtxCallTool({ cwd: root, spawn: deps.spawn, },),
     createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),
     createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),
+    createSkillsTool({ root, },),
   ];
 }
 

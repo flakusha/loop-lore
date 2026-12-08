@@ -17,7 +17,7 @@ import {
 } from "./provider-tos";
 
 describe("HARNESS_PROVIDER_TOS matrix", () => {
-  it("keeps the seven-flavor tuple closed", () => {
+  it("keeps the twelve-flavor tuple closed", () => {
     expect(HARNESS_FLAVORS,).toEqual([
       "omp",
       "opencode",
@@ -26,6 +26,11 @@ describe("HARNESS_PROVIDER_TOS matrix", () => {
       "hermes",
       "openclaw",
       "antigravity",
+      "gemini-cli",
+      "cline",
+      "cursor",
+      "goose",
+      "kiro",
     ],);
   });
 
@@ -63,6 +68,11 @@ describe("HARNESS_PROVIDER_TOS matrix", () => {
     expect(HARNESS_PROVIDER_TOS.opencode.subscriptionBacked,).toBe(false,);
     expect(HARNESS_PROVIDER_TOS.codex.subscriptionBacked,).toBe(true,);
     expect(HARNESS_PROVIDER_TOS["claude-code"].subscriptionBacked,).toBe(true,);
+    expect(HARNESS_PROVIDER_TOS["gemini-cli"].subscriptionBacked,).toBe(false,);
+    expect(HARNESS_PROVIDER_TOS.cline.subscriptionBacked,).toBe(false,);
+    expect(HARNESS_PROVIDER_TOS.cursor.subscriptionBacked,).toBe(false,);
+    expect(HARNESS_PROVIDER_TOS.goose.subscriptionBacked,).toBe(false,);
+    expect(HARNESS_PROVIDER_TOS.kiro.subscriptionBacked,).toBe(false,);
   });
 
   it("marks local and api classes — the ungated ones — in the union", () => {

@@ -185,6 +185,15 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("acp_sessions", {
+    id: col("text", { primaryKey: true, notNull: true, },),
+    owner_key: col("text", { notNull: true, },),
+    chat_id: col("text", { notNull: true, },),
+    cwd: col("text",),
+    additional_directories: col("text", { notNull: true, },),
+    mode_id: col("text",),
+    model_id: col("text",),
+  },)
   .table("agency_dimension_counters", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     world_id: col("text",),
@@ -2580,6 +2589,7 @@ export const SCHEMA = new SchemaManifest()
     name: col("text", { notNull: true, },),
     created_at: col("text", { notNull: true, hasDefault: true, },),
     is_active: col("integer", { notNull: true, hasDefault: true, },),
+    capability_grants: col("text",),
   },)
   .table("chat_invites", {
     id: col("text", { primaryKey: true, },),

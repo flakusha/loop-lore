@@ -68,6 +68,11 @@ export interface PluginManifest {
   migrations?: MigrationDefinition[];
   configSchema?: PluginConfigSchema;
   config?: Record<string, unknown>;
+  /**
+   * Local-only opt-in: run tools behind the worker bridge.
+   * Community tools are always isolated; core tools keep the fast path.
+   */
+  isolateTools?: boolean;
   /** Per-bundle character extension requirements keyed by bundle id. */
   characterRequirements?: Record<string, BundleCharacterRequirements>;
 }
@@ -110,9 +115,9 @@ export interface ToolExecutionContext {
 }
 
 /**
- * A plugin tool handler. Handlers run in-process, so nothing here isolates
- * them; `policy` is a requirement on the process (`./tool-policy`), not a
- * boundary around the tool.
+ * A plugin tool handler. Core handlers run in-process; community handlers,
+ * and local handlers whose manifest opts in, run behind the worker bridge
+ * (`./worker-host`). `policy` is a process requirement (`./tool-policy`).
  */
 export interface ToolDefinition {
   name: string;

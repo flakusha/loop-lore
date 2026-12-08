@@ -9,6 +9,7 @@
  * injected deps so nothing reads the process env.
  */
 import { describe, expect, test, } from "bun:test";
+import { SKILLS, } from "../agents/skills/tool";
 import { createExternalToolCommands, } from "../assistant/commands/external-tools";
 import type { McpConfig, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
@@ -101,6 +102,18 @@ describe("catalog vs schema loading", () => {
     expect(schema!.parameters,).toBeTypeOf("object",);
     expect(schemaFor("no-such-tool",),).toBeUndefined();
   });
+
+  test("skills is a native deferred catalog row, not an external binary", () => {
+    const entry = registryEntryFor(SKILLS,);
+    expect(entry,).toBeDefined();
+    expect(entry!.domain,).toBe("skills",);
+    expect(entry!.requiresExternalTools,).toBe(false,);
+    expect(entry!.sideEffects,).toBe("none",);
+    expect(entry!.vendor,).toBeNull();
+    const schema = schemaFor(SKILLS,);
+    expect(schema?.name,).toBe(SKILLS,);
+    expect(schema?.description,).toContain("Deferred skills catalog",);
+  });
 });
 
 describe("subagent subset inheritance", () => {
@@ -167,6 +180,7 @@ describe("worktree tool factory", () => {
       "ctx_call",
       "web_search",
       "sandbox_run",
+      "skills",
     ],);
 
     await tools[0]!.handler({ argv: ["status",], },);

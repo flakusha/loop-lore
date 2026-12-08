@@ -20,7 +20,7 @@ export const HARNESS_CAPABILITIES = ["tools", "thinking",] as const;
 /** Capability flag name. */
 export type HarnessCapability = (typeof HARNESS_CAPABILITIES)[number];
 
-// TODO(operator, 2026-12-05): materialize extra flavors only with evidence; keep the closed seven-flavor set until then.
+// Operator request (2026-12-07): gemini-cli, cline, cursor, goose and kiro are now explicitly requested; the formerly closed seven-flavor set is extended below.
 /** ACP harness flavors loop-lore ships adapters for (runtime list: wire/validation cannot drift). */
 export const HARNESS_FLAVORS = [
   "omp",
@@ -30,6 +30,11 @@ export const HARNESS_FLAVORS = [
   "hermes",
   "openclaw",
   "antigravity",
+  "gemini-cli",
+  "cline",
+  "cursor",
+  "goose",
+  "kiro",
 ] as const;
 
 /** Which shipped adapter speaks a profile's wire. */

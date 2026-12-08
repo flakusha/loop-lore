@@ -9,17 +9,24 @@
 import { describe, expect, it, } from "bun:test";
 import { HARNESS_FLAVORS, } from "../../config/schema/harness";
 import { HARNESS_QUOTA_SURFACES, type HarnessQuotaSurface, } from "./adapter-types";
-import { AntigravityAcpAdapter, } from "./antigravity";
-import { ClaudeCodeAcpAdapter, } from "./claude-code";
-import { CodexAcpAdapter, } from "./codex";
+import { AntigravityAcpAdapter, createAntigravityAdapter, } from "./antigravity";
+import { ClaudeCodeAcpAdapter, createClaudeCodeAdapter, } from "./claude-code";
+import { ClineAcpAdapter, } from "./cline";
+import { CodexAcpAdapter, createCodexAdapter, } from "./codex";
+import { CursorAcpAdapter, } from "./cursor";
 import {
   DEFAULT_HARNESS_FLAVOR,
   FLAVOR_QUOTA_SURFACES,
   HARNESS_ADAPTER_FACTORIES,
   resolveAdapterFactory,
 } from "./flavor-factories";
-import { OmpAcpAdapter, } from "./omp";
-import { OpenCodeAcpAdapter, } from "./opencode";
+import { GeminiCliAcpAdapter, } from "./gemini-cli";
+import { GooseAcpAdapter, } from "./goose";
+import { createHermesAdapter, HermesAcpAdapter, } from "./hermes";
+import { KiroAcpAdapter, } from "./kiro";
+import { createOmpAdapter, OmpAcpAdapter, } from "./omp";
+import { createOpenClawAdapter, OpenClawAcpAdapter, } from "./openclaw";
+import { createOpenCodeAdapter, OpenCodeAcpAdapter, } from "./opencode";
 
 /** The argv every lazy factory accepts without spawning. */
 const CMD = ["fake-acp",];
@@ -50,6 +57,27 @@ describe("harness adapter flavor dispatch", () => {
   it("rejects a flavor with no shipped adapter", () => {
     expect(() => resolveAdapterFactory("bedrock",)).toThrow(/no ACP adapter factory/,);
   });
+
+  it("keeps the original seven factories and adapter classes unchanged", () => {
+    expect(HARNESS_ADAPTER_FACTORIES.omp,).toBe(createOmpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.opencode,).toBe(createOpenCodeAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.codex,).toBe(createCodexAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES["claude-code"],).toBe(createClaudeCodeAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.hermes,).toBe(createHermesAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.openclaw,).toBe(createOpenClawAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.antigravity,).toBe(createAntigravityAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.hermes("p", CMD,),).toBeInstanceOf(HermesAcpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.openclaw("p", CMD,),).toBeInstanceOf(OpenClawAcpAdapter,);
+  });
+
+  it("maps each operator-requested flavor to its own adapter class", () => {
+    expect(HARNESS_ADAPTER_FACTORIES["gemini-cli"]("p", CMD,),).toBeInstanceOf(GeminiCliAcpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.cline("p", CMD,),).toBeInstanceOf(ClineAcpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.cursor("p", CMD,),).toBeInstanceOf(CursorAcpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.goose("p", CMD,),).toBeInstanceOf(GooseAcpAdapter,);
+    expect(HARNESS_ADAPTER_FACTORIES.kiro("p", CMD,),).toBeInstanceOf(KiroAcpAdapter,);
+    expect(() => resolveAdapterFactory("gemini",)).toThrow(/no ACP adapter factory/,);
+  });
 });
 
 describe("harness quota surfaces", () => {
@@ -68,6 +96,12 @@ describe("harness quota surfaces", () => {
         continue;
       }
 
+      expect(FLAVOR_QUOTA_SURFACES[flavor],).toBe("none",);
+    }
+  });
+
+  it("falls back to none for the five operator-requested flavors", () => {
+    for (const flavor of ["gemini-cli", "cline", "cursor", "goose", "kiro",] as const) {
       expect(FLAVOR_QUOTA_SURFACES[flavor],).toBe("none",);
     }
   });

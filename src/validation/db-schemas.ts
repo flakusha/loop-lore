@@ -2621,6 +2621,7 @@ export const ChatBranchesSchema = t.Object({
   name: t.String(),
   created_at: t.Optional(t.String(),),
   is_active: t.Optional(t.Number(),),
+  capability_grants: t.Optional(t.String(),),
 },);
 
 // ── chat_wardrobe_overrides ────────────────────────────────────────────
@@ -4405,4 +4406,14 @@ export const ModelCharacteristicsSchema = t.Object({
   cost_per_1k_observed: t.Optional(t.Number(),),
   last_graded_at: t.Optional(t.String(),),
   source: t.Optional(t.String(),),
+},);
+
+// ── acp_sessions ────────────────────────────────────────────
+export const AcpSessionsSchema = t.Object({
+  owner_key: t.String(),
+  chat_id: t.String(),
+  additional_directories: t.String(),
+  cwd: t.Optional(t.String(),),
+  mode_id: t.Optional(t.String(),),
+  model_id: t.Optional(t.String(),),
 },);

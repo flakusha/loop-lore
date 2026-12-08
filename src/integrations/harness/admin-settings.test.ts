@@ -190,6 +190,8 @@ describe("harness admin settings store", () => {
       flavor: "omp",
       transport: "acp",
       tosGrayzoneAcknowledged: false,
+      enabled: true,
+      fileCommandRequired: false,
     },);
   });
 
