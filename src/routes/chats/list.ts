@@ -56,7 +56,9 @@ const ChatListQuery = t.Object({
  * the derive denied the request or a bare test double) matches nothing.
  * Mirrors `visibleToViewer` in `src/routes/views/chats.ts`; without the
  * participant arm a chat you were invited to is reachable in htmx but missing
- * from this JSON list. (Naming-only parallel: the htmx twin in
+ * from this JSON list. The public arm is moderation-scoped for authenticated
+ * callers: a live ban/block against the viewer hides the chat from the list.
+ * (Naming-only parallel: the htmx twin in
  * `src/routes/views/chats.ts` has no public arm and stays behind
  * `requireUserId`, so it needs no gate here.)
  * @param userId viewer whose chats are listed (null = guest tier)
@@ -110,6 +112,13 @@ function visibleToViewer(
                   ),
                 ],),
               ]),
+            // The public arm is moderation-scoped for authenticated callers: a
+            // live ban/block against the viewer hides the chat here too, so a
+            // banned user cannot enumerate public chats. Guests stay unscoped
+            // (no moderation row targets them) and admins keep their bypass.
+            ...(userId !== null && !can(userRole, "admin.chat",)
+              ? [chatsWithoutModerationBlock(userId,)(eb,),]
+              : []),
           ],),
         ]
         : []),
