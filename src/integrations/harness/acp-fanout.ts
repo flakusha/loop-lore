@@ -137,6 +137,18 @@ export function createAcpFanout(
         };
       }
 
+      // The cap and correlation checks above ran before the probe await, so
+      // concurrent sends all passed them: re-check synchronously with the
+      // reservation, or N sends blow past the cap and a duplicate id
+      // overwrites (and then frees) another send's entry.
+      if (active.size >= caps.maxInFlight) {
+        return { ok: false, status: 429, error: "fanout_cap_exceeded", message: "global ACP fan-out cap reached", };
+      }
+
+      if (active.has(request.correlationId,)) {
+        return { ok: false, status: 409, error: "correlation_in_flight", message: "correlation id already in flight", };
+      }
+
       const entry: Active = { kind: "acp", adapter, cancelled: false, };
       active.set(request.correlationId, entry,);
       try {
