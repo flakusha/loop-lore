@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 430
+// size-allow: 432
 // Single Alpine component closure: poll/lifecycle, click+keyboard input and
 // the zone-aware writeback share closed-over root/timer/observer/selection
 // state; hit-test/cell math stays inline for the shared pointer+keyboard seam,

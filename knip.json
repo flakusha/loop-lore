@@ -424,6 +424,12 @@
     // entries above: run-browser-tests.ts discovers by directory glob, knip
     // cannot trace a shell glob as an import edge.
     "tests/e2e/flows/browser/mobile-outbox.browser.ts",
+
+    // Canvas + VN write-back coverage. Same class as the entries above:
+    // run-browser-tests.ts discovers by directory glob, knip cannot trace a
+    // shell glob as an import edge.
+    "tests/e2e/flows/browser/canvas-world.browser.ts",
+
     // Standalone CLI entry points, invoked via `bun run` shell strings
     // (package.json scripts), never statically imported — knip cannot trace
     // a shell-string invocation as an import edge. Same class as the
