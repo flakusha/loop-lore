@@ -75,6 +75,7 @@ export async function computeActivity(
   const blockedChatIds = new Set(
     blocked.map((row,) => row.scope_id).filter((id,): id is string => typeof id === "string"),
   );
+
   const visibleParticipants = globallyBlocked
     ? []
     : participants.filter((p,) => !blockedChatIds.has(p.chat_id,));
