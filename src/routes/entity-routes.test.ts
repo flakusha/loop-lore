@@ -262,6 +262,45 @@ describe("createEntityRoutes", () => {
     expect(row.content,).toBe("AFTER",);
   });
 
+  // Regression: the shared write schemas enumerate only a subset of the
+  // columns the entity families map, and Elysia STRIPS everything else — so
+  // actor-notes `title`/`category`/`sortOrder` (and item `quantity`, lore
+  // `secondaryKeys`, …) could never be edited: the PUT answered 200 and
+  // discarded the client's edit. Assert against the re-read ROW.
+  test("PUT applies mapped fields the update schema does not enumerate", async () => {
+    const app = createApp(db, userId,);
+    const noteCreate = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ title: "Before", content: "Original", },),
+      },),
+    );
+
+    expect(noteCreate.status,).toBe(201,);
+    const { id, } = (await noteCreate.json()) as { id: string };
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ title: "After", category: "story", sortOrder: 7, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+
+    const row = await db
+      .selectFrom("actor_notes",)
+      .select(["title", "category", "sort_order",],)
+      .where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.title,).toBe("After",);
+    expect(row.category,).toBe("story",);
+    expect(row.sort_order,).toBe(7,);
+  });
+
   test("PUT returns 404 for nonexistent entity", async () => {
     const app = createApp(db, userId,);
     const res = await app.handle(
