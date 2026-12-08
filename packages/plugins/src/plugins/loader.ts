@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 340
+// size-allow: 360
 // Cohesive loader module: scan, single load + rollback, approval state,
 // dispatch, shutdown.
 
@@ -38,6 +38,8 @@ import { skillsTool, } from "../../../../src/agents/skills/tool";
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
+/** Whether {@link loadAllPlugins} already ran since the last unload. */
+let allPluginsLoaded = false;
 
 /** Names whose `onLoad` has already run, so deferred init stays one-shot. */
 const initializedPlugins = new Set<string>();
@@ -84,6 +86,9 @@ export async function loadAllPlugins(
   opts: LoadAllPluginsOpts = {},
 ): Promise<void> {
   const log = getLogger();
+  // Boot-time entry point: a second call would append every manifest
+  // extension and core tool again (the registry only appends).
+  if (allPluginsLoaded) { return; }
   loadOrder.length = 0;
 
   for (const { origin, dir } of PLUGIN_DIRS) {
@@ -109,6 +114,8 @@ export async function loadAllPlugins(
   ];
   coreTools.push(...optInExternalTools(),);
   registry.addTools("core", coreTools,);
+
+  allPluginsLoaded = true;
 
   // Routes are only registered by now, so this is the earliest point at which
   // the declared-but-unenforceable set is known.
@@ -378,16 +385,32 @@ export async function initializePlugin({ db, manifest, origin, }: InitializePlug
   // hook (and required-key enforcement) sees the effective config.
   const storedConfig = await readStoredPluginConfig(db, manifest.name, origin,);
 
-  await manifest.onLoad({
-    db,
-    config: mergePluginConfig(manifest.config ?? {}, storedConfig, manifest.configSchema),
-    logger: makeLogger(manifest.name,),
-    registerTool: (def) => { registry.addTools(manifest.name, [def,],); },
-    registerAgentRole: (def) => { registry.addAgentRoles(manifest.name, [def,],); },
-    registerApiRoute: (def) => { registry.addRoutes(manifest.name, [def,],); },
-    registerUiComponent: (def) => { registry.addUIComponents(manifest.name, [def,],); },
-    registerEventHandler: (def) => { registry.addEventHandlers(manifest.name, [def,],); },
-  },);
+  try {
+    await manifest.onLoad({
+      db,
+      config: mergePluginConfig(manifest.config ?? {}, storedConfig, manifest.configSchema),
+      logger: makeLogger(manifest.name,),
+      registerTool: (def) => { registry.addTools(manifest.name, [def,],); },
+      registerAgentRole: (def) => { registry.addAgentRoles(manifest.name, [def,],); },
+      registerApiRoute: (def) => { registry.addRoutes(manifest.name, [def,],); },
+      registerUiComponent: (def) => { registry.addUIComponents(manifest.name, [def,],); },
+      registerEventHandler: (def) => { registry.addEventHandlers(manifest.name, [def,],); },
+    },);
+  } catch (error) {
+    // Roll back the definitions the failed onLoad appended: `unregister`
+    // drops them, then the plugin is rebuilt from its manifest (it stays
+    // loaded and enabled) so a retry starts from the same state instead of
+    // appending duplicates.
+    const registered = registry.getPlugin(manifest.name,);
+    registry.unregister(manifest.name,);
+    if (registered) {
+      registry.register({ manifest: registered.manifest, origin: registered.origin, directory: registered.directory, },);
+      registry.setEnabled(manifest.name, true,);
+      registerManifestExtensions(registered.manifest,);
+    }
+
+    throw error;
+  }
 
   initializedPlugins.add(manifest.name,);
 }
@@ -592,7 +615,11 @@ export async function dispatchPluginRoute(
 export async function unloadAllPlugins(): Promise<void> {
   for (const name of loadOrder.reverse()) {
     const plugin = registry.getPlugin(name);
-    if (plugin?.manifest.onUnload) {
+    // A deferred (unapproved) plugin never ran onLoad, so running its
+    // onUnload would be teardown without setup. A plugin without onLoad
+    // keeps the legacy path.
+    const setupRan = typeof plugin?.manifest.onLoad !== "function" || initializedPlugins.has(name,);
+    if (plugin?.manifest.onUnload && setupRan) {
       try {
         await plugin.manifest.onUnload();
       } catch (error) {
@@ -610,6 +637,7 @@ export async function unloadAllPlugins(): Promise<void> {
   registry.unregisterAll();
   loadOrder.length = 0;
   initializedPlugins.clear();
+  allPluginsLoaded = false;
 }
 
 /** List all loaded plugins (for registry API routes) */

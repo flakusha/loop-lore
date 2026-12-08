@@ -10,8 +10,8 @@ import { t, } from "elysia";
 // ── Login ──────────────────────────────────────────────────
 
 export const LoginBody = t.Object({
-  username: t.String({ minLength: 1, },),
-  password: t.String({ minLength: 1, },),
+  username: t.String({ minLength: 1, maxLength: 256, },),
+  password: t.String({ minLength: 1, maxLength: 256, },),
 },);
 
 // ── MFA factor issue ─────────────────────────────────────────

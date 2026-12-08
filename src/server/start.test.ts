@@ -175,6 +175,7 @@ if (ISOLATED) {
     // isolation-gate imports these too — a partial mock breaks module
     // linking for every importer; keep them on the file-config fallback.
     isHarnessAdminSettingsSeeded: () => false,
+    isHarnessProfileDraft: () => false,
     getHarnessAdminSettings: () => ({ enabled: false, profiles: [], }),
     getHarnessAdminFileConfig: () => ({ enabled: false, profiles: [], }),
     // Free-tier ToS ack surface (landed after this suite): importers link it
@@ -182,6 +183,12 @@ if (ISOLATED) {
     getFreeTierTosAcks: () => ({}),
     readFreeTierTosAck: () => null,
     saveFreeTierTosAck: async () => {},
+    // Re-exported from admin-settings-validation: dispatch, the isolation gate
+    // and profile CRUD import these names through the store module.
+    FILE_COMMAND_REFUSAL_CODE: "file_command_required",
+    fileCommandRequiredMessage: (name: string,) => `harness.acp.profiles["${name}"]: file_command_required`,
+    CredentialInDbSettingsError: class extends Error {},
+    assertNoCredentialMaterial: () => {},
   }),);
 
   mock.module("../plugins", () => ({

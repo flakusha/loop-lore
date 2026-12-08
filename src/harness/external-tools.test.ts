@@ -463,6 +463,7 @@ describe("spawn module", () => {
       truncated: false,
       errorMessage: "external tool timed out after 20ms",
     },);
+
     expect(result.isError,).toBe(true,);
     const parsed = JSON.parse(result.content,) as { error: string; stdout: string };
     expect(parsed.error,).toContain("timed out",);

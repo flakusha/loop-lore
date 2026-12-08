@@ -109,7 +109,7 @@ export const plugin: PluginManifest = {
             const opts = current.options.map((o, i) => `[${i}] ${o}`).join(", ");
             return {
               content: `Trivia time! (${current.category}, ${current.difficulty}) Q1/${session.totalQuestions}: ${current.question}\n${opts}`,
-              metadata: { sessionId: session.id, session },
+              metadata: { sessionId: session.id },
             };
           } catch (error) {
             return { content: `Error: ${(error as Error).message}`, isError: true };

@@ -35,7 +35,9 @@ export function flattenTranslations(map: TranslationMap,): FlatTranslationMap {
       const fullPath = path ? `${path}.${key}` : key;
       if (typeof value === "string" || isPluralNode(value,)) {
         flat.set(fullPath, value,);
-      } else {
+      } else if (typeof value === "object" && value !== null && !Array.isArray(value,)) {
+        // Runtime locale JSON is untrusted: a null/array/scalar leaf is skipped
+        // instead of crashing Object.entries or inventing `key.0` entries.
         walk(value, fullPath,);
       }
     }
@@ -67,7 +69,7 @@ export function resolveKey(options: ResolveKeyOptions,): string | undefined {
   const node = translations.get(key,);
   if (node === undefined) { return undefined; }
   if (typeof node === "string") { return node; }
-  if (count === undefined || !rule) { return node.other; }
+  if (count === undefined || !rule) { return selectVariant(node, "other",); }
   return selectVariant(node, rule(count,),);
 }
 

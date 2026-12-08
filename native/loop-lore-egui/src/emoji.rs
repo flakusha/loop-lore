@@ -290,8 +290,7 @@ mod tests {
       );
       let candidates = query
         .as_deref()
-        .map(|q| filter_candidates(q, registry()))
-        .unwrap_or_default();
+        .map_or_default(|q| filter_candidates(q, registry()));
       assert_eq!(
         candidates, case.expected_candidates,
         "candidates mismatch for {:?} at cursor {}",

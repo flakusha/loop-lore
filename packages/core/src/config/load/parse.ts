@@ -19,6 +19,7 @@ export function deepMerge<T extends object,>(base: T, overrides: Partial<T> | Re
     if (value !== undefined) {
       const baseValue = (base as Record<string, unknown>)[key];
       const isObject = typeof value === "object" &&
+        value != null &&
         !Array.isArray(value,) &&
         typeof baseValue === "object" &&
         baseValue != null;
@@ -43,7 +44,7 @@ export function setByPath(object: Record<string, unknown>, path: string, value: 
   let current = object;
   for (let index = 0; index < parts.length - 1; index++) {
     const part = parts[index];
-    if (!Object.hasOwn(current, part!,) || typeof current[part!] !== "object") {
+    if (!Object.hasOwn(current, part!,) || typeof current[part!] !== "object" || current[part!] === null) {
       current[part!] = {};
     }
 

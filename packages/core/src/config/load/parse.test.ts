@@ -32,6 +32,10 @@ describe("deepMerge", () => {
   test("null override replaces the base value", () => {
     expect(deepMerge({ a: 1 as number | null, }, { a: null, },),).toEqual({ a: null, },);
   });
+
+  test("null override of an object value replaces it instead of recursing", () => {
+    expect(deepMerge({ a: { b: 1, }, } as Record<string, unknown>, { a: null, },),).toEqual({ a: null, },);
+  });
 });
 
 describe("setByPath", () => {
@@ -45,6 +49,12 @@ describe("setByPath", () => {
     const obj: Record<string, unknown> = { server: { host: "h", }, };
     setByPath(obj, "server.port", 1,);
     expect(obj,).toEqual({ server: { host: "h", port: 1, }, },);
+  });
+
+  test("null intermediates are replaced by objects", () => {
+    const target: Record<string, unknown> = { a: null, };
+    setByPath(target, "a.b", 1,);
+    expect(target,).toEqual({ a: { b: 1, }, },);
   });
 
   test("scalar intermediates are replaced by objects", () => {

@@ -58,8 +58,8 @@ export function validatePluginManifest(manifest: unknown,): string[] {
   checkTools(m.tools, errors,);
   checkAgentRoles(m.agentRoles, errors,);
   checkRoutes(m.apiRoutes, errors,);
-  checkNamedHandlers(m.uiComponents, "uiComponents", "location", errors,);
-  checkNamedHandlers(m.eventHandlers, "eventHandlers", "event", errors,);
+  checkNamedHandlers(m.uiComponents, "uiComponents", "location", errors, false,);
+  checkNamedHandlers(m.eventHandlers, "eventHandlers", "event", errors, true,);
   checkMigrations(m.migrations, errors,);
   if (m.configSchema !== undefined && (typeof m.configSchema !== "object" || m.configSchema === null)) {
     errors.push("configSchema must be an object",);
@@ -178,6 +178,7 @@ function checkNamedHandlers(
   key: string,
   nameKey: string,
   errors: string[],
+  requireHandler: boolean,
 ): void {
   const arr = asArray(list,);
   if (arr === null) { errors.push(`${key} must be an array`,); return; }
@@ -187,9 +188,39 @@ function checkNamedHandlers(
       errors.push(`${key}[${i}].${nameKey} must be a non-empty string`,);
     }
 
-    if (typeof entry.handler !== "function" && typeof entry.name !== "string") {
-      errors.push(`${key}[${i}] must declare a handler or name`,);
+    if (requireHandler) {
+      checkEventHandlerEntry(entry, key, i, errors,);
+    } else {
+      checkUiComponentEntry(entry, key, i, errors,);
     }
+  }
+}
+
+/** An event handler must be callable: `emitPluginEvent` invokes it directly. */
+function checkEventHandlerEntry(
+  entry: Record<string, unknown>,
+  key: string,
+  i: number,
+  errors: string[],
+): void {
+  if (typeof entry.handler !== "function") {
+    errors.push(`${key}[${i}].handler must be a function`,);
+  }
+}
+
+/** A UI component is identified by name and rendered for a known surface. */
+function checkUiComponentEntry(
+  entry: Record<string, unknown>,
+  key: string,
+  i: number,
+  errors: string[],
+): void {
+  if (typeof entry.name !== "string" || entry.name.length === 0) {
+    errors.push(`${key}[${i}].name must be a non-empty string`,);
+  }
+
+  if (entry.type !== "web" && entry.type !== "tui" && entry.type !== "both") {
+    errors.push(`${key}[${i}].type must be web, tui or both`,);
   }
 }
 
@@ -204,6 +235,10 @@ function checkMigrations(migrations: unknown, errors: string[],): void {
 
     if (typeof migration.version !== "number") {
       errors.push(`migrations[${i}].version must be a number`,);
+    }
+
+    if (typeof migration.name !== "string" || migration.name.length === 0) {
+      errors.push(`migrations[${i}].name must be a non-empty string`,);
     }
 
     if (typeof migration.up !== "function") {

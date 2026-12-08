@@ -146,6 +146,27 @@ describe("diplomacy", () => {
     ],);
   });
 
+  test("an alliance racing a war declaration cannot overwrite the war", async () => {
+    const [a, b,] = await makePair();
+
+    // Both verbs pass their pre-transaction snapshot as `neutral`; the war
+    // transaction commits first, so the alliance must re-check and refuse.
+    const war = declareWar({ db, factionA: a, factionB: b, },);
+    await expect(formAlliance({ db, factionA: a, factionB: b, },),).rejects.toThrow(/peace first/,);
+    await war;
+
+    expect((await getFactionRelationship(db, a, b,))?.status,).toBe("at_war",);
+  });
+
+  test("a relationship cannot pair factions from different worlds", async () => {
+    await insertWorlds(db, "user-owner", "Other World", { id: "w2", },);
+    const a = await createFaction({ db, worldId: "w1", name: "Ashen Guard", },);
+    const b = await createFaction({ db, worldId: "w2", name: "River Compact", },);
+
+    await expect(setRelationship({ db, factionA: a.id, factionB: b.id, },),).rejects.toBeInstanceOf(FactionError,);
+    expect(await getFactionRelationship(db, a.id, b.id,),).toBeUndefined();
+  });
+
   test("peace is refused when the pair is not fighting", async () => {
     const [a, b,] = await makePair();
     await expect(proposePeace({ db, factionA: a, factionB: b, },),).rejects.toBeInstanceOf(FactionError,);

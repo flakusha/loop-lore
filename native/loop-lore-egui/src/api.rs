@@ -628,8 +628,7 @@ fn parse_gallery_row(row: &serde_json::Value) -> Result<GalleryAsset, String> {
     tags: row
       .get("tags")
       .and_then(|v| v.as_array())
-      .map(|arr| arr.iter().filter_map(|t| t.as_str().map(String::from)).collect())
-      .unwrap_or_default(),
+      .map_or_default(|arr| arr.iter().filter_map(|t| t.as_str().map(String::from)).collect()),
     nsfw: row.get("nsfw").and_then(serde_json::Value::as_bool).unwrap_or(false),
     created_at: row.get("createdAt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
   })

@@ -11,6 +11,7 @@ import { readJsonBody } from "../../validation";
 import { parseAnswerBody, parseStartBody } from "./schema";
 import { TRIVIA_DIFFICULTIES } from "./types";
 import type { TriviaQuestion, TriviaSession } from "./types";
+import type { PluginCaller } from "../../../../src/plugins/types";
 
 /**
  * Validate an answer index against the question on screen.
@@ -30,6 +31,9 @@ function validateAnswerIndex(
 
 // In-memory session store (per-process, no persistence — game sessions are ephemeral)
 const sessions = new Map<string, TriviaSession>();
+// Who started each session: a session id alone must not let any other
+// authenticated caller answer or finish someone else's game.
+const sessionOwners = new Map<string, string>();
 
 const MAX_SESSIONS = 100;
 /** Cleanup stale sessions */
@@ -37,8 +41,17 @@ function gcSessions(): void {
   // Simple LRU — drop oldest when over limit
   if (sessions.size > MAX_SESSIONS) {
     const oldest = sessions.keys().next().value;
-    if (oldest) sessions.delete(oldest);
+    if (oldest) {
+      sessions.delete(oldest);
+      sessionOwners.delete(oldest);
+    }
   }
+}
+
+/** Whether `caller` may act on `sessionId` (unowned sessions stay open). */
+function mayUseSession(sessionId: string, caller?: PluginCaller): boolean {
+  const owner = sessionOwners.get(sessionId);
+  return owner === undefined || owner === caller?.userId;
 }
 
 /**
@@ -46,7 +59,7 @@ function gcSessions(): void {
  *
  * Body: { category?, difficulty?, questionCount? }
  */
-export async function handleStart(request: Request): Promise<Response | null> {
+export async function handleStart(request: Request, caller?: PluginCaller): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/api/v1/trivia/start" || request.method !== "POST") return null;
 
@@ -64,6 +77,7 @@ export async function handleStart(request: Request): Promise<Response | null> {
     gcSessions();
     const session = startSession(input.value.category, input.value.difficulty, input.value.questionCount);
     sessions.set(session.id, session);
+    if (caller?.userId) sessionOwners.set(session.id, caller.userId);
 
     const current = getCurrentQuestion(session);
     return jsonResponse({
@@ -83,7 +97,7 @@ export async function handleStart(request: Request): Promise<Response | null> {
  *
  * Body: { sessionId: string, answerIndex: number }
  */
-export async function handleAnswer(request: Request): Promise<Response | null> {
+export async function handleAnswer(request: Request, caller?: PluginCaller): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/api/v1/trivia/answer" || request.method !== "POST") return null;
 
@@ -98,7 +112,8 @@ export async function handleAnswer(request: Request): Promise<Response | null> {
   }
 
   const session = sessions.get(input.value.sessionId);
-  if (!session) {
+  // Same 404 for unknown and foreign sessions: do not reveal that the id exists.
+  if (!session || !mayUseSession(session.id, caller)) {
     return jsonError("Session not found or expired", HttpStatus.NotFound);
   }
 
@@ -113,6 +128,7 @@ export async function handleAnswer(request: Request): Promise<Response | null> {
 
     if (session.finished) {
       sessions.delete(session.id);
+      sessionOwners.delete(session.id);
     }
 
     return jsonResponse({

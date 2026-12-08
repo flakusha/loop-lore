@@ -95,6 +95,12 @@ export function onValidationError(
     };
   }
 
+  // ── Tampered/stale signed cookie: client error, not a server fault ──
+  if (code === "INVALID_COOKIE_SIGNATURE") {
+    set.status = 401;
+    return { error: "Invalid cookie signature", code: "UNAUTHORIZED", meta: { api_version: API_VERSION, }, };
+  }
+
   // ── Service-layer errors ────────────────────────────────
   if (err instanceof NotFoundError) {
     set.status = 404;
