@@ -65,6 +65,35 @@ function fakeRuntime(
 }
 
 describe("outbound ACP fan-out (injected runtime)", () => {
+  test("concurrent sends cannot exceed the cap while the probe is in flight", async () => {
+    const probe = deferred<void>();
+    const adapter = fakeAdapter(async () => turnResult("one",));
+    const runtime = {
+      acp: { profiles: [{ name: "p1", },], } as unknown as HarnessAcpConfig,
+      registry: {
+        async ensureProbed() {
+          await probe.promise;
+        },
+        connection() {
+          return adapter;
+        },
+      },
+    } as unknown as Runtime;
+
+    const fanout = createAcpFanout(() => runtime, { maxInFlight: 2, },);
+    const sends = [0, 1, 2, 3, 4,].map((index,) =>
+      fanout.send({ correlationId: `r-${index}`, profile: "p1", prompt: "hello", },)
+    );
+
+    // Every send is parked on the probe when the cap is checked above.
+    probe.resolve();
+    const results = await Promise.all(sends,);
+
+    expect(results.filter((result,) => result.ok).length,).toBe(2,);
+    expect(results.filter((result,) => result.error === "fanout_cap_exceeded").length,).toBe(3,);
+    expect(fanout.inFlight,).toBe(0,);
+  });
+
   test("uses one probed session per profile and returns only the safe turn summary", async () => {
     const probes: string[] = [];
     const promptCalls: string[] = [];
