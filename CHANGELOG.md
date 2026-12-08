@@ -297,6 +297,7 @@ First stable release. An operator can install loop-lore, gate who runs what, imp
 
 // hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
+
 ## [0.1.0] - 2026-11-09
 
 First release. Clean-room reimplementation of SillyTavern-style RPG chat.
@@ -478,6 +479,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 // hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
+
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.
@@ -516,6 +518,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 // hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
+
 ### Fixed
 
 - **The story-state panel no longer re-subscribes on every snapshot (TASK-clarify-story-state-sse-subscription-contract)** — the client opened the world story-stream after every successful `refresh()`, and the server replays its snapshot on every subscribe, so each snapshot triggered a refresh that opened a new stream, which replayed another snapshot: an endless subscribe/reload loop that hammered the server with a fresh connection plus five panel queries per round. `connectStoryStream` (`src/frontend/alpine/story-state/stream.ts`) now keeps the live subscription for the current world and only re-subscribes when the world changed or the stream died — the browser's own EventSource reconnect already covers a dropped connection, and the server replays the snapshot on subscribe. Regression test: a snapshot-driven refresh keeps exactly one subscription (`src/frontend/alpine/story-state.test.ts`).
@@ -672,6 +675,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 // hint: Structural change (rename/retype). Check callers of this entity.
 // hint: Structural change (rename/retype). Check callers of this entity.
+
 ### Removed
 
 - **Dead `src/actors/` layer** — deleted the directory: 11 files with zero importers, surfaced by the widened knip scan, including a third parallel actor-items implementation (`src/actors/actor-items.ts`) alongside `src/services/actor-items.ts` and `src/services/actor-items/`.
