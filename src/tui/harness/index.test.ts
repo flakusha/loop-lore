@@ -153,6 +153,7 @@ const FILES: SandboxFilesView = {
     mtimeMs: Date.parse("2026-01-01T00:00:00.000Z",),
   },],
 };
+
 function ok<T,>(data: T,): Promise<FetchResult<T>> {
   return Promise.resolve({ ok: true, data, status: 200, headers: new Headers(), },);
 }
@@ -213,6 +214,7 @@ function submitEnqueue(view: HarnessView, values: readonly string[],): void {
     view.handleInput("\r",);
   }
 }
+
 describe("HarnessView", () => {
   it("loads runs on refresh and renders list + first detail", async () => {
     route();

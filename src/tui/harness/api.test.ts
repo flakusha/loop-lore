@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { loadRunDetail, loadRuns, loadStats, loadUsage, setFetch, } from "./api";
+import { buildResult, doFetch, loadRunDetail, loadRuns, loadStats, loadUsage, postAction, setFetch, } from "./api";
 import type { HarnessProfileUsage, HarnessRunDetail, } from "./types";
 
 interface CallRecord {
@@ -323,5 +323,13 @@ describe("loadUsage", () => {
       expect(result.error,).toBe("admin only",);
       expect(result.status,).toBe(403,);
     }
+  });
+});
+
+describe("fetch seam", () => {
+  it("re-exports the primitives the split modules build on", () => {
+    expect(typeof doFetch,).toBe("function",);
+    expect(typeof buildResult,).toBe("function",);
+    expect(typeof postAction,).toBe("function",);
   });
 });

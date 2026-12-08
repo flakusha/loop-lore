@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Harness TUI mutating route functions: permission/escalation decisions,
+ * queue enqueue/cancel and settings save, thin over ./api-fetch.
+ */
+import { API_BASE, } from "../chat";
+import { buildResult, type HarnessFetchResult, postAction, } from "./api-fetch";
+import type {
+  EscalationDecisionResponse,
+  HarnessSettingsPatch,
+  PermissionDecision,
+  PermissionDecisionResponse,
+  QueueCancelResponse,
+  QueueEnqueuePayload,
+  QueueEnqueueResponse,
+  QueueTurnInput,
+  SettingsView,
+} from "./api-types";
+
+/** The acknowledgement body both decision POSTs share. */
+interface OkResponse {
+  ok: boolean;
+}
+
+/**
+ * Decide one parked permission ask.
+ *
+ * The decision POST reads the error body itself: `safeFetch` drops the body of
+ * a non-2xx response, and the server's message is what tells the operator
+ * whether the ask is gone or the harness refused the decision — the same
+ * reason `chat-create-api.ts` posts with a raw fetch.
+ * @param id - the queue-assigned ask id
+ * @param decision - `approve` (allow_once) or `deny` (reject_once)
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the decision acknowledgement
+ */
+export async function decidePermission(
+  id: string,
+  decision: PermissionDecision,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<PermissionDecisionResponse>> {
+  const url = `${API_BASE}/api/v1/harness/permissions/${encodeURIComponent(id,)}/${decision}`;
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
+}
+
+/**
+ * Enqueue one harness turn. The body follows the admin panel's canonical
+ * payload type; profile, prompt, chat and actor are the only required fields
+ * and the route owns every other decision.
+ * @param payload - the canonical enqueue body
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the accepted batch
+ */
+export async function enqueueQueueTurn(
+  payload: QueueEnqueuePayload,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
+  return buildResult(
+    await postAction<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, sessionToken, payload,),
+  );
+}
+
+/**
+ * Enqueue one or more turns as a batch (dev-compatible wrapper).
+ * @param turns - the turns to queue
+ * @param sessionToken - admin session token
+ * @param batchId - optional caller-supplied batch id
+ * @returns the fetch result carrying the accepted turn ids
+ */
+export async function enqueueTurns(
+  turns: QueueTurnInput[],
+  sessionToken: string | undefined,
+  batchId?: string,
+): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
+  const body = batchId === undefined ? { turns, } : { turns, batchId, };
+  return buildResult(
+    await postAction<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, sessionToken, body,),
+  );
+}
+
+/**
+ * Cancel one queued turn — the route refuses turns that already started.
+ * @param id - the turn row id
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the cancellation acknowledgement
+ */
+export async function cancelQueueTurn(
+  id: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<QueueCancelResponse>> {
+  const url = `${API_BASE}/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/cancel`;
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
+}
+
+/**
+ * Decide one escalation request — approving grants one later root change.
+ * @param id - the request row id
+ * @param decision - `approve` or `deny`
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the decision acknowledgement
+ */
+export async function decideEscalation(
+  id: string,
+  decision: PermissionDecision,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationDecisionResponse>> {
+  const url = `${API_BASE}/api/v1/harness/escalations/${encodeURIComponent(id,)}/${decision}`;
+  return buildResult(await postAction<OkResponse>(url, sessionToken,),);
+}
+
+/**
+ * Save harness settings; omitted fields are not written (dev-compatible wrapper).
+ * @param patch - the fields to change
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view after the save
+ */
+export async function saveSettings(
+  patch: HarnessSettingsPatch,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  return buildResult(
+    await postAction<SettingsView>(`${API_BASE}/api/v1/harness/settings`, sessionToken, patch, "PUT",),
+  );
+}
