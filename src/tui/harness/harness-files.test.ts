@@ -11,7 +11,7 @@ import { safeFetch, } from "../../utils";
 import { formatTime, } from "../../utils/date";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
 import { tick, } from "../test-support";
-import { type SandboxEntry, type SandboxFilesView, setFetch, } from "./api";
+import { loadSandboxFiles, type SandboxEntry, type SandboxFilesView, setFetch, } from "./api";
 import { FILES_KEY, formatSandboxEntry, HarnessFiles, } from "./harness-files";
 
 const MTIME = Date.parse("2026-01-01T00:00:00.000Z",);
@@ -184,5 +184,21 @@ describe("HarnessFiles", () => {
     await tick(2,);
     expect(calls,).toHaveLength(3,);
     expect(calls.every((call,) => call.method === "GET"),).toBe(true,);
+  });
+});
+
+describe("loadSandboxFiles", () => {
+  it("reads the run-files endpoint with the encoded run id and path", async () => {
+    const calls = route(() => ROOT);
+
+    const result = await loadSandboxFiles("tok", "run/1", "notes ?.md",);
+
+    expect(calls[0],).toEqual({
+      path: "/api/v1/harness/runs/run%2F1/files",
+      query: "notes ?.md",
+      method: "GET",
+    },);
+
+    expect(result,).toEqual({ ok: true, data: ROOT, },);
   });
 });

@@ -9,8 +9,8 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { type QueuedTurn, setFetch, } from "./api";
-import { CANCEL_KEY, formatQueuedTurn, TurnQueue, } from "./turn-queue";
+import { enqueueQueueTurn, type QueuedTurn, type QueueEnqueuePayload, setFetch, } from "./api";
+import { CANCEL_KEY, ENQUEUE_KEY, formatQueuedTurn, TurnQueue, } from "./turn-queue";
 
 const originalFetch = globalThis.fetch;
 
@@ -186,6 +186,39 @@ describe("TurnQueue cancel", () => {
     release();
     await first;
     await second;
+  });
+});
+
+describe("enqueueQueueTurn", () => {
+  it("posts the canonical body to the queue endpoint", async () => {
+    const calls: { path: string; method: string; body: unknown }[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      calls.push({
+        path: new URL(String(input,),).pathname,
+        method: init?.method ?? "GET",
+        body: init?.body === undefined ? undefined : JSON.parse(String(init.body,),),
+      },);
+
+      return new Response(
+        JSON.stringify({ batchId: "batch-1", turnIds: ["turn-9",], },),
+        { status: 200, headers: { "Content-Type": "application/json", }, },
+      );
+    }) as unknown as typeof fetch;
+
+    const payload: QueueEnqueuePayload = {
+      turns: [{ profile: "omp-main", prompt: "check the gate", chatId: "chat-1", actorId: "actor-1", },],
+    };
+
+    const result = await enqueueQueueTurn(payload, "tok",);
+
+    expect(calls[0]?.path,).toBe("/api/v1/harness/queue",);
+    expect(calls[0]?.method,).toBe("POST",);
+    expect(calls[0]?.body,).toEqual(payload,);
+    expect(result,).toEqual({ ok: true, data: { batchId: "batch-1", turnIds: ["turn-9",], }, },);
+  });
+
+  it("pins the enqueue key shown in the queue footer", () => {
+    expect(ENQUEUE_KEY,).toBe("n",);
   });
 });
 

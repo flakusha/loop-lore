@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { type LedgerRow, setFetch, } from "./api";
+import { type LedgerRow, loadLedger, setFetch, } from "./api";
 import { formatLedgerRow, HarnessLedger, } from "./harness-ledger";
 
 const RESET = Date.parse("2026-01-01T00:00:00.000Z",);
@@ -119,5 +119,16 @@ describe("HarnessLedger", () => {
 
     expect(line,).toContain("{open}evil{close}",);
     expect(line,).not.toContain("{evil}",);
+  });
+});
+
+describe("loadLedger", () => {
+  it("reads the ledger endpoint and passes the rows through", async () => {
+    const calls = route({ items: [ROW, NO_RESET,], },);
+
+    const result = await loadLedger("tok",);
+
+    expect(calls[0],).toEqual({ path: "/api/v1/harness/ledger", method: "GET", },);
+    expect(result,).toEqual({ ok: true, data: { items: [ROW, NO_RESET,], }, },);
   });
 });

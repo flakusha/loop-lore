@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { type DiscoveredModel, setFetch, } from "./api";
+import { type DiscoveredModel, loadModels, setFetch, } from "./api";
 import { formatDiscoveredModel, HarnessModels, } from "./harness-models";
 
 const LIVE: DiscoveredModel = {
@@ -113,5 +113,16 @@ describe("HarnessModels", () => {
     expect(line,).toContain("{open}evil{close}",);
     expect(line,).toContain("{open}prof{close}",);
     expect(line,).not.toContain("{evil}",);
+  });
+});
+
+describe("loadModels", () => {
+  it("reads the models endpoint and passes the rows through", async () => {
+    const calls = route({ items: [LIVE, STATIC,], },);
+
+    const result = await loadModels("tok",);
+
+    expect(calls[0],).toEqual({ path: "/api/v1/harness/models", method: "GET", },);
+    expect(result,).toEqual({ ok: true, data: { items: [LIVE, STATIC,], }, },);
   });
 });
