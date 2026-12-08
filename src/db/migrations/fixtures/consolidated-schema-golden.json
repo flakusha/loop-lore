@@ -2367,6 +2367,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_acp_sessions_1",
+      "tbl_name": "acp_sessions",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_activitypub_actor_keys_1",
       "tbl_name": "activitypub_actor_keys",
       "sql": ""
@@ -4401,6 +4407,12 @@
     },
     {
       "type": "table",
+      "name": "acp_sessions",
+      "tbl_name": "acp_sessions",
+      "sql": "CREATE TABLE acp_sessions (id text not null primary key, owner_key text not null, chat_id text not null, cwd text, additional_directories text not null, mode_id text, model_id text)"
+    },
+    {
+      "type": "table",
       "name": "activitypub_actor_keys",
       "tbl_name": "activitypub_actor_keys",
       "sql": "CREATE TABLE activitypub_actor_keys (id text primary key, actor_id text not null, key_id text not null, public_jwk text not null, encrypted_private_jwk text not null, status text default 'active' not null, rotated_at text, created_at text not null, expires_at text, constraint fk_ap_actor_keys_actor foreign key (actor_id) references actors (id) on delete cascade)"
@@ -4841,7 +4853,7 @@
       "type": "table",
       "name": "chat_branches",
       "tbl_name": "chat_branches",
-      "sql": "CREATE TABLE chat_branches (id text primary key, chat_id text not null references chats (id) on delete cascade, parent_message_id text not null references messages (id), name text not null, created_at text default (datetime('now')) not null, is_active integer default 1 not null)"
+      "sql": "CREATE TABLE chat_branches (id text primary key, chat_id text not null references chats (id) on delete cascade, parent_message_id text not null references messages (id), name text not null, created_at text default (datetime('now')) not null, is_active integer default 1 not null, capability_grants text)"
     },
     {
       "type": "table",
@@ -13814,6 +13826,14 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "capability_grants",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -34254,6 +34274,67 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "acp_sessions": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "owner_key",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "cwd",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "additional_directories",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "mode_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "model_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
