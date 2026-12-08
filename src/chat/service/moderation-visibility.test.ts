@@ -109,6 +109,7 @@ describe("chatsWithoutModerationBlock", () => {
       scope_id: blockedChatId,
       deleted_at: new Date().toISOString(),
     },);
+
     await insertModerationActions(db, "block", viewerId, ownerId, "spam", "chat", {
       scope_id: blockedChatId,
       expires_at: "2000-01-01T00:00:00.000Z",
