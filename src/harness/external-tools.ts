@@ -154,6 +154,7 @@ export async function readCappedText(stream: ReadableStream<Uint8Array>, limit: 
   const clean = last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1,) : cut;
   return { text: clean, truncated, };
 }
+
 interface ExternalRun {
   code: number;
   stdout: string;
