@@ -89,6 +89,7 @@ export async function tickWorld(deps: TickDeps, entry: WorldScheduleEntry, nowMs
       outcome: { skipped: "in_flight", },
     };
   }
+
   inFlightWorlds.add(worldId,);
 
   try {

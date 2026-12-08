@@ -244,6 +244,7 @@ describe("chat membership transfer", () => {
 
     const chat = await db.selectFrom("chats",).select("current_location_id",)
       .where("id", "=", publicChatId,).executeTakeFirst();
+
     expect(chat?.current_location_id,).toBeNull();
   });
 });
