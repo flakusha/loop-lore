@@ -3,6 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import { type Expression, type ExpressionBuilder, type SqlBool, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import { ChatVisibility, } from "../../db/enums";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
@@ -127,31 +128,7 @@ function visibleToViewer(
             ...(can(userRole, "admin.chat",)
               ? []
               : [
-                eb.not(
-                  eb.exists(
-                    eb
-                      .selectFrom("moderation_actions",)
-                      .select("moderation_actions.id",)
-                      .where("moderation_actions.target_user_id", "=", userId,)
-                      .where("moderation_actions.deleted_at", "is", null,)
-                      .where("moderation_actions.action_type", "in", ["ban", "block",],)
-                      .where((mb,) =>
-                        mb.or([
-                          mb("moderation_actions.scope", "=", "global",),
-                          mb.and([
-                            mb("moderation_actions.scope", "=", "chat",),
-                            mb("moderation_actions.scope_id", "=", eb.ref("chats.id",),),
-                          ],),
-                        ],)
-                      )
-                      .where((mb,) =>
-                        mb.or([
-                          mb("moderation_actions.expires_at", "is", null,),
-                          mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
-                        ],)
-                      ),
-                  ),
-                ),
+                chatsWithoutModerationBlock(userId,)(eb,),
               ]),
           ],),
         ]),

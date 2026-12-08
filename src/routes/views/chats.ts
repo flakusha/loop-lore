@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Expression, type ExpressionBuilder, type Kysely, sql, type SqlBool, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
 import { parseIntOr, } from "../../utils/parse-number";
 import { enrichChats, renderChatListItems, } from "./chat-render";
@@ -36,31 +37,7 @@ function visibleToViewer(
             .whereRef("chat_participants.chat_id", "=", "chats.id",)
             .where("chat_participants.actor_id", "=", userId,),
         ),
-        eb.not(
-          eb.exists(
-            eb
-              .selectFrom("moderation_actions",)
-              .select("moderation_actions.id",)
-              .where("moderation_actions.target_user_id", "=", userId,)
-              .where("moderation_actions.deleted_at", "is", null,)
-              .where("moderation_actions.action_type", "in", ["ban", "block",],)
-              .where((mb,) =>
-                mb.or([
-                  mb("moderation_actions.scope", "=", "global",),
-                  mb.and([
-                    mb("moderation_actions.scope", "=", "chat",),
-                    mb("moderation_actions.scope_id", "=", eb.ref("chats.id",),),
-                  ],),
-                ],)
-              )
-              .where((mb,) =>
-                mb.or([
-                  mb("moderation_actions.expires_at", "is", null,),
-                  mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
-                ],)
-              ),
-          ),
-        ),
+        chatsWithoutModerationBlock(userId,)(eb,),
       ],),
     ],);
 }

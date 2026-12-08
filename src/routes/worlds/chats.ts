@@ -3,6 +3,7 @@
 
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { unauthorized, } from "../../validation/middleware";
@@ -54,32 +55,7 @@ async function handleListWorldChats(
     );
 
   if (!can(userRole, "admin.chat",)) {
-    query = query.where(({ not, exists, selectFrom, ref, },) =>
-      not(
-        exists(
-          selectFrom("moderation_actions",)
-            .select("moderation_actions.id",)
-            .where("moderation_actions.target_user_id", "=", userId,)
-            .where("moderation_actions.deleted_at", "is", null,)
-            .where("moderation_actions.action_type", "in", ["ban", "block",],)
-            .where((mb,) =>
-              mb.or([
-                mb("moderation_actions.scope", "=", "global",),
-                mb.and([
-                  mb("moderation_actions.scope", "=", "chat",),
-                  mb("moderation_actions.scope_id", "=", ref("chats.id",),),
-                ],),
-              ],)
-            )
-            .where((mb,) =>
-              mb.or([
-                mb("moderation_actions.expires_at", "is", null,),
-                mb("moderation_actions.expires_at", ">", new Date().toISOString(),),
-              ],)
-            ),
-        ),
-      )
-    );
+    query = query.where(chatsWithoutModerationBlock(userId,),);
   }
 
   if (locationId) {
