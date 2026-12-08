@@ -7,6 +7,7 @@
  * Buffers are built inline: keyword + null separator + value bytes.
  */
 import { describe, expect, test, } from "bun:test";
+import { deflateSync, } from "node:zlib";
 import { decodeTextChunk, ZTXTSIG, } from "./png-text-chunk";
 
 const TEXTSIG = 0x74_45_58_74; // 'tEXt' in big-endian
@@ -53,6 +54,15 @@ describe("decodeTextChunk", () => {
     expect(decodeTextChunk(buf, ZTXTSIG, 0, buf.length,),).toEqual({
       key: "Comment",
       value: "Hi",
+    },);
+  });
+
+  test("zTXt inflates a deflate-compressed value", () => {
+    const compressed = [...deflateSync(Buffer.from("compressed caption",),),];
+    const buf = chunkBytes(["Comment", 0, 0, ...compressed,],);
+    expect(decodeTextChunk(buf, ZTXTSIG, 0, buf.length,),).toEqual({
+      key: "Comment",
+      value: "compressed caption",
     },);
   });
 

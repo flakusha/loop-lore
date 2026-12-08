@@ -183,6 +183,35 @@ describe("extractImageMetadata", () => {
       expect(result.width,).toBe(1024,);
       expect(result.height,).toBe(512,);
     });
+
+    test("truncated VP8L chunk reports no dimensions", () => {
+      const buf = new Uint8Array([
+        82,
+        73,
+        70,
+        70,
+        0,
+        0,
+        0,
+        0, // RIFF + size
+        87,
+        69,
+        66,
+        80, // WEBP
+        86,
+        80,
+        56,
+        76,
+        5,
+        0,
+        0,
+        0, // VP8L, declared size 5, no payload
+      ],);
+      const result = extractImageMetadata(buf,);
+      expect(result.format,).toBe("webp",);
+      expect(result.width,).toBe(0,);
+      expect(result.height,).toBe(0,);
+    });
   });
 
   describe("GIF", () => {

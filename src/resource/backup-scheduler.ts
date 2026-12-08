@@ -260,7 +260,7 @@ export async function scheduleAssetUploadBackup(
   db: Kysely<DB>,
   input: ScheduleInput & {
     assetId: string;
-    contentHash: string;
+    contentHash?: string;
     storagePath?: string;
     mimeType?: string;
     filename?: string;
@@ -299,7 +299,11 @@ export async function scheduleAssetUploadBackup(
     db,
     "onAssetUpload",
     input,
-    jsonStringifyOr({ assetId: input.assetId, contentHash: input.contentHash, ...ref, },),
+    jsonStringifyOr({
+      assetId: input.assetId,
+      ...(input.contentHash !== undefined ? { contentHash: input.contentHash, } : {}),
+      ...ref,
+    },),
   );
 }
 

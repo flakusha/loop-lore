@@ -160,6 +160,7 @@ export async function handleDownload({
           "Content-Type": asset.mime_type,
           "Cache-Control": "private, no-store",
           "Content-Disposition": `attachment; filename="${safeName}"`,
+          "X-Content-Type-Options": "nosniff",
         },
       },);
     } catch (error) {

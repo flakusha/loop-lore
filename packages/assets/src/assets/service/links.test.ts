@@ -13,7 +13,7 @@ import type { DB, } from "../../../../../src/db/schema";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertAssetLinks, insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import { describePristine, } from "../../../../../src/test-utils/pristine";
-import { deleteAssetLink, getAssetLinks, linkAsset, unlinkAsset, } from "./links";
+import { deleteAssetLink, getAssetLinks, linkAsset, LinkTargetNotFoundError, unlinkAsset, } from "./links";
 
 // image-gen-route.test.ts replaces ../assets/service/links process-wide
 // with mockLinkAsset (no-op); skip rather than assert the stub.
@@ -96,14 +96,14 @@ describeReal("linkAsset", () => {
     }
   });
 
-  test("propagates non-UNIQUE failures (FK violation for a missing asset)", async () => {
+  test("maps FK failures to LinkTargetNotFoundError (missing asset or target)", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
       await expect(linkAsset({
         database: db,
         assetId: "nonexistent-asset",
         link: { entityType: AssetLinkEntity.Chat, entityId: "chat-1", },
-      },),).rejects.toThrow("FOREIGN KEY constraint failed",);
+      },),).rejects.toBeInstanceOf(LinkTargetNotFoundError,);
     } finally {
       sqlite.close();
     }

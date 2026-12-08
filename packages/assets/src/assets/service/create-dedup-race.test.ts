@@ -46,6 +46,19 @@ function listAllFiles(root: string,): string[] {
   return out.sort();
 }
 
+/** Real chat-key material: a non-public tier is only legal with it. */
+async function chatKeyMaterial(): Promise<
+  Pick<CreateAssetInput, "chatKey" | "keyId" | "pipelineConfig">
+> {
+  const rawKey = crypto.getRandomValues(new Uint8Array(32,),);
+  const key = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM", }, false, ["encrypt", "decrypt",],);
+  return {
+    chatKey: { key, keyId: "test-chat-key", rawKey, },
+    keyId: "test-chat-key",
+    pipelineConfig: { threshold: 128, algorithm: "gzip", },
+  };
+}
+
 describe("createAsset concurrent dedup", () => {
   test("8 concurrent identical uploads by one owner yield exactly one row and one id", async () => {
     const { db, sqlite, } = await createTestDb();
@@ -167,7 +180,7 @@ describe("createAsset concurrent dedup", () => {
 
       const chatAsset = await createAsset({
         database: db,
-        input: { ...base, encryptionTier: "chat", },
+        input: { ...base, ...(await chatKeyMaterial()), encryptionTier: "chat", },
         uploadDir,
       },);
 
@@ -209,7 +222,7 @@ describe("createAsset concurrent dedup", () => {
       // one — the unfiltered re-read returns it first.
       const chatRow = await createAsset({
         database: db,
-        input: { ...base, ownerId, encryptionTier: "chat", },
+        input: { ...base, ownerId, ...(await chatKeyMaterial()), encryptionTier: "chat", },
         uploadDir,
       },);
 
@@ -355,6 +368,8 @@ describe("createAsset concurrent dedup", () => {
       const local = rows.find((row,) => row.id === result.asset.id);
       expect(local?.storage_path,).toBe(result.asset.storage_path,);
       expect(local?.content_hash,).toBeNull();
+      // The returned record must match the row, not carry the foreign dedupe key.
+      expect(result.asset.content_hash,).toBeNull();
 
       const foreign = rows.find((row,) => row.id === foreignId);
       expect(foreign?.storage_path,).toBe(foreignPath,);

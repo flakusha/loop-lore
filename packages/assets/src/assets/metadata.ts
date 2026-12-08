@@ -181,7 +181,7 @@ function parseWebpMetadata(buf: Uint8Array,): { width: number; height: number } 
     const chunkTag = new TextDecoder().decode(buf.slice(offset, offset + 4,),);
     const chunkSize = readUint32LE(buf, offset + 4,);
 
-    if (chunkTag === "VP8 " && chunkSize >= 10) {
+    if (chunkTag === "VP8 " && chunkSize >= 10 && offset + 18 <= buf.length) {
       // VP8 keyframe: 3 bytes frame tag + 3 bytes start code (0x9D 0x01 0x2A)
       // + uint16 LE width + uint16 LE height (lower 14 bits each, upper 2 are scale).
       const raw = readUint16LE(buf, offset + 14,);
@@ -190,7 +190,7 @@ function parseWebpMetadata(buf: Uint8Array,): { width: number; height: number } 
       return { width, height, };
     }
 
-    if (chunkTag === "VP8L" && chunkSize >= 5) {
+    if (chunkTag === "VP8L" && chunkSize >= 5 && offset + 13 <= buf.length) {
       // VP8L lossless: 1-byte signature 0x2F + 32-bit LE packed (width-1, height-1)
       // Width-1 occupies bits 0..13, height-1 bits 14..27.
       const bits = readUint32LE(buf, offset + 9,);
@@ -199,7 +199,7 @@ function parseWebpMetadata(buf: Uint8Array,): { width: number; height: number } 
       return { width, height, };
     }
 
-    if (chunkTag === "VP8X") {
+    if (chunkTag === "VP8X" && offset + 18 <= buf.length) {
       // VP8X extended: 1-byte flags + 3 reserved + 24-bit LE width-1 + 24-bit LE height-1
       const width = readUint24LE(buf, offset + 12,) + 1;
       const height = readUint24LE(buf, offset + 15,) + 1;

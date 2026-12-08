@@ -35,6 +35,7 @@ export function hashBuffer(buffer: Buffer,): string {
  * @param root0.input
  * @param root0.uploadDir
  * @returns Promise<unknown>
+ * @throws {Error} when a non-public encryption tier lacks chat key material, or the row insert fails
  */
 export async function createAsset({ database, input, uploadDir, }: CreateAssetOpts,): Promise<CreateAssetResult> {
   // Content hash for idempotent upload detection. Callers that already hashed
@@ -66,11 +67,17 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     assetType: input.assetType,
   },);
 
-  // Encrypt blob if needed
+  // Encrypt blob if needed. A non-public tier without key material is a
+  // caller bug, not a reason to store the bytes in the clear: fail closed
+  // before anything touches disk.
   let storageBuffer = input.buffer;
   let encryptedKeyId: string | null = null;
 
-  if (encryptionTier !== "public" && input.chatKey && input.keyId && input.pipelineConfig) {
+  if (encryptionTier !== "public") {
+    if (!input.chatKey || !input.keyId || !input.pipelineConfig) {
+      throw new Error(`Refusing to store a ${encryptionTier} asset without chat key material`,);
+    }
+
     // assetId must exist by this point — uid() generated above
     const result = await encryptAssetBlob(
       input.buffer,
@@ -81,10 +88,12 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
       encryptionTier,
     );
 
-    if (result.encrypted) {
-      storageBuffer = result.data;
-      encryptedKeyId = result.keyId;
+    if (!result.encrypted) {
+      throw new Error(`Encryption produced no ciphertext for a ${encryptionTier} asset`,);
     }
+
+    storageBuffer = result.data;
+    encryptedKeyId = result.keyId;
   }
 
   const storagePath = storeFile(uploadDir, id, input.filename, storageBuffer,);
@@ -199,7 +208,13 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
       .execute()
     : database.insertInto("assets",).values(values,).execute();
 
-  const result = await insert;
+  const result = await insert.catch((error: unknown,) => {
+    // The row never committed: the bytes and thumbnail written above are
+    // unreferenced, so drop them before surfacing the failure.
+    if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
+    deleteFile(uploadDir, storagePath,);
+    throw error;
+  },);
 
   // Nothing written: another caller won the race and committed the same bytes.
   // Hand back the winner's asset so the caller links the real id, and drop the
@@ -317,6 +332,10 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     );
 
     await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
+    // The row carries no hash (the key is taken). Keep the returned record and
+    // the backup resolve key consistent with the row: a restore keyed on the
+    // foreign hash could otherwise resolve to the other instance's asset.
+    asset.content_hash = null;
   }
 
   if (input.mimeType.startsWith("image/",)) {
@@ -337,7 +356,7 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
   await scheduleAssetUploadBackup(database, {
     ownerId: input.ownerId,
     assetId: asset.id,
-    contentHash,
+    contentHash: asset.content_hash ?? undefined,
     storagePath: asset.storage_path,
     mimeType: asset.mime_type,
     filename: asset.filename,
