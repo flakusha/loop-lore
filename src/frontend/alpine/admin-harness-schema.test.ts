@@ -24,6 +24,7 @@ import {
   HarnessPermissionsResponse,
   HarnessQueueCancelResponse,
   HarnessQueuedTurnSchema,
+  HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
   HarnessReportRowSchema,
@@ -173,6 +174,16 @@ describe("admin harness turn-queue schemas", () => {
     expect(Value.Check(HarnessQueueEnqueueResponse, { batchId: "batch-1", turnIds: [1,], },),).toBe(false,);
     expect(Value.Check(HarnessQueueEnqueueResponse, { batchId: "batch-1", },),).toBe(false,);
     expect(Value.Check(HarnessQueueEnqueueResponse, { turnIds: [], },),).toBe(false,);
+  });
+
+  it("HarnessQueueEnqueueRequest accepts turns with the four required fields", () => {
+    const turn = { profile: "omp", prompt: "go", chatId: "c1", actorId: "a1", };
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [turn,], },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [turn,], batchId: "b1", },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [], },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [{ ...turn, prompt: "", },], },),).toBe(false,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [{ profile: "omp", },], },),).toBe(false,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, {},),).toBe(false,);
   });
 
   it("HarnessQueueCancelResponse accepts only { ok: boolean }", () => {

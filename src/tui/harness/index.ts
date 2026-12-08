@@ -20,6 +20,7 @@
 
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
+import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type Component, type Focusable, matchesKey, PiInput, truncateToWidth, } from "../pi";
@@ -90,6 +91,8 @@ export interface HarnessViewOptions {
   onRequestRender?: () => void;
   /** Terminal row count source (the shell passes `tui.terminal.rows`). */
   getViewportRows?: () => number;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** */
@@ -141,6 +144,7 @@ export class HarnessView implements Component, Focusable {
   private readonly menu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -152,6 +156,7 @@ export class HarnessView implements Component, Focusable {
     });
 
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
     this.pending = new PendingPermissions();
     this.queue = new TurnQueue();
     this.escalations = new PendingEscalations();
@@ -473,6 +478,9 @@ export class HarnessView implements Component, Focusable {
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
+    this.failure = LOCAL_SERVER_STARTING;
+    this.requestRender();
+    await this.whenServerReady();
     const seq = ++this.refreshSeq;
     if (!this.visibleFlag) { return; }
 

@@ -44,6 +44,26 @@ export type QueueCancelResponse = Static<typeof HarnessQueueCancelResponse>;
 export type QueueEnqueuePayload = Static<typeof HarnessQueueEnqueueRequest>;
 export type QueueEnqueueResponse = Static<typeof HarnessQueueEnqueueResponse>;
 
+/** One enqueue input; the route validates the model, principal and worktree. */
+export interface QueueTurnInput {
+  profile: string;
+  prompt: string;
+  chatId: string;
+  actorId: string;
+  turnKey?: string;
+  model?: string;
+  priority?: number;
+  deadline?: string;
+  worktreeRef?: string;
+}
+
+/** Settings patch; omitted fields are left untouched by the server. */
+export interface HarnessSettingsPatch {
+  enabled?: boolean;
+  acknowledgements?: Record<string, boolean>;
+  repoAccessEnabled?: boolean;
+}
+
 /** Escalation wire shapes, derived from the same canonical admin schema. */
 export type PendingEscalation = Static<typeof HarnessPendingEscalationSchema>;
 export type EscalationsView = Static<typeof HarnessEscalationsResponse>;
@@ -64,6 +84,11 @@ export type LedgerView = Static<typeof HarnessLedgerResponse>;
 /** Sandbox file wire shapes, derived from the canonical admin schema. */
 export type SandboxFilesView = Static<typeof HarnessSandboxFilesSchema>;
 export type SandboxEntry = SandboxFilesView["entries"][number];
+
+/** Dev-compatible aliases (pre-split module names). */
+export type EscalationsResponse = Static<typeof HarnessEscalationsResponse>;
+export type Escalation = EscalationsResponse["items"][number];
+export type SandboxFiles = Static<typeof HarnessSandboxFilesSchema>;
 
 /** The two decisions the queue accepts (one-shot allow / one-shot reject). */
 export type PermissionDecision = "approve" | "deny";
@@ -254,9 +279,13 @@ export async function decidePermission(
  * @returns the fetch result carrying the listed turns
  */
 export async function loadQueue(
-  sessionToken: string | undefined,
+  limitOrToken?: number | string,
+  sessionToken?: string,
 ): Promise<HarnessFetchResult<QueueView>> {
-  return doFetch(`${API_BASE}/api/v1/harness/queue`, sessionToken,);
+  const limit = typeof limitOrToken === "number" ? limitOrToken : undefined;
+  const token = typeof limitOrToken === "number" ? sessionToken : limitOrToken;
+  const suffix = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit,),)}`;
+  return doFetch(`${API_BASE}/api/v1/harness/queue${suffix}`, token,);
 }
 
 /**
@@ -273,6 +302,24 @@ export async function enqueueQueueTurn(
 ): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
   return buildResult(
     await postAction<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, sessionToken, payload,),
+  );
+}
+
+/**
+ * Enqueue one or more turns as a batch (dev-compatible wrapper).
+ * @param turns - the turns to queue
+ * @param sessionToken - admin session token
+ * @param batchId - optional caller-supplied batch id
+ * @returns the fetch result carrying the accepted turn ids
+ */
+export async function enqueueTurns(
+  turns: QueueTurnInput[],
+  sessionToken: string | undefined,
+  batchId?: string,
+): Promise<HarnessFetchResult<QueueEnqueueResponse>> {
+  const body = batchId === undefined ? { turns, } : { turns, batchId, };
+  return buildResult(
+    await postAction<QueueEnqueueResponse>(`${API_BASE}/api/v1/harness/queue`, sessionToken, body,),
   );
 }
 
@@ -328,29 +375,61 @@ export async function loadModels(
   return doFetch(`${API_BASE}/api/v1/harness/models`, sessionToken,);
 }
 
+/**
+ * Save harness settings; omitted fields are not written (dev-compatible wrapper).
+ * @param patch - the fields to change
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view after the save
+ */
+export async function saveSettings(
+  patch: HarnessSettingsPatch,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  return buildResult(
+    await postAction<SettingsView>(`${API_BASE}/api/v1/harness/settings`, sessionToken, patch, "PUT",),
+  );
+}
+
+/**
+ * List one level of a run's sandbox tree (dev-compatible alias of loadSandboxFiles).
+ * @param runId - the run whose sandbox is listed
+ * @param relPath - repo-relative directory inside the sandbox, "" for the root
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the directory entries
+ */
+export async function loadRunFiles(
+  runId: string,
+  relPath: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SandboxFilesView>> {
+  return loadSandboxFiles(sessionToken, runId, relPath,);
+}
+
 /** The acknowledgement body both decision POSTs share. */
 interface OkResponse {
   ok: boolean;
 }
 
 /**
- * Post JSON and keep the server's message.
- * @param url - the POST endpoint
+ * Post/put JSON and keep the server's message.
+ * @param url - the endpoint
  * @param sessionToken - admin session token
  * @param body - optional JSON body; decisions post none
+ * @param method - POST for decisions/enqueue/cancel, PUT for settings
  * @returns the raw fetch result: the body on success, the message on failure
  */
 async function postAction<T,>(
   url: string,
   sessionToken: string | undefined,
   body?: unknown,
+  method: "POST" | "PUT" = "POST",
 ): Promise<RawFetchResult<T>> {
   let response: Response;
   let text: string;
   try {
     // eslint-disable-next-line no-restricted-syntax -- raw Response: safeFetch drops the error body for non-2xx.
     response = await fetch(url, {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {}),

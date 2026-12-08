@@ -20,11 +20,12 @@ const MAX_VISIBLE = 5;
  * @returns blessed markup for the settings block
  */
 export function formatSettingRow(profile: SettingsProfile,): string {
-  const availability = profile.availability.available
-    ? profile.availability.version === null
+  const status = profile.availability;
+  const availability = status.available
+    ? status.version === null || status.version === undefined
       ? "available"
-      : `available ${escapeMarkup(profile.availability.version,)}`
-    : `unavailable ${escapeMarkup(profile.availability.reason,)}`;
+      : `available ${escapeMarkup(status.version,)}`
+    : `unavailable ${escapeMarkup(status.reason ?? "",)}`;
 
   const acknowledgement = profile.tosGrayzoneAcknowledged
     ? "acknowledged"
