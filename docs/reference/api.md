@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-411 of 1095 operations have no `summary`/`description` in the spec; those rows render as `—`.
+414 of 1103 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -310,6 +310,11 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/agency/earn | Credit story points to an actor |
 | POST | /api/v1/agency/spend | Debit story points from an actor |
 | POST | /api/v1/agent/check | Stream bun run check over SSE |
+| POST | /api/v1/agent/commit | Commit an agent worktree with pinned giwt |
+| POST | /api/v1/agent/finalize | Finalize an agent worktree with pinned giwt |
+| POST | /api/v1/agent/tasks/create | File a task ticket |
+| POST | /api/v1/agent/tasks/list | List task tickets |
+| POST | /api/v1/agent/tasks/update | Update an own-filed task status |
 | POST | /api/v1/agent/tickets/close | Close an own-filed ticket |
 | POST | /api/v1/agent/tickets/comment | Comment on an own-filed ticket |
 | POST | /api/v1/agent/tickets/open | File a validated .plan ticket |
@@ -628,6 +633,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/harness/runs/{runId}/files | — |
 | GET | /api/v1/harness/settings | — |
 | PUT | /api/v1/harness/settings | — |
+| POST | /api/v1/harness/settings/profiles | — |
+| DELETE | /api/v1/harness/settings/profiles/{name} | — |
+| PUT | /api/v1/harness/settings/profiles/{name} | — |
 | GET | /api/v1/harness/stats | — |
 | GET | /api/v1/harness/stream | Stream harness exec-log and job status via SSE |
 | GET | /api/v1/harness/usage | — |

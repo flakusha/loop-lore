@@ -6,6 +6,27 @@ import type { AnnexAdvisory, } from "./annex-advisory";
 import type { AgentAuthDeps, } from "./auth";
 import type { WaitWorktreeSlotOptions, WorktreeSlotOutcome, } from "./queue";
 
+/** One pinned-giwt invocation. The command is a whitelisted subcommand. */
+export interface GiwtInvocation {
+  /** Repo toplevel — also the directory holding the pinned giwt CLI. */
+  cwd: string;
+  command: "commit-wt" | "finalize";
+  /** Validated argv tail (branch, message flags); never a shell string. */
+  args: string[];
+}
+
+/** Captured outcome of a giwt invocation; a non-zero code is never a success. */
+export interface GiwtResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Test/embedder seam: no real git, GPG or filesystem writes required. */
+export type RunGiwt = (
+  invocation: GiwtInvocation,
+) => Promise<GiwtResult> | GiwtResult;
+
 export interface SpawnArgs {
   cwd: string;
   branch: string;
@@ -56,6 +77,8 @@ export interface AgentRouteOpts extends AgentAuthDeps {
   /** Slot-queue override (default: the shared `worktreeSlotQueue`). */
   waitWorktreeSlot?: WaitWorktreeSlot;
   runCheck?: RunCheck;
+  /** Pinned giwt runner (tests inject a fake; production spawns the CLI). */
+  runGiwt?: RunGiwt;
   /** Directory holding `.plan/tickets/*.md` (ticket routes only). */
   ticketsDir?: string;
   now?: () => number;

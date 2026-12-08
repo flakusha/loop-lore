@@ -22,6 +22,7 @@ import type { DB, } from "../../../../src/db/schema";
 import type { Logger, } from "../../../../src/logger";
 import { createLogger, getLogger, setGlobalLogger, } from "../../../../src/logger";
 import { jsonStringifyOr, } from "../../../../src/utils";
+import { skillsTool, } from "../../../../src/agents/skills/tool";
 import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { templateRegistry, } from "../../../../src/image-edit/template-registry";
@@ -650,6 +651,15 @@ describe("loadAllPlugins", () => {
     // never runs — so it has nothing registered at all, let alone served.
     expect(registry.getPluginRoutes("trivia"),).toEqual([],);
     expect(registry.getEnabledRoutes().map((r,) => r.path,),).not.toContain("/api/v1/trivia/start",);
+  });
+
+  test("registers the native skills tool without external-tool opt-in", async () => {
+    const db = stubDb({ statesError: new Error("no such table: plugin_state",), });
+
+    await loadAllPlugins(db,);
+
+    expect(registry.getAllTools(),).toContain(skillsTool,);
+    expect(registry.getAllTools().map((tool,) => tool.name,),).toContain("skills",);
   });
 
   test("boots when plugin_state is missing and skips absent plugin dirs", async () => {

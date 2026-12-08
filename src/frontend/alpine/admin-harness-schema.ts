@@ -204,11 +204,17 @@ export const HarnessProfileSettingsSchema = Type.Object({
   /** Locale key (`harness.tos.note.*`) of the provider ToS note. */
   noteKey: Type.String(),
   tosGrayzoneAcknowledged: Type.Boolean(),
+  /** Admin activation intent; a DB-only profile stays disabled. */
+  enabled: Type.Optional(Type.Boolean(),),
+  /** True when the name has no file-backed command — draft, never dispatchable. */
+  fileCommandRequired: Type.Optional(Type.Boolean(),),
   /** Binary availability verdict for the profile's configured command. */
   availability: HarnessAvailabilitySchema,
 },);
 
-/** `GET /api/v1/harness/settings` body (also the PUT response shape). */
+// Profile CRUD body schema: see ./admin-harness-profile-schema.ts.
+
+/** `GET /api/v1/harness/settings` body (also the PUT/CRUD response shape). */
 export const HarnessSettingsResponse = Type.Object({
   enabled: Type.Boolean(),
   profiles: Type.Array(HarnessProfileSettingsSchema,),

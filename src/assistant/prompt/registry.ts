@@ -12,6 +12,7 @@ import { assistantPersonalitySection, } from "./sections/assistant-personality";
 import { authorNoteSection, } from "./sections/author-note";
 import { carriageSection, } from "./sections/carriage";
 import { chatHistorySection, } from "./sections/chat-history";
+import { contextFilesSection, } from "./sections/context-files";
 import { customInstructionsSection, } from "./sections/custom-instructions";
 import { dynamicContextSection, } from "./sections/dynamic-context";
 import { emotionAvatarSection, } from "./sections/emotion-avatar";
@@ -45,6 +46,10 @@ import type { SectionBuilder, } from "./types";
 
 export const PROMPT_SECTIONS: SectionBuilder[] = [
   systemSection,
+  // JIT repo context: returns [] unless the repo-access tier is enabled and
+  // the chat supplied workspace-relative context paths — existing chats stay
+  // byte-identical.
+  contextFilesSection,
   // Validation-subject instruction (llm_only / llm_only_group variants).
   // build() returns [] until gm_config.validation.harness is configured.
   validationHarnessSection,

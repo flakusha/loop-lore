@@ -20,6 +20,8 @@
 
 import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
 import { type HarnessAvailableCommand, } from "./acp-session-update";
+import type { McpOverAcpOptions, } from "./mcp-over-acp";
+import type { TerminalBridgeOptions, } from "./terminal-bridge";
 import { type HarnessTurnTranscript, } from "./turn-transcript";
 
 /** Quota report status, as published by harness `_omp/usage`-style reports. */
@@ -103,6 +105,7 @@ export class HarnessAcpError extends Error {
    * @param message - human-readable detail
    * @param options - cause chain and optional side-effect counts
    */
+  // eslint-disable-next-line local/options-object-params -- public error constructor mirrors Error(kind, message, options)
   constructor(
     kind: HarnessAcpErrorKind,
     message: string,
@@ -390,6 +393,13 @@ export interface HarnessAdapterCommandOptions {
    * for every flavor.
    */
   terminalAuth?: boolean;
+  /**
+   * Terminal bridge ceilings. The sandbox root is always the profile's own;
+   * a relative cwd is resolved inside it and an escape is refused.
+   */
+  terminal?: Omit<TerminalBridgeOptions, "sandboxRoot">;
+  /** MCP-over-ACP facade deps; absent means the `mcp/*` methods are unsupported. */
+  mcp?: McpOverAcpOptions;
   /** MCP servers `session/new` hands to the agent (verbatim); absent = none. */
   mcpServers?: McpServerConfig[];
   /**

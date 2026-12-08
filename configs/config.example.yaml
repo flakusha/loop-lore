@@ -292,3 +292,53 @@ dynamicResponse:
 
 frontend:
   mode: htmx
+
+# External ACP harness profiles (opt-in). Shipped flavors: omp, opencode,
+# codex, claude-code, hermes, openclaw, antigravity, gemini-cli, cline,
+# cursor, goose, kiro. Credentials stay inside the harness CLI; command
+# is its ACP spawn argv. Every fs-capable profile needs an absolute
+# sandboxRoot and at least one concrete provider/id tier model.
+# harness:
+#   acp:
+#     enabled: false
+#     profiles:
+#       - name: gemini-cli
+#         harness: gemini-cli
+#         command: [gemini, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: gemini/gemini-2.5-pro
+#             capabilities: [tools, thinking]
+#       - name: cline
+#         harness: cline
+#         command: [cline, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cline/claude-sonnet-4-6
+#             capabilities: [tools, thinking]
+#       - name: cursor
+#         harness: cursor
+#         command: [cursor, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cursor/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: goose
+#         harness: goose
+#         command: [goose, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: goose/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: kiro
+#         harness: kiro
+#         command: [kiro, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: kiro/claude-sonnet-4-6
+#             capabilities: [tools, thinking]

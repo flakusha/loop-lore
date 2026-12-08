@@ -11,8 +11,8 @@
  *   #6 worktree spawn (`agent:worktree`) — TTY-free `git worktree add`
  *   #7 check stream (`agent:check`) — `bun run check` over SSE
  *   #18 ticket lifecycle (`agent:tickets`) — open/close/comment `.plan/` tickets
- *   #8 commit + finalize (`agent:commit` / `agent:finalize`) remains a
- *      separate ticket and is intentionally ABSENT here (no stubs).
+ *   tasks (`agent:tickets`) — create/list/update `.plan/` tickets
+ *   #8 commit + finalize (`agent:commit` / `agent:finalize`) — pinned giwt only
  *
  * Every request is budgeted twice (ticket AC): 60 req/min per token and
  * 600 req/min global, via `src/middleware/rate-limit.ts`.
@@ -24,6 +24,9 @@ import { jsonResponse, } from "../../routes/http-utils";
 import { type AgentActionMarker, finalizeAgentAction, } from "../audit";
 import { requireAgentToken, type ResolvedAgentToken, } from "./auth";
 import { checkRoutes, } from "./check";
+import { commitRoutes, } from "./commit";
+import { finalizeRoutes, } from "./finalize";
+import { tasksRoutes, } from "./tasks";
 import { ticketRoutes, } from "./tickets";
 import type { AgentRouteOpts, } from "./types";
 import { worktreeRoutes, } from "./worktree";
@@ -43,6 +46,7 @@ export interface AgentApiOpts {
   /** Slot-queue override for the worktree route (test seam). */
   waitWorktreeSlot?: AgentRouteOpts["waitWorktreeSlot"];
   runCheck?: AgentRouteOpts["runCheck"];
+  runGiwt?: AgentRouteOpts["runGiwt"];
   /** Ticket file directory (defaults to `<repoRoot>/.plan/tickets`). */
   ticketsDir?: string;
 }
@@ -68,6 +72,7 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
     measureDirectoryBytes: opts.measureDirectoryBytes,
     waitWorktreeSlot: opts.waitWorktreeSlot,
     runCheck: opts.runCheck,
+    runGiwt: opts.runGiwt,
     ticketsDir: opts.ticketsDir,
   };
 
@@ -112,5 +117,8 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
     )
     .use(worktreeRoutes(subOpts, prefix,),)
     .use(checkRoutes(subOpts, prefix,),)
-    .use(ticketRoutes(subOpts, prefix,),);
+    .use(ticketRoutes(subOpts, prefix,),)
+    .use(tasksRoutes(subOpts, prefix,),)
+    .use(commitRoutes(subOpts, prefix,),)
+    .use(finalizeRoutes(subOpts, prefix,),);
 }

@@ -27,12 +27,14 @@ import { insertActors, } from "../../test-utils/insert-helpers";
 import { appTmpRoot, } from "../../test-utils/tmp-root";
 import { type HarnessAdapterFactory, type HarnessPromptInput, type ThreadSpawnScope, } from "./adapter-types";
 import {
+  FILE_COMMAND_REFUSAL_CODE,
   initHarnessAdminSettings,
   resetHarnessAdminSettings,
 } from "./admin-settings";
 import { dispatchHarnessTurn, HarnessDispatchError, } from "./dispatch";
 import { fakeFactory, } from "./fakes";
 import { resolveHarnessAuthScope, } from "./harness-auth-scope";
+import { saveHarnessProfile, } from "./profile-crud";
 import { createHarnessRuntime, } from "./runtime";
 import { HARNESS_THREAD_ID_ENV, harnessThreadId, threadDirFor, } from "./thread-principal";
 import { HARNESS_SECRET_MOUNT_ENV, threadSecretMountDir, } from "./thread-secret-mount";
@@ -339,6 +341,41 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
 
       expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
       expect((refusal as HarnessDispatchError).code,).toBe("profile_unknown",);
+      expect(existsSync(mountDirFor(),),).toBe(false,);
+    },);
+  });
+
+  it("refuses a pinned DB-only draft with file_command_required before any spawn", async () => {
+    await withStateDir(async () => {
+      initHarnessAdminSettings(acpConfig(),);
+      await saveHarnessProfile(fixture.db, {
+        action: "add",
+        name: "draft",
+        changes: {
+          flavor: "omp",
+          transport: "acp",
+          tiers: { fast: { model: "zai/flash", capabilities: ["tools",], }, },
+        },
+      },);
+
+      await nonAdminParticipant();
+      const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+      const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+      const refusal = await dispatchHarnessTurn({
+        runtime,
+        role: "user",
+        userId,
+        profile: "draft",
+        prompt: "nope",
+        database: fixture.db,
+        chatId,
+        actorId,
+      },).catch((error: unknown,) => error);
+
+      expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+      expect((refusal as { code: string }).code,).toBe(FILE_COMMAND_REFUSAL_CODE,);
+      expect((refusal as Error).message,).toContain(FILE_COMMAND_REFUSAL_CODE,);
       expect(existsSync(mountDirFor(),),).toBe(false,);
     },);
   });

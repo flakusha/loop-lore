@@ -17,6 +17,10 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
+  HarnessProfileCrudBody,
+  type HarnessProfileCrudBodyView,
+} from "../../frontend/alpine/admin-harness-profile-schema";
+import {
   HarnessRunDetailSchema,
   HarnessRunsResponse,
   HarnessSandboxFilesSchema,
@@ -27,6 +31,7 @@ import { getRun, listRuns, stats, } from "../../harness/query";
 import type { HarnessResult, HarnessTaskType, } from "../../harness/types";
 import { HARNESS_RESULTS, HARNESS_TASK_TYPES, toDetail, toSummary, } from "../../harness/types";
 import { saveHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import { type HarnessProfileCrudInput, saveHarnessProfile, } from "../../integrations/harness/profile-crud";
 import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
@@ -88,6 +93,30 @@ function filesErrorStatus(refusal: SandboxFilesError,): HttpStatusCode {
  *   surface, so the default is the versioned root.
  * @returns The Elysia plugin, ready for `.use()`.
  */
+/**
+ * Run one admin profile CRUD action and return the refreshed settings view.
+ * @param database - database handle
+ * @param input - the CRUD action, already decode-checked by the route schema
+ * @returns the refreshed settings view, or a 400 envelope naming the refusal.
+ */
+async function profileCrudResponse(database: Kysely<DB>, input: HarnessProfileCrudInput,): Promise<Response> {
+  try {
+    await saveHarnessProfile(database, input,);
+    return jsonResponse(await settingsWithAvailability(false,),);
+  } catch (error) {
+    // Save validates before writing: credential shape, draft activation,
+    // duplicate/unknown name and invalid profile fields all leave no row.
+    return jsonError({
+      message: String(error,),
+      status: HttpStatus.BadRequest,
+      code: ErrorCode.BadRequest,
+    },);
+  }
+}
+
+/** Params schema shared by the per-profile CRUD endpoints. */
+const profileNameParams = t.Object({ name: t.String({ minLength: 1, },), },);
+
 export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api/v1",) {
   const guard = requirePermission("admin.system",);
   // The 200 bodies are the schemas the web client already decodes with, imported
@@ -241,5 +270,37 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             repoAccessEnabled: t.Optional(t.Boolean({},),),
           },),
           response: { 200: HarnessSettingsResponse, ...denied, },
+        },)
+        .post(`${prefix}/harness/settings/profiles`, async (ctx,) => {
+          const body = ctx.body as HarnessProfileCrudBodyView;
+          // The schema narrows wire values and `validateAcpProfiles` re-checks
+          // flavors and tier keys before any write; no new trust is introduced.
+          return await profileCrudResponse(database, {
+            ...body as unknown as HarnessProfileCrudInput,
+            action: "add",
+          },);
+        }, {
+          body: HarnessProfileCrudBody,
+          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
+        },)
+        .put(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
+          const { name, } = ctx.params as { name: string };
+          const body = ctx.body as HarnessProfileCrudBodyView;
+          return await profileCrudResponse(database, {
+            ...body as unknown as HarnessProfileCrudInput,
+            action: "edit",
+            name,
+          },);
+        }, {
+          params: profileNameParams,
+          body: HarnessProfileCrudBody,
+          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
+        },)
+        .delete(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
+          const { name, } = ctx.params as { name: string };
+          return await profileCrudResponse(database, { action: "delete", name, },);
+        }, {
+          params: profileNameParams,
+          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
         },),);
 }

@@ -33,7 +33,13 @@
 import { sep, } from "node:path";
 import { type AcpProfileConfig, type HarnessConfig, } from "../../config/schema/harness";
 import { isAdminRole, } from "../../users/roles";
-import { getHarnessAdminSettings, isHarnessAdminSettingsSeeded, } from "./admin-settings";
+import {
+  FILE_COMMAND_REFUSAL_CODE,
+  fileCommandRequiredMessage,
+  getHarnessAdminSettings,
+  isHarnessAdminSettingsSeeded,
+  isHarnessProfileDraft,
+} from "./admin-settings";
 import { type ThreadPrincipal, } from "./thread-principal";
 import { type ThreadSecretMount, } from "./thread-secret-mount";
 
@@ -95,7 +101,11 @@ export type HarnessIsolationVerdict =
     /** The thread's user — the only principal this execution is attributed to. */
     userId: string;
   }
-  | { allowed: false; code: "harness_disabled" | "role_denied" | "profile_unknown"; message: string };
+  | {
+    allowed: false;
+    code: "harness_disabled" | "role_denied" | "profile_unknown" | typeof FILE_COMMAND_REFUSAL_CODE;
+    message: string;
+  };
 
 /** The normalized form of a caller's profile request. */
 export type HarnessProfilePin =
@@ -212,6 +222,12 @@ export function assertHarnessExecution(input: HarnessIsolationInput,): HarnessIs
   }
 
   const pin = normalizeHarnessProfileName(profileName,);
+  // A DB-only draft has no file-backed argv: refuse it by name before the
+  // file-config lookup, so no spawn can ever use a synthesized command.
+  if (pin.pinned && isHarnessProfileDraft(pin.name,)) {
+    return { allowed: false, code: FILE_COMMAND_REFUSAL_CODE, message: fileCommandRequiredMessage(pin.name,), };
+  }
+
   if (!pin.pinned) {
     if (config.acp.profiles.length === 0) {
       return {

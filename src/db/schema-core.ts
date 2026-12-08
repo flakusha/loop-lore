@@ -1393,6 +1393,7 @@ export interface ChatBranches {
   name: string;
   created_at: Generated<string>;
   is_active: Generated<number>;
+  capability_grants: string | null;
 }
 
 // ── chat_wardrobe_overrides ────────────────────────────────────────────
@@ -2533,4 +2534,15 @@ export interface ModelCharacteristics {
   last_graded_at: string | null;
   rubric_version: string;
   source: string | null;
+}
+
+// ── acp_sessions ────────────────────────────────────────────
+export interface AcpSessions {
+  id: string;
+  owner_key: string;
+  chat_id: string;
+  cwd: string | null;
+  additional_directories: string;
+  mode_id: string | null;
+  model_id: string | null;
 }

@@ -20,13 +20,18 @@ import {
   applyHarnessSettings,
   applySettings,
   buildProfileRows,
+  cancelHarnessProfileDelete,
   confirmHarnessAck,
+  confirmHarnessProfileDelete,
   declineHarnessAck,
   emptyHarnessSettingsState,
   type HarnessSettingsState as SettingsState,
   hasSubscriptionBacked,
   loadHarnessSettings,
   onHarnessToggle,
+  openHarnessProfileAdd,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
 } from "./admin-harness-settings";
 import { parseOr, } from "./validation";
 
@@ -344,5 +349,53 @@ describe("enable toggle + ToS modal", () => {
 
     expect(state.harnessSettingsError,).not.toBe("",);
     expect(state.harnessSettingsEnabled,).toBe(false,);
+  });
+});
+
+describe("profile CRUD form", () => {
+  test("adds a draft with redacted fields only", async () => {
+    const state = emptyHarnessSettingsState();
+    let seenBody = "";
+    handler = async (url, opts,) => {
+      expect(url,).toBe(`${SETTINGS_URL}/profiles`,);
+      expect(opts?.method,).toBe("POST",);
+      seenBody = String(opts?.body ?? "",);
+      return Response.json(SETTINGS,);
+    };
+
+    openHarnessProfileAdd(state,);
+    state.harnessProfileFormName = "draft";
+    state.harnessProfileFormFlavor = "omp";
+    state.harnessProfileFormModel = "provider/model";
+    await saveHarnessProfileForm(state,);
+
+    expect(seenBody,).toContain("provider/model",);
+    expect(seenBody,).not.toContain("command",);
+    expect(seenBody,).not.toContain("env",);
+    expect(state.harnessProfileFormOpen,).toBe(false,);
+    expect(calls,).toEqual([`${SETTINGS_URL}/profiles`,],);
+  });
+
+  test("delete sends nothing until the explicit confirmation", async () => {
+    const state = emptyHarnessSettingsState();
+    applySettings(state, SETTINGS as never,);
+    handler = async (url, opts,) => {
+      expect(url,).toBe(`${SETTINGS_URL}/profiles/omp-main`,);
+      expect(opts?.method,).toBe("DELETE",);
+      return Response.json(SETTINGS,);
+    };
+
+    requestHarnessProfileDelete(state, "omp-main",);
+    expect(state.harnessProfileDeleteName,).toBe("omp-main",);
+    expect(calls,).toEqual([],);
+
+    cancelHarnessProfileDelete(state,);
+    expect(state.harnessProfileDeleteName,).toBe("",);
+    expect(calls,).toEqual([],);
+
+    requestHarnessProfileDelete(state, "omp-main",);
+    await confirmHarnessProfileDelete(state,);
+    expect(calls,).toEqual([`${SETTINGS_URL}/profiles/omp-main`,],);
+    expect(state.harnessProfileDeleteName,).toBe("",);
   });
 });

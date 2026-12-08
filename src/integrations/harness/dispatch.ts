@@ -51,7 +51,7 @@ import { hashId, record, } from "../../telemetry/service";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
 import { HarnessAuthRequiredError, } from "./adapter-types";
-import { getHarnessAdminFileConfig, } from "./admin-settings";
+import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-settings";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, } from "./isolation-gate";
 import { publishedCost, } from "./model-discovery";
@@ -213,7 +213,7 @@ export type AliasDeniedCode = "alias_denied";
 
 /** A refused dispatch. */
 export class HarnessDispatchError<
-  Code extends HarnessDispatchCode | AliasDeniedCode = HarnessDispatchCode,
+  Code extends HarnessDispatchCode | AliasDeniedCode | typeof FILE_COMMAND_REFUSAL_CODE = HarnessDispatchCode,
 > extends Error {
   /** Machine-readable reason. */
   readonly code: Code;
@@ -346,6 +346,10 @@ export async function dispatchHarnessTurn(
 
   if (!gate.allowed) {
     log()?.warn("harness dispatch refused", { code: gate.code, profile: options.profile, },);
+    if (gate.code === FILE_COMMAND_REFUSAL_CODE) {
+      throw new HarnessDispatchError(FILE_COMMAND_REFUSAL_CODE, gate.message,);
+    }
+
     throw new HarnessDispatchError(gate.code, gate.message,);
   }
 

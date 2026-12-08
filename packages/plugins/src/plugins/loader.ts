@@ -34,6 +34,7 @@ import { worldCreationTool, } from "../../../../src/generation/tools/create-worl
 import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
 import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
 import { optInExternalTools, } from "../../../../src/harness/web-tools";
+import { skillsTool, } from "../../../../src/agents/skills/tool";
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
@@ -104,6 +105,7 @@ export async function loadAllPlugins(
     worldCreationTool,
     locationCreationTool,
     itemCreationTool,
+    skillsTool,
   ];
   coreTools.push(...optInExternalTools(),);
   registry.addTools("core", coreTools,);
