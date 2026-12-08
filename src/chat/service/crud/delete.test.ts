@@ -26,7 +26,7 @@ import {
   insertUsers,
   insertWorlds,
 } from "../../../test-utils/insert-helpers";
-import { deleteChat, } from "./delete";
+import { deleteChat, deleteChatRows, } from "./delete";
 
 describe("deleteChat cascade", () => {
   let db: Kysely<DB>;
@@ -154,6 +154,20 @@ describe("deleteChat cascade", () => {
     expect(
       await db.selectFrom("chats",).select("id",).where("id", "=", emptyChatId,).executeTakeFirst(),
     ).toBeUndefined();
+  });
+
+  test("deleteChatRows removes the chat inside a caller-owned transaction", async () => {
+    await db.transaction().execute(async (trx,) => {
+      await deleteChatRows(trx, [chatId,],);
+    },);
+
+    expect(
+      await db.selectFrom("chats",).select("id",).where("id", "=", chatId,).executeTakeFirst(),
+    ).toBeUndefined();
+
+    expect(
+      await db.selectFrom("chats",).select("id",).where("id", "=", otherChatId,).executeTakeFirst(),
+    ).not.toBeUndefined();
   });
 
   test("mid-cascade failure rolls back every prior delete (atomicity)", async () => {

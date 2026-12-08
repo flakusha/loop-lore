@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-06T12:25:10.487Z",
-  "count": 1305,
+  "generatedAt": "2026-12-08T10:21:58.631Z",
+  "count": 1303,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -438,7 +438,6 @@
     "src/db/enums-story/world.ts#LocationKind",
     "src/db/enums-story/world.ts#MobilityMode",
     "src/db/enums-story/world.ts#TransportKind",
-    "src/db/enums-story/world.ts#WorldKind",
     "src/db/state.ts#CompositeValidator",
     "src/db/state.ts#StateMachine",
     "src/db/state.ts#createMachine",
@@ -1263,7 +1262,6 @@
     "src/tui/app.ts#TUI_DISABLED_STATUS",
     "src/tui/harness/display.ts#formatStats",
     "src/tui/harness/display.ts#resultMarker",
-    "src/tui/models-api.ts#API_BASE",
     "src/tui/models-display.ts#providerLine",
     "src/tui/models-display.ts#roleLine",
     "src/tui/models-display.ts#statusMarkup",
