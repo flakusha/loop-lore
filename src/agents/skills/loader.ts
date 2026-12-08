@@ -7,7 +7,7 @@
  * reported, never merged. Non-repo sources are quarantined until their exact
  * `source:name` key is acknowledged.
  */
-import { readdir, readFile, } from "node:fs/promises";
+import fs from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, } from "node:path";
 import { parseFrontmatter, } from "./frontmatter";
 import { type AgentDefinition, parseAgentDefinition, parseSkillMetadata, } from "./schema";
@@ -38,7 +38,7 @@ function isMissing(error: unknown,): boolean {
 export const skillFs: SkillFs = {
   listEntries: async (path: string,) => {
     try {
-      const entries = await readdir(path, { withFileTypes: true, },);
+      const entries = await fs.readdir(path, { withFileTypes: true, },);
       return entries.map((entry,) => ({
         name: entry.name,
         isDirectory: entry.isDirectory(),
@@ -49,7 +49,7 @@ export const skillFs: SkillFs = {
       throw error;
     }
   },
-  readText: (path: string,) => readFile(path, "utf8",),
+  readText: (path: string,) => fs.readFile(path, "utf8",),
 };
 
 /**
