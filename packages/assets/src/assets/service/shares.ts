@@ -55,15 +55,6 @@ export async function shareAsset({
   if (!asset) { return null; }
   if (asset.owner_id !== sharedById) { return null; }
 
-  // Auto-escalate visibility to shared when first share is created
-  if (asset.visibility === AssetVisibility.Private) {
-    await database
-      .updateTable("assets",)
-      .set({ visibility: AssetVisibility.Shared, },)
-      .where("id", "=", assetId,)
-      .execute();
-  }
-
   const id = uid();
   try {
     await database
@@ -77,6 +68,26 @@ export async function shareAsset({
     );
 
     return null; /* duplicate or FK failure */
+  }
+
+  // Auto-escalate visibility to shared only after the share row exists: the
+  // row (not the visibility label) is what grants access, so a failed insert
+  // must not leave the asset marked shared with nothing shared.
+  if (asset.visibility === AssetVisibility.Private) {
+    try {
+      await database
+        .updateTable("assets",)
+        .set({ visibility: AssetVisibility.Shared, },)
+        .where("id", "=", assetId,)
+        .execute();
+    } catch (error) {
+      // The share row already grants access; a failed cosmetic label update
+      // must not lose it.
+      getChildLogger("assets:shares",)?.warn(
+        "visibility escalation failed after share insert",
+        { error: error instanceof Error ? error.stack ?? error.message : String(error,), },
+      );
+    }
   }
 
   return {

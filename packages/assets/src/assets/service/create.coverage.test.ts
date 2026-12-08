@@ -7,10 +7,10 @@
  * Contract: image assets get width/height/alpha extraction; alt text is
  * tag-stripped and truncated; non-images keep null dims and unknown alpha;
  * duplicate content+owner is detected by hash; non-public tier without key
- * material is stored unencrypted.
+ * material is refused; a failed row insert leaves no stored bytes.
  */
 import { afterAll, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { AssetType, } from "../../../../../src/db/enums";
@@ -148,30 +148,66 @@ describeReal("createAsset coverage", () => {
     }
   });
 
-  test("non-public tier without key material stores unencrypted", async () => {
+  test("non-public tier without key material is refused, nothing stored", async () => {
     const { db, sqlite, } = await createTestDb();
     await insertUsers(db, "tier-owner", "Tier Owner",);
     const ownerId = await ownerIdFor(db, "tier-owner",);
     const buffer = Buffer.from("secret-ish",);
 
     try {
-      const { asset, } = await createAsset({
-        database: db,
-        uploadDir,
-        input: {
-          ownerId,
-          filename: "secret.txt",
-          mimeType: "text/plain",
-          assetType: AssetType.Other,
-          sizeBytes: buffer.length,
-          buffer,
-          encryptionTier: "chat",
-          // No chatKey/keyId/pipelineConfig → encryption path skipped.
-        },
-      },);
+      await expect(
+        createAsset({
+          database: db,
+          uploadDir,
+          input: {
+            ownerId,
+            filename: "secret.txt",
+            mimeType: "text/plain",
+            assetType: AssetType.Other,
+            sizeBytes: buffer.length,
+            buffer,
+            encryptionTier: "chat",
+            // No chatKey/keyId/pipelineConfig → must refuse rather than store
+            // the bytes in the clear under a non-public tier.
+          },
+        },),
+      ).rejects.toThrow("without chat key material",);
 
-      expect(asset.encryption_tier,).toBe("chat",);
-      expect(asset.encrypted_key_id,).toBeNull();
+      const rows = await db.selectFrom("assets",).select("id",).execute();
+      expect(rows,).toHaveLength(0,);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("a failed row insert removes the stored bytes", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const buffer = Buffer.from("orphan-me",);
+    const fileCount = (): number =>
+      readdirSync(uploadDir, { recursive: true, },)
+        .filter((entry,) => statSync(join(uploadDir, String(entry,),),).isFile())
+        .length;
+
+    try {
+      const before = fileCount();
+      // No users row for this owner → assets.owner_id FK violation at insert.
+      await expect(
+        createAsset({
+          database: db,
+          uploadDir,
+          input: {
+            ownerId: "no-such-owner",
+            filename: "orphan.txt",
+            mimeType: "text/plain",
+            assetType: AssetType.Other,
+            sizeBytes: buffer.length,
+            buffer,
+          },
+        },),
+      ).rejects.toThrow();
+
+      // The bytes written before the insert must not outlive the failed row.
+      expect(fileCount(),).toBe(before,);
     } finally {
       sqlite.close();
     }

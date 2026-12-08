@@ -173,6 +173,15 @@ describeReal("persistGeneratedImages", () => {
         "enc-owner",
       ).executeTakeFirstOrThrow()).id;
 
+      const rawKey = crypto.getRandomValues(new Uint8Array(32,),);
+      const key = await crypto.subtle.importKey(
+        "raw",
+        rawKey,
+        { name: "AES-GCM", },
+        false,
+        ["encrypt", "decrypt",],
+      );
+
       const persisted = await persistGeneratedImages({
         database: db,
         uploadDir,
@@ -182,13 +191,14 @@ describeReal("persistGeneratedImages", () => {
         altText: "encrypted",
         links: [{ entityType: AssetLinkEntity.Character, entityId: "char-enc", },],
         encryptionTier: "standard",
-        chatKey: null,
-        keyId: null,
-        pipelineConfig: undefined,
+        chatKey: { key, keyId: "test-chat-key", rawKey, },
+        keyId: "test-chat-key",
+        pipelineConfig: { threshold: 128, algorithm: "gzip", },
       },);
 
       expect(persisted,).toHaveLength(1,);
       expect(persisted[0]!.asset.encryption_tier,).toBe("standard",);
+      expect(persisted[0]!.asset.encrypted_key_id,).toBe("test-chat-key",);
     } finally {
       sqlite.close();
     }

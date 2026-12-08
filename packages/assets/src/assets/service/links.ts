@@ -9,10 +9,13 @@ import type { AssetLinkEntity, } from "../../../../../src/db/enums";
 import type { DB, } from "../../../../../src/db/schema";
 import type { DeleteAssetLinkOpts, LinkAssetOpts, UnlinkAssetOpts, } from "./types";
 
+/** Thrown when a link names an entity that does not exist (FK violation). */
+export class LinkTargetNotFoundError extends Error {}
+
 /**
  * Link an asset to an entity. Re-linking the same asset/entity pair is an
- * expected no-op; any other insert failure (e.g. FK violation for a
- * nonexistent entity) propagates to the caller.
+ * expected no-op; a missing target entity throws LinkTargetNotFoundError and
+ * any other insert failure propagates to the caller.
  * @param root0
  * @param root0.database
  * @param root0.assetId
@@ -32,9 +35,15 @@ export async function linkAsset({ database, assetId, link, }: LinkAssetOpts,): P
       },)
       .execute();
   } catch (error) {
-    if (!(error instanceof Error && error.message.includes("UNIQUE constraint failed",))) {
-      throw error;
+    if (error instanceof Error && error.message.includes("UNIQUE constraint failed",)) {
+      return;
     }
+
+    if (error instanceof Error && error.message.includes("FOREIGN KEY constraint failed",)) {
+      throw new LinkTargetNotFoundError(`Link target does not exist: ${link.entityType}/${link.entityId}`,);
+    }
+
+    throw error;
   }
 }
 

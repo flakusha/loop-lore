@@ -208,6 +208,11 @@ describe("shareAsset", () => {
           sharedById: ownerId,
         },),
       ).toBeNull();
+
+      // The failed insert must not have escalated the visibility label.
+      const asset = await db.selectFrom("assets",).select("visibility",).where("id", "=", ASSET_ID,)
+        .executeTakeFirstOrThrow();
+      expect(asset.visibility,).toBe("private",);
     } finally {
       sqlite.close();
     }

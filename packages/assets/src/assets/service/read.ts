@@ -97,7 +97,7 @@ export async function isAssetEncrypted(
 ): Promise<boolean> {
   const asset = await getAsset(database, assetId,);
   if (!asset) { return false; }
-  return asset.encryption_tier !== "public" && asset.encrypted_key_id !== null;
+  return isEncryptedAsset(asset,);
 }
 
 /**

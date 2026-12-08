@@ -29,7 +29,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
 import { deriveChatKeyForChat, getSmk, } from "../../../../src/crypto";
 import { AssetAlphaStatus, AssetVisibility, TransformContext, } from "../../../../src/db/enums";
-import type { AssetLinkEntity, } from "../../../../src/db/enums";
+import { AssetLinkEntity, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { getChildLogger, } from "../../../../src/logger";
 import {
@@ -78,6 +78,7 @@ import {
   validateMimeType,
 } from "./service";
 import type { AssetRecord, } from "./service";
+import { LinkTargetNotFoundError, } from "./service/links";
 import type { TransformValues, } from "./service/transforms";
 import { InvalidTransformError, } from "./service/transforms";
 import { isSignedUrlAction, resolveSignedUrlSecret, signAssetUrl, } from "./signed-url";
@@ -417,12 +418,27 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
           if (owned instanceof Response) { return owned; }
 
-          const body = ctx.body as { entityType: AssetLinkEntity; entityId: string; label?: string };
-          await linkAsset({
-            database,
-            assetId: ctx.params.id,
-            link: body,
-          },);
+          const body = ctx.body as Partial<{ entityType: AssetLinkEntity; entityId: string; label?: string }>;
+          if (
+            !body?.entityType ||
+            !Object.values(AssetLinkEntity,).includes(body.entityType,) ||
+            typeof body.entityId !== "string" ||
+            body.entityId.length === 0
+          ) {
+            return badRequestResponse("entityType and entityId are required",);
+          }
+
+          try {
+            await linkAsset({
+              database,
+              assetId: ctx.params.id,
+              link: { entityType: body.entityType, entityId: body.entityId, label: body.label, },
+            },);
+          } catch (err) {
+            // The target entity does not exist (FK violation from asset_links).
+            if (err instanceof LinkTargetNotFoundError) { return badRequestResponse(err.message,); }
+            throw err;
+          }
 
           return jsonCreated({ id: ctx.params.id, },);
         },),)
