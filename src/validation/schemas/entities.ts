@@ -56,6 +56,15 @@ const RevealConditionBody = t.Union([
   t.Record(t.String(), t.Any(),),
 ],);
 
+/**
+ * Entity write bodies. `additionalProperties: true` is load-bearing: Elysia
+ * STRIPS every property a `t.Object` does not enumerate, and every entity
+ * family maps columns this shared schema never listed (note `title`/`category`,
+ * item `quantity`/`weight`, lore `secondaryKeys`/`priority`, …) — so those
+ * writes were discarded and the route still answered 200. Extra keys are
+ * harmless: `buildCreateValues` / `buildUpdateValues` only ever write columns
+ * named in the family's `fieldMappings`.
+ */
 export const EntityCreateBody = t.Object({
   entityId: t.Optional(t.String({ minLength: 1, },),),
   type: t.Optional(t.String(),),
@@ -68,15 +77,11 @@ export const EntityCreateBody = t.Object({
   reviewStatus: t.Optional(EntityReviewStatusSchema,),
   scope: t.Optional(EntityScopeSchema,),
   keywords: t.Optional(Keywords,),
-  // Lorebook trigger keys (actor/world lore entries route them through
-  // fieldMappings.keys → keys). Without this property Elysia's TypeBox
-  // validation STRIPS the field before the route reads it, so a created
-  // entry silently loses its trigger keys (BUG-seam).
   keys: t.Optional(t.Array(t.String({ maxLength: 100, },), { maxItems: 5, },),),
   revealCondition: t.Optional(RevealConditionBody,),
   timelineId: t.Optional(t.String(),),
   rarity: t.Optional(t.String(),),
-},);
+}, { additionalProperties: true },);
 
 export const EntityUpdateBody = t.Object({
   name: t.Optional(Name,),
@@ -86,9 +91,8 @@ export const EntityUpdateBody = t.Object({
   pinned: t.Optional(t.Boolean(),),
   reviewStatus: t.Optional(EntityReviewStatusSchema,),
   keywords: t.Optional(Keywords,),
-  // Same strip risk as EntityCreateBody — see the keys comment there.
   keys: t.Optional(t.Array(t.String({ maxLength: 100, },), { maxItems: 5, },),),
   revealCondition: t.Optional(RevealConditionBody,),
   timelineId: t.Optional(t.String(),),
   rarity: t.Optional(t.String(),),
-},);
+}, { additionalProperties: true },);
