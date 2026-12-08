@@ -35,6 +35,7 @@ const GridBindingSchema = t.Object({
   originY: t.Number(),
   cellSize: t.Number(),
 },);
+
 const GameStateRowSchema = t.Object({
   id: t.String(),
   messageId: t.Union([t.String(), t.Null(),],),
