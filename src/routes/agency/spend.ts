@@ -10,12 +10,14 @@
  * Response: StoryPointLedger JSON (or 400 on insufficient / invalid amount).
  */
 import { Elysia, t, } from "elysia";
+import { getChildLogger, } from "../../logger";
 import {
   InsufficientStoryPointsError,
   spendStoryPoints,
 } from "../../services/agency/story-points";
 import {
   forbiddenResponse,
+  internalErrorResponse,
   jsonError,
   jsonResponse,
   requireUserId,
@@ -67,8 +69,11 @@ export function agencySpendRoute(
             },);
           }
 
-          const msg = err instanceof Error ? err.message : String(err,);
-          return jsonError({ message: `spend failed: ${msg}`, status: 500, },);
+          // An unexpected failure is a server invariant, not a client error:
+          // log the real cause and answer a generic 500 instead of echoing the
+          // driver message (table/column/file names) back to the caller.
+          getChildLogger("routes.agency-spend",)?.error("spend failed", err instanceof Error ? err : undefined,);
+          return internalErrorResponse("Internal server error",);
         }
       },
       {
