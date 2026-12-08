@@ -23,6 +23,7 @@ import {
   VENDOR_COMMANDS,
 } from "./external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
+import { runExternal, toResult, } from "./external-tools-spawn";
 
 import { mkdtemp, rm, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
@@ -450,5 +451,44 @@ describe("VENDOR_COMMANDS", () => {
 
   it("ctxCallArgv invokes the pinned lean-ctx binary", () => {
     expect(ctxCallArgv("ctx_read", "{}", "/tmp",)[0],).toBe(VENDOR_COMMANDS.leanCtx,);
+  });
+});
+
+describe("spawn module", () => {
+  it("shapes timeout/abort runs as structured errors", () => {
+    const result = toResult("rtk", {
+      code: -1,
+      stdout: "partial",
+      stderr: "",
+      truncated: false,
+      errorMessage: "external tool timed out after 20ms",
+    },);
+    expect(result.isError,).toBe(true,);
+    const parsed = JSON.parse(result.content,) as { error: string; stdout: string };
+    expect(parsed.error,).toContain("timed out",);
+    expect(parsed.stdout,).toBe("partial",);
+    expect(result.metadata,).toMatchObject({ tool: "rtk", truncated: false, },);
+  });
+
+  it("shapes nonzero exits as errors without throwing", () => {
+    const result = toResult("rtk", { code: 3, stdout: "", stderr: "nope", truncated: false, },);
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("exited 3",);
+  });
+
+  it("passes clean runs through with byte metadata", () => {
+    const result = toResult("rtk", { code: 0, stdout: "hi", stderr: "", truncated: false, },);
+    expect(result.isError,).toBeUndefined();
+    expect(result.content,).toBe("hi",);
+    expect(result.metadata,).toMatchObject({ tool: "rtk", bytes: 2, truncated: false, },);
+  });
+
+  it("runs argv through the injected spawn seam", async () => {
+    const fake = fakeSpawn({ stdout: "ok", },);
+    const result = toResult("rtk", await runExternal(["rtk", "status",], { spawn: fake.spawn, cwd: "/repo", },),);
+    expect(result.isError,).toBeUndefined();
+    expect(result.content,).toBe("ok",);
+    expect(fake.calls()?.cmd,).toEqual(["rtk", "status",],);
+    expect(fake.calls()?.cwd,).toBe("/repo",);
   });
 });
