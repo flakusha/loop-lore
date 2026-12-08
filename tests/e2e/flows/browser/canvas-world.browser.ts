@@ -293,7 +293,7 @@ describe("Canvas and VN write-back", () => {
             const el = document.querySelector("[x-data='gameCanvas()']",);
             if (!el) { return false; }
             // Alpine's $data is untyped; this predicate only reads the entity count.
-            const data = window.Alpine.$data(el,) as CanvasComponentData;
+            const data = window.Alpine.$data(el as HTMLElement,) as unknown as CanvasComponentData;
 
             return (data.gameState?.state?.entities?.length ?? 0) > 0;
           },
@@ -325,7 +325,7 @@ describe("Canvas and VN write-back", () => {
           const canvas = root?.querySelector<HTMLCanvasElement>("canvas[data-testid='game-canvas-grid']",);
           if (!root || !canvas) { throw new Error("canvas component not mounted",); }
           // Alpine's $data is untyped; the component shape is asserted once here.
-          const data = window.Alpine.$data(root,) as CanvasComponentData;
+          const data = window.Alpine.$data(root as HTMLElement,) as unknown as CanvasComponentData;
           const cell = data._cellSize(canvas,);
           const entity = data.gameState?.state.entities[0];
           if (!entity) { throw new Error("no entity in the rendered state",); }
@@ -435,7 +435,7 @@ describe("Canvas and VN write-back", () => {
           () => {
             const el = document.querySelector("[x-data='gameCanvas()']",);
             if (!el) { return false; }
-            const data = window.Alpine.$data(el,) as CanvasComponentData;
+            const data = window.Alpine.$data(el as HTMLElement,) as unknown as CanvasComponentData;
 
             return (data.zones?.length ?? 0) > 0;
           },
@@ -445,7 +445,7 @@ describe("Canvas and VN write-back", () => {
 
         const zones = await page.evaluate(() => {
           const el = document.querySelector("[x-data='gameCanvas()']",);
-          const data = window.Alpine.$data(el,) as CanvasComponentData;
+          const data = window.Alpine.$data(el as HTMLElement,) as unknown as CanvasComponentData;
 
           return (data.zones ?? []).map((zone,) => zone.id);
         },);
