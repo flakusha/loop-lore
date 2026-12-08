@@ -125,6 +125,16 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Entity list endpoints actually apply their configured filter** — the generic list route called `where()` on the immutable Kysely builders and discarded the returned builder, so `?type=` on actor items and `?category=` on actor notes were silently ignored and the response carried every row of the parent with a matching unfiltered total; the filter now applies to both the page and the count.
 - **Carrying a memory into a chat is idempotent** — `POST /actors/:id/memories/:memoryId/carry` copied the row unconditionally, so a double-click or retry stacked a second identical chat-scoped copy (each one is injected verbatim into that chat's prompt) and a later `carry-except` inherited the duplicates. The copy step now skips a memory already carried into that chat, matching `carry-except`'s existing content dedupe.
 - **Agency earn/spend no longer echo internal driver errors** — an unexpected failure in `POST /agency/earn` or `POST /agency/spend` answered 500 with the raw error text (`earn failed: SQLITE_ERROR: no such table: …`), disclosing schema detail to any authenticated caller; the cause is now logged under `routes.agency-*` and the response is the shared generic 500 envelope.
+- **A live ban blocks joining and hides the chat from joinable lists** — `POST /api/chats/:id/join` answers 403 for a caller with a live ban or block on that chat, and the joinable discovery lists (exact and nearby) omit it; admins keep their existing bypass.
+
+- **Banned and blocked chats disappear from activity, world and view lists** — a live ban/block now hides the chat from the activity summary, the world channel list and the htmx/JSON chat lists; a `global` row hides every chat even when it carries a chat id, and a `chat` row hides only its own chat.
+
+- **Banned participants are hidden from the chat list views** — the participant arm of both chat-list predicates excludes chats the viewer has a live ban or block on, so a banned member no longer sees the chat in the list they are banned from.
+
+- **Chat deletion awaits its cascade inside the transaction** — every child-table delete is awaited before the transaction commits, so no child row can survive a chat delete on an async driver.
+
+- **Banned participants cannot read a public chat's messages** — single-message access denies a banned or blocked participant on a public chat instead of falling through the public branch.
+
 - **`POST /worlds/:id/autonomy` `step` is documented and reported as movement-only** — the route's docstring no longer claims BDI/travel/discovery/GM-beat coverage (those targets are cron-driver-only), and the step response carries `dispatch: "movement-only"` so an owner previewing a tick cannot mistake a movement-only result for a full one.
 
 - **Blog list clamps a client-supplied limit** — `blog/posts` list requests with a negative, non-integer or oversized `?limit` are clamped to a positive page size capped at 100 (default 20) in `BlogService.listPosts`, instead of letting SQLite treat a negative `LIMIT` as unbounded.
