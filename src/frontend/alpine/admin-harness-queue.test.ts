@@ -11,9 +11,19 @@ import {
   buildHarnessQueueEnqueuePayload,
   canCancelHarnessQueueTurn,
   createAdminHarnessQueue,
+  formatHarnessQueueDetails,
+  formatProfileOccupancy,
+  formatSharedAdmission,
   harnessQueueErrorMessage,
   type HarnessQueueTurn,
+  toHarnessQueueRow,
 } from "./admin-harness-queue";
+import {
+  connectHarnessStream as connectStreamDirect,
+  disconnectHarnessStream as disconnectStreamDirect,
+  formatHarnessStreamFrame as formatStreamFrameDirect,
+  parseHarnessStreamFrame as parseStreamFrameDirect,
+} from "./admin-harness-stream";
 
 const g = globalThis as unknown as { apiFetch?: ApiFetchMock };
 
@@ -692,4 +702,60 @@ test("enqueue omits blank optionals and blocks invalid ones before a request", a
       expect(state.submitting,).toBe(false,);
     },);
   }
+});
+
+test("gap: queue row + formatters cover new exports", () => {
+  const base = {
+    id: "gap-1",
+    batchId: "batch-gap",
+    profile: "omp",
+    prompt: "hi",
+    chatId: "chat",
+    actorId: "actor",
+    createdAt: "2026-12-07T00:00:00.000Z",
+  };
+
+  const queuedRow = toHarnessQueueRow({ ...base, status: "queued", },);
+  expect(queuedRow.details,).toBe("",);
+  expect(formatHarnessQueueDetails(queuedRow,),).toBe("",);
+  const completed = toHarnessQueueRow({
+    ...base,
+    status: "completed",
+    startedAt: "2026-12-07T00:00:01.000Z",
+    finishedAt: "2026-12-07T00:00:02.000Z",
+    resultMessageId: "msg-1",
+  },);
+
+  expect(completed.resultMessageId,).toBe("msg-1",);
+  expect(formatHarnessQueueDetails(completed,),).toContain("msg-1",);
+  expect(formatSharedAdmission(undefined,),).toBe("",);
+  expect(formatSharedAdmission({ shared: { inUse: 1, ceiling: null, }, byProfile: [], },),).toContain("disabled",);
+  expect(formatSharedAdmission({ shared: { inUse: 1, ceiling: 4, }, byProfile: [], },),).toContain("1",);
+  expect(formatProfileOccupancy(undefined,),).toBe("",);
+  expect(formatProfileOccupancy({ shared: { inUse: 0, ceiling: 4, }, byProfile: [], },),).toBe("",);
+  expect(formatProfileOccupancy({
+    shared: { inUse: 1, ceiling: 4, },
+    byProfile: [{ profile: "omp", queued: 1, running: 0, },],
+  },),).toContain("omp",);
+});
+
+test("gap: stream frame helpers cover new exports", () => {
+  const run = parseStreamFrameDirect("run", JSON.stringify({ runId: "r1", result: "ok", profile: "omp", },),);
+  expect(run,).toEqual({ kind: "run", result: "ok", profile: "omp", },);
+  const jobs = parseStreamFrameDirect("jobs", JSON.stringify({ items: [{}, {},], },),);
+  expect(jobs,).toEqual({ kind: "jobs", count: 2, },);
+  expect(parseStreamFrameDirect("run", "{}",),).toBeNull();
+  expect(parseStreamFrameDirect("jobs", "{}",),).toBeNull();
+  expect(parseStreamFrameDirect("run", JSON.stringify({ runId: "r1", result: "ok", },),),).toEqual({
+    kind: "run",
+    result: "ok",
+    profile: null,
+  },);
+
+  expect(formatStreamFrameDirect({ kind: "jobs", count: 2, },),).toContain("2",);
+  expect(formatStreamFrameDirect({ kind: "run", result: "ok", profile: null, },),).toContain("ok",);
+  const host = { liveFrame: "old", _harnessStream: null, load: async () => {}, };
+  connectStreamDirect(host as never,);
+  disconnectStreamDirect(host as never,);
+  expect(host.liveFrame,).toBe("",);
 });
