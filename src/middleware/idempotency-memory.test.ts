@@ -131,6 +131,7 @@ describe("sweepCache", () => {
       startedAt: now - 10_000,
       completedAt: now - 5_000,
     },);
+
     cache.set("fresh", {
       status: 200,
       headers: {},
@@ -139,6 +140,7 @@ describe("sweepCache", () => {
       startedAt: now - 500,
       completedAt: now - 500,
     },);
+
     cache.set("live", {
       status: 0,
       headers: {},
