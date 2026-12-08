@@ -53,15 +53,15 @@ import {
 } from "./admin-harness-schema";
 import {
   applyHarnessSettings,
+  cancelHarnessProfileDelete,
+  closeHarnessProfileForm,
   confirmHarnessAck,
+  confirmHarnessProfileDelete,
   declineHarnessAck,
   type HarnessProfileRow,
   loadHarnessSettings,
   onHarnessToggle,
-  closeHarnessProfileForm,
-  confirmHarnessProfileDelete,
   openHarnessProfileAdd,
-  cancelHarnessProfileDelete,
   openHarnessProfileEdit,
   requestHarnessProfileDelete,
   saveHarnessProfileForm,

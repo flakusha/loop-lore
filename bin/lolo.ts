@@ -23,6 +23,7 @@ import {
 import { login, logout, promptPassword, whoami, } from "../src/cli/login";
 import { loadConfig, } from "../src/config/load";
 import { setEffectiveServerBind, } from "../src/config/state-dir";
+import { createLogger, setGlobalLogger, } from "../src/logger";
 import { createTUIApp, } from "../src/tui/app";
 import { jsonStringifyOr, safeJsonParse, } from "../src/utils";
 
@@ -46,13 +47,9 @@ import type { InferValue, } from "../src/cli/parser";
 
 import { ensureLocalServer, } from "../src/cli/server-autostart";
 
+import { collectDoctorChecks, runDoctorReport, } from "../src/cli/doctor";
 import { initParser, runInit, } from "../src/cli/init";
 import { getDatabase, } from "../src/db";
-
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
 
 import { adminHealth, adminStats, adminUsers, adminWatchdog, } from "../src/cli/admin";
 import {
@@ -66,15 +63,6 @@ import {
   harnessStats,
   harnessUsage,
 } from "../src/cli/harness";
-
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
-#!/usr/bin/env bun
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// --instance must apply before any config module freezes DATA_DIR at import.
 
 /**
  * bin/lolo.ts — Loop Lore CLI: headless subcommands + TUI fallback.
@@ -886,6 +874,7 @@ async function runHarness(
     }
   }
 }
+
 function runHelp(cmd: HelpCommand,): void {
   const target = cmd.target;
   if (target && USAGE[target]) {
@@ -950,6 +939,7 @@ export async function main(argv: string[] = process.argv.slice(2,),): Promise<vo
   if (command.action !== "uninstall" && command.action !== "backends") {
     await ensureLocalServer({ noAutoStart, },);
   }
+
   if (command.action === "chat") { await runChat(command.sub, parsed.json, token,); }
   else if (command.action === "generate") { await runGenerate(command, parsed.json, token,); }
   else if (command.action === "assets") { await runAssets(command.sub, parsed.json, token,); }

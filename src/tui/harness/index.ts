@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 275
+// size-allow: 400
 /**
  * TUI Harness View (pi-tui)
  *
- * Toggleable full-screen overlay showing recent harness agent runs: run list
- * on top, detail below. F3 toggles it (the shell refreshes on every open);
- * Up/Down navigate runs, Enter reloads the detail. Pure HTTP client — zero
- * business logic.
- *
- * A "Pending requests" block sits above the runs when the harness parked
- * permission asks: `a` approves the highlighted ask, `d` denies it, Tab moves
- * the Up/Down cursor between the two lists.
+ * Toggleable full-screen overlay: run list/detail, plus operator blocks for
+ * permission asks, escalations, the turn queue and harness settings. F3 opens
+ * it (refreshing on every open); Tab cycles the Up/Down cursor between panes.
+ * `a`/`d` decide the focused ask or escalation, `x` cancels a queued turn,
+ * `s` toggles the master switch and `t` toggles ToS acks in Settings, `f`
+ * shows the highlighted run's sandbox listing. All writes are admin-gated
+ * server-side; refusals render as messages, never as thrown errors.
  */
 
 import { tagsToAnsi, } from "../ansi";
@@ -21,27 +20,38 @@ import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
+import {
+  type Escalation,
+  loadRunDetail,
+  loadRunFiles,
+  loadRuns,
+  loadStats,
+  loadUsage,
+  type PendingPermission,
+  type PermissionDecision,
+  type QueuedTurn,
+} from "./api";
+import { formatEmptyRuns, formatRunDetail, formatRunFiles, formatRunLine, formatStats, formatUsage, } from "./display";
+import {
+  ACK_KEY,
+  APPROVE_KEY,
+  CANCEL_KEY,
+  DENY_KEY,
+  Escalations,
+  FILES_KEY,
+  HarnessSettingsPanel,
+  PendingPermissions,
+  SETTINGS_KEY,
+  TurnQueue,
+} from "./pending";
 import type { HarnessRunSummary, } from "./types";
-
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 400
-/**
- * TUI Harness View (pi-tui)
- *
- * Toggleable full-screen overlay: run list/detail, plus operator blocks for
- * permission asks, escalations, the turn queue and harness settings. F3 opens
- * it (refreshing on every open); Tab cycles the Up/Down cursor between panes.
- * `s` toggles the master switch and `t` toggles ToS acks in Settings, `f`
- * shows the highlighted run's sandbox listing. All writes are admin-gated
- * server-side; refusals render as messages, never as thrown errors.
- */
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
 export function createHarnessView(options: HarnessViewOptions = {},): HarnessView {
   return new HarnessView(options,);
 }
+
+export {
   cancelQueueTurn,
   decideEscalation,
   decidePermission,
@@ -56,8 +66,10 @@ export function createHarnessView(options: HarnessViewOptions = {},): HarnessVie
   loadStats,
   loadUsage,
   saveSettings,
+} from "./api";
 export { formatPendingPermission, } from "./display";
 export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+export {
   ACK_KEY,
   APPROVE_KEY,
   CANCEL_KEY,
@@ -68,10 +80,13 @@ export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, format
   PendingPermissions,
   SETTINGS_KEY,
   TurnQueue,
+} from "./pending";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+
 type Pane = "runs" | "pending" | "escalations" | "queue" | "settings";
+
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
   /** Bearer token for the harness API; omit to run anonymous. */
@@ -86,29 +101,34 @@ export interface HarnessViewOptions {
 
 /** */
 export class HarnessView implements Component, Focusable {
-
-
+  focused = false;
   private sessionToken: string | undefined;
-
+  private rows: string[] = [];
   /** Detail rows (already ANSI-converted, multi-line block). */
-
+  private detailLines: string[] = [];
   /** Unified usage rows, rendered below the run detail. */
-
+  private usageLines: string[] = [];
   /** Rendered in place of the list when loading failed. */
-
   private failure: string | null = null;
-
+  private runs: HarnessRunSummary[] = [];
   /** The parked permission asks, with the operator's approve/deny keys. */
-
-
+  private readonly pending: PendingPermissions;
+  /** Up/Down target: runs, then the action panes in Tab order. */
+  private pane: Pane = "runs";
+  private readonly escalations = new Escalations();
+  private readonly queue = new TurnQueue();
+  private readonly settingsPanel = new HarnessSettingsPanel();
+  /** Sandbox listing shown in place of the detail pane for this run. */
+  private fileRunId: string | null = null;
+  private fileLines: string[] = [];
   private filesError: string | null = null;
-
+  private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
-
-
+  private refreshSeq = 0;
+  private readonly menu: MenuList;
   private readonly requestRender: () => void;
-
   private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -129,10 +149,12 @@ export class HarnessView implements Component, Focusable {
       },
       vi: true,
     },);
+  }
 
   /** @param token - token written at login or cleared at logout */
   setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
+  }
 
   /** @param width */
   render(width: number,): readonly string[] {
@@ -189,6 +211,7 @@ export class HarnessView implements Component, Focusable {
     while (body.length < bodyHeight) { body.push("",); }
 
     return renderFramed({ title: "Harness Runs", rows: body, width, color: "cyan", },);
+  }
 
   /** @param data - raw key data from pi-tui */
   handleInput(data: string,): void {
@@ -246,16 +269,19 @@ export class HarnessView implements Component, Focusable {
     this.requestRender();
 
     this.requestRender();
+  }
 
   /** Show the overlay. */
   show(): void {
     this.visibleFlag = true;
     this.requestRender();
+  }
 
   /** Hide the overlay. */
   hide(): void {
     this.visibleFlag = false;
     this.requestRender();
+  }
 
   /** Toggle overlay visibility; opening refreshes the run list. */
   toggle(): void {
@@ -265,6 +291,7 @@ export class HarnessView implements Component, Focusable {
       this.show();
       void this.refresh();
     }
+  }
 
   /**
    * Close the panel if it is open. The app calls this from its global Esc/q/Ctrl-C
@@ -276,10 +303,12 @@ export class HarnessView implements Component, Focusable {
     if (!this.visibleFlag) { return false; }
     this.hide();
     return true;
+  }
 
   /** @returns whether the overlay is currently shown */
   isVisible(): boolean {
     return this.visibleFlag;
+  }
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
@@ -330,18 +359,22 @@ export class HarnessView implements Component, Focusable {
         this.requestRender();
       }
     }
+  }
 
   /** @returns the loaded run summaries */
   getRuns(): HarnessRunSummary[] {
     return this.runs;
+  }
 
   /** @returns the parked permission asks, oldest first */
   getPending(): readonly PendingPermission[] {
     return this.pending.getItems();
+  }
 
   /** @returns the highlighted row index */
   getCursor(): number {
     return this.menu.getCursor();
+  }
 
   /**
    * Approve or deny the highlighted pending ask, then re-render.
@@ -353,70 +386,22 @@ export class HarnessView implements Component, Focusable {
 
     await this.pending.decide(decision, this.sessionToken,);
     this.requestRender();
-
   }
-  private renderList(): void {
-    if (this.runs.length === 0) {
-      this.rows = [];
-      return;
-    }
-
-    this.rows = this.runs.map((run,) => formatRunLine(run,));
-
-  /**
-   * Load one run's detail into the bottom pane.
-   * @param index - run row to load
-   * @param seq - refresh generation this detail belongs to
-   * @throws never — failures land on the detail pane
-   */
-  private async showDetail(index: number, seq = this.refreshSeq,): Promise<void> {
-    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
-    this.fileRunId = null;
-    if (this.runs.length === 0) {
-      this.detailLines = [];
-      this.requestRender();
-      return;
-    }
-
-    const run = this.runs[index];
-    if (!run) { return; }
-
-    const result = await loadRunDetail(run.runId, this.sessionToken,);
-    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
-    if (!result.ok) {
-      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
-      this.requestRender();
-      return;
-    }
-
-    this.detailLines = tagsToAnsi(formatRunDetail(result.data,),).split("\n",);
-    this.requestRender();
-
-  /** Up/Down target: runs, then the action panes in Tab order. */
-
-  private pane: Pane = "runs";
-
-  private readonly escalations = new Escalations();
-
-  private readonly queue = new TurnQueue();
-
-  /** Sandbox listing shown in place of the detail pane for this run. */
-
-  private fileRunId: string | null = null;
-
-  private fileLines: string[] = [];
 
   /** @returns the currently focused pane */
   getPane(): Pane {
     return this.pane;
+  }
 
   /** @returns the parked escalation requests, oldest first */
   getEscalations(): readonly Escalation[] {
     return this.escalations.getItems();
+  }
 
   /** @returns the listed turn queue rows, newest first */
   getTurnQueue(): readonly QueuedTurn[] {
     return this.queue.getItems();
+  }
 
   /**
    * Approve or deny the highlighted escalation, then re-render.
@@ -428,6 +413,7 @@ export class HarnessView implements Component, Focusable {
 
     await this.escalations.decide(decision, this.sessionToken,);
     this.requestRender();
+  }
 
   /**
    * Cancel the highlighted queued turn, then re-render.
@@ -436,6 +422,7 @@ export class HarnessView implements Component, Focusable {
   private async cancelTurn(): Promise<void> {
     await this.queue.cancel(this.sessionToken,);
     this.requestRender();
+  }
 
   /**
    * Show (or hide) the highlighted run's sandbox listing in the detail pane.
@@ -469,4 +456,43 @@ export class HarnessView implements Component, Focusable {
     }
 
     this.requestRender();
+  }
+  private renderList(): void {
+    if (this.runs.length === 0) {
+      this.rows = [];
+      return;
+    }
+
+    this.rows = this.runs.map((run,) => formatRunLine(run,));
+  }
+
+  /**
+   * Load one run's detail into the bottom pane.
+   * @param index - run row to load
+   * @param seq - refresh generation this detail belongs to
+   * @throws never — failures land on the detail pane
+   */
+  private async showDetail(index: number, seq = this.refreshSeq,): Promise<void> {
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.fileRunId = null;
+    if (this.runs.length === 0) {
+      this.detailLines = [];
+      this.requestRender();
+      return;
+    }
+
+    const run = this.runs[index];
+    if (!run) { return; }
+
+    const result = await loadRunDetail(run.runId, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    if (!result.ok) {
+      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
+      this.requestRender();
+      return;
+    }
+
+    this.detailLines = tagsToAnsi(formatRunDetail(result.data,),).split("\n",);
+    this.requestRender();
+  }
 }
