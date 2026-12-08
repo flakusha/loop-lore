@@ -11,6 +11,7 @@ import { coerceValue, getTypeOfPath, parseFiniteNumber, setByPath, } from "./par
  * @param config
  * @param environmentMap
  * @returns Config
+ * @throws {Error} when an env value does not coerce to the path's type
  */
 export function applyEnvironmentOverrides(config: Config, environmentMap: Record<string, string>,): Config {
   const result = structuredClone(config,) as unknown as Record<string, unknown>;
@@ -18,6 +19,14 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
     const environmentValue = process.env[environmentVariable];
     if (environmentValue !== undefined) {
       const targetType = getTypeOfPath(config as unknown as Record<string, unknown>, configPath,);
+      // Fail fast: coercing a malformed PORT to 0 would silently bind a random port.
+      if (targetType === "number" && !Number.isFinite(Number(environmentValue,),)) {
+        throw new Error(
+          `Environment variable ${environmentVariable} must be a finite number, got ${
+            JSON.stringify(environmentValue,)
+          }`,
+        );
+      }
       const coerced = coerceValue(environmentValue, targetType,);
       setByPath(result, configPath, coerced,);
     }

@@ -51,7 +51,12 @@ export function isPluralNode(
 ): node is PluralTranslation {
   if (typeof node !== "object" || node === null) { return false; }
   const keys = Object.keys(node,);
-  return keys.length > 0 && keys.every((key,) => PLURAL_CATEGORIES[key] === true);
+  // `other` is the required fallback and every variant must be a string -
+  // otherwise a malformed node would leak non-string values into a string API.
+  if (keys.length === 0 || !keys.includes("other",)) { return false; }
+  return keys.every((key,) =>
+    PLURAL_CATEGORIES[key] === true && typeof (node as Record<string, unknown>)[key] === "string"
+  );
 }
 
 /**
@@ -67,7 +72,8 @@ export function selectVariant(
 ): string {
   const selected = variants[category as keyof typeof variants];
   if (typeof selected === "string") { return selected; }
-  return variants.other;
+  const fallback = variants.other;
+  return typeof fallback === "string" ? fallback : "";
 }
 
 /** Per-locale rule cache — constructing `Intl.PluralRules` is the expensive half. */
@@ -83,13 +89,17 @@ export function pluralRuleFor(locale: Locale,): PluralRuleFn {
   const cached = ruleCache.get(locale,);
   if (cached) { return (count: number,) => cached.select(count,); }
 
-  let rules: Intl.PluralRules;
+  let built: Intl.PluralRules | undefined;
   try {
-    rules = new Intl.PluralRules(locale,);
+    built = new Intl.PluralRules(locale,);
   } catch {
-    rules = new Intl.PluralRules(undefined,);
+    // Unusable tag: serve the runtime default but do NOT cache it, so a tag
+    // the runtime later learns is not stuck on the fallback rules.
+    const fallback = new Intl.PluralRules(undefined,);
+    return (count: number,) => fallback.select(count,);
   }
 
+  const rules = built;
   ruleCache.set(locale, rules,);
   return (count: number,) => rules.select(count,);
 }

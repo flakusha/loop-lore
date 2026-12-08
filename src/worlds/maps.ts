@@ -90,6 +90,26 @@ export function listMaps(db: Kysely<DB> | Transaction<DB>, worldId: string,): Pr
  */
 // hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
 export async function upsertZone(db: Kysely<DB> | Transaction<DB>, args: UpsertZoneArgs,): Promise<Zone> {
+  // The overlap check and the write must not be split by an await: on a
+  // single-connection driver a transaction serializes them, so two concurrent
+  // upserts cannot both observe no clash. A caller-owned transaction is used
+  // as-is; a cross-process exclusion constraint is still a PG-side concern.
+  return db.isTransaction
+    ? upsertZoneIn(db, args,)
+    : db.transaction().execute((trx,) => upsertZoneIn(trx, args,));
+}
+
+/**
+ * Overlap-checked zone write; runs inside the caller's transaction.
+ * @param db Kysely handle or transaction
+ * @param args zone write
+ * @returns the stored zone
+ * @throws {MapError} when the extent is invalid or another zone overlaps
+ */
+async function upsertZoneIn(
+  db: Kysely<DB> | Transaction<DB>,
+  args: UpsertZoneArgs,
+): Promise<Zone> {
   const { mapId, input, zoneId, } = args;
   if (input.width < 1 || input.height < 1) {
     throw new MapError("Zone extent must be at least 1x1",);

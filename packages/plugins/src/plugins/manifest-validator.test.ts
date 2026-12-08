@@ -56,6 +56,27 @@ describe("validatePluginManifest", () => {
     expect(errors.join("\n"),).toContain("onLoad must be a function",);
   });
 
+  test("event handlers need a callable handler; UI components need name and type", () => {
+    const errors = validatePluginManifest({
+      ...validManifest(),
+      eventHandlers: [{ event: "x", name: "stray", },],
+      uiComponents: [{ location: "panel", handler: async () => {}, },],
+    },);
+
+    expect(errors,).toContain("eventHandlers[0].handler must be a function",);
+    expect(errors,).toContain("uiComponents[0].name must be a non-empty string",);
+    expect(errors,).toContain("uiComponents[0].type must be web, tui or both",);
+  });
+
+  test("migrations need a name", () => {
+    const errors = validatePluginManifest({
+      ...validManifest(),
+      migrations: [{ version: 1, up: async () => {}, },],
+    },);
+
+    expect(errors,).toContain("migrations[0].name must be a non-empty string",);
+  });
+
   test("accepts a minimal manifest with no optional sections", () => {
     expect(validatePluginManifest({ name: "n", version: "1", description: "d", author: "a", },)).toEqual([],);
   });

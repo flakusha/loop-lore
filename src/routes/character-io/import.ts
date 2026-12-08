@@ -103,6 +103,9 @@ export function importRoutes(opts: HandlerOpts, prefix = "/api",) {
             const fetched = await safeFetch<CharacterSystemsExport>(url, {
               timeout: 5_000,
               handle401: false,
+              // The URL was validated above; a redirect would fetch an
+              // unvalidated target, so refuse to follow one.
+              redirect: "error",
             },);
 
             if (!fetched.ok) {

@@ -130,6 +130,30 @@ describe("trivia tool copy vs route truth", () => {
     }
   });
 
+  test("a session is bound to the caller that started it", async () => {
+    const owner = { userId: "u-owner", userRole: "user" };
+    const started = await handleStart(
+      new Request(START_URL, { method: "POST", body: JSON.stringify({}) }),
+      owner,
+    );
+    const { sessionId } = await json(started);
+
+    const answer = (caller?: { userId: string | null; userRole: string | null }) =>
+      handleAnswer(
+        new Request(ANSWER_URL, { method: "POST", body: JSON.stringify({ sessionId, answerIndex: 0 }) }),
+        caller,
+      );
+
+    // A foreign caller gets the same 404 as an unknown session.
+    expect((await answer({ userId: "u-intruder", userRole: "user" }))!.status).toBe(404);
+    expect((await answer(owner))!.status).toBe(200);
+  });
+
+  test("the start copy does not leak the session object with its answers", async () => {
+    const result = await collectTool().handler({ action: "start" });
+    expect(Object.keys(result.metadata ?? {})).toEqual(["sessionId"]);
+  });
+
   test("the answer copy names every body field the route requires", async () => {
     const tool = collectTool();
     const result = await tool.handler({ action: "answer" });

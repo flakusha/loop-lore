@@ -25,6 +25,7 @@ import {
 import {
   serveCharacterChat,
   serveCharacterChatList,
+  serveCharacterEdit,
 } from "./view-serving";
 
 /**
@@ -287,6 +288,15 @@ describe("views/characters", () => {
   describe("character slug escaping", () => {
     const payload = `x" onmouseover="alert(1)`;
     const encoded = encodeURIComponent(payload,);
+
+    test("the edit skeleton escapes the id in its attributes", async () => {
+      await insertActors(db, "Hostile", { id: payload as never, },);
+      const response = await serveCharacterEdit(payload, db,);
+      const html = await response!.text();
+
+      expect(html,).toContain(`data-character-id="${encoded}"`,);
+      expect(html.includes(`onmouseover="alert(1)`,),).toBe(false,);
+    });
 
     test("slug cannot break out of the chat-list attributes; URL stays one segment", async () => {
       const html = await (await serveCharacterChatList(payload, false,))!.text();

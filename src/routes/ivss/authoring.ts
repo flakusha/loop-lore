@@ -116,7 +116,7 @@ const fragmentPatch = t.Object({
   nodeVersions: t.Optional(nullableText(),),
 },);
 
-const reorderBody = t.Object({ kind: t.String(), ids: t.Array(t.String(),), },);
+const reorderBody = t.Object({ kind: t.String(), ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },), },);
 
 /** Fields that must never be writable through the fragment authoring PATCH. */
 const FORBIDDEN_FRAGMENT_PATCH = [

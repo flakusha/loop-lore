@@ -93,6 +93,26 @@ describeOrSkip("world-map-zones", () => {
     expect(inner,).toContain('width="10"',);
   });
 
+  test("svgInner neutralizes non-numeric geometry from the API", () => {
+    const s = state();
+    const hostileZone = {
+      ...ZONE,
+      x: '1" onload="alert(1)',
+      y: Number.NaN,
+      width: -5,
+      height: Number.POSITIVE_INFINITY,
+    };
+
+    const hostileMap = { ...MAP, width: '10" onload="alert(1)', height: undefined, };
+
+    const inner = s.svgInner({ map: hostileMap, zones: [hostileZone,], } as never,);
+
+    expect(inner,).not.toContain("onload",);
+    expect(inner,).not.toContain("NaN",);
+    expect(inner,).not.toContain("Infinity",);
+    expect(inner,).toContain('x="0"',);
+  });
+
   test("pick resolves the zone at the clicked tile", async () => {
     let queried = "";
     fetchFn = async (url,) => {

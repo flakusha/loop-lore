@@ -22,6 +22,9 @@ import {
   rateLimitResponse,
 } from "./shared";
 
+/** Longest username/password accepted; mirrors LoginBody in validation/schemas/auth.ts. */
+const MAX_CREDENTIAL_LENGTH = 256;
+
 /**
  * @param request
  * @param database
@@ -71,6 +74,12 @@ async function handleLogin(
       t,
       "Username and password are required.",
     );
+  }
+
+  // Bound the input before hashing: argon2 cost grows with the password and a
+  // multi-MB body would otherwise burn CPU per attempt.
+  if (username.length > MAX_CREDENTIAL_LENGTH || password.length > MAX_CREDENTIAL_LENGTH) {
+    return errorResponse(request, HttpStatus.BadRequest, "errors.badRequest", t, "Credentials are too long.",);
   }
 
   // R2: rotating source IPs must not renew the budget for one account.

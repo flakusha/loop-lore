@@ -30,7 +30,7 @@ import { writeStoredPluginConfig, } from "./config-store";
 import { dispatchPluginRoute, forgetLoadedPlugin, initializePlugin, isPluginInitialized, loadAllPlugins, loadSinglePlugin, registry, scanAvailablePlugins, unloadAllPlugins, } from "./loader";
 import { executePluginTool, } from "./tool-executor";
 import { STRICT_CODEGEN_FLAG, } from "./tool-policy";
-import type { PluginOrigin, } from "./types";
+import type { PluginManifest, PluginOrigin, } from "./types";
 
 // ── Fixture sources (written to temp dirs, imported by the loader) ──
 
@@ -653,6 +653,18 @@ describe("loadAllPlugins", () => {
     expect(registry.getEnabledRoutes().map((r,) => r.path,),).not.toContain("/api/v1/trivia/start",);
   });
 
+  test("a second call does not duplicate registrations", async () => {
+    const db = stubDb({},);
+    await loadAllPlugins(db,);
+    const toolCount = registry.getAllTools().length;
+    const routeCount = registry.getEnabledRoutes().length;
+
+    await loadAllPlugins(db,);
+
+    expect(registry.getAllTools().length,).toBe(toolCount,);
+    expect(registry.getEnabledRoutes().length,).toBe(routeCount,);
+  });
+
   test("registers the native skills tool without external-tool opt-in", async () => {
     const db = stubDb({ statesError: new Error("no such table: plugin_state",), });
 
@@ -870,6 +882,27 @@ describe("origin-scoped approval", () => {
     expect(await dynamicRes?.text(),).toBe("dynamic",);
   });
 
+  test("shutdown does not run onUnload when onLoad was deferred", async () => {
+    const dir = makePluginDir({
+      "plugin.ts": `export const plugin = {
+  name: "fixture-deferred-unload",
+  version: "1.0.0",
+  description: "deferred unload fixture",
+  author: "test",
+  async onLoad() { globalThis.__llOnLoadRan = (globalThis.__llOnLoadRan ?? []).concat("load"); },
+  async onUnload() { globalThis.__llUnloadOrder = (globalThis.__llUnloadOrder ?? []).concat("teardown"); },
+};
+`,
+    });
+
+    await loadSinglePlugin(db, "fixture-deferred-unload", dir, "community",);
+    expect(globals().__llOnLoadRan,).toBeUndefined();
+
+    await unloadAllPlugins();
+    // Teardown without setup would run a deferred plugin onUnload here.
+    expect(globals().__llUnloadOrder,).toBeUndefined();
+  });
+
   test("an unapproved community plugin never runs onLoad", async () => {
     const dir = makePluginDir({ "plugin.ts": deferredInitPlugin("fixture-unapproved", "unapproved",), });
 
@@ -912,6 +945,26 @@ describe("origin-scoped approval", () => {
     await initializePlugin({ db, manifest: registry.getPlugin("fixture-once")!.manifest, origin: "core", },);
 
     expect(globals().__llOnLoadRan,).toEqual(["once",],);
+  });
+
+  test("a failed onLoad rolls back its partial registrations", async () => {
+    const manifest = {
+      name: "fixture-init-throws",
+      version: "1.0.0",
+      description: "throwing init fixture",
+      author: "test",
+      async onLoad(ctx) {
+        ctx.registerApiRoute({ method: "GET", path: "/fixture-init-throws/partial", handler: async () => new Response("partial"), });
+        throw new Error("boom",);
+      },
+    } as PluginManifest;
+    registry.register({ manifest, origin: "local", directory: "/tmp/fixture-init-throws", },);
+    registry.setEnabled(manifest.name, true,);
+
+    await expect(initializePlugin({ db, manifest, origin: "local", },),).rejects.toThrow("boom",);
+
+    expect(registry.getPluginRoutes("fixture-init-throws"),).toEqual([],);
+    expect(isPluginInitialized("fixture-init-throws"),).toBe(false,);
   });
 
   test("a community plugin carrying a policy tag stays disabled, and its tagged tool refuses to run", async () => {

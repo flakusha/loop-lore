@@ -129,7 +129,10 @@ export const ROUTE_SOURCE_FILES = [
   "packages/assets/src/image-edit/routes.ts",
   "src/age-gate/controller.ts",
   "src/agent/api/check.ts",
+  "src/agent/api/commit.ts",
+  "src/agent/api/finalize.ts",
   "src/agent/api/router.ts",
+  "src/agent/api/tasks.ts",
   "src/agent/api/tickets.ts",
   "src/agent/api/worktree.ts",
   // The served app assembly: it mounts the same route modules, so a change

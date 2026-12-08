@@ -34,6 +34,12 @@ function escapeSvgText(value: string,): string {
     .replaceAll('"', "&quot;",);
 }
 
+/** Coerce an API numeric field into a finite, non-negative SVG number. */
+function svgNumber(value: unknown,): number {
+  const parsed = Number(value,);
+  return Number.isFinite(parsed,) ? Math.max(0, parsed,) : 0;
+}
+
 interface WorldMapZonesState extends ZoneEditorState {
   loading: boolean;
   loadError: boolean;
@@ -112,13 +118,15 @@ function worldMapZonesImpl(worldId: string,): WorldMapZonesState {
       const zoneRects = group.zones.map((zone, index,) => {
         const color = `var(${ZONE_COLORS[index % ZONE_COLORS.length]})`;
         const label = escapeSvgText(zone.name,);
-        return `<rect class="map-zone-rect" x="${zone.x}" y="${zone.y}" width="${zone.width}" ` +
-          `height="${zone.height}" fill="${color}" stroke="${color}"></rect>` +
-          `<text class="map-zone-label" x="${zone.x + 1}" y="${zone.y + 3}">${label}</text>`;
+        const x = svgNumber(zone.x,);
+        const y = svgNumber(zone.y,);
+        return `<rect class="map-zone-rect" x="${x}" y="${y}" width="${svgNumber(zone.width,)}" ` +
+          `height="${svgNumber(zone.height,)}" fill="${color}" stroke="${color}"></rect>` +
+          `<text class="map-zone-label" x="${x + 1}" y="${y + 3}">${label}</text>`;
       },);
 
-      return `<rect class="map-zone-surface" x="0" y="0" width="${group.map.width}" ` +
-        `height="${group.map.height}"></rect>${zoneRects.join("",)}`;
+      return `<rect class="map-zone-surface" x="0" y="0" width="${svgNumber(group.map.width,)}" ` +
+        `height="${svgNumber(group.map.height,)}"></rect>${zoneRects.join("",)}`;
     },
 
     async pick(event: MouseEvent, group: MapZoneGroup,): Promise<void> {

@@ -202,7 +202,9 @@ async function serveCharacterEdit(
   let content = loadView("character-edit",);
   if (!content) { return null; }
 
-  content = content.replaceAll("{{characterId}}", () => characterId,);
+  // Same contract as the slug/worldId sinks above: the id lands in an HTML
+  // attribute AND an htmx URL path, so encode the path segment and escape.
+  content = content.replaceAll("{{characterId}}", () => escapeHtmlAndJsString(encodeURIComponent(characterId,),),);
   return respond(content, isHtmx, "Edit Character", userId, sessionId, request, t,);
 }
 
