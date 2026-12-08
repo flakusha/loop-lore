@@ -45,18 +45,21 @@ export function listRoutes(config: EntityConfig, opts: { database: Db; config: C
       if (pagination instanceof Response) { return pagination; }
       const { page, pageSize, offset, } = pagination;
 
-      const countQuery = db
+      let countQuery = db
         .selectFrom(config.tableName,)
         .select(db.fn.countAll().as("total",),)
         .where(config.parentFk, "=", parentId,);
 
-      const listQuery = db.selectFrom(config.tableName,).selectAll().where(config.parentFk, "=", parentId,);
+      let listQuery = db.selectFrom(config.tableName,).selectAll().where(config.parentFk, "=", parentId,);
 
       if (config.filterField) {
         const filterValue = searchParams.get(config.filterField.param,);
+        // Kysely builders are immutable — `where()` returns a NEW builder, so
+        // discarding the result left the filter off both queries and the list
+        // answered with every row of the parent while claiming to be filtered.
         if (filterValue) {
-          countQuery.where(config.filterField.column, "=", filterValue,);
-          listQuery.where(config.filterField.column, "=", filterValue,);
+          countQuery = countQuery.where(config.filterField.column, "=", filterValue,);
+          listQuery = listQuery.where(config.filterField.column, "=", filterValue,);
         }
       }
 
