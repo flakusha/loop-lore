@@ -22,7 +22,7 @@ test("describeAnalysis summarizes moves or stays empty", () => {
   expect(describeAnalysis(null,),).toBe("",);
   expect(
     describeAnalysis({
-      movements: [{ id: "e1", from: { x: 1, y: 1, }, to: { x: 2, y: 2, }, },],
+      movements: [{ entityId: "e1", from: { x: 1, y: 1, }, to: { x: 2, y: 2, }, },],
       added: ["e2",],
       removed: ["e3",],
     },),
