@@ -26,6 +26,9 @@ import {
   HarnessQueuedTurnSchema,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessReportRowSchema,
+  HarnessReportsNullable,
+  HarnessReportsResponse,
   HarnessUsageResponse,
   HarnessUsageRowSchema,
 } from "./admin-harness-schema";
@@ -256,5 +259,47 @@ describe("admin harness ledger schema + admin signals", () => {
     expect(decodeHarnessAdminSignals("",),).toEqual([],);
     const metadata = "# HELP loop_lore_harness_dispatch_total x\n# TYPE loop_lore_harness_dispatch_total counter";
     expect(decodeHarnessAdminSignals(metadata,),).toEqual([],);
+  });
+});
+
+/** A well-formed tooling report row, as served by `GET /api/v1/harness/reports`. */
+const reportRow = {
+  id: "rpt-1",
+  ts: "2026-12-07T00:00:00.000Z",
+  source: "harness",
+  category: "spawn",
+  tool: "omp",
+  attempt: 1,
+  max_attempts: 3,
+  detail: "binary missing",
+  duration_ms: 12,
+  profile: "omp-main",
+  branch: "dev",
+  git_sha: "abc123",
+  instance_id: "local",
+  dedupe_key: "spawn:omp",
+  count: 2,
+  last_seen: "2026-12-07T00:00:01.000Z",
+};
+
+describe("admin harness tooling report schemas", () => {
+  it("HarnessReportRowSchema accepts a wire row and rejects mistyped columns", () => {
+    expect(Value.Check(HarnessReportRowSchema, reportRow,),).toBe(true,);
+    expect(Value.Check(HarnessReportRowSchema, { ...reportRow, attempt: "1", },),).toBe(false,);
+    const { id, ...withoutId } = reportRow;
+    expect(Value.Check(HarnessReportRowSchema, withoutId,),).toBe(false,);
+  });
+
+  it("HarnessReportsResponse wraps report rows and rejects malformed bodies", () => {
+    expect(Value.Check(HarnessReportsResponse, { items: [reportRow,], total: 1, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsResponse, { items: [], total: 0, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsResponse, { items: [reportRow, 3,], total: 2, },),).toBe(false,);
+    expect(Value.Check(HarnessReportsResponse, { items: [], },),).toBe(false,);
+  });
+
+  it("HarnessReportsNullable accepts a list or null for parseOr fallback", () => {
+    expect(Value.Check(HarnessReportsNullable, { items: [reportRow,], total: 1, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsNullable, null,),).toBe(true,);
+    expect(Value.Check(HarnessReportsNullable, {},),).toBe(false,);
   });
 });
