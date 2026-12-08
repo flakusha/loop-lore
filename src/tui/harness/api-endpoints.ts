@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * Harness TUI route functions: one GET loader or POST/PUT action per admin
+ * endpoint, thin over the ./api-fetch primitives.
+ */
+import { API_BASE, } from "../chat";
+import { doFetch, type HarnessFetchResult, } from "./api-fetch";
+import type {
+  EscalationsView,
+  LedgerView,
+  ModelsView,
+  PendingPermissionsResponse,
+  QueueView,
+  SandboxFilesView,
+  SettingsView,
+} from "./api-types";
+import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
+
+/**
+ * Load recent harness runs.
+ * @param limit - max number of runs to return
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying up to `limit` run summaries
+ */
+export async function loadRuns(
+  limit: number,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<{ items: HarnessRunSummary[] }>> {
+  const url = `${API_BASE}/api/v1/harness/runs?limit=${encodeURIComponent(String(limit,),)}`;
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Load full detail for a single run.
+ * @param runId
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying that run's full detail
+ */
+export async function loadRunDetail(
+  runId: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<HarnessRunDetail>> {
+  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}`;
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Load harness stats summary.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the aggregate stats summary
+ */
+export async function loadStats(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<HarnessStats>> {
+  const url = `${API_BASE}/api/v1/harness/stats`;
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Read the raw harness usage ledger rows (insertion order).
+ * Read-only: the TUI never posts to the ledger route.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the ledger rows
+ */
+export async function loadLedger(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<LedgerView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
+}
+
+/**
+ * Read the effective harness admin settings, with per-profile availability.
+ * Read-only: the TUI never calls the settings PUT route.
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the settings view
+ */
+export async function loadSettings(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SettingsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/settings`, sessionToken,);
+}
+
+/**
+ * List one level of a run's sandbox tree. Read-only: no write route.
+ * @param sessionToken - admin session token
+ * @param runId - run whose sandbox is listed
+ * @param relPath - repo-relative subdirectory, empty for the root
+ * @returns the fetch result carrying the sandbox listing
+ */
+export async function loadSandboxFiles(
+  sessionToken: string | undefined,
+  runId: string,
+  relPath: string,
+): Promise<HarnessFetchResult<SandboxFilesView>> {
+  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}/files?path=${
+    encodeURIComponent(relPath,)
+  }`;
+
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Load the unified usage rows (ledger windows + caps + breaker state).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the shared usage view
+ */
+export async function loadUsage(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<{ items: HarnessProfileUsage[] }>> {
+  return doFetch(`${API_BASE}/api/v1/harness/usage`, sessionToken,);
+}
+
+/**
+ * Load the pending permission queue (oldest ask first).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the parked asks
+ */
+export async function loadPendingPermissions(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<PendingPermissionsResponse>> {
+  const url = `${API_BASE}/api/v1/harness/permissions`;
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Load the harness turn queue (newest first, with live occupancy).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the listed turns
+ */
+export async function loadQueue(
+  limitOrToken?: number | string,
+  sessionToken?: string,
+): Promise<HarnessFetchResult<QueueView>> {
+  const limit = typeof limitOrToken === "number" ? limitOrToken : undefined;
+  const token = typeof limitOrToken === "number" ? sessionToken : limitOrToken;
+  const suffix = limit === undefined ? "" : `?limit=${encodeURIComponent(String(limit,),)}`;
+  return doFetch(`${API_BASE}/api/v1/harness/queue${suffix}`, token,);
+}
+
+/**
+ * Load the pending repo-access escalation requests (oldest first).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the pending requests
+ */
+export async function loadEscalations(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<EscalationsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/escalations`, sessionToken,);
+}
+
+/**
+ * Load the read-only harness model discovery list (profiles in preference order).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the discovered models
+ */
+export async function loadModels(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ModelsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/models`, sessionToken,);
+}
+
+/**
+ * List one level of a run's sandbox tree (dev-compatible alias of loadSandboxFiles).
+ * @param runId - the run whose sandbox is listed
+ * @param relPath - repo-relative directory inside the sandbox, "" for the root
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the directory entries
+ */
+export async function loadRunFiles(
+  runId: string,
+  relPath: string,
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<SandboxFilesView>> {
+  return loadSandboxFiles(sessionToken, runId, relPath,);
+}
