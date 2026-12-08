@@ -275,10 +275,10 @@ describe("Canvas and VN write-back", () => {
         // The component polls `GET /chats/:id/game-state`; wait for the real payload.
         await page.waitForFunction(
           () => {
-            const el = document.querySelector("[x-data='gameCanvas()']",);
+            const el = document.querySelector<HTMLElement>("[x-data='gameCanvas()']",);
             if (!el) { return false; }
             // Alpine's $data is untyped; this predicate only reads the entity count.
-            const data = window.Alpine.$data(el,) as CanvasComponentData;
+            const data = window.Alpine.$data(el,) as unknown as CanvasComponentData;
 
             return (data.gameState?.state?.entities?.length ?? 0) > 0;
           },
@@ -306,11 +306,11 @@ describe("Canvas and VN write-back", () => {
         // Click the token centre using the component's own cell size (the hit test
         // measures from the content box, i.e. inside the 1px border).
         const position = await page.evaluate(() => {
-          const root = document.querySelector("[x-data='gameCanvas()']",);
+          const root = document.querySelector<HTMLElement>("[x-data='gameCanvas()']",);
           const canvas = root?.querySelector<HTMLCanvasElement>("canvas[data-testid='game-canvas-grid']",);
           if (!root || !canvas) { throw new Error("canvas component not mounted",); }
           // Alpine's $data is untyped; the component shape is asserted once here.
-          const data = window.Alpine.$data(root,) as CanvasComponentData;
+          const data = window.Alpine.$data(root,) as unknown as CanvasComponentData;
           const cell = data._cellSize(canvas,);
           const entity = data.gameState?.state.entities[0];
           if (!entity) { throw new Error("no entity in the rendered state",); }
