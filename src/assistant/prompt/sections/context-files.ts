@@ -39,7 +39,7 @@ function targetsFor(ctx: AssembleContext,): readonly string[] {
 
 export const contextFilesSection: SectionBuilder = {
   name: "contextFiles",
-  enabled: (ctx,) => ctx.config?.harness.repoAccess?.enabled === true && targetsFor(ctx,).length > 0,
+  enabled: (ctx,) => ctx.config?.harness?.repoAccess?.enabled === true && targetsFor(ctx,).length > 0,
   build: async (ctx,) => {
     const targets = targetsFor(ctx,);
     if (targets.length === 0) { return []; }
