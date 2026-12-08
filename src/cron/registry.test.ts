@@ -149,6 +149,7 @@ describe("cron registry", () => {
     const gate = new Promise<void>((resolve,) => {
       release = resolve;
     },);
+
     let runs = 0;
     const scheduler = startScheduler(makeDeps({
       cronImpl: makeFactory(captured,),

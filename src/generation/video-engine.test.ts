@@ -19,7 +19,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { insertUsers, } from "../test-utils/insert-helpers";
 import type { UserApiKeyResolver, } from "./providers/types";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "./providers/user-api-key";
-import { generateVideoWithFailover, } from "./video-engine";
+import { cancelActiveVideoPrompt, generateVideoWithFailover, } from "./video-engine";
 
 function provider(
   name: string,
@@ -379,5 +379,11 @@ describe("generateVideoWithFailover — BYO keys", () => {
         expect(sentHeaders.get("authorization",),).toBe("Bearer sk-video-byo",);
       },
     );
+  });
+});
+
+describe("cancelActiveVideoPrompt", () => {
+  test("ignores job ids with no in-flight remote prompt", async () => {
+    await cancelActiveVideoPrompt("no-such-job",);
   });
 });

@@ -99,6 +99,14 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
   // chat_backgrounds SET NULL) are handled by SQLite.
   await database.transaction().execute(async (trx,) => {
     await trx.deleteFrom("asset_links",).where("asset_id", "=", assetId,).execute();
+    // Drop inbound derivative pointers to the deleted asset first: the cascade
+    // below must not treat the just-deleted parent as a live link that keeps
+    // every derivative alive. Other live links still veto the GC.
+    await trx.deleteFrom("asset_links",).where("entity_id", "=", assetId,).where(
+      "entity_type",
+      "=",
+      AssetLinkEntity.Asset,
+    ).execute();
     await trx.deleteFrom("asset_transforms",).where("asset_id", "=", assetId,).execute();
     await trx.deleteFrom("asset_shares",).where("asset_id", "=", assetId,).execute();
     for (const table of ["actors", "characters", "personas",] as const) {

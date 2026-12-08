@@ -2,7 +2,7 @@
  * Tests for characters/charx.ts — CHARX archive round-trip.
  */
 import { describe, expect, test, } from "bun:test";
-import { CHARX_MAX_ENTRY_BYTES, createCharx, extractCharx, } from "./charx";
+import { CHARX_MAX_ENTRY_BYTES, CHARX_MAX_TOTAL_BYTES, createCharx, extractCharx, } from "./charx";
 
 describe("CHARX round-trip", () => {
   test("extractCharx(createCharx(data)) preserves card fields", async () => {
@@ -62,5 +62,10 @@ describe("CHARX zip-bomb caps", () => {
     ],);
 
     expect(extractCharx(buf,),).rejects.toThrow("per-entry limit",);
+  });
+
+  test("the cumulative cap sits above the per-entry cap", () => {
+    expect(CHARX_MAX_TOTAL_BYTES,).toBe(128 * 1024 * 1024,);
+    expect(CHARX_MAX_TOTAL_BYTES,).toBeGreaterThan(CHARX_MAX_ENTRY_BYTES,);
   });
 });

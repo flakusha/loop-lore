@@ -11,7 +11,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
-import { createMemoryBackend, IDEMPOTENCY_CACHE_MAX_ENTRIES, } from "./idempotency-memory";
+import {
+  createMemoryBackend,
+  IDEMPOTENCY_CACHE_MAX_ENTRIES,
+  type InMemoryEntry,
+  sweepCache,
+} from "./idempotency-memory";
 
 const META = { method: "POST", route: "/api/x", userId: "user-1", };
 
@@ -111,5 +116,42 @@ describe("createMemoryBackend", () => {
     expect(backend.get("k-0",),).toBeNull();
     expect(backend.get(`k-${total - 1}`,)?.body,).toBe("ok",);
     expect(backend.get("live",)?.inFlight,).toBe(true,);
+  });
+});
+
+describe("sweepCache", () => {
+  test("drops expired completed entries and never touches in-flight slots", () => {
+    const now = Date.now();
+    const cache = new Map<string, InMemoryEntry>();
+    cache.set("expired", {
+      status: 200,
+      headers: {},
+      body: "old",
+      inFlight: false,
+      startedAt: now - 10_000,
+      completedAt: now - 5_000,
+    },);
+    cache.set("fresh", {
+      status: 200,
+      headers: {},
+      body: "new",
+      inFlight: false,
+      startedAt: now - 500,
+      completedAt: now - 500,
+    },);
+    cache.set("live", {
+      status: 0,
+      headers: {},
+      body: "",
+      inFlight: true,
+      startedAt: now - 50_000,
+      completedAt: null,
+    },);
+
+    sweepCache(cache, 1_000,);
+
+    expect(cache.has("expired",),).toBe(false,);
+    expect(cache.has("fresh",),).toBe(true,);
+    expect(cache.has("live",),).toBe(true,);
   });
 });

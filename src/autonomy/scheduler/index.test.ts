@@ -396,6 +396,7 @@ describe("tickWorld — concurrent pass claim", () => {
     const gate = new Promise<void>((resolve,) => {
       release = resolve;
     },);
+
     const deps: TickDeps = {
       db,
       store,
