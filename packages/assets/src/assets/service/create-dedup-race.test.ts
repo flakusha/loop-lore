@@ -380,4 +380,72 @@ describe("createAsset concurrent dedup", () => {
       rmSync(foreignDir, { recursive: true, force: true, },);
     }
   });
+
+  test("concurrent foreign-winner fallbacks store exactly one local copy", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-foreign-race-",),);
+    const foreignDir = mkdtempSync(join(tmpdir(), "ll-asset-foreign-race-other-",),);
+    await insertUsers(db, "foreign-race-owner", "Foreign Race Owner",);
+    const ownerId = await ownerIdFor(db, "foreign-race-owner",);
+    const buffer = makeMinimalPng(5, 4,);
+    const contentHash = hashBuffer(buffer,);
+
+    try {
+      // Same setup as the serial foreign-winner test above: the dedup key is
+      // held by a row whose bytes live outside this upload dir, so every
+      // caller falls through to the NULL-hash local-copy insert.
+      const foreignPath = join(foreignDir, "raw", "aa", "bb", "foreign.png",);
+      await insertAssets(
+        db,
+        ownerId,
+        "foreign.png",
+        "image/png",
+        AssetType.Image,
+        buffer.length,
+        foreignPath,
+        { content_hash: contentHash, encryption_tier: "public", encrypted_key_id: null, },
+      );
+
+      const input: CreateAssetInput = {
+        ownerId,
+        filename: "foreign.png",
+        mimeType: "image/png",
+        assetType: AssetType.Image,
+        sizeBytes: buffer.length,
+        buffer,
+      };
+
+      const results = await Promise.all([
+        createAsset({ database: db, input, uploadDir, },),
+        createAsset({ database: db, input, uploadDir, },),
+      ],);
+
+      const rows = await db.selectFrom("assets",).select(["id", "content_hash",],).execute();
+      // The foreign row plus exactly one local copy.
+      expect(rows.length,).toBe(2,);
+      const local = rows.filter((row,) => row.content_hash === null);
+      expect(local.length, `duplicate local copies: ${local.map((row,) => row.id).join(",",)}`,).toBe(1,);
+
+      // Both callers resolve to the one local row; exactly one created it.
+      for (const r of results) {
+        expect(r.asset.id,).toBe(local[0]!.id,);
+        expect(r.asset.content_hash,).toBeNull();
+      }
+      expect(results.filter((r,) => !r.duplicate).length,).toBe(1,);
+      expect(results.filter((r,) => r.duplicate).length,).toBe(1,);
+
+      // No orphaned files: every file on disk belongs to the winner.
+      const files = listAllFiles(uploadDir,);
+      const raw = files.filter((f,) => f.startsWith("raw/",));
+      expect(raw.length, `orphaned originals on disk: ${files.join(",",)}`,).toBe(1,);
+      expect(new Uint8Array(readFileSync(join(uploadDir, raw[0]!,),),),).toEqual(new Uint8Array(buffer,),);
+      for (const file of files) {
+        expect(file.includes(local[0]!.id,), `orphaned file not owned by the winner: ${file}`,).toBe(true,);
+      }
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+      rmSync(foreignDir, { recursive: true, force: true, },);
+    }
+  });
 });
