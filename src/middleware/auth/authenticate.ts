@@ -175,7 +175,15 @@ export async function authenticate({
       code: ErrorCode.Unauthorized,
     },);
   } else if (rawToken) {
-    getLog()?.warn("JWT secret not configured — falling back to solo mode",);
+    // A presented token with no configured secret can never be verified.
+    // Falling through to solo/guest would silently nullify bearer auth on a
+    // misconfigured multi-user deployment, so reject like any bad token.
+    getLog()?.warn("JWT secret not configured — rejecting presented token",);
+    return jsonError({
+      message: "Invalid or expired token",
+      status: HttpStatus.Unauthorized,
+      code: ErrorCode.Unauthorized,
+    },);
   }
 
   // ── Fallback: solo mode if auth not required ──────────────
