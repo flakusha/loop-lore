@@ -125,7 +125,12 @@ export function applyProviderEnvVars(config: Config,): void {
     models: {},
   };
 
-  config.generation.providers.openaiCompatible.push(provider,);
+  // Replace a same-named entry instead of appending: loadConfig() runs on
+  // every hot reload, and unconditional pushes accumulated duplicates.
+  const providers = config.generation.providers.openaiCompatible;
+  const existing = providers.findIndex((entry,) => entry.name === provider.name);
+  if (existing >= 0) { providers[existing] = provider; }
+  else { providers.push(provider,); }
 
   if (!config.generation.defaultProvider && process.env.LLM_DEFAULT_PROVIDER) {
     config.generation.defaultProvider = process.env.LLM_DEFAULT_PROVIDER;

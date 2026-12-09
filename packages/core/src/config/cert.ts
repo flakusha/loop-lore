@@ -29,6 +29,9 @@ function getTlsLog(): ReturnType<ReturnType<typeof getLogger>["child"]> {
   return tlsLog;
 }
 
+/** One attempted openssl invocation: whether the binary was missing or it failed. */
+type Attempt = { bin: string; missing: boolean };
+
 /** Options for {@link ensureTlsCerts}. */
 export interface EnsureTlsCertsOptions {
   /**
@@ -52,6 +55,22 @@ function restrictGeneratedKeyMode(keyPath: string,): void {
     }
     getTlsLog().warn("Could not restrict generated TLS key permissions (best effort on Windows)",);
   }
+}
+
+/**
+ * Record one failed openssl attempt, or rethrow a post-generation failure.
+ * openssl may have already written key + cert before the 0600 chmod failed;
+ * classifying that as "openssl failed" would hide the real cause and the
+ * generated files.
+ * @param attempts - collected attempt outcomes
+ * @param bin - the openssl binary that was tried
+ * @param error - what the attempt threw
+ * @param generated - whether openssl had already succeeded
+ * @throws the original error when `generated` is true
+ */
+function recordAttempt(attempts: Attempt[], bin: string, error: unknown, generated: boolean,): void {
+  if (generated) { throw error; }
+  attempts.push({ bin, missing: (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT", },);
 }
 
 /**
@@ -88,10 +107,12 @@ export function ensureTlsCerts(configPath: TlsFiles, opts?: EnsureTlsCertsOption
   // in tests would not change the candidate list.
   const opensslBin = process.platform === "win32" ? ["openssl.exe", "openssl",] : ["openssl",];
 
-  type Attempt = { bin: string; missing: boolean };
   const attempts: Attempt[] = [];
 
   for (const bin of opensslBin) {
+    // A post-generation failure (the 0600 chmod) must not be classified as
+    // an openssl attempt failure — openssl already wrote the key and cert.
+    let generated = false;
     // TODO(env): bun-only — Bun.spawnSync is a Bun API; add a node child_process shim when a node target lands.
     try {
       const result = Bun.spawnSync([
@@ -114,6 +135,7 @@ export function ensureTlsCerts(configPath: TlsFiles, opts?: EnsureTlsCertsOption
       ],);
 
       if (result.success) {
+        generated = true;
         restrictGeneratedKeyMode(resolved.key,);
         getTlsLog().info(`Certificate generated: ${resolved.cert}`,);
         // The RESOLVED paths: the caller loads these files (Bun.file), and a
@@ -124,10 +146,7 @@ export function ensureTlsCerts(configPath: TlsFiles, opts?: EnsureTlsCertsOption
 
       attempts.push({ bin, missing: false, },);
     } catch (error) {
-      attempts.push({
-        bin,
-        missing: (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT",
-      },);
+      recordAttempt(attempts, bin, error, generated,);
     }
   }
 

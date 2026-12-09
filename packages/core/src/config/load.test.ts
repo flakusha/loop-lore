@@ -667,6 +667,10 @@ observability:
   });
 
   test("loadConfig normalizeConfig applies to env.yaml only, not main config files", () => {
+    // An empty host is a wildcard bind, which solo-mode safety now refuses;
+    // this test is about normalization scope, so opt out of that guard.
+    const original = process.env.UNSAFE_SOLO_REMOTE_BIND;
+    process.env.UNSAFE_SOLO_REMOTE_BIND = "true";
     try {
       // Empty host in main config file is NOT normalized (config normalization
       // applies only to env.yaml / env-var layer, not to user config files).
@@ -683,6 +687,8 @@ db:
       // host stays empty (normalization is env-layer only)
       expect(config.server.host,).toBe("",);
     } finally {
+      if (original === undefined) { delete process.env.UNSAFE_SOLO_REMOTE_BIND; }
+      else { process.env.UNSAFE_SOLO_REMOTE_BIND = original; }
       cleanup();
     }
   });
@@ -1016,6 +1022,15 @@ describe("validateAuthSafety", () => {
   test("refuses non-loopback bind in solo mode (BUG-harden-auth-refuse-or-loudly-gate-non-loopback-bind-while-au)", () => {
     const config = authConfig({ required: false, },);
     Object.assign(config.server, { host: "0.0.0.0", },);
+
+    expect(() => {
+      validateAuthSafety(config,);
+    },).toThrow(/AUTH SAFETY.*not a loopback/,);
+  });
+
+  test('refuses an empty solo bind host (Bun binds every interface for hostname "")', () => {
+    const config = authConfig({ required: false, },);
+    Object.assign(config.server, { host: "", },);
 
     expect(() => {
       validateAuthSafety(config,);

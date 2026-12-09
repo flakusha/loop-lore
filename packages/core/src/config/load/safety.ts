@@ -180,9 +180,9 @@ export function validateAuthSafety(config: Config,): void {
     // operator explicitly opted in (same escape-hatch convention as
     // UNSAFE_SQLITE_MULTIINSTANCE)
     // (BUG-harden-auth-refuse-or-loudly-gate-non-loopback-bind-while-au).
-    // An empty host means "unset" — skip it; only explicit binds gate.
+    // An empty host is NOT "unset": Bun.serve({ hostname: "" }) binds every
+    // interface, so it must gate exactly like "0.0.0.0".
     if (
-      config.server.host !== "" &&
       !isLoopbackHost(config.server.host,) &&
       process.env.UNSAFE_SOLO_REMOTE_BIND !== "true"
     ) {
