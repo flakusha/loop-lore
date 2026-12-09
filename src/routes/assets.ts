@@ -71,13 +71,8 @@ import {
   notFoundResponse,
   requireUserId,
 } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { applyGalleryAssetFilters, inheritedHiddenAssetIds, } from "./views/gallery";
-
-/** Route options — database plus config (assets gate, upload dir, NSFW gate). */
-export interface AssetsBatchOpts {
-  database: Kysely<DB>;
-  config: Config;
-}
 
 /** Auth-derived fields the batch handlers read (populated by createApp). */
 interface BatchAuthContext {
@@ -279,7 +274,7 @@ async function buildBatchZip(
  * @param prefix
  * @returns {Elysia} Batch download/delete routes under `${prefix}/assets`.
  */
-export function assetsRoutes(opts: AssetsBatchOpts, prefix = "/api",): Elysia {
+export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { database, config, } = opts;
   const log = getLogger().child({ module: "assets-batch", },);
 

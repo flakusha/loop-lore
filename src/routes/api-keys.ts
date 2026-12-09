@@ -14,10 +14,8 @@
  */
 
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import { BYOK_KEY_VERSION, deriveUserKek, encryptVersioned, kekAad, } from "../crypto";
-import type { DB, } from "../db/schema";
 import {
   listProviderInstances,
   listSdProviderInstances,
@@ -27,6 +25,7 @@ import { uid, } from "../utils";
 import { forbidden, notFound, } from "../validation/middleware";
 import { ApiKeyCreateBody, ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, withUserAuth, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * The provider instance names the BYO key store accepts — the registry-backed
@@ -48,7 +47,7 @@ function knownProviderNames(config: Config,): string[] {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { "user-api-keys": { ...; }; }; } & { ...; } & { ...; }, { ...; }, { ...; }>}
  */
-export function apiKeysRoutes({ database, config: cfg, }: { database: Kysely<DB>; config: Config }, prefix = "/api",) {
+export function apiKeysRoutes({ database, config: cfg, }: ConfigHandlerOpts, prefix = "/api",) {
   const config = cfg;
   return new Elysia({ name: "api-keys", },)
     .get(`${prefix}/user-api-keys`, (ctx,) =>

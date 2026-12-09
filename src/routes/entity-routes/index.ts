@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { createRoutes, } from "./create";
 import { getRoutes, } from "./get";
 import { listRoutes, } from "./list";
@@ -32,7 +31,7 @@ export type { EntityConfig, } from "./types";
  */
 export function createEntityRoutes(
   config: EntityConfig,
-  opts: { database: Db; config: Config },
+  opts: ConfigHandlerOpts,
   prefix = "/api",
 ): Elysia {
   return (

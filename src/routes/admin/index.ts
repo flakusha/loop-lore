@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { auditRoutes, } from "./audit";
 import { auxTelemetryRoutes, } from "./aux-telemetry";
 import { blenderStatusRoutes, } from "./blender-status";
@@ -89,7 +88,7 @@ import { worldsRoutes, } from "./worlds";
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function adminRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function adminRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   // Erase the accumulated Elysia generics before one more plugin; leaving the
   // whole chain inline exceeds tsgo's instantiation depth.
   const routes: Elysia = new Elysia({ name: "admin", },)

@@ -13,7 +13,6 @@
  * acting actor server-side from the session (resolvePrimaryActorId).
  */
 import { Elysia, t, } from "elysia";
-import { isChatOwner, } from "../../chat/service";
 import type { Db, } from "../../db";
 import type { RpgQuestionType, } from "../../db/enums-story";
 import {
@@ -26,31 +25,10 @@ import {
 import { can, } from "../../users/permissions";
 import { resolvePrimaryActorId, } from "../actor-access";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { checkChatOwnership, } from "../http-utils/chat-ownership";
 import { log, } from "./log";
 import { answerQuestionBody, createQuestionBody, } from "./questions-schemas";
 import type { HandlerOpts, } from "./types";
-
-/**
- * Check chat ownership (owners set) or admin — same rule as story-turns.
- * Routes stay thin: existence + admin shape here, ownership in the service.
- * @param database
- * @param chatId
- * @param userId
- * @param userRole
- */
-async function checkChatOwnership(
-  database: Db,
-  chatId: string,
-  userId: string | null,
-  userRole: string | null,
-): Promise<boolean> {
-  if (userId === null) { return can(userRole, "admin.chat",); }
-  const chat = await database.selectFrom("chats",).select(["id",],)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  return !!chat && ((await isChatOwner(database, chatId, userId,)) || can(userRole, "admin.chat",));
-}
 
 /**
  * Check the emitting actor belongs to the user (owned character or own

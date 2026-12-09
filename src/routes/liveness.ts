@@ -13,19 +13,14 @@
  */
 import { Elysia, } from "elysia";
 import { sql, } from "kysely";
-import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
 import { getIntegrityState, } from "../integrity/state";
 import { collectStartupChecks, isStartupReady, STARTUP_CHECK_IDS, } from "../server/startup-checks";
 import { toDate, } from "../utils/date";
 import { HttpStatus, jsonError, jsonResponse, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 const startTime = Date.now();
-
-interface LivenessOpts {
-  database: Db;
-  config: Config;
-}
 
 /**
  * Whether the database answers a trivial query (readiness).
@@ -44,7 +39,7 @@ async function databaseReady(database: Db,): Promise<boolean> {
  * @param opts
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function livenessRoutes(opts: LivenessOpts,): Elysia {
+export function livenessRoutes(opts: ConfigHandlerOpts,): Elysia {
   const { database, config, } = opts;
   const app = new Elysia();
   const health = config.observability.health;

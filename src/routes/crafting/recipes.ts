@@ -16,14 +16,12 @@
  * All routes resolve world ownership via `worlds.owner_id`.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import type { Db, } from "../../db";
 import type { CraftingStationType, } from "../../db/enums";
 import { CraftingDiscipline, } from "../../db/enums";
-import type { DB, } from "../../db/schema";
 import { RecipesService, } from "../../rpg/crafting";
 import { ErrorResponse, Id, } from "../../validation/schemas";
-import { badRequestResponse, jsonError, jsonResponse, notFoundResponse, withUserAuth, } from "../http-utils";
+import { badRequestResponse, jsonResponse, notFoundResponse, withUserAuth, } from "../http-utils";
 
 import {
   listResponse,
@@ -32,28 +30,7 @@ import {
   recipeResponse,
   updateRecipeBody,
 } from "./recipes-schemas";
-
-/**
- * Resolve the world's owner; returns a denial Response or null when allowed.
- * @param db
- * @param worldId
- * @param userId
- */
-async function resolveWorldOwner(
-  db: Kysely<DB>,
-  worldId: string,
-  userId: string,
-): Promise<Response | null> {
-  const world = await db
-    .selectFrom("worlds",)
-    .select("owner_id",)
-    .where("id", "=", worldId,)
-    .executeTakeFirst();
-
-  if (!world) { return notFoundResponse("World",); }
-  if (world.owner_id !== userId) { return jsonError("Not allowed", 403,); }
-  return null;
-}
+import { resolveWorldOwner, } from "./station-defs";
 
 /**
  * @param root0

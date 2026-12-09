@@ -9,8 +9,6 @@
 
 import { Elysia, } from "elysia";
 import { resolveSectionBudget, } from "../assistant/prompt/budgets";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
 import { recordAuditLog, } from "../memory/audit";
 import { expandMemoryContext, } from "../memory/history-search";
 import { can, } from "../users/permissions";
@@ -21,6 +19,7 @@ import { memoryCarryPlugin, } from "./actor-memories-carry";
 import { createEntityRoutes, } from "./entity-routes";
 import { checkOwnership, entityPaths, } from "./entity-routes/context";
 import { jsonResponse, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import { memoryAuditRoutes, } from "./memory-audit";
 
 /**
@@ -36,7 +35,7 @@ const BUDGET_CHAT = { id: "", mode: "story", world_id: null, current_location_id
  * @param prefix
  * @returns Elysia plugin for the actor memories CRUD surface.
  */
-export function actorMemoriesRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function actorMemoriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const entityConfig = {
     parentPrefix: "actors",
     parentParam: "actorId",

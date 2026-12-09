@@ -10,26 +10,20 @@
  */
 import { Elysia, t, } from "elysia";
 import { signJwt, } from "../auth/jwt";
-import type { Config, } from "../config/schema";
-import type { Db, } from "../db";
 import { getLogger, } from "../logger";
 import { parseExpiryMs, } from "../utils/date";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { setTokenCookie, } from "./auth/shared";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
-
-interface SwitchOpts {
-  database: Db;
-  config: Config;
-}
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function switchSessionRoutes(opts: SwitchOpts, prefix = "/api",): Elysia {
+export function switchSessionRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { database, config, } = opts;
   const log = getLogger().child({ module: "sessions-switch", },);
   return new Elysia({ name: "sessions-switch", },).post(
