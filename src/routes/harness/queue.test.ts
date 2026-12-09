@@ -32,6 +32,7 @@ import {
 } from "../../integrations/harness/shared-admission-budget";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertActors, } from "../../test-utils/insert-helpers";
+import { NOT_COMPOSED, QUEUE_NOT_COMPOSED, } from "./not-composed";
 import { harnessQueueRoutes, } from "./queue";
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, } from "node:fs";
@@ -219,6 +220,17 @@ describe("harnessQueueRoutes", () => {
       ) {
         expect(res.status,).toBe(503,);
       }
+    });
+
+    it("answers with the queue-specific 503 payload", async () => {
+      const res = await hit("admin", "GET", "/api/v1/harness/queue",);
+      expect(res.status,).toBe(503,);
+
+      const body = await res.json() as { error: string; code: string };
+      expect(body.error,).toBe(QUEUE_NOT_COMPOSED.message,);
+      expect(body.code,).toBe(QUEUE_NOT_COMPOSED.code,);
+      // The queue surface stays distinguishable from the runtime surface.
+      expect(body.error,).not.toBe(NOT_COMPOSED.message,);
     });
   });
 
