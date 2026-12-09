@@ -17,20 +17,39 @@ import {
 
 // ── Message routes ─────────────────────────────────────────
 
+// Wire caps for the message-create body. Content is stored as unbounded text
+// in the DB; 1 MiB matches the largest text body the validation layer already
+// accepts (AdminSystemConfigImportBody.content in ./admin.ts).
+const MAX_MESSAGE_CONTENT = 1024 * 1024;
+// Attachments persist as one JSON blob on the message row; 100 descriptors
+// keeps that blob small (same order as AssetBatchBody.ids maxItems 200).
+const MAX_MESSAGE_ATTACHMENTS = 100;
+// Opaque client retry token stored in a text column: 255 matches the Name
+// envelope shared across the schemas.
+const MAX_IDEMPOTENCY_KEY = 255;
+// UI-facing attachment text: caption is shown under the attachment (1024 is
+// the settings string-value envelope), label is a short tag (255 = Name).
+const MAX_ATTACHMENT_CAPTION = 1024;
+const MAX_ATTACHMENT_LABEL = 255;
+
 export const MessageCreateBody = t.Object({
-  content: t.String({ minLength: 1, },),
+  content: t.String({ minLength: 1, maxLength: MAX_MESSAGE_CONTENT, },),
   parentId: OptionalId,
   role: t.Optional(MessageRoleSchema,),
   contentType: t.Optional(MessageContentTypeSchema,),
-  idempotencyKey: t.Optional(t.String(),),
+  idempotencyKey: t.Optional(t.String({ maxLength: MAX_IDEMPOTENCY_KEY, },),),
   attachments: t.Optional(
     t.Array(
       t.Object({
-        assetId: t.String(),
-        order: t.Optional(t.Numeric(),),
-        caption: t.Optional(t.String(),),
-        label: t.Optional(t.String(),),
+        // Assets are UUID-keyed; same format as the other asset references
+        // (character-systems.ts avatar assetId, primitives.Id).
+        assetId: t.String({ format: "uuid", },),
+        // Position within the attachment list, so bounded by its cap.
+        order: t.Optional(t.Integer({ minimum: 0, maximum: MAX_MESSAGE_ATTACHMENTS, },),),
+        caption: t.Optional(t.String({ maxLength: MAX_ATTACHMENT_CAPTION, },),),
+        label: t.Optional(t.String({ maxLength: MAX_ATTACHMENT_LABEL, },),),
       },),
+      { maxItems: MAX_MESSAGE_ATTACHMENTS, },
     ),
   ),
 },);

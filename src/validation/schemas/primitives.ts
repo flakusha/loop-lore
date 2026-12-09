@@ -120,7 +120,9 @@ export const GmConfigSchema = t.Object({
       model: t.String({ maxLength: 256, },),
       provider: t.String({ maxLength: 128, },),
       systemPrompt: t.String({ maxLength: 20_000, },),
-      temperature: t.Number({ minimum: 0, maximum: 10, },),
+      // Provider-agnostic sampling range, matching the UI boundary check
+      // (clampAssistantTemperature in frontend/alpine/chat-settings/gm-config-tuning.ts).
+      temperature: t.Number({ minimum: 0, maximum: 2, },),
       maxTokens: t.Integer({ minimum: 1, maximum: 1_000_000, },),
     },),
   ),
