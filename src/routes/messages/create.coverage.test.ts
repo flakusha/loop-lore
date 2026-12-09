@@ -256,14 +256,13 @@ describe("createRoutes coverage", () => {
     expect(id2.id,).toBe(id1.id,);
   });
 
-  test("idempotencyKey: very long key (1 KB) is accepted", async () => {
-    // No maxLength on idempotencyKey in the schema. Pin that pathological
-    // keys pass validation. (Pin the contract; downstream consumers may
-    // want to bound this themselves.)
+  test("idempotencyKey: maxLength boundary (255 accepted, 256 rejected)", async () => {
     const app = makeApp(db, owner, "user",);
-    const longKey = "k".repeat(1024,);
-    const res = await postMessage(app, chatA, { content: "long key", idempotencyKey: longKey, },);
-    expect(res.status,).toBe(201,);
+    const atLimit = await postMessage(app, chatA, { content: "long key", idempotencyKey: "k".repeat(255,), },);
+    expect(atLimit.status,).toBe(201,);
+
+    const overLimit = await postMessage(app, chatA, { content: "long key", idempotencyKey: "k".repeat(256,), },);
+    expect(overLimit.status,).toBe(422,);
   });
 
   test("content: whitespace-only ('   ') is rejected with 400 (BUG-message-whitespace-only-accepted)", async () => {
@@ -359,7 +358,7 @@ describe("createRoutes coverage", () => {
   });
 
   test("explicit attachment plus an @asset mention of the same asset dedupe to one row", async () => {
-    const assetId = "asset-mention-2";
+    const assetId = crypto.randomUUID();
     await insertAssets(db, owner, "n.png", "image/png", "image", 10, "/n.png", { id: assetId, },);
     const app = makeApp(db, owner, "user",);
     const res = await postMessage(app, chatA, {

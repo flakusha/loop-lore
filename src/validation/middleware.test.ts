@@ -91,7 +91,12 @@ describe("MessageCreateBody", () => {
         role: "user",
         contentType: "text",
         idempotencyKey: "key-123",
-        attachments: [{ assetId: "asset-1", order: 0, caption: "img", label: "attachment", },],
+        attachments: [{
+          assetId: "550e8400-e29b-41d4-a716-446655440000",
+          order: 0,
+          caption: "img",
+          label: "attachment",
+        },],
       },),
     ).toBe(true,);
   });

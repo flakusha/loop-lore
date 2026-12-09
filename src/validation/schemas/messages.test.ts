@@ -75,13 +75,34 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("idempotencyKey accepts a 1 KB string (no maxLength)", () => {
+  test("idempotencyKey enforces its maxLength", () => {
     expect(
       Value.Check(MessageCreateBody, body({
         content: "hi",
-        idempotencyKey: "k".repeat(1024,),
+        idempotencyKey: "k".repeat(255,),
       },),),
     ).toBe(true,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        idempotencyKey: "k".repeat(256,),
+      },),),
+    ).toBe(false,);
+  });
+
+  test("content enforces its 1 MiB maxLength", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "x".repeat(1024 * 1024,),
+      },),),
+    ).toBe(true,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "x".repeat(1024 * 1024 + 1,),
+      },),),
+    ).toBe(false,);
   });
 
   test("attachments accepts an empty array (no minItems)", () => {
@@ -93,9 +114,11 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("attachments accepts a 100-item array (no maxItems)", () => {
+  const ATTACHMENT = { assetId: "550e8400-e29b-41d4-a716-446655440000", };
+
+  test("attachments accepts the maximum 100-item array", () => {
     const items = Array.from({ length: 100, }, (_, i,) => ({
-      assetId: `asset-${i}`,
+      ...ATTACHMENT,
       order: i,
       caption: `cap ${i}`,
       label: `lbl ${i}`,
@@ -106,13 +129,57 @@ describe("MessageCreateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("attachments items without order/caption/label are accepted", () => {
+  test("attachments rejects more than 100 items", () => {
+    const items = Array.from({ length: 101, }, () => ATTACHMENT,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({ content: "hi", attachments: items, },),),
+    ).toBe(false,);
+  });
+
+  test("attachment items without order/caption/label are accepted", () => {
     expect(
       Value.Check(MessageCreateBody, body({
         content: "hi",
-        attachments: [{ assetId: "a1", },],
+        attachments: [ATTACHMENT,],
       },),),
     ).toBe(true,);
+  });
+
+  test("attachment assetId must be a UUID", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ assetId: "asset-1", },],
+      },),),
+    ).toBe(false,);
+  });
+
+  test("attachment order is a bounded non-negative integer", () => {
+    for (const order of [-1, 101, 1.5,]) {
+      expect(
+        Value.Check(MessageCreateBody, body({
+          content: "hi",
+          attachments: [{ ...ATTACHMENT, order, },],
+        },),),
+      ).toBe(false,);
+    }
+  });
+
+  test("attachment caption/label enforce their maxLengths", () => {
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ ...ATTACHMENT, caption: "c".repeat(1025,), },],
+      },),),
+    ).toBe(false,);
+
+    expect(
+      Value.Check(MessageCreateBody, body({
+        content: "hi",
+        attachments: [{ ...ATTACHMENT, label: "l".repeat(256,), },],
+      },),),
+    ).toBe(false,);
   });
 
   test("role accepts every documented enum value", () => {
