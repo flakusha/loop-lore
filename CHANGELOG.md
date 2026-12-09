@@ -109,6 +109,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Asset serving can no longer be talked out of its security headers, and oversized uploads are rejected before buffering** — caller-supplied extra headers are applied before the content type, `nosniff` and cache policy instead of after them, and the upload route checks the parsed file size before `arrayBuffer()` copies the whole body into memory.
+
 - **A failed request no longer wedges its idempotency key** — when a handler throws, the error boundary now releases the in-flight idempotency slot (it previously only failed the lifecycle row), so a retry with the same request id runs the handler again instead of answering 409 until the TTL expires.
 
 - **Open plugin routes match by path segment, not substring** — the central auth guard compared registered plugin paths with `String.includes`, so an open `/plugin` route also allowlisted `/plugin-extra`, while a parameterized open route (`/plugin/:id`) was never recognized and unauthenticated callers got 401 on routes the registry deliberately leaves open. Matching is now segment-exact with `:param` support.

@@ -31,13 +31,14 @@ export async function serveFile(
 
   return new Response(file, {
     headers: {
+      // Caller extras cannot override the security-relevant headers below.
+      ...opts?.extraHeaders,
       "Content-Type": contentType,
       // MIME-sniff defense: assets may be attacker-controlled (e.g. SVG).
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": opts?.visibility && opts.visibility !== AssetVisibility.Public
         ? "private, no-store"
         : `public, max-age=${IMMUTABLE_CACHE_MAX_AGE}, immutable`,
-      ...opts?.extraHeaders,
     },
   },);
 }
