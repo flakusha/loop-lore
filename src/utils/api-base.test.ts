@@ -3,13 +3,18 @@
 
 /** Call-time API-base precedence: env > configured > default. */
 import { afterEach, describe, expect, it, } from "bun:test";
-import { resolveApiBase, } from "./api-base";
+import { resetEffectiveServerBindForTests, } from "../config/state-dir";
+import { getApiBase, resolveApiBase, } from "./api-base";
 
 const saved = process.env.LOOP_LORE_API_BASE_URL;
+const savedPort = process.env.PORT;
 
 afterEach(() => {
   if (saved === undefined) { delete process.env.LOOP_LORE_API_BASE_URL; }
   else { process.env.LOOP_LORE_API_BASE_URL = saved; }
+  if (savedPort === undefined) { delete process.env.PORT; }
+  else { process.env.PORT = savedPort; }
+  resetEffectiveServerBindForTests();
 },);
 
 describe("resolveApiBase", () => {
@@ -28,5 +33,20 @@ describe("resolveApiBase", () => {
     delete process.env.LOOP_LORE_API_BASE_URL;
     expect(resolveApiBase("http://default:3000",),).toBe("http://default:3000",);
     expect(resolveApiBase(),).toBe("http://localhost:3000",);
+  });
+
+  it("normalizes env and configured bases like getApiBase", () => {
+    process.env.LOOP_LORE_API_BASE_URL = "  http://env:4000/  ";
+    expect(resolveApiBase("http://default:3000",),).toBe("http://env:4000",);
+
+    delete process.env.LOOP_LORE_API_BASE_URL;
+    expect(resolveApiBase("http://default:3000", " http://configured:3000/// ",),).toBe(
+      "http://configured:3000",
+    );
+  });
+
+  it("getApiBase trims and strips the explicit env", () => {
+    process.env.LOOP_LORE_API_BASE_URL = " http://explicit:5000// ";
+    expect(getApiBase(),).toBe("http://explicit:5000",);
   });
 });

@@ -204,6 +204,27 @@ describe("export -> import round trip", () => {
     await expect(
       applyLicenseOnImport({ db, bundle, declaredProhibitedUse: [UseFlag.Commercial,], },),
     ).rejects.toBeInstanceOf(LicenseViolationError,);
+
+    // The refusal happens BEFORE the write, so no license row was created.
+    expect(await getWorldLicense(db, "w2",),).toBeNull();
+  });
+
+  test("a refused import leaves the target world's existing license untouched", async () => {
+    await setWorldLicense(db, "w2", { spdxId: "MIT", allowedUse: [UseFlag.View,], },);
+
+    const source = await setWorldLicense(db, "w1", {
+      spdxId: "CC-BY-4.0",
+      allowedUse: [UseFlag.View,],
+      prohibitedUse: [UseFlag.Commercial,],
+    },);
+
+    const bundle = { worldId: "w2", license: toLicenseManifest({ license: source, },), };
+
+    await expect(
+      applyLicenseOnImport({ db, bundle, declaredProhibitedUse: [UseFlag.Commercial,], },),
+    ).rejects.toBeInstanceOf(LicenseViolationError,);
+
+    expect((await getWorldLicense(db, "w2",))?.spdxId,).toBe("MIT",);
   });
 
   test("accepts an import whose declared uses are all granted", async () => {

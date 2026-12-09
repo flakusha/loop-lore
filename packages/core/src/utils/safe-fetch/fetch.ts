@@ -8,11 +8,15 @@
  * Designed to be compatible with the existing `feFetch` frontend utility while
  * also working on the backend (Node.js/Bun server-side).
  */
+import { normalizeMaxSize, } from "../safe-buffer/constants";
 import type { JsonResult, } from "../safe-json";
 import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../safe-json";
 import { DEFAULT_MAX_SIZE, DEFAULT_TIMEOUT, } from "./constants";
 import { buildAuthHeaders, } from "./headers";
+import { readTextCapped, } from "./read-text-capped";
 import type { FetchAuth, FetchFailure, FetchResult, SafeFetchOptions, } from "./types";
+
+export { readTextCapped, };
 
 /**
  * Fetch with safety guarantees: timeout, safe JSON, Result type, size limits.
@@ -99,44 +103,6 @@ function buildRequestHeaders(
   }
 
   return headers;
-}
-
-/**
- * Read a response body incrementally under a byte budget. `response.text()`
- * buffers an arbitrarily large (chunked or gzip/br) body before the size
- * check could run; this cancels the stream the moment the cap is exceeded so
- * the oversized body is never fully buffered.
- * @param response - the live response whose body is read
- * @param maxSize - the maximum accepted body size in bytes
- * @returns The decoded text, or null when the body exceeded `maxSize`
- * @throws when the body stream itself fails (caller decides the fallback)
- */
-async function readTextCapped(response: Response, maxSize: number,): Promise<string | null> {
-  const body = response.body;
-  if (!body) { return ""; }
-
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let total = 0;
-  let text = "";
-  for (;;) {
-    const { done, value, } = await reader.read();
-    if (done) { break; }
-    total += value.byteLength;
-    if (total > maxSize) {
-      try {
-        await reader.cancel("response body exceeded maxSize",);
-      } catch {
-        // Cancel is best-effort: the size error below is what matters.
-      }
-      return null;
-    }
-
-    text += decoder.decode(value, { stream: true, },);
-  }
-
-  text += decoder.decode();
-  return text;
 }
 
 /**
@@ -257,7 +223,7 @@ export async function safeFetch<T = unknown,>(
     const contentLength = response.headers?.get?.("content-length",);
     if (!stream && contentLength) {
       const size = Number(contentLength,);
-      if (!Number.isNaN(size,) && size > maxSize) {
+      if (!Number.isNaN(size,) && size > normalizeMaxSize(maxSize,)) {
         return {
           ok: false,
           error: new Error(`Response too large: ${size} bytes (max: ${maxSize})`,),

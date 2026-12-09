@@ -6,6 +6,8 @@
  *
  * Pure JS functions for safe parse/stringify that work in browser + server.
  */
+import { DEFAULT_MAX_SIZE, } from "./safe-fetch/constants";
+import { readTextCapped, } from "./safe-fetch/read-text-capped";
 
 // ── Result Type ──────────────────────────────────────────────
 
@@ -58,7 +60,12 @@ export function jsonParseOr<T,>(text: string, fallback: T,): T {
  */
 export async function safeResponseJson(response: Response,): Promise<unknown> {
   try {
-    const parsed = safeJsonParse<unknown>(await response.text(),);
+    // Bounded read: an untrusted response must not buffer without a cap.
+    // Bounded read: an untrusted response must not buffer without a cap.
+    const text = await readTextCapped(response, DEFAULT_MAX_SIZE,);
+    if (text === null) { return null; }
+
+    const parsed = safeJsonParse<unknown>(text,);
     return parsed.ok ? parsed.value : null;
   } catch {
     return null;

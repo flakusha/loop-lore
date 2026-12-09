@@ -36,6 +36,25 @@ function findNonGitRoot(cwd: string,): string | null {
 }
 
 /**
+ * Read the `gitdir:` pointer from a worktree `.git` file.
+ * @param gitPath - path to the `.git` file
+ * @param cwd - worktree root a relative pointer resolves against
+ * @returns the resolved git dir, or `null` when unreadable or malformed
+ */
+function readGitdir(gitPath: string, cwd: string,): string | null {
+  let content: string;
+  try {
+    content = fs.readFileSync(gitPath, "utf8",).trim();
+  } catch (error) {
+    getChildLogger("utils/git-worktree",)?.debug("readGitdir: read on .git failed", { cwd, err: error, },);
+    return null;
+  }
+
+  const match = /^gitdir:\s*(.+)$/.exec(content,);
+  return match ? path.resolve(cwd, match[1]!,) : null;
+}
+
+/**
  * Detect if cwd is a git worktree and return the main repo root.
  *
  * In a worktree, `.git` is a file containing:
@@ -58,11 +77,9 @@ export function findMainRepoRoot(cwd: string,): string | null {
     return null;
   }
 
-  const content = fs.readFileSync(gitPath, "utf8",).trim();
-  const match = /^gitdir:\s*(.+)$/.exec(content,);
-  if (!match) { return null; }
-
-  const gitdir = match[1]!;
+  // A relative gitdir is relative to the worktree root, not the process cwd.
+  const gitdir = readGitdir(gitPath, cwd,);
+  if (gitdir === null) { return null; }
   const worktreesDir = path.dirname(gitdir,);
   const gitDir = path.dirname(worktreesDir,);
   const mainRoot = path.dirname(gitDir,);

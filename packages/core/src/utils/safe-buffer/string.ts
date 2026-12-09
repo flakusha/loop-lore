@@ -4,7 +4,7 @@
 /**
  * Safe Buffer creation from strings and typed arrays.
  */
-import { DEFAULT_MAX_SIZE, } from "./constants";
+import { DEFAULT_MAX_SIZE, normalizeMaxSize, } from "./constants";
 import { type BufferResult, SafeBufferError, unwrapGuard, } from "./types";
 
 /**
@@ -19,6 +19,7 @@ export function safeFromString(
   encoding: BufferEncoding = "utf8",
   maxSize = DEFAULT_MAX_SIZE,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (text.length > maxSize) {
     return {
       ok: false,
@@ -58,6 +59,7 @@ export function safeFromUint8Array(
   uint8: Uint8Array,
   maxSize = DEFAULT_MAX_SIZE,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (uint8.byteLength > maxSize) {
     return {
       ok: false,

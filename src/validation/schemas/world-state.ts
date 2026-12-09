@@ -12,7 +12,7 @@ import { t, } from "elysia";
 export const WorldStateCreateBody = t.Object({
   turnId: t.Optional(t.String(),),
   messageId: t.Optional(t.String(),),
-  description: t.Optional(t.String(),),
+  description: t.Optional(t.String({ maxLength: 5000, },),),
 },);
 
 // The PUT handlers read these exact fields (handlers.ts intFields/strFields/
@@ -21,7 +21,7 @@ export const WorldStateCreateBody = t.Object({
 // silently no-oping while still bumping updated_at.
 export const NpcStateBody = t.Object({
   health: t.Optional(t.Integer(),),
-  mentalState: t.Optional(t.String(),),
+  mentalState: t.Optional(t.String({ maxLength: 500, },),),
   knowledge: t.Optional(t.Any(),),
   relationships: t.Optional(t.Any(),),
   schedule: t.Optional(t.Any(),),
@@ -31,10 +31,10 @@ export const NpcStateBody = t.Object({
 // handleLocationState reads description_override/atmosphere/time_of_day/
 // weather strings and npcsPresent/itemsAvailable/hazards JSON payloads.
 export const LocationStateBody = t.Object({
-  description_override: t.Optional(t.String(),),
-  atmosphere: t.Optional(t.String(),),
-  time_of_day: t.Optional(t.String(),),
-  weather: t.Optional(t.String(),),
+  description_override: t.Optional(t.String({ maxLength: 5000, },),),
+  atmosphere: t.Optional(t.String({ maxLength: 500, },),),
+  time_of_day: t.Optional(t.String({ maxLength: 200, },),),
+  weather: t.Optional(t.String({ maxLength: 200, },),),
   npcsPresent: t.Optional(t.Any(),),
   itemsAvailable: t.Optional(t.Any(),),
   hazards: t.Optional(t.Any(),),

@@ -72,6 +72,7 @@ export function settingsKeysRejectedResponse(rejectedKeys: string[],): Response 
  * @returns TypeBox schema for that setting's value
  */
 function valueSchema(descriptor: UserSettingDescriptor,) {
+  const key = t.String({ maxLength: 256, },);
   switch (descriptor.type) {
     case "boolean": return t.Boolean();
     case "number": return descriptor.integer
@@ -82,13 +83,15 @@ function valueSchema(descriptor: UserSettingDescriptor,) {
       ? t.Union([t.String({ maxLength: descriptor.maxLength, },), t.Null(),],)
       : t.String({ maxLength: descriptor.maxLength, },);
     case "object":
-      if (descriptor.recordValue === "boolean") { return t.Record(t.String(), t.Boolean(),); }
+      if (descriptor.recordValue === "boolean") { return t.Record(key, t.Boolean(), { maxProperties: 256, },); }
       if (descriptor.recordValue === "comfyUiModel") {
-        return t.Record(t.String(), ComfyUIModelSelectionSchema,);
+        return t.Record(key, ComfyUIModelSelectionSchema, { maxProperties: 256, },);
       }
 
-      if (descriptor.recordValue === "string") { return t.Record(t.String(), t.String(),); }
-      return t.Record(t.String(), t.Unknown(),);
+      if (descriptor.recordValue === "string") {
+        return t.Record(key, t.String({ maxLength: 1024, },), { maxProperties: 256, },);
+      }
+      return t.Record(key, t.Unknown(), { maxProperties: 256, },);
   }
 }
 

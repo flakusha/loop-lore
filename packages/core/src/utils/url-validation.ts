@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 281
+// size-allow: 290
 
 /**
  * URL Validation — SSRF protection for provider endpoints.
@@ -99,6 +99,16 @@ export function validateProviderUrl(
     if (allowed.startsWith("*.",) && hostname.endsWith(allowed.slice(1,),)) {
       return { ok: true, url: urlString, local: false, };
     }
+  }
+
+  // Cloud-metadata endpoints are never a legitimate provider target.
+  if (isMetadataTarget(hostname,)) {
+    return {
+      ok: false,
+      url: urlString,
+      error: `Metadata endpoint ${hostname} is not allowed`,
+      local: true,
+    };
   }
 
   // Check if it's an IP address

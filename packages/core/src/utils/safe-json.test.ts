@@ -1,6 +1,7 @@
 import { describe, expect, it, } from "bun:test";
 import fc from "fast-check";
-import { safeJsonParse, safeJsonStringify, } from "./safe-json";
+import { DEFAULT_MAX_SIZE, } from "./safe-fetch/constants";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "./safe-json";
 
 describe("utils/safe-json (real logic)", () => {
   it("safeJsonParse parses valid JSON", () => {
@@ -26,6 +27,15 @@ describe("utils/safe-json (real logic)", () => {
     a.self = a;
     const r = safeJsonStringify(a,);
     expect(r.ok,).toBe(false,);
+  });
+
+  it("safeResponseJson parses a small body", async () => {
+    expect(await safeResponseJson(new Response('{"a":1}',),),).toEqual({ a: 1, },);
+  });
+
+  it("safeResponseJson rejects an oversized body instead of buffering it", async () => {
+    const body = JSON.stringify({ pad: "x".repeat(DEFAULT_MAX_SIZE,), },);
+    expect(await safeResponseJson(new Response(body,),),).toBeNull();
   });
 });
 

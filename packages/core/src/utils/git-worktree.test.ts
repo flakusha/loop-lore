@@ -107,6 +107,20 @@ describe("findMainRepoRoot", () => {
     }
   });
 
+  test("resolves a relative gitdir against the worktree cwd", () => {
+    const mainDir = join(tmpdir(), `test-main-rel-${Date.now()}-${Math.random()}`,);
+    const worktreeDir = join(mainDir, "wt",);
+    mkdirSync(join(mainDir, ".git", "worktrees", "feature-rel",), { recursive: true, },);
+    mkdirSync(worktreeDir, { recursive: true, },);
+    writeFileSync(join(worktreeDir, ".git",), "gitdir: ../.git/worktrees/feature-rel\n",);
+
+    try {
+      expect(findMainRepoRoot(worktreeDir,),).toBe(mainDir,);
+    } finally {
+      rmSync(mainDir, { recursive: true, force: true, },);
+    }
+  });
+
   test("returns its own root for a colocated jj checkout", () => {
     const tempDir = join(tmpdir(), `test-jj-${Date.now()}-${Math.random()}`,);
     mkdirSync(join(tempDir, ".jj",), { recursive: true, },);
