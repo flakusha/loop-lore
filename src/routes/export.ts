@@ -10,9 +10,7 @@
 
 import { Elysia, t, } from "elysia";
 import JSZip from "jszip";
-import type { Kysely, } from "kysely";
 import { loadConfig, } from "../config/load";
-import type { DB, } from "../db/schema";
 import { resolveUserIdFromRequest, } from "../middleware/auth";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import {
@@ -25,10 +23,7 @@ import {
   finalizeExportZip,
 } from "./export-shared";
 import { HttpStatus, jsonError, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * @param root0

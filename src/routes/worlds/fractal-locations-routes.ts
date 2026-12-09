@@ -20,14 +20,11 @@ import {
   routeErrors,
   unauthorizedResponse,
 } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /**

@@ -5,13 +5,9 @@
  * Omni-search — shared route options + validation schemas.
  */
 import { t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../../db/schema";
+export type { HandlerOpts, } from "../http-utils/handler-context";
 
 /** */
-export interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 export const OmniSearchQuery = t.Object({
   /** Raw query fanned out to every surface (required). */

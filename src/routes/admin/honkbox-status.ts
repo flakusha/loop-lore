@@ -21,6 +21,7 @@ import {
 import { type HonkboxEndpoint, resolveHonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, withPermissionAuth, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import {
   capabilitiesView,
   emptyCapabilitiesView,
@@ -32,10 +33,6 @@ import type { AdminRouteOpts, } from "./types";
 export type { HonkboxEndpoint, } from "../../integrations/honkbox/endpoint";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /** Test seams; production uses the provider config and cached probe. */

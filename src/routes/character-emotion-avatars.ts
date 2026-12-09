@@ -8,12 +8,10 @@
  * Exposes the EmotionAvatarService for character-specific emotion variants.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { AvatarService, } from "../characters/services/avatar-service";
 import { EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
 import { INVALID_SEED_MESSAGE, isValidSeed, } from "../characters/services/emotion-avatar-service/seed";
 import { EmotionType, } from "../db/enums";
-import type { DB, } from "../db/schema";
 import {
   EmotionAvatarActorParams,
   ErrorResponse,
@@ -31,6 +29,7 @@ import {
 
 import { handleJobStream, } from "./character-emotion-avatars-stream";
 import { validateEmotionsParam, } from "./character-emotions/emotion-request";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * Character Emotion Avatars Routes
@@ -38,10 +37,6 @@ import { validateEmotionsParam, } from "./character-emotions/emotion-request";
  * API endpoints for emotion avatar batch generation and management.
  * Exposes the EmotionAvatarService for character-specific emotion variants.
  */
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * Map the endpoint's seedStrategy string onto the service option.

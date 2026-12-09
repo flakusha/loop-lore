@@ -3,16 +3,11 @@
 
 /** Legacy preference analytics routes kept separate from run comparison storage. */
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
-import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 interface ComparisonBody {
   messageId: unknown;

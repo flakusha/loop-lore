@@ -8,15 +8,10 @@
  *   POST /api/comparisons/:id/rating    — Rate one run
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../db/schema";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 interface ComparisonRunRow {
   id: string;

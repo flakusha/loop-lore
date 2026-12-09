@@ -22,6 +22,8 @@ import { checkChatAccess, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
 import { checkActorOwnership, } from "../actor-auth";
 import { HttpStatus, jsonError, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
+export type { AuthContext, } from "../http-utils/handler-context";
 
 /**
  * Shape of the auth-guard context that the global elysia-app derive populates
@@ -29,10 +31,6 @@ import { HttpStatus, jsonError, requireUserId, } from "../http-utils";
  * Defined as a named interface so route handlers stay narrowly typed without
  * the `any` banned-pattern.
  */
-export interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 
 /** Route handler context — augments Elysia's auto context with auth fields. */
 export type Ctx = Context & AuthContext;

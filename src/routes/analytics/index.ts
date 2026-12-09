@@ -8,19 +8,14 @@
  * Query bodies live in the sibling modules to keep each file under the size gate.
  */
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../../db/schema";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
+import type { HandlerOpts as HandleOpts, } from "../http-utils/handler-context";
 import { charactersHandler, } from "./characters";
 import { chatDetailHandler, } from "./chats";
 import { knowledgeGraphHandler, } from "./knowledge-graph";
 import { overviewHandler, } from "./overview";
 import { qualityHandler, } from "./quality";
 import type { AnalyticsCtx, } from "./types";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * @param root0

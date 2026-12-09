@@ -14,10 +14,7 @@ import type { DB, } from "../../db";
 import { can, } from "../../users/permissions";
 import { Id, ReviewDecisionBody, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "../http-utils/handler-context";
 
 /** A decision service call: both `approve` and `reject` take the
  * same arguments and return the same Result shape.

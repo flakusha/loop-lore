@@ -15,15 +15,12 @@ import { formatJson, formatMarkdown, } from "../chat-export/format";
 import type { MessageData, } from "../chat-export/types";
 import { chatAccess, } from "../chat-sections/access";
 import { jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import { authorizeMessageDelete, } from "./delete-authorization";
 import { log, } from "./helpers";
 import { resolveMessageContentForRender, } from "./render-message-content";
 import type { HandlerOpts, } from "./types";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /** Body union of the three bulk endpoints; each handler reads its own fields. */

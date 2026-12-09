@@ -21,13 +21,10 @@ import {
 } from "../../server/operator-sweep";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, withPermissionAuth, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 
 /** Request body as validated by {@link OwnerSweepRequest}. */
 interface OwnerSweepBody {

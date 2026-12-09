@@ -25,11 +25,8 @@ import {
   ErrorResponse,
 } from "../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import type { AuthContext, } from "./http-utils/handler-context";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /** Admin system_config key pattern for a provider-wide model pin. */

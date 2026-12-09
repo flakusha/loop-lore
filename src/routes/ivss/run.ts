@@ -28,11 +28,8 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /**

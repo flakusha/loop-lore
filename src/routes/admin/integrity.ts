@@ -18,12 +18,9 @@ import { clearSafeMode, getIntegrityState, recordVerdict, } from "../../integrit
 import { can, } from "../../users/permissions";
 import { toDate, } from "../../utils/date";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /**

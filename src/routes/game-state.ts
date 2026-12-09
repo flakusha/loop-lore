@@ -14,19 +14,14 @@
  */
 
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../chat/service";
-import type { DB, } from "../db/schema";
 import { getGameStateHistory, getLatestGameState, } from "../game-state";
 import { resolveChatGridBinding, } from "../game-state/grid-binding";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { GameStateAnalysisSchema, GameStateSchema, } from "../validation/schemas/world-state";
 import { jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 /** Grid -> map binding served next to the snapshot (grid cell == map tile). */
 const GridBindingSchema = t.Object({

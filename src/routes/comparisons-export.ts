@@ -13,15 +13,10 @@
  * src/routes/model-comparisons.ts) and `messages` for the prompt text.
  */
 import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../db/schema";
 import { jsonParseOr, safeJsonStringify, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonError, jsonResponse, withUserAuth, } from "./http-utils";
-
-interface HandleOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts as HandleOpts, } from "./http-utils/handler-context";
 
 /**
  * @param root0

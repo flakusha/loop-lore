@@ -11,7 +11,6 @@
  * GET    /api/chats/:id/polls          — all polls in a chat (viewer-scoped)
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import {
   closePoll,
   createPoll,
@@ -19,14 +18,10 @@ import {
   listChatPolls,
   votePoll,
 } from "../chat/service";
-import type { DB, } from "../db/schema";
 import { ErrorResponse, } from "../validation/schemas";
 import { extractAuth, jsonResponse, requireUserId, } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 import { serviceErrorToResponse, } from "./messages/helpers";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 const tMessageIdParams = t.Object({ id: t.String(), },);
 const tChatIdParams = t.Object({ id: t.String(), },);
