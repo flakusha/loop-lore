@@ -9,11 +9,17 @@
  * inserted. The insert is now the arbiter — a unique index rejects the loser —
  * so these tests exercise real interleavings rather than the serial path.
  */
+import { Database, } from "bun:sqlite";
 import { describe, expect, test, } from "bun:test";
+import { Kysely, } from "kysely";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { createSqliteDialect, } from "../../../../../src/db";
 import { AssetType, } from "../../../../../src/db/enums";
+import { runMigrations, } from "../../../../../src/db/migrate";
+import type { DB, } from "../../../../../src/db/schema";
+import { createLogger, } from "../../../../../src/logger";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
 import { insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import { makeMinimalPng, } from "../test-helpers";
@@ -233,10 +239,9 @@ describe("createAsset concurrent dedup", () => {
       },);
 
       // Both race at the public tier: one writes, one loses and re-reads.
-      const raced = await Promise.all([
-        createAsset({ database: db, input: { ...base, ownerId, encryptionTier: "public", }, uploadDir, },),
-        createAsset({ database: db, input: { ...base, ownerId, encryptionTier: "public", }, uploadDir, },),
-      ],);
+      const insertPublic = () =>
+        createAsset({ database: db, input: { ...base, ownerId, encryptionTier: "public", }, uploadDir, },);
+      const raced = await Promise.all([insertPublic(), insertPublic(),],);
 
       // The loser must be handed the public row it collided with, not the chat
       // row that shares its content hash. Handing back the chat row would send
@@ -361,15 +366,16 @@ describe("createAsset concurrent dedup", () => {
       expect(existsSync(join(uploadDir, result.asset.storage_path,),),).toBe(true,);
 
       // The foreign row is untouched, and the local row is stored under its
-      // own id — with a NULL content_hash, since the dedup key is taken.
+      // own id with a derived content hash, since the dedup key is taken.
       const rows = await db.selectFrom("assets",).select(["id", "storage_path", "content_hash",],).execute();
       expect(rows.length,).toBe(2,);
 
       const local = rows.find((row,) => row.id === result.asset.id);
       expect(local?.storage_path,).toBe(result.asset.storage_path,);
-      expect(local?.content_hash,).toBeNull();
+      expect(local?.content_hash, "local copy must not carry the foreign dedupe key",).not.toBe(contentHash,);
+      expect(local?.content_hash,).not.toBeNull();
       // The returned record must match the row, not carry the foreign dedupe key.
-      expect(result.asset.content_hash,).toBeNull();
+      expect(result.asset.content_hash,).toBe(local!.content_hash,);
 
       const foreign = rows.find((row,) => row.id === foreignId);
       expect(foreign?.storage_path,).toBe(foreignPath,);
@@ -393,9 +399,9 @@ describe("createAsset concurrent dedup", () => {
     try {
       // Same setup as the serial foreign-winner test above: the dedup key is
       // held by a row whose bytes live outside this upload dir, so every
-      // caller falls through to the NULL-hash local-copy insert.
+      // caller falls through to the derived-hash local-copy insert.
       const foreignPath = join(foreignDir, "raw", "aa", "bb", "foreign.png",);
-      await insertAssets(
+      const foreignId = await insertAssets(
         db,
         ownerId,
         "foreign.png",
@@ -415,21 +421,20 @@ describe("createAsset concurrent dedup", () => {
         buffer,
       };
 
-      const results = await Promise.all([
-        createAsset({ database: db, input, uploadDir, },),
-        createAsset({ database: db, input, uploadDir, },),
-      ],);
+      const insertLocal = () => createAsset({ database: db, input, uploadDir, },);
+      const results = await Promise.all([insertLocal(), insertLocal(),],);
 
       const rows = await db.selectFrom("assets",).select(["id", "content_hash",],).execute();
       // The foreign row plus exactly one local copy.
       expect(rows.length,).toBe(2,);
-      const local = rows.filter((row,) => row.content_hash === null);
+      const local = rows.filter((row,) => row.id !== foreignId);
       expect(local.length, `duplicate local copies: ${local.map((row,) => row.id).join(",",)}`,).toBe(1,);
+      expect(local[0]!.content_hash,).not.toBe(contentHash,);
 
       // Both callers resolve to the one local row; exactly one created it.
       for (const r of results) {
         expect(r.asset.id,).toBe(local[0]!.id,);
-        expect(r.asset.content_hash,).toBeNull();
+        expect(r.asset.content_hash,).toBe(local[0]!.content_hash,);
       }
       expect(results.filter((r,) => !r.duplicate).length,).toBe(1,);
       expect(results.filter((r,) => r.duplicate).length,).toBe(1,);
@@ -446,6 +451,77 @@ describe("createAsset concurrent dedup", () => {
       sqlite.close();
       rmSync(uploadDir, { recursive: true, force: true, },);
       rmSync(foreignDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("two processes racing the foreign-winner fallback store exactly one local copy", async () => {
+    // Two OS processes = two SQLite connections to one database file. The
+    // in-memory helper opens a private database per connection, so this test
+    // uses a temp file instead.
+    const root = mkdtempSync(join(tmpdir(), "ll-asset-two-proc-",),);
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-two-proc-upload-",),);
+    const foreignDir = mkdtempSync(join(tmpdir(), "ll-asset-two-proc-foreign-",),);
+    try {
+      createLogger({ level: "error", },);
+    } catch { /* already initialized */ }
+
+    const sqliteA = new Database(join(root, "assets.db",),);
+    const sqliteB = new Database(join(root, "assets.db",),);
+    const dbA = new Kysely<DB>({ dialect: createSqliteDialect(sqliteA,), },);
+    const dbB = new Kysely<DB>({ dialect: createSqliteDialect(sqliteB,), },);
+
+    try {
+      await runMigrations(dbA,);
+      await insertUsers(dbA, "two-proc-owner", "Two Proc Owner",);
+      const ownerId = await ownerIdFor(dbA, "two-proc-owner",);
+      const buffer = makeMinimalPng(6, 3,);
+      const contentHash = hashBuffer(buffer,);
+      const foreignPath = join(foreignDir, "raw", "aa", "bb", "foreign.png",);
+      const foreignId = await insertAssets(
+        dbA,
+        ownerId,
+        "foreign.png",
+        "image/png",
+        AssetType.Image,
+        buffer.length,
+        foreignPath,
+        { content_hash: contentHash, encryption_tier: "public", encrypted_key_id: null, },
+      );
+      const input: CreateAssetInput = {
+        ownerId,
+        filename: "foreign.png",
+        mimeType: "image/png",
+        assetType: AssetType.Image,
+        sizeBytes: buffer.length,
+        buffer,
+      };
+
+      // Independent connections and module state: neither caller can see the
+      // other's in-memory state, only what the database commits.
+      const results = await Promise.all([
+        createAsset({ database: dbA, input, uploadDir, },),
+        createAsset({ database: dbB, input, uploadDir, },),
+      ],);
+
+      const rows = await dbA.selectFrom("assets",).select(["id", "content_hash",],).execute();
+      // The foreign row plus exactly one local copy.
+      expect(rows.length,).toBe(2,);
+      const local = rows.filter((row,) => row.id !== foreignId);
+      expect(local.length, `duplicate local copies: ${local.map((row,) => row.id).join(",",)}`,).toBe(1,);
+      expect(local[0]!.content_hash,).not.toBe(contentHash,);
+
+      for (const r of results) {
+        expect(r.asset.id,).toBe(local[0]!.id,);
+        expect(r.asset.content_hash,).toBe(local[0]!.content_hash,);
+      }
+      expect(results.filter((r,) => !r.duplicate).length,).toBe(1,);
+      expect(results.filter((r,) => r.duplicate).length,).toBe(1,);
+    } finally {
+      await dbA.destroy();
+      await dbB.destroy();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+      rmSync(foreignDir, { recursive: true, force: true, },);
+      rmSync(root, { recursive: true, force: true, },);
     }
   });
 });
