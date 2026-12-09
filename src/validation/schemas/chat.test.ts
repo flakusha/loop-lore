@@ -321,12 +321,21 @@ describe("ChatMarkReadBody / BatchIdsBody — required-field contracts", () => {
   });
 
   test("BatchIdsBody accepts a single-item ids array", () => {
-    expect(Value.Check(BatchIdsBody, body({ ids: ["one",], },),),).toBe(true,);
+    expect(Value.Check(BatchIdsBody, body({ ids: [crypto.randomUUID(),], },),),).toBe(true,);
+  });
+
+  test("BatchIdsBody accepts exactly 200 ids", () => {
+    const ids = Array.from({ length: 200, }, () => crypto.randomUUID(),);
+    expect(Value.Check(BatchIdsBody, body({ ids, },),),).toBe(true,);
   });
 
   test("BatchIdsBody rejects more than 200 ids", () => {
-    const ids = Array.from({ length: 201, }, (_, index,) => `id-${index}`,);
+    const ids = Array.from({ length: 201, }, () => crypto.randomUUID(),);
     expect(Value.Check(BatchIdsBody, body({ ids, },),),).toBe(false,);
+  });
+
+  test("BatchIdsBody rejects a malformed id", () => {
+    expect(Value.Check(BatchIdsBody, body({ ids: ["not-a-uuid",], },),),).toBe(false,);
   });
 
 
