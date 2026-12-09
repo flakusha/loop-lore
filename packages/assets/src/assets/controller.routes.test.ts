@@ -426,6 +426,28 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
     }
   });
 
+  test("minted token is rejected after visibility changes", async () => {
+    const fx = await seed();
+    try {
+      const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
+        c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
+      },);
+      const mint = await app.handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
+      );
+      expect(mint.status,).toBe(200,);
+      const { url, } = (await mint.json()) as { url: string };
+
+      await fx.db.updateTable("assets",).set({ visibility: AssetVisibility.Public, },).where("id", "=", fx.assetId,)
+        .execute();
+
+      const res = await app.handle(new Request(new URL(url, "http://localhost",),),);
+      expect(res.status,).toBe(403,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
   test("401 when unauthenticated — a guest cannot mint a token", async () => {
     const fx = await seed();
     try {

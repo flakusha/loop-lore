@@ -35,7 +35,7 @@ import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { handleServeCompressed, resolveAsset, signedUrlAuth, } from "./serve-handlers";
 import { handleDownload, handleServeRaw, } from "./serve-raw";
 import { createAsset, getAsset, } from "./service";
-import { signAssetUrl, } from "./signed-url";
+import { assetSigningEpoch, signAssetUrl, } from "./signed-url";
 import { makeMinimalPng, makeMinimalWebp, } from "./test-helpers";
 
 const SECRET = "serve-handlers-test-hmac-secret-0123456789";
@@ -248,6 +248,48 @@ describe("handleServeRaw", () => {
 
       expect(res.status,).toBe(200,);
       expect(Buffer.compare(Buffer.from(await res.arrayBuffer(),), fx.bytes,),).toBe(0,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("signed token minted before a visibility change is rejected", async () => {
+    const fx = await seed();
+    try {
+      const asset = await getAsset(fx.db, fx.assetId,);
+      if (!asset) { throw new Error("fixture asset missing",); }
+      const { token, expiresAt, } = await signAssetUrl({
+        secret: SECRET,
+        assetId: fx.assetId,
+        ownerId: fx.ownerId,
+        action: "raw",
+        epoch: assetSigningEpoch(asset, [],),
+      },);
+      const serveWithToken = () =>
+        handleServeRaw({
+          database: fx.db,
+          assetId: fx.assetId,
+          uploadDir: fx.uploadDir,
+          actorId: null,
+          actorRole: null,
+          signedUrlSecret: SECRET,
+          signedUrlToken: token,
+          signedUrlExpires: expiresAt,
+          signedUrlAction: "raw",
+        },);
+
+      const before = await serveWithToken();
+      expect(before.status,).toBe(200,);
+      await before.arrayBuffer();
+
+      await fx.db
+        .updateTable("assets",)
+        .set({ visibility: AssetVisibility.Public, },)
+        .where("id", "=", fx.assetId,)
+        .execute();
+
+      const after = await serveWithToken();
+      expect(after.status,).toBe(403,);
     } finally {
       await cleanup(fx,);
     }

@@ -13,9 +13,12 @@
  * A signed URL looks like:
  *   /api/assets/:id/raw?expires=<epochMs>&sig=<base64url(HMAC)>
  *
- * The signature is HMAC-SHA256 over the string `${action}:${assetId}:${expiresAtMs}`,
- * base64url-encoded. Tokens are bound to a single asset + serve action and
- * expire at `expiresAtMs`. Verification is constant-time.
+ * The signature is HMAC-SHA256 over the string
+ * `${action}:${assetId}:${expiresAtMs}:${ownerId}`, base64url-encoded, or over
+ * `v2:${action}:${assetId}:${expiresAtMs}:${ownerId}:${epoch}` when an asset
+ * authorization epoch is supplied (see `assetSigningEpoch`). Tokens are bound to a
+ * single asset + serve action and expire at `expiresAtMs`. Verification is
+ * constant-time.
  *
  * Uses the Web Crypto API (same as src/auth/jwt.ts). No external deps.
  */
@@ -118,11 +121,14 @@ function clampExpirySeconds(requested: number | undefined,): number {
 /**
  * Canonical signed payload. The owner id is bound in so a token stops
  * verifying as soon as ownership changes; actor ids are UUIDs and never
- * contain the `:` separator.
+ * contain the `:` separator. An optional epoch binds the rest of the asset
+ * authorization state (visibility, encryption tier, shares); without one the
+ * original owner-only payload is kept for legacy minters.
  * @param action
  * @param assetId
  * @param expiresAt
  * @param ownerId
+ * @param epoch
  * @returns the string the HMAC covers
  */
 function signedPayload(
@@ -130,8 +136,26 @@ function signedPayload(
   assetId: string,
   expiresAt: number,
   ownerId: string,
+  epoch?: string,
 ): string {
-  return `${action}:${assetId}:${expiresAt}:${ownerId}`;
+  const base = `${action}:${assetId}:${expiresAt}:${ownerId}`;
+  return epoch === undefined ? base : `v2:${base}:${epoch}`;
+}
+
+/**
+ * Asset authorization epoch: a stable fingerprint of the asset state a signed
+ * URL is bound to. Any owner, visibility, encryption-tier or share-set change
+ * yields a different epoch, so a token minted under the old state stops
+ * verifying. Share ids are sorted, so row order never matters.
+ * @param asset - Asset row fields that gate access
+ * @param shareIds - Ids of the asset share grants
+ * @returns the epoch string embedded in the signed payload
+ */
+export function assetSigningEpoch(
+  asset: { owner_id: string; visibility: string; encryption_tier: string },
+  shareIds: readonly string[],
+): string {
+  return `${asset.owner_id}:${asset.visibility}:${asset.encryption_tier}:${[...shareIds,].sort().join(",",)}`;
 }
 
 // ── Public API ────────────────────────────────────────────────
@@ -145,13 +169,19 @@ export interface SignAssetUrlOpts {
   action: SignedUrlAction;
   /** Lifetime in seconds from now. Defaults to 900, capped at 3600. */
   expiresInSeconds?: number;
+  /**
+   * Asset authorization epoch (see `assetSigningEpoch`). When set, the token
+   * stops verifying as soon as the asset owner, visibility, encryption tier,
+   * or share set changes.
+   */
+  epoch?: string;
   /** Injection point for deterministic tests. */
   now?: number;
 }
 
 /** */
 export interface SignedUrlToken {
-  /** base64url HMAC-SHA256 signature over `${action}:${assetId}:${expiresAt}:${ownerId}`. */
+  /** base64url HMAC-SHA256 signature over the signed payload (see module docs). */
   token: string;
   /** Expiry as epoch milliseconds. */
   expiresAt: number;
@@ -167,7 +197,7 @@ export async function signAssetUrl(opts: SignAssetUrlOpts,): Promise<SignedUrlTo
   const expiresAt = now + clampExpirySeconds(opts.expiresInSeconds,) * 1000;
 
   const encoder = new TextEncoder();
-  const payload = signedPayload(opts.action, opts.assetId, expiresAt, opts.ownerId,);
+  const payload = signedPayload(opts.action, opts.assetId, expiresAt, opts.ownerId, opts.epoch,);
   const key = await importSecretKey(opts.secret,);
   const signature = await crypto.subtle.sign(
     "HMAC",
@@ -189,6 +219,8 @@ export interface VerifyAssetUrlOpts {
   action: SignedUrlAction;
   /** Expiry (epoch ms) extracted from the signed URL query. */
   expiresAt: number;
+  /** Asset authorization epoch the token must have been minted under. */
+  epoch?: string;
   /** Injection point for deterministic tests. */
   now?: number;
 }
@@ -200,8 +232,9 @@ export type SignedUrlVerifyResult =
 
 /**
  * Verify a signed URL token for an asset + action at the given expiry.
- * Recomputes the HMAC over `${action}:${assetId}:${expiresAt}:${ownerId}` and compares
- * constant-time; rejects on bad signature or expiry.
+ * Recomputes the HMAC over the signed payload (owner, plus the authorization
+ * epoch when supplied) and compares constant-time; rejects on bad signature or
+ * expiry.
  * @param opts
  * @returns void
  */
@@ -212,7 +245,7 @@ export async function verifyAssetUrl(opts: VerifyAssetUrlOpts,): Promise<SignedU
 
   try {
     const encoder = new TextEncoder();
-    const payload = signedPayload(opts.action, opts.assetId, opts.expiresAt, opts.ownerId,);
+    const payload = signedPayload(opts.action, opts.assetId, opts.expiresAt, opts.ownerId, opts.epoch,);
     const key = await importSecretKey(opts.secret,);
     const signature = await crypto.subtle.sign(
       "HMAC",
