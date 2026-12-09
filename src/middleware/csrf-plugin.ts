@@ -121,11 +121,15 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
       if (cookieHeader === null) { return; }
       // Elysia mutation point — `ctx.set.headers` is a plain object (not a
       // Headers instance) in Elysia 1.4, so direct assignment is the
-      // supported API. This middleware is the sole writer of the
-      // `csrf_token` Set-Cookie today; if a future middleware also writes
-      // Set-Cookie on the same response, switch to array form
-      // (`c.set.headers["set-cookie"] = [cookieHeader, other]`).
-      c.set.headers["set-cookie"] = cookieHeader;
+      // supported API. Never clobber another Set-Cookie: an exempt session-
+      // minting POST (login/register/demo-login) sets `ll_token` in the same
+      // response, so merge into array form instead of overwriting it.
+      const existing = c.set.headers["set-cookie"];
+      c.set.headers["set-cookie"] = existing === undefined
+        ? cookieHeader
+        : Array.isArray(existing,)
+        ? [...existing, cookieHeader,]
+        : [existing, cookieHeader,];
     },
   };
 }
