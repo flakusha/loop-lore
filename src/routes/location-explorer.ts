@@ -16,10 +16,7 @@ import { safeJsonParse, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * World access (owner, admin, member, or public+authenticated). Returns a denied Response or null when OK.

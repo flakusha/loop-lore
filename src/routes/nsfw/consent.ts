@@ -26,14 +26,11 @@ import { getChatParticipantUserIds, } from "../../middleware/nsfw-gate/access";
 import { hasActiveConsent, recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { NsfwConsentBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import { log, } from "./shared";
 import type { HandlerOpts, } from "./types";
 
 /** Session identity attached by the auth middleware. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 
 /** Raw request body kept by the `parse` hook for the closed-DTO re-check. */
 interface RawBodyContext {

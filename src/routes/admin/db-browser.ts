@@ -14,12 +14,9 @@ import { SCHEMA, } from "../../db/schema-manifest";
 import { redactCredentials, } from "../../integrations/secrets";
 import { can, } from "../../users/permissions";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 const DEFAULT_LIMIT = 50;

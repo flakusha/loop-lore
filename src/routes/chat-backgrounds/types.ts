@@ -4,10 +4,6 @@
 /**
  * Chat backgrounds — shared route options type.
  */
-import type { Kysely, } from "kysely";
-import type { DB, } from "../../db/schema";
+export type { HandlerOpts, } from "../http-utils/handler-context";
 
 /** */
-export interface HandlerOpts {
-  database: Kysely<DB>;
-}

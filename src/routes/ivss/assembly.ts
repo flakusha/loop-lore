@@ -13,11 +13,8 @@ import { assembleScenario, getAssembly, listAssemblies, } from "../../generation
 import type { IvssComfyClient, IvssWorkflowLoader, } from "../../generation/ivss/run-pipeline";
 import { ComfyUIClient, } from "../../generation/providers/comfyui";
 import { HttpStatus, type HttpStatusCode, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 /**

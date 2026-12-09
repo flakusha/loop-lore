@@ -14,12 +14,9 @@
 import { type Context, Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
 
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 type Ctx = Context & AuthContext;
 
 const DEFAULT_LIMIT = 50;

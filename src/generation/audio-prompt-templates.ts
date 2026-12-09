@@ -20,6 +20,7 @@ import {
   pickModalityTemplate,
   resolveModalityTemplate,
 } from "./modality-templates/shared";
+import type { PromptTemplateMessage, } from "./prompt-templates/types";
 
 /** Builtin profiles + default registry (construction in audio-prompt-profiles.ts). */
 import {
@@ -106,10 +107,7 @@ export interface ResolvedAudioProfile {
 }
 
 /** */
-export interface AudioPromptMessage {
-  role: "system" | "user";
-  content: string;
-}
+export type AudioPromptMessage = PromptTemplateMessage;
 
 // ── Resolution + message building ───────────────────────────
 

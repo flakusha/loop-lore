@@ -222,6 +222,8 @@ export {
   listChatPolls,
   type ListPollsResult,
   type MessagePoll,
+  type PollParams,
+  type PollResult,
   type PollTally,
   votePoll,
   type VotePollResult,

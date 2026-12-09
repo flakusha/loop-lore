@@ -38,10 +38,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {

@@ -20,6 +20,7 @@ import {
   pickModalityTemplate,
   resolveModalityTemplate,
 } from "./modality-templates/shared";
+import type { PromptTemplateMessage, } from "./prompt-templates/types";
 
 /** Builtin profiles + default registry (construction in video-prompt-profiles.ts). */
 import { BUILTIN_VIDEO_PROFILES, DEFAULT_VIDEO_PROFILE_REGISTRY, } from "./video-prompt-profiles";
@@ -95,10 +96,7 @@ export interface ResolvedVideoProfile {
 }
 
 /** */
-export interface VideoPromptMessage {
-  role: "system" | "user";
-  content: string;
-}
+export type VideoPromptMessage = PromptTemplateMessage;
 
 // ── Resolution + message building ───────────────────────────
 

@@ -42,12 +42,21 @@ export interface MessagePoll {
   viewerOptionIdxs: number[];
 }
 
-/** */
-export interface CreatePollParams {
+/** Parameters every single-poll operation shares. */
+export interface PollParams {
   database: Kysely<DB>;
   messageId: string;
   userId: string;
   userRole: string | null;
+}
+
+/** Result every single-poll operation returns. */
+export type PollResult =
+  | { ok: true; poll: MessagePoll }
+  | { ok: false; error: ServiceError };
+
+/** */
+export interface CreatePollParams extends PollParams {
   question: string;
   options: string[];
   multi: boolean;
@@ -55,36 +64,21 @@ export interface CreatePollParams {
 }
 
 /** */
-export type CreatePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type CreatePollResult = PollResult;
 
 /** */
-export interface VotePollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
+export interface VotePollParams extends PollParams {
   optionIdx: number;
 }
 
 /** */
-export type VotePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type VotePollResult = PollResult;
 
 /** */
-export interface ClosePollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
-}
+export type ClosePollParams = PollParams;
 
 /** */
-export type ClosePollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type ClosePollResult = PollResult;
 
 /** */
 export interface ListPollsParams {
@@ -100,17 +94,10 @@ export type ListPollsResult =
   | { ok: false; error: ServiceError };
 
 /** */
-export interface GetPollParams {
-  database: Kysely<DB>;
-  messageId: string;
-  userId: string;
-  userRole: string | null;
-}
+export type GetPollParams = PollParams;
 
 /** */
-export type GetPollResult =
-  | { ok: true; poll: MessagePoll }
-  | { ok: false; error: ServiceError };
+export type GetPollResult = PollResult;
 
 // ── Limits ─────────────────────────────────────────────────────────────────
 
