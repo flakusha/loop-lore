@@ -301,4 +301,60 @@ describe("deleteAsset", () => {
       rmSync(uploadDir, { recursive: true, force: true, },);
     }
   });
+
+  test("removes matching asset backup records and keeps unrelated ones", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-del-",),);
+    try {
+      await seedWithFile(db, uploadDir,);
+      const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
+        .executeTakeFirstOrThrow();
+
+      const otherAssetId = "00000000-0000-4000-8000-0000000000d1";
+      const matchingId = "backup-match";
+      const unrelatedId = "backup-other";
+
+      await db.insertInto("backup_records",).values({
+        id: matchingId,
+        resource_type: "asset",
+        owner_id: owner.id,
+        content_hash: "hash-match",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: ASSET_ID, storagePath: STORAGE_PATH, },),
+      },).execute();
+      await db.insertInto("backup_records",).values({
+        id: unrelatedId,
+        resource_type: "asset",
+        owner_id: owner.id,
+        content_hash: "hash-other",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: otherAssetId, storagePath: "raw/other.png", },),
+      },).execute();
+      await db.insertInto("backup_records",).values({
+        id: "backup-other-owner",
+        resource_type: "asset",
+        owner_id: "other-owner",
+        content_hash: "hash-owner",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: ASSET_ID, storagePath: STORAGE_PATH, },),
+      },).execute();
+
+      expect(await deleteAsset({ database: db, assetId: ASSET_ID, uploadDir, },),).toBe(true,);
+
+      const matching = await db.selectFrom("backup_records",).select("id",).where("id", "=", matchingId,)
+        .executeTakeFirst();
+      expect(matching,).toBeUndefined();
+
+      const unrelated = await db.selectFrom("backup_records",).select("id",).where("id", "=", unrelatedId,)
+        .executeTakeFirst();
+      expect(unrelated?.id,).toBe(unrelatedId,);
+
+      const otherOwner = await db.selectFrom("backup_records",).select("id",).where("id", "=", "backup-other-owner",)
+        .executeTakeFirst();
+      expect(otherOwner?.id,).toBe("backup-other-owner",);
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+    }
+  });
 });

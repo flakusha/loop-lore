@@ -45,6 +45,13 @@ export async function updateAssetVisibility({
  * @param root0.sharedById
  * @returns void
  */
+export class ShareTargetNotFoundError extends Error {
+  constructor() {
+    super("Share target not found",);
+    this.name = "ShareTargetNotFoundError";
+  }
+}
+
 export async function shareAsset({
   database,
   assetId,
@@ -55,6 +62,14 @@ export async function shareAsset({
   if (!asset) { return null; }
   if (asset.owner_id !== sharedById) { return null; }
 
+  const existing = await database
+    .selectFrom("asset_shares",)
+    .selectAll()
+    .where("asset_id", "=", assetId,)
+    .where("shared_with_id", "=", sharedWithId,)
+    .executeTakeFirst();
+  if (existing) { return existing; }
+
   const id = uid();
   try {
     await database
@@ -62,12 +77,24 @@ export async function shareAsset({
       .values({ id, asset_id: assetId, shared_with_id: sharedWithId, shared_by_id: sharedById, },)
       .execute();
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error,);
+    if (/FOREIGN KEY constraint failed/i.test(msg,)) {
+      throw new ShareTargetNotFoundError();
+    }
+    if (/UNIQUE constraint failed|constraint failed.*unique/i.test(msg,)) {
+      const row = await database
+        .selectFrom("asset_shares",)
+        .selectAll()
+        .where("asset_id", "=", assetId,)
+        .where("shared_with_id", "=", sharedWithId,)
+        .executeTakeFirst();
+      if (row) { return row; }
+    }
     getChildLogger("assets:shares",)?.warn(
-      "share insert failed (duplicate or FK)",
+      "share insert failed",
       { error: error instanceof Error ? error.stack ?? error.message : String(error,), },
     );
-
-    return null; /* duplicate or FK failure */
+    return null; /* unknown insert failure */
   }
 
   // Auto-escalate visibility to shared only after the share row exists: the

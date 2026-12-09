@@ -379,6 +379,27 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       await cleanup(fx,);
     }
   });
+
+  test("400 when the asset is encrypted", async () => {
+    const fx = await seed();
+    try {
+      await fx.db
+        .updateTable("assets",)
+        .set({ encryption_tier: "standard", encrypted_key_id: "test-key-id", },)
+        .where("id", "=", fx.assetId,)
+        .execute();
+      const res = await makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
+        c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
+      },).handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(400,);
+      expect(await res.text(),).toContain("Signed URLs are not supported for encrypted assets",);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
 });
 
 describe("asset links", () => {

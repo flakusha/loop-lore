@@ -15,7 +15,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { AssetType, } from "../../../../../src/db/enums";
 import { createTestDb, } from "../../../../../src/test-utils/create-test-db";
-import { insertUsers, } from "../../../../../src/test-utils/insert-helpers";
+import { insertAssets, insertUsers, } from "../../../../../src/test-utils/insert-helpers";
 import { describePristine, } from "../../../../../src/test-utils/pristine";
 import { makeMinimalPng, } from "../test-helpers";
 import { createAsset, hashBuffer, } from "./create";
@@ -222,6 +222,63 @@ describeReal("createAsset coverage", () => {
   test("hashBuffer returns 64-char hex for any input", () => {
     expect(hashBuffer(Buffer.from("test",),),).toHaveLength(64,);
     expect(hashBuffer(Buffer.from("",),),).toHaveLength(64,);
+  });
+
+  test("a failed fallback insert (foreign-winner null-hash path) removes stored bytes and thumbnail", async () => {
+    const { db, sqlite, } = await createTestDb();
+    await insertUsers(db, "foreign-fail-owner", "Foreign Fail Owner",);
+    const ownerId = await ownerIdFor(db, "foreign-fail-owner",);
+    const buffer = makeMinimalPng(7, 5,);
+    const contentHash = hashBuffer(buffer,);
+    const fileCount = (): number =>
+      readdirSync(uploadDir, { recursive: true, },)
+        .filter((entry,) => statSync(join(uploadDir, String(entry,),),).isFile())
+        .length;
+
+    try {
+      // A foreign row holds the same dedupe key but its bytes live outside this
+      // instance's upload dir, so createAsset takes the foreign-winner fallback
+      // branch (insert with content_hash: null).
+      const conflictingPath = join(tmpdir(), "foreign-outside", "raw", "aa", "bb", "foreign.png",);
+      await insertAssets(
+        db,
+        ownerId,
+        "foreign.png",
+        "image/png",
+        AssetType.Image,
+        buffer.length,
+        conflictingPath,
+        { content_hash: contentHash, encryption_tier: "public", encrypted_key_id: null, },
+      );
+
+      // Force the fallback insert (the only NULL-content_hash insert in this
+      // flow) to fail deterministically.
+      sqlite.exec(
+        "CREATE TRIGGER fail_null_hash_insert BEFORE INSERT ON assets WHEN NEW.content_hash IS NULL BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+      );
+
+      const before = fileCount();
+      await expect(
+        createAsset({
+          database: db,
+          uploadDir,
+          input: {
+            ownerId,
+            filename: "pic.png",
+            mimeType: "image/png",
+            assetType: AssetType.Image,
+            sizeBytes: buffer.length,
+            buffer,
+          },
+        },),
+      ).rejects.toThrow();
+
+      // The bytes and thumbnail written before the failed fallback insert must
+      // not outlive the failed row.
+      expect(fileCount(),).toBe(before,);
+    } finally {
+      sqlite.close();
+    }
   });
 
   afterAll(() => {
