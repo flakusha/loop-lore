@@ -49,9 +49,15 @@ describe("Registration flow E2E", () => {
     test("registers a new user and redirects to chat", async () => {
       const page = await ctx.openPage();
       const errors = trackPageErrors(page, {
-        // Allowlist benign 401 console noise during the auth transition; the
-        // real assertion is the user row + redirect below.
-        allowlist: [/status of 401 \(Unauthorized\)/,],
+        // Allowlist benign auth-transition console noise: the pre-redirect
+        // 401 and the /views/chat setup banner fetch of the admin-gated
+        // /api/v1/setup/state, which always answers 403 for a freshly
+        // registered non-admin user. The real assertion is the user row +
+        // redirect below.
+        allowlist: [
+          /status of 401 \(Unauthorized\)/,
+          /status of 403 \(Forbidden\) \[[^\]]*\/api\/v1\/setup\/state/,
+        ],
       },);
 
       try {
