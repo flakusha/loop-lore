@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { ResolvedModelCapabilities, } from "../../../admin/model-capabilities-types";
 import type { ModelInfo, } from "../../../generation/providers/types";
 
 /** */
@@ -52,25 +53,8 @@ export interface DiscoverInfo {
 
 export type { ModelInfo, };
 
-/** */
-export interface ModelCapabilityEntry {
-  providerId: string;
-  modelId: string;
-  contextWindow: number | null;
-  maxOutput: number | null;
-  supportsTools: boolean;
-  supportsVision: boolean;
-  supportsThinking: boolean;
-  modalities: string[];
-  paramSize: string | null;
-  ownedBy: string | null;
-  isStale: boolean;
-  lastSeen: string;
-  userOverride: boolean;
-  notes: string | null;
-  /** Admin-authored native locale (rescan-protected). */
-  nativeLocale: string | null;
-}
+/** Effective capability entry as the admin models panel renders it. */
+export type ModelCapabilityEntry = ResolvedModelCapabilities;
 
 /** A flat, deduplicated fine-tune candidate row (provider × model). */
 export interface FineTuneCandidate {

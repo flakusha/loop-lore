@@ -20,7 +20,7 @@ export interface BrowserEncodeResult {
 /**
  * @param data
  */
-async function tryGzipCompress(data: Uint8Array,): Promise<Uint8Array | null> {
+export async function tryGzipCompress(data: Uint8Array,): Promise<Uint8Array | null> {
   if (typeof CompressionStream === "undefined") { return null; }
   try {
     const stream = new CompressionStream("gzip",);
@@ -94,7 +94,7 @@ type BrotliStreamCtor = new(
 /**
  * @param data
  */
-async function tryBrotliCompress(data: Uint8Array,): Promise<Uint8Array | null> {
+export async function tryBrotliCompress(data: Uint8Array,): Promise<Uint8Array | null> {
   if (typeof CompressionStream === "undefined") { return null; }
   try {
     const BrotliWithLevel = CompressionStream as unknown as BrotliStreamCtor;

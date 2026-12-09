@@ -4,24 +4,15 @@
 import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
-import type { SettingsState, } from "./types";
+import type {
+  QuotaGaugeDimension,
+  QuotaGaugeResource,
+  SettingsState,
+} from "./types";
 
 const log = rootLog.child({ module: "settings-quota", },);
 
-export interface QuotaGaugeDimension {
-  key: string;
-  used: number;
-  ceiling: number | null;
-}
-
-export interface QuotaGaugeResource {
-  id: string;
-  provider: string;
-  type: string;
-  status: string;
-  overQuota: boolean;
-  dimensions: QuotaGaugeDimension[];
-}
+export type { QuotaGaugeDimension, QuotaGaugeResource, };
 
 /**
  * 0..1 fraction of a ceiling consumed; unlimited (null/0) reads as 0.
