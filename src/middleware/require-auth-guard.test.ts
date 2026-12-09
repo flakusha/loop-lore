@@ -10,6 +10,7 @@ import {
   isGuestReadPath,
   isGuestReadRequest,
   isIntegrationAgentPath,
+  matchesPluginRoutePath,
   requireAuthGuard,
   stripApiVersion,
 } from "./require-auth-guard";
@@ -96,6 +97,20 @@ describe("isAllowlisted", () => {
   test("non-guest anonymous GET to guest paths is denied", () => {
     expect(isAllowlisted("GET", "/api/v1/worlds/abc", null,),).toBe(false,);
     expect(isAllowlisted("GET", "/api/v1/chats", null,),).toBe(false,);
+  });
+});
+
+describe("matchesPluginRoutePath", () => {
+  test("matches exactly, never by substring", () => {
+    expect(matchesPluginRoutePath("/plugin", "/plugin",),).toBe(true,);
+    expect(matchesPluginRoutePath("/api/v1/plugin-extra", "/plugin",),).toBe(false,);
+    expect(matchesPluginRoutePath("/api/v1/plugins", "/plugin",),).toBe(false,);
+  });
+
+  test("a :param route segment matches exactly one segment", () => {
+    expect(matchesPluginRoutePath("/plugin/abc", "/plugin/:id",),).toBe(true,);
+    expect(matchesPluginRoutePath("/plugin/abc/def", "/plugin/:id",),).toBe(false,);
+    expect(matchesPluginRoutePath("/plugin", "/plugin/:id",),).toBe(false,);
   });
 });
 
