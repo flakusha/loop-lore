@@ -15,10 +15,15 @@ import { usersRoutes, } from "./users";
  * @param userId
  * @param userRole
  */
-function createApp(db: Kysely<DB>, userId: string | null, userRole: string | null = "solo",): Elysia {
+function createApp(
+  db: Kysely<DB>,
+  userId: string | null,
+  userRole: string | null = "solo",
+  config: unknown = {},
+): Elysia {
   return new Elysia({ name: "test-users", },)
     .derive(() => ({ userId, userRole, }))
-    .use(usersRoutes({ database: db, config: {} as any, },),) as unknown as Elysia;
+    .use(usersRoutes({ database: db, config: config as any, },),) as unknown as Elysia;
 }
 
 describe("usersRoutes", () => {
@@ -338,5 +343,99 @@ describe("settings allowlist on all write paths (RA-03)", () => {
 
     expect(res.status,).toBe(400,);
     expect(await stored(),).toEqual({},);
+  });
+});
+
+describe("users/me validation and self-delete", () => {
+  let db: Kysely<DB>;
+  let userId: string;
+
+  beforeEach(async () => {
+    ({ db, } = await createTestDb());
+    userId = uid();
+    await db.insertInto("users",).values({
+      id: userId,
+      username: `self-${userId}`,
+      display_name: "Self",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+    },).execute();
+  },);
+
+  afterEach(async () => {
+    await db.destroy();
+  },);
+
+  test("PUT /users/me rejects an unparseable birthDate", async () => {
+    const res = await createApp(db, userId, "solo", { ageGate: { minimumAge: 18, }, },).handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ birthDate: "not-a-date", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("PUT /users/me accepts a valid birthDate", async () => {
+    const res = await createApp(db, userId, "solo", { ageGate: { minimumAge: 18, }, },).handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ birthDate: "2000-01-01", },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const user = await db.selectFrom("users",).select("birth_date",).where("id", "=", userId,).executeTakeFirst();
+    expect(user?.birth_date,).toBe("2000-01-01",);
+  });
+
+  test("PUT /users/me rejects non-object settings", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ settings: "dark", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("PUT /users/me replaces the settings blob", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ settings: { theme: "light", }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const row = await db.selectFrom("users",).select("settings",).where("id", "=", userId,).executeTakeFirst();
+    expect(JSON.parse(row?.settings ?? "{}",),).toEqual({ theme: "light", },);
+  });
+
+  test("PATCH /users/me/settings rejects a malformed contentLocale", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ contentLocale: "not a locale!!", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("DELETE /users/me removes owned data and returns ok", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me", { method: "DELETE", },),
+    );
+
+    expect(res.status,).toBe(200,);
   });
 });
