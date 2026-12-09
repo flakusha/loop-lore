@@ -20,6 +20,7 @@ import { getSqliteDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
+import { isAssetBackupCancelled, } from "./asset-backup-cleanup";
 import {
   BACKUP_PRUNE_KEEP_DEFAULT,
   type BackupHook,
@@ -103,7 +104,7 @@ export function isBackupSchedulingEnabled(): boolean {
 /** Outcome of one schedule attempt; `scheduled: false` never throws. */
 export interface ScheduleResult {
   scheduled: boolean;
-  reason?: "disabled" | "trigger-disabled" | "no-storage" | "failed";
+  reason?: "disabled" | "trigger-disabled" | "no-storage" | "cancelled" | "failed";
 }
 
 interface ScheduleInput {
@@ -268,6 +269,8 @@ export async function scheduleAssetUploadBackup(
     messageId?: string;
   },
 ): Promise<ScheduleResult> {
+  // The asset is gone: a backup would only store a row nothing can restore.
+  if (isAssetBackupCancelled(input.assetId,)) { return { scheduled: false, reason: "cancelled", }; }
   let ref: Record<string, unknown> = {
     ...(input.storagePath !== undefined ? { storagePath: input.storagePath, } : {}),
     ...(input.mimeType !== undefined ? { mimeType: input.mimeType, } : {}),

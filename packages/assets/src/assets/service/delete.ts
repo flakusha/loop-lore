@@ -14,6 +14,8 @@ import { AssetAlphaStatus, AssetLinkEntity, } from "../../../../../src/db/enums"
 import type { DB, } from "../../../../../src/db/schema";
 import { MATTING_SOURCE_LABEL, } from "../../../../../src/generation/matting/service";
 import { getChildLogger, } from "../../../../../src/logger";
+import { cancelAssetBackups, deleteAssetBackups, } from "../../../../../src/resource/asset-backup-cleanup";
+import { awaitPendingBackupWrites, } from "../../../../../src/resource/external-storage";
 import { deleteFile, } from "./file-system";
 import { deleteAssetTags, } from "./tags";
 import type { DeleteAssetOpts, } from "./types";
@@ -117,20 +119,18 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
     await trx.deleteFrom("assets",).where("id", "=", assetId,).execute();
   },);
 
-  // Best-effort: drop backup records that reference this asset. Asset-upload
-  // backups are stored as backup_records (resource_type='asset', owner_id)
-  // with payload JSON containing "assetId". A cleanup failure must not fail
+  // Best-effort: cancel scheduled asset backups and drop the rows already
+  // stored. Asset-upload backups live in backup_records (resource_type='asset')
+  // with the asset id in the payload JSON. Cancelling first stops a new
+  // schedule, draining the write chain catches one already in flight, and the
+  // payload parse removes whatever landed. A cleanup failure must not fail
   // the delete.
   try {
-    const assetIdPattern = `%"assetId":"${assetId}"%`;
-    await database
-      .deleteFrom("backup_records",)
-      .where("resource_type", "=", "asset",)
-      .where("owner_id", "=", asset.owner_id,)
-      .where("payload", "like", assetIdPattern,)
-      .execute();
+    cancelAssetBackups(assetId,);
+    await awaitPendingBackupWrites();
+    await deleteAssetBackups(database, asset.owner_id, assetId,);
   } catch (error: unknown) {
-    getLog()?.warn("asset backup record cleanup failed", {
+    getLog()?.warn("asset backup cleanup failed", {
       assetId,
       ownerId: asset.owner_id,
       error: error instanceof Error ? error.message : String(error,),

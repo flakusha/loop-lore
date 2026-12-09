@@ -336,6 +336,11 @@ export async function writeBackup(db: Kysely<DB>, opts: WriteBackupOpts,): Promi
   }
 }
 
+/** Wait for queued backup writes, so a later cleanup sees all of them. */
+export async function awaitPendingBackupWrites(): Promise<void> {
+  await backupWriteChain;
+}
+
 /**
  * Integrity check: re-hash the stored payload against `content_hash`.
  * @throws {HashMismatchError} on tamper or corruption

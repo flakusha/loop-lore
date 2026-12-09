@@ -16,6 +16,12 @@ import { createLogger, } from "../logger";
 import { createTestDb, destroyTestDb, } from "../test-utils/create-test-db";
 import { jsonStringifyOr, } from "../utils";
 import {
+  cancelAssetBackups,
+  deleteAssetBackups,
+  isAssetBackupCancelled,
+  resetAssetBackupCancellations,
+} from "./asset-backup-cleanup";
+import {
   configureBackupScheduling,
   isBackupSchedulingEnabled,
   resetBackupScheduling,
@@ -26,9 +32,11 @@ import {
 } from "./backup-scheduler";
 import {
   addStorageResource,
+  awaitPendingBackupWrites,
   type BackupHook,
   listBackups,
   registerBackupHook,
+  writeBackup,
 } from "./external-storage";
 
 let testDb: Kysely<DB>;
@@ -267,5 +275,103 @@ describe("backup-scheduler", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true, },);
     }
+  });
+
+  test("a cancelled asset is not scheduled again", async () => {
+    resetBackupScheduling();
+    resetAssetBackupCancellations();
+    try {
+      await addStorageResource(testDb, {
+        id: "sched-store-cancel",
+        ownerId: "sched-cancel-user",
+        kind: "s3",
+        endpoint: "https://s3.example.com/b",
+        secret: "sk-test",
+      },);
+
+      configureBackupScheduling({ enabled: true, },);
+      cancelAssetBackups("a-cancelled",);
+
+      const r = await scheduleAssetUploadBackup(testDb, {
+        ownerId: "sched-cancel-user",
+        assetId: "a-cancelled",
+        contentHash: "h",
+      },);
+
+      expect(r,).toEqual({ scheduled: false, reason: "cancelled", },);
+      expect(await listBackups(testDb, "sched-cancel-user",),).toHaveLength(0,);
+    } finally {
+      resetAssetBackupCancellations();
+      resetBackupScheduling();
+    }
+  });
+});
+
+describe("asset backup cleanup", () => {
+  test("cancellation state follows cancel and reset", () => {
+    resetAssetBackupCancellations();
+    try {
+      expect(isAssetBackupCancelled("a-state",),).toBe(false,);
+      cancelAssetBackups("a-state",);
+      expect(isAssetBackupCancelled("a-state",),).toBe(true,);
+      resetAssetBackupCancellations();
+      expect(isAssetBackupCancelled("a-state",),).toBe(false,);
+    } finally {
+      resetAssetBackupCancellations();
+    }
+  });
+
+  test("deleteAssetBackups removes only the matching asset's rows", async () => {
+    const ownerId = "cleanup-owner";
+    await testDb.insertInto("backup_records",).values([
+      {
+        id: "cleanup-match",
+        resource_type: "asset",
+        owner_id: ownerId,
+        content_hash: "h1",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: "a-target", },),
+      },
+      {
+        id: "cleanup-other-asset",
+        resource_type: "asset",
+        owner_id: ownerId,
+        content_hash: "h2",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: "a-other", },),
+      },
+      {
+        id: "cleanup-other-type",
+        resource_type: "chat",
+        owner_id: ownerId,
+        content_hash: "h3",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: "a-target", },),
+      },
+    ],).execute();
+
+    expect(await deleteAssetBackups(testDb, ownerId, "a-target",),).toBe(1,);
+
+    const remaining = await testDb.selectFrom("backup_records",).select("id",)
+      .where("owner_id", "=", ownerId,).orderBy("id",).execute();
+
+    expect(remaining.map((r,) => r.id),).toEqual(["cleanup-other-asset", "cleanup-other-type",],);
+  });
+
+  test("awaitPendingBackupWrites drains a queued write", async () => {
+    const ownerId = "await-owner";
+    const write = writeBackup(testDb, {
+      ownerId,
+      resourceType: "asset",
+      payload: JSON.stringify({ assetId: "a-await", },),
+    },);
+
+    await awaitPendingBackupWrites();
+
+    const row = await testDb.selectFrom("backup_records",).select("id",)
+      .where("owner_id", "=", ownerId,).executeTakeFirst();
+
+    expect(row,).toBeDefined();
+    await write;
   });
 });

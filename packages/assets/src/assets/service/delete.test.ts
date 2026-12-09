@@ -357,4 +357,62 @@ describe("deleteAsset", () => {
       rmSync(uploadDir, { recursive: true, force: true, },);
     }
   });
+
+  test("removes a backup whose payload only parses to the asset id", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-del-",),);
+    try {
+      await seedWithFile(db, uploadDir,);
+      const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
+        .executeTakeFirstOrThrow();
+      // Pretty-printed JSON: a text LIKE on `"assetId":"<id>"` misses the space.
+      await db.insertInto("backup_records",).values({
+        id: "backup-pretty",
+        resource_type: "asset",
+        owner_id: owner.id,
+        content_hash: "hash-pretty",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: ASSET_ID, }, null, 2,),
+      },).execute();
+
+      expect(await deleteAsset({ database: db, assetId: ASSET_ID, uploadDir, },),).toBe(true,);
+      const row = await db.selectFrom("backup_records",).select("id",).where("id", "=", "backup-pretty",)
+        .executeTakeFirst();
+      expect(row,).toBeUndefined();
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("a backup cleanup failure does not fail the delete", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "ll-asset-del-",),);
+    try {
+      await seedWithFile(db, uploadDir,);
+      const owner = await db.selectFrom("users",).select("id",).where("username", "=", OWNER,)
+        .executeTakeFirstOrThrow();
+      await db.insertInto("backup_records",).values({
+        id: "backup-blocked",
+        resource_type: "asset",
+        owner_id: owner.id,
+        content_hash: "hash-blocked",
+        server_hash: null,
+        payload: JSON.stringify({ assetId: ASSET_ID, },),
+      },).execute();
+      sqlite.exec(
+        "CREATE TRIGGER block_backup_delete BEFORE DELETE ON backup_records " +
+          "BEGIN SELECT RAISE(ABORT, 'simulated backup failure'); END;",
+      );
+
+      expect(await deleteAsset({ database: db, assetId: ASSET_ID, uploadDir, },),).toBe(true,);
+      expect(existsSync(join(uploadDir, STORAGE_PATH,),),).toBe(false,);
+      const record = await db.selectFrom("assets",).select("id",).where("id", "=", ASSET_ID,)
+        .executeTakeFirst();
+      expect(record,).toBeUndefined();
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+    }
+  });
 });
