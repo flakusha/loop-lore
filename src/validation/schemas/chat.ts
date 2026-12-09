@@ -231,8 +231,14 @@ export const ChatMarkReadBody = t.Object({
   messageId: t.String({ minLength: 1, },),
 },);
 
+/**
+ * Body for the chat batch routes (`POST /api/chats/batch/{archive,delete,export}`):
+ * the selected chat ids. Chats are UUID-keyed (`Id`) and the array is capped at
+ * the same 200-item envelope as the asset batch bodies, so one request cannot
+ * archive/delete/export an unbounded set.
+ */
 export const BatchIdsBody = t.Object({
-  ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },),
+  ids: t.Array(Id, { minItems: 1, maxItems: 200, },),
 },);
 
 // ── Chat owners (epic-chat-multi-ownership) ────────────────
