@@ -15,9 +15,7 @@ import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { forbidden, notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
-  rejectedSettingsKeys,
-  settingsKeysRejectedResponse,
-  SettingsUpdateAllowedKeys,
+  settingsBodyRejection,
   SuccessResponse,
   UserIdParams,
   UserProfileUpdateBody,
@@ -92,9 +90,9 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
               return jsonError({ message: "settings must be an object", status: HttpStatus.BadRequest, },);
             }
 
-            // Whole-blob writes obey the same closed allowlist (RA-03).
-            const rejectedKeys = rejectedSettingsKeys(body.settings as Record<string, unknown>,);
-            if (rejectedKeys.length > 0) { return settingsKeysRejectedResponse(rejectedKeys,); }
+            // Whole-blob writes obey the same allowlist and value shapes.
+            const rejection = settingsBodyRejection(body.settings as Record<string, unknown>,);
+            if (rejection) { return rejection; }
 
             const settingsResult = safeJsonStringify(body.settings,);
             if (!settingsResult.ok) {
@@ -162,24 +160,10 @@ export function manageRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             return jsonError({ message: "User not found", status: HttpStatus.NotFound, },);
           }
 
-          // Closed allowlist, same one PATCH /api/settings enforces: without it
-          // the whole body is spread into another user's settings blob.
-          const rejectedKeys = Object.keys(body,).filter(
-            (key,) => !(SettingsUpdateAllowedKeys as readonly string[]).includes(key,),
-          );
-
-          if (rejectedKeys.length > 0) {
-            // Same envelope PATCH /api/settings returns for the same rejection.
-            return Response.json(
-              {
-                error: "Unknown settings keys are not allowed",
-                code: "BAD_REQUEST",
-                details: { rejectedKeys, allowedKeys: [...SettingsUpdateAllowedKeys,], },
-                meta: { api_version: "1", },
-              },
-              { status: HttpStatus.BadRequest, },
-            );
-          }
+          // Closed allowlist and value shapes, same as PATCH /api/settings:
+          // without it the whole body is spread into another user's settings.
+          const rejection = settingsBodyRejection(body,);
+          if (rejection) { return rejection; }
 
           const currentSettings = current.settings ? jsonParseOr(current.settings, {},) : {};
           const merged = { ...currentSettings, ...body, };

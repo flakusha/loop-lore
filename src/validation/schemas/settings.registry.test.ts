@@ -8,6 +8,7 @@
 import { describe, expect, test, } from "bun:test";
 import { USER_SETTINGS, } from "../../../packages/core/src/config/sections/user-settings";
 import {
+  invalidSettingsValueKeys,
   rejectedSettingsKeys,
   SettingsUpdateAllowedKeys,
   SettingsUpdateBody,
@@ -63,5 +64,29 @@ describe("user settings registry contract", () => {
 
   test("unknown keys are still rejected", () => {
     expect(rejectedSettingsKeys({ theme: "dark", admin: true, },),).toEqual(["admin",],);
+  });
+
+  test("value validator accepts registry-valid values", () => {
+    expect(invalidSettingsValueKeys({
+      theme: "dark",
+      fontSize: 16,
+      detailLevel: "Basic",
+      customInstructions: null,
+      backupTypes: { chat: true, },
+      workflowSelections: { sdxl: "base", },
+    },),).toEqual([],);
+  });
+
+  test("value validator reports type, range, enum and record violations", () => {
+    expect(invalidSettingsValueKeys({ fontSize: "16", },),).toEqual(["fontSize",],);
+    expect(invalidSettingsValueKeys({ temperature: 3, },),).toEqual(["temperature",],);
+    expect(invalidSettingsValueKeys({ maxTokens: 1.5, },),).toEqual(["maxTokens",],);
+    expect(invalidSettingsValueKeys({ detailLevel: "Nope", },),).toEqual(["detailLevel",],);
+    expect(invalidSettingsValueKeys({ enterToSend: "yes", },),).toEqual(["enterToSend",],);
+    expect(invalidSettingsValueKeys({ backupTypes: { chat: "yes", }, },),).toEqual(["backupTypes",],);
+  });
+
+  test("value validator leaves keys outside the registry to the allowlist", () => {
+    expect(invalidSettingsValueKeys({ isAdmin: true, },),).toEqual([],);
   });
 });

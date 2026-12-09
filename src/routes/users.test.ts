@@ -319,6 +319,19 @@ describe("settings allowlist on all write paths (RA-03)", () => {
     expect(settings.enterToSend,).toBe(true,);
   });
 
+  test("PATCH /users/me/settings rejects a registry-invalid value", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ temperature: 5, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(await stored(),).toEqual({},);
+  });
+
   test("PUT /users/me rejects a privilege key inside settings", async () => {
     const res = await createApp(db, userId,).handle(
       new Request("http://localhost/api/users/me", {
@@ -417,6 +430,18 @@ describe("users/me validation and self-delete", () => {
     expect(res.status,).toBe(200,);
     const row = await db.selectFrom("users",).select("settings",).where("id", "=", userId,).executeTakeFirst();
     expect(JSON.parse(row?.settings ?? "{}",),).toEqual({ theme: "light", },);
+  });
+
+  test("PUT /users/me rejects a registry-invalid settings value", async () => {
+    const res = await createApp(db, userId,).handle(
+      new Request("http://localhost/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ settings: { maxTokens: 0, }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
   });
 
   test("PATCH /users/me/settings rejects a malformed contentLocale", async () => {

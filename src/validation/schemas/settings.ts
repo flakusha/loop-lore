@@ -13,6 +13,8 @@
  * authoritative.
  */
 
+import type { TSchema, } from "@sinclair/typebox";
+import { Value, } from "@sinclair/typebox/value";
 import { t, } from "elysia";
 import { USER_SETTINGS, type UserSettingDescriptor, } from "../../../packages/core/src/config/sections/user-settings";
 import { ComfyUIModelSelectionSchema, } from "./comfyui-models";
@@ -62,12 +64,13 @@ export function settingsKeysRejectedResponse(rejectedKeys: string[],): Response 
 }
 
 /**
- * Body schema for PATCH /api/settings — DOCUMENTATION ONLY. The route
- * cannot wire this in as its body schema because TypeBox's
+ * Body schema for settings writes, derived from the user-settings registry.
+ * The routes cannot wire it in as their body schema because TypeBox's
  * `additionalProperties: false` strips unknown keys silently rather than
- * rejecting them; the runtime allowlist check in `handleUpdateSettings`
- * must see every key the client sent. Shape and constraints come from the
- * same registry as the allowlist.
+ * rejecting them; the runtime allowlist check must see every key the client
+ * sent. They instead enforce the per-key constraints via
+ * `invalidSettingsValueKeys`, which checks each supplied key against this
+ * schema.
  * @param descriptor - registry entry describing one user setting
  * @returns TypeBox schema for that setting's value
  */
@@ -102,3 +105,54 @@ export const SettingsUpdateBody = t.Object(
   ),
   { additionalProperties: false, },
 );
+
+/**
+ * Registry-declared value violations for a settings write body. Unknown keys
+ * are not reported here (the closed allowlist rejects them separately with its
+ * own envelope), so this only judges keys the registry describes.
+ * @param body - client-supplied settings object
+ * @returns names of keys whose value violates the registry contract
+ */
+export function invalidSettingsValueKeys(body: Record<string, unknown>,): string[] {
+  const properties: Record<string, TSchema> = SettingsUpdateBody.properties;
+  return Object.entries(body,)
+    .filter(([key, value,],) => {
+      const schema = properties[key];
+      return schema !== undefined && !Value.Check(schema, value,);
+    })
+    .map(([key,],) => key);
+}
+
+/**
+ * The 400 envelope for registry-declared value violations, matching the
+ * envelope the per-key handler checks returned before they were folded into
+ * the shared validator.
+ * @param invalidKeys - keys whose values failed validation
+ * @returns Response
+ */
+export function settingsValuesRejectedResponse(invalidKeys: string[],): Response {
+  return Response.json(
+    {
+      error: "Invalid settings values",
+      code: "validation_error",
+      details: { invalidKeys, },
+      meta: { api_version: "1", },
+    },
+    { status: 400, },
+  );
+}
+
+/**
+ * Reject a settings write body that carries keys outside the closed allowlist
+ * or values that violate the registry contract. Shared by every settings write
+ * path so the two rejections keep one envelope and one order.
+ * @param body - client-supplied settings object
+ * @returns the 400 Response, or null when the body is acceptable
+ */
+export function settingsBodyRejection(body: Record<string, unknown>,): Response | null {
+  const rejectedKeys = rejectedSettingsKeys(body,);
+  if (rejectedKeys.length > 0) { return settingsKeysRejectedResponse(rejectedKeys,); }
+  const invalidKeys = invalidSettingsValueKeys(body,);
+  if (invalidKeys.length > 0) { return settingsValuesRejectedResponse(invalidKeys,); }
+  return null;
+}

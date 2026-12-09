@@ -319,6 +319,48 @@ describe("PATCH /api/settings", () => {
     expect(body.detailLevel,).toBe("Detailed",);
     expect(body.auto_rename_enabled,).toBe(true,);
   });
+
+  test("rejects values that violate the registry contract", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ fontSize: "big", temperature: 3, detailLevel: "Nope", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = (await res.json()) as { code?: string; details?: { invalidKeys?: string[] } };
+    expect(body.code,).toBe("validation_error",);
+    expect(body.details?.invalidKeys?.sort(),).toEqual(["detailLevel", "fontSize", "temperature",],);
+  });
+
+  test("rejects a record value of the wrong type", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ backupTypes: { chat: "yes", }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("accepts registry-valid record values", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ backupTypes: { chat: false, }, workflowSelections: { sdxl: "base", }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
 });
 
 describe("GET /api/settings/export", () => {
