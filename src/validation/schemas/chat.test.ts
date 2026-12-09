@@ -324,6 +324,11 @@ describe("ChatMarkReadBody / BatchIdsBody — required-field contracts", () => {
     expect(Value.Check(BatchIdsBody, body({ ids: ["one",], },),),).toBe(true,);
   });
 
+  test("BatchIdsBody rejects more than 200 ids", () => {
+    const ids = Array.from({ length: 201, }, (_, index,) => `id-${index}`,);
+    expect(Value.Check(BatchIdsBody, body({ ids, },),),).toBe(false,);
+  });
+
 
 describe("ChatImpersonateBody", () => {
   test("accepts a valid UUID impersonateActorId", () => {

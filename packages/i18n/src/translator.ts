@@ -120,7 +120,9 @@ export function createTranslator(options: TranslatorOptions,): TranslatorFn {
 
   return (key: string, params?: Record<string, string | number>,): string => {
     const count = params?.count;
-    const pluralCount = typeof count === "number" ? count : undefined;
+    // NaN/Infinity/negative are not plural counts: they would pick a bogus
+    // category and interpolate verbatim into user-visible output.
+    const pluralCount = typeof count === "number" && Number.isFinite(count,) && count >= 0 ? count : undefined;
 
     // 1. Try primary locale, 2. then fallback — the same plural selection
     // applies to both so a fallback catalog still renders the right variant.

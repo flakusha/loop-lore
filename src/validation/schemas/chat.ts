@@ -232,7 +232,7 @@ export const ChatMarkReadBody = t.Object({
 },);
 
 export const BatchIdsBody = t.Object({
-  ids: t.Array(t.String(), { minItems: 1, },),
+  ids: t.Array(t.String(), { minItems: 1, maxItems: 200, },),
 },);
 
 // ── Chat owners (epic-chat-multi-ownership) ────────────────

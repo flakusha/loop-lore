@@ -185,6 +185,34 @@ describe("plural rules (Intl.PluralRules)", () => {
     expect(t("inventory.item", { count: "2", },),).toBe("2 items",);
   });
 
+  it("ignores non-finite and negative counts for plural selection", () => {
+    const t = createTranslator({ primary: flattenTranslations(EN,), locale: "en", },);
+    // -1 is "one" in English and NaN would interpolate verbatim; both must
+    // fall back to `other` instead of driving the category.
+    expect(t("inventory.item", { count: Number.NaN, },),).toBe("NaN items",);
+    expect(t("inventory.item", { count: Number.POSITIVE_INFINITY, },),).toBe("Infinity items",);
+    expect(t("inventory.item", { count: -1, },),).toBe("-1 items",);
+  });
+
+  it("degrades to the raw key for malformed plural nodes and leaves", () => {
+    const primary = flattenTranslations({
+      bad: {
+        missingOther: { one: "1 thing", },
+        nonString: { one: 1, other: 2, },
+        nullLeaf: null,
+        numberLeaf: 42,
+        arrayLeaf: ["a", "b",],
+      },
+    } as unknown as TranslationMap,);
+
+    const t = createTranslator({ primary, locale: "en", },);
+    expect(t("bad.missingOther", { count: 1, },),).toBe("bad.missingOther",);
+    expect(t("bad.nonString", { count: 2, },),).toBe("bad.nonString",);
+    expect(t("bad.nullLeaf",),).toBe("bad.nullLeaf",);
+    expect(t("bad.numberLeaf",),).toBe("bad.numberLeaf",);
+    expect(t("bad.arrayLeaf",),).toBe("bad.arrayLeaf",);
+  });
+
   it("leaves plain-string keys untouched when a count is passed", () => {
     const primary = flattenTranslations({ greeting: "Hello, {name}!", },);
     const t = createTranslator({ primary, locale: "ru", },);

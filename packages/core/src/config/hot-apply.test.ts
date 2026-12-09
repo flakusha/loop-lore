@@ -284,4 +284,20 @@ describe("applyConfigWrite", () => {
     expect(getRuntimeNsfwConfig().allowNsfw,).toBe(false,);
     expect(change.changedPaths,).not.toContain("nsfw.allowNsfw",);
   });
+
+  test("a second admin write still carries the first override in the emitted snapshot", () => {
+    initConfigHotApply(makeConfig(),);
+    const changes: ConfigChange[] = [];
+    const unsub = onConfigChange((change,) => {
+      changes.push(change,);
+    },);
+
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+
+    const last = changes.at(-1,);
+    expect(last?.config.ageGate.enabled,).toBe(true,);
+    expect(last?.config.ageGate.minimumAge,).toBe(21,);
+    unsub();
+  });
 });

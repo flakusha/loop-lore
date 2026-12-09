@@ -79,9 +79,26 @@ export function parseFiniteNumber(
 export function coerceValue(value: string, targetType: string,): unknown {
   if (targetType === "number") { return parseFiniteNumber(value, 0,); }
   if (targetType === "boolean") {
-    if (value === "true" || value === "1") { return true; }
-    if (value === "false" || value === "0") { return false; }
-    return value;
+    switch (value.trim().toLowerCase()) {
+      case "true":
+      case "1":
+      case "on":
+      case "yes": {
+        return true;
+      }
+
+      case "false":
+      case "0":
+      case "off":
+      case "no": {
+        return false;
+      }
+
+      default: {
+        // A boolean path must never receive a raw string: reject unknown literals.
+        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to boolean`,);
+      }
+    }
   }
 
   return value;

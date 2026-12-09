@@ -177,7 +177,14 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
     if (upgraded.addedKeys.length > 0) {
       config = applyConfigUpgrade({ config, upgraded, },);
     }
+
+    // Promotion/upgrade merged values in AFTER the validation above; re-check
+    // the merged result so a bad promoted value cannot reach the runtime.
+    validateConfig(config,);
+    validateDatabaseSafety(config,);
+    validateAuthSafety(config,);
   }
+
   validatePiiSafety(config,);
   return config;
 }

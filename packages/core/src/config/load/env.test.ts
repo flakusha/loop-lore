@@ -96,11 +96,23 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
-  test("keeps unrecognized boolean strings as strings", () => {
-    const restore = withEnv({ LL_TEST_FLAG: "yes", },);
+  test("rejects a blank numeric env value instead of coercing to 0", () => {
+    const restore = withEnv({ LL_TEST_PORT: "", },);
     try {
-      const result = applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },);
-      expect(result.server.trustProxy as unknown as string,).toBe("yes",);
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects an unrecognized boolean env value", () => {
+    const restore = withEnv({ LL_TEST_FLAG: "maybe", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_FLAG: "server.trustProxy", },)).toThrow(
+        /Cannot coerce/,
+      );
     } finally {
       restore();
     }

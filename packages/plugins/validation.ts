@@ -13,6 +13,9 @@
 import { Value, } from "@sinclair/typebox/value";
 import type { Static, TSchema, } from "@sinclair/typebox";
 
+/** Default cap on a plugin JSON body (1 MiB); a route may pass a smaller one. */
+const MAX_JSON_BODY_BYTES = 1024 * 1024;
+
 /** A validated payload, or the reason the payload was rejected. */
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -56,12 +59,24 @@ export function parseSchema<T extends TSchema>(
  * @param request - the incoming request
  * @returns The parsed body (undefined for an empty body), or an error message.
  */
-export async function readJsonBody(request: Request): Promise<ParseResult<unknown>> {
+export async function readJsonBody(
+  request: Request,
+  maxBytes: number = MAX_JSON_BODY_BYTES,
+): Promise<ParseResult<unknown>> {
+  const declared = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false, error: "Request body too large" };
+  }
+
   let text: string;
   try {
     text = await request.text();
   } catch {
     return { ok: false, error: "Invalid JSON body" };
+  }
+
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    return { ok: false, error: "Request body too large" };
   }
   if (text.trim() === "") {
     return { ok: true, value: undefined };

@@ -101,6 +101,16 @@ export function onValidationError(
     return { error: "Invalid cookie signature", code: "UNAUTHORIZED", meta: { api_version: API_VERSION, }, };
   }
 
+  // ── Unsupported uploaded file type: client error, not a server fault ──
+  if (code === "INVALID_FILE_TYPE") {
+    set.status = 400;
+    return {
+      error: err?.message ?? "Invalid file type",
+      code: ErrorCode.BadRequest,
+      meta: { api_version: API_VERSION, },
+    };
+  }
+
   // ── Service-layer errors ────────────────────────────────
   if (err instanceof NotFoundError) {
     set.status = 404;
