@@ -153,7 +153,9 @@ export function computeRecordHash(
   pk: string,
   hashInputs: Record<string, unknown>,
 ): string {
-  const envelope = `${table}|${pk}|${canonicalJSON({ v: RECORD_HASH_VERSION, ...hashInputs, },)}`;
+  // Version last: a caller-supplied `v` in hashInputs must never override
+  // the envelope version the hash is stamped with.
+  const envelope = `${table}|${pk}|${canonicalJSON({ ...hashInputs, v: RECORD_HASH_VERSION, },)}`;
   return new Bun.CryptoHasher("sha256",).update(envelope,).digest("hex",);
 }
 
