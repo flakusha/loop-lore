@@ -334,4 +334,26 @@ describe("upsertByUniqueWith", () => {
     // row_version should be the bumped value (0 + 1 = 1).
     expect(row?.row_version,).toBe(1,);
   });
+
+  test("an id conflict reports updated, not inserted", async () => {
+    // The PK probe finds the conflicting row at values.id, so without the
+    // id-conflict guard this reports a fresh insert for an update.
+    const id = crypto.randomUUID();
+    await upsertByUnique(
+      db,
+      "users",
+      { id, username: `gina-${crypto.randomUUID()}`, display_name: "Gina", },
+      ["username",],
+    );
+
+    const verdict = await upsertByUniqueWith(
+      db,
+      "users",
+      { id, username: `gina-${crypto.randomUUID()}`, display_name: "Gina Two", },
+      ["id",],
+      { display_name: sql`excluded.display_name`, },
+    );
+
+    expect(verdict,).toBe("updated",);
+  });
 });
