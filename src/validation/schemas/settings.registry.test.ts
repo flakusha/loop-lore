@@ -102,6 +102,7 @@ describe("settings write rejection envelopes", () => {
       code: string;
       details: { rejectedKeys: string[]; allowedKeys: string[] };
     };
+
     expect(payload.code,).toBe("BAD_REQUEST",);
     expect(payload.details.rejectedKeys,).toEqual(["admin",],);
     expect(payload.details.allowedKeys,).toContain("theme",);

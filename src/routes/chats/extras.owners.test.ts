@@ -192,6 +192,7 @@ describe("extrasRoutes — impersonation scope", () => {
       current_location_id: scope.locationId,
       timeline_id: scope.timelineId ?? "prime",
     } as never,);
+
     await insertChatParticipants(db, SECOND_CHAT_ID, OUTSIDER_ID,);
   }
 
@@ -219,6 +220,7 @@ describe("extrasRoutes — impersonation scope", () => {
       .where("chat_id", "=", CHAT_ID,)
       .where("actor_id", "=", OWNER_ID,)
       .executeTakeFirstOrThrow();
+
     expect(row.impersonate_actor_id,).toBe(TARGET_ACTOR_ID,);
 
     await db.destroy();
@@ -236,6 +238,7 @@ describe("extrasRoutes — impersonation scope", () => {
       { impersonateActorId: TARGET_ACTOR_ID, },
       SECOND_CHAT_ID,
     );
+
     expect(res.status,).toBe(400,);
     expect(await res.text(),).toContain("already being impersonated",);
 
@@ -255,6 +258,7 @@ describe("extrasRoutes — impersonation scope", () => {
       { impersonateActorId: TARGET_ACTOR_ID, },
       SECOND_CHAT_ID,
     );
+
     expect(res.status,).toBe(200,);
 
     await db.destroy();
@@ -272,6 +276,7 @@ describe("extrasRoutes — impersonation scope", () => {
       { impersonateActorId: TARGET_ACTOR_ID, },
       SECOND_CHAT_ID,
     );
+
     expect(res.status,).toBe(200,);
 
     await db.destroy();
