@@ -207,6 +207,24 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
  * dispatch: an `/api/v1/...` request matches a plugin route registered
  * with or without the plugin's own `/api` prefix.
  */
+/**
+ * Segment-exact path match for a registered plugin route: every segment must
+ * be equal, and a `:name` route segment matches any one path segment. Used
+ * instead of a substring test so `/plugin` never matches `/plugin-extra` and
+ * parameterized open routes (`/plugin/:id`) are honored.
+ * @param path - normalized request path
+ * @param routePath - normalized registered route path
+ */
+export function matchesPluginRoutePath(path: string, routePath: string,): boolean {
+  const pathSegments = path.split("/",);
+  const routeSegments = routePath.split("/",);
+  if (pathSegments.length !== routeSegments.length) { return false; }
+
+  return routeSegments.every(
+    (segment, index,) => segment.startsWith(":",) || segment === pathSegments[index],
+  );
+}
+
 function isOpenPluginRoute(method: string, pathname: string,): boolean {
   const normalized = normalizePluginRoutePath(pathname,);
   const stripped = pathname.startsWith("/api/v1/",)
@@ -221,7 +239,7 @@ function isOpenPluginRoute(method: string, pathname: string,): boolean {
     if (route.method !== method) { continue; }
 
     const routePath = normalizePluginRoutePath(route.path,);
-    if (!stripped.includes(routePath,)) { continue; }
+    if (!stripped.some((candidate,) => matchesPluginRoutePath(candidate, routePath,))) { continue; }
 
     if (route.requiresAuth === true) { return false; }
 
