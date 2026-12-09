@@ -97,6 +97,21 @@ function setup(opts: SetupOpts,) {
         resolvedPath: new URL(ctx.request.url,).pathname,
         response,
       },);
+    },)
+    // Mirrors the production error boundary (src/elysia-app.ts): a thrown
+    // handler never reaches afterHandle, so the in-flight slot is released
+    // here instead of staying reserved forever.
+    .onError((rawCtx,) => {
+      const ctx = rawCtx as unknown as DerivedCtx;
+      const requestId = ctx.requestId;
+      if (!requestId) { return; }
+      idem.release({
+        method: ctx.request.method,
+        route: ctx.route ?? "?",
+        requestId,
+        userId: ctx.userId ?? null,
+        resolvedPath: new URL(ctx.request.url,).pathname,
+      },);
     },);
 
   return app.post("/api/x", opts.handler,);
@@ -194,6 +209,39 @@ describe("idempotent (Elysia integration)", () => {
     expect(await second.json(),).toEqual({ n: 1, },);
     expect(second.headers.get("x-trace",),).toBe("abc",);
     expect(runs,).toBe(1,);
+  });
+
+  test("a thrown handler releases the slot: a retry with the same key runs again", async () => {
+    let runs = 0;
+    const app = setup({
+      handler: () => {
+        runs++;
+        if (runs === 1) { throw new Error("boom",); }
+        return new Response("recovered", { status: 200, },);
+      },
+    },);
+
+    const first = await app.handle(
+      new Request("http://localhost/api/x", {
+        method: "POST",
+        headers: { "x-request-id": "r-throw", "content-type": "application/json", },
+        body: "{}",
+      },),
+    );
+
+    expect(first.status,).toBe(500,);
+
+    const retry = await app.handle(
+      new Request("http://localhost/api/x", {
+        method: "POST",
+        headers: { "x-request-id": "r-throw", "content-type": "application/json", },
+        body: "{}",
+      },),
+    );
+
+    expect(retry.status,).toBe(200,);
+    expect(await retry.text(),).toBe("recovered",);
+    expect(runs,).toBe(2,);
   });
 
   test("X-Idempotency-Bypass: 1 skips the cache and runs the handler", async () => {

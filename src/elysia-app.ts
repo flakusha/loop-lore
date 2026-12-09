@@ -96,6 +96,17 @@ export function createApp(deps: AppDeps,) {
     removeWorktree: gitWorktreeRemove,
   },);
 
+  // ── Idempotency guard (after request-id derive so ctx.requestId is populated)
+  // Single shared instance so beforeHandle (markInFlight), recordResponse
+  // (cache write) and the error-boundary release operate on the same cache.
+  const idem = idempotent({
+    backend: config.idempotency.backend,
+    ttlMs: config.idempotency.ttlMs,
+    asyncStore: config.idempotency.backend === "table" ? asyncStore : undefined,
+    enabled: config.idempotency.enabled,
+    bypassHeader: config.idempotency.bypassHeader,
+  },);
+
   const app = new Elysia({ adapter: BunAdapter, },)
     // ── Error boundary: mark tracked requests as failed ───────
     // MUST be registered BEFORE the validation handler: Elysia stops at the
@@ -108,6 +119,17 @@ export function createApp(deps: AppDeps,) {
         // Scope the fail() by userId so a client that guesses another user's
         // requestId cannot flip their row to "failed". BUG-bug-async-lifecycle-writes-request-results-unscoped-by-user.
         asyncStore.fail(requestId, { userId: ctx.userId ?? null, }, String(ctx.error,),);
+        // A thrown handler never reaches the idempotency afterHandle, so its
+        // in-flight slot would stay reserved and every retry with the same
+        // key would answer 409 forever. Release it here (no-op when this
+        // request never reserved one).
+        idem.release({
+          method: ctx.request.method,
+          route: ctx.route ?? "?",
+          requestId,
+          userId: ctx.userId ?? null,
+          resolvedPath: new URL(ctx.request.url,).pathname,
+        },);
       }
     },)
     // ── Validation error handler (second; terminates the chain) ──
@@ -234,17 +256,6 @@ export function createApp(deps: AppDeps,) {
   // canonical "what we protect" surface for plugin authors.
   void CSRF_HEADER;
   void CSRF_EXEMPT_ROUTES;
-
-  // ── Idempotency guard (after request-id derive so ctx.requestId is populated)
-  // Single shared instance so beforeHandle (markInFlight) and recordResponse
-  // (cache write) operate on the same in-memory cache.
-  const idem = idempotent({
-    backend: config.idempotency.backend,
-    ttlMs: config.idempotency.ttlMs,
-    asyncStore: config.idempotency.backend === "table" ? asyncStore : undefined,
-    enabled: config.idempotency.enabled,
-    bypassHeader: config.idempotency.bypassHeader,
-  },);
 
   app.onBeforeHandle(async (ctx: IdempotencyCtx,) => idem.beforeHandle(ctx,));
 
