@@ -177,11 +177,13 @@ describe("Composer send-gate reason matrix", () => {
         const globalHost = window as unknown as {
           Alpine?: { evaluate: (el: Element, expression: string,) => unknown };
         };
+
         const alpine = globalHost.Alpine;
         const showExpression = hint.getAttribute("x-show",);
         if (!alpine || !showExpression) {
           throw new Error("turn-skip-hint is missing its Alpine x-show binding",);
         }
+
         const visible = Boolean(alpine.evaluate(hint, showExpression,),);
         const shown = hint as HTMLElement & { _x_doShow?: () => void; _x_doHide?: () => void };
         if (visible) { shown._x_doShow?.(); }
