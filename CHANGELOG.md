@@ -109,6 +109,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Logging in no longer loses the session cookie to the CSRF cookie** — the CSRF after-handle now merges its `csrf_token` Set-Cookie into the response instead of overwriting it, so an exempt session-minting POST (login/register/demo-login) keeps the `ll_token` cookie the handler set.
+
 - **Image-edit runs refuse a chat/message pair that names two different chats** — a request with both ids was authorized against each one independently, so a pair spanning two accessible chats passed; the message is now required to belong to the given chat.
 
 - **Asset serving can no longer be talked out of its security headers, and oversized uploads are rejected before buffering** — caller-supplied extra headers are applied before the content type, `nosniff` and cache policy instead of after them, and the upload route checks the parsed file size before `arrayBuffer()` copies the whole body into memory.

@@ -26,6 +26,7 @@ import {
   mintCsrfToken,
   readCookieSecureOverrideFromEnv,
 } from "./csrf";
+import { applyCsrfPlugin, } from "./csrf-plugin";
 import { requestIdMiddleware, } from "./request-id";
 
 const SECRET = "integration-test-secret-must-be-32-chars-or-more-for-hmac";
@@ -443,5 +444,22 @@ describe("csrf integration — production wiring (csrfPlugin + LL_COOKIE_SECURE)
       expect(res.status,).toBe(200,);
       expect(res.headers.get("set-cookie",)?.includes("Secure",) ?? false,).toBe(false,);
     },);
+  });
+});
+
+describe("csrf integration - Set-Cookie collision", () => {
+  test("an exempt login POST keeps the handler auth cookie and adds the CSRF cookie", async () => {
+    const app = new Elysia();
+    applyCsrfPlugin(app, { secret: SECRET, enabled: true, },);
+    app.post("/api/auth/login", (ctx: any,) => {
+      ctx.set.headers["set-cookie"] = "ll_token=secret";
+      return new Response("logged-in", { status: 200, },);
+    },);
+
+    const res = await app.handle(new Request("http://localhost/api/auth/login", { method: "POST", },),);
+    expect(res.status,).toBe(200,);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c,) => c.startsWith("ll_token=secret",)),).toBe(true,);
+    expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(true,);
   });
 });
