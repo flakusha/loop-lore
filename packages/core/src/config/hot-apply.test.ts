@@ -300,4 +300,30 @@ describe("applyConfigWrite", () => {
     expect(last?.config.ageGate.minimumAge,).toBe(21,);
     unsub();
   });
+
+  test("sequential writes: second wins, no lost update, live config after each", () => {
+    expect(applyConfigWrite("ageGate.enabled", "true",),).toBe(true,);
+    expect(ageGateConfig.get().enabled,).toBe(true,);
+
+    expect(applyConfigWrite("ageGate.minimumAge", "21",),).toBe(true,);
+    expect(ageGateConfig.get().minimumAge,).toBe(21,);
+    // The first write is not lost by the second.
+    expect(ageGateConfig.get().enabled,).toBe(true,);
+
+    // The same key twice: the later value wins.
+    expect(applyConfigWrite("ageGate.minimumAge", "18",),).toBe(true,);
+    expect(ageGateConfig.get().minimumAge,).toBe(18,);
+  });
+
+  test("a write after a config-file reload does not lose the earlier admin override", () => {
+    expect(applyConfigWrite("assistant.quotaWindowMs", "60000",),).toBe(true,);
+    expect(quotaStorageOptions().windowMs,).toBe(60_000,);
+
+    // The file watcher can fire between two admin writes; the persisted
+    // override is not superseded by it.
+    applyConfigChange("config", makeConfig(),);
+
+    expect(applyConfigWrite("assistant.quotaLimitPerWindow", "7",),).toBe(true,);
+    expect(quotaStorageOptions(),).toEqual({ windowMs: 60_000, limitPerWindow: 7, },);
+  });
 });

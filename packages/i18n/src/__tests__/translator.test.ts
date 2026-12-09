@@ -9,7 +9,7 @@ import {
   isLocale,
   LOCALE_REGISTRY,
 } from "../locale-registry";
-import { pluralRuleFor, } from "../plurals";
+import { pluralRuleFor, selectVariant, } from "../plurals";
 import {
   createTranslator,
   flattenTranslations,
@@ -291,5 +291,45 @@ describe("LOCALE_REGISTRY", () => {
     for (const locale of required) {
       expect(LOCALE_REGISTRY[locale as keyof typeof LOCALE_REGISTRY],).toBeDefined();
     }
+  });
+});
+
+describe("malformed catalogs", () => {
+  // Catalogs are operator-supplied data: a bad entry must degrade to the raw
+  // key, never throw, and answer the same way on every call.
+  const MALFORMED = {
+    "plural node missing other": { item: { one: "{count} item", }, },
+    "number variants": { item: { one: 1, other: 2, }, },
+    "object variants": { item: { other: { nested: true, }, }, },
+    "null variants": { item: { other: null, }, },
+    "unknown plural category": { item: { other: "other text", bogus: "bogus text", }, },
+  } as unknown as Record<string, TranslationMap>;
+
+  for (const [name, catalog,] of Object.entries(MALFORMED,)) {
+    it(`never throws and falls back to the key: ${name}`, () => {
+      const t = createTranslator({ primary: flattenTranslations(catalog,), locale: "en", },);
+      expect(t("item", { count: 2, },),).toBe("item",);
+      expect(t("item", { count: 2, },),).toBe(t("item", { count: 2, },),);
+    });
+  }
+
+  it("falls back to `other` for a category the catalog does not define", () => {
+    const t = createTranslator({
+      primary: flattenTranslations({ item: { one: "one", other: "other", }, },),
+      locale: "en",
+      pluralRule: () => "many",
+    },);
+    expect(t("item", { count: 3, },),).toBe("other",);
+  });
+
+  it("treats an empty key as an ordinary missing key", () => {
+    const t = createTranslator({ primary: flattenTranslations({},), locale: "en", },);
+    expect(t("",),).toBe("",);
+    expect(t("", { count: 1, },),).toBe("",);
+  });
+
+  it("selectVariant never returns a non-string variant", () => {
+    expect(selectVariant({ one: "x", } as never, "few",),).toBe("",);
+    expect(selectVariant({ one: 5, other: "ok", } as never, "one",),).toBe("ok",);
   });
 });

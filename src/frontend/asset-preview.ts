@@ -52,7 +52,7 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
   if (existing) { return existing; }
   const container = document.querySelector("#modal-container",);
   if (!container) { return null; }
-  const result = await safeFetch<string>("/partials/gallery/preview-modal", { parseJson: false, },);
+  const result = await safeFetch<string>("/partials/gallery/preview-modal", { parseJson: false, redirect: "follow", },);
   if (!result.ok) { return null; }
   container.innerHTML = result.data as string;
   if (globalThis.Alpine) {

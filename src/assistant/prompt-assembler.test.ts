@@ -27,6 +27,7 @@ import {
   insertChatParticipants,
   insertChats,
   insertMessages,
+  insertPersonas,
   insertUsers,
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
@@ -110,6 +111,45 @@ describe("PromptAssembler emotion wiring", () => {
     // The same assemble without userId (legacy callers) must stay inert.
     const withoutUser = await assembler.assemble({ actorId, chatId, modelId: "mock", },);
     expect(withoutUser.messages.some((m,) => m.content.includes("user_persona",)),).toBe(false,);
+  });
+
+  test("impersonation wins over persona in the assembled prompt", async () => {
+    const scopedUserId = uid();
+    const scopedChatId = uid();
+    await insertUsers(db, `persona-${scopedUserId}`, "Persona User", { id: scopedUserId, } as never,);
+    await insertActors(db, "Persona User", {
+      id: scopedUserId as never,
+      user_id: scopedUserId,
+      owner_id: scopedUserId,
+    },);
+
+    const heroId = uid();
+    await insertActors(db, "Impersonated Hero", {
+      id: heroId as never,
+      description: "Hero description.",
+    },);
+    const personaId = await insertPersonas(db, scopedUserId, "Chosen Persona", {
+      description: "Persona description.",
+    },);
+    await insertChats(db, "Persona chat", scopedUserId, { id: scopedChatId, } as never,);
+    await insertChatParticipants(db, scopedChatId, actorId,);
+    await insertChatParticipants(db, scopedChatId, scopedUserId, {
+      impersonate_actor_id: heroId,
+      persona_id: personaId,
+    },);
+
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId: scopedChatId,
+      modelId: "mock",
+      userId: scopedUserId,
+    },);
+    const personaMsg = assembled.messages.find((m,) => m.content.includes("user_persona",));
+    expect(personaMsg,).toBeDefined();
+    expect(String(personaMsg?.content,),).toContain("Name: Impersonated Hero",);
+    expect(String(personaMsg?.content,),).not.toContain("Chosen Persona",);
+    expect(String(personaMsg?.content,),).not.toContain("Persona description.",);
   });
 });
 
