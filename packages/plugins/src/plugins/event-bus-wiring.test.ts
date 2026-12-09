@@ -10,6 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 
+import { createLogger, getLogger, setGlobalLogger, type Logger, } from "../../../../src/logger";
 import { emitPluginEvent, } from "./event-bus";
 import type { EventHandlerDefinition, } from "./types";
 
@@ -64,6 +65,38 @@ describe("FEAT-048: chat lifecycle plugin events", () => {
     expect(invoked,).toBe(2,);
     expect(okSeen,).toEqual(["reached",],);
     expect(errors,).toHaveLength(1,);
+  },);
+
+  test("emitPluginEvent without onError reports the failure to the logger", async () => {
+    const messages: string[] = [];
+    const probe = createLogger({ level: "warn", },);
+    probe.addTransport({
+      name: "probe",
+      write: async (entry,) => {
+        messages.push(entry.message,);
+      },
+      flush: async () => {},
+    },);
+
+    let prior: Logger | null = null;
+    try {
+      prior = getLogger();
+    } catch {
+      // No logger installed yet is a valid state.
+    }
+
+    setGlobalLogger(probe,);
+    try {
+      liveHandlers.push({
+        event: "chat.archived",
+        handler: async () => { throw new Error("plugin boom",); },
+      },);
+      expect(await emitPluginEvent(liveHandlers, "chat.archived",),).toBe(1,);
+      await probe.flush();
+      expect(messages,).toContain("plugin event handler failed",);
+    } finally {
+      if (prior) { setGlobalLogger(prior,); }
+    }
   },);
 
   test("emitPluginEvent returns 0 when no handlers match the event", async () => {

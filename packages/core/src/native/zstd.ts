@@ -30,6 +30,12 @@ export const DEFAULT_ZSTD_LEVEL = 3;
 /** Worst-case overhead added to input size when sizing the output buffer. */
 const ZSTD_HEADROOM = 1024;
 
+/**
+ * Upper bound on a decompressed frame. A hostile frame must not be able to
+ * size an allocation arbitrarily: `ll_zstd_decompress_bound` is attacker data.
+ */
+const MAX_ZSTD_DECOMPRESSED_BYTES = 256 * 1024 * 1024;
+
 /** Error codes mirrored from the Rust ABI (zstd.rs). */
 const ERR_ARGS = -1;
 const ERR_LEVEL = -4;
@@ -87,6 +93,12 @@ export function zstdDecompress(data: Uint8Array,): Uint8Array {
     const bound = Number(native.handle.ll_zstd_decompress_bound(data, data.length,),);
     if (bound < 0) {
       throw new Error("zstd decompress failed: unknown or corrupt frame",);
+    }
+
+    if (bound > MAX_ZSTD_DECOMPRESSED_BYTES) {
+      throw new Error(
+        `zstd decompress bound ${bound} exceeds cap ${MAX_ZSTD_DECOMPRESSED_BYTES}`,
+      );
     }
 
     const out = new Uint8Array(Math.max(bound, 1,),);

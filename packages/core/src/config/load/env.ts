@@ -20,7 +20,7 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
     if (environmentValue !== undefined) {
       const targetType = getTypeOfPath(config as unknown as Record<string, unknown>, configPath,);
       // Fail fast: coercing a malformed PORT to 0 would silently bind a random port.
-      if (targetType === "number" && !Number.isFinite(Number(environmentValue,),)) {
+      if (targetType === "number" && (environmentValue.trim() === "" || !Number.isFinite(Number(environmentValue,),))) {
         throw new Error(
           `Environment variable ${environmentVariable} must be a finite number, got ${
             JSON.stringify(environmentValue,)

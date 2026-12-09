@@ -135,8 +135,8 @@ describe("coerceValue", () => {
     expect(coerceValue("hello", "string",),).toBe("hello",);
   });
 
-  test("returns non-boolean string for boolean target as-is", () => {
-    expect(coerceValue("maybe", "boolean",),).toBe("maybe",);
+  test("rejects a non-boolean string for a boolean target", () => {
+    expect(() => coerceValue("maybe", "boolean",)).toThrow(/Cannot coerce/,);
   });
 });
 

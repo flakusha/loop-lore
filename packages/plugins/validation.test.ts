@@ -63,4 +63,13 @@ describe("readJsonBody", () => {
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.error).toBe("Invalid JSON body");
   });
+
+  test("rejects a body over the byte cap", async () => {
+    const result = await readJsonBody(
+      new Request("http://x/", { method: "POST", body: JSON.stringify({ a: "x".repeat(64) }) }),
+      32,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.ok === false && result.error).toBe("Request body too large");
+  });
 });

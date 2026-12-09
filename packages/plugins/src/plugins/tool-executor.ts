@@ -86,6 +86,8 @@ export async function executePluginTool(
         controller.abort();
         reject(new Error(`Tool "${tool.name}" timed out after ${timeoutMs}ms`));
       }, timeoutMs);
+      // A pending timeout must not hold the event loop open on its own.
+      timer.unref?.();
 
       handler.then(
         (result) => { clearTimeout(timer); resolve(result); },

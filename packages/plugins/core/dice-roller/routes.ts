@@ -10,6 +10,7 @@
 
 import { rollDice, parseTextCommand } from "./engine";
 import { jsonResponse, jsonError, HttpStatus } from "../../../../src/routes/http-utils";
+import { readJsonBody } from "../../validation";
 import type { DiceRollResult, DiceError } from "./types";
 
 // ── Route handler (called by plugin dispatcher) ──────────────
@@ -25,14 +26,12 @@ export async function handleRoll(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/api/v1/dice/roll" || request.method !== "POST") return null;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("Invalid JSON body", HttpStatus.BadRequest);
+  const parsed = await readJsonBody(request);
+  if (!parsed.ok) {
+    return jsonError(parsed.error, HttpStatus.BadRequest);
   }
 
-  const input = body as Record<string, unknown>;
+  const input = (parsed.value ?? {}) as Record<string, unknown>;
 
   // Direct expression roll: { expression: "2d6+3" }
   if (typeof input.expression === "string" && input.expression.trim()) {
