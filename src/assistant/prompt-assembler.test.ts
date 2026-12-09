@@ -128,9 +128,11 @@ describe("PromptAssembler emotion wiring", () => {
       id: heroId as never,
       description: "Hero description.",
     },);
+
     const personaId = await insertPersonas(db, scopedUserId, "Chosen Persona", {
       description: "Persona description.",
     },);
+
     await insertChats(db, "Persona chat", scopedUserId, { id: scopedChatId, } as never,);
     await insertChatParticipants(db, scopedChatId, actorId,);
     await insertChatParticipants(db, scopedChatId, scopedUserId, {
@@ -145,6 +147,7 @@ describe("PromptAssembler emotion wiring", () => {
       modelId: "mock",
       userId: scopedUserId,
     },);
+
     const personaMsg = assembled.messages.find((m,) => m.content.includes("user_persona",));
     expect(personaMsg,).toBeDefined();
     expect(String(personaMsg?.content,),).toContain("Name: Impersonated Hero",);
