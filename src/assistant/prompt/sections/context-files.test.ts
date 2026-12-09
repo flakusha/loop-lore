@@ -4,6 +4,8 @@
 /** Gate and byte-identity tests for the context-files prompt section. */
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { existsSync, statSync, } from "node:fs";
+import { join, } from "node:path";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { PROMPT_SECTIONS, } from "../registry";
@@ -74,6 +76,20 @@ describe("contextFilesSection", () => {
     const enabled = ctx(true, '{"contextPaths":[1,2]}',);
     expect(contextFilesSection.enabled(enabled,),).toBe(false,);
     expect(await contextFilesSection.build(enabled,),).toEqual([],);
+  });
+
+  test("repo access enabled emits the repo context files", async () => {
+    const enabled = ctx(true, null, [".",],);
+    const built = await contextFilesSection.build(enabled,);
+    const rootAgents = join(process.cwd(), "AGENTS.md",);
+    const size = existsSync(rootAgents,) ? statSync(rootAgents,).size : 0;
+    if (size >= 16 * 1024) {
+      expect(built,).toEqual([],);
+      return;
+    }
+    expect(built.length,).toBe(1,);
+    expect(built[0]?.role,).toBe("system",);
+    expect(built[0]?.content,).toContain("context_files",);
   });
 
   test("repo access plus a valid path activates the section", () => {
