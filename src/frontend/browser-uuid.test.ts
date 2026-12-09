@@ -24,7 +24,7 @@ describe("browserRandomUUIDv7", () => {
     // First 12 hex chars (48 bits) encode the timestamp; position 14 is the version nibble.
     expect(id[14],).toBe("7",);
     const hexNoDashes = id.replace(/-/g, "",);
-    const highBits = parseInt(hexNoDashes.slice(0, 12,), 16,);
+    const highBits = Number.parseInt(hexNoDashes.slice(0, 12,), 16,);
     expect(highBits,).toBe(ts,);
   });
 

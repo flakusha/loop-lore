@@ -23,6 +23,17 @@ import { noExtensionlessRequireRule } from "./src/eslint-rules/no-extensionless-
 
 const projectRoot = import.meta.dirname;
 
+// Bare parseInt/parseFloat bans, shared with the test/e2e/scripts block below.
+const parseNumberSelectors = [
+  {
+    selector: "CallExpression[callee.name='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of bare parseInt",
+  },
+  {
+    selector: "CallExpression[callee.name='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of bare parseFloat",
+  },
+];
 // Custom AST selectors that ONLY ESLint supports (oxlint can't replicate these)
 const customRestrictedSyntax = [
   {
@@ -49,14 +60,7 @@ const customRestrictedSyntax = [
     selector: "CallExpression[callee.name='atob']",
     message: "Use fromBase64() from utils/base64 (or safeFromBase64 from utils/safe-buffer) instead of atob",
   },
-  {
-    selector: "CallExpression[callee.name='parseInt']",
-    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of bare parseInt",
-  },
-  {
-    selector: "CallExpression[callee.name='parseFloat']",
-    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of bare parseFloat",
-  },
+  ...parseNumberSelectors,
   {
     selector: "CallExpression[callee.object.name='Date'][callee.property.name='parse']",
     message: "Use parseExpiryMs() or toDate() from utils/date instead of bare Date.parse",
@@ -102,6 +106,10 @@ const tsPlugins = {
 // Minimal rules -- oxlint handles most; ESLint only for what oxlint can't do
 const tsRules = {
   "no-restricted-syntax": ["error", ...customRestrictedSyntax],
+  // parseInt/parseFloat must name a radix; numeric literals must survive a
+  // round-trip through a double.
+  "radix": "error",
+  "no-loss-of-precision": "error",
   "import/no-cycle": ["error", { maxDepth: 1 }],
   // Safe JSON helpers are public API via the src/utils.ts barrel (AGENTS.md:
   // barrels are the public surface); ban direct utils/safe-json imports.
@@ -370,35 +378,22 @@ export default [
       "local/options-object-params": "off",
     },
   },
-  // Util implementations: base64 wraps btoa/atob; safe-fetch wraps bare fetch;
-  // url-validation parses ports; date.ts wraps Date.parse / new Date.
+  // src/frontend/alpine/json.ts owns the frontend safe-JSON wrapper, so its own
+  // JSON.parse call is the implementation the rest of the tree is banned from.
   {
     files: [
-      "src/utils/safe-json.ts",
       "src/frontend/alpine/json.ts",
-      "src/utils/base64.ts",
-      "src/utils/safe-fetch/fetch.ts",
-      "src/utils/url-validation.ts",
-      "src/utils/date.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",
       "no-restricted-globals": "off",
     },
   },
-  // Generation + audio providers all route through safeFetch (stream mode hands
-  // back the live Response for SSE/downloads). The global bare-fetch ban above
-  // now applies here too: no exemption. Tests stay exempt via the
-  // src/**/*.test.ts block; safeFetch internals via the utils/safe-fetch block.
   // Specific source files with JSON.parse/stringify or fetch
   {
     files: [
       "src/chat/music-links.ts",
       "src/utils.ts",
-      "src/scripts/version-bump.ts",
-      "src/routes/character-growth/index.ts",
-      "src/frontend/alpine/i18n.test-helper.ts",
-      "src/frontend/character-growth-editor.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",
@@ -493,6 +488,16 @@ export default [
       "unicorn/no-lonely-if": "off",
       "unicorn/import-style": "off",
       "sonarjs/no-os-command-from-path": "off",
+    },
+  },
+  // Bare parseInt/parseFloat stay banned in tests, e2e and scripts; every other
+  // custom ban is off there (see the blocks above). scripts/**/*.test.ts is
+  // excluded because no config supplies those files a TypeScript parser yet.
+  {
+    files: ["src/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
+    ignores: ["scripts/**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...parseNumberSelectors],
     },
   },
 ];
