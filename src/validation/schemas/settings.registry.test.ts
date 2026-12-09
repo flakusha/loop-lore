@@ -76,6 +76,10 @@ describe("user settings registry contract", () => {
       customInstructions: null,
       backupTypes: { chat: true, },
       workflowSelections: { sdxl: "base", },
+      provider: "OpenAI",
+      model: "",
+      maxTokens: 128_000,
+      temperature: 0.7,
     },),).toEqual([],);
   });
 
