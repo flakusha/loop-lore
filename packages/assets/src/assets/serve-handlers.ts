@@ -137,10 +137,20 @@ export async function resolveForServe(
       return forbiddenResponse("Invalid signed URL",);
     }
 
+    // The owner is part of the signed payload, so the row must be loaded
+    // before the signature can be checked. A missing row is collapsed into
+    // the same 403 as a bad signature: returning 404 here would tell the
+    // holder of a stale or forged token whether the asset still exists.
+    const asset = await getAsset(opts.database, opts.assetId,);
+    if (!asset) {
+      return forbiddenResponse("Invalid or expired signed URL",);
+    }
+
     const result = await verifyAssetUrl({
       secret: opts.signedUrlSecret,
       token: opts.signedUrlToken,
       assetId: opts.assetId,
+      ownerId: asset.owner_id,
       action: opts.signedUrlAction,
       expiresAt: opts.signedUrlExpires!,
     },);
@@ -149,12 +159,7 @@ export async function resolveForServe(
       return forbiddenResponse("Invalid or expired signed URL",);
     }
 
-    // Token authorizes this asset — load it without the actor gate.
-    const asset = await getAsset(opts.database, opts.assetId,);
-    if (!asset) {
-      return notFoundResponse("Asset not found",);
-    }
-
+    // Token authorizes this asset for its current owner.
     return { asset, };
   }
 

@@ -11,6 +11,7 @@
 import { describe, expect, test, } from "bun:test";
 import {
   isSignedUrlAction,
+  MAX_SIGNED_URL_TTL_SECONDS,
   resolveSignedUrlSecret,
   signAssetUrl,
   verifyAssetUrl,
@@ -18,11 +19,12 @@ import {
 
 const SECRET = "test-hmac-secret-0123456789";
 const ASSET = "asset-123";
+const OWNER = "owner-456";
 const NOW = 1_700_000_000_000; // fixed epoch ms for determinism
 
 describe("signed asset URLs", () => {
   test("sign + verify round-trips for a valid unexpired token", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
 
     expect(signed.expiresAt,).toBe(NOW + 900_000,);
     expect(signed.token.length,).toBeGreaterThan(20,);
@@ -31,6 +33,7 @@ describe("signed asset URLs", () => {
       secret: SECRET,
       token: signed.token,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: NOW + 1000,
@@ -43,6 +46,7 @@ describe("signed asset URLs", () => {
     const signed = await signAssetUrl({
       secret: SECRET,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "download",
       expiresInSeconds: 60,
       now: NOW,
@@ -52,12 +56,13 @@ describe("signed asset URLs", () => {
   });
 
   test("rejects an expired token", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
 
     const result = await verifyAssetUrl({
       secret: SECRET,
       token: signed.token,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: signed.expiresAt + 1,
@@ -67,12 +72,13 @@ describe("signed asset URLs", () => {
   });
 
   test("rejects a token for the wrong asset id", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
 
     const result = await verifyAssetUrl({
       secret: SECRET,
       token: signed.token,
       assetId: "other-asset",
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: NOW,
@@ -82,12 +88,13 @@ describe("signed asset URLs", () => {
   });
 
   test("rejects a token used with a different action", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
 
     const result = await verifyAssetUrl({
       secret: SECRET,
       token: signed.token,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "download",
       expiresAt: signed.expiresAt,
       now: NOW,
@@ -97,13 +104,14 @@ describe("signed asset URLs", () => {
   });
 
   test("rejects a tampered token", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
     const tampered = `${signed.token.slice(0, -2,)}aa`;
 
     const result = await verifyAssetUrl({
       secret: SECRET,
       token: tampered,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: NOW,
@@ -116,7 +124,7 @@ describe("signed asset URLs", () => {
     // Regression: a constant-time compare that XORs every byte against only
     // b[0] would accept a 32-byte token of all-equal bytes matching the first
     // byte of the real signature — enabling forgery. Lock it down.
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
     const firstByte = signed.token.slice(0, 1,);
     const forged = firstByte.repeat(signed.token.length,);
 
@@ -124,6 +132,7 @@ describe("signed asset URLs", () => {
       secret: SECRET,
       token: forged,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: NOW,
@@ -133,12 +142,13 @@ describe("signed asset URLs", () => {
   });
 
   test("rejects a token signed with a different secret", async () => {
-    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, action: "raw", now: NOW, },);
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
 
     const result = await verifyAssetUrl({
       secret: "a-different-secret",
       token: signed.token,
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: signed.expiresAt,
       now: NOW,
@@ -152,6 +162,7 @@ describe("signed asset URLs", () => {
       secret: SECRET,
       token: "whatever",
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: NaN,
       now: NOW,
@@ -165,12 +176,57 @@ describe("signed asset URLs", () => {
       secret: SECRET,
       token: "!!!not-base64url!!!",
       assetId: ASSET,
+      ownerId: OWNER,
       action: "raw",
       expiresAt: NOW + 1000,
       now: NOW,
     },);
 
     expect(result,).toEqual({ valid: false, reason: "malformed", },);
+  });
+
+  test("rejects a token after the bound owner changes", async () => {
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
+
+    const result = await verifyAssetUrl({
+      secret: SECRET,
+      token: signed.token,
+      assetId: ASSET,
+      ownerId: "a-different-owner",
+      action: "raw",
+      expiresAt: signed.expiresAt,
+      now: NOW,
+    },);
+
+    expect(result,).toEqual({ valid: false, reason: "bad_signature", },);
+  });
+
+  test("clamps an absurd expiry to the one-hour ceiling", async () => {
+    const signed = await signAssetUrl({
+      secret: SECRET,
+      assetId: ASSET,
+      ownerId: OWNER,
+      action: "raw",
+      expiresInSeconds: 10 * 365 * 24 * 3600,
+      now: NOW,
+    },);
+
+    expect(signed.expiresAt,).toBe(NOW + MAX_SIGNED_URL_TTL_SECONDS * 1000,);
+  });
+
+  test("falls back to the default for a negative, zero or non-finite expiry", async () => {
+    for (const expiresInSeconds of [-60, 0, Number.NaN, Number.POSITIVE_INFINITY,]) {
+      const signed = await signAssetUrl({
+        secret: SECRET,
+        assetId: ASSET,
+        ownerId: OWNER,
+        action: "raw",
+        expiresInSeconds,
+        now: NOW,
+      },);
+
+      expect(signed.expiresAt,).toBe(NOW + 900_000,);
+    }
   });
 });
 
