@@ -274,6 +274,20 @@ describe("applyProviderEnvVars", () => {
     }
   });
 
+  test("repeated application stays idempotent (hot reload runs loadConfig again)", () => {
+    const restore = withEnv({ LLM_PROVIDER_BASE_URL: "http://localhost:1234/v1", },);
+    try {
+      const config = freshConfig();
+      applyProviderEnvVars(config,);
+      applyProviderEnvVars(config,);
+      const providers = config.generation.providers.openaiCompatible;
+      expect(providers.length,).toBe(1,);
+      expect(providers[0]?.baseUrl,).toBe("http://localhost:1234/v1",);
+    } finally {
+      restore();
+    }
+  });
+
   test("applies all LLM_PROVIDER_* env vars", () => {
     const restore = withEnv({
       LLM_PROVIDER_BASE_URL: "http://llm:8080/v1",
