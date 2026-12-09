@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { BaseProviderState, } from "../base";
+
 // Internal state + response payload types for the OpenAI-compatible provider.
 //
 // These are package-internal: the public surface exported by the barrel is the
 // `OpenAiCompatibleProvider` class only.
 
 /** Private runtime state threaded through the dispatcher modules. */
-export interface OpenAiCompatibleState {
-  baseUrl: string;
-  apiKey: string | undefined;
-  defaultModel: string;
-  timeout: number;
-  retries: number;
-  headers: Record<string, string>;
-}
+export type OpenAiCompatibleState = BaseProviderState;
 
 /** */
 export interface OpenAIResponse {

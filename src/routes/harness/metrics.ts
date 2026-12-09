@@ -32,15 +32,9 @@ import { getHarnessSkipReasonCounts, HARNESS_SKIP_REASONS, } from "../../integra
 import { harnessProfileUsage, } from "../../integrations/harness/usage-view";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
+import { jsonError, } from "../http-utils";
+import { NOT_COMPOSED, } from "./not-composed";
 import { harnessSharedBlock, labelledFamily, labelValue, PROM_TEXT_MIME, } from "./prometheus";
-
-/** Error when the runtime (and with it every harness metric) is missing. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
 
 /**
  * Render the admin-only harness families, on top of the shared block.

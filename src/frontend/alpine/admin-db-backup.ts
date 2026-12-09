@@ -15,8 +15,9 @@
  * RESTORE before the destructive request is sent.
  */
 import { safeResponseJson, } from "../../utils";
+import { errorFromResponse, } from "./errors";
 import { t, } from "./i18n";
-import { jsonBody, jsonParseOr, } from "./json";
+import { jsonBody, } from "./json";
 
 /** One snapshot row from the list endpoint. */
 export interface DbBackupEntry {
@@ -55,17 +56,6 @@ export interface AdminDbBackupState {
   uploadBackup(): Promise<void>;
   /** Locale-aware compact size label. */
   sizeLabel(bytes: number,): string;
-}
-
-/**
- * Read a server error message without swallowing the failure.
- * @param res - failed response
- * @param fallbackKey - translation key when the body has no message
- * @returns {Promise<string>}
- */
-async function errorFromResponse(res: Response, fallbackKey: string,): Promise<string> {
-  const body = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
-  return body.message ?? body.error ?? t(fallbackKey,);
 }
 
 /**

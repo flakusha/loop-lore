@@ -113,7 +113,7 @@ async function guard(
   ctx: any,
   require: WorldPermCheck,
 ): Promise<{ err: Response | null; userId: string | null; userRole: string | null }> {
-  const { userId, userRole, } = extract(ctx,);
+  const { userId, userRole, } = extractAuth(ctx,);
   const err = await require(database, ctx.params.worldId as string, userId, userRole,);
   return { err, userId, userRole, };
 }
@@ -215,7 +215,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     .get(
       `${prefix}/worlds/:worldId/edges`,
       async (ctx: any,) => {
-        const { userId, userRole, } = extract(ctx,);
+        const { userId, userRole, } = extractAuth(ctx,);
         const worldId = ctx.params.worldId as string;
 
         const isPrivileged = await isOwnerOrAdmin(database, worldId, userId, userRole,);
@@ -331,7 +331,7 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
     .post(
       `${prefix}/worlds/:worldId/locations/:locId/travel`,
       async (ctx: any,) => {
-        const { userId, userRole, } = extract(ctx,);
+        const { userId, userRole, } = extractAuth(ctx,);
         if (!userId) { return jsonError({ message: "Authentication required", status: HttpStatus.Unauthorized, },); }
 
         const body = ctx.body as { toId: string; mode: string; actorId?: string };
@@ -405,14 +405,6 @@ export function locationEdgeRoutes(opts: HandleOpts, prefix = "/api",) {
         },),
       },
     );
-}
-
-/**
- * @param ctx Elysia context carrying derived auth
- * @returns userId/userRole pair
- */
-function extract(ctx: any,): { userId: string | null; userRole: string | null } {
-  return extractAuth(ctx,);
 }
 
 /**
