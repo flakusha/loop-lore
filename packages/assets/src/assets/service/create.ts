@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 320
-// Cohesive create path: encryption, storage, dedupe fallback and backup all
-// share one transaction-shaped flow; splitting it would scatter the invariants.
+// size-allow: 360
+// Cohesive create path: encryption, storage, dedupe fallback (including the
+// in-process local-copy cache), and backup all share one transaction-shaped
+// flow; splitting it would scatter the invariants.
 
 /**
  * Asset Service — create asset
@@ -21,6 +22,17 @@ import { deleteFile, isStoragePathInUploadDir, storeFile, } from "./file-system"
 import { writeThumbnail, } from "./thumbnail";
 import { seedBaseTransform, } from "./transforms";
 import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
+
+/**
+ * Local copies stored for a dedupe key held by a foreign row, keyed by owner,
+ * content hash, tier and key id. A local copy carries a NULL content hash, so
+ * neither unique dedupe index can reject a second caller; later callers reuse
+ * the cached row while it still exists instead of storing a duplicate.
+ */
+const localCopies = new Map<string, Promise<AssetRecord>>();
+
+/** Cap for {@link localCopies}; eviction merely forgets a reusable row. */
+const LOCAL_COPIES_MAX = 256;
 
 /**
  * SHA-256 hex digest of a buffer — the asset content-addressing key.
@@ -134,7 +146,7 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     thumbnailPath = await writeThumbnail(uploadDir, id, input.buffer,);
   }
 
-  const asset: AssetRecord = {
+  let asset: AssetRecord = {
     id,
     owner_id: input.ownerId,
     filename: input.filename,
@@ -225,6 +237,7 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
   // bytes this call already wrote — storage_path is keyed by our own uid, so
   // nothing references them. The thumbnail lives under the same id-scoped
   // layout and goes with them.
+  let reusedLocalCopy = false;
   if (result.length > 0 && Number(result[0]!.numInsertedOrUpdatedRows,) === 0) {
     // Re-read on the SAME key as the conflict target. Filtering more loosely
     // here is a real bug: when one owner holds identical bytes at two tiers, an
@@ -335,22 +348,68 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
       `asset dedupe key held by foreign row; storing local copy without content hash (owner=${input.ownerId} contentHash=${contentHash})`,
     );
 
-    try {
-      await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
-    } catch (error: unknown) {
-      // The row never committed: the bytes and thumbnail written above are
-      // unreferenced, so drop them before surfacing the failure.
-      if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
-      deleteFile(uploadDir, storagePath,);
-      throw error;
+    // NULL hashes escape both unique indexes, so the database cannot reject a
+    // second caller that reaches this branch: each would store its own copy of
+    // the same bytes under its own id. One local copy per dedupe identity is
+    // shared through the module-level cache instead - the first caller stores
+    // the row, later callers reuse it while the row exists - and every caller
+    // that loses drops the files it wrote.
+    // ponytail: in-process only; another OS process sharing the database can
+    // still store its own local copy for the same bytes.
+    const localCopyKey = [input.ownerId, contentHash, encryptionTier, encryptedKeyId ?? "",].join("\0",);
+    for (;;) {
+      let localCopy = localCopies.get(localCopyKey,);
+      const ownsLocalCopy = localCopy === undefined;
+      if (localCopy === undefined) {
+        localCopy = (async (): Promise<AssetRecord> => {
+          await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
+          // The row carries no hash (the key is taken). Keep the returned
+          // record and the backup resolve key consistent with the row: a
+          // restore keyed on the foreign hash could otherwise resolve to the
+          // foreign asset.
+          asset.content_hash = null;
+          return asset;
+        })();
+        localCopies.set(localCopyKey, localCopy,);
+        if (localCopies.size > LOCAL_COPIES_MAX) {
+          const oldest = localCopies.keys().next().value;
+          if (oldest !== undefined) { localCopies.delete(oldest,); }
+        }
+      }
+
+      try {
+        const stored = await localCopy;
+        if (ownsLocalCopy) { break; }
+        const stillStored = await database
+          .selectFrom("assets",)
+          .select("id",)
+          .where("id", "=", stored.id,)
+          .executeTakeFirst();
+        if (stillStored) {
+          // The row is already on disk under the winner id: drop the bytes
+          // written by this call and hand back the shared record.
+          if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
+          deleteFile(uploadDir, storagePath,);
+          asset = stored;
+          reusedLocalCopy = true;
+          break;
+        }
+        // The cached row was deleted: forget it and store our own copy.
+        localCopies.delete(localCopyKey,);
+      } catch (error: unknown) {
+        if (localCopies.get(localCopyKey,) === localCopy) {
+          localCopies.delete(localCopyKey,);
+        }
+        // The row never committed: the bytes and thumbnail written above are
+        // unreferenced, so drop them before surfacing the failure.
+        if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
+        deleteFile(uploadDir, storagePath,);
+        throw error;
+      }
     }
-    // The row carries no hash (the key is taken). Keep the returned record and
-    // the backup resolve key consistent with the row: a restore keyed on the
-    // foreign hash could otherwise resolve to the other instance's asset.
-    asset.content_hash = null;
   }
 
-  if (input.mimeType.startsWith("image/",)) {
+  if (!reusedLocalCopy && input.mimeType.startsWith("image/",)) {
     await seedBaseTransform(database, id,);
   }
 
@@ -376,5 +435,5 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     ...freshQuota,
   },);
 
-  return { asset, duplicate: false, };
+  return { asset, duplicate: reusedLocalCopy, };
 }
