@@ -134,6 +134,27 @@ describe("validateFetchUrl (server-side fetch of a user-supplied URL)", () => {
     expect(r.ok,).toBe(false,);
   });
 
+  it("blocks the Alibaba metadata literal that looks public", async () => {
+    const r = await validateFetchUrl("http://100.100.100.200/latest/meta-data/",);
+    expect(r.ok,).toBe(false,);
+  });
+
+  it("blocks a hostname resolving to the Alibaba metadata address", async () => {
+    const r = await validateFetchUrl("https://metadata.example.com/", {
+      resolve: resolvingTo(["100.100.100.200",],),
+    },);
+
+    expect(r.ok,).toBe(false,);
+  });
+
+  it("blocks a known metadata hostname even when it resolves public", async () => {
+    const r = await validateFetchUrl("http://metadata.google.internal/computeMetadata/v1/", {
+      resolve: resolvingTo(["93.184.216.34",],),
+    },);
+
+    expect(r.ok,).toBe(false,);
+  });
+
   it("blocks IPv6 unique-local fc00::/7", async () => {
     const r = await validateFetchUrl("https://[fd00::1]/x",);
     expect(r.ok,).toBe(false,);
