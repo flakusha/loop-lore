@@ -64,6 +64,19 @@ async function fitIndex(db: Kysely<DB>, fingerprint?: string,): Promise<Map<stri
 }
 
 /**
+ * True when an llmfit subject key and a provider model id name the same model.
+ * Empty strings never match: `"x".includes("")` is true, so a blank subject
+ * would otherwise verdict every model and a blank id would match every row.
+ * @param subject - lowercased subject key (`llmfit:<name>|ctx…`)
+ * @param needle - lowercased provider model id
+ */
+function subjectMatches(subject: string, needle: string,): boolean {
+  const leaf = subject.replace(/^llmfit:/, "",).split("|",)[0] ?? "";
+  if (leaf === "" || needle === "") { return false; }
+  return subject.includes(needle,) || needle.includes(leaf,);
+}
+
+/**
  * Attach fit verdicts to provider model ids.
  * @param db
  * @param modelIds - provider-listed model ids
@@ -81,7 +94,7 @@ export async function fitForModels(
     const needle = id.toLowerCase();
     let hit: FitRow | null = null;
     for (const [subject, row,] of index) {
-      if (subject.includes(needle,) || needle.includes(subject.replace(/^llmfit:/, "",).split("|",)[0] ?? "",)) {
+      if (subjectMatches(subject, needle,)) {
         hit = row;
         break;
       }

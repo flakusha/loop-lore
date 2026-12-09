@@ -26,8 +26,10 @@ export { NotificationStreamer, } from "./stream";
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { notifications: { ...; }; }; } & ... 6 more ... & { ...; }, { ...; }, { ...; }>}
  */
 export function notificationsRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
-  const idParams = t.Object({ id: t.String(), },);
-  const markReadBody = t.Object({ read: t.Optional(t.Boolean(),), },);
+  const idParams = t.Object({ id: Id, },);
+  // Mark-read is the only supported transition; `read: false` (unmark) has no
+  // service path, so the schema rejects it instead of silently no-opping.
+  const markReadBody = t.Object({ read: t.Literal(true,), },);
   return new Elysia({ name: "notifications", },)
     .get(`${prefix}/notifications`, (ctx: any,) =>
       withUserAuth(ctx, async (userId,) => {
@@ -68,13 +70,10 @@ export function notificationsRoutes({ database, }: { database: Kysely<DB> }, pre
       `${prefix}/notifications/:id`,
       (ctx: any,) =>
         withUserAuth(ctx, async (userId,) => {
-          if (ctx.body.read === true) {
-            // One ownership-scoped write, so a missing or foreign id affects no
-            // row and answers 404 instead of a fake success.
-            const updated = await new NotificationService(database,).markRead(ctx.params.id, userId,);
-            if (!updated) { return notFoundResponse("Notification not found",); }
-          }
-
+          // One ownership-scoped write, so a missing or foreign id affects no
+          // row and answers 404 instead of a fake success.
+          const updated = await new NotificationService(database,).markRead(ctx.params.id, userId,);
+          if (!updated) { return notFoundResponse("Notification not found",); }
           return jsonResponse({ ok: true, },);
         },),
       {

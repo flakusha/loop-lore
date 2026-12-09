@@ -26,9 +26,10 @@ import { type HandlerOpts, } from "./types";
  * A transfer can carry optional narrative text ("the party rides north…").
  * This endpoint inserts it as a `system`-role narration message bound to the
  * destination section, deliberately skipping the generic message-create side
- * effects (slash commands, profanity moderation gate, auto-rename, scene
- * transitions, auto-reply) — a narrative is authorial flourish, not a user
- * turn, so nothing else may react to it.
+ * effects (slash commands, auto-rename, scene transitions, auto-reply) — a
+ * narrative is authorial flourish, not a user turn, so nothing else may react
+ * to it. The profanity policy still applies (censor + hide), so narration is
+ * moderated exactly like a direct or forwarded message.
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { sections: { ...; }; }; }; }; }, { ...; }, { ...; }>}
@@ -57,7 +58,8 @@ export function narrativeRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           const body = ctx.body as { text: string };
           const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";
-          const content = applyProfanityWritePolicy(profanityEnabled, body.text,).text;
+          const policy = applyProfanityWritePolicy(profanityEnabled, body.text,);
+          const content = policy.text;
 
           const { storedContent, contentEncoding, storedKeyId, storedPlaintext, } = await prepareContentStorage(
             database,
@@ -83,7 +85,12 @@ export function narrativeRoutes(opts: HandlerOpts, prefix = "/api",) {
               content_format: MessageContentFormat.Markdown,
               content_encoding: contentEncoding as ContentEncoding,
               status: MessageStatus.Confirmed,
-              visibility: MessageVisibility.Visible,
+              // Same moderation verdict as direct/forwarded messages: with the
+              // filter on, profane text is censored AND hidden, not merely
+              // asterisked while staying visible.
+              visibility: profanityEnabled && policy.hasProfanity
+                ? MessageVisibility.HiddenByModerator
+                : MessageVisibility.Visible,
               idempotency_key: null,
               swipe_index: null,
               section_id: sectionId,

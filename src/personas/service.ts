@@ -121,6 +121,19 @@ export class PersonasService {
         // Skip applyDefault's existence SELECT when UPDATE verified the
         // row; with no field changes, applyDefault still 404s on its own.
         await applyDefault(trx, id, userId, updateVerifiedRow,);
+      } else if (!updateVerifiedRow) {
+        // A no-op PATCH (no fields, no default flip) still must 404 for a
+        // missing or foreign persona instead of reporting success.
+        const owned = await trx
+          .selectFrom("personas",)
+          .select("id",)
+          .where("id", "=", id,)
+          .where("user_id", "=", userId,)
+          .executeTakeFirst();
+
+        if (!owned) {
+          throw new Error("Persona not found",);
+        }
       }
     },);
   }

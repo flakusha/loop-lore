@@ -32,6 +32,28 @@ describe("global score lookup", () => {
     }
   });
 
+  it("never matches an empty subject or an empty model id", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(db, {
+        scope: "global",
+        scopeKey: "",
+        subjectKey: "",
+        metric: "quality_score",
+        value: 99,
+        basis: "imported",
+        source: "ugi",
+        observedAt: "2025-09-06T00:00:00.000Z",
+      },);
+
+      const out = await globalScoresForModels(db, ["unknown-model-xyz", "",],);
+      expect(out.get("unknown-model-xyz",),).toBeNull();
+      expect(out.get("",),).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("ignores expired board rows", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
