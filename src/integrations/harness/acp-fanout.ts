@@ -171,7 +171,12 @@ export function createAcpFanout(
         }
 
         if (active.has(request.correlationId,)) {
-          return { ok: false, status: 409, error: "correlation_in_flight", message: "correlation id already in flight", };
+          return {
+            ok: false,
+            status: 409,
+            error: "correlation_in_flight",
+            message: "correlation id already in flight",
+          };
         }
 
         const entry: Active = { kind: "acp", adapter, cancelled: false, };
