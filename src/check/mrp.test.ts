@@ -94,6 +94,30 @@ describe("buildMrp", () => {
     expect(mrp.advisoryFailures,).toEqual([],);
   });
 
+  test("blocks when a gate reports passed:false with a green exit code", () => {
+    const lying: CheckReport = {
+      ...fixture,
+      checks: [
+        ...checks,
+        { command: "bun test", exitCode: 0, name: "tests - plugins", passed: false, },
+      ],
+      summary: { ...fixture.summary, total: 4, },
+    };
+
+    const mrp = buildMrp(lying,);
+
+    expect(mrp.verdict,).toBe("blocked",);
+    expect(mrp.blockingFailures,).toEqual(["tests - plugins",],);
+  });
+
+  test("an empty report is blocked, not ready", () => {
+    const mrp = buildMrp({},);
+
+    expect(mrp.verdict,).toBe("blocked",);
+    expect(mrp.axes.completeness.status,).toBe("unavailable",);
+    expect(mrp.axes.verification.status,).toBe("unavailable",);
+  });
+
   test("treats advisory failures and skipped gates as caveats", () => {
     const caveated: CheckReport = {
       ...fixture,

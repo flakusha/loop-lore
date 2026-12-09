@@ -101,18 +101,29 @@ export function buildMrp(report: CheckReport,): Mrp {
   const skipped = summary.skipped ?? 0;
   const advisory = summary.advisory ?? 0;
   const failed = summary.failed ?? 0;
+  // `passed` is the check runner's own verdict; the exit code is a second
+  // signal. A gate counts as failed when EITHER says so - an explicit
+  // passed:false with a green exit code must never be read as a pass.
+  const isFailed = (c: CheckReportCheck,) => !c.skipped && (c.passed === false || (c.exitCode ?? 0) !== 0);
+
   const blockingFailures = checks
-    .filter((c,) => !c.skipped && !c.advisory && (c.exitCode ?? 0) !== 0)
+    .filter((c,) => !c.advisory && isFailed(c,))
     .map((c,) => c.name);
 
   const advisoryFailures = checks
-    .filter((c,) => !c.skipped && c.advisory === true && (c.exitCode ?? 0) !== 0)
+    .filter((c,) => c.advisory === true && isFailed(c,))
     .map((c,) => c.name);
 
   const timedOut = checks.filter((c,) => c.timedOut === true).map((c,) => c.name);
   const dirty = report.gitDirty === true;
 
-  const verdict: Mrp["verdict"] = blockingFailures.length > 0 || timedOut.length > 0
+  // No per-check entries, or a report whose own run verdict is a failure,
+  // cannot certify readiness even if every listed check looks green.
+  const reportFailed = report.passed === false || (report.exitCode ?? 0) !== 0;
+  const noEvidence = checks.length === 0;
+
+  const verdict: Mrp["verdict"] = blockingFailures.length > 0 || timedOut.length > 0 || reportFailed ||
+      noEvidence
     ? "blocked"
     : advisoryFailures.length > 0 || skipped > 0 || dirty
     ? "ready-with-caveats"
