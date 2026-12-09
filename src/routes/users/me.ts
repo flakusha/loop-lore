@@ -17,8 +17,7 @@ import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import {
   ErrorResponse,
-  rejectedSettingsKeys,
-  settingsKeysRejectedResponse,
+  settingsBodyRejection,
   SuccessResponse,
   UserProfileUpdateBody,
 } from "../../validation/schemas";
@@ -89,10 +88,10 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
               return jsonError({ message: "settings must be an object", status: HttpStatus.BadRequest, },);
             }
 
-            // Whole-blob writes must obey the same closed allowlist as the
-            // merge routes (RA-03).
-            const rejectedKeys = rejectedSettingsKeys(body.settings as Record<string, unknown>,);
-            if (rejectedKeys.length > 0) { return settingsKeysRejectedResponse(rejectedKeys,); }
+            // Whole-blob writes must obey the same allowlist and value shapes
+            // as the merge routes (RA-03).
+            const rejection = settingsBodyRejection(body.settings as Record<string, unknown>,);
+            if (rejection) { return rejection; }
 
             const settingsResult = safeJsonStringify(body.settings,);
             if (!settingsResult.ok) {
@@ -151,8 +150,8 @@ export function meRoutes(opts: UsersRoutesOpts, prefix = "/api",) {
             },);
           }
 
-          const rejectedKeys = rejectedSettingsKeys(body,);
-          if (rejectedKeys.length > 0) { return settingsKeysRejectedResponse(rejectedKeys,); }
+          const rejection = settingsBodyRejection(body,);
+          if (rejection) { return rejection; }
 
           const user = await opts.database
             .selectFrom("users",)
