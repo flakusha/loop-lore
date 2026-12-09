@@ -61,7 +61,6 @@ export function jsonParseOr<T,>(text: string, fallback: T,): T {
 export async function safeResponseJson(response: Response,): Promise<unknown> {
   try {
     // Bounded read: an untrusted response must not buffer without a cap.
-    // Bounded read: an untrusted response must not buffer without a cap.
     const text = await readTextCapped(response, DEFAULT_MAX_SIZE,);
     if (text === null) { return null; }
 

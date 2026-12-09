@@ -179,8 +179,10 @@ describeOrSkip("sendWithPreferredMode", () => {
         return gate.promise;
       };
 
+      // Each poll iteration awaits the fetch mock and a streamed body read,
+      // so drain generously instead of counting exact microtasks.
       const settle = async () => {
-        for (let i = 0; i < 6; i++) { await Promise.resolve(); }
+        for (let i = 0; i < 20; i++) { await Promise.resolve(); }
       };
 
       let done = false;

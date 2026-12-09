@@ -100,8 +100,11 @@ async function runSteps(
 
     const response = await executeStep(body, opts.auth,);
     if (!response.ok) {
+      // Resolve the message BEFORE flipping the status: a poller that sees
+      // `failed` must already see the error, never a null half-state.
+      const error = await stepErrorMessage(response,);
       job.status = "failed";
-      job.error = await stepErrorMessage(response,);
+      job.error = error;
       settleRunJob(job,);
       return;
     }
