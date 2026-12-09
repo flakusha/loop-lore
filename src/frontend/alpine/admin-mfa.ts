@@ -11,8 +11,9 @@
  * state and never rendered. The response only carries tokenConfigured.
  */
 import { safeResponseJson, } from "../../utils";
+import { errorFromResponse, } from "./errors";
 import { t, } from "./i18n";
-import { jsonBody, jsonParseOr, } from "./json";
+import { jsonBody, } from "./json";
 
 /** Email channel status (no secrets). */
 export interface MfaEmailConfig {
@@ -75,17 +76,6 @@ function normalizeConfig(body: Partial<MfaConfig>,): MfaConfig {
       tokenConfigured: body.messenger?.tokenConfigured === true,
     },
   };
-}
-
-/**
- * Read a server error message without swallowing the failure.
- * @param res - failed response
- * @param fallbackKey - translation key when the body has no message
- * @returns {Promise<string>}
- */
-async function errorFromResponse(res: Response, fallbackKey: string,): Promise<string> {
-  const parsed = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
-  return parsed.message ?? parsed.error ?? t(fallbackKey,);
 }
 
 /**

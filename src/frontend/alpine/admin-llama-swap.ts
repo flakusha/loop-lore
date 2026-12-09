@@ -12,8 +12,9 @@
  * and never infer a running state from the configuration.
  */
 import { safeResponseJson, } from "../../utils";
+import { errorFromResponse, } from "./errors";
 import { t, } from "./i18n";
-import { jsonBody, jsonParseOr, } from "./json";
+import { jsonBody, } from "./json";
 
 /** Status payload from the llama-swap endpoints. */
 export interface LlamaSwapStatus {
@@ -63,17 +64,6 @@ function normalizeStatus(body: Partial<LlamaSwapStatus>,): LlamaSwapStatus {
     running: body.running === true,
     ...(typeof body.note === "string" ? { note: body.note, } : {}),
   };
-}
-
-/**
- * Read a server error message without swallowing the failure.
- * @param res - failed response
- * @param fallbackKey - translation key when the body has no message
- * @returns {Promise<string>}
- */
-async function errorFromResponse(res: Response, fallbackKey: string,): Promise<string> {
-  const parsed = jsonParseOr<{ message?: string; error?: string }>(await res.text(), {},);
-  return parsed.message ?? parsed.error ?? t(fallbackKey,);
 }
 
 /**

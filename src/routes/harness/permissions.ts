@@ -24,13 +24,7 @@ import { getChildLogger, } from "../../logger";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-
-/** Error when the runtime (and with it the queue) is not composed. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
+import { NOT_COMPOSED, } from "./not-composed";
 
 /**
  * The caller as the queue authorizes it: the entry id is never the sole

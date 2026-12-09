@@ -75,28 +75,7 @@ export interface MemoryEmotionImpact {
  * Extended injection privacy levels.
  * Maps to base MemoryPrivacy for provision pipeline compatibility.
  */
-export type InjectionPrivacyLevel =
-  | "absolute"
-  | "isolated"
-  | "localized"
-  | "contextual"
-  | "shared"
-  | "public"
-  | "private"
-  | "secret";
-
-/**
- * Shareability configuration for a memory.
- * Controls how likely a character is to reveal this memory in conversation.
- */
-export interface MemoryShareability {
-  /** Base probability of sharing (0-1). Modified by relationship/trust. */
-  shareProbability: number;
-  /** Characters this memory can ALWAYS be shared with (bypasses probability). */
-  trustedActorIds: string[];
-  /** Characters this memory can NEVER be shared with. */
-  blockedActorIds: string[];
-}
+export type { InjectionPrivacyLevel, } from "./injection/types";
 
 /** A single memory entry stored in the database. */
 export interface MemoryEntry {

@@ -26,12 +26,7 @@ import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
 import { resolveTurnWorktreeRoot, } from "../../integrations/harness/repo-access/principal-scope";
 import { principalKind, } from "../../middleware/principal-kind";
-/** Error when the queue is not composed (integration disabled / not booted). */
-const NOT_COMPOSED = {
-  message: "harness queue not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
+import { QUEUE_NOT_COMPOSED as NOT_COMPOSED, } from "./not-composed";
 
 /** The enqueue body is `HarnessQueueEnqueueRequest` from the canonical schema. */
 /**

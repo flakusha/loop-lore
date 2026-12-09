@@ -27,7 +27,7 @@ import {
   saveMfaMessengerSender,
   saveMfaMessengerWindowMs,
 } from "../../auth/channels/messenger";
-import { ErrorCode, HttpStatus, jsonError, withPermissionAuth, } from "../http-utils";
+import { badRequestResponse, withPermissionAuth, } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
 
 /** Auth fields populated by the global derive; tests inject the same shape. */
@@ -48,11 +48,6 @@ const mfaPatchSchema = t.Object({
     windowMs: t.Optional(t.Number(),),
   },),),
 },);
-
-/** Standard 400 body for boundary validation failures. */
-function invalid(message: string,): Response {
-  return jsonError({ message, status: HttpStatus.BadRequest, code: ErrorCode.BadRequest, },);
-}
 
 /**
  * Snapshot of both channels' non-secret settings.
@@ -104,23 +99,23 @@ export function mfaConfigRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           const messenger = body.messenger;
 
           if (email?.sender !== undefined && email.sender.trim() === "") {
-            return invalid("email.sender must not be empty",);
+            return badRequestResponse("email.sender must not be empty",);
           }
 
           if (email?.windowMs !== undefined && (!Number.isFinite(email.windowMs,) || email.windowMs <= 0)) {
-            return invalid("email.windowMs must be a positive number",);
+            return badRequestResponse("email.windowMs must be a positive number",);
           }
 
           if (messenger?.sender !== undefined && messenger.sender.trim() === "") {
-            return invalid("messenger.sender must not be empty",);
+            return badRequestResponse("messenger.sender must not be empty",);
           }
 
           if (messenger?.botToken !== undefined && messenger.botToken.trim() === "") {
-            return invalid("messenger.botToken must not be empty",);
+            return badRequestResponse("messenger.botToken must not be empty",);
           }
 
           if (messenger?.windowMs !== undefined && (!Number.isFinite(messenger.windowMs,) || messenger.windowMs <= 0)) {
-            return invalid("messenger.windowMs must be a positive number",);
+            return badRequestResponse("messenger.windowMs must be a positive number",);
           }
 
           if (email?.sender !== undefined) {

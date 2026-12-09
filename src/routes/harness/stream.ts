@@ -30,8 +30,9 @@ import { type HarnessRunRecord, toSummary, } from "../../harness/types";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { safeJsonStringify, } from "../../utils";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
+import { jsonError, } from "../http-utils";
 import { type SseSend, sseStream, } from "../sse-stream";
+import { NOT_COMPOSED, } from "./not-composed";
 import { deciderOf, requireCaller, } from "./permissions";
 
 /** Poll interval: the exec-log writer is append-per-call, so a tail lags at most this. */
@@ -42,13 +43,6 @@ const KEEPALIVE_MS = 8000;
 
 /** Newest records examined per beat; a bigger burst re-anchors (documented above). */
 const RUN_WINDOW = 25;
-
-/** Error when the runtime (and with it the stream's sources) is missing. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
 
 /** Route options; tests shorten the intervals so beats fire without sleeps. */
 export interface HarnessStreamOptions {
