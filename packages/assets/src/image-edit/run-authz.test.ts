@@ -30,6 +30,8 @@ const CHAT = "run-authz-chat";
 const FOREIGN_CHAT = "run-authz-foreign-chat";
 const MESSAGE = "run-authz-message";
 const FOREIGN_MESSAGE = "run-authz-foreign-message";
+const OTHER_CHAT = "run-authz-other-chat";
+const OTHER_MESSAGE = "run-authz-other-message";
 
 beforeEach(async () => {
   ({ db, } = await createTestDb());
@@ -44,6 +46,11 @@ beforeEach(async () => {
   await insertMessages(db, CHAT, OWNER, MessageRole.User, "edit me", { id: MESSAGE as never, },);
   await insertMessages(db, FOREIGN_CHAT, STRANGER, MessageRole.User, "not yours", {
     id: FOREIGN_MESSAGE as never,
+  },);
+  await insertChats(db, "Other Own Chat", OWNER, { id: OTHER_CHAT as never, },);
+  await insertChatParticipants(db, OTHER_CHAT, OWNER, { role_in_chat: "owner", },);
+  await insertMessages(db, OTHER_CHAT, OWNER, MessageRole.User, "other", {
+    id: OTHER_MESSAGE as never,
   },);
 },);
 
@@ -68,6 +75,16 @@ describe("authorizeRunLinkage", () => {
     );
 
     expect(res,).toBeNull();
+  });
+
+  test("mismatched chat/message pair → deny even when both are accessible", async () => {
+    const res = await authorizeRunLinkage(
+      { chatId: CHAT, messageId: OTHER_MESSAGE, },
+      { database: db, userId: OWNER, userRole: "user", },
+    );
+
+    expect(res,).toBeInstanceOf(Response,);
+    expect(res?.status,).toBe(403,);
   });
 
   test("other-user chat id → deny (403)", async () => {

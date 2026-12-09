@@ -45,6 +45,9 @@ export async function authorizeRunLinkage(
       .executeTakeFirst();
 
     if (!message) { return forbiddenResponse(); }
+    // A pair naming two different chats would authorize the write on one
+    // chat while pointing at another chat message.
+    if (body.chatId && message.chat_id !== body.chatId) { return forbiddenResponse(); }
     const access = await checkChatAccess(db, message.chat_id, userId, userRole,);
     if (!access.ok) { return forbiddenResponse(); }
   }
