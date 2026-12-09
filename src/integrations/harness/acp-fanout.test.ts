@@ -445,6 +445,28 @@ describe("outbound ACP fan-out (injected runtime)", () => {
 
     expect(fanout.inFlight,).toBe(0,);
   });
+
+  test("peer transport failures surface as a 502 and release the cap", async () => {
+    const transport: PeerWorkTransport = async () => {
+      throw new Error("peer down",);
+    };
+
+    const fanout = createAcpFanout(() => null, { maxInFlight: 1, }, {
+      callerOrigin: "https://self.example",
+      transport,
+    },);
+
+    const result = await fanout.sendPeer({
+      correlationId: "peer-fail",
+      origin: "https://peer.example",
+      provider: "provider-a",
+      model: "model-x",
+      prompt: "hello",
+    },);
+
+    expect(result,).toEqual({ ok: false, status: 502, error: "transport", message: "peer workload failed", },);
+    expect(fanout.inFlight,).toBe(0,);
+  });
 });
 
 describe("default fan-out caps", () => {
