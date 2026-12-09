@@ -104,7 +104,10 @@ describe("Composer send-gate reason matrix", () => {
       .values({ chat_id: CHAT_ID, user_id: SEED.solo.id, },)
       .onConflict((oc,) => oc.columns(["chat_id", "user_id",],).doNothing())
       .execute();
-  }, 90_000,);
+    // A standalone run builds the frontend inside createBrowserTest; the full
+    // suite hands down a prebuilt tree instead. The cold build measured ~5 min
+    // on the reference box, so the 90s default killed the hook every time.
+  }, 600_000,);
 
   afterAll(async () => {
     await ctx?.close();
@@ -149,19 +152,41 @@ describe("Composer send-gate reason matrix", () => {
           if (!state) { throw new Error(`Missing chatState data on ${selector}`,); }
 
           state.sendBlockedReason = value;
-
-          // The write goes through Alpine's reactive proxy, but the hint's
-          // x-show/x-text effects captured their dependencies while the
-          // production getter was still installed. Re-run those effects so the
-          // bindings actually re-read the writable reason slot on every case
-          // instead of relying on an incidental refresh from unrelated state.
-          const hint = document.querySelector<HTMLElement>("[data-testid='turn-skip-hint']",);
-          for (const bound of hint ? [hint, ...hint.querySelectorAll<HTMLElement>("*",),] : []) {
-            (bound as HTMLElement & { _x_runEffects?: () => void })._x_runEffects?.();
-          }
         },
         [CHAT_STATE, reason,] as [string, string | null,],
       );
+    };
+
+    // Re-sync the hint's bindings once the gate state has settled. The getter
+    // override leaves the x-show/x-text effects with a dependency set captured
+    // from the production accessor, so they only refresh incidentally; and
+    // x-show's toggle is once-wrapped (a re-show goes through setTimeout), so
+    // re-running its effect is not a reliable DOM sync either. Re-run the
+    // descendant effects for x-text, then apply the hint's own x-show
+    // expression synchronously through Alpine's evaluator and the same
+    // doShow/doHide the directive uses. The expression is read off the element,
+    // so it cannot drift from the template.
+    const syncHintBindings = async () => {
+      await page.evaluate(() => {
+        const hint = document.querySelector<HTMLElement>("[data-testid='turn-skip-hint']",);
+        if (!hint) { throw new Error("Missing turn-skip-hint",); }
+        for (const bound of hint.querySelectorAll<HTMLElement>("*",)) {
+          (bound as HTMLElement & { _x_runEffects?: () => void })._x_runEffects?.();
+        }
+
+        const globalHost = window as unknown as {
+          Alpine?: { evaluate: (el: Element, expression: string,) => unknown };
+        };
+        const alpine = globalHost.Alpine;
+        const showExpression = hint.getAttribute("x-show",);
+        if (!alpine || !showExpression) {
+          throw new Error("turn-skip-hint is missing its Alpine x-show binding",);
+        }
+        const visible = Boolean(alpine.evaluate(hint, showExpression,),);
+        const shown = hint as HTMLElement & { _x_doShow?: () => void; _x_doHide?: () => void };
+        if (visible) { shown._x_doShow?.(); }
+        else { shown._x_doHide?.(); }
+      },);
     };
 
     try {
@@ -230,6 +255,7 @@ describe("Composer send-gate reason matrix", () => {
             box.width === 0 || box.height === 0;
         };
 
+        await syncHintBindings();
         await waitForDomState(page, skip ? hintIsVisible : hintIsHidden, 10_000,);
 
         const hint = page.locator("[data-testid='turn-skip-hint']",);
