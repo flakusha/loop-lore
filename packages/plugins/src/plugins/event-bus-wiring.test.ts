@@ -73,7 +73,7 @@ describe("FEAT-048: chat lifecycle plugin events", () => {
     probe.addTransport({
       name: "probe",
       write: async (entry,) => {
-        messages.push(entry.message,);
+        messages.push(String(entry.message,),);
       },
       flush: async () => {},
     },);
