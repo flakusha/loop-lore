@@ -152,9 +152,15 @@ export async function selectChoice(choiceId: string,): Promise<SelectChoiceResul
       return null;
     }
 
-    const data = await safeResponseJson(res,) as { choice?: VnChoice; data?: VnChoice; locationId?: string } | null;
+    const data = await safeResponseJson(res,) as
+      | { choice?: VnChoice; data?: VnChoice | { choice?: VnChoice }; locationId?: string }
+      | null;
+
     if (data === null) { throw new Error("Malformed JSON response",); }
-    const returned = (data.choice ?? data.data ?? data) as VnChoice;
+    // The select route answers `{ choice, locationId }`; older wiring wrapped
+    // that payload in `data` (sometimes once more around `choice`).
+    const legacy = data.data as { choice?: VnChoice } | undefined;
+    const returned = (data.choice ?? legacy?.choice ?? legacy ?? data) as VnChoice;
     if (!returned || typeof returned !== "object") { throw new Error("Malformed choice response",); }
     const locationId = data.locationId ?? (returned as { locationId?: string }).locationId;
     const returnedLabel = returned.label ?? returned.text ?? "Untitled choice";
