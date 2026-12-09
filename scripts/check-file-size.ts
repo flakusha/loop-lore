@@ -53,6 +53,7 @@ import {
   runScript,
   withDefault,
 } from "../src/cli/parser";
+import { parseIntOr, } from "../src/utils/parse-number";
 
 // The gate is a repo-root scanner. Without an explicit cwd, `glob.scan()`
 // follows the caller's cwd and silently scans zero files from a subdirectory.
@@ -176,7 +177,7 @@ export function exceedsSizeAllow(code: number, limit: number,): boolean {
  */
 export function sizeAllowFor(text: string, limit: number,): number {
   const allowMatch = text.slice(0, HEADER_BYTES,).match(SIZE_ALLOW_RE,);
-  return allowMatch ? parseInt(allowMatch[1], 10,) : limit;
+  return allowMatch ? parseIntOr(allowMatch[1], limit,) : limit;
 }
 
 // CLI guard: only scan when executed directly, so the helpers above stay

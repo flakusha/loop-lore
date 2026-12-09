@@ -26,6 +26,7 @@ import {
   readPackageJsonOrNull,
   setPackageJsonVersion as writePackageJsonVersion,
 } from "../utils/package-json";
+import { safeParseInt, } from "../utils/parse-number";
 
 // Console-only logger: `bun run version` is a bare process with no host server
 // to have seeded a logger already.
@@ -39,6 +40,17 @@ interface Version {
 }
 
 /**
+ * @param digits - regex-captured `\d+` group.
+ * @returns the parsed integer.
+ * @throws {TypeError} when the group is not a base-10 integer (unreachable: the capture is `\d+`).
+ */
+function parseDigits(digits: string,): number {
+  const parsed = safeParseInt(digits,);
+  if (!parsed.ok) { throw parsed.error; }
+  return parsed.value;
+}
+
+/**
  * @param version - bare version string like `"1.2.3"` or `"1.2.3-rc.1"`
  * @returns parsed `Version` object (`major`, `minor`, `patch`, optional `prerelease`).
  * @throws {Error} when the input does not match `x.y.z[-(...)]`.
@@ -47,9 +59,9 @@ function parseVersion(version: string,): Version {
   const match = /(\d+)\.(\d+)\.(\d+)(?:-(.+))?/.exec(version,);
   if (!match) { throw new Error(`Invalid version: ${version}`,); }
   return {
-    major: parseInt(match[1]!,),
-    minor: parseInt(match[2]!,),
-    patch: parseInt(match[3]!,),
+    major: parseDigits(match[1]!,),
+    minor: parseDigits(match[2]!,),
+    patch: parseDigits(match[3]!,),
     prerelease: match[4],
   };
 }
@@ -204,7 +216,7 @@ function predictVersion(): string {
   const branch = getCurrentBranch();
   const isMaster = branch === "master" || branch === "main";
   const releaseMatch = branch.match(/^release\/(\d+)/,);
-  const releaseMajor = releaseMatch ? parseInt(releaseMatch[1]!,) : null;
+  const releaseMajor = releaseMatch ? parseDigits(releaseMatch[1]!,) : null;
   const targetMajor = releaseMajor ?? baseVersion.major;
 
   // Feature branch -> dev version
