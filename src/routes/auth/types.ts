@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Kysely, } from "kysely";
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
 import type { MessageBridge, } from "../../integrations/bridge";
 import type { RateLimiter, } from "../../middleware/rate-limit";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 
 /**
  * Optional per-route limiter overrides. Production callers omit them (module
@@ -23,9 +21,7 @@ export interface LimiterOverrides {
 }
 
 /** */
-export interface HandleOpts {
-  database: Kysely<DB>;
-  config: Config;
+export interface HandleOpts extends ConfigHandlerOpts {
   /** Delivery bridge for code-sending routes; undefined means unconfigured (503). */
   bridge?: MessageBridge;
   /** Optional limiter overrides (tests); defaults to shared module singletons. */

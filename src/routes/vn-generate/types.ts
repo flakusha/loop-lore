@@ -4,9 +4,7 @@
 /**
  * VN Dynamic Generation — shared types.
  */
-import type { Kysely, } from "kysely";
-import type { Config, } from "../../config/schema";
-import type { DB, } from "../../db/schema";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 
 /** */
 export interface GenerateStoryBody {
@@ -94,7 +92,4 @@ export interface ChoiceGenerationResult {
 }
 
 /** */
-export interface VnGenerateRouteOpts {
-  database: Kysely<DB>;
-  config: Config;
-}
+export type VnGenerateRouteOpts = ConfigHandlerOpts;

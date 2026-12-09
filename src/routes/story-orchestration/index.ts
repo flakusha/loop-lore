@@ -18,12 +18,11 @@
  */
 import { Elysia, t, } from "elysia";
 import { isChatOwner, } from "../../chat/service";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
 import { TurnStrategy, } from "../../db/enums";
 import { TurnStatus, } from "../../db/enums-story/turns";
 import { safeJsonStringify, } from "../../utils";
 import { forbiddenResponse, HttpStatus, jsonError, jsonResponse, withUserAuth, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { createGm, latestOpenTurn, loadChat, notFound, parseGmConfig, } from "./helpers";
 
 /** Body accepted by POST /story/step. */
@@ -45,7 +44,7 @@ const ConfigureBody = t.Object({
  * @returns the story-orchestration Elysia plugin
  */
 export function storyOrchestrationRoutes(
-  opts: { database: Db; config: Config },
+  opts: ConfigHandlerOpts,
   prefix = "/api/v1",
 ): Elysia {
   const db = opts.database;

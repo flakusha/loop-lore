@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
 import { EntityCreateBody, ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import { applyResponseTransforms, buildCreateValues, } from "./helpers";
 import type { EntityConfig, } from "./types";
@@ -18,7 +17,7 @@ import type { EntityConfig, } from "./types";
  * @param prefix
  * @returns Elysia plugin serving the entity create endpoint.
  */
-export function createRoutes(config: EntityConfig, opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function createRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { basePath, parentParam, } = entityPaths(config, prefix,);
 
   return new Elysia({ name: `${config.entityPath}-create`, },)
