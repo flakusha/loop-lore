@@ -157,8 +157,9 @@ export function applyConfigChange(domain: string, config: Config,): ConfigChange
   const changedPaths: string[] = [];
   if (previous) { collectChangedPaths(previous, config, "", changedPaths,); }
   previous = config;
-  // A file (re)load supersedes admin overrides: the file is the new baseline.
-  adminOverrides.clear();
+  // A file (re)load replaces the diff baseline, not the persisted admin
+  // overrides: they stay layered so the next write still carries them
+  // without waiting for a restart.
 
   return emitChange(domain, config, changedPaths,);
 }

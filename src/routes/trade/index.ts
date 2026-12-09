@@ -21,8 +21,8 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
+import { getChildLogger, } from "../../logger";
 import { TradeService, } from "../../services/trade";
-import { safeJsonStringify, } from "../../utils";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
@@ -56,10 +56,11 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
 
         if (code === "VALIDATION") {
           set.status = 400;
-          const result = safeJsonStringify(error,);
-          const serialized = result.ok ? result.value : "Validation error";
-          const errorText = error instanceof Error ? error.message : (typeof error === "string" ? error : serialized);
-          return jsonError({ message: errorText, status: 400, },);
+          // Schema detail is for operators, not the caller: log it and answer
+          // with a stable message so request internals never reach the wire.
+          const detail = error instanceof Error ? error.message : String(error,);
+          getChildLogger("trade-routes",)?.warn("trade request validation failed", { detail, },);
+          return jsonError({ message: "Invalid request", status: 400, },);
         }
       },)
       .get(`${prefix}/worlds/:worldId/trade/balance`, async (ctx: any,) => {

@@ -380,6 +380,12 @@ describe("option passthrough", () => {
     expect(opts.keepalive,).toBe(true,);
     expect((opts.headers as Headers).get("X-Custom",),).toBe("1",);
   });
+
+  test("defaults to following redirects for same-origin requests", async () => {
+    const { feFetch, } = await importFeFetch();
+    await feFetch("/x",);
+    expect(calls[0]!.opts.redirect,).toBe("follow",);
+  });
 });
 
 // ── redirectToLogin ─────────────────────────────────────────

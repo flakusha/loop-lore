@@ -56,9 +56,11 @@ export interface SafeFetchOptions extends Omit<RequestInit, "body" | "signal" | 
   /** Request body — will be safely JSON-stringified */
   body?: unknown;
   /**
-   * Redirect policy. "manual" hands the 3xx response back to the caller
-   * without following it; "error" fails the request when the server answers
-   * with a redirect. Omitted keeps the runtime default (follow).
+   * Redirect policy. Defaults to "manual": a fetch of an untrusted URL must
+   * not be able to redirect the request to another host (SSRF amplification),
+   * so "manual" hands the 3xx response back to the caller without following
+   * it. Callers that trust the endpoint opt in to "follow" explicitly;
+   * "error" fails the request when the server answers with a redirect.
    */
   redirect?: "follow" | "manual" | "error";
   /** Timeout in milliseconds (default: 30_000) */

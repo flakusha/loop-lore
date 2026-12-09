@@ -295,4 +295,28 @@ describe("trade routes (auth-gated)", () => {
     expect(body.code,).toBe("BAD_REQUEST",);
     expect(body.meta.api_version,).toBe("1",);
   });
+
+  test("plugin onError sanitizes VALIDATION detail to a stable message", async () => {
+    const app = authedApp();
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/trade/execute`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          buyerActorId: buyer,
+          sellerActorId: seller,
+          buyerItems: [],
+          sellerItems: [],
+          price: -1,
+        },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string; code: string; meta: { api_version: string } };
+    // The schema detail is logged, not echoed: the caller gets a stable message.
+    expect(body.error,).toBe("Invalid request",);
+    expect(body.code,).toBe("BAD_REQUEST",);
+    expect(body.meta.api_version,).toBe("1",);
+  });
 });

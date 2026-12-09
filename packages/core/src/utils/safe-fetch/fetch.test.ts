@@ -544,3 +544,55 @@ describe("errorDetail — rejection body rendering", () => {
     expect(errorDetail(new Error("down",), "unknown",),).toBe("unknown",);
   });
 });
+
+describe("safeFetch - redirect policy", () => {
+  type CapturedInit = RequestInit | undefined;
+
+  /** Stub that answers like a runtime: "manual" surfaces the 3xx, "follow" lands on the target. */
+  function redirectAwareFetch(calls: CapturedInit[],): typeof fetch {
+    return mock((url: FetchUrl, init?: RequestInit,) => {
+      calls.push(init,);
+      if (init?.redirect === "manual") {
+        return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest", }, },);
+      }
+
+      if (init?.redirect === "error") { throw new TypeError("unexpected redirect",); }
+      return new Response(`final: ${String(url,)}`, { status: 200, },);
+    },) as unknown as typeof fetch;
+  }
+
+  test("untrusted default does not follow a redirect", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://attacker.example/redirect", { parseJson: false, },);
+      expect(calls[0]?.redirect,).toBe("manual",);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) { expect(result.status,).toBe(302,); }
+    },);
+  });
+
+  test("an explicit opt-in still follows", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://trusted.example/redirect", {
+        parseJson: false,
+        redirect: "follow",
+      },);
+      expect(calls[0]?.redirect,).toBe("follow",);
+      expect(result.ok,).toBe(true,);
+      if (result.ok) { expect(result.data,).toBe("final: https://trusted.example/redirect",); }
+    },);
+  });
+
+  test("an explicit error policy is forwarded", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://trusted.example/redirect", {
+        parseJson: false,
+        redirect: "error",
+      },);
+      expect(calls[0]?.redirect,).toBe("error",);
+      expect(result.ok,).toBe(false,);
+    },);
+  });
+});

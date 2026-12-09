@@ -137,7 +137,7 @@ export async function feFetch(
     credentials: options.credentials,
     mode: options.mode,
     cache: options.cache,
-    redirect: options.redirect,
+    redirect: options.redirect ?? "follow",
     referrerPolicy: options.referrerPolicy,
     integrity: options.integrity,
     keepalive: options.keepalive,
