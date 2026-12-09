@@ -9,9 +9,12 @@ import { t, } from "elysia";
 
 // ── Login ──────────────────────────────────────────────────
 
+/** Longest username/password accepted before hashing (argon2 cost grows with input). */
+export const MAX_CREDENTIAL_LENGTH = 256;
+
 export const LoginBody = t.Object({
-  username: t.String({ minLength: 1, maxLength: 256, },),
-  password: t.String({ minLength: 1, maxLength: 256, },),
+  username: t.String({ minLength: 1, maxLength: MAX_CREDENTIAL_LENGTH, },),
+  password: t.String({ minLength: 1, maxLength: MAX_CREDENTIAL_LENGTH, },),
 },);
 
 // ── MFA factor issue ─────────────────────────────────────────

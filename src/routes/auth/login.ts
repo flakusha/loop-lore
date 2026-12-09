@@ -11,6 +11,7 @@ import type { DB, } from "../../db/schema";
 import type { TranslatorFn, } from "../../i18n/types";
 import { getOrCreateSoloUserForAuth, } from "../../middleware/auth";
 import type { RateLimiter, } from "../../middleware/rate-limit";
+import { MAX_CREDENTIAL_LENGTH, } from "../../validation/schemas/auth";
 import { forbiddenResponse, HttpStatus, jsonError, } from "../http-utils";
 import { createSessionAndCookie, } from "./session";
 import {
@@ -21,9 +22,6 @@ import {
   parseCredentials,
   rateLimitResponse,
 } from "./shared";
-
-/** Longest username/password accepted; mirrors LoginBody in validation/schemas/auth.ts. */
-const MAX_CREDENTIAL_LENGTH = 256;
 
 /**
  * @param request
