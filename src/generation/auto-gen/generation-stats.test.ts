@@ -123,6 +123,11 @@ runOrSkip("generation telemetry fields", () => {
       const data = await soleEventData(db, "generation.failed",);
       expect(data["model"],).toBe("fail-model",);
       expect(data["provider"],).toBe("fail-provider",);
+      // Privacy contract: coarse buckets only, never the raw message or id.
+      expect(data["reason"],).toBe("error",);
+      expect(data["code"],).toBe("Error",);
+      expect("error" in data,).toBe(false,);
+      expect("chatId" in data,).toBe(false,);
     } finally {
       sqlite.close();
     }

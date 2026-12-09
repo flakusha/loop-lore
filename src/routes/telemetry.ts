@@ -88,8 +88,15 @@ export function telemetryRoutes(
   return new Elysia({ name: "telemetry", },)
     .use(llmUsageRoutes({ database, }, prefix,),)
     .post(`${prefix}/telemetry/event`, async (ctx: any,) => {
+      // Both sinks gate real storage: the event sink (record() no-ops without
+      // it) and the frontend sink. Checking both BEFORE the rate limiter keeps
+      // a disabled sink from consuming per-IP budget and answering ok.
       if (!isFrontendTelemetryEnabled()) {
         return jsonResponse({ ok: true, dropped: "frontend telemetry disabled", },);
+      }
+
+      if (!isTelemetryEnabled()) {
+        return jsonResponse({ ok: true, dropped: "telemetry disabled", },);
       }
 
       // Per-IP gate BEFORE record(): anonymous flood stops growing
