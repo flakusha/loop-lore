@@ -97,9 +97,10 @@ each exporting `up(db)` and `down(db)`, auto-discovered by filename. There is
 no `parts/` subdirectory.
 
 Two paths, per AGENTS.md: append a new top-level `NNN_*.ts` migration
-(default), or extend the current HEAD migration only while it has not shipped.
-Applied migrations are append-only — never delete, rename, or renumber one;
-add a new forward migration instead. Full policy: `src/db/migrations/README.md`.
+(default; next number = max existing numeric prefix + 1), or extend the current
+HEAD migration only while it has not shipped. Applied migrations are
+append-only — never delete, rename, or renumber one; add a new forward
+migration instead. Full policy: `src/db/migrations/README.md`.
 
 After editing a migration, run the full regeneration + verification chain
 in the same turn before reporting done:

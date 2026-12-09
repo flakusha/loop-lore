@@ -6,6 +6,13 @@
 > **Current divergence state**: see `docs/meta/pattern-divergence.md` for
 > quantified sweep of all violations against these rules. Audit conducted
 > per release cycle — update after each refactor pass.
+>
+> **Enforcement note (evidence-based):** some items are ESLint-enforced now
+> (e.g. `no-console` is `error` for server TS with configured exemptions;
+> frontend/tests have scoped exemptions; `no-empty` is enforced). Others remain
+> review conventions unless a matching lint/gate exists (e.g. no global ESLint
+> rule banning `any`/`.then()`/`I`-prefix across the whole codebase; no
+> switch-exhaustiveness rule configured).
 
 ## Boolean-flag columns for lifecycle state (`is_active`, `is_hidden`, `has_*`)
 
@@ -91,7 +98,7 @@ Violation: `console.error(...)`, `console.warn(...)`, `console.log(...)` in rout
 Fix: Import and use `getLogger()` from `src/logger/index.ts`. Logger auto-tags module, supports structured fields, rotation, and transport layers.
 Rationale: `console.*` bypasses log level filtering, structured output, rotation, and transport. When a production issue occurs, `console.*` output may not reach the configured log sink.
 
-Exception: `console.error` in top-level entry points (`src/server.ts` startup, signal handlers) where logger may not be initialized yet. Document with comment.
+Exception: `console.error` in top-level entry points (`src/server/start.ts` / top-level server startup, signal handlers) where logger may not be initialized yet. Document with comment.
 
 ## Fire-and-forget `void` without `.catch()`
 
@@ -121,10 +128,11 @@ Rationale: Each chain link allocates a full intermediate array (k·n memory). GC
 
 ## Migration anti-patterns
 
-- **Modifying a shipped migration / part** (`src/db/migrations/parts/`) to
-  change already-applied behavior. Fix: add a new forward migration that
-  alters the schema to the desired state (append-only policy). Exception: an
-  unshipped part still on an in-flight branch may be edited.
+- **Modifying a shipped migration** (or, historically, a shipped part under the
+  now-removed `src/db/migrations/parts/` layout) to change already-applied
+  behavior. Fix: add a new forward top-level migration that alters the schema to
+  the desired state (append-only policy). Exception: an unshipped HEAD migration
+  may be edited only while it has not shipped.
 - **Deleting, renaming, or renumbering a migration** — the filename is the
   identity in `kysely_migration`; deleting/renumbering orphans the row and
   trips `assertMigrationsNotStale` at startup. Fix: never touch a shipped
