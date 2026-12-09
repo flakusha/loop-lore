@@ -224,7 +224,7 @@ describeReal("createAsset coverage", () => {
     expect(hashBuffer(Buffer.from("",),),).toHaveLength(64,);
   });
 
-  test("a failed fallback insert (foreign-winner null-hash path) removes stored bytes and thumbnail", async () => {
+  test("a failed local-copy insert (foreign-winner path) removes stored bytes and thumbnail", async () => {
     const { db, sqlite, } = await createTestDb();
     await insertUsers(db, "foreign-fail-owner", "Foreign Fail Owner",);
     const ownerId = await ownerIdFor(db, "foreign-fail-owner",);
@@ -238,7 +238,7 @@ describeReal("createAsset coverage", () => {
     try {
       // A foreign row holds the same dedupe key but its bytes live outside this
       // instance's upload dir, so createAsset takes the foreign-winner fallback
-      // branch (insert with content_hash: null).
+      // branch (insert under a derived content hash).
       const conflictingPath = join(tmpdir(), "foreign-outside", "raw", "aa", "bb", "foreign.png",);
       await insertAssets(
         db,
@@ -251,10 +251,10 @@ describeReal("createAsset coverage", () => {
         { content_hash: contentHash, encryption_tier: "public", encrypted_key_id: null, },
       );
 
-      // Force the fallback insert (the only NULL-content_hash insert in this
-      // flow) to fail deterministically.
+      // Force the local-copy insert (the only content hash that is not the
+      // foreign dedupe key in this flow) to fail deterministically.
       sqlite.exec(
-        "CREATE TRIGGER fail_null_hash_insert BEFORE INSERT ON assets WHEN NEW.content_hash IS NULL BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+        `CREATE TRIGGER fail_local_copy_insert BEFORE INSERT ON assets WHEN NEW.content_hash IS NOT NULL AND NEW.content_hash <> '${contentHash}' BEGIN SELECT RAISE(ABORT, 'boom'); END;`,
       );
 
       const before = fileCount();

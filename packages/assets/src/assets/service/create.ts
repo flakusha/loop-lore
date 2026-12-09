@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 // size-allow: 360
-// Cohesive create path: encryption, storage, dedupe fallback (including the
-// in-process local-copy cache), and backup all share one transaction-shaped
-// flow; splitting it would scatter the invariants.
+// Cohesive create path: encryption, storage, dedupe fallback, and backup all
+// share one transaction-shaped flow; splitting it would scatter the
+// invariants.
 
 /**
  * Asset Service — create asset
@@ -18,21 +18,49 @@ import { uid, } from "../../../../../src/utils";
 import { isEncryptedAsset, } from "../encryption";
 import { extractImageMetadata, } from "../metadata";
 import { initialAlphaStatus, } from "./alpha-status";
-import { deleteFile, isStoragePathInUploadDir, storeFile, } from "./file-system";
+import { deleteFile, isStoragePathInUploadDir, resolveUploadDir, storeFile, } from "./file-system";
 import { writeThumbnail, } from "./thumbnail";
 import { seedBaseTransform, } from "./transforms";
 import type { AssetRecord, CreateAssetOpts, CreateAssetResult, } from "./types";
 
 /**
- * Local copies stored for a dedupe key held by a foreign row, keyed by owner,
- * content hash, tier and key id. A local copy carries a NULL content hash, so
- * neither unique dedupe index can reject a second caller; later callers reuse
- * the cached row while it still exists instead of storing a duplicate.
+ * Content hash stored on a local copy whose real dedup key is held by a
+ * foreign row. Non-NULL, so the same partial unique indexes arbitrate between
+ * processes, and scoped to the upload dir, so instances with separate dirs
+ * never reuse a row whose bytes they do not own. Collides with a real content
+ * hash only by a SHA-256 collision.
+ * @param contentHash - real SHA-256 of the bytes
+ * @param uploadDir - this instance's upload dir
+ * @returns 64-char lowercase hex digest
  */
-const localCopies = new Map<string, Promise<AssetRecord>>();
+function localCopyContentHash(contentHash: string, uploadDir: string,): string {
+  const hasher = new Bun.CryptoHasher("sha256",);
+  hasher.update(`loop-lore/local-copy\0${resolveUploadDir(uploadDir,)}\0${contentHash}`,);
+  return hasher.digest("hex",);
+}
 
-/** Cap for {@link localCopies}; eviction merely forgets a reusable row. */
-const LOCAL_COPIES_MAX = 256;
+/** Columns read back into an {@link AssetRecord}. */
+const ASSET_RECORD_COLUMNS = [
+  "id",
+  "filename",
+  "mime_type",
+  "asset_type",
+  "size_bytes",
+  "storage_backend",
+  "alt_text",
+  "visibility",
+  "created_at",
+  "content_hash",
+  "encryption_tier",
+  "encrypted_key_id",
+  "storage_path",
+  "width",
+  "height",
+  "duration_secs",
+  "alpha_status",
+  "owner_id",
+  "thumbnail_path",
+] as const;
 
 /**
  * SHA-256 hex digest of a buffer — the asset content-addressing key.
@@ -245,36 +273,19 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
     // foreign-tier asset id whose storage_path this call just deleted. The
     // branch mirrors the conflict target's, including `is null` for the public
     // path where `= NULL` would never match.
-    const base = database
-      .selectFrom("assets",)
-      .select([
-        "id",
-        "filename",
-        "mime_type",
-        "asset_type",
-        "size_bytes",
-        "storage_backend",
-        "alt_text",
-        "visibility",
-        "created_at",
-        "content_hash",
-        "encryption_tier",
-        "encrypted_key_id",
-        "storage_path",
-        "width",
-        "height",
-        "duration_secs",
-        "alpha_status",
-        "owner_id",
-        "thumbnail_path",
-      ],)
-      .where("content_hash", "=", contentHash,)
-      .where("owner_id", "=", input.ownerId,)
-      .where("encryption_tier", "=", encryptionTier,);
+    const findAssetByHash = (hash: string,) => {
+      const base = database
+        .selectFrom("assets",)
+        .select([...ASSET_RECORD_COLUMNS,],)
+        .where("content_hash", "=", hash,)
+        .where("owner_id", "=", input.ownerId,)
+        .where("encryption_tier", "=", encryptionTier,);
+      return (encryptedKeyId === null
+        ? base.where("encrypted_key_id", "is", null,)
+        : base.where("encrypted_key_id", "=", encryptedKeyId,)).executeTakeFirst();
+    };
 
-    const existing = await (encryptedKeyId === null
-      ? base.where("encrypted_key_id", "is", null,)
-      : base.where("encrypted_key_id", "=", encryptedKeyId,)).executeTakeFirst();
+    const existing = await findAssetByHash(contentHash,);
 
     if (existing && isStoragePathInUploadDir(uploadDir, existing.storage_path,)) {
       // In scope: hand back the winner and drop the bytes this call already
@@ -307,105 +318,71 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
         ...quota,
       },);
 
-      return {
-        asset: {
-          id: existing.id,
-          owner_id: existing.owner_id,
-          filename: existing.filename,
-          mime_type: existing.mime_type,
-          asset_type: existing.asset_type,
-          size_bytes: existing.size_bytes,
-          storage_path: existing.storage_path,
-          storage_backend: existing.storage_backend,
-          visibility: existing.visibility,
-          width: existing.width,
-          height: existing.height,
-          duration_secs: existing.duration_secs,
-          alt_text: existing.alt_text,
-          created_at: existing.created_at,
-          content_hash: existing.content_hash,
-          encryption_tier: existing.encryption_tier,
-          encrypted_key_id: existing.encrypted_key_id,
-          alpha_status: existing.alpha_status,
-          thumbnail_path: existing.thumbnail_path,
-        },
-        duplicate: true,
-      };
+      return { asset: existing, duplicate: true, };
     }
 
     // The dedup key is held by another row, so our own row was not written.
     // If that row's bytes live outside this instance's upload dir (another
     // instance wrote it, or an older install left an absolute path), it must
     // not be handed back: the caller would link a file this instance does not
-    // own. Keep the local bytes and store the local copy instead — under a
-    // NULL content_hash, the dedupe opt-out, because the dedup key is already
-    // taken by that other row. The call then falls through to the normal path
-    // below, which reports the local asset as a fresh upload.
+    // own. Keep the local bytes and store the local copy instead.
+    //
+    // The local copy cannot keep the dedup key, and a NULL content hash
+    // escapes both unique indexes, so the database could not reject a second
+    // process storing the same bytes again. It is stored under a derived,
+    // non-NULL hash instead: the same partial unique indexes then arbitrate
+    // between processes exactly like they do for the real hash above, and a
+    // caller that loses reuses the stored row.
     // console, not the app logger: this path can run before logging is
     // initialized, and the operator needs to see the silent dedupe opt-out.
     // eslint-disable-next-line no-console
     console.warn(
-      `asset dedupe key held by foreign row; storing local copy without content hash (owner=${input.ownerId} contentHash=${contentHash})`,
+      `asset dedupe key held by foreign row; storing local copy under derived content hash (owner=${input.ownerId} contentHash=${contentHash})`,
     );
 
-    // NULL hashes escape both unique indexes, so the database cannot reject a
-    // second caller that reaches this branch: each would store its own copy of
-    // the same bytes under its own id. One local copy per dedupe identity is
-    // shared through the module-level cache instead - the first caller stores
-    // the row, later callers reuse it while the row exists - and every caller
-    // that loses drops the files it wrote.
-    // ponytail: in-process only; another OS process sharing the database can
-    // still store its own local copy for the same bytes.
-    const localCopyKey = [input.ownerId, contentHash, encryptionTier, encryptedKeyId ?? "",].join("\0",);
-    for (;;) {
-      let localCopy = localCopies.get(localCopyKey,);
-      const ownsLocalCopy = localCopy === undefined;
-      if (localCopy === undefined) {
-        localCopy = (async (): Promise<AssetRecord> => {
-          await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
-          // The row carries no hash (the key is taken). Keep the returned
-          // record and the backup resolve key consistent with the row: a
-          // restore keyed on the foreign hash could otherwise resolve to the
-          // foreign asset.
-          asset.content_hash = null;
-          return asset;
-        })();
-        localCopies.set(localCopyKey, localCopy,);
-        if (localCopies.size > LOCAL_COPIES_MAX) {
-          const oldest = localCopies.keys().next().value;
-          if (oldest !== undefined) { localCopies.delete(oldest,); }
-        }
-      }
+    const localCopyHash = localCopyContentHash(contentHash, uploadDir,);
+    try {
+      for (;;) {
+        const localInsert = await database
+          .insertInto("assets",)
+          .values({ ...values, content_hash: localCopyHash, },)
+          .onConflict((oc,) =>
+            oc
+              .columns(dedupeKeyColumns,)
+              .where("content_hash", "is not", null,)
+              .where("encrypted_key_id", encryptedKeyId === null ? "is" : "is not", null,)
+              .doNothing()
+          )
+          .execute();
 
-      try {
-        const stored = await localCopy;
-        if (ownsLocalCopy) { break; }
-        const stillStored = await database
-          .selectFrom("assets",)
-          .select("id",)
-          .where("id", "=", stored.id,)
-          .executeTakeFirst();
-        if (stillStored) {
-          // The row is already on disk under the winner id: drop the bytes
-          // written by this call and hand back the shared record.
-          if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
-          deleteFile(uploadDir, storagePath,);
-          asset = stored;
-          reusedLocalCopy = true;
+        if (localInsert.length === 0 || Number(localInsert[0]!.numInsertedOrUpdatedRows,) > 0) {
+          // This call stored the local copy. The row carries the derived hash
+          // (the real key is taken). Keep the returned record and the backup
+          // resolve key consistent with the row: a restore keyed on the
+          // foreign hash could otherwise resolve to the foreign asset.
+          asset.content_hash = localCopyHash;
           break;
         }
-        // The cached row was deleted: forget it and store our own copy.
-        localCopies.delete(localCopyKey,);
-      } catch (error: unknown) {
-        if (localCopies.get(localCopyKey,) === localCopy) {
-          localCopies.delete(localCopyKey,);
-        }
-        // The row never committed: the bytes and thumbnail written above are
-        // unreferenced, so drop them before surfacing the failure.
+
+        const stored = await findAssetByHash(localCopyHash,);
+
+        // Row deleted between the conflict and this read: retry the insert.
+        if (stored === undefined) { continue; }
+
+        // Another process stored it first: the row is already on disk under
+        // its id, so drop the bytes written by this call and share the row.
         if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
         deleteFile(uploadDir, storagePath,);
-        throw error;
+        asset = stored;
+        reusedLocalCopy = true;
+        break;
       }
+    } catch (error: unknown) {
+      // The row never committed: the bytes and thumbnail written above are
+      // unreferenced, so drop them before surfacing the failure.
+      if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
+      deleteFile(uploadDir, storagePath,);
+      throw error;
     }
   }
 
