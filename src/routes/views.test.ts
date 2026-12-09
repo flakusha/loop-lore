@@ -112,6 +112,21 @@ describe("serveStaticPartial worldId escaping", () => {
     expect(body,).not.toContain(malicious,);
     expect(body,).toContain("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;",);
   });
+
+  test("escapes every occurrence of worldId, not only the first", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const payload = "<x-one> and <x-two>";
+    const res = await app.handle(
+      new Request(`http://localhost/partials/worlds/edit-modal?worldId=${encodeURIComponent(payload,)}`, {
+        headers: { "HX-Request": "true", },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).not.toContain("<x-one>",);
+    expect(body,).not.toContain("<x-two>",);
+  });
 });
 
 describe("dynamic partials redirect without HX-Request", () => {

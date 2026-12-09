@@ -35,8 +35,8 @@ describe("parse-number (real logic)", () => {
     expect(safeParseFloat("",).ok,).toBe(false,);
   });
 
-  it("safeParseFloat rejects radix prefixes and scientific notation", () => {
-    for (const text of ["0x10", "0b101", "1e3",]) {
+  it("safeParseFloat rejects radix prefixes", () => {
+    for (const text of ["0x10", "0b101",]) {
       expect(safeParseFloat(text,).ok,).toBe(false,);
     }
   });

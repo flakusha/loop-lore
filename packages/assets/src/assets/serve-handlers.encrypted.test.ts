@@ -32,7 +32,7 @@ import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { isEncryptedAsset, } from "./encryption";
 import { handleServeCompressed, } from "./serve-handlers";
-import { handleServeRaw, } from "./serve-raw";
+import { handleDownload, handleServeRaw, } from "./serve-raw";
 import { createAsset, deleteAsset, } from "./service";
 
 const KEY_ID = "test-chat-key-id";
@@ -108,6 +108,52 @@ async function cleanup(fx: Fixture,) {
   await fx.db.destroy();
   fx.sqlite.close();
   rmSync(fx.uploadDir, { recursive: true, force: true, },);
+}
+
+/**
+ * Seed a chat with two keyed members and one encrypted asset inside it.
+ * @param fx - the fresh fixture (SMK must already be initialized)
+ * @returns the chat id, the plaintext, and the encrypted asset id
+ */
+async function seedEncryptedChat(fx: Fixture,) {
+  const smk = getSmk();
+  if (!smk) { throw new Error("SMK not loaded",); }
+
+  const actorA = `actor-${randomUUID()}`;
+  const actorB = `actor-${randomUUID()}`;
+  await fx.db.insertInto("actors",).values({ id: actorA, actor_type: "user", display_name: "A", },).execute();
+  await fx.db.insertInto("actors",).values({ id: actorB, actor_type: "user", display_name: "B", },).execute();
+  await generateActorKey({ database: fx.db, actorId: actorA, smk, name: "primary", },);
+  await generateActorKey({ database: fx.db, actorId: actorB, smk, name: "primary", },);
+
+  const chatId = `chat-${randomUUID()}`;
+  await fx.db.insertInto("chats",).values({ id: chatId, name: chatId, type: "direct", created_by: fx.ownerId, },)
+    .execute();
+  await fx.db.insertInto("chat_participants",).values([
+    { chat_id: chatId, actor_id: actorA, role_in_chat: "member", },
+    { chat_id: chatId, actor_id: actorB, role_in_chat: "member", },
+  ],).execute();
+
+  const chatKey = await deriveChatKeyForChat(fx.db, chatId, smk,);
+  const buffer = await makeRealPng(16, 12,);
+  const { asset, } = await createAsset({
+    database: fx.db,
+    input: {
+      ownerId: fx.ownerId,
+      filename: "enc.png",
+      mimeType: "image/png",
+      assetType: AssetType.Image,
+      sizeBytes: buffer.length,
+      buffer,
+      encryptionTier: "standard",
+      chatKey,
+      keyId: chatKey.keyId,
+      pipelineConfig: PIPELINE_CONFIG,
+    },
+    uploadDir: fx.uploadDir,
+  },);
+
+  return { chatId, buffer, assetId: asset.id, };
 }
 
 describe("encrypted asset previews", () => {
@@ -223,6 +269,114 @@ describe("encrypted asset previews", () => {
     } finally {
       await cleanup(fx,);
     }
+  });
+
+  test("a refused unlink is logged and does not fail the delete", async () => {
+    const fx = await seed();
+    try {
+      const assetId = await addAsset({ fx, encrypted: false, filename: "stuck.png", },);
+      // DB-controlled paths that escape the upload root make deleteFile throw
+      // for both the raw file and the thumbnail; the delete itself must survive.
+      await fx.db.updateTable("assets",)
+        .set({ storage_path: "../../escape.png", thumbnail_path: "../../escape-thumb.png", },)
+        .where("id", "=", assetId,)
+        .execute();
+
+      expect(await deleteAsset({ database: fx.db, assetId, uploadDir: fx.uploadDir, },),).toBe(true,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  describe("encrypted download and failure paths", () => {
+    const smkOn = () =>
+      initSmk({
+        serverEncryptionKey: "a".repeat(64,),
+        required: false,
+        compressThreshold: 128,
+        compressAlgorithm: "gzip",
+      },);
+    const smkOff = () => initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+
+    test("download decrypts the blob to a hardened attachment", async () => {
+      const fx = await seed();
+      await smkOn();
+      try {
+        const { chatId, buffer, assetId, } = await seedEncryptedChat(fx,);
+        const res = await handleDownload({
+          database: fx.db,
+          assetId,
+          uploadDir: fx.uploadDir,
+          actorId: fx.ownerId,
+          actorRole: "user",
+          chatId,
+        },);
+
+        expect(res.status,).toBe(200,);
+        expect(res.headers.get("content-disposition",),).toContain("attachment;",);
+        expect(res.headers.get("x-content-type-options",),).toBe("nosniff",);
+        expect(res.headers.get("cache-control",),).toBe("private, no-store",);
+        expect(Buffer.from(await res.arrayBuffer(),).equals(buffer,),).toBe(true,);
+      } finally {
+        await smkOff();
+        await cleanup(fx,);
+      }
+    });
+
+    test("raw and download answer 404 when the encrypted blob is gone", async () => {
+      const fx = await seed();
+      await smkOn();
+      try {
+        const { chatId, assetId, } = await seedEncryptedChat(fx,);
+        const row = await fx.db.selectFrom("assets",).select("storage_path",).where("id", "=", assetId,)
+          .executeTakeFirstOrThrow();
+        rmSync(join(fx.uploadDir, row.storage_path,),);
+
+        const opts = {
+          database: fx.db,
+          assetId,
+          uploadDir: fx.uploadDir,
+          actorId: fx.ownerId,
+          actorRole: "user",
+          chatId,
+        };
+        expect((await handleServeRaw(opts,)).status,).toBe(404,);
+        expect((await handleDownload(opts,)).status,).toBe(404,);
+      } finally {
+        await smkOff();
+        await cleanup(fx,);
+      }
+    });
+
+    test("raw and download answer 500 when the chat key can no longer decrypt", async () => {
+      const fx = await seed();
+      await smkOn();
+      try {
+        const { chatId, assetId, } = await seedEncryptedChat(fx,);
+        // A different SMK makes the stored chat key unwrappable: the handler
+        // must fail closed, never serve ciphertext.
+        await initSmk({
+          serverEncryptionKey: "b".repeat(64,),
+          required: false,
+          compressThreshold: 128,
+          compressAlgorithm: "gzip",
+        },);
+
+        const opts = {
+          database: fx.db,
+          assetId,
+          uploadDir: fx.uploadDir,
+          actorId: fx.ownerId,
+          actorRole: "user",
+          chatId,
+        };
+        expect((await handleServeRaw(opts,)).status,).toBe(500,);
+        expect((await handleDownload(opts,)).status,).toBe(500,);
+      } finally {
+        await smkOff();
+        await cleanup(fx,);
+      }
+    });
   });
 
   describe("isEncryptedAsset", () => {

@@ -12,7 +12,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { AssetType, AssetVisibility, } from "../../../../src/db/enums";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
-import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
+import { insertActors, insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { createAsset, getAssetShares, shareAsset, } from "./service";
 import type { CreateAssetInput, } from "./service";
 import { makeMinimalPng, } from "./test-helpers";
@@ -138,6 +138,19 @@ describe("createAsset idempotent upload", () => {
       .where("username", "=", "stranger",)
       .executeTakeFirstOrThrow()).id;
 
+    // asset_shares references actors, not users: give both ids an actor row.
+    for (const id of [ownerId, strangerId,]) {
+      await insertActors(db, id, {
+        id,
+        actor_type: "user",
+        user_id: id,
+        owner_id: id,
+        agent_type: "none",
+        settings: "{}",
+        row_version: 0,
+      } as never,);
+    }
+
     const buffer = makeMinimalPng(4, 3,);
 
     try {
@@ -198,6 +211,86 @@ describe("createAsset idempotent upload", () => {
 
       const rows = await db.selectFrom("assets",).select("id",).execute();
       expect(rows.length,).toBe(2,);
+    } finally {
+      sqlite.close();
+      rmSync(uploadDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("sharing a private asset escalates its visibility to shared", async () => {
+    const { db, sqlite, } = await createTestDb();
+    const uploadDir = mkdtempSync(join(tmpdir(), "loop-lore-asset-test-",),);
+    await insertUsers(db, "share-owner", "Share Owner",);
+    await insertUsers(db, "share-target", "Share Target",);
+    const ownerId = (await db.selectFrom("users",).select("id",).where("username", "=", "share-owner",)
+      .executeTakeFirstOrThrow()).id;
+    const targetId = (await db.selectFrom("users",).select("id",).where("username", "=", "share-target",)
+      .executeTakeFirstOrThrow()).id;
+    await insertUsers(db, "share-target-2", "Share Target 2",);
+    const target2Id = (await db.selectFrom("users",).select("id",).where("username", "=", "share-target-2",)
+      .executeTakeFirstOrThrow()).id;
+
+    for (const id of [ownerId, targetId, target2Id,]) {
+      await insertActors(db, id, {
+        id,
+        actor_type: "user",
+        user_id: id,
+        owner_id: id,
+        agent_type: "none",
+        settings: "{}",
+        row_version: 0,
+      } as never,);
+    }
+
+    const buffer = makeMinimalPng(4, 3,);
+    try {
+      const created = await createAsset({
+        database: db,
+        input: {
+          ownerId,
+          filename: "share.png",
+          mimeType: "image/png",
+          assetType: AssetType.Image,
+          sizeBytes: buffer.length,
+          buffer,
+        },
+        uploadDir,
+      },);
+      expect(created.asset.visibility,).toBe(AssetVisibility.Private,);
+
+      const share = await shareAsset({
+        database: db,
+        assetId: created.asset.id,
+        sharedWithId: targetId,
+        sharedById: ownerId,
+      },);
+      expect(share,).not.toBeNull();
+
+      const row = await db.selectFrom("assets",).select("visibility",).where("id", "=", created.asset.id,)
+        .executeTakeFirstOrThrow();
+      expect(row.visibility,).toBe(AssetVisibility.Shared,);
+
+      // Re-sharing the same pair returns the existing row instead of inserting.
+      const again = await shareAsset({
+        database: db,
+        assetId: created.asset.id,
+        sharedWithId: targetId,
+        sharedById: ownerId,
+      },);
+      expect(again?.id,).toBe(share?.id,);
+
+      // A UNIQUE conflict the pre-check could not see (a concurrent insert)
+      // must not blow up: it re-reads the row and falls back to a warn + null.
+      await sqlite.exec(
+        "CREATE TRIGGER share_unique BEFORE INSERT ON asset_shares BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: asset_shares.asset_id'); END;",
+      );
+      const raced = await shareAsset({
+        database: db,
+        assetId: created.asset.id,
+        sharedWithId: target2Id,
+        sharedById: ownerId,
+      },);
+      expect(raced,).toBeNull();
     } finally {
       sqlite.close();
       rmSync(uploadDir, { recursive: true, force: true, },);

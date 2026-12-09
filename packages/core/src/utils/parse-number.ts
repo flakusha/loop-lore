@@ -37,9 +37,9 @@ export function safeParseInt(text: string,): NumberResult {
  */
 export function safeParseFloat(text: string,): NumberResult {
   const trimmed = text.trim();
-  // Reject radix prefixes (0x/0b/0o), scientific notation, and other
-  // Number() forms that are not plain decimal literals.
-  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(trimmed,)) {
+  // Reject radix prefixes (0x/0b/0o) and other Number() forms that are not
+  // decimal literals; scientific notation (1e3) stays a valid finite number.
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(trimmed,)) {
     return { ok: false, error: new TypeError(`Not a valid finite number: "${text}"`,), };
   }
   const asNumber = Number(trimmed,);

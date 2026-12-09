@@ -6,6 +6,7 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Config, } from "../config/schema";
 import { createConfigSchema, } from "../config/schema-class";
+import { initSmk, } from "../crypto/smk";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -14,6 +15,7 @@ import { uid, } from "../utils";
 import { voiceNoteRoutes, } from "./voice-notes";
 
 const BASE = "http://localhost";
+const VALID_HEX_KEY = "a".repeat(64,);
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -71,9 +73,20 @@ describe("voiceNoteRoutes", () => {
     config = createConfigSchema().defaults as Config;
     config.assets.uploadDir = uploadDir;
     config.assets.enabled = true;
+    // Chat uploads fail closed without an encryption context: give the route
+    // the same SMK + server key a real server has.
+    config.encryption.serverEncryptionKey = VALID_HEX_KEY;
+    await initSmk({
+      serverEncryptionKey: VALID_HEX_KEY,
+      required: false,
+      compressThreshold: 128,
+      compressAlgorithm: "gzip",
+    },);
   },);
 
   afterAll(async () => {
+    // Reset the SMK global so later suites in this process stay unaffected.
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
     rmSync(uploadDir, { recursive: true, force: true, },);
     await sqlite.close();
   },);
