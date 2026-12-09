@@ -39,8 +39,6 @@ export function makeAttackRoll(
   const naturalRoll = roll.results[roll.keptIdx] ?? 0;
   // A critical hit is a HIT that lands in the expanded threat range: a natural
   // roll at/above the threshold that misses AC stays a plain miss.
-  // A critical hit is a HIT that lands in the expanded threat range: a natural
-  // roll at/above the threshold that misses AC stays a plain miss.
   const criticalHit = hit && (roll.criticalSuccess || naturalRoll >= criticalThreshold);
   const criticalMiss = roll.criticalFailure;
 
@@ -78,34 +76,29 @@ export function calculateDamage(
   isCritical = false,
   damageType: DamageResult["type"] = "physical",
 ): DamageResult {
-  // Parse dice notation
+  // Parse dice notation. An unparseable string contributes no dice, but the
+  // flat modifiers and the minimum-damage floor still apply - the same rules
+  // as a well-formed roll that sums to zero.
   const match = /(\d+)d(\d+)(?:([+-]\d+))?/.exec(baseDamage,);
-  if (!match) {
-    return {
-      baseDamage: 0,
-      modifiers,
-      totalDamage: 0,
-      type: damageType,
-      wasCritical: isCritical,
-    };
-  }
 
-  const count = match[1] ? parseIntOr(match[1], 1,) : 1;
-  const sides = match[2] ? parseIntOr(match[2], 6,) : 6;
-  const bonus = match[3] ? parseIntOr(match[3], 0,) : 0;
-
-  // Roll damage dice
   let baseDamageValue = 0;
-  for (let i = 0; i < count; i++) {
-    baseDamageValue += Math.floor(Math.random() * sides,) + 1;
-  }
+  if (match) {
+    const count = match[1] ? parseIntOr(match[1], 1,) : 1;
+    const sides = match[2] ? parseIntOr(match[2], 6,) : 6;
+    const bonus = match[3] ? parseIntOr(match[3], 0,) : 0;
 
-  // Critical doubles only the rolled dice; the flat bonus is added once.
-  if (isCritical) {
-    baseDamageValue *= 2;
-  }
+    // Roll damage dice
+    for (let i = 0; i < count; i++) {
+      baseDamageValue += Math.floor(Math.random() * sides,) + 1;
+    }
 
-  baseDamageValue += bonus;
+    // Critical doubles only the rolled dice; the flat bonus is added once.
+    if (isCritical) {
+      baseDamageValue *= 2;
+    }
+
+    baseDamageValue += bonus;
+  }
 
   // Apply modifiers
   let totalDamage = baseDamageValue;

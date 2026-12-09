@@ -30,6 +30,14 @@ describe("battle resolution boundary", () => {
     expect(r.type,).toBe("physical",);
   });
 
+  test("unparseable dice still apply modifiers and the damage floor", () => {
+    const withModifier = calculateDamage("not-dice", [{ source: "rage", value: 3, },],);
+    expect(withModifier.baseDamage,).toBe(0,);
+    expect(withModifier.totalDamage,).toBe(3,);
+
+    expect(calculateDamage("not-dice", [],).totalDamage,).toBe(1,);
+  });
+
   test("critical damage doubles dice but not the flat bonus", () => {
     const originalRandom = Math.random;
     Math.random = () => 0.5; // d6 -> floor(0.5*6)+1 = 4
