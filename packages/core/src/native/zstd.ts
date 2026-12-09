@@ -110,7 +110,16 @@ export function zstdDecompress(data: Uint8Array,): Uint8Array {
     throw new Error(`zstd decompress failed (native code ${status})`,);
   }
 
-  return bunZstd.zstdDecompressSync(data,);
+  // ponytail: Bun.zstdDecompressSync has no max-output option, so the bound is
+  // checked after allocation - the native path above caps before allocating.
+  const out = bunZstd.zstdDecompressSync(data,);
+  if (out.length > MAX_ZSTD_DECOMPRESSED_BYTES) {
+    throw new Error(
+      `zstd decompressed size ${out.length} exceeds cap ${MAX_ZSTD_DECOMPRESSED_BYTES}`,
+    );
+  }
+
+  return out;
 }
 
 /**
