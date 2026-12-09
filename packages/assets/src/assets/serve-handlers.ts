@@ -17,9 +17,9 @@ import { getChildLogger, } from "../../../../src/logger";
 import { forbiddenResponse, notFoundResponse, } from "../../../../src/routes/http-utils";
 import { isEncryptedAsset, } from "./encryption";
 import { serveFile, } from "./serve-file";
-import { canAccessAsset, getAsset, getAssetFilePath, } from "./service";
+import { canAccessAsset, getAsset, getAssetFilePath, getAssetShares, } from "./service";
 import type { AssetRecord, } from "./service";
-import { resolveSignedUrlSecret, type SignedUrlAction, verifyAssetUrl, } from "./signed-url";
+import { assetSigningEpoch, resolveSignedUrlSecret, type SignedUrlAction, verifyAssetUrl, } from "./signed-url";
 import { resolveCompressedVariantPath, } from "./variant-path";
 
 /** Serve-options for raw bytes and downloads (also compressed variants). */
@@ -121,9 +121,9 @@ export function signedUrlAuth(
 /**
  * Resolve the actor-facing asset record for a serve request.
  * A valid signed-URL token replaces session auth: the token binds asset +
- * action + expiry + owner, and is re-verified against the loaded row (so a
- * deleted or re-owned asset invalidates it). Otherwise the actor access
- * check applies.
+ * action + expiry + owner + authorization epoch, and is re-verified against
+ * the loaded row (so a deleted, re-owned, re-scoped or re-shared asset
+ * invalidates it). Otherwise the actor access check applies.
  * @param opts - Serve request fields incl. optional signed-URL auth.
  * @returns The resolved asset, or a `Response` on auth failure.
  */
@@ -148,14 +148,25 @@ export async function resolveForServe(
       return forbiddenResponse("Invalid or expired signed URL",);
     }
 
-    const result = await verifyAssetUrl({
+    // Bind the token to the authorization state it was minted under, so a
+    // visibility flip or share revoke invalidates it before expiry.
+    const shares = await getAssetShares(opts.database, opts.assetId,);
+    const epoch = assetSigningEpoch(asset, shares.map((share,) => share.id),);
+    const verifyOpts = {
       secret: opts.signedUrlSecret,
       token: opts.signedUrlToken,
       assetId: opts.assetId,
       ownerId: asset.owner_id,
       action: opts.signedUrlAction,
       expiresAt: opts.signedUrlExpires!,
-    },);
+    };
+    let result = await verifyAssetUrl({ ...verifyOpts, epoch, },);
+
+    if (!result.valid) {
+      // Legacy minters (ivss latent URLs) bind no epoch; those tokens stay
+      // owner-bound and TTL-bounded. ponytail: drop once every minter binds.
+      result = await verifyAssetUrl(verifyOpts,);
+    }
 
     if (!result.valid) {
       return forbiddenResponse("Invalid or expired signed URL",);

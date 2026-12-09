@@ -84,7 +84,7 @@ import type { AssetRecord, } from "./service";
 import { LinkTargetNotFoundError, } from "./service/links";
 import type { TransformValues, } from "./service/transforms";
 import { InvalidTransformError, } from "./service/transforms";
-import { isSignedUrlAction, resolveSignedUrlSecret, signAssetUrl, } from "./signed-url";
+import { assetSigningEpoch, isSignedUrlAction, resolveSignedUrlSecret, signAssetUrl, } from "./signed-url";
 
 /**
  * Classify a transform-upsert failure. Validation failures keep their
@@ -391,12 +391,15 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           }
 
           const expiresInSeconds = config.assets.signedUrlExpirySeconds ?? 900;
+          const shares = await getAssetShares(database, ctx.params.id,);
+          const epoch = assetSigningEpoch(owned, shares.map((share,) => share.id),);
           const signed = await signAssetUrl({
             secret,
             assetId: ctx.params.id,
             ownerId: owned.owner_id,
             action: actionParam,
             expiresInSeconds,
+            epoch,
           },);
 
           const url =

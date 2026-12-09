@@ -10,6 +10,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import {
+  assetSigningEpoch,
   isSignedUrlAction,
   MAX_SIGNED_URL_TTL_SECONDS,
   resolveSignedUrlSecret,
@@ -201,6 +202,77 @@ describe("signed asset URLs", () => {
     expect(result,).toEqual({ valid: false, reason: "bad_signature", },);
   });
 
+  test("epoch-bound token round-trips while the asset state is unchanged", async () => {
+    const epoch = assetSigningEpoch({ owner_id: OWNER, visibility: "private", encryption_tier: "none", }, [],);
+    const signed = await signAssetUrl({
+      secret: SECRET,
+      assetId: ASSET,
+      ownerId: OWNER,
+      action: "raw",
+      epoch,
+      now: NOW,
+    },);
+
+    const result = await verifyAssetUrl({
+      secret: SECRET,
+      token: signed.token,
+      assetId: ASSET,
+      ownerId: OWNER,
+      action: "raw",
+      expiresAt: signed.expiresAt,
+      epoch,
+      now: NOW,
+    },);
+
+    expect(result,).toEqual({ valid: true, },);
+  });
+
+  test("rejects an epoch-bound token after visibility or share changes", async () => {
+    const asset = { owner_id: OWNER, visibility: "private", encryption_tier: "none", };
+    const mintedEpoch = assetSigningEpoch(asset, ["share-1",],);
+    const signed = await signAssetUrl({
+      secret: SECRET,
+      assetId: ASSET,
+      ownerId: OWNER,
+      action: "raw",
+      epoch: mintedEpoch,
+      now: NOW,
+    },);
+    const verifyWith = (epoch: string,) =>
+      verifyAssetUrl({
+        secret: SECRET,
+        token: signed.token,
+        assetId: ASSET,
+        ownerId: OWNER,
+        action: "raw",
+        expiresAt: signed.expiresAt,
+        epoch,
+        now: NOW,
+      },);
+
+    expect(await verifyWith(mintedEpoch,),).toEqual({ valid: true, },);
+    expect(await verifyWith(assetSigningEpoch({ ...asset, visibility: "public", }, ["share-1",],),),)
+      .toEqual({ valid: false, reason: "bad_signature", },);
+    expect(await verifyWith(assetSigningEpoch(asset, [],),),)
+      .toEqual({ valid: false, reason: "bad_signature", },);
+  });
+
+  test("an owner-only token does not verify under an epoch", async () => {
+    const signed = await signAssetUrl({ secret: SECRET, assetId: ASSET, ownerId: OWNER, action: "raw", now: NOW, },);
+    const result = await verifyAssetUrl({
+      secret: SECRET,
+      token: signed.token,
+      assetId: ASSET,
+      ownerId: OWNER,
+      action: "raw",
+      expiresAt: signed.expiresAt,
+      epoch: assetSigningEpoch({ owner_id: OWNER, visibility: "private", encryption_tier: "none", }, [],),
+      now: NOW,
+    },);
+
+    expect(result,).toEqual({ valid: false, reason: "bad_signature", },);
+  });
+
   test("clamps an absurd expiry to the one-hour ceiling", async () => {
     const signed = await signAssetUrl({
       secret: SECRET,
@@ -227,6 +299,22 @@ describe("signed asset URLs", () => {
 
       expect(signed.expiresAt,).toBe(NOW + 900_000,);
     }
+  });
+});
+
+describe("assetSigningEpoch", () => {
+  const asset = { owner_id: "owner", visibility: "private", encryption_tier: "none", };
+
+  test("changes with owner, visibility, encryption tier and shares", () => {
+    const base = assetSigningEpoch(asset, [],);
+    expect(assetSigningEpoch({ ...asset, owner_id: "other", }, [],),).not.toBe(base,);
+    expect(assetSigningEpoch({ ...asset, visibility: "public", }, [],),).not.toBe(base,);
+    expect(assetSigningEpoch({ ...asset, encryption_tier: "chat", }, [],),).not.toBe(base,);
+    expect(assetSigningEpoch(asset, ["share-1",],),).not.toBe(base,);
+  });
+
+  test("is insensitive to share order", () => {
+    expect(assetSigningEpoch(asset, ["b", "a",],),).toBe(assetSigningEpoch(asset, ["a", "b",],),);
   });
 });
 
