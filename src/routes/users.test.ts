@@ -308,6 +308,10 @@ describe("settings allowlist on all write paths (RA-03)", () => {
           contentLocale: "fr-FR",
           workflowSelections: { sdxl: "base", },
           enterToSend: true,
+          provider: "OpenAI",
+          model: "",
+          maxTokens: 128_000,
+          temperature: 0.7,
         },),
       },),
     );
@@ -317,6 +321,8 @@ describe("settings allowlist on all write paths (RA-03)", () => {
     expect(settings.contentLocale,).toBe("fr-FR",);
     expect(settings.workflowSelections,).toEqual({ sdxl: "base", },);
     expect(settings.enterToSend,).toBe(true,);
+    expect(settings.temperature,).toBe(0.7,);
+    expect(settings.maxTokens,).toBe(128_000,);
   });
 
   test("PATCH /users/me/settings rejects a registry-invalid value", async () => {
