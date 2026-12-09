@@ -22,7 +22,7 @@ Generate crisp, conventional commit messages from `git diff` output.
 
 ## Workflow
 
-1. Run `git status --short` — identify staged vs unstaged
+1. Read staged vs unstaged from the diffs below (`.agents/references/agent-rules.md` §1 forbids `git status`/working-tree audits during implementation tasks)
 2. Run `git diff --cached --stat` for staged, `git diff --stat` for unstaged
 3. Read key diffs to understand intent (not full diff — stat + spot-check)
 4. Group related files into batches (max ~15 files per batch)

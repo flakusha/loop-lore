@@ -72,13 +72,13 @@ Rationale: Project uses hand-rolled pipeline composable, not Express.
 ## Silent catch blocks
 
 Violation: `catch (e) {}` or `catch { /* ignore */ }`.
-Fix: Log, rethrow, or return error response. At minimum `console.error`.
+Fix: Log, rethrow, or return error response. At minimum `getLogger().error(...)`.
 Rationale: Silent swallows hide bugs in production.
 
 ## AI SDK wrappers for LLM calls
 
 Violation: `import OpenAI from "openai"` or `import ai from "@ai-sdk/openai"`.
-Fix: Native `fetch()` to provider API + project's own retry/backoff.
+Fix: Native HTTP to the provider API via `safeFetch`/`safeFetchWithRetry` (bare `fetch` is ESLint-banned) + project's own retry/backoff.
 Rationale: No AI SDK dependency. Own abstraction layer in `src/generation/`.
 
 ## CSS-in-JS or JSX
@@ -117,7 +117,7 @@ Rationale: Without ownership guard, any authenticated user can read/modify/delet
 ## `void promise.then(...)` without `.catch()`
 
 Violation: `void loadMessages().then(() => updateStatus("ok"))` without chained `.catch()`.
-Fix: Add `.catch((err) => console.error("...", err))` or `getLogger().error(...)`.
+Fix: Add `.catch((err) => getLogger().error("...", err))`.
 Rationale: Promise rejection in `.then()` chain crashes process if unhandled.
 
 ## Allocation-heavy chain methods in hot paths
@@ -139,15 +139,15 @@ Rationale: Each chain link allocates a full intermediate array (k·n memory). GC
   name; add `NNN_*` with a fresh unique number.
 - **Hand-editing generated schema artifacts** (`src/db/schema-*.ts`,
   `src/db/schema.ts`, `src/db/schema-manifest.ts`, `src/test-utils/insert-helpers.ts`,
-  `src/validation/db-schemas.ts`). Fix: edit the migration part, then run
+  `src/validation/db-schemas.ts`). Fix: edit the migration, then run
   `bun run db:sync-types && bun run db:sync-manifest`.
 - **Skipping the regeneration/`schemas:check` gate after a migration change.**
   Fix: always run `bun run db:sync-types && bun run db:sync-manifest` then
   `bun run schemas:check` before declaring done.
-- **Hand-rolling boolean → enum conversion in a migration** instead of using
-  `boolToEnum`/`batchBoolToEnum` from `src/db/migration-helpers.ts`. Fix: use
-  the helpers — they wrap the conversion in a transaction and log non-0/1
-  values rather than silently coercing them.
+- **Hand-rolling boolean → enum conversion in a migration.** Fix: wrap the
+  conversion in a transaction and log values outside {0,1} instead of silently
+  coercing them (the former `boolToEnum`/`batchBoolToEnum` helpers were
+  deleted with `src/db/migration-helpers.ts`).
 - **Multiple `ADD COLUMN` / `DROP COLUMN` in one `alterTable` statement.**
   Fix: one schema alteration per statement — SQLite does not support
   multi-column ALTER TABLE.

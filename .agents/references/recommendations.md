@@ -67,9 +67,10 @@ Apply `StateDef` + `StateMachine` to any entity with lifecycle states:
 - Shipped migrations are append-only — never delete, rename, or renumber one.
   Do not create side directories for migration ordering (there is no `parts/`
   layout).
-- Prefer `boolToEnum`/`batchBoolToEnum` (from `src/db/migration-helpers.ts`)
-  for boolean → text-enum conversions over raw `ALTER TABLE`; they are
-  transactional and log non-0/1 values instead of coercing silently.
+- Boolean → text-enum conversions belong in the forward migration itself:
+  wrap the conversion in a transaction and log values outside {0,1} instead
+  of coercing silently (the former `boolToEnum`/`batchBoolToEnum` helpers
+  were deleted with `src/db/migration-helpers.ts`).
 - One `ADD COLUMN` / `DROP COLUMN` per `alterTable` statement (SQLite
   limitation).
 - When a new text-enum column needs a typed generated schema, map it in
@@ -200,7 +201,6 @@ if (!config.ok) { return jsonError({ message: config.error, status: 400, },); }
 - Buffers/base64/strings: `safeFromBase64` / `safeFromBase64Url` / `mustFromBase64*` / `safeToBase64`, `safeFromString` / `mustFromString`, `safeFromUint8Array` / `mustFromUint8Array`, `safeCompress` / `safeDecompress` (`packages/core/src/utils/safe-buffer`). `normalizeMaxSize` normalizes byte caps (NaN/Infinity/non-positive fall back).
 - Numbers/URLs: `safeParseInt` / `parseIntOr` / `strictParseInt`, `safeParseFloat` / `parseFloatOr` / `strictParseFloat` (`packages/core/src/utils/parse-number.ts`); URL validation helpers in `packages/core/src/utils/url-validation.ts`.
 - ESLint enforces (see `eslint.config.mjs`): no bare `JSON.parse`/`JSON.stringify`, no `Promise.all` (prefer `Promise.allSettled` or sequential await), no bare `fetch`, no `btoa`/`atob`, no bare `parseInt`/`parseFloat`, no `Date.parse`, no `new Date(...)` with args (except allowed now/epoch forms per rule), and no `Buffer.from(string literal)` passed to `safeFromUint8Array`/`mustFromUint8Array` (use `safeFromString`/`mustFromString`). Some utility/test/generated/script files have scoped exemptions in `eslint.config.mjs`.
-- Asset-bugfix-wave note (read-only comparison, not landed on dev): it adds `readTextCapped` (`packages/core/src/utils/safe-fetch/read-text-capped.ts`, also exported from `safe-fetch/fetch.ts`) and uses it for bounded response-body reads; it also adds `normalizeMaxSize` in safe-buffer constants and applies it across safe-buffer/safe-fetch paths. No `eslint.config.mjs` / `src/eslint-rules/` changes in that worktree.
 
 ## Async Hygiene
 
