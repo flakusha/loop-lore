@@ -37,7 +37,11 @@ export function makeAttackRoll(
   // advantage/disadvantage `results[0]` may be the discarded original
   // (BUG-critical-hit-rolls-ignore-advantage).
   const naturalRoll = roll.results[roll.keptIdx] ?? 0;
-  const criticalHit = roll.criticalSuccess || naturalRoll >= criticalThreshold;
+  // A critical hit is a HIT that lands in the expanded threat range: a natural
+  // roll at/above the threshold that misses AC stays a plain miss.
+  // A critical hit is a HIT that lands in the expanded threat range: a natural
+  // roll at/above the threshold that misses AC stays a plain miss.
+  const criticalHit = hit && (roll.criticalSuccess || naturalRoll >= criticalThreshold);
   const criticalMiss = roll.criticalFailure;
 
   let narration: string;
