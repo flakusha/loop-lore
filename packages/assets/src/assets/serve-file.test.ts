@@ -46,4 +46,18 @@ describe("serveFile", () => {
     expect(res.headers.get("Cache-Control",),).toMatch(/public, max-age=\d+, immutable/,);
     expect(res.headers.get("X-Custom",),).toBe("yes",);
   });
+
+  test("extra headers cannot override the security headers", async () => {
+    const res = await serveFile(EXISTING, "application/json", {
+      extraHeaders: {
+        "X-Content-Type-Options": "spoofed",
+        "Cache-Control": "public, max-age=999999",
+        "Content-Type": "text/html",
+      },
+    },);
+
+    expect(res.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(res.headers.get("Content-Type",),).toBe("application/json",);
+    expect(res.headers.get("Cache-Control",),).toMatch(/public, max-age=\d+, immutable/,);
+  });
 });

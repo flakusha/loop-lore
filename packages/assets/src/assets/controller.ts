@@ -585,11 +585,15 @@ export async function handleUpload({
     return badRequestResponse("file field is required",);
   }
 
+  // Reject on the parsed File size BEFORE reading the bytes: arrayBuffer()
+  // allocates the whole upload, so an oversized body would be copied into
+  // memory only to be thrown away.
+  const sizeError = validateFileSize(file.size, maxFileSize,);
+  if (sizeError) { return badRequestResponse(sizeError,); }
+
   const bufferResult = safeFromUint8Array(new Uint8Array(await file.arrayBuffer(),),);
   if (!bufferResult.ok) { return badRequestResponse(bufferResult.error.message,); }
   const buffer = bufferResult.buffer;
-  const sizeError = validateFileSize(buffer.length, maxFileSize,);
-  if (sizeError) { return badRequestResponse(sizeError,); }
 
   // Magic bytes win; a declared type is second; the name is the last resort.
   // A spoofed declaration or name cannot beat the bytes (SVG stays blocked).
