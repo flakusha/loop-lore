@@ -22,6 +22,7 @@ describe("GmGuidanceSchema bounds", () => {
     expect(Value.Check(GmGuidanceSchema, { constraints: ["x".repeat(501,),], turnPriority: {}, },),).toBe(
       false,
     );
+
     expect(
       Value.Check(GmGuidanceSchema, {
         constraints: Array.from({ length: 101, }, () => "c",),
@@ -33,6 +34,7 @@ describe("GmGuidanceSchema bounds", () => {
   test("rejects oversized targetCharacter and sceneDescription", () => {
     expect(Value.Check(GmGuidanceSchema, { constraints: [], targetCharacter: "x".repeat(257,), turnPriority: {}, },),)
       .toBe(false,);
+
     expect(
       Value.Check(GmGuidanceSchema, { constraints: [], sceneDescription: "x".repeat(5001,), turnPriority: {}, },),
     ).toBe(false,);
@@ -64,6 +66,7 @@ describe("GmConfigSchema llmConfig/outputStyle bounds", () => {
     expect(Value.Check(GmConfigSchema, { llmConfig: { ...baseLlm, systemPrompt: "s".repeat(20001,), }, },),).toBe(
       false,
     );
+
     expect(Value.Check(GmConfigSchema, { llmConfig: { ...baseLlm, temperature: 11, }, },),).toBe(false,);
     expect(Value.Check(GmConfigSchema, { llmConfig: { ...baseLlm, maxTokens: 0, }, },),).toBe(false,);
   });

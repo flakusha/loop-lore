@@ -12,8 +12,10 @@ const savedPort = process.env.PORT;
 afterEach(() => {
   if (saved === undefined) { delete process.env.LOOP_LORE_API_BASE_URL; }
   else { process.env.LOOP_LORE_API_BASE_URL = saved; }
+
   if (savedPort === undefined) { delete process.env.PORT; }
   else { process.env.PORT = savedPort; }
+
   resetEffectiveServerBindForTests();
 },);
 

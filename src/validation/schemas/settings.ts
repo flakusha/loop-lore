@@ -91,6 +91,7 @@ function valueSchema(descriptor: UserSettingDescriptor,) {
       if (descriptor.recordValue === "string") {
         return t.Record(key, t.String({ maxLength: 1024, },), { maxProperties: 256, },);
       }
+
       return t.Record(key, t.Unknown(), { maxProperties: 256, },);
   }
 }
