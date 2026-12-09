@@ -100,10 +100,10 @@ export const GmTurnPrioritySchema = t.UnionEnum(["high", "medium", "low",],);
 
 /** Narrative guidance a human Game Master applies to a story chat. */
 export const GmGuidanceSchema = t.Object({
-  constraints: t.Array(t.String(),),
-  targetCharacter: t.Optional(t.String(),),
-  sceneDescription: t.Optional(t.String(),),
-  turnPriority: t.Record(t.String(), GmTurnPrioritySchema,),
+  constraints: t.Array(t.String({ maxLength: 500, },), { maxItems: 100, },),
+  targetCharacter: t.Optional(t.String({ maxLength: 256, },),),
+  sceneDescription: t.Optional(t.String({ maxLength: 5000, },),),
+  turnPriority: t.Record(t.String({ maxLength: 256, },), GmTurnPrioritySchema, { maxProperties: 200, },),
 },);
 
 export const GmConfigSchema = t.Object({
@@ -117,11 +117,11 @@ export const GmConfigSchema = t.Object({
   escalationThreshold: t.Optional(t.Number({ minimum: 0, maximum: 1, },),),
   llmConfig: t.Optional(
     t.Object({
-      model: t.String(),
-      provider: t.String(),
-      systemPrompt: t.String(),
-      temperature: t.Number(),
-      maxTokens: t.Number(),
+      model: t.String({ maxLength: 256, },),
+      provider: t.String({ maxLength: 128, },),
+      systemPrompt: t.String({ maxLength: 20_000, },),
+      temperature: t.Number({ minimum: 0, maximum: 10, },),
+      maxTokens: t.Integer({ minimum: 1, maximum: 1_000_000, },),
     },),
   ),
   actorModels: t.Optional(
@@ -145,7 +145,7 @@ export const GmConfigSchema = t.Object({
   outputStyle: t.Optional(t.Union([
     t.Object({
       preset: t.Optional(OutputStylePresetSchema,),
-      customInstruction: t.Optional(t.String(),),
+      customInstruction: t.Optional(t.String({ maxLength: 5000, },),),
       intensity: t.Optional(t.Number({ minimum: 0, maximum: 1, },),),
     },),
     t.Null(),

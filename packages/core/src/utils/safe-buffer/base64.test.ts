@@ -9,7 +9,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { safeFromBase64, safeToBase64, } from "./base64";
-import { DEFAULT_MAX_BASE64_LEN, } from "./constants";
+import { DEFAULT_MAX_BASE64_LEN, DEFAULT_MAX_SIZE, normalizeMaxSize, } from "./constants";
 
 describe("safeToBase64", () => {
   test("encodes a buffer", () => {
@@ -22,6 +22,19 @@ describe("safeToBase64", () => {
     const r = safeToBase64(Buffer.alloc(10,), 3,);
     expect(r.ok,).toBe(false,);
     expect(!r.ok && r.error.message,).toMatch(/too large/,);
+  });
+
+  test("a non-finite or non-positive maxSize falls back to the default cap", () => {
+    expect(normalizeMaxSize(Number.NaN,),).toBe(DEFAULT_MAX_SIZE,);
+    expect(normalizeMaxSize(Number.POSITIVE_INFINITY,),).toBe(DEFAULT_MAX_SIZE,);
+    expect(normalizeMaxSize(0,),).toBe(DEFAULT_MAX_SIZE,);
+    expect(normalizeMaxSize(-1,),).toBe(DEFAULT_MAX_SIZE,);
+    expect(normalizeMaxSize(5,),).toBe(5,);
+    const tooBig = Buffer.alloc(DEFAULT_MAX_SIZE + 1,);
+    for (const cap of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1,]) {
+      expect(safeToBase64(tooBig, cap,).ok,).toBe(false,);
+      expect(safeToBase64(Buffer.from("ok",), cap,).ok,).toBe(true,);
+    }
   });
 });
 

@@ -19,8 +19,10 @@ export type NumberResult = { ok: true; value: number } | { ok: false; error: Err
  */
 export function safeParseInt(text: string,): NumberResult {
   const trimmed = text.trim();
-  const asNumber = Number(trimmed,);
-  if (trimmed === "" || !Number.isInteger(asNumber,)) {
+  // `Number()` also accepts 0x10, 0b101, 1e3 and 1.0 - none are base-10
+  // integers, so gate on the literal form before converting.
+  const asNumber = /^[+-]?\d+$/.test(trimmed,) ? Number(trimmed,) : Number.NaN;
+  if (!Number.isSafeInteger(asNumber,)) {
     return { ok: false, error: new TypeError(`Not a valid integer: "${text}"`,), };
   }
 
@@ -28,14 +30,20 @@ export function safeParseInt(text: string,): NumberResult {
 }
 
 /**
- * Parse a float strictly: the whole string must be a valid finite number.
+ * Parse a float strictly: the whole string must be a plain decimal number.
+ * Rejects radix prefixes and non-finite values.
  * @param text - Raw input to parse.
  * @returns `{ ok: true, value }` or `{ ok: false, error }`.
  */
 export function safeParseFloat(text: string,): NumberResult {
   const trimmed = text.trim();
+  // Reject radix prefixes (0x/0b/0o), scientific notation, and other
+  // Number() forms that are not plain decimal literals.
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(trimmed,)) {
+    return { ok: false, error: new TypeError(`Not a valid finite number: "${text}"`,), };
+  }
   const asNumber = Number(trimmed,);
-  if (trimmed === "" || !Number.isFinite(asNumber,)) {
+  if (!Number.isFinite(asNumber,)) {
     return { ok: false, error: new TypeError(`Not a valid finite number: "${text}"`,), };
   }
 

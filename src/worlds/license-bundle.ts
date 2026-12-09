@@ -14,7 +14,7 @@ import type { Kysely, } from "kysely";
 import type { LicenseKind, } from "../db/enums-story/world-license";
 import { LicenseKind as LicenseKindValue, UseFlag, } from "../db/enums-story/world-license";
 import type { DB, } from "../db/schema";
-import { setWorldLicense, } from "./license";
+import { resolveLicenseKind, setWorldLicense, } from "./license";
 import type {
   Attribution,
   ImportLicenseResult,
@@ -86,9 +86,9 @@ export function toLicenseManifest({ license, }: { license: WorldLicense },): Lic
 /**
  * Write a bundle's license onto its target world, refusing a violating import.
  *
- * The world is written BEFORE the violation check so the offending import
- * still leaves a copy of the terms it broke on record; the throw is what
- * stops the import from being reported as successful.
+ * The license is derived and CHECKED BEFORE it is written: a violating import
+ * throws without touching the target world's license row, so a refused
+ * import leaves the world exactly as it was.
  * @param options.db Kysely handle
  * @param options.bundle the bundle being imported, carrying its license manifest
  * @param options.declaredProhibitedUse uses the importer intends to make
@@ -121,9 +121,25 @@ export async function applyLicenseOnImport(
     prohibitedUse: manifest.prohibited_use,
   };
 
-  const license = await setWorldLicense(db, bundle.worldId, input,);
-  assertImportAllowed(license, declaredProhibitedUse,);
-  return license;
+  // Derive the license the bundle carries and resolve its payload FIRST, so a
+  // malformed manifest is a LicenseError before any use is considered.
+  const resolvedKind = resolveLicenseKind(input,);
+
+  const derived: WorldLicense = {
+    worldId: bundle.worldId,
+    kind: resolvedKind,
+    spdxId: resolvedKind === LicenseKindValue.Spdx ? spdxId : null,
+    licenseText: resolvedKind === LicenseKindValue.Custom ? licenseText : null,
+    attribution: manifest.attribution,
+    allowedUse: manifest.allowed_use,
+    prohibitedUse: manifest.prohibited_use,
+  };
+
+  // The violation check runs BEFORE the write: a refused import must leave
+  // the target world's license untouched.
+  assertImportAllowed(derived, declaredProhibitedUse,);
+
+  return await setWorldLicense(db, bundle.worldId, input,);
 }
 
 /**

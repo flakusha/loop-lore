@@ -2,12 +2,21 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Dependency-free API-base resolver shared by the CLI and TUI HTTP surfaces.
+ * API-base resolver shared by the CLI and TUI HTTP surfaces.
  * Kept out of the CLI layer so the TUI bundle never pulls it in.
  */
 import { getEffectiveServerBind, } from "../config/state-dir";
 
 const FALLBACK_API_BASE = "http://localhost:3000";
+
+/**
+ * One normalization for every base URL: trim and drop trailing slashes.
+ * @param base - raw base URL
+ * @returns the canonical base (empty when the input was blank)
+ */
+function normalizeBase(base: string,): string {
+  return base.trim().replace(/\/+$/, "",);
+}
 
 /**
  * Resolve the API base at call time, not at import time.
@@ -21,10 +30,10 @@ const FALLBACK_API_BASE = "http://localhost:3000";
  * @returns the effective API base URL.
  */
 export function resolveApiBase(defaultBase: string = FALLBACK_API_BASE, configuredBase?: string,): string {
-  const fromEnv = process.env.LOOP_LORE_API_BASE_URL;
+  const fromEnv = normalizeBase(process.env.LOOP_LORE_API_BASE_URL ?? "",);
   if (fromEnv) { return fromEnv; }
 
-  const configured = configuredBase?.trim();
+  const configured = normalizeBase(configuredBase ?? "",);
   return configured ? configured : defaultBase;
 }
 
@@ -40,8 +49,8 @@ export function resolveApiBase(defaultBase: string = FALLBACK_API_BASE, configur
  * @returns the API base without a trailing slash
  */
 export function getApiBase(): string {
-  const explicit = process.env.LOOP_LORE_API_BASE_URL?.trim();
-  if (explicit) { return explicit.replace(/\/+$/, "",); }
+  const explicit = normalizeBase(process.env.LOOP_LORE_API_BASE_URL ?? "",);
+  if (explicit) { return explicit; }
 
   const port = getEffectiveServerBind()?.port ?? process.env.PORT ?? 3000;
   return `http://localhost:${port}`;

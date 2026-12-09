@@ -20,6 +20,18 @@ describe("url-validation (real logic)", () => {
     expect(r.local,).toBe(true,);
   });
 
+  it("rejects link-local metadata IP even when blockLocalAddrs is false", () => {
+    const r = validateProviderUrl("http://169.254.169.254/latest/meta-data/",);
+    expect(r.ok,).toBe(false,);
+    expect(r.error,).toContain("Metadata endpoint",);
+  });
+
+  it("rejects AWS IPv6 metadata endpoint even when blockLocalAddrs is false", () => {
+    const r = validateProviderUrl("http://[fd00:ec2::254]/",);
+    expect(r.ok,).toBe(false,);
+    expect(r.error,).toContain("Metadata endpoint",);
+  });
+
   it("blocks unknown scheme", () => {
     const r = validateProviderUrl("ftp://127.0.0.1/",);
     expect(r.ok,).toBe(false,);

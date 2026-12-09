@@ -84,5 +84,14 @@ export function toErrorMessage(error: unknown,): string {
  * @returns {never}
  */
 export function assertNever(value: never,): never {
-  throw new Error(`Unhandled case: ${JSON.stringify(value,)}`,);
+  let rendered: string;
+  try {
+    rendered = JSON.stringify(value,) ?? String(value,);
+  } catch {
+    // Circular values make JSON.stringify throw — fall back to a plain string
+    // so the message stays readable.
+    rendered = String(value,);
+  }
+
+  throw new Error(`Unhandled case: ${rendered}`,);
 }

@@ -5,7 +5,7 @@
  * Safe compression/decompression with ratio limits (zip bomb protection).
  */
 import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync, } from "node:zlib";
-import { DEFAULT_MAX_RATIO, DEFAULT_MAX_SIZE, } from "./constants";
+import { DEFAULT_MAX_RATIO, DEFAULT_MAX_SIZE, normalizeMaxSize, } from "./constants";
 import type { BufferResult, CompressionAlgorithm, } from "./types";
 
 /**
@@ -29,6 +29,7 @@ export function safeDecompress(
   maxSize = DEFAULT_MAX_SIZE,
   maxRatio = DEFAULT_MAX_RATIO,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (data.length === 0) {
     return { ok: true, buffer: Buffer.alloc(0,), };
   }
@@ -120,6 +121,7 @@ export function safeCompress(
   algorithm: CompressionAlgorithm,
   maxSize = DEFAULT_MAX_SIZE,
 ): BufferResult<Buffer> {
+  maxSize = normalizeMaxSize(maxSize,);
   if (data.length > maxSize) {
     return {
       ok: false,

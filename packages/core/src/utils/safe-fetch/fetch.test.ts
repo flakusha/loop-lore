@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, mock, test, } from "bun:test";
 import { DEFAULT_MAX_SIZE, DEFAULT_TIMEOUT, } from "./constants";
-import { errorDetail, safeFetch, } from "./fetch";
+import { errorDetail, readTextCapped, safeFetch, } from "./fetch";
 
 const originalFetch = globalThis.fetch;
 
@@ -522,6 +522,16 @@ describe("safeFetch — fetchImpl seam", () => {
         }
       },
     );
+  });
+});
+
+describe("readTextCapped", () => {
+  test("reads a body under the cap", async () => {
+    expect(await readTextCapped(new Response("hello",), 10,),).toBe("hello",);
+  });
+
+  test("returns null and cancels once the body exceeds the cap", async () => {
+    expect(await readTextCapped(new Response("hello",), 3,),).toBeNull();
   });
 });
 

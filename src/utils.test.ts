@@ -59,6 +59,12 @@ describe("utils.ts", () => {
     test("throws with unhandled case message", () => {
       expect(() => assertNever({ __brand: "unknown", } as never,)).toThrow("Unhandled case",);
     });
+
+    test("handles circular values without throwing a second error", () => {
+      const circular: { self?: unknown } = {};
+      circular.self = circular;
+      expect(() => assertNever(circular as never,)).toThrow("Unhandled case: [object Object]",);
+    });
   });
 });
 

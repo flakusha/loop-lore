@@ -31,10 +31,22 @@ const MAX_CURSOR_LEN = 512;
  */
 const MAX_KEY_LEN = 8_192;
 
+/**
+ * Resolve a caller-supplied byte cap to a usable limit.
+ * `NaN`/`Infinity`/`0`/negative would silently disable every `x > maxSize`
+ * comparison, so they fall back to the default instead of lifting the bound.
+ * @param maxSize - caller cap
+ * @returns a finite positive cap
+ */
+function normalizeMaxSize(maxSize: number,): number {
+  return Number.isFinite(maxSize,) && maxSize > 0 ? maxSize : DEFAULT_MAX_SIZE;
+}
+
 export {
   DEFAULT_MAX_BASE64_LEN,
   DEFAULT_MAX_RATIO,
   DEFAULT_MAX_SIZE,
   MAX_CURSOR_LEN,
   MAX_KEY_LEN,
+  normalizeMaxSize,
 };
