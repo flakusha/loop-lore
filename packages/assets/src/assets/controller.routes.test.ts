@@ -18,12 +18,12 @@ import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Config, } from "../../../../src/config/schema";
 import { createConfigSchema, } from "../../../../src/config/schema-class";
-import { AssetType, } from "../../../../src/db/enums";
+import { AssetType, AssetVisibility, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { assetRoutes, handleUpload, } from "./controller";
-import { createAsset, } from "./service";
+import { createAsset, deleteAsset, } from "./service";
 import { makeMinimalPng, } from "./test-helpers";
 
 interface Fixture {
@@ -360,6 +360,67 @@ describe("POST /api/assets/:id/signed-url/:action", () => {
       expect(json.action,).toBe("raw",);
       expect(json.token.length,).toBeGreaterThan(0,);
       expect(json.url,).toContain(`sig=${json.token}`,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("404 when the caller can read but does not own the asset", async () => {
+    const fx = await seed();
+    try {
+      // Public visibility lets the outsider read the asset; minting is still
+      // owner-only, so the readable-but-foreign case must be denied.
+      await fx.db.updateTable("assets",).set({ visibility: AssetVisibility.Public, },).where("id", "=", fx.assetId,)
+        .execute();
+      const res = await makeApp(fx.db, fx.outsiderId, fx.uploadDir, (c,) => {
+        c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
+      },).handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
+      );
+
+      expect(res.status,).toBe(404,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("minted token is rejected after the asset is deleted", async () => {
+    const fx = await seed();
+    try {
+      const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
+        c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
+      },);
+      const mint = await app.handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
+      );
+      expect(mint.status,).toBe(200,);
+      const { url, } = (await mint.json()) as { url: string };
+
+      await deleteAsset({ database: fx.db, assetId: fx.assetId, uploadDir: fx.uploadDir, },);
+
+      const res = await app.handle(new Request(new URL(url, "http://localhost",),),);
+      expect(res.status,).toBe(403,);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
+
+  test("minted token is rejected after ownership changes", async () => {
+    const fx = await seed();
+    try {
+      const app = makeApp(fx.db, fx.ownerId, fx.uploadDir, (c,) => {
+        c.assets.signedUrlSecret = "test-hmac-secret-0123456789";
+      },);
+      const mint = await app.handle(
+        new Request(`http://localhost/api/assets/${fx.assetId}/signed-url/raw`, { method: "POST", },),
+      );
+      expect(mint.status,).toBe(200,);
+      const { url, } = (await mint.json()) as { url: string };
+
+      await fx.db.updateTable("assets",).set({ owner_id: fx.outsiderId, },).where("id", "=", fx.assetId,).execute();
+
+      const res = await app.handle(new Request(new URL(url, "http://localhost",),),);
+      expect(res.status,).toBe(403,);
     } finally {
       await cleanup(fx,);
     }

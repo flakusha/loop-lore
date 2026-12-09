@@ -226,6 +226,7 @@ describe("IVSS fragment run route", () => {
       secret: SECRET,
       token: parsed.searchParams.get("sig",) ?? "",
       assetId: latentId,
+      ownerId,
       action: "raw",
       expiresAt: Number(parsed.searchParams.get("expires",),),
     },);

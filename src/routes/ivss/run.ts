@@ -119,6 +119,7 @@ export function ivssRunRoutes(opts: {
           const signed = await signAssetUrl({
             secret,
             assetId,
+            ownerId: userId,
             action: "raw",
             expiresInSeconds: opts.config.assets.signedUrlExpirySeconds ?? 900,
           },);

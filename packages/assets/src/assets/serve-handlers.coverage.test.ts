@@ -228,7 +228,12 @@ describe("handleServeRaw", () => {
   test("valid signed URL replaces session auth (anonymous actor)", async () => {
     const fx = await seed();
     try {
-      const { token, expiresAt, } = await signAssetUrl({ secret: SECRET, assetId: fx.assetId, action: "raw", },);
+      const { token, expiresAt, } = await signAssetUrl({
+        secret: SECRET,
+        assetId: fx.assetId,
+        ownerId: fx.ownerId,
+        action: "raw",
+      },);
       const res = await handleServeRaw({
         database: fx.db,
         assetId: fx.assetId,
@@ -317,11 +322,15 @@ describe("handleServeRaw", () => {
   test("expired-but-authentic token returns 403 Invalid or expired signed URL", async () => {
     const fx = await seed();
     try {
+      // Sign in the past: a non-positive lifetime is now clamped to the
+      // default, so expiry must be produced by an old signing time.
       const { token, expiresAt, } = await signAssetUrl({
         secret: SECRET,
         assetId: fx.assetId,
+        ownerId: fx.ownerId,
         action: "raw",
-        expiresInSeconds: -60,
+        expiresInSeconds: 60,
+        now: Date.now() - 120_000,
       },);
 
       const res = await handleServeRaw({
@@ -344,11 +353,16 @@ describe("handleServeRaw", () => {
     }
   });
 
-  test("authentic token for an asset with no row returns 404", async () => {
+  test("authentic token for an asset with no row is rejected without an existence oracle", async () => {
     const fx = await seed();
     try {
       const ghostId = randomUUID();
-      const { token, expiresAt, } = await signAssetUrl({ secret: SECRET, assetId: ghostId, action: "raw", },);
+      const { token, expiresAt, } = await signAssetUrl({
+        secret: SECRET,
+        assetId: ghostId,
+        ownerId: fx.ownerId,
+        action: "raw",
+      },);
       const res = await handleServeRaw({
         database: fx.db,
         assetId: ghostId,
@@ -361,9 +375,9 @@ describe("handleServeRaw", () => {
         signedUrlAction: "raw",
       },);
 
-      expect(res.status,).toBe(404,);
+      expect(res.status,).toBe(403,);
       const body = (await res.json()) as { error: string };
-      expect(body.error,).toBe("Asset not found",);
+      expect(body.error,).toBe("Invalid or expired signed URL",);
     } finally {
       await cleanup(fx,);
     }

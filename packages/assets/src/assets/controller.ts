@@ -370,15 +370,13 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
       // access check as serving; the token then authorizes session-less
       // fetching (e.g. <img src>) until expiry.
       .post(`${prefix}/assets/:id/signed-url/:action`, (ctx,) =>
-        withUserAuth(ctx, async (_userId,) => {
-          // Minting is authenticated-only: the token authorizes session-less
-          // fetching until expiry without re-checking visibility, so a
-          // guest-minted token would survive a later flip to private. Guests
-          // fetch public bytes through the direct serve path instead.
-          const { userId, userRole, } = authOf(ctx,);
-          const resolved = await resolveAsset(database, ctx.params.id, userId, userRole,);
-          if (resolved instanceof Response) { return resolved; }
-          if (isEncryptedAsset(resolved.asset,)) {
+        withUserAuth(ctx, async (userId,) => {
+          // Owner-only: a readable-but-not-owned asset is not enough to mint
+          // a session-less token (the token skips the visibility check until
+          // expiry). Admins serve directly through the session path instead.
+          const owned = await requireAssetOwner(database, ctx.params.id, userId,);
+          if (owned instanceof Response) { return owned; }
+          if (isEncryptedAsset(owned,)) {
             return badRequestResponse("Signed URLs are not supported for encrypted assets",);
           }
 
@@ -396,6 +394,7 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           const signed = await signAssetUrl({
             secret,
             assetId: ctx.params.id,
+            ownerId: owned.owner_id,
             action: actionParam,
             expiresInSeconds,
           },);

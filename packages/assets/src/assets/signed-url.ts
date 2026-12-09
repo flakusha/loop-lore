@@ -92,14 +92,58 @@ function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array,): boolean {
   return diff === 0;
 }
 
+/** Lifetime used when the requested expiry is absent or invalid. */
+const DEFAULT_SIGNED_URL_TTL_SECONDS = 900;
+/**
+ * Hard ceiling on a signed-URL lifetime. A misconfigured
+ * `assets.signedUrlExpirySeconds` must not mint an effectively permanent
+ * link; one hour is enough for any browser/media fetch that needs it.
+ */
+export const MAX_SIGNED_URL_TTL_SECONDS = 3600;
+
+/**
+ * Clamp a requested lifetime into `(0, MAX_SIGNED_URL_TTL_SECONDS]`.
+ * Non-finite or non-positive values fall back to the default.
+ * @param requested - requested lifetime in seconds
+ * @returns a safe lifetime in seconds
+ */
+function clampExpirySeconds(requested: number | undefined,): number {
+  if (requested === undefined || !Number.isFinite(requested,) || requested <= 0) {
+    return DEFAULT_SIGNED_URL_TTL_SECONDS;
+  }
+
+  return Math.min(requested, MAX_SIGNED_URL_TTL_SECONDS,);
+}
+
+/**
+ * Canonical signed payload. The owner id is bound in so a token stops
+ * verifying as soon as ownership changes; actor ids are UUIDs and never
+ * contain the `:` separator.
+ * @param action
+ * @param assetId
+ * @param expiresAt
+ * @param ownerId
+ * @returns the string the HMAC covers
+ */
+function signedPayload(
+  action: SignedUrlAction,
+  assetId: string,
+  expiresAt: number,
+  ownerId: string,
+): string {
+  return `${action}:${assetId}:${expiresAt}:${ownerId}`;
+}
+
 // ── Public API ────────────────────────────────────────────────
 
 /** */
 export interface SignAssetUrlOpts {
   secret: string;
   assetId: string;
+  /** Current owner of the asset; bound into the signature. */
+  ownerId: string;
   action: SignedUrlAction;
-  /** Lifetime in seconds from now. Defaults to 900 (15 min). */
+  /** Lifetime in seconds from now. Defaults to 900, capped at 3600. */
   expiresInSeconds?: number;
   /** Injection point for deterministic tests. */
   now?: number;
@@ -120,11 +164,10 @@ export interface SignedUrlToken {
  */
 export async function signAssetUrl(opts: SignAssetUrlOpts,): Promise<SignedUrlToken> {
   const now = opts.now ?? Date.now();
-  const expiresInSec = opts.expiresInSeconds ?? 900;
-  const expiresAt = now + expiresInSec * 1000;
+  const expiresAt = now + clampExpirySeconds(opts.expiresInSeconds,) * 1000;
 
   const encoder = new TextEncoder();
-  const payload = `${opts.action}:${opts.assetId}:${expiresAt}`;
+  const payload = signedPayload(opts.action, opts.assetId, expiresAt, opts.ownerId,);
   const key = await importSecretKey(opts.secret,);
   const signature = await crypto.subtle.sign(
     "HMAC",
@@ -141,6 +184,8 @@ export interface VerifyAssetUrlOpts {
   secret: string;
   token: string;
   assetId: string;
+  /** Current owner of the asset; must match the value bound at signing. */
+  ownerId: string;
   action: SignedUrlAction;
   /** Expiry (epoch ms) extracted from the signed URL query. */
   expiresAt: number;
@@ -167,7 +212,7 @@ export async function verifyAssetUrl(opts: VerifyAssetUrlOpts,): Promise<SignedU
 
   try {
     const encoder = new TextEncoder();
-    const payload = `${opts.action}:${opts.assetId}:${opts.expiresAt}`;
+    const payload = signedPayload(opts.action, opts.assetId, opts.expiresAt, opts.ownerId,);
     const key = await importSecretKey(opts.secret,);
     const signature = await crypto.subtle.sign(
       "HMAC",
