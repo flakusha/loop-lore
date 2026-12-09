@@ -194,8 +194,9 @@ export async function getLatestGameState(
 
   let priorState: GameState | null = null;
   if (previous) {
+    // A corrupt historical row only degrades the diff - it must never hide
+    // the latest valid state.
     priorState = safeParse(previous.state, args.chatId,);
-    if (!priorState) { return null; }
   }
 
   return {

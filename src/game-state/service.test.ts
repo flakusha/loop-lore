@@ -352,6 +352,23 @@ describe("game-state service", () => {
       expect(await getLatestGameState({ database, chatId: legacyChatId, },),).toBeNull();
     });
 
+    it("serves the latest state when only the previous row is corrupt", async () => {
+      const userId = await insertUsers(database, `gs-prev-${crypto.randomUUID()}`, "Prev",);
+      const prevChatId = await insertChats(database, `gs-prev-${crypto.randomUUID()}`, userId,);
+      await insertGameStates(database, prevChatId, {
+        state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
+      },);
+
+      await insertGameStates(database, prevChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 3, 3,),],),),
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: prevChatId, },);
+      expect(latest?.state.entities,).toEqual([entity("hero", 3, 3,),],);
+      // The corrupt predecessor is ignored, so the diff degrades to first-state.
+      expect(latest?.analysis,).toEqual({ movements: [], added: ["hero",], removed: [], },);
+    });
+
     it("diffs the latest state against the previous row", async () => {
       const userId = await insertUsers(database, `gs-diff-${crypto.randomUUID()}`, "Diff",);
       const diffChatId = await insertChats(database, `gs-diff-${crypto.randomUUID()}`, userId,);

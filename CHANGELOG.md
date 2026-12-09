@@ -109,6 +109,8 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **A corrupt historical canvas snapshot no longer hides the current one** — the latest game-state row is served even when the row before it fails validation; the diff degrades to first-state instead of the whole state going 404.
+
 - **Logging in no longer loses the session cookie to the CSRF cookie** — the CSRF after-handle now merges its `csrf_token` Set-Cookie into the response instead of overwriting it, so an exempt session-minting POST (login/register/demo-login) keeps the `ll_token` cookie the handler set.
 
 - **Image-edit runs refuse a chat/message pair that names two different chats** — a request with both ids was authorized against each one independently, so a pair spanning two accessible chats passed; the message is now required to belong to the given chat.
