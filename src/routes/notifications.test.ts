@@ -148,6 +148,39 @@ describe("notificationsRoutes", () => {
     expect(row?.read,).toBe("unread",);
   });
 
+  test("PATCH a missing id is 404 and read:false is rejected", async () => {
+    const app = createApp(db, userId,);
+    const missing = await app.handle(
+      new Request(`http://localhost/api/notifications/${uid()}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ read: true, },),
+      },),
+    );
+
+    expect(missing.status,).toBe(404,);
+
+    const svc = new NotificationService(db,);
+    await svc.create({ userId, type: NotificationType.System, title: "still unread", },);
+    const row = await db
+      .selectFrom("notifications",)
+      .select("id",)
+      .where("user_id", "=", userId,)
+      .where("read", "=", "unread",)
+      .executeTakeFirst();
+
+    const unmark = await app.handle(
+      new Request(`http://localhost/api/notifications/${row!.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ read: false, },),
+      },),
+    );
+
+    expect(unmark.status,).toBeGreaterThanOrEqual(400,);
+    expect(unmark.status,).toBeLessThan(500,);
+  });
+
   test("preferences get + patch", async () => {
     const app = createApp(db, userId,);
     const prefsRes = await app.handle(new Request("http://localhost/api/notifications/preferences",),);

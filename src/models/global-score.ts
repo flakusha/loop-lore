@@ -48,6 +48,19 @@ async function scoreIndex(db: Kysely<DB>,): Promise<Map<string, ScoreRow>> {
 }
 
 /**
+ * True when a board subject key and a provider model id name the same model.
+ * Empty strings never match: `"x".includes("")` is true, so a blank subject
+ * would otherwise score every model and a blank id would match every row.
+ * @param bare - subject key without the metric suffix
+ * @param needle - lowercased provider model id
+ */
+function subjectMatches(bare: string, needle: string,): boolean {
+  const leaf = bare.replace(/^hf:/, "",).split("|",)[0] ?? "";
+  if (leaf === "" || needle === "") { return false; }
+  return bare.includes(needle,) || needle.includes(leaf,);
+}
+
+/**
  * Attach global board scores to provider model ids.
  * @param db
  * @param modelIds - provider-listed model ids
@@ -63,8 +76,7 @@ export async function globalScoresForModels(
     const needle = id.toLowerCase();
     let hit: ScoreRow | null = null;
     for (const [subject, row,] of index) {
-      const bare = subject.slice(0, subject.lastIndexOf("|",),);
-      if (bare.includes(needle,) || needle.includes(bare.replace(/^hf:/, "",).split("|",)[0] ?? "",)) {
+      if (subjectMatches(subject.slice(0, subject.lastIndexOf("|",),), needle,)) {
         hit = row;
         break;
       }

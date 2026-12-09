@@ -37,6 +37,28 @@ describe("fit lookup", () => {
     }
   });
 
+  it("never matches an empty subject or an empty model id", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      await recordRanking(db, {
+        scope: "instance",
+        scopeKey: "hw_abc",
+        subjectKey: "",
+        metric: "fit_score",
+        value: 0.99,
+        basis: "formula",
+        source: "llmfit",
+        observedAt,
+      },);
+
+      const out = await fitForModels(db, ["unknown-model-xyz", "",], "hw_abc",);
+      expect(out.get("unknown-model-xyz",),).toBeNull();
+      expect(out.get("",),).toBeNull();
+    } finally {
+      sqlite.close();
+    }
+  });
+
   it("ignores expired and foreign-fingerprint verdicts", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
