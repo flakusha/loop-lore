@@ -151,7 +151,7 @@ export interface SignAssetUrlOpts {
 
 /** */
 export interface SignedUrlToken {
-  /** base64url HMAC-SHA256 signature over `${action}:${assetId}:${expiresAt}`. */
+  /** base64url HMAC-SHA256 signature over `${action}:${assetId}:${expiresAt}:${ownerId}`. */
   token: string;
   /** Expiry as epoch milliseconds. */
   expiresAt: number;
@@ -200,7 +200,7 @@ export type SignedUrlVerifyResult =
 
 /**
  * Verify a signed URL token for an asset + action at the given expiry.
- * Recomputes the HMAC over `${action}:${assetId}:${expiresAt}` and compares
+ * Recomputes the HMAC over `${action}:${assetId}:${expiresAt}:${ownerId}` and compares
  * constant-time; rejects on bad signature or expiry.
  * @param opts
  * @returns void

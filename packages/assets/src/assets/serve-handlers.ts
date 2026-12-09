@@ -120,8 +120,10 @@ export function signedUrlAuth(
 
 /**
  * Resolve the actor-facing asset record for a serve request.
- * A valid signed-URL token replaces session auth (the token already encodes
- * asset + action + expiry); otherwise the actor access check applies.
+ * A valid signed-URL token replaces session auth: the token binds asset +
+ * action + expiry + owner, and is re-verified against the loaded row (so a
+ * deleted or re-owned asset invalidates it). Otherwise the actor access
+ * check applies.
  * @param opts - Serve request fields incl. optional signed-URL auth.
  * @returns The resolved asset, or a `Response` on auth failure.
  */
