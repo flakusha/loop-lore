@@ -195,6 +195,27 @@ describe("GET /api/assets/:id/matted", () => {
       await cleanup(fx,);
     }
   });
+
+  test("400 when the source asset is encrypted", async () => {
+    const fx = await seed();
+    try {
+      await fx.db
+        .updateTable("assets",)
+        .set({ encryption_tier: "standard", encrypted_key_id: "test-key", },)
+        .where("id", "=", fx.rawId,)
+        .execute();
+
+      const res = await makeApp(fx, fx.ownerId,).handle(
+        new Request(`http://localhost/api/assets/${fx.rawId}/matted`,),
+      );
+
+      expect(res.status,).toBe(400,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toBe("Encrypted asset previews are not supported",);
+    } finally {
+      await cleanup(fx,);
+    }
+  });
 });
 
 describe("POST /api/assets/:id/matte", () => {

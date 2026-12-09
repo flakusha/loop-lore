@@ -15,6 +15,7 @@ import { insertAssets, insertAssetShares, insertUsers, } from "../../../../../sr
 import {
   getAssetShares,
   shareAsset,
+  ShareTargetNotFoundError,
   unshareAsset,
   updateAssetVisibility,
 } from "./shares";
@@ -195,24 +196,53 @@ describe("shareAsset", () => {
     }
   });
 
-  test("returns null when the share insert fails (FK violation on sharedWith)", async () => {
+  test("throws ShareTargetNotFoundError when the share target FK is invalid", async () => {
     const { db, sqlite, } = await createTestDb();
     try {
       const { ownerId, } = await seed(db,);
-      // sharedWithId is not an existing actor — FK failure caught → null
-      expect(
-        await shareAsset({
+      await expect(
+        shareAsset({
           database: db,
           assetId: ASSET_ID,
           sharedWithId: "no-such-actor",
           sharedById: ownerId,
         },),
-      ).toBeNull();
+      ).rejects.toBeInstanceOf(ShareTargetNotFoundError,);
 
       // The failed insert must not have escalated the visibility label.
       const asset = await db.selectFrom("assets",).select("visibility",).where("id", "=", ASSET_ID,)
         .executeTakeFirstOrThrow();
       expect(asset.visibility,).toBe("private",);
+      expect(await getAssetShares(db, ASSET_ID,),).toEqual([],);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test("duplicate share is idempotent and does not create a second row", async () => {
+    const { db, sqlite, } = await createTestDb();
+    try {
+      const { ownerId, peerId, } = await seed(db,);
+      const first = await shareAsset({
+        database: db,
+        assetId: ASSET_ID,
+        sharedWithId: peerId,
+        sharedById: ownerId,
+      },);
+      const second = await shareAsset({
+        database: db,
+        assetId: ASSET_ID,
+        sharedWithId: peerId,
+        sharedById: ownerId,
+      },);
+
+      expect(second,).not.toBeNull();
+      expect(second!.id,).toBe(first!.id,);
+      expect(second!.asset_id,).toBe(ASSET_ID,);
+      expect(second!.shared_with_id,).toBe(peerId,);
+
+      const rows = await getAssetShares(db, ASSET_ID,);
+      expect(rows,).toHaveLength(1,);
     } finally {
       sqlite.close();
     }

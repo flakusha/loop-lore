@@ -335,7 +335,15 @@ export async function createAsset({ database, input, uploadDir, }: CreateAssetOp
       `asset dedupe key held by foreign row; storing local copy without content hash (owner=${input.ownerId} contentHash=${contentHash})`,
     );
 
-    await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
+    try {
+      await database.insertInto("assets",).values({ ...values, content_hash: null, },).execute();
+    } catch (error: unknown) {
+      // The row never committed: the bytes and thumbnail written above are
+      // unreferenced, so drop them before surfacing the failure.
+      if (thumbnailPath !== null) { deleteFile(uploadDir, thumbnailPath,); }
+      deleteFile(uploadDir, storagePath,);
+      throw error;
+    }
     // The row carries no hash (the key is taken). Keep the returned record and
     // the backup resolve key consistent with the row: a restore keyed on the
     // foreign hash could otherwise resolve to the other instance's asset.

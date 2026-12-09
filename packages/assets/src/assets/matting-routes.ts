@@ -38,9 +38,11 @@ import {
   notFoundResponse,
   withUserAuth,
 } from "../../../../src/routes/http-utils";
+import { isEncryptedAsset, } from "./encryption";
 import { serveFile, } from "./serve-file";
 import { resolveForServe, signedUrlAuth, } from "./serve-handlers";
 import { getAsset, getAssetFilePath, } from "./service";
+import type { SignedUrlAction, } from "./signed-url";
 
 interface MattingRouteOpts {
   database: Kysely<DB>;
@@ -52,6 +54,8 @@ interface MattedDerivativeRow {
   asset_id: string;
   mime_type: string;
   storage_path: string;
+  encryption_tier: string;
+  encrypted_key_id: string | null;
 }
 
 /**
@@ -71,6 +75,8 @@ export async function findMattedDerivative(
       "asset_links.asset_id",
       "assets.mime_type",
       "assets.storage_path",
+      "assets.encryption_tier",
+      "assets.encrypted_key_id",
     ],)
     .where("entity_type", "=", AssetLinkEntity.Asset,)
     .where("entity_id", "=", sourceId,)
@@ -91,7 +97,7 @@ interface ServeMattedOpts {
   signedUrlSecret?: string;
   signedUrlToken?: string;
   signedUrlExpires?: number;
-  signedUrlAction?: string;
+  signedUrlAction?: SignedUrlAction;
 }
 
 /**
@@ -109,11 +115,15 @@ async function handleServeMatted(opts: ServeMattedOpts,): Promise<Response> {
     signedUrlSecret: opts.signedUrlSecret,
     signedUrlToken: opts.signedUrlToken,
     signedUrlExpires: opts.signedUrlExpires,
-    signedUrlAction: opts.signedUrlAction as never,
+    signedUrlAction: opts.signedUrlAction,
   },);
 
   if (resolved instanceof Response) { return resolved; }
   const { asset, } = resolved;
+
+  if (isEncryptedAsset(asset,)) {
+    return badRequestResponse("Encrypted asset previews are not supported",);
+  }
 
   if (asset.alpha_status === AssetAlphaStatus.Native) {
     return await serveFile(
@@ -131,12 +141,30 @@ async function handleServeMatted(opts: ServeMattedOpts,): Promise<Response> {
   if (!derivative) {
     return notFoundResponse("Matted derivative not found",);
   }
+  if (isEncryptedAsset(derivative,)) {
+    return badRequestResponse("Encrypted asset previews are not supported",);
+  }
 
   return await serveFile(
     getAssetFilePath(opts.uploadDir, derivative.storage_path,),
     derivative.mime_type,
     { visibility: asset.visibility, },
   );
+}
+
+/**
+ * Narrow the auth-derived context fields (`userId` / `userRole`) that the
+ * app-level auth middleware sets at runtime. They are statically invisible
+ * on this self-contained Elysia instance, so they are validated structurally.
+ * @param ctx - Elysia route context.
+ * @returns Auth fields, null when absent or of the wrong type.
+ */
+function authOf(ctx: object,): { userId: string | null; userRole: string | null } {
+  const candidate = ctx as { userId?: unknown; userRole?: unknown };
+  return {
+    userId: typeof candidate.userId === "string" ? candidate.userId : null,
+    userRole: typeof candidate.userRole === "string" ? candidate.userRole : null,
+  };
 }
 
 /**
@@ -160,18 +188,19 @@ export function mattingRoutes(
           }
         },
       },)
-      .get(`${prefix}/assets/:id/matted`, async (ctx: any,) => {
+      .get(`${prefix}/assets/:id/matted`, async (ctx,) => {
         const searchParams = new URL(ctx.request.url,).searchParams;
+        const { userId, userRole, } = authOf(ctx,);
         return handleServeMatted({
           database,
           assetId: ctx.params.id,
           uploadDir: config.assets.uploadDir,
-          actorId: ctx.userId ?? null,
-          actorRole: ctx.userRole ?? null,
+          actorId: userId,
+          actorRole: userRole,
           ...signedUrlAuth(searchParams, "matted", config,),
         },);
       },)
-      .post(`${prefix}/assets/:id/matte`, (ctx: any,) =>
+      .post(`${prefix}/assets/:id/matte`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const provider = resolveMattingProvider(config,);
           if (!provider) {
@@ -233,7 +262,7 @@ export function mattingRoutes(
 
           return jsonCreated({ jobId: started.jobId, },);
         },),)
-      .get(`${prefix}/assets/:id/matte`, (ctx: any,) =>
+      .get(`${prefix}/assets/:id/matte`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const job = listJobs(userId,).find(
             (candidate,) => candidate.assetId === ctx.params.id,

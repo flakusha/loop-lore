@@ -28,6 +28,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../../../src/config/schema";
 import { deriveChatKeyForChat, getSmk, } from "../../../../src/crypto";
+import type { ChatKey, } from "../../../../src/crypto/chat-keys";
 import { AssetAlphaStatus, AssetVisibility, TransformContext, } from "../../../../src/db/enums";
 import { AssetLinkEntity, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
@@ -50,6 +51,7 @@ import {
 import { jsonStringifyOr, } from "../../../../src/utils";
 import { safeFromUint8Array, } from "../../../../src/utils/safe-buffer";
 import { resolveEffectiveNaming, } from "./download-resolution";
+import { isEncryptedAsset, } from "./encryption";
 import { findMattedDerivative, } from "./matting-routes";
 import {
   handleServeCompressed,
@@ -71,6 +73,7 @@ import {
   mimeFromExtension,
   resolveAssetTransform,
   shareAsset,
+  ShareTargetNotFoundError,
   unshareAsset,
   updateAssetVisibility,
   upsertAssetTransform,
@@ -102,7 +105,7 @@ export function transformErrorResponse(err: unknown,): Response {
   return internalErrorResponse("Transform could not be saved",);
 }
 
-/** Upload options — also used by elysia-app.ts for the standalone POST /api/assets route. */
+/** Upload options for asset upload handlers (e.g. voice-notes); asset routes are mounted via assetRoutes() in src/routes/v1/content-surface.ts (no POST /api/assets upload handler in this controller). */
 export interface UploadOpts {
   request: Request;
   userId: string;
@@ -195,12 +198,8 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
 
         return jsonPaginated({ data: result.data, total: result.total, page, pageSize, },);
       },)
-      // NOTE: POST /api/assets is registered directly in elysia-app.ts (not here)
-      // as a workaround for Elysia 1.4.x body consumption: when a child plugin
-      // containing routes that call request.json() is .use()d into a parent,
-      // Elysia's internal body parser consumes the multipart body stream before
-      // the upload handler can call request.formData(). Registering the multipart
-      // route directly on the parent app avoids this issue.
+      // Asset collection/detail/patch/link/share/tag/transform routes are mounted via assetRoutes() in src/routes/v1/content-surface.ts.
+      // No POST /api/assets upload handler in this controller (uploads go through handleUpload/voice-notes flows).
       // ── Single asset routes ──────────────────────────
       .get(`${prefix}/assets/:id`, async (ctx,) => {
         const { userId, userRole, } = authOf(ctx,);
@@ -379,6 +378,9 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           const { userId, userRole, } = authOf(ctx,);
           const resolved = await resolveAsset(database, ctx.params.id, userId, userRole,);
           if (resolved instanceof Response) { return resolved; }
+          if (isEncryptedAsset(resolved.asset,)) {
+            return badRequestResponse("Signed URLs are not supported for encrypted assets",);
+          }
 
           const actionParam = ctx.params.action;
           if (!isSignedUrlAction(actionParam,)) {
@@ -418,7 +420,7 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           const owned = await requireAssetOwner(database, ctx.params.id, userId,);
           if (owned instanceof Response) { return owned; }
 
-          const body = ctx.body as Partial<{ entityType: AssetLinkEntity; entityId: string; label?: string }>;
+          const body = ctx.body as Partial<{ entityType: AssetLinkEntity; entityId: string; label?: unknown }>;
           if (
             !body?.entityType ||
             !Object.values(AssetLinkEntity,).includes(body.entityType,) ||
@@ -427,12 +429,23 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           ) {
             return badRequestResponse("entityType and entityId are required",);
           }
+          let label: string | undefined;
+          if (body.label !== undefined) {
+            if (typeof body.label !== "string") {
+              return badRequestResponse("label must be a string",);
+            }
+            const trimmed = body.label.trim();
+            if (trimmed.length > 200) {
+              return badRequestResponse("label must be at most 200 characters",);
+            }
+            label = trimmed.length === 0 ? undefined : trimmed;
+          }
 
           try {
             await linkAsset({
               database,
               assetId: ctx.params.id,
-              link: { entityType: body.entityType, entityId: body.entityId, label: body.label, },
+              link: { entityType: body.entityType, entityId: body.entityId, label, },
             },);
           } catch (err) {
             // The target entity does not exist (FK violation from asset_links).
@@ -476,16 +489,25 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
       .post(`${prefix}/assets/:id/share`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
           const body = ctx.body as { actor_id?: string };
-          if (!body.actor_id) {
+          const actorId = typeof body.actor_id === "string" ? body.actor_id.trim() : "";
+          if (!actorId) {
             return badRequestResponse("actor_id is required",);
           }
 
-          const share = await shareAsset({
-            database,
-            assetId: ctx.params.id,
-            sharedWithId: body.actor_id,
-            sharedById: userId,
-          },);
+          let share;
+          try {
+            share = await shareAsset({
+              database,
+              assetId: ctx.params.id,
+              sharedWithId: actorId,
+              sharedById: userId,
+            },);
+          } catch (err) {
+            if (err instanceof ShareTargetNotFoundError) {
+              return badRequestResponse("actor_id is invalid",);
+            }
+            throw err;
+          }
 
           if (!share) {
             return notOwnerResponse("Asset",);
@@ -499,11 +521,12 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
           if (owned instanceof Response) { return owned; }
 
           const body = ctx.body as { actor_id?: string };
-          if (!body.actor_id) {
+          const actorId = typeof body.actor_id === "string" ? body.actor_id.trim() : "";
+          if (!actorId) {
             return badRequestResponse("actor_id is required",);
           }
 
-          await unshareAsset({ database, assetId: ctx.params.id, sharedWithId: body.actor_id, },);
+          await unshareAsset({ database, assetId: ctx.params.id, sharedWithId: actorId, },);
           return jsonNoContent();
         },),)
       .get(`${prefix}/assets/:id/shares`, (ctx,) =>
@@ -578,7 +601,10 @@ export async function handleUpload({
   const altText = (formData.get("alt_text",) as string) ?? undefined;
 
   // Wire encryption context when chatId is provided
-  let chatKey: import("../../../../src/crypto/chat-keys").ChatKey | null = null;
+  // Fail CLOSED: a chat-scoped upload that cannot be encrypted is refused,
+  // never stored in the clear. The branch version checks the encryption
+  // config explicitly, then the SMK, then the derive.
+  let chatKey: ChatKey | null = null;
   const pipelineConfig = config?.encryption
     ? {
       threshold: config.encryption.compressThreshold,
@@ -586,21 +612,22 @@ export async function handleUpload({
     }
     : undefined;
 
-  if (chatId && config?.encryption?.serverEncryptionKey) {
-    const smk = getSmk();
-    // Fail CLOSED. This branch is only reached when the caller asked for an
-    // encrypted chat, and `deriveChatKeyForChat` resolves to a ChatKey or
-    // throws — it never returns null for "not encrypted". Swallowing the
-    // throw (or skipping the derive when the SMK is absent) stored the upload
-    // in the clear with no error and no log.
-    if (!smk) {
+  if (chatId) {
+    if (!config?.encryption?.serverEncryptionKey) {
       getChildLogger("assets.controller",)?.error(
-        "Chat upload requested but the server master key is not initialized",
+        "Chat upload requested but serverEncryptionKey is missing; refusing to store the upload unencrypted",
+        new Error("missing serverEncryptionKey",),
       );
-
       return internalErrorResponse("Could not encrypt the upload for this chat",);
     }
-
+    const smk = getSmk();
+    if (!smk) {
+      getChildLogger("assets.controller",)?.error(
+        "Chat upload requested but SMK is unavailable; refusing to store the upload unencrypted",
+        new Error("SMK unavailable",),
+      );
+      return internalErrorResponse("Could not encrypt the upload for this chat",);
+    }
     try {
       chatKey = await deriveChatKeyForChat(database, chatId, smk,);
     } catch (error) {
@@ -608,7 +635,6 @@ export async function handleUpload({
         "Chat key derivation failed; refusing to store the upload unencrypted",
         error instanceof Error ? error : new Error(String(error,),),
       );
-
       return internalErrorResponse("Could not encrypt the upload for this chat",);
     }
   }

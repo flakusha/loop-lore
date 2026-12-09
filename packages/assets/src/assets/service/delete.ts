@@ -117,6 +117,26 @@ export async function deleteAsset({ database, assetId, uploadDir, }: DeleteAsset
     await trx.deleteFrom("assets",).where("id", "=", assetId,).execute();
   },);
 
+  // Best-effort: drop backup records that reference this asset. Asset-upload
+  // backups are stored as backup_records (resource_type='asset', owner_id)
+  // with payload JSON containing "assetId". A cleanup failure must not fail
+  // the delete.
+  try {
+    const assetIdPattern = `%"assetId":"${assetId}"%`;
+    await database
+      .deleteFrom("backup_records",)
+      .where("resource_type", "=", "asset",)
+      .where("owner_id", "=", asset.owner_id,)
+      .where("payload", "like", assetIdPattern,)
+      .execute();
+  } catch (error: unknown) {
+    getLog()?.warn("asset backup record cleanup failed", {
+      assetId,
+      ownerId: asset.owner_id,
+      error: error instanceof Error ? error.message : String(error,),
+    },);
+  }
+
   // The record is committed gone; only now is it safe to unlink. A missing file
   // degrades the read path to null (service/read.ts), so a row-then-file window
   // is the safer failure mode than a file-then-row one.

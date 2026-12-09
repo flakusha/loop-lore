@@ -61,6 +61,7 @@ export {
 export {
   getAssetShares,
   shareAsset,
+  ShareTargetNotFoundError,
   unshareAsset,
   updateAssetVisibility,
 } from "./shares";

@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { readdir, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Config, } from "../../../../src/config/schema";
@@ -113,5 +114,61 @@ describe("handleUpload encryption fail-closed", () => {
     const rows = await db.selectFrom("assets",).select("encryption_tier",).where("owner_id", "=", userId,).execute();
     expect(rows,).toHaveLength(1,);
     expect(rows[0]?.encryption_tier,).toBe("public",);
+  });
+
+  test("chatId provided with SMK missing returns 500 and writes nothing", async () => {
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+    try {
+      const res = await handleUpload({
+        request: uploadRequest(),
+        userId,
+        database: db,
+        uploadDir,
+        maxFileSize: 1024 * 1024,
+        chatId: uid(),
+        config: {
+          encryption: {
+            serverEncryptionKey: VALID_HEX_KEY,
+            required: false,
+            compressThreshold: 128,
+            compressAlgorithm: "gzip",
+          },
+        } as unknown as Config,
+      },);
+      expect(res.status,).toBe(500,);
+    } finally {
+      await initSmk({
+        serverEncryptionKey: VALID_HEX_KEY,
+        required: false,
+        compressThreshold: 128,
+        compressAlgorithm: "gzip",
+      },);
+    }
+    const rows = await db.selectFrom("assets",).select("encryption_tier",).where("owner_id", "=", userId,).execute();
+    const standards = rows.filter((r,) => r.encryption_tier === "standard");
+    expect(standards,).toHaveLength(0,);
+  });
+
+  test("chatId provided with missing serverEncryptionKey returns 500 and writes nothing", async () => {
+    const res = await handleUpload({
+      request: uploadRequest(),
+      userId,
+      database: db,
+      uploadDir,
+      maxFileSize: 1024 * 1024,
+      chatId: uid(),
+      config: {
+        encryption: {
+          serverEncryptionKey: "",
+          required: false,
+          compressThreshold: 128,
+          compressAlgorithm: "gzip",
+        },
+      } as unknown as Config,
+    },);
+    expect(res.status,).toBe(500,);
+    const rows = await db.selectFrom("assets",).select("encryption_tier",).where("owner_id", "=", userId,).execute();
+    const standards = rows.filter((r,) => r.encryption_tier === "standard");
+    expect(standards,).toHaveLength(0,);
   });
 });
