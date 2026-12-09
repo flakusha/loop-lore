@@ -18,7 +18,7 @@
  * a required capability. All side effects are injected: nothing spawns a
  * process, opens a socket or starts a timer.
  */
-import { jsonStringifyOr, } from "../utils";
+import { asRecord, jsonStringifyOr, } from "../utils";
 import {
   type AcquireParams,
   type InstanceRegistry,
@@ -92,13 +92,6 @@ export interface McpInstanceAdapter {
 
 function errorResult(code: McpAdapterErrorCode, message: string,): McpQueryFailure {
   return { ok: false, error: { code, message, }, };
-}
-
-/** Narrow an unknown object without trusting its prototype. */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** Convert an MCP `tools/call` result into a bounded, typed success value. */

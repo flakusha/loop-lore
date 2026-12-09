@@ -6,7 +6,7 @@
  * logger, the endpoint path, and the two readers that turn an untrusted
  * response or an operator-typed field into something renderable.
  */
-import { safeResponseJson, } from "../../../utils";
+import { isRecord, safeResponseJson, } from "../../../utils";
 import { safeJsonParse, } from "../json";
 import { log as rootLog, } from "../logger";
 
@@ -15,10 +15,6 @@ export const log = rootLog.child({ module: "admin-workflows", },);
 
 /** The admin ComfyUI workflow library surface. */
 export const WORKFLOWS_PATH = "/api/v1/admin/comfyui-workflows";
-
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
-}
 
 /**
  * The messages a failed response carried, one entry each.

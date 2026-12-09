@@ -15,6 +15,7 @@ import { randomUUID, } from "node:crypto";
 import type { Readable, } from "node:stream";
 import { resolveWithinScope, } from "../../harness/worktree-scope";
 import { getChildLogger, } from "../../logger";
+import { asRecordNonArray as asRecord, } from "./acp-base";
 import { minimalChildEnv, scrubEnv, } from "./env-scrub";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 
@@ -71,13 +72,6 @@ interface TerminalEntry {
   timer: ReturnType<typeof setTimeout>;
   released: boolean;
   readonly waiters: Array<(status: ExitStatus,) => void>;
-}
-
-/** Narrow an unknown value to a plain record, or null. */
-function asRecord(value: unknown,): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : null;
 }
 
 /**

@@ -6,7 +6,7 @@
  * These target honkbox only; the local Blender bridge is a separate boundary.
  */
 
-import { type FetchResult, jsonStringifyOr, safeFetch, } from "../../utils";
+import { asRecord, type FetchResult, jsonStringifyOr, safeFetch, } from "../../utils";
 import {
   isHonkboxExternalToolAvailable,
   isHonkboxFeatureEnabled,
@@ -109,15 +109,6 @@ export interface SubmitHonkboxBlenderOptions {
 }
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined
- */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
-}
 
 /** @param error - safeFetch failure with an opt-in error body
  * @returns the server's nested message, when present

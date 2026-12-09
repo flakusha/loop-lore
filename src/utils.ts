@@ -54,6 +54,28 @@ export const uid = (): string => randomUUID();
 /** Create a cryptographically secure random token (32 hex chars = 128 bits)
  * @returns 32-char hex token (128 bits of entropy). */
 export const secureToken = (): string => randomBytes(16,).toString("hex",);
+// ── Record Narrowing ───────────────────────────────────────────
+
+/**
+ * Confirm an unknown value is a plain object (not null, not an array).
+ * @param value - any unknown value
+ * @returns true when the value is a non-null, non-array object
+ */
+export function isRecord(value: unknown,): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value,);
+}
+
+/**
+ * Narrow an unknown value to an object view, or undefined.
+ * @param value - unknown JSON value
+ * @returns an object view, or undefined
+ */
+export function asRecord(value: unknown,): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value,)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
 // ── Error Helpers ─────────────────────────────────────────────
 
 /**

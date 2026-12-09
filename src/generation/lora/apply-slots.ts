@@ -12,6 +12,7 @@
  * holds a model name, so unused slots must carry `None`.
  */
 
+import { isRecord, } from "../../utils";
 import type { LoRAModel, } from "./types";
 
 /** One LoRA to place in a slot; `filename` is the full ComfyUI model name. */
@@ -67,10 +68,6 @@ function weightKey(variant: LoraSlotVariant, index: number,): string {
 
 function enabledKey(variant: LoraSlotVariant, index: number,): string {
   return `${variant.slotPrefix}${index}${variant.enabledSuffix}`;
-}
-
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
 }
 
 /**

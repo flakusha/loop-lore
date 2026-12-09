@@ -22,11 +22,9 @@ import { resolveProvider, } from "../../generation/providers/registry";
 import { safeJsonStringify, uid, } from "../../utils";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { jsonResponse, withUserAuth, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 
-interface HandleOpts {
-  config: Config;
-  database: Kysely<DB>;
-}
+type HandleOpts = ConfigHandlerOpts;
 
 /** Cost per 1K tokens (blended default; replaced by model_capabilities pricing when seeded). */
 const COST_PER_1K_TOKENS = 0.002;

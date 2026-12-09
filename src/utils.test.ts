@@ -2,8 +2,10 @@
 import { describe, expect, test, } from "bun:test";
 import {
   asError,
+  asRecord,
   assertNever,
   type FetchFailure,
+  isRecord,
   safeFetch,
   safeFetchWithRetry,
   secureToken,
@@ -65,6 +67,24 @@ describe("utils.ts", () => {
       circular.self = circular;
       expect(() => assertNever(circular as never,)).toThrow("Unhandled case: [object Object]",);
     });
+  });
+});
+
+describe("record narrowing", () => {
+  test("isRecord accepts only a non-null, non-array object", () => {
+    expect(isRecord({ a: 1, },),).toBe(true,);
+    expect(isRecord(null,),).toBe(false,);
+    expect(isRecord([1, 2,],),).toBe(false,);
+    expect(isRecord("str",),).toBe(false,);
+    expect(isRecord(7,),).toBe(false,);
+  });
+
+  test("asRecord returns the object view, or undefined", () => {
+    const value = { a: 1, };
+    expect(asRecord(value,),).toBe(value,);
+    expect(asRecord(null,),).toBeUndefined();
+    expect(asRecord([1, 2,],),).toBeUndefined();
+    expect(asRecord("str",),).toBeUndefined();
   });
 });
 

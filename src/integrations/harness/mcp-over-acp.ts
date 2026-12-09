@@ -15,6 +15,7 @@ import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { type FacadeRegistry, runFacadeOp, } from "../loop-lore-facade/registry";
 import type { FacadeContext, } from "../loop-lore-facade/types";
+import { asRecordNonArray as asRecord, } from "./acp-base";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 
 /** The only `mcp/*` methods this bridge answers. */
@@ -54,13 +55,6 @@ export interface McpOverAcpOptions {
   context: () => FacadeContext | null;
   /** Registry override; the process-wide facade singleton is the default. */
   registry?: FacadeRegistry;
-}
-
-/** Narrow an unknown value to a plain record, or null. */
-function asRecord(value: unknown,): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : null;
 }
 
 /** MCP text content: one JSON string, never raw handler text on failure. */

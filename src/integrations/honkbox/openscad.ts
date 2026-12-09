@@ -4,7 +4,7 @@
 // size-allow: 400
 /** Closed, typed OpenSCAD prop-job client for honkbox. */
 
-import { jsonStringifyOr, safeFetch, } from "../../utils";
+import { asRecord, jsonStringifyOr, safeFetch, } from "../../utils";
 import {
   type HonkboxOpenScadLimits,
   type HonkboxProbeResult,
@@ -93,15 +93,6 @@ export class HonkboxOpenScadConflictError extends Error {
 export type OpenScadRequestValidation =
   | { readonly ok: true; readonly request: OpenScadJobRequest }
   | { readonly ok: false; readonly error: string };
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined
- */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
-}
 
 /** Accept only the wire DTO's own fields; unknown executable controls fail closed. */
 function hasClosedFields(

@@ -22,7 +22,7 @@ import { ChatParticipantRole, } from "../../db/enums-core/actors";
 import type { ToolRegistryEntry, } from "../../harness/tool-registry";
 import { registry, } from "../../plugins/registry";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
-import { jsonStringifyOr, } from "../../utils";
+import { asRecord, jsonStringifyOr, } from "../../utils";
 /** Bound the advertised tool list so one server cannot flood a turn. */
 export const MAX_MCP_TOOLS = 50;
 /** Bound a single tool result before it re-enters the model turn. */
@@ -219,13 +219,6 @@ function isMcpTool(value: unknown,): value is McpToolInfo {
   if (schema.properties !== undefined && !asRecord(schema.properties,)) { return false; }
   if (schema.required !== undefined && !Array.isArray(schema.required,)) { return false; }
   return true;
-}
-
-/** Narrow an unknown object without trusting its prototype. */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** Native namespaces already shipped as first-class tools — never duplicate them. */

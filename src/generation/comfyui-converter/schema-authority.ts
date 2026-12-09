@@ -7,7 +7,7 @@
  * live compatibility compares the captured class/input shape only.
  */
 import { createHash, } from "node:crypto";
-import { safeJsonStringify, } from "../../utils";
+import { isRecord, safeJsonStringify, } from "../../utils";
 import type { ComfyUINodeInfo, } from "../providers/comfyui";
 import type { ObjectInfoSnapshot, } from "./types";
 
@@ -16,11 +16,6 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** Optional digest prefix used elsewhere in the repo for hash references. */
 const SHA256_PREFIX = "sha256:";
-
-/** Confirm a deserialised value is a non-null object before field access. */
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
-}
 
 /** Collect live input names, rejecting a wrong-typed `input` or group. */
 function liveInputNames(

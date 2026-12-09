@@ -16,6 +16,7 @@ import {
   routeDetail,
   routeSpec,
 } from "../http-utils";
+import type { AuthContext as CanonicalAuthContext, } from "../http-utils/handler-context";
 import { requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 import {
@@ -28,9 +29,7 @@ import {
 import { handleDeleteWorld, } from "./worlds-delete";
 
 /** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
+interface AuthContext extends CanonicalAuthContext {
   t?: TranslatorFn;
 }
 type Ctx = Context & AuthContext;

@@ -27,6 +27,7 @@
  */
 
 import { jsonStringifyOr, } from "../../utils";
+import { asRecord, } from "./acp-base";
 
 /** One narrowed ACP session/update event. */
 export type HarnessTurnEvent =
@@ -111,11 +112,6 @@ function toolResultContent(content: unknown, rawOutput: unknown,): string {
   if (text) { return text; }
   if (rawOutput === undefined || rawOutput === null) { return ""; }
   return jsonStringifyOr(rawOutput,);
-}
-
-/** Narrow an unknown value to a plain record, or null. */
-function asRecord(value: unknown,): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
 }
 
 /** Narrow an unknown value to a string, or null. */

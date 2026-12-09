@@ -15,7 +15,7 @@
  */
 import type { ComfyUIWorkflow, } from "../../generation/providers/comfyui";
 import { isValidWorkflow, } from "../../generation/workflow-loader/workflow-validation";
-import { jsonStringifyOr, } from "../../utils";
+import { isRecord, jsonStringifyOr, } from "../../utils";
 
 /** Library metadata an operator may attach to an uploaded graph. */
 export interface WorkflowMetaInput {
@@ -39,10 +39,6 @@ const GRAPH_KEYS = ["workflow", "body", "graph", "payload",] as const;
 
 /** Object-valued metadata keys that are not graph nodes in a bare upload. */
 const META_OBJECT_KEYS: ReadonlySet<string> = new Set(["bindings",],);
-
-function isRecord(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
-}
 
 /**
  * The graph a request body carried, or null when it carried none.

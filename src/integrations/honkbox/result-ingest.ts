@@ -26,7 +26,7 @@ import type { AssetLinkInput, AssetRecord, } from "../../assets/service/types";
 import { validateFileSize, validateMimeType, } from "../../assets/service/validate";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { jsonParseOr, safeFetch, } from "../../utils";
+import { asRecord, jsonParseOr, safeFetch, } from "../../utils";
 import {
   type HonkboxArtifactKindRule,
   honkboxArtifactKindRule,
@@ -106,15 +106,6 @@ export function selectHonkboxArtifact(
   opts: SelectHonkboxArtifactOptions = {},
 ): HonkboxJobEvent | undefined {
   return selectHonkboxArtifactFrames(frames, opts,)[0];
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined
- */
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** @param value - unknown JSON scalar
