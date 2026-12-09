@@ -87,6 +87,7 @@ describe("contextFilesSection", () => {
       expect(built,).toEqual([],);
       return;
     }
+
     expect(built.length,).toBe(1,);
     expect(built[0]?.role,).toBe("system",);
     expect(built[0]?.content,).toContain("context_files",);
