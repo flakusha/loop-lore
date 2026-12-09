@@ -99,11 +99,14 @@ function findScriptCloseEnd(lower: string, from: number,): number {
   return -1;
 }
 
-/** Match inline event handlers with double-quoted attributes */
-export const ON_EVENT_DOUBLE = /\bon\w+="[^"]*"/gi;
+/** Match inline event handlers with double-quoted attributes, tolerating
+ *  whitespace around the `=` (`onclick="…"`, `onclick = "…"`) — both are
+ *  valid HTML. */
+export const ON_EVENT_DOUBLE = /\bon\w+\s*=\s*"[^"]*"/gi;
 
-/** Match inline event handlers with single-quoted attributes */
-export const ON_EVENT_SINGLE = /\bon\w+='[^']*'/gi;
+/** Match inline event handlers with single-quoted attributes (same
+ *  whitespace tolerance as the double-quoted form). */
+export const ON_EVENT_SINGLE = /\bon\w+\s*=\s*'[^']*'/gi;
 
 /** Match unquoted inline event handlers, tolerating whitespace around the
  *  `=` (`onerror=alert(1)`, `onerror = alert(1)`) — both are valid HTML. */

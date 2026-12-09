@@ -69,11 +69,19 @@ describe("ON_EVENT_DOUBLE", () => {
   test('strips onload="..."', () => {
     expect('<body onload="evil()">'.replace(ON_EVENT_DOUBLE, "",),).toBe("<body >",);
   });
+
+  test("strips a handler with whitespace around the =", () => {
+    expect('<div onclick = "alert(1)">click</div>'.replace(ON_EVENT_DOUBLE, "",),).toBe("<div >click</div>",);
+  });
 });
 
 describe("ON_EVENT_SINGLE", () => {
   test("strips onclick='...'", () => {
     expect("<div onclick='alert(1)'>click</div>".replace(ON_EVENT_SINGLE, "",),).toBe("<div >click</div>",);
+  });
+
+  test("strips a handler with whitespace around the =", () => {
+    expect("<div onclick = 'alert(1)'>click</div>".replace(ON_EVENT_SINGLE, "",),).toBe("<div >click</div>",);
   });
 });
 
