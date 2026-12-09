@@ -9,11 +9,13 @@
  */
 
 import {
+  BadRequestError,
   ErrorCode,
   ForbiddenError,
   HttpStatus,
   type HttpStatusCode,
   NotFoundError,
+  StaleChatKeyError,
 } from "../routes/http-utils/status";
 import type { ErrorEnvelope, } from "../validation/error-envelope";
 
@@ -36,9 +38,18 @@ export function errorHandler(err: unknown, requestId: string,): Response {
     status = HttpStatus.Forbidden;
     errorCode = ErrorCode.Forbidden;
     message = err.message;
-  } else if (err instanceof Error) {
+  } else if (err instanceof BadRequestError) {
+    status = HttpStatus.BadRequest;
+    errorCode = ErrorCode.BadRequest;
+    message = err.message;
+  } else if (err instanceof StaleChatKeyError) {
+    // Recoverable: the client refetches the chat key and retries.
+    status = HttpStatus.Conflict;
+    errorCode = ErrorCode.StaleChatKey;
     message = err.message;
   }
+  // Any other error keeps the generic 500 SERVER_ERROR body: an unknown
+  // message may carry internals and never reaches the client.
 
   const body: ErrorEnvelope = { error_code: errorCode, message, request_id: requestId, };
   return Response.json(body, { status, },);
