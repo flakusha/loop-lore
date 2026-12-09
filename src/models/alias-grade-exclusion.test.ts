@@ -56,7 +56,10 @@ describe("limit-labelled attempts are excluded from quality grades", () => {
       const meta = JSON.parse(excluded.meta ?? "{}",) as { samples: number; limit_excluded: boolean };
       expect(meta.samples,).toBe(1,);
       expect(meta.limit_excluded,).toBe(true,);
-      expect(JSON.stringify(rows,),).not.toContain("429",);
+      // The random row id can contain "429" by chance, so scan the graded
+      // content only — the id carries no attempt information.
+      const gradedContent = rows.map((row,) => ({ ...row, id: "", }));
+      expect(JSON.stringify(gradedContent,),).not.toContain("429",);
     } finally {
       await destroyTestDb(fixture,);
     }
