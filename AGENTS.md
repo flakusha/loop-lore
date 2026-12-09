@@ -110,7 +110,7 @@ See `.agents/references/recommendations.md` and `.agents/references/banned-patte
 
 - Migrations under `src/db/migrations/` are the schema source of truth. Schema/manifest/validation/helper artifacts generated from migrations are not hand-edited; regenerate via the package scripts when schema changes.
 - **Append-only policy:** never delete, rename, or renumber an applied migration filename (the filename is the applied migration identity). To change schema behavior, add a new forward migration.
-- **Adding schema changes:** append a new top-level `NNN_*.ts` migration (next number = max existing numeric prefix + 1; e.g. highest currently `036_*`, so next is `037_*` until a newer migration lands). Use `src/db/migrations/` and `src/db/migrations/README.md` as the live source of next numbering. Only extend an unshipped HEAD migration when that is the intended local workflow. Do not create side directories for migration ordering.
+- **Adding schema changes:** append a new top-level `NNN_*.ts` migration (next number = max existing numeric prefix + 1). Use `src/db/migrations/` and `src/db/migrations/README.md` as the live source of next numbering. Only extend an unshipped HEAD migration when that is the intended local workflow. Do not create side directories for migration ordering.
 - Keep migration/runtime contracts aligned (`up`/`down` exports, migration filename format, `getMigrationFiles()` behavior in `src/db/migrate.ts`).
 
 ## Plan / Ticket Status Vocabulary
