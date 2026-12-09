@@ -231,7 +231,6 @@ export async function getGameStateHistory(
 }
 
 /**
-/**
  * JSON.parse with structural validation: grid dimensions are positive
  * integers, every entity matches `GameStateEntitySchema`, optional
  * items match `GameStateItemSchema`, and an optional caption is a string.
@@ -241,7 +240,7 @@ export async function getGameStateHistory(
  * @returns the parsed state, or null when malformed/invalid
  */
 function safeParse(payload: string, chatId: string,): GameState | null {
-  const result = safeJsonParse<GameState>(payload,);
+  const result = safeJsonParse<GameState | null>(payload,);
   if (!result.ok) {
     getLogger().warn("game-state: malformed JSON in game-state block", {
       chatId,
@@ -252,6 +251,12 @@ function safeParse(payload: string, chatId: string,): GameState | null {
   }
 
   const parsed = result.value;
+  // JSON.parse("null") succeeds but is not a state: guard before any deref.
+  if (parsed === null || typeof parsed !== "object") {
+    getLogger().warn("game-state: payload is not an object", { chatId, },);
+    return null;
+  }
+
   const { width, height, } = parsed.grid ?? {};
   const dimensionsValid = Number.isInteger(width,) && width > 0 &&
     Number.isInteger(height,) && height > 0;

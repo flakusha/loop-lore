@@ -192,6 +192,12 @@ describe("game-state service", () => {
       ).toBeNull();
     });
 
+    it("returns null without throwing for top-level JSON null", async () => {
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(null,), },),
+      ).toBeNull();
+    });
+
     it("returns null when an entity fails schema validation", async () => {
       const before = await getGameStateHistory({ database, chatId, },);
       const badKind = {
