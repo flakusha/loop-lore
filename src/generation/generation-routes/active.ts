@@ -5,14 +5,10 @@ import type { Context, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import type { AuthContext, } from "../../routes/http-utils/handler-context";
 import { can, } from "../../users/permissions";
 import { listActiveGenerations, } from "../cancellation-manager";
 
-/** Auth fields populated by the global Elysia derive middleware. */
-interface AuthContext {
-  userId: string | null;
-  userRole: string | null;
-}
 /** Typed request context for authenticated generation routes. */
 export type Ctx = Context & AuthContext;
 

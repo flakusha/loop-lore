@@ -9,7 +9,7 @@
  */
 import { realpathSync, } from "node:fs";
 import { isAbsolute, resolve, } from "node:path";
-import { jsonStringifyOr, safeJsonParse, } from "../utils";
+import { asRecord, jsonStringifyOr, safeJsonParse, } from "../utils";
 import { isWithinReal, } from "../utils/realpath-within";
 import { DEFAULT_TIMEOUT_MS, MAX_EXTERNAL_OUTPUT_BYTES, } from "./external-tools";
 
@@ -99,12 +99,6 @@ export interface AstGrepCli {
 
 function errorResult(code: AstGrepCliErrorCode, message: string,): AstGrepCliFailure {
   return { ok: false, error: { code, message, }, };
-}
-
-function asRecord(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
 }
 
 /** Parse `--json=stream` lines, tolerating plain text when JSON is absent. */

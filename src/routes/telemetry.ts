@@ -22,16 +22,15 @@
  * in the Bun-bundled driver).
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
 import {
   createRateLimiter,
   type RateLimiter,
   rateLimitHeaders,
 } from "../middleware/rate-limit";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, parsePaginationParams, } from "../routes/http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 import {
   isFrontendTelemetryEnabled,
@@ -49,8 +48,7 @@ import { getClientIp, } from "./auth/shared";
 import { llmUsageRoutes, } from "./telemetry-llm-usage";
 import { purgeTelemetryEvents, } from "./telemetry-purge";
 
-interface HandleOpts {
-  database: Kysely<DB>;
+interface HandleOpts extends HandlerOpts {
   /** Server config; when omitted (tests) the IP key falls back to peer-only. */
   config?: Config;
   /** Test seam: override the per-IP event limiter (defaults to a fresh one). */

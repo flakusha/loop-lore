@@ -14,7 +14,6 @@
  */
 
 import { Elysia, t, } from "elysia";
-import type { Db, } from "../db";
 import { getLogger, } from "../logger";
 import type { Logger, } from "../logger/types";
 import { can, } from "../users/permissions";
@@ -29,14 +28,13 @@ import {
   parsePagination,
   requireUserId,
 } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 function log(): Logger {
   return getLogger().child({ module: "sessions", },);
 }
 
-interface HandleOpts {
-  database: Db;
-}
+type HandleOpts = HandlerOpts;
 
 /**
  * Safe session response — strips secret_hash, shows current flag

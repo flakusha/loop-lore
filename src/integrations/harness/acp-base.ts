@@ -57,6 +57,13 @@ export function asRecord(value: unknown,): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? value as Record<string, unknown> : null;
 }
 
+/** Narrow an unknown value to a plain non-array record, or null. */
+export function asRecordNonArray(value: unknown,): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value,)
+    ? value as Record<string, unknown>
+    : null;
+}
+
 /** A non-empty string within `max` characters, or null. */
 export function bounded(value: unknown, max: number,): string | null {
   return typeof value === "string" && value.length > 0 && value.length <= max ? value : null;
