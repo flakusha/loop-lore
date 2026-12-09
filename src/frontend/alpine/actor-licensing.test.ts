@@ -47,14 +47,9 @@ const baseCtx = (): ActorLicensingState & Record<string, unknown> => {
   return state;
 };
 
-/** Drive the microtask queue. */
+/** Drain pending microtasks (a body read is several awaits deep). */
 const flush = async (): Promise<void> => {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  queueMicrotask(() => {
-    resolve();
-  },);
-
-  await promise;
+  await new Promise<void>((resolve,) => setImmediate(resolve,));
 };
 
 afterEach(() => {

@@ -97,7 +97,9 @@ export function resolveKey(
   // A plural node is a leaf VALUE, not a missing key: returning `undefined`
   // here is what made the browser render the raw key instead of "1 item".
   if (!isPluralNode(current,)) { return undefined; }
-  if (count === undefined) { return current.other; }
+  // Non-finite or negative counts are not plural counts: the server
+  // translator takes `other` for them, so the frontend must too.
+  if (count === undefined || !Number.isFinite(count,) || count < 0) { return current.other; }
   return selectVariant(current, pluralRuleFor(activeLocale(),)(count,),);
 }
 
