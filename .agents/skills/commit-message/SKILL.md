@@ -102,12 +102,13 @@ refactor(routes): lint cleanup — try/catch over .catch(), remove disable comme
 
 ## Batching Rules
 
-- Each batch is one `git add` + one commit
-- Keep batches logically coherent (same concern, same module)
-- Max ~15 files per batch — smaller is better
-- Order batches: foundational changes first, dependent changes after
-- Breaking API changes (reordered params, renamed exports) must be atomic
-- Test-only batches should follow the code they test (adjacent in history)
+- Keep batches logically coherent (same concern, same module).
+- Max ~15 files per batch — smaller is better.
+- Order batches: foundational changes first, dependent changes after.
+- Breaking API changes (reordered params, renamed exports) must be atomic.
+- Test-only batches should follow the code they test (adjacent in history).
+- In worktrees, stage only the files for the batch and commit via GPG-signed `giwt commit-wt` (or the repo's normal signed giwt flow). Do not prescribe raw `git commit` / bypass signing.
+- In a normal checkout, stage only the intended files (`git add <paths>`) and use the project's normal signed commit flow; never disable/bypass GPG signing.
 
 ## Anti-patterns
 

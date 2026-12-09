@@ -92,7 +92,12 @@ overlap.length > 0 && extidWords.length <= 3; // 1 match for short extids
 **Examples:**
 
 - `TASK-AUTH-COOKIES` matches `TASK-003: Session cookies` (overlap: "session", "cookies")
-- `EPIC-COMBAT-SYSTEM` matches `EPIC-045: Combat & Battle Systems` (overlap: "combat", "system")
+- `BUG-AUTH-COOKIES` matches `BUG-003: Session cookies` (overlap: "session", "cookies")
+
+Notes:
+
+- Epics are not tickets (they live in `.plan/epics/`), so epic IDs are not ticket-sync examples.
+- Valid ticket types are `BUG/FEAT/FIX/IDEA/TASK/SOL/INFRA` (source of truth: pinned giwt `node_modules/giwt/src/commands/ticket/create.ts` and `giwt ticket --help`).
 
 ---
 
@@ -177,9 +182,9 @@ giwt gi create -m "See: .plan/tickets/TASK-NEW.md" "TASK-NEW: Title"
 
 ## Troubleshooting
 
-**Problem:** hash mismatches after cross-type relinks
-**Cause:** TASK→EPIC cross-type links where extid differs from git issue prefix
-**Fix:** Sync title matching accepts 2+ word overlap; run sync again after update
+**Problem:** hash mismatches after relinks / type-prefix drift
+**Cause:** extid prefix differs from the linked git issue title/prefix, or an old cross-type link remains
+**Fix:** Sync title matching accepts 2+ word overlap; run sync again after update. If type prefixes are wrong, reconcile against valid ticket types (`BUG/FEAT/FIX/IDEA/TASK/SOL/INFRA`) from pinned giwt.
 
 **Problem:** "Phantom entries in index"
 **Cause:** Index has entries without corresponding .md files

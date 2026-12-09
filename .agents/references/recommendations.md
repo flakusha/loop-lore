@@ -35,7 +35,7 @@
 - Retry/continue always flows through `partial` — single re-entry point
 - Never add `is_*` booleans to encode state axes; extend the enum instead
 - Example: lore entries use `enabled INTEGER` — should become `status TEXT` with `LoreEntryStatus { enabled, disabled, archived }` (lifecycle) while keeping `selective`, `case_sensitive`, `constant` as booleans (orthogonal flags)
-- Guard transitions at the service boundary: read current status, call `machine.canTransition(from, to)`, return early on invalid moves rather than throwing deep in the DB layer. See `SyntheticGenerator.transitionStatus` + `syntheticDataStatusMachine` in `src/db/enums-story.ts` (generated → validated → approved/rejected → archived).
+- Guard transitions at the service boundary: read current status, call `machine.canTransition(from, to)`, return early on invalid moves rather than throwing deep in the DB layer. See `SyntheticGenerator.transitionStatus` + `syntheticDataStatusMachine` in `src/db/enums-story/synthetic.ts` and `src/story/synthetic/generator/status.ts` (generated → validated → approved/rejected → archived).
 - Test: every state transition, every terminal state, every composite pair
 
 ### State Machine Application Points
@@ -59,12 +59,14 @@ Apply `StateDef` + `StateMachine` to any entity with lifecycle states:
 
 ### Schema changes (migration workflow)
 
-- Migrations are modular parts in `src/db/migrations/parts/NNN_name.ts`, each
-  exporting `up(db)`/`down(db)`; `001_init.ts` orchestrates them (up in part
-  order, down in reverse). Add a part following the existing numbering and
-  wire it into `001_init.ts`.
-- **Ask the user first: append a new part vs. fold into an existing part.**
-  Shipped parts are append-only — extending one changes already-run state.
+- Migrations are top-level files in `src/db/migrations/NNN_name.ts`, each
+  exporting `up(db)`/`down(db)`, auto-discovered by filename.
+- **Append a new top-level migration** for shipped schema changes (next number =
+  max existing numeric prefix + 1). Only extend an unshipped HEAD migration when
+  that is the intended local workflow.
+- Shipped migrations are append-only — never delete, rename, or renumber one.
+  Do not create side directories for migration ordering (there is no `parts/`
+  layout).
 - Prefer `boolToEnum`/`batchBoolToEnum` (from `src/db/migration-helpers.ts`)
   for boolean → text-enum conversions over raw `ALTER TABLE`; they are
   transactional and log non-0/1 values instead of coercing silently.
@@ -133,9 +135,9 @@ function handleStatus(status: GenerationStatus,): string {
 }
 ```
 
-- Extract `assertNever` into `src/utils.ts` — use in every switch over enum/union
-- ESLint rule `@typescript-eslint/switch-exhaustiveness-check` enforces this globally
-- Catches missing cases at compile time, not runtime
+- `assertNever` lives in `src/utils.ts` — use it in switches over enum/union when you want explicit exhaustiveness
+- No `@typescript-eslint/switch-exhaustiveness-check` rule is currently configured in `eslint.config.mjs`/oxlint config; exhaustiveness is a convention unless that rule is added
+- Catches missing cases at compile time where used, not by lint enforcement today
 - Apply to: all `switch` on `GenerationStatus`, `MessageStatus`, `QuestStatus`, `ChatMode`, etc.
 
 ## Branded Types for ID Safety
@@ -189,6 +191,16 @@ if (!config.ok) { return jsonError({ message: config.error, status: 400, },); }
 - Extend to: config validation, asset metadata parsing, LLM response parsing
 - Reserve exceptions for truly exceptional situations (DB connection lost, OOM)
 - Expected failures (validation, parsing, auth) → Result type
+
+## Safe helpers and ESLint enforcement (current)
+
+- Prefer existing safe helpers over ad-hoc parsing/fetch/buffer code. Check `src/utils.ts` and `packages/core/src/utils/` before adding new helpers.
+- JSON: `safeJsonParse`, `jsonParseOr`, `safeResponseJson`, `safeJsonStringify`, `jsonStringifyOr`, `parseJsonList`, `isJsonString` (`packages/core/src/utils/safe-json.ts`, exported via `src/utils.ts`).
+- Fetch: `safeFetch` / `safeFetchWithRetry` (+ `readTextCapped` in `packages/core/src/utils/safe-fetch`; `safeResponseJson` reads response bodies via a capped read path). Prefer these over bare `fetch`.
+- Buffers/base64/strings: `safeFromBase64` / `safeFromBase64Url` / `mustFromBase64*` / `safeToBase64`, `safeFromString` / `mustFromString`, `safeFromUint8Array` / `mustFromUint8Array`, `safeCompress` / `safeDecompress` (`packages/core/src/utils/safe-buffer`). `normalizeMaxSize` normalizes byte caps (NaN/Infinity/non-positive fall back).
+- Numbers/URLs: `safeParseInt` / `parseIntOr` / `strictParseInt`, `safeParseFloat` / `parseFloatOr` / `strictParseFloat` (`packages/core/src/utils/parse-number.ts`); URL validation helpers in `packages/core/src/utils/url-validation.ts`.
+- ESLint enforces (see `eslint.config.mjs`): no bare `JSON.parse`/`JSON.stringify`, no `Promise.all` (prefer `Promise.allSettled` or sequential await), no bare `fetch`, no `btoa`/`atob`, no bare `parseInt`/`parseFloat`, no `Date.parse`, no `new Date(...)` with args (except allowed now/epoch forms per rule), and no `Buffer.from(string literal)` passed to `safeFromUint8Array`/`mustFromUint8Array` (use `safeFromString`/`mustFromString`). Some utility/test/generated/script files have scoped exemptions in `eslint.config.mjs`.
+- Asset-bugfix-wave note (read-only comparison, not landed on dev): it adds `readTextCapped` (`packages/core/src/utils/safe-fetch/read-text-capped.ts`, also exported from `safe-fetch/fetch.ts`) and uses it for bounded response-body reads; it also adds `normalizeMaxSize` in safe-buffer constants and applies it across safe-buffer/safe-fetch paths. No `eslint.config.mjs` / `src/eslint-rules/` changes in that worktree.
 
 ## Async Hygiene
 
