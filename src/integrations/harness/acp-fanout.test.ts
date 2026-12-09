@@ -69,7 +69,9 @@ describe("outbound ACP fan-out (injected runtime)", () => {
     const probe = deferred<void>();
     const adapter = fakeAdapter(async () => turnResult("one",));
     const runtime = {
-      acp: { profiles: [{ name: "p1", },], } as unknown as HarnessAcpConfig,
+      acp: {
+        profiles: [{ name: "p0", }, { name: "p1", }, { name: "p2", }, { name: "p3", }, { name: "p4", },],
+      } as unknown as HarnessAcpConfig,
       registry: {
         async ensureProbed() {
           await probe.promise;
@@ -82,10 +84,10 @@ describe("outbound ACP fan-out (injected runtime)", () => {
 
     const fanout = createAcpFanout(() => runtime, { maxInFlight: 2, },);
     const sends = [0, 1, 2, 3, 4,].map((index,) =>
-      fanout.send({ correlationId: `r-${index}`, profile: "p1", prompt: "hello", },)
+      fanout.send({ correlationId: `r-${index}`, profile: `p${index}`, prompt: "hello", },)
     );
 
-    // Every send is parked on the probe when the cap is checked above.
+    // Every send is parked on the probe when the cap is checked above (distinct profiles so the per-profile single-slot reservation does not mask the global cap).
     probe.resolve();
     const results = await Promise.all(sends,);
 

@@ -640,11 +640,6 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 ### Fixed
 
-// hint: Structural and logic conflict. Both design and behavior differ.
-// hint: Structural and logic conflict. Both design and behavior differ.
-// hint: Structural and logic conflict. Both design and behavior differ.
-// hint: Structural and logic conflict. Both design and behavior differ.
-// hint: Structural and logic conflict. Both design and behavior differ.
 - **Worktree grant expiry is validated and compared in UTC** — `grantUserWorktree` now parses a caller-supplied `expiresAt` (`parseExpiryMs`), normalizes it to the UTC `YYYY-MM-DD HH:MM:SS` form the SQL liveness check compares against `datetime(\x27now\x27)`, and refuses unparseable input with a typed `expires_at_invalid` error (HTTP 400), so an ISO expiry that already passed earlier today no longer keeps a grant live.
 - **Mesh deliveries reject non-finite clocks** — the `/api/mesh-deliver` envelope gate requires a positive safe-integer `clock` and a finite `size` (400 otherwise), `openEnvelope` re-checks both numbers on the receive side so every consumer is covered, and `MeshClock.observe` ignores non-finite stamps; previously a `1e999` clock was stored as a NULL `clock` column (killing replay protection for that content id) and poisoned the receiving instance's future send stamps.
 - **Eviction and delete cascades never remove live-linked assets** — the storage-quota sweep vetoes any candidate carrying an un-archived `asset_links` row of ANY entity type (previously only chat/message), and `deleteAsset`'s derivative GC skips a derivative that still holds a live link via the new shared `hasLiveLink` predicate, so an archived source's eviction can no longer orphan a message-referenced matted image or strip a live avatar.
