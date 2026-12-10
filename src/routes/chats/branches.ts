@@ -22,6 +22,7 @@ import type { Kysely, } from "kysely";
 import { listBranchesPage, } from "../../chat/service/branch-list";
 import { forkBranch, switchActiveBranch, } from "../../chat/service/branches";
 import type { DB, } from "../../db/schema";
+import { parseIntOr, } from "../../utils/parse-number";
 import { HttpStatus, jsonCreated, jsonError, } from "../http-utils";
 import { branchCrudRoutes, } from "./branch-crud";
 import { branchMergeRoutes, } from "./branch-merges";
@@ -111,11 +112,11 @@ function handleList(database: Kysely<DB>,) {
     // A malformed `limit` is a 400, not a silent fall back to the default.
     let limit: number | undefined;
     if (query.limit !== undefined && query.limit !== "") {
-      if (!/^\d+$/.test(query.limit,) || Number.parseInt(query.limit, 10,) < 1) {
+      if (!/^\d+$/.test(query.limit,) || parseIntOr(query.limit, 0,) < 1) {
         return jsonError("limit must be a positive integer", HttpStatus.BadRequest,);
       }
 
-      limit = Number.parseInt(query.limit, 10,);
+      limit = parseIntOr(query.limit, 0,);
     }
 
     return listBranchesPage(database, {

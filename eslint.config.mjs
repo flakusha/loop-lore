@@ -23,7 +23,10 @@ import { noExtensionlessRequireRule } from "./src/eslint-rules/no-extensionless-
 
 const projectRoot = import.meta.dirname;
 
-// Bare parseInt/parseFloat bans, shared with the test/e2e/scripts block below.
+// parseInt/parseFloat bans (bare + Number. member forms), shared with the
+// test/e2e/scripts block below. Strict helpers reject trailing garbage by
+// design — sites that intentionally parse suffixed CSS (game-canvas) or hex
+// take a scoped exemption/disable instead.
 const parseNumberSelectors = [
   {
     selector: "CallExpression[callee.name='parseInt']",
@@ -32,6 +35,14 @@ const parseNumberSelectors = [
   {
     selector: "CallExpression[callee.name='parseFloat']",
     message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of bare parseFloat",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.name='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of Number.parseInt",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.name='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of Number.parseFloat",
   },
 ];
 // Custom AST selectors that ONLY ESLint supports (oxlint can't replicate these)
@@ -110,6 +121,10 @@ const tsRules = {
   // round-trip through a double.
   "radix": "error",
   "no-loss-of-precision": "error",
+  // No code execution from strings: eval, new Function, string setTimeout.
+  // Zero current hits in src/ — this keeps it at zero.
+  "no-eval": "error",
+  "no-implied-eval": "error",
   "import/no-cycle": ["error", { maxDepth: 1 }],
   // Safe JSON helpers are public API via the src/utils.ts barrel (AGENTS.md:
   // barrels are the public surface); ban direct utils/safe-json imports.
@@ -400,6 +415,17 @@ export default [
       "no-restricted-globals": "off",
     },
   },
+  // game-canvas border widths are unit-suffixed CSS ("2px"): Number.parseFloat
+  // is the correct parser there — the strict helpers reject trailing garbage
+  // by design. Exempt so the member-form ban stays tree-wide.
+  {
+    files: [
+      "src/frontend/alpine/game-canvas/render.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": "off",
+    },
+  },
   // Legitimate new Date(epochMs) — safe epoch math, not untrusted string input.
   // These compute timestamps from Date.now() ± offsets, not from DB/user strings.
   {
@@ -490,8 +516,9 @@ export default [
       "sonarjs/no-os-command-from-path": "off",
     },
   },
-  // Bare parseInt/parseFloat stay banned in tests, e2e and scripts; every other
-  // custom ban is off there (see the blocks above). scripts/**/*.test.ts is
+  // parseInt/parseFloat (bare + Number. member forms) stay banned in tests,
+  // e2e and scripts; every other custom ban is off there (see the blocks
+  // above). scripts/**/*.test.ts is
   // excluded because no config supplies those files a TypeScript parser yet.
   {
     files: ["src/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],

@@ -10,6 +10,7 @@
  * exported for colocated tests.
  */
 
+import { parseIntOr, } from "../../utils/parse-number";
 import { fetchNpcState, putNpcState, } from "./npc-state-api";
 import { fetchStoryTurnById, } from "./turn-by-id-api";
 import type {
@@ -34,7 +35,7 @@ export function npcPatchFromDraft(
   current: { health: number; mentalState: string; locationId: string | null },
 ): NpcStatePatch {
   const patch: NpcStatePatch = {};
-  const health = Number.parseInt(draft.health, 10,);
+  const health = parseIntOr(draft.health, Number.NaN,);
   if (draft.health !== "" && Number.isFinite(health,) && health !== current.health) {
     patch.health = health;
   }

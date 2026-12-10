@@ -21,6 +21,7 @@ import { getHarnessTurnQueue, HarnessQueueError, } from "../../integrations/harn
 import { MAX_QUEUE_LIMIT, } from "../../integrations/harness/queue-store";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
+import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 
@@ -143,7 +144,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
           if (!queue) { return jsonError(NOT_COMPOSED,); }
 
           const q = ctx.query as Record<string, string | undefined>;
-          const limit = Number.parseInt(q.limit ?? "", 10,);
+          const limit = parseIntOr(q.limit ?? "", Number.NaN,);
           const items = await queue.listTurns({
             batchId: q.batchId,
             limit: Number.isFinite(limit,) && limit > 0

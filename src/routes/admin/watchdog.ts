@@ -13,6 +13,7 @@
  */
 import { type Context, Elysia, t, } from "elysia";
 import { can, } from "../../users/permissions";
+import { parseIntOr, } from "../../utils/parse-number";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -78,12 +79,12 @@ export function watchdogRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia {
         return badRequestResponse("Invalid since timestamp",);
       }
 
-      const parsed = Number.parseInt(ctx.query.limit ?? "", 10,);
+      const parsed = parseIntOr(ctx.query.limit ?? "", Number.NaN,);
       const limit = Number.isFinite(parsed,)
         ? Math.min(Math.max(parsed, 1,), MAX_LIMIT,)
         : DEFAULT_LIMIT;
 
-      const sinceMs = sinceRaw === undefined ? undefined : Number.parseInt(sinceRaw, 10,);
+      const sinceMs = sinceRaw === undefined ? undefined : parseIntOr(sinceRaw, 0,);
       const stateFilter = stateRaw;
 
       let query = db.selectFrom("watchdog_events",).selectAll();

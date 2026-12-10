@@ -33,6 +33,7 @@ import {
 } from "../../../memory/keyphrase-recall";
 import type { MemoryEntry, } from "../../../memory/types";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
+import { parseIntOr, } from "../../../utils/parse-number";
 import type { AssemblyInjectables, InjectableEntry, } from "../carriage-isolation";
 
 const ENABLE_FLAG_KEY = "memory_keyphrase_recall";
@@ -64,8 +65,8 @@ export interface KeyphraseSubmitCtx extends KeyphraseRecallCtx {
  */
 function parseLimit(raw: string | undefined,): number {
   if (raw === undefined) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
-  const n = Number.parseInt(raw, 10,);
-  if (!Number.isFinite(n,) || n < 0) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
+  const n = parseIntOr(raw, DEFAULT_MAX_KEYPHRASE_RECALLS,);
+  if (n < 0) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
   return Math.min(n, MAX_LIMIT,);
 }
 

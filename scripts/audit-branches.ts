@@ -35,6 +35,7 @@
 
 import process from "node:process";
 import { flag, object, option, runScript, string, withDefault, } from "../src/cli/parser";
+import { parseIntOr, } from "../src/utils/parse-number";
 
 /** Branch names this script never audits (the base is added at runtime). */
 const PROTECTED: Record<string, true> = { dev: true, master: true, };
@@ -80,8 +81,8 @@ function classify(base: string, branch: string,): BranchReport {
   const name = branch;
   const merged = git(["merge-base", "--is-ancestor", name, base,],).code === 0;
 
-  const ahead = Number.parseInt(git(["rev-list", "--count", `${base}..${name}`,],).out, 10,) || 0;
-  const behind = Number.parseInt(git(["rev-list", "--count", `${name}..${base}`,],).out, 10,) || 0;
+  const ahead = parseIntOr(git(["rev-list", "--count", `${base}..${name}`,],).out, 0,);
+  const behind = parseIntOr(git(["rev-list", "--count", `${name}..${base}`,],).out, 0,);
 
   // Capped: skip the per-commit patch-id walk on large forks (see above).
   const capped = !merged && ahead > MAX_CHERRY_AHEAD;
@@ -104,8 +105,8 @@ function classify(base: string, branch: string,): BranchReport {
     branchOnlyFiles = lines(git(["diff", "--diff-filter=A", "--name-only", base, name,],).out,);
     for (const row of lines(git(["diff", "--numstat", base, name,],).out,)) {
       const [a, d, ,] = row.split("\t",);
-      const adds = Number.parseInt(a ?? "0", 10,) || 0;
-      const dels = Number.parseInt(d ?? "0", 10,) || 0;
+      const adds = parseIntOr(a ?? "0", 0,);
+      const dels = parseIntOr(d ?? "0", 0,);
       if (adds >= dels) {
         baseHeavier++;
       } else {

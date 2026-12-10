@@ -13,6 +13,7 @@ import type { DB, } from "../../db/schema";
 import { SCHEMA, } from "../../db/schema-manifest";
 import { redactCredentials, } from "../../integrations/secrets";
 import { can, } from "../../users/permissions";
+import { parseIntOr, } from "../../utils/parse-number";
 import { badRequestResponse, forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import type { AuthContext, } from "../http-utils/handler-context";
 import type { AdminRouteOpts, } from "./types";
@@ -200,11 +201,11 @@ export function dbBrowserRoutes(opts: AdminRouteOpts, prefix = "/api",): Elysia 
 
       const limit = limitRaw === undefined
         ? DEFAULT_LIMIT
-        : Math.min(Math.max(Number.parseInt(limitRaw, 10,), 1,), MAX_LIMIT,);
+        : Math.min(Math.max(parseIntOr(limitRaw, DEFAULT_LIMIT,), 1,), MAX_LIMIT,);
 
       const offset = offsetRaw === undefined
         ? 0
-        : Math.min(Number.parseInt(offsetRaw, 10,), MAX_LIMIT - limit,);
+        : Math.min(parseIntOr(offsetRaw, 0,), MAX_LIMIT - limit,);
 
       const columns = TABLE_COLUMNS[table as BrowserTable];
       const rows = await browserDb

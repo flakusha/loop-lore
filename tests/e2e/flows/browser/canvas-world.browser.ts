@@ -330,7 +330,9 @@ describe("Canvas and VN write-back", () => {
           const entity = data.gameState?.state.entities[0];
           if (!entity) { throw new Error("no entity in the rendered state",); }
           const style = getComputedStyle(canvas,);
+          // eslint-disable-next-line no-restricted-syntax -- computed CSS is unit-suffixed ("1px"); page.evaluate cannot import helpers.
           const borderLeft = Number.parseFloat(style.borderLeftWidth,) || 0;
+          // eslint-disable-next-line no-restricted-syntax -- computed CSS is unit-suffixed ("1px"); page.evaluate cannot import helpers.
           const borderTop = Number.parseFloat(style.borderTopWidth,) || 0;
 
           return { x: borderLeft + (entity.x + 0.5) * cell, y: borderTop + (entity.y + 0.5) * cell, };

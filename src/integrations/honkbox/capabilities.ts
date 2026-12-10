@@ -21,6 +21,7 @@
 import { createHash, } from "node:crypto";
 import { getChildLogger, } from "../../logger";
 import { safeFetch, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 
 /** Native capabilities endpoint, relative to the provider base URL (`/v1` included). */
 export const HONKBOX_CAPABILITIES_PATH = "/capabilities";
@@ -529,7 +530,7 @@ export async function probeHonkboxCapabilities(
   }
 
   const capabilities = parsed.capabilities;
-  const major = Number.parseInt(capabilities.apiVersion.replace(/^v/, "",), 10,);
+  const major = parseIntOr(capabilities.apiVersion.replace(/^v/, "",), Number.NaN,);
   if (!Number.isFinite(major,) || major !== HONKBOX_SUPPORTED_API_MAJOR) {
     const warning = `unsupported honkbox api_version "${capabilities.apiVersion}" (expected major ${
       String(HONKBOX_SUPPORTED_API_MAJOR,)

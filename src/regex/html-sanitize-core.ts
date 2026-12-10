@@ -139,6 +139,7 @@ function normalizeUrlValue(raw: string,): string {
 
   const value = (quoted ? raw.slice(1, -1,) : raw)
     .replace(NUMERIC_REF, (_match, hex?: string, dec?: string,) => {
+      // eslint-disable-next-line no-restricted-syntax -- hex entity branch needs radix 16; capture groups are [0-9a-fA-F]/[0-9] only, so strict base-10 helpers do not apply.
       const code = Number.parseInt(hex ?? dec ?? "", hex === undefined ? 10 : 16,);
       return Number.isFinite(code,) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code,) : "";
     },)
