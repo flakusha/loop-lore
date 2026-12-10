@@ -5,7 +5,8 @@
 
 **Overview:** Close the L0 gap from auto-setup research round 3 (candidate C1, `.tmp/research/AutoSetup-Approaches.md` §7): a fresh clone plus plain `bun run start` (no env vars) must boot solo, defaults must be promoted into a real user-editable config file, and first boot must be observable. No dependencies.
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note (2026-12-10):** Reconciled against shipped code (followups-1210 batch 4): the core first-boot legs are Done — PII/NODE_ENV gate closed via the promoted-secret path (`packages/core/src/config/load/first-boot.ts:54-55` `FIRST_BOOT_FILE`, superseding ticket `TASK-close-the-first-boot-pii-config-gate-and-expose-setup-state` Done; the original `183003a` ticket is Wontfix/superseded), setup-state endpoint shipped (`src/routes/setup/routes.ts:36`, ticket `205978b` Done), `bun run init` alias shipped (`package.json:22`, ticket `b7a0500` Done), and the boot-readiness off-capabilities line ticket (`83b7049`) is Done. Remaining open sub-tickets (backend auto-provisioner, deinstallation, startup-preparedness, demo-autosetup observability, config-upgrade merge) keep the epic In Progress rather than Done.
 **Priority:** High
 **Effort:** Medium
 **Type:** Feature Epic
@@ -15,7 +16,7 @@
 
 ## Summary
 
-Research round 3 verified that boot is shipped modulo one latent gate: `package.json:11-12` scripts set no `NODE_ENV`, `src/config/load/pii-safety.ts:16-22` treats unset as prod-like, and `resolvePiiSecret` throws before the dev fallback can apply (`pii-safety.ts:46-60`, called unconditionally at `src/config/load/load.ts:158`; empirically reproduced 2026-11-01). Defaults are also memory-only — no code path writes user config today (only codegen/cert `writeFileSync` in `src/config/`), so users edit a file that does not exist. This epic fixes the gate, promotes effective defaults (via `createConfigSchema()` `*_DEFAULTS`) to `config.local.yaml` on first boot with a skip-if-any-config-exists guard, and adds a boot readiness summary so off-capabilities are visible at `ready=true`.
+Research round 3 verified that boot is shipped modulo one latent gate: `package.json:11-12` scripts set no `NODE_ENV`, `src/config/load/pii-safety.ts:16-22` treats unset as prod-like, and `resolvePiiSecret` throws before the dev fallback can apply (`pii-safety.ts:46-60`, called unconditionally at `src/config/load/load.ts:158`; empirically reproduced 2026-11-01). Defaults were also memory-only at research time; that premise is now stale — first-boot promotion writes `config.local.yaml` (write-once, chmod 0600, skip-if-exists) via `packages/core/src/config/load/first-boot.ts`, so the file users edit exists after first boot. This epic fixes the gate, promotes effective defaults (via `createConfigSchema()` `*_DEFAULTS`) to `config.local.yaml` on first boot with a skip-if-any-config-exists guard, and adds a boot readiness summary so off-capabilities are visible at `ready=true`.
 
 ## Scope
 
