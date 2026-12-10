@@ -40,6 +40,7 @@ import { sessionsRoutes, } from "../sessions";
 import { switchSessionRoutes, } from "../sessions-switch";
 import { settingsRoutes, } from "../settings";
 import { setupRoutes, } from "../setup/routes";
+import { systemInfoRoutes, } from "../system-info";
 import { telemetryRoutes, } from "../telemetry";
 import { usersRoutes, } from "../users";
 
@@ -144,6 +145,7 @@ export function baseSurface(opts: RegisterPluginsOpts & { bridge?: MessageBridge
     .use(versionResolver(),)
     // ── Public surfaces ──────────────────────────────────────
     .use(healthRoutes(handleOpts, prefix,),)
+    .use(systemInfoRoutes(handleOpts, prefix,),)
     .use(authPublicRoutes(handleOpts, prefix,),)
     .use(emojiRoutes({ prefix, },),)
     .use(i18nRoutes(handleOpts, prefix,),);
