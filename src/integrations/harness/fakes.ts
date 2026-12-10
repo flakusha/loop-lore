@@ -10,6 +10,7 @@ import {
   type HarnessAcpAdapter,
   HarnessAcpError,
   type HarnessAdapterFactory,
+  type HarnessEffortLevel,
   type HarnessQuotaSurface,
   type HarnessTurnResult,
   type HarnessUsageReport,
@@ -43,6 +44,8 @@ export interface FakeAdapterSpec {
 /** Calls made to one fake adapter (asserted by tests). */
 export interface FakeAdapterLog {
   setModels: string[];
+  /** Levels handed to setEffort. */
+  efforts: HarnessEffortLevel[];
   prompts: string[];
   /** Outcomes handed to respondPermission. */
   permissions: PermissionOutcome[];
@@ -54,7 +57,7 @@ export interface FakeAdapterLog {
 
 /** Build an adapter + its call log for one spec. */
 export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapter; log: FakeAdapterLog } {
-  const log: FakeAdapterLog = { setModels: [], prompts: [], permissions: [], cancels: 0, closes: 0, };
+  const log: FakeAdapterLog = { setModels: [], efforts: [], prompts: [], permissions: [], cancels: 0, closes: 0, };
   const adapter: HarnessAcpAdapter = {
     enumerateModels: () => {
       if (spec.failProbe) { return Promise.reject(new HarnessAcpError("spawn", "spawn boom",),); }
@@ -89,6 +92,10 @@ export function fakeAdapter(spec: FakeAdapterSpec,): { adapter: HarnessAcpAdapte
       };
 
       return Promise.resolve(result,);
+    },
+    setEffort: (level,) => {
+      log.efforts.push(level,);
+      return Promise.resolve();
     },
     cancel: () => {
       log.cancels += 1;

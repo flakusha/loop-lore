@@ -46,6 +46,7 @@ import {
   HarnessAcpError,
   type HarnessAdapterFactory,
   HarnessAuthRequiredError,
+  type HarnessEffortLevel,
   type HarnessTurnResult,
   type HarnessUsageReport,
   type ThreadSpawnScope,
@@ -251,6 +252,8 @@ export interface TurnRequirement {
   priority?: number;
   /** Explicit `provider/id`; admitted only when configured and advertised for the tier. */
   model?: string;
+  /** Reasoning-effort level the turn requests; absent = the harness's own default. */
+  effort?: HarnessEffortLevel;
   /**
    * Declared routing-budget prognosis inputs (urgency / capability class /
    * token estimate). When present, the routing-rule budget of
@@ -804,6 +807,7 @@ export class ProfileSelector {
             );
 
         await adapter.setModel(candidate.model,);
+        if (requirement.effort !== undefined) { await adapter.setEffort?.(requirement.effort,); }
         const result = await adapter.prompt(prompt,);
         // The BREAKER is per profile+thread (a thread's failures never close
         // the profile for admins); the LEDGER stays shared so a budget still

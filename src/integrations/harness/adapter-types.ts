@@ -18,6 +18,7 @@
  * reports.
  */
 
+import type { WireEffortLevel, } from "../../aux-pipeline/effort-classifier";
 import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
 import { type HarnessAvailableCommand, } from "./acp-session-update";
 import type { McpOverAcpOptions, } from "./mcp-over-acp";
@@ -263,6 +264,14 @@ export interface HarnessAcpAdapter {
   /** Structured variant for callers with image/resource blocks; optional for string-only adapters. */
   promptContent?(prompt: HarnessPromptContent[],): Promise<HarnessTurnResult>;
   /**
+   * Request a reasoning-effort level for this session. Optional: an adapter
+   * whose harness advertises no effort config option never touches the wire,
+   * so the turn runs at the harness's own default.
+   * @param level - requested level, in {@link HarnessEffortLevel}
+   * @throws {HarnessAcpError} kind `session` when the harness rejects the option
+   */
+  setEffort?(level: HarnessEffortLevel,): Promise<void>;
+  /**
    * Cancel the in-flight prompt turn via the `session/cancel` notification.
    * @throws {HarnessAcpError} kind `session` when no live session exists
    */
@@ -439,3 +448,10 @@ export type HarnessAdapterFactory = (
   command: string[],
   options?: HarnessAdapterCommandOptions,
 ) => PromiseLike<HarnessAcpAdapter> | HarnessAcpAdapter;
+
+/**
+ * Reasoning-effort level a harness turn may request - the generation leg's
+ * wire vocabulary (`none` = no reasoning), so one caller vocabulary covers
+ * both legs.
+ */
+export type HarnessEffortLevel = WireEffortLevel;
