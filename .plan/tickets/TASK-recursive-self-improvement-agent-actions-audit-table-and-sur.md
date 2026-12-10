@@ -7,7 +7,7 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** Done (landed on dev: `8a3a48cd3` + `440f016e1` changelog fix; 388 pass / 0 fail, 4 piecemeal gates green)
+**Status:** Done
 **Priority:** Medium
 **Effort:** (set per-ticket)
 **Type:** Feature Task / Infrastructure
@@ -60,3 +60,7 @@ Kysely migration for `agent_actions` table; record every agent API call. Admin s
 - Same append-only migration pattern as #4.
 - Reuse `src/notifications/` event bus for fire-and-forget audit emissions.
 
+
+## Notes
+
+- Status note (migrated from the **Status:** line): landed on dev: `8a3a48cd3` + `440f016e1` changelog fix; 388 pass / 0 fail, 4 piecemeal gates green

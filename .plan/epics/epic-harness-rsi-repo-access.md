@@ -5,7 +5,7 @@
 
 **Overview:** (see sections below)
 
-**Status:** In Progress (first slice landed on branch `rsi-repo-access`)
+**Status:** In Progress
 **Status Note:** Promoted from evaluated research `.tmp/research/HarnessRSI-RepoAccess.md` + `.tmp/research/RSI-RepoAccess-EVALUATION.md` — amended per RSI-RepoAccess-EVALUATION Part 4; provisional defaults marked inline. First slice delivered (2026-11-11, `rsi-repo-access` worktree): typed capability vocabulary + principal-aware scope resolver/guard + fail-closed execution gate + escalation audit + operator master switch (file + admin override, default OFF) + facade `repo-access` domain ops (`repo.context`, `repo.check`). Still open: grant persistence on `chat_branches` (migration, absorbs TASK-harness-delegated-permission-grants), the internal-service credential bootstrap, and the project-space root resolver (blocked below). The admin approval-queue surface for escalations landed on branch `harness-principal-kind` (2026-11-13): `repo-access/escalation.ts` + `repo-access/escalation-rows.ts` + `repo-access/escalation-queue.ts` + `src/routes/harness/escalations.ts` — default deny, no auto-approve, fail-closed on a failed audit write, the approval bound to a credential-scoped subject and consumed atomically (each approval grants exactly one root change; the unit is the approval, not the key).
 **Priority:** High
 **Effort:** High
@@ -82,3 +82,7 @@ Depends on `epic-principal-scoped-credentials.md` (PrincipalKind + credential se
 
 
 git issue: 6a37972
+
+## Notes
+
+- Status note (migrated from the **Status:** line): first slice landed on branch `rsi-repo-access`

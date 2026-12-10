@@ -8,97 +8,111 @@
 **Effort:** Large
 **Epic:** epic-tooling-improvement
 **Type:** Task
-**Summary:** Introduce a closed 8-token status enum, migrate all 302 distinct values idempotently, add a blocking status-vocab gate.
-**Context:** 302 distinct Status values in .plan/tickets/*.md today (measured 2026-09-26); every downstream consumer re-derives state semantics from prose, so done/Done/✅ Done/✅ Resolved all mean subtly different things and giwt sync reports 16 stale-status drift.
-**Acceptance Criteria:** [see body — idempotent migration, blocking status-vocab gate, parenthetical notes preserved via ## Notes, giwt sync reports zero drift, grep count returns 8]
+**Summary:** Closed ticket **Status:** vocabulary: migrate every ticket and epic header to the canonical enum, enforce it with a blocking status-vocab gate.
+**Context:** Free-form `**Status:**` spellings (302 distinct when this ticket was filed on 2026-09-26) forced every downstream consumer (`giwt sync`, `plan:validate`, `find-work`, the receipt bridge) to re-derive state semantics from prose.
+**Acceptance Criteria:** [see body — idempotent migration, blocking status-vocab gate, parenthetical notes preserved via `## Notes`, grep count returns the enum size]
 
-## Summary
+> The `**Status:**` header above is deliberately left at its filed value: the
+> implementation landed in worktree-only lane `t1-status-vocab-1210` and the
+> "Needs owner" items below are still open. Flip it when those are decided.
 
-`.plan/tickets/*.md` carries **302 distinct `**Status:**` strings** today (measured fresh in this worktree, `2026-09-26`); the `index.json` itself carries 60 distinct variants plus the literal `undefined` (scratchpad §7 row 15). Every downstream consumer (`giwt sync`, `plan:validate`, `find-work`, the receipt bridge, the cross-ticket cross-references) re-derives state semantics from prose, so the same intent appears under half a dozen labels (`open` / `Open` / `⬜ Open` / `🟡 Open`; `done` / `Done` / `✅ Done` / `✅ Resolved`; `not-yet-implemented`; `fixed-in-worktree`; etc.). This ticket introduces a closed enum, migrates every file idempotently, and adds a blocking `status-vocab` gate so the regression cannot recur.
+## Operator ruling (2026-12-10)
 
-## Repro / Current state
+Migrate everything to the **6-token enum giwt ships**, then make the gate
+hard. This supersedes the 8-token enum proposed below: the two extra tokens
+(`not-yet-implemented`, `open`) are gone — "not built" is `Not Started`, and
+`open` meant either `Not Started` or `In Progress` depending on the ticket.
 
-Fresh count, this worktree:
-
-```
-grep -h '^\*\*Status:\*\*' .plan/tickets/*.md | sort -u | wc -l
-# → 302
-```
-
-Top variants by frequency (`grep -h '^\*\*Status:\*\*' .plan/tickets/*.md | sort | uniq -c | sort -rn | head -30`):
-
-| Count | Variant |
-|---:|---|
-| 1233 | `**Status:** open` |
-| 209  | `**Status:** ⬜ Not Started` |
-| 206  | `**Status:** Done` |
-| 138  | `**Status:** ✅ Done` |
-| 42   | `**Status:** ✅ Done (duplicate, verified 2026-09-19)` |
-| 41   | `**Status:** ✅ Resolved` |
-| 33   | `**Status:** Open` |
-| 33   | `**Status:** Not Started → closed (duplicate)` |
-| 30   | `**Status:** ✅ Done (duplicate — remainder extracted, 2026-09-19)` |
-| 26   | `**Status:** ✅ Resolved (already on dev, 2026-09-19)` |
-| 26   | `**Status:** Done` |
-| 21   | `**Status:** 📝 Draft` |
-| 20   | `**Status:** ⬜ Open` |
-| 14   | `**Status:** 🟡 In Progress` |
-| 14   | `**Status:** ✅ Complete` |
-| 13   | `**Status:** ✅ Done (closed via git issue)` |
-| 13   | `**Status:** fixed-in-worktree` |
-| 12   | `**Status:** ✅ Resolved (already on dev, 2026-09-21)` |
-| 11   | `**Status:** ✅ Resolved (verified 2026-09-07; bookkeeping)` |
-| 11   | `**Status:** ✅ Resolved (fixed 2026-09-05)` |
-| 11   | `**Status:** ✅ Resolved (batch 2)` |
-| 10   | `**Status:** not-yet-implemented` |
-| 10   | `**Status:** Not Started` |
-| 9    | `**Status:** ✅ Complete (2026-08-12)` |
-| 9    | `**Status:** closed` |
-| 9    | `**Status:** Draft` |
-| 8    | `**Status:** ✅ Implemented` |
-| 8    | `**Status:** ✅ Done (merged to dev 2026-09-15)` |
-| 7    | `**Status:** ✅ Resolved (already on dev, 2026-09-05)` |
-| 6    | `**Status:** 🟡 Open` |
-
-The brief's "60 distinct" figure is the count inside `.plan/tickets/index.json` (revision 2 §7 row 15: "exact count is **60** distinct status values" for the index; the `.md`-file count is the 302 above). Both numbers are reported here without fudging.
-
-Cross-reference: `plan:validate` already reports 1069–1108 tickets "not bound to an epic" (advisory), 55 "foreign issues without TYPE-extid", 3 dangling `.md` issue refs, and **16 `.md` statuses stale vs index** — a direct symptom of no state machine.
-
-## Canonical enum
-
-Proposed closed set:
+Canonical enum (`node_modules/giwt/src/plan/status-vocab.ts`):
 
 ```
-open | in-progress | blocked | resolved | done | closed | not-yet-implemented | wontfix
+Not Started | In Progress | Blocked | Done | Wontfix | Postponed
 ```
 
-Justification by mapping today's top variants:
+## Mapping table
 
-| Today (existing) | Maps to |
-|---|---|
-| `open`, `Open`, `⬜ Open`, `🟡 Open` | `open` |
-| `🟡 In Progress` | `in-progress` |
-| `📝 Draft`, `Draft` | `open` (drafts are open work) |
-| `done`, `Done`, `✅ Done`, `✅ Complete`, `✅ Implemented`, `✅ Done (…verified)`, `✅ Done (merged to dev …)`, `✅ Done (closed via git issue)` | `done` |
-| `✅ Resolved` (and all date-/context-suffixed variants), `closed`, `✅ Resolved — verified stale`, `✅ Resolved (already on dev, …)` | `resolved` (the operator-completed terminal state) |
-| `not-yet-implemented` | `not-yet-implemented` |
-| `fixed-in-worktree` | `in-progress` (work landed locally; awaits merge) |
-| `Not Started → closed (duplicate)`, `Done` duplicate markers | `closed` (administrative terminal) |
+Each row maps a spelling to exactly one token. "Canonical" rows are the
+token itself under different decoration (case, leading emoji, trailing
+parenthetical); "Alias" rows follow `giwt.toml` `[status.aliases]`.
 
-Reject emojis at write-time; reject prose suffixes after the canonical token (parenthetical notes belong under a separate `## Notes` section, not in the Status field). The `✅ Done (closed via git issue)` variant collapses to `done`; the migration preserves the original parenthetical line by promoting it to a `## Notes` entry (see migration design below).
+| Spelling (lower-cased, emoji-stripped) | Token | Kind |
+|---|---|---|
+| `not started`, `⬜ Not Started` | Not Started | canonical |
+| `in progress`, `in-progress`, `🟡 In Progress` | In Progress | canonical / alias |
+| `blocked` | Blocked | canonical |
+| `done`, `✅ Done`, `✅ Complete`, `✅ Implemented` | Done | canonical |
+| `resolved`, `fixed`, `shipped`, `landed`, `applied`, `finished`, `verified`, `complete`, `completed`, `closed` | Done | alias |
+| `wontfix`, `rejected`, `not-a-bug`, `cancelled`, `dropped` | Wontfix | alias |
+| `postponed`, `deferred` | Postponed | alias |
+| `<token> (note …)` → `<token>` + note moved to `## Notes` | same token | annotation |
 
-## Acceptance Criteria
+NOT guessed — an owner picks the token (see "Needs owner"): `open`, `draft`,
+`partial`, `superseded`, `not-yet-implemented`, `fixed-in-worktree`,
+`research`, `proposed`, `stub`, and any other spelling not listed above.
 
-1. **Migration script**: `scripts/plan-ticket-status-migrate.ts` reads every `.plan/tickets/*.md`, rewrites the `**Status:**` line to the canonical enum per the mapping table, writes back. **Idempotent**: re-running on already-migrated files is a no-op (verify by hashing before/after).
-2. **Closed-enum gate**: `giwt plan validate` (the existing `plan:validate` npm script = `giwt plan validate` per `package.json:99`) gains a new gate `status-vocab` that fails on any `**Status:**` value outside the 8-token enum. **Mark it blocking** — first failing run after this ticket lands must report the migration count as 0 because the migration ran first.
-3. **Migration preserves context**: parenthetical notes (`(verified 2026-09-19)`, `(closed via git issue)`, etc.) are NOT lost — they are moved to a new `## Notes` section appended to the ticket body (only created if the parenthetical existed; never overwrites an existing `## Notes` block).
-4. **Index sync**: `giwt sync` after migration reports zero drift between `.md` `**Status:**` and `index.json` `status` (today: 16 stale).
-5. **Verified acceptance run**: after migration + gate on this worktree, `grep -h '^\*\*Status:\*\*' .plan/tickets/*.md | sort -u | wc -l` returns **8** (the closed enum count); the gate passes.
+## Migration result (worktree `t1-status-vocab-1210`, base `dev` @ `d2125a18c`)
 
-## Cross-references
+Tool: `bun run scripts/plan-ticket-status-migrate.ts` (`--check` reports
+without writing). Idempotent: a second run rewrites 0 lines and every file
+hash is unchanged.
 
-- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §2 P-08 (status vocabulary drift) and §4.3 L-6 (canonical proposition)
-- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §4.1 G-8 (`giwt plan validate` status-vocab gate + `--fix` normalizer — paired in giwt)
-- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §4.2 O-4 (`/ticket` writes validate against enum — stop creating variants at source)
+| | Distinct spellings (header region) | Status lines |
+|---|---|---|
+| Before | 16 (tickets 14, epics 6, union 16) | 5292 |
+| After | 6 | 5292 |
+
+Most of the 302 original spellings had already been collapsed by earlier
+reconciliations; 10 header lines still carried a trailing parenthetical
+(8 tickets, 2 epics) and were rewritten, with each note preserved as a
+`## Notes` bullet.
+
+## Gate
+
+- `scripts/check-status-vocab.ts` — strict: every `**Status:**` in the header
+  region (first 30 lines, fenced code skipped) of `.plan/tickets/*.md` and
+  `.plan/epics/*.md` must be exactly one of the 6 tokens. No annotation
+  tolerance and no exemptions: `giwt plan validate status-vocab` still accepts
+  `Done (landed …)`, which is why the advisory `plan - validate` gate could
+  not be made the enforcer.
+- Registered as the BLOCKING gate `plan - status vocab` in
+  `scripts/check/parallel/gate-table.mjs` (not in `ADVISORY_GATES`): it is a
+  pure function of tracked files, so it has no merge-drift profile.
+
+## Needs owner
+
+No ambiguous spelling remains inside the gate's scope. These are outside it
+and were left unchanged:
+
+1. **Contradictory second `**Status:**` line in the header region** (64
+   files; the first line is treated as the status): 34 `EPIC-*` tickets carry
+   `Done` + `Wontfix`; `FEAT-041/042/043/044/065/075`, `FEAT-chat-template-config-lifecycle`,
+   `TASK-003-evaluate-hostings`, `TASK-023`, `TASK-025`, `TASK-031`, `TASK-049`,
+   `TASK-2026-009/014/015/021`, `TASK-codemod-fetch-json-utils`,
+   `TASK-consent-schema`, `TASK-nsfw-rating-enforcement`,
+   `TASK-nsfw-rating-schema`, `TASK-reputation-schema`, `TASK-schema-migration`,
+   `TASK-schema-validation`, `TASK-character-relationships` carry `Not Started` +
+   `Done` (either order); `IDEA-migrated-history-tree-remap` (`Postponed` +
+   `Not Started`), `TASK-c5-swarm-mergeable-skip-preservation-with-beat-reclaim-parke`
+   (`Not Started` + `Postponed`), `BUG-put-messages-id-variant-silently-returns-200-with-no-variant`
+   (`Done` + `Wontfix`); epics `epic-observability-telemetry` (`Not Started` +
+   `In Progress`) and `epic-runtime-integrity-fail-safes` (`In Progress` +
+   `Done`). Proposed: delete the stale second line in each.
+2. **Section-level statuses past the header region** (7 lines, free text by
+   design — a slice status, not the document status):
+   `epic-assistant-generation-extensions.md:85` (`✅ Phase 1 Complete — …`),
+   `epic-chat-context-optimization.md:192` (`📝 Proposed`), `epic-rpg-patterns.md:110`
+   (`research-only (no implementation)`), `epic-world-chat-channels-invites.md:86`
+   (`Draft — …`), `epic-world-chat-channels-invites.md:501` (`Design only — …`),
+   `epic-assistant-gm-flows.md:255`, `TASK-recon-critical-fixes.md:72`. Proposed:
+   rename the label to `**Slice status:**` so it stops matching the vocabulary.
+
+## History: original design (2026-09-26, superseded)
+
+- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §2 P-08 (status vocabulary
+  drift) and §4.3 L-6 (canonical proposition).
+- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §4.1 G-8 (`giwt plan validate`
+  status-vocab gate + `--fix` normalizer — paired in giwt).
+- `.tmp/scratchpad-pattern-analysis-2026-09-26.md` §4.2 O-4 (`/ticket` writes
+  validate against enum — stop creating variants at source).
 
 git issue: 5af9ef9
