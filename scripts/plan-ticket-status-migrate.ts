@@ -59,7 +59,7 @@ export interface StatusRow {
   value: string;
 }
 
-export interface StatusMigration {
+interface StatusMigration {
   line: number;
   before: string;
   after: string;
