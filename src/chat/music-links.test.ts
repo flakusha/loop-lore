@@ -113,6 +113,27 @@ describe("MusicLinkService", () => {
       ).toBe(inert,);
     });
 
+    test("falls back when the oEmbed request fails or returns non-2xx", async () => {
+      const originalFetch = globalThis.fetch;
+      const cases: Array<() => Promise<Response>> = [
+        async () => new Response("nope", { status: 500, },),
+        async () => {
+          throw new Error("network down",);
+        },
+      ];
+
+      try {
+        for (const stub of cases) {
+          globalThis.fetch = stub as unknown as typeof fetch;
+          const html = await service.getEmbedHtml("https://open.spotify.com/track/abc123", "spotify",);
+          expect(html,).toContain("<iframe",);
+          expect(html,).toContain('src="https://open.spotify.com/track/abc123"',);
+        }
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
     test("falls back when oEmbed JSON is not an object", async () => {
       const originalFetch = globalThis.fetch;
       globalThis.fetch =
