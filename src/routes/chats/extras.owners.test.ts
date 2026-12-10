@@ -20,6 +20,7 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
+import { ActorType, AgentType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -278,6 +279,119 @@ describe("extrasRoutes — impersonation scope", () => {
     );
 
     expect(res.status,).toBe(200,);
+
+    await db.destroy();
+  });
+});
+
+describe("extrasRoutes — assistant impersonation leg", () => {
+  const ASSISTANT_ACTOR_ID = randomUUID();
+  const HERO_ACTOR_ID = randomUUID();
+  const OUTSIDE_ACTOR_ID = randomUUID();
+
+  /** Seed base fixtures plus an assistant actor and a hero character participant. */
+  async function seedAssistant(db: Kysely<DB>,): Promise<void> {
+    await seed(db,);
+    await insertActors(
+      db,
+      "Assistant",
+      {
+        id: ASSISTANT_ACTOR_ID,
+        actor_type: ActorType.Character,
+        agent_type: AgentType.Ai,
+        owner_id: OWNER_ID,
+      } as never,
+    );
+
+    await insertActors(
+      db,
+      "Hero",
+      { id: HERO_ACTOR_ID, actor_type: ActorType.Character, owner_id: OWNER_ID, } as never,
+    );
+
+    await insertActors(
+      db,
+      "Outside",
+      { id: OUTSIDE_ACTOR_ID, actor_type: ActorType.Character, owner_id: OWNER_ID, } as never,
+    );
+
+    await insertChatParticipants(db, CHAT_ID, ASSISTANT_ACTOR_ID, {},);
+    await insertChatParticipants(db, CHAT_ID, HERO_ACTOR_ID, {},);
+  }
+
+  async function assistantImpersonationRow(db: Kysely<DB>,) {
+    return db
+      .selectFrom("chat_participants",)
+      .select(["impersonate_actor_id",],)
+      .where("chat_id", "=", CHAT_ID,)
+      .where("actor_id", "=", ASSISTANT_ACTOR_ID,)
+      .executeTakeFirstOrThrow();
+  }
+
+  test("PUT /impersonate 200: owner sets impersonation on the assistant row", async () => {
+    const { db, } = await createTestDb();
+    await seedAssistant(db,);
+
+    const res = await putImpersonate(db, OWNER_ID, {
+      impersonateActorId: HERO_ACTOR_ID,
+      assistantActorId: ASSISTANT_ACTOR_ID,
+    },);
+
+    expect(res.status,).toBe(200,);
+    expect((await assistantImpersonationRow(db,)).impersonate_actor_id,).toBe(HERO_ACTOR_ID,);
+
+    await db.destroy();
+  });
+
+  test("PUT /impersonate 200: owner clears the assistant impersonation", async () => {
+    const { db, } = await createTestDb();
+    await seedAssistant(db,);
+
+    expect(
+      (await putImpersonate(db, OWNER_ID, {
+        impersonateActorId: HERO_ACTOR_ID,
+        assistantActorId: ASSISTANT_ACTOR_ID,
+      },)).status,
+    ).toBe(200,);
+
+    const res = await putImpersonate(db, OWNER_ID, {
+      impersonateActorId: null,
+      assistantActorId: ASSISTANT_ACTOR_ID,
+    },);
+
+    expect(res.status,).toBe(200,);
+    expect((await assistantImpersonationRow(db,)).impersonate_actor_id,).toBeNull();
+
+    await db.destroy();
+  });
+
+  test("PUT /impersonate 404: target character is not a chat participant", async () => {
+    const { db, } = await createTestDb();
+    await seedAssistant(db,);
+
+    const res = await putImpersonate(db, OWNER_ID, {
+      impersonateActorId: OUTSIDE_ACTOR_ID,
+      assistantActorId: ASSISTANT_ACTOR_ID,
+    },);
+
+    expect(res.status,).toBe(404,);
+    expect(await res.text(),).toContain("not a participant",);
+    expect((await assistantImpersonationRow(db,)).impersonate_actor_id,).toBeNull();
+
+    await db.destroy();
+  });
+
+  test("PUT /impersonate 404: non-manager cannot drive the assistant leg", async () => {
+    const { db, } = await createTestDb();
+    await seedAssistant(db,);
+
+    const res = await putImpersonate(db, OUTSIDER_ID, {
+      impersonateActorId: HERO_ACTOR_ID,
+      assistantActorId: ASSISTANT_ACTOR_ID,
+    },);
+
+    expect(res.status,).toBe(404,);
+    expect((await assistantImpersonationRow(db,)).impersonate_actor_id,).toBeNull();
 
     await db.destroy();
   });

@@ -3,7 +3,11 @@
 
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { updateImpersonation, } from "../../chat/service";
+import {
+  type ServiceError,
+  updateAssistantImpersonation,
+  updateImpersonation,
+} from "../../chat/service";
 import {
   type LocationChangeSource,
   recordLocationChange,
@@ -144,6 +148,20 @@ export async function writeChatLocation(
 }
 
 /**
+ * HTTP mapping for a refused impersonation write — shared by the user and
+ * the assistant leg, so both answer with the same status and error code.
+ * @param error the ServiceError returned by the impersonation service
+ * @returns the error Response
+ */
+function impersonationErrorResponse(error: ServiceError,): Response {
+  const status = error.code === "not_found"
+    ? HttpStatus.NotFound
+    : (error.code === "forbidden" ? HttpStatus.Forbidden : HttpStatus.BadRequest);
+
+  return jsonError(error.message, status, error.code as never,);
+}
+
+/**
  * @param opts
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, { [x: string]: { chats: { ":id": { location: { ...; }; }; }; }; } & { ...; } & { ...; } & { ...; }, { ...; }, { ...; }>}
@@ -203,14 +221,19 @@ export function extrasRoutes(opts: HandlerOpts, prefix = "/api",) {
           const denied = await requireChatManager(database, id, userId, userRole,);
           if (denied) { return denied; }
 
-          const result = await updateImpersonation(database, id, userId, body.impersonateActorId ?? null,);
-          if (result && "code" in result) {
-            const status = result.code === "not_found"
-              ? HttpStatus.NotFound
-              : (result.code === "forbidden" ? HttpStatus.Forbidden : HttpStatus.BadRequest);
+          // The typed discriminator: a present, non-null `assistantActorId`
+          // routes the write to the assistant leg; anything else is the user
+          // leg, untouched.
+          const result = body.assistantActorId
+            ? await updateAssistantImpersonation(database, {
+              chatId: id,
+              assistant: { kind: "assistant", actorId: body.assistantActorId, },
+              impersonateActorId: body.impersonateActorId ?? null,
+              principalUserId: userId,
+            },)
+            : await updateImpersonation(database, id, userId, body.impersonateActorId ?? null,);
 
-            return jsonError(result.message, status, result.code as never,);
-          }
+          if (result && "code" in result) { return impersonationErrorResponse(result,); }
 
           return jsonResponse({ ok: true, },);
         },
