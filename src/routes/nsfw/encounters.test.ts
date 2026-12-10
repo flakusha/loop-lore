@@ -26,6 +26,7 @@ import {
   insertChats,
   insertNsfwConsentState,
   insertUsers,
+  insertWorldMembers,
   insertWorlds,
 } from "../../test-utils/insert-helpers";
 import { encounterRoutes, } from "./encounters";
@@ -407,7 +408,41 @@ describe("encounter routes — GET /api/nsfw/encounters/world/:worldId", () => {
     expect(createRes.status,).toBe(200,);
     const stranger = await seedAuthorized("listotherstranger",);
 
+    // The world-access guard mirrors the sibling NSFW read routes: a
+    // non-member of a private world gets the same 404 a missing world does
+    // (no existence oracle).
     const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/world/${owner.worldId}`,),
+    );
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("world member without party membership → 200 empty array", async () => {
+    const owner = await seedAuthorized("listmember",);
+    const chatId = await seedChatWithConsent("listmember", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(200,);
+    const member = await seedAuthorized("listmemberpeer",);
+    // world_members.actor_id references actors(id); requireWorldAccess compares
+    // it against ctx.userId, so the member needs an actor row with that id.
+    await insertActors(db, "Member Peer", { id: member.userId as never, actor_type: "user" as never, },);
+    await insertWorldMembers(db, owner.worldId, member.userId,);
+
+    const res = await makeApp(member.userId,).handle(
       new Request(`http://localhost/api/nsfw/encounters/world/${owner.worldId}`,),
     );
 

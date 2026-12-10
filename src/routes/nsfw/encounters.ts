@@ -6,6 +6,7 @@ import { EncounterService, } from "../../rpg/encounters/service";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { NsfwEncounterCreateBody, } from "../../validation/schemas";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requireWorldAccess, } from "../worlds/access";
 import {
   checkNsfwTargetAccess,
   log,
@@ -159,6 +160,10 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Read scope mirrors the sibling NSFW read routes: the world
+            // decides who may list its encounters at all.
+            const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, ctx.userRole ?? null,);
+            if (worldErr) { return worldErr; }
             const encounters = await encounterService.listEncounters(ctx.params.worldId,);
             // World list is party-scoped: only encounters the caller is a
             // party to (owns a participant) are visible.
