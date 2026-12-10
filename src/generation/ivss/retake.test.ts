@@ -133,6 +133,27 @@ describe("IVSS latent retake", () => {
     },);
   });
 
+  test("rejects corrupt sibling takes instead of reusing a take number", async () => {
+    const seeded = await seed();
+    const latentId = await seedLatent(seeded.ownerId,);
+    await completeSource(seeded.fragmentId, latentId,);
+    for (const take of ["1", "2", "3", "12abc",]) {
+      await insertScenarioFragments(seeded.db, seeded.sceneId, FragmentOperation.Render, "h3-local", "sha256:abc", {
+        parent_fragment_id: seeded.fragmentId,
+        take,
+      },);
+    }
+
+    await expect(
+      createIvssFragmentRetake({
+        database: seeded.db,
+        fragmentId: seeded.fragmentId,
+        ownerId: seeded.ownerId,
+        now: () => 1_700_000_000_000,
+      },),
+    ).rejects.toThrow("corrupt take",);
+  });
+
   test("resume injects the latent into workflow variables", async () => {
     const seeded = await seed();
     const latentId = await seedLatent(seeded.ownerId,);
