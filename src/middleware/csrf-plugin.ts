@@ -23,8 +23,16 @@ import {
   cookieForDecision,
   decideCsrf,
 } from "./csrf";
-import type { CsrfMiddlewareOptions, } from "./csrf";
+import type { CsrfDecision, CsrfMiddlewareOptions, } from "./csrf";
 export type { CsrfMiddlewareOptions, };
+
+/**
+ * Context field carrying the decision made in `beforeHandle` so
+ * `afterHandle` reuses it instead of recomputing it for the same request.
+ */
+interface CsrfPluginCtx {
+  csrfDecision?: CsrfDecision;
+}
 /**
  * Build the 403 JSON response used when CSRF verification rejects a
  * request. Kept as an export so production and test code share the exact
@@ -69,7 +77,7 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
      * @returns {Response | undefined}
      */
     beforeHandle(ctx: unknown,): Response | undefined {
-      const c = ctx as {
+      const c = ctx as CsrfPluginCtx & {
         request: Request;
         route: string | null;
         requestId?: string;
@@ -92,6 +100,7 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
         return csrfForbiddenResponse();
       }
 
+      c.csrfDecision = decision;
       return undefined;
     },
     /**
@@ -99,7 +108,7 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
      * @returns {void}
      */
     afterHandle(ctx: unknown,): void {
-      const c = ctx as {
+      const c = ctx as CsrfPluginCtx & {
         request: Request;
         route: string | null;
         requestId?: string;
@@ -108,7 +117,9 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
         set: { headers: Record<string, string | string[] | undefined> };
       };
 
-      const decision = decideCsrf(opts, {
+      // `beforeHandle` always ran first on the same context; the fallback
+      // only serves callers that invoke this hook on its own.
+      const decision = c.csrfDecision ?? decideCsrf(opts, {
         method: c.request.method,
         routePattern: c.route ?? null,
         headers: c.request.headers,
