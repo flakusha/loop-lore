@@ -124,6 +124,16 @@ describe("ensureActorKey", () => {
     const row = await db.selectFrom("actor_keys",).select("status",).where("id", "=", newId,).executeTakeFirst();
     expect(row!.status,).toBe("active",);
   });
+
+  test("returns empty string when the actor row is absent", async () => {
+    const smk = getSmkKeySafe();
+    const id = await ensureActorKey({ database: db, actorId: "actor-absent-xyz", smk, },);
+    expect(id,).toBe("",);
+
+    const row = await db.selectFrom("actor_keys",).select("id",).where("actor_id", "=", "actor-absent-xyz",)
+      .executeTakeFirst();
+    expect(row,).toBeUndefined();
+  });
 });
 
 describe("loadActorKeys", () => {
