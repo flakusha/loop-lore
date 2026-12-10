@@ -134,6 +134,16 @@ export async function generateActorKey({
  * @returns The active key's ID.
  */
 export async function ensureActorKey({ database, actorId, smk, }: EnsureActorKeyOpts,): Promise<string> {
+  // No actor row (e.g. a legacy user without an actors entry): there is
+  // nothing to provision a key against — actor_keys.actor_id FKs actors.id,
+  // so inserting would throw. Callers treat "" as the no-key path.
+  const actor = await database
+    .selectFrom("actors",)
+    .select("id",)
+    .where("id", "=", actorId,)
+    .executeTakeFirst();
+  if (!actor) { return ""; }
+
   const existing = await database
     .selectFrom("actor_keys",)
     .select("id",)
