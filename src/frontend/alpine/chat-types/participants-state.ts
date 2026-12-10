@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { TurnOrderSlot, } from "../../../chat/service/turn-order";
 import type { AlpineMagicThis, } from "../types";
+
+export type { TurnOrderSlot, };
 
 /** A participant row as returned by GET /api/v1/chats/:id/participants. */
 export interface ChatParticipant {
@@ -27,16 +30,6 @@ export interface AvailableActor {
   actor_type: string;
   /** "ai" marks the LLM-driven cast (assistant_group / llm_only_group* chats). */
   agent_type?: string;
-}
-
-/** One ordered slot in the group-chat turn-order indicator (GET /turn-order). */
-export interface TurnOrderSlot {
-  actor_id: string;
-  display_name: string;
-  actor_type: string;
-  talkativity: number;
-  isCurrent: boolean;
-  isNext: boolean;
 }
 
 /** Read-only turn-order view for the group-chat indicator. */

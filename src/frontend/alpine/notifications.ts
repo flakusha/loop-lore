@@ -10,19 +10,13 @@
 // by the next SSE event. Unseen counts drive sidebar/chat-list badges
 // and a toast when a message lands in a chat the user isn't viewing.
 import { safeResponseJson, } from "../../utils";
-import { ActivitySnapshot, } from "../../validation/schemas/responses";
+import { type ActivityEntry, ActivitySnapshot, } from "../../validation/schemas/responses";
 import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
 
 const log = rootLog.child({ module: "notifications", },);
-
-interface ActivityEntry {
-  unseenCount: number;
-  lastMessageCreatedAt: string | null;
-  chatName: string;
-}
 
 interface ManagerState {
   unseen: Record<string, number>;

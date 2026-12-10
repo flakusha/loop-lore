@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { MessagePoll, } from "../../../chat/service/polls";
 import type { VnCastEntry, } from "../../../chat/vn-cast-projection";
 import type { ToolCall, } from "../../../generation/providers/types";
+
+export type { MessagePoll, };
 
 /** */
 export interface MessageAttachment {
@@ -36,20 +39,6 @@ export interface LinkPreviewState {
   linkPreviewUrlFor(msg: Message,): string | null;
   /** Fetch (or reuse) the server unfurl for a URL. */
   loadLinkPreview(url: string,): Promise<void>;
-}
-
-/** Viewer-scoped poll snapshot as returned by the poll API. */
-export interface MessagePoll {
-  id: string;
-  messageId: string;
-  question: string;
-  options: string[];
-  multi: boolean;
-  closed: boolean;
-  closesAt: string | null;
-  createdBy: string;
-  tallies: { optionIdx: number; count: number }[];
-  viewerOptionIdxs: number[];
 }
 
 /** */
