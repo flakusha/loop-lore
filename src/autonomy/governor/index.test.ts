@@ -101,6 +101,30 @@ describe("AutonomyGovernor.tryConsume", () => {
     expect(denied.remaining,).toBe(0,);
   });
 
+  test("concurrent consumes at cap 1 admit exactly one (CAS)", async () => {
+    const { chatId, actorId, } = await setupScope();
+    const gov = new AutonomyGovernor();
+    const scope = { kind: "actor" as const, id: actorId, };
+
+    const results = await Promise.all(
+      Array.from({ length: 8, }, () =>
+        gov.tryConsume(testDb.db, scope, "per_minute_generation", {
+          cap: 1,
+          chatId,
+          nowMs: 5_000,
+        },),),
+    );
+
+    expect(results.filter((r,) => r.ok).length,).toBe(1,);
+    const row = await testDb.db
+      .selectFrom("autonomy_budget",)
+      .select("window_count",)
+      .where("scope_id", "=", actorId,)
+      .executeTakeFirst();
+
+    expect(row?.window_count,).toBe(1,);
+  });
+
   test("user-scoped: separate counter from actor scope", async () => {
     const { chatId, actorId, userId, } = await setupScope();
     const gov = new AutonomyGovernor();
