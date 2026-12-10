@@ -31,6 +31,7 @@ import { federationRoutes, } from "../routes/federation";
 import { healthRoutes, } from "../routes/health";
 import { livenessRoutes, } from "../routes/liveness";
 import { metricsRoutes, } from "../routes/metrics";
+import { systemInfoRoutes, } from "../routes/system-info";
 import { viewRoutes, } from "../routes/views";
 
 /** */
@@ -69,6 +70,7 @@ export function registerPlugins(app: PluginHost, opts: RegisterPluginsOpts,): vo
   // Explicit unversioned probe prefix: the `/api` default is load-bearing (see
   // the header comment), so pin it here rather than relying on the default.
   app.use(healthRoutes(handleOpts, "/api",),);
+  app.use(systemInfoRoutes(handleOpts, "/api",),);
   app.use(livenessRoutes({ database: handleOpts.database, config, },),);
   if (features.telemetry) { app.use(metricsRoutes({ config, },),); }
   if (features.federation) { app.use(federationRoutes({ config, database, },),); }
