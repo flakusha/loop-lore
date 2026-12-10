@@ -3,7 +3,7 @@
 
 # TASK: ComfyUI /ws Progress Streaming to Frontend
 
-**Status:** In Progress (backend landed `6334173d4`; frontend fan-out open)
+**Status:** In Progress
 **Priority:** High
 **Effort:** Medium
 **Type:** Task
@@ -46,3 +46,7 @@ behind `POST /api/v1/image-edit/run` (`src/image-edit/routes.ts:69` `handleRun`)
 - `epic-comfyui-plugin.md` (Phase 0 `client_id` prereq, Phase 4 WS item)
 - `src/generation/providers/comfyui.ts` (client), `src/image-edit/providers/comfyui-provider.ts` (edit consumer)
 - `TASK-assistant-creative-studio-workflow-gallery-edit.md` (gallery UX consumer of progress)
+
+## Notes
+
+- Status note (migrated from the **Status:** line): backend landed `6334173d4`; frontend fan-out open

@@ -171,6 +171,12 @@ export const checks = {
   // Comprehensive .plan/ validation (format, linkage, backlog, tickets,
   // code-map, links, spdx, naming, epics-doc, status-vocab, matrix)
   "plan - validate": "bun run plan:validate",
+  // Ticket/epic **Status:** vocabulary, strict: every header value is exactly
+  // one of the 6 canonical tokens (no "Done (landed ...)" annotations — the
+  // advisory plan - validate above tolerates those). BLOCKING: a pure function
+  // of tracked files with no merge-drift profile; `bun run
+  // scripts/plan-ticket-status-migrate.ts --check` lists what to migrate.
+  "plan - status vocab": "bun run scripts/check-status-vocab.ts",
   // BriefingScript pre-agent ticket quality (RSI #17). Advisory: quality
   // drifts from concurrent .plan/ merges — a signal, not a finalize blocker.
   "briefing - pre-agent ticket quality": "bun run plan:validate:briefing",

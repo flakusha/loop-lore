@@ -8,7 +8,7 @@
 **Acceptance Criteria:** (none captured)
 
 
-**Status:** Done (location-sync scope)
+**Status:** Done
 **Priority:** Low
 **Effort:** Med–High
 **Epic:** epic-chat-transfer-location
@@ -189,3 +189,7 @@ Med–High — multiple rendering modes, performance concerns, location system i
 
 - `src/components/chat/background-panel.html` — chat background selection and location-sync UI.
 - `src/frontend/alpine/chat-backgrounds.ts` — background state and API wiring.
+
+## Notes
+
+- Status note (migrated from the **Status:** line): location-sync scope

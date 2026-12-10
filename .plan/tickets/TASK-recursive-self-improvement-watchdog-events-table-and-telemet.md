@@ -7,7 +7,7 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** In Progress (DB + writer + admin read landed; telemetry sink open)
+**Status:** In Progress
 **Status Note:** Production writer verified on dev: `src/server/watchdog/transition-writer.ts:49-79` inserts every transition, wired as `onTransition` at `src/server/watchdog/cli.ts:25` and flushed at `:34` before exit; migration 117 + `src/routes/admin/watchdog.ts` present. The telemetry mirror is unlanded, so #4's sink half stays open; the admin read is `/api/admin/watchdog/events` (50 default, 200 cap, `at_ms DESC`), not the ticket's 100-row `created_at DESC` route.
 **Priority:** Medium
 **Effort:** (set per-ticket)
@@ -61,3 +61,7 @@ Kysely migration for `watchdog_events` table; sink that records every state tran
 - Reuse `src/db/column-types.ts` for any text-enum columns.
 - Generated artifacts `src/db/schema-*.ts`, `src/db/schema.ts`, `src/validation/db-schemas.ts` regenerate automatically.
 
+
+## Notes
+
+- Status note (migrated from the **Status:** line): DB + writer + admin read landed; telemetry sink open

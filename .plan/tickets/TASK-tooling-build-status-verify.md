@@ -3,7 +3,7 @@
 
 # TASK: status and verify subcommands that report, never assert
 
-**Status:** Done (worktree-only `2375d61b2`; 10 pass, 95.14% coverage, size/typecheck/dprint/eslint green)
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-external-tooling-build
@@ -40,3 +40,7 @@ Create `scripts/tooling/status.ts`.
 - [x] Neither subcommand launches, executes, or loads any built binary.
 - [x] A colocated `scripts/tooling/status.test.ts` runs both subcommands against a fixture install tree (including a prefix with stale versioned libraries alongside the unversioned symlink) and asserts the JSON field set, reaching **>= 80% line coverage** of `status.ts` when measured with `bun test scripts/tooling/ --coverage` (measured 95.14%), with no waiver filed for it.
 - [x] The module passes `giwt plan check-file-size` at 250 code lines.
+
+## Notes
+
+- Status note (migrated from the **Status:** line): worktree-only `2375d61b2`; 10 pass, 95.14% coverage, size/typecheck/dprint/eslint green
