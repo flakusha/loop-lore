@@ -44,6 +44,14 @@ const parseNumberSelectors = [
     selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.name='parseFloat']",
     message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of Number.parseFloat",
   },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.value='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of Number.parseInt",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.value='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of Number.parseFloat",
+  },
 ];
 // Custom AST selectors that ONLY ESLint supports (oxlint can't replicate these)
 const customRestrictedSyntax = [
@@ -416,13 +424,14 @@ export default [
   },
   // game-canvas border widths are unit-suffixed CSS ("2px"): Number.parseFloat
   // is the correct parser there — the strict helpers reject trailing garbage
-  // by design. Exempt so the member-form ban stays tree-wide.
+  // by design. Only the parse-number selectors are off here; every other
+  // custom ban stays on.
   {
     files: [
       "src/frontend/alpine/game-canvas/render.ts",
     ],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["error", ...customRestrictedSyntax.filter((s) => !parseNumberSelectors.includes(s),)],
     },
   },
   // Legitimate new Date(epochMs) — safe epoch math, not untrusted string input.
