@@ -67,4 +67,28 @@ describe("check-frontend-xhtml-allowlist", () => {
     expect(out.exitCode,).toBe(1,);
     expect(out.stdout,).toContain("sanitize",);
   });
+
+  test("flags a single-quoted out-of-allowlist binding", () => {
+    const out = runGate({
+      "fixture.html": "<div x-html='userBio'></div>\n",
+    },);
+    expect(out.exitCode,).toBe(1,);
+    expect(out.stdout,).toContain("userBio",);
+  });
+
+  test("flags an uppercase out-of-allowlist binding", () => {
+    const out = runGate({
+      "fixture.html": '<div X-HTML="userBio"></div>\n',
+    },);
+    expect(out.exitCode,).toBe(1,);
+    expect(out.stdout,).toContain("userBio",);
+  });
+
+  test("flags an empty binding fail-closed", () => {
+    const out = runGate({
+      "fixture.html": '<div x-html=""></div>\n',
+    },);
+    expect(out.exitCode,).toBe(1,);
+    expect(out.stdout,).toContain("(empty)",);
+  });
 });

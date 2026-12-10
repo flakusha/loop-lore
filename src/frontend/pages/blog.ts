@@ -5,6 +5,7 @@ import { autoResize as autoResizeImpl, } from "../alpine/auto-resize";
 import { type BlogComment, type BlogPost, type BlogState, blogStore, } from "../alpine/blog";
 import { chatUtilsRender, } from "../alpine/chat-utils/render";
 import { log, } from "../alpine/logger";
+import { escapeHtml, } from "../html-escape";
 
 const blogLog = log.child({ module: "blog-page", },);
 
@@ -144,7 +145,7 @@ globalThis.blogPage = function(): BlogPageState {
      * @returns {string}
      */
     renderBody(body: string,): string {
-      return chatUtilsRender.renderMarkdown?.(body,) ?? body;
+      return chatUtilsRender.renderMarkdown?.(body,) ?? escapeHtml(body,);
     },
 
     /**
