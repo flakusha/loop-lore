@@ -15,16 +15,17 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # Spike-measured configuration (docs/meta/research/egui-wasm-embed-spike.md):
 # glow, not wgpu — ~1.5x smaller bundle. default_fonts lives on egui.
-# x11/wayland keep the host `cargo test` linkable — winit's backends are
-# eframe features, not its defaults, and `default-features = false` drops them.
-eframe = { version = "0.36", default-features = false, features = ["glow", "x11", "wayland"] }
-egui = { version = "0.36", default-features = false, features = ["default_fonts"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# egui/eframe/wasm-bindgen/wasm-bindgen-futures serve only wasm-gated code
+# (app.rs, web.rs, client::imp/request_json, the #[wasm_bindgen] exports);
+# unconditional, every host cargo invocation warns "unused dependency".
+egui = { version = "0.36", default-features = false, features = ["default_fonts"] }
+eframe = { version = "0.36", default-features = false, features = ["glow", "x11", "wayland"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 # Headers/Request/RequestInit/Response gate the fetch-with-Request path in
 # client.rs; HtmlDocument carries document.cookie; Storage covers localStorage.
 web-sys = { version = "0.3", features = ["Headers", "HtmlCanvasElement", "HtmlDocument", "Request", "RequestInit", "Response", "Storage", "Window"] }
@@ -43,11 +44,3 @@ pedantic = { level = "warn", priority = -1 }
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 must_use_candidate = "allow"
-
-[profile.release]
-# Wasm bundle is downloaded once per visit — optimize hard, same policy as
-# native/loop-lore-native.
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true

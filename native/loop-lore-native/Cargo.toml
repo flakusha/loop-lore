@@ -38,9 +38,3 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 # `ll_version` is an FFI probe; `must_use` adds no value across the boundary.
 must_use_candidate = "allow"
-
-# ── Release profile: the binary is loaded once per process — optimize hard ──
-[profile.release]
-lto = "thin"
-codegen-units = 1
-strip = true
