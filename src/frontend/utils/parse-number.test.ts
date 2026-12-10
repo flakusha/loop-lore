@@ -4,6 +4,7 @@ import {
   parseIntOr,
   safeParseFloat,
   safeParseInt,
+  toNumberOr,
 } from "./parse-number";
 
 describe("safeParseInt", () => {
@@ -57,5 +58,18 @@ describe("parseIntOr / parseFloatOr", () => {
     expect(parseIntOr("", -1,),).toBe(-1,);
     expect(parseIntOr("2.75", 9,),).toBe(9,);
     expect(parseFloatOr("oops", 0.5,),).toBe(0.5,);
+  });
+});
+
+describe("toNumberOr", () => {
+  test("re-exports the core coercion helper for the browser bundle", () => {
+    expect(toNumberOr("12", 0,),).toBe(12,);
+    expect(toNumberOr("0x10", 0,),).toBe(16,);
+  });
+
+  test("falls back on NaN and Infinity", () => {
+    expect(toNumberOr("nope", -1,),).toBe(-1,);
+    expect(toNumberOr("Infinity", -1,),).toBe(-1,);
+    expect(toNumberOr(Number.POSITIVE_INFINITY, -1,),).toBe(-1,);
   });
 });
