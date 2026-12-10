@@ -463,3 +463,29 @@ describe("csrf integration - Set-Cookie collision", () => {
     expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(true,);
   });
 });
+
+describe("csrf integration - single decision per request", () => {
+  test("afterHandle reuses the beforeHandle decision instead of re-deciding", async () => {
+    // `decideCsrf` reads `opts.enabled` exactly once per call, so counting
+    // that read counts the decisions made for one request.
+    let enabledReads = 0;
+    const counted = new Proxy(
+      { secret: SECRET, enabled: true, } satisfies CsrfMiddlewareOptions,
+      {
+        get(target, prop, receiver,) {
+          if (prop === "enabled") { enabledReads += 1; }
+          return Reflect.get(target, prop, receiver,);
+        },
+      },
+    );
+
+    const app = new Elysia();
+    applyCsrfPlugin(app, counted,);
+    app.get("/api/whoami", () => new Response("ok",),);
+
+    const res = await app.handle(new Request("http://localhost/api/whoami",),);
+    expect(res.status,).toBe(200,);
+    expect(res.headers.get("set-cookie",) ?? "",).toContain(`${CSRF_COOKIE}=`,);
+    expect(enabledReads,).toBe(1,);
+  });
+});
