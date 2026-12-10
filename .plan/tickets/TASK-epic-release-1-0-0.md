@@ -24,12 +24,12 @@ GAP tickets (2026-11-11):
 
 1. TASK-1-0-0-gap-unified-cross-surface-omni-search.md (issue 9d90969) — Done
 2. TASK-1-0-0-gap-sd-cpp-local-image-wiring-as-owned-scope.md (issue 4bd966e) — Done for the owned discovery/setup/failover slice; listed remainders are separate tickets
-3. TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md (issue 2f405b6) — In Progress: variants selectable; harness setting + picker filter open
+3. TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md (issue 2f405b6) — Done (2026-12-10): variants selectable; validation-harness setter shipped (`src/frontend/pages/new-chat/submit.ts:123-132`) and picker actor-kind filter shipped (`src/frontend/actor-kind.ts:26-39`)
 4. TASK-1-0-0-gap-backup-restore-before-1-0-0-required-unstarted.md (issue 942d357) — Done; download/upload, scheduling and admin UI deferred
 5. TASK-1-0-0-gap-vn-custom-typeable-choices.md — Done; closes the VN Required line's custom-typeable leg (typed question answers + typed branching actions, provenance-flagged; branch vn-free-text-choices)
 6. TASK-1-0-0-gap-omni-search-frontend-consumer.md (issue 91d9e08) — Done; Alpine search callers and the browser flow use the unified endpoint.
 MFA (deferred-then-approved 2026-11-11): TASK-1-0-0-mfa-email-messenger-code-channel-first-metaapplication.md — Done for email/messenger code delivery; TOTP later. Dedicated operator docs now exist (`docs/guide/mfa.md:4-32`); the earlier "still absent" note was stale.
-Flavors hermes/openclaw (IN decision 2026-11-11): implemented in tree/harness-flavor-parity @ fa95b7ca, landing pending; no flavor tickets needed.
+Flavors hermes/openclaw (IN decision 2026-11-11): in dev — entries at `src/integrations/harness/provider-tos.ts:83` (hermes) and `:92` (openclaw), both api+local ungated; no flavor tickets needed.
 
 Baseline (refreshed 2026-11-18): `package.json` and `CHANGELOG.md` are at 1.0.0; zero git tags (tagging stays an operator decision). Epic/ticket status counts are recomputed with `bun run plan:status` rather than pinned here.
 
@@ -89,7 +89,7 @@ Related: .tmp/intercom/RELEASE-1.0.0.md (operator lists verbatim).
 
 - Done with landed code: F7 migration serialization (`7dec974bb`), bind-first port conflict (`ddc22e015`, `b9adbc2a1`), Postgres honesty warning (`ab543ecb9`), the three harness-queue BUGs (H1/H16/H17), omni-search route + frontend, sd.cpp/ComfyUI owned setup slice, backup/restore + operator docs (`60e34f035`), MFA code channel + factor enrollment, age-gate audit, VN custom-typeable choices.
 - Contradictory “no fix present / stays Not Started” notes removed from the three harness-queue BUG tickets; their original verification notes now match the Done status.
-- `TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md` stays In Progress with corrected scope: variants are selectable, the validation-harness setting and picker filter are the open legs.
+- `TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md` flipped to Done (2026-12-10): both formerly open legs shipped — validation-harness setter (`src/frontend/pages/new-chat/submit.ts:123-132`) and picker filter (`src/frontend/actor-kind.ts:26-39`); see the GAP ticket status notes.
 - New tickets filed from the audit: `FEAT-relay-swarm-node-mode` (Desirable/post-1.0.0), `TASK-wire-scenario-into-model-role-autoroute` (Required autoroute leg), `TASK-expose-validation-harness-name` (variants follow-up).
 - Index hashes for the three new tickets are deferred by `giwt sync --fix` in this linked worktree and regenerate post-merge on the target branch; no hand-edits to `.plan/tickets/index.json`.
 - MFA's “Documentation updated” AC is now checked — the dedicated operator docs section exists (`docs/guide/mfa.md:4-32`); the earlier “no dedicated operator docs section exists yet” note was stale.
