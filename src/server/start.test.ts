@@ -12,6 +12,7 @@ import { serve, } from "bun";
 import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { Kysely, } from "kysely";
+import * as realCrypto from "../crypto";
 import type { DB, } from "../db/schema";
 import { getJobJournal, setJobJournal, } from "../services/job-journal";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -104,9 +105,13 @@ if (ISOLATED) {
 
   mock.module("../config/load", () => ({ loadConfig: () => currentConfig, }),);
   mock.module("../cron", () => ({ getScheduler: () => ({ stop: () => {}, }), }),);
+  // Spread the real barrel: mock.module persists for the whole serial run,
+  // and a single-export object leaves every other importer of the barrel
+  // unlinked (SyntaxError: export not found).
   mock.module(
     "../crypto",
     () => ({
+      ...realCrypto,
       initAnonymousMode: () => {},
       initSmk: async () => {},
       encryptMessageContent: async () => {
