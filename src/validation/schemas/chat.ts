@@ -63,6 +63,15 @@ export const ChatCreateBody = t.Object({
   memoryCarryIds: t.Optional(t.Array(t.String(),),),
 },);
 
+// Quick-reply buttons: `label` is the button text (Name envelope) and
+// `command` is the message sent on click (the customInstructions envelope);
+// 200 is the array cap the batch/tag bodies use.
+const MAX_QUICK_REPLIES = 200;
+const MAX_QUICK_REPLY_LABEL = 255;
+const MAX_QUICK_REPLY_COMMAND = 5000;
+// Autonomy overrides are a small keyed record (the settings record envelope).
+const MAX_AUTONOMY_PROPERTIES = 256;
+
 export const ChatUpdateBody = t.Object({
   name: t.Optional(Name,),
   mode: t.Optional(ChatModeSchema,),
@@ -79,11 +88,14 @@ export const ChatUpdateBody = t.Object({
     t.Null(),
   ],),),
   quickReplies: t.Optional(t.Union([
-    t.Array(t.Object({
-      label: t.String(),
-      command: t.String(),
-      trigger: t.Optional(QuickReplyTriggerSchema,),
-    },),),
+    t.Array(
+      t.Object({
+        label: t.String({ maxLength: MAX_QUICK_REPLY_LABEL, },),
+        command: t.String({ maxLength: MAX_QUICK_REPLY_COMMAND, },),
+        trigger: t.Optional(QuickReplyTriggerSchema,),
+      },),
+      { maxItems: MAX_QUICK_REPLIES, },
+    ),
     t.Null(),
   ],),),
   outputStylePreset: t.Optional(OutputStylePresetSchema,),
@@ -92,7 +104,9 @@ export const ChatUpdateBody = t.Object({
     t.Null(),
   ],),),
   // Chat-level autonomy pacing override (TASK-autonomy-config-surface).
-  autonomyConfig: t.Optional(t.Record(t.String(), t.Unknown(),),),
+  autonomyConfig: t.Optional(
+    t.Record(t.String(), t.Unknown(), { maxProperties: MAX_AUTONOMY_PROPERTIES, },),
+  ),
 },);
 
 /**
