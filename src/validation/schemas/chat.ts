@@ -239,6 +239,11 @@ export const ChatPersonaUpdateBody = t.Object({
 
 export const ChatImpersonateBody = t.Object({
   impersonateActorId: NullableId,
+  /**
+   * Assistant leg only: the AI participant that plays the character on its
+   * own row. Absent or `null` keeps the user leg.
+   */
+  assistantActorId: t.Optional(NullableId),
 },);
 
 export const ChatMarkReadBody = t.Object({

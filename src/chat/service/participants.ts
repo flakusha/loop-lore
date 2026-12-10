@@ -10,11 +10,69 @@
  * See git history for prior implementations.
  */
 import type { Kysely, } from "kysely";
+import { ActorType, AgentType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { resolveUserRole, } from "../../users/roles";
+import { isChatManager, } from "./owners-core";
 import type { ServiceError, } from "./types";
 
+/** The user leg: the caller plays the character on its own participant row. */
+interface UserImpersonator {
+  readonly kind: "user";
+  readonly actorId: string;
+}
+
 /**
- * Update impersonation actor for a chat.
+ * The assistant leg: an AI participant plays the character on its own row.
+ * The kind travels with the id, so no call site sniffs one out of a string.
+ */
+export interface AssistantImpersonator {
+  readonly kind: "assistant";
+  readonly actorId: string;
+}
+
+/** The participant row that carries `impersonate_actor_id`. */
+type Impersonator = UserImpersonator | AssistantImpersonator;
+
+/** Inputs of the assistant impersonation leg. */
+export interface AssistantImpersonationInput {
+  readonly chatId: string;
+  /** The assistant participant that plays the character. */
+  readonly assistant: AssistantImpersonator;
+  /** The character actor to play; `null` clears. */
+  readonly impersonateActorId: string | null;
+  /**
+   * The principal driving the assistant's turn. Its live site role is
+   * resolved here from the database, never taken from the caller.
+   */
+  readonly principalUserId: string;
+}
+
+/**
+ * Whether an actor is an assistant participant of a chat: a non-user,
+ * LLM-driven actor holding a participant row — the population that drives
+ * turns and can therefore hold an assistant impersonation.
+ */
+export async function isAssistantParticipant(
+  database: Kysely<DB>,
+  chatId: string,
+  actorId: string,
+): Promise<boolean> {
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+    .select("chat_participants.actor_id",)
+    .where("chat_participants.chat_id", "=", chatId,)
+    .where("chat_participants.actor_id", "=", actorId,)
+    .where("actors.actor_type", "!=", ActorType.User,)
+    .where("actors.agent_type", "!=", AgentType.None,)
+    .executeTakeFirst();
+
+  return participant !== undefined;
+}
+
+/**
+ * The shared impersonation write for both legs.
  *
  * Enforces 1-per-(world+location+timeline) constraint: when setting an
  * impersonate_actor_id, checks if that actor is already being impersonated
@@ -33,14 +91,14 @@ import type { ServiceError, } from "./types";
  * same actor at one location.
  * @param database
  * @param chatId
- * @param userId
+ * @param impersonator
  * @param impersonateActorId
  * @returns ServiceError if constraint violated, or void on success
  */
-export async function updateImpersonation(
+async function applyImpersonation(
   database: Kysely<DB>,
   chatId: string,
-  userId: string,
+  impersonator: Impersonator,
   impersonateActorId: string | null,
 ): Promise<ServiceError | undefined> {
   if (impersonateActorId) {
@@ -61,7 +119,7 @@ export async function updateImpersonation(
         .select(["chat_participants.actor_id", "chat_participants.chat_id",],)
         .where("chats.world_id", "=", chat.world_id,)
         .where("chat_participants.impersonate_actor_id", "=", impersonateActorId,)
-        .where("chat_participants.actor_id", "!=", userId,);
+        .where("chat_participants.actor_id", "!=", impersonator.actorId,);
 
       if (chat.current_location_id) {
         conflictQuery = conflictQuery
@@ -92,6 +150,79 @@ export async function updateImpersonation(
     .updateTable("chat_participants",)
     .set({ impersonate_actor_id: impersonateActorId, },)
     .where("chat_id", "=", chatId,)
-    .where("actor_id", "=", userId,)
+    .where("actor_id", "=", impersonator.actorId,)
     .execute();
+}
+
+/**
+ * Update impersonation actor for a chat — the user leg: the impersonation
+ * lands on the caller's own participant row.
+ * @param database
+ * @param chatId
+ * @param userId
+ * @param impersonateActorId
+ * @returns ServiceError if constraint violated, or void on success
+ */
+export async function updateImpersonation(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+  impersonateActorId: string | null,
+): Promise<ServiceError | undefined> {
+  return applyImpersonation(database, chatId, { kind: "user", actorId: userId, }, impersonateActorId,);
+}
+
+/**
+ * Set or clear an ASSISTANT's impersonation — the assistant leg: the AI
+ * participant named by `input.assistant` plays the character on its own row.
+ *
+ * Deliberately stricter than the user leg, because the row belongs to
+ * another actor: the principal must hold the same authority the impersonation
+ * route demands of a user (`isChatManager`), the assistant and the character
+ * must both be participants of this chat, and the shared
+ * 1-per-(world, location, timeline) guard still applies.
+ * @param database
+ * @param input
+ * @returns a ServiceError when refused or in conflict, undefined once written
+ */
+export async function updateAssistantImpersonation(
+  database: Kysely<DB>,
+  input: AssistantImpersonationInput,
+): Promise<ServiceError | undefined> {
+  const { chatId, assistant, impersonateActorId, principalUserId, } = input;
+
+  const userRole = await resolveUserRole(database, principalUserId,);
+  if (!(await isChatManager(database, chatId, principalUserId, userRole,))) {
+    return {
+      code: "forbidden",
+      message: "Only a chat owner or an admin can set an assistant's impersonation",
+    };
+  }
+
+  if (!(await isAssistantParticipant(database, chatId, assistant.actorId,))) {
+    return { code: "forbidden", message: "Actor is not an assistant participant of this chat", };
+  }
+
+  if (impersonateActorId === null) {
+    return applyImpersonation(database, chatId, assistant, null,);
+  }
+
+  if (impersonateActorId === assistant.actorId) {
+    return { code: "bad_request", message: "An assistant cannot impersonate itself", };
+  }
+
+  const character = await database
+    .selectFrom("chat_participants",)
+    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+    .select("chat_participants.actor_id",)
+    .where("chat_participants.chat_id", "=", chatId,)
+    .where("chat_participants.actor_id", "=", impersonateActorId,)
+    .where("actors.actor_type", "=", ActorType.Character,)
+    .executeTakeFirst();
+
+  if (!character) {
+    return { code: "not_found", message: "Character is not a participant of this chat", };
+  }
+
+  return applyImpersonation(database, chatId, assistant, impersonateActorId,);
 }
