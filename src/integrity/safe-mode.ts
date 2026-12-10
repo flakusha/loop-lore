@@ -12,8 +12,20 @@ import { getIntegrityState, } from "./state";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE",],);
 
-/** Whether this request must be rejected under safe mode. */
-export function isWriteBlocked(method: string,): boolean {
+/** Recovery endpoint suffix: the one POST that must stay reachable in safe
+ * mode, or the mode locks itself out (operator can never acknowledge). */
+const RECOVER_SUFFIX = "/admin/integrity/recover";
+
+/**
+ * Whether this request must be rejected under safe mode.
+ * @param method - HTTP method.
+ * @param pathname - Request pathname; the integrity-recover POST is exempt.
+ */
+export function isWriteBlocked(method: string, pathname?: string,): boolean {
+  if (pathname?.endsWith(RECOVER_SUFFIX,) && method.toUpperCase() === "POST") {
+    return false;
+  }
+
   return getIntegrityState().safeMode && WRITE_METHODS.has(method.toUpperCase(),);
 }
 
