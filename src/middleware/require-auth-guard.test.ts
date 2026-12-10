@@ -79,6 +79,28 @@ describe("isAllowlisted", () => {
     }
   });
 
+  test("account-code flows are exact — subpaths are not allowlisted", () => {
+    for (
+      const p of [
+        "/api/auth/password/forgot/anything",
+        "/api/auth/password/reset/anything",
+        "/api/auth/email/verify/anything",
+        "/api/auth/email/verify/request/anything",
+        "/api/v1/auth/email/verify/request/x",
+        "/api/v1/auth/password/forgot/x",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(false,);
+    }
+  });
+
+  test("non-exact prefix entries still allow their subpaths", () => {
+    // The exact-match flag is scoped to the eight account-code routes; every
+    // other prefix entry keeps prefix semantics.
+    expect(isAllowlisted("POST", "/api/frontend/logs", null,),).toBe(true,);
+    expect(isAllowlisted("POST", "/api/frontend/logs/extra", null,),).toBe(true,);
+  });
+
   test("allows infra probes and discovery", () => {
     for (
       const p of [

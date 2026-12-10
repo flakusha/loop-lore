@@ -19,6 +19,8 @@ export interface GuardIdentity {
 interface AllowEntry {
   method: string;
   prefix: string;
+  /** Match the pathname EXACTLY — no subpath under the prefix is allowed. */
+  exact?: boolean;
 }
 
 const PUBLIC_ENTRIES: readonly AllowEntry[] = [
@@ -31,14 +33,16 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "POST", prefix: "/api/auth/logout", },
   { method: "POST", prefix: "/api/v1/auth/logout", },
   // Public account-code flows: logged-out callers only (account-code-routes).
-  { method: "POST", prefix: "/api/auth/email/verify/request", },
-  { method: "POST", prefix: "/api/v1/auth/email/verify/request", },
-  { method: "POST", prefix: "/api/auth/email/verify", },
-  { method: "POST", prefix: "/api/v1/auth/email/verify", },
-  { method: "POST", prefix: "/api/auth/password/forgot", },
-  { method: "POST", prefix: "/api/v1/auth/password/forgot", },
-  { method: "POST", prefix: "/api/auth/password/reset", },
-  { method: "POST", prefix: "/api/v1/auth/password/reset", },
+  // EXACT match: a prefix match would leave every subpath under these
+  // routes unauthenticated at the central guard.
+  { method: "POST", prefix: "/api/auth/email/verify/request", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/email/verify/request", exact: true, },
+  { method: "POST", prefix: "/api/auth/email/verify", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/email/verify", exact: true, },
+  { method: "POST", prefix: "/api/auth/password/forgot", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/password/forgot", exact: true, },
+  { method: "POST", prefix: "/api/auth/password/reset", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/password/reset", exact: true, },
   { method: "GET", prefix: "/health/live", },
   { method: "GET", prefix: "/health/ready", },
   { method: "GET", prefix: "/api/health", },
@@ -260,15 +264,21 @@ function isOpenPluginRoute(method: string, pathname: string,): boolean {
   return false;
 }
 
+/** Whether a pathname matches one allowlist entry (exact entries match the
+ * prefix path only; prefix entries also match their subpaths). */
+function matchesAllowEntry(entry: AllowEntry, pathname: string,): boolean {
+  const base = entry.prefix.endsWith("/",) ? entry.prefix.slice(0, -1,) : entry.prefix;
+  if (entry.exact) { return pathname === base; }
+
+  return pathname === base || pathname.startsWith(base + "/",);
+}
+
 export function isAllowlisted(method: string, pathname: string, userRole: string | null,): boolean {
   const upper = method.toUpperCase();
 
   for (const entry of PUBLIC_ENTRIES) {
     if (upper !== entry.method) { continue; }
-
-    const p = entry.prefix;
-    const base = p.endsWith("/",) ? p.slice(0, -1,) : p;
-    if (pathname === base || pathname.startsWith(base + "/",)) { return true; }
+    if (matchesAllowEntry(entry, pathname,)) { return true; }
   }
 
   if (upper === "OPTIONS" || upper === "HEAD") { return true; }

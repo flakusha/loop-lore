@@ -10,6 +10,7 @@
 import { GameMasterType, } from "../../db/enums";
 import { TurnStatus, turnStatusMachine, } from "../../db/enums-story/turns";
 import { TransitionError, } from "../../db/state";
+import { getChildLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { applyEvents, extractEvents, validateEvents, } from "../events";
 import type { GameMasterDecision, WorldEvent, } from "../types";
@@ -37,9 +38,20 @@ async function persistTurnOutcome(
   status: TurnStatus,
   response?: string,
 ): Promise<void> {
-  if (!turnStatusMachine.canTransition(fromStatus, status,)) { return; }
+  const log = getChildLogger("gm-accept",);
+  if (!turnStatusMachine.canTransition(fromStatus, status,)) {
+    log?.warn("persistTurnOutcome: illegal transition — outcome not persisted", {
+      turnId,
+      fromStatus,
+      status,
+      reason: "illegal_transition",
+    },);
+
+    return;
+  }
+
   const now = new Date().toISOString();
-  await state.db
+  const updated = await state.db
     .updateTable("story_turns",)
     .set({
       status,
@@ -49,7 +61,18 @@ async function persistTurnOutcome(
     },)
     .where("id", "=", turnId,)
     .where("status", "=", fromStatus,)
-    .execute();
+    .executeTakeFirst();
+
+  // The CAS matched zero rows: the turn moved on between the read and the
+  // write. The outcome is silently dropped, so record it.
+  if (Number(updated?.numUpdatedRows ?? 0,) === 0) {
+    log?.warn("persistTurnOutcome: CAS matched no row — outcome not persisted", {
+      turnId,
+      fromStatus,
+      status,
+      reason: "no_rows_updated",
+    },);
+  }
 }
 
 /**

@@ -214,6 +214,12 @@ describe("safe-mode write gate", () => {
 
       expect(isWriteBlocked("POST", "/api/admin/integrity/other",),).toBe(true,);
       expect(isWriteBlocked("PUT", "/api/admin/integrity/recover",),).toBe(true,);
+      // Suffix-colliding paths are NOT exempt — the exemption is an exact set.
+      expect(isWriteBlocked("POST", "/api/plugin/evil/admin/integrity/recover",),).toBe(true,);
+      expect(isWriteBlocked("POST", "/api/admin/integrity/recover/extra",),).toBe(true,);
+      expect(isWriteBlocked("POST", "/api/v1/admin/integrity/recover/extra",),).toBe(true,);
+      // A write with no pathname cannot be the recover endpoint.
+      expect(isWriteBlocked("POST",),).toBe(true,);
     } finally {
       clearSafeMode();
     }
