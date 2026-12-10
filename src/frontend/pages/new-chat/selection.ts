@@ -73,6 +73,7 @@ export function renderSelected(ctx: NewChatCtx,): void {
     btn.className = "btn-icon";
     btn.style.cssText = "font-size:14px;width:18px;height:18px";
     btn.dataset["id"] = a.id;
+    // eslint-disable-next-line no-restricted-syntax -- static entity literal, no data interpolation
     btn.innerHTML = "&times;";
     btn.addEventListener("click", () => {
       const fn = (globalThis as Record<string, unknown>)["removeParticipant"];

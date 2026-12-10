@@ -41,6 +41,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
     if (arc === null) { throw new Error("Malformed JSON response",); }
 
     if (!arc.arc) {
+      // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
       container.innerHTML = "<div data-field='journey-empty'>No growth recorded yet.</div>";
       return;
     }
@@ -64,6 +65,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
       }</span></li>`
     ).join("",);
 
+    // eslint-disable-next-line no-restricted-syntax -- stage, description, axis, reason and recordedAt escapeHtml-d; rest is static markup
     container.innerHTML = `<div class="character-journey" data-testid="character-journey">` +
       `<h4 class="character-journey-title">Character Journey</h4>` +
       `<p class="character-journey-arc">Current arc: <strong>${escapeHtml(arc.arc.currentStage,)}</strong>` +
@@ -74,6 +76,7 @@ export async function loadCharacterJourney(modal: HTMLElement, id: string,): Pro
         : '<p class="character-journey-empty">No growth recorded yet.</p>') +
       `</div>`;
   } catch {
+    // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='journey-empty'>Journey unavailable.</div>";
   }
 }

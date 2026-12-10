@@ -85,6 +85,7 @@ export function filterCards(opts: FilterCardsOptions,): void {
       if (opts.emptyStyle) { empty.style.cssText = opts.emptyStyle; }
       else { empty.style.padding = "var(--space-12)"; }
 
+      // eslint-disable-next-line no-restricted-syntax -- emptyIcon/emptyTitle escapeHtml-d; only static page-supplied copy otherwise
       empty.innerHTML = `<div class="icon">${escapeHtml(opts.emptyIcon,)}</div><div class="title">${
         escapeHtml(opts.emptyTitle,)
       }</div>`;

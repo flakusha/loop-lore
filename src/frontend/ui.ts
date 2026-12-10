@@ -81,6 +81,7 @@ export function showToast(type: string, message: string,): void {
   close.className = "close";
   close.type = "button";
   close.setAttribute("aria-label", "Dismiss notification",);
+  // eslint-disable-next-line no-restricted-syntax -- static entity literal, no data interpolation
   close.innerHTML = "&times;";
 
   const dismiss = (): void => {

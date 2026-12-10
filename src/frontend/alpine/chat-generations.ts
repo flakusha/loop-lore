@@ -250,6 +250,7 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
 
     const html = `${statusHtml}${this._streamToolCalls.join("",)}${this._streamContent}`;
     if (DOMPurify) {
+      // eslint-disable-next-line no-restricted-syntax -- sanitized pattern: DOMPurify.sanitize(html, SANITIZE_CONFIG); text-only fallback below when sanitizer is unavailable
       container.innerHTML = DOMPurify.sanitize(html, SANITIZE_CONFIG,);
       return;
     }
