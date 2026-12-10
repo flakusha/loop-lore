@@ -3,9 +3,10 @@
 
 # TASK: 1.0.0 GAP: verify multi-assistant and multi-LLM chat rows
 
-**Status:** In Progress
+**Status:** Done
 **Status Note (2026-11-18):** Verification corrected the premise: all twelve variants are declared and selectable (`src/chat/types/variants.ts:83-216`, `src/frontend/pages/new-chat/entry-point.ts:19-32`) and per-actor model overrides exist. Open at that time: `gm_config.validation.harness` had a prompt consumer but no setter, and the participant picker had no actor-kind filter; both have since shipped.
 **Status Note (2026-11-29):** Both named legs verified on dev `d43023a2`: validation-harness capture (`src/views/new-chat.html:142-151`, `src/frontend/pages/new-chat/submit.ts:122-131`) and the actor-kind filter (`src/frontend/actor-kind.ts:26-39`, `src/frontend/pages/new-chat/selection.ts:233-257`, `src/frontend/alpine/chat-participants.ts:28-29,39-55`, row field `src/routes/chats/participants.ts:77-81`). The one uncovered leg — a filtered assistant row emitted as the chosen participant — is now tested at `src/frontend/alpine/chat-participants.test.ts:410-439`; details in `TASK-verify-actor-kind-participant-filter.md` and `.tmp/intercom/FIXED-actor-kind-filter-2026-11-29.md`.
+**Status Note (2026-12-10):** Flipped to Done (followups-1210 batch 2) — both legs re-verified in-branch: validation-harness setter sends `gmConfig.validation.harness` (`src/frontend/pages/new-chat/submit.ts:123-132`); picker filter `filterActorsByKind` (`src/frontend/actor-kind.ts:26-39`, assistant = `agent_type` Ai). Related `TASK-verify-actor-kind-participant-filter.md` and `TASK-expose-validation-harness-name.md` are Done.
 **Priority:** high
 **Effort:** Medium
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
@@ -20,6 +21,6 @@ Variants 6-12 are declared and selectable; both formerly open legs — the inert
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated
