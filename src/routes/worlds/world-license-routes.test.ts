@@ -113,6 +113,36 @@ describe("the world license routes", () => {
     expect(body.ok,).toBe(false,);
   });
 
+  test("reports no manifest before a license is set", async () => {
+    const res = await request("GET", `/api/worlds/${W1}/license/manifest`,);
+    expect(res.status,).toBe(404,);
+  });
+
+  test("reports no license to validate an import against", async () => {
+    const res = await request("POST", `/api/worlds/${W1}/license/validate-import`, {
+      declaredProhibitedUse: ["commercial",],
+    },);
+
+    expect(res.status,).toBe(404,);
+  });
+
+  test("permits an import use the license does not prohibit", async () => {
+    await request("PUT", `/api/worlds/${W1}/license`, {
+      spdxId: "MIT",
+      allowedUse: ["view",],
+      prohibitedUse: ["commercial",],
+    },);
+
+    const res = await request("POST", `/api/worlds/${W1}/license/validate-import`, {
+      declaredProhibitedUse: ["view",],
+    },);
+
+    expect(res.status,).toBe(200,);
+
+    const body = await res.json() as { ok: boolean };
+    expect(body.ok,).toBe(true,);
+  });
+
   test("lists the use-flag vocabulary", async () => {
     const res = await request("GET", `/api/worlds/${W1}/license/use-flags`,);
     expect(res.status,).toBe(200,);
