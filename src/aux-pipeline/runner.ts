@@ -15,6 +15,7 @@
  * Graceful degradation: any failure returns null — callers fall back.
  */
 import type { Kysely, } from "kysely";
+import { randomUUID, } from "node:crypto";
 import { type ResolvedModelRole, resolveModelRole, } from "../admin/model-roles";
 import type { Config, } from "../config/schema";
 import { ModelRole, } from "../db/enums-core";
@@ -194,7 +195,7 @@ export async function callAux(
     // slot until it returns (no abort is forwarded into the aux call).
     const failover = [{ name: auxRole.provider, provider, },];
     const mgr = getSchedulerManager();
-    const auxId = `${task}:${Date.now()}:${Math.random().toString(36,).slice(2,)}`;
+    const auxId = `${task}:${randomUUID()}`;
     const handle = mgr.submit({
       id: auxId,
       provider: auxRole.provider,

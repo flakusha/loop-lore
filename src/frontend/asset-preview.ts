@@ -54,7 +54,9 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
   if (!container) { return null; }
   const result = await safeFetch<string>("/partials/gallery/preview-modal", { parseJson: false, redirect: "follow", },);
   if (!result.ok) { return null; }
-  container.innerHTML = result.data as string;
+  // Same-origin static partial (src/partials/gallery/preview-modal.html): the chat SANITIZE_CONFIG allowlist would strip the modal controls, so a type gate (not a sanitizer) is the correct guard here — no `as` cast.
+  if (typeof result.data !== "string") { return null; }
+  container.innerHTML = result.data;
   if (globalThis.Alpine) {
     (globalThis.Alpine as { initTree(el: HTMLElement,): void }).initTree(container as HTMLElement,);
   }
