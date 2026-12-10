@@ -19,7 +19,7 @@ import type { DB, } from "../../db/schema";
 import { createRateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertAuthFactors, insertUsers, } from "../../test-utils/insert-helpers";
-import { handleVerifyFactor, } from "./verify";
+import { elevateSessionWithMfa, handleVerifyFactor, } from "./verify";
 
 /** Fixed epoch-ms start of the injected clock. */
 const T0 = 1_700_000_000_000;
@@ -349,5 +349,57 @@ describe("POST /api/v1/auth/factors/verify", () => {
       .executeTakeFirst();
 
     expect(factor?.verified_at,).toBe(T0,);
+  });
+});
+
+describe("elevateSessionWithMfa", () => {
+  test("re-signs the session with the method amr claim and auth_time", async () => {
+    const { userId, sessionId, } = await seedSession();
+    const res = await elevateSessionWithMfa({
+      database: db,
+      config: makeConfig(),
+      userId,
+      sessionId,
+      method: "mfa-totp",
+      now,
+    },);
+
+    expect(res.status,).toBe(200,);
+    const decoded = await verifyJwt({ secret: JWT_SECRET, token: await tokenFrom(res,), },);
+    expect(decoded.valid,).toBe(true,);
+    if (!decoded.valid) { throw new Error("minted token failed verification",); }
+    expect(decoded.payload.sub,).toBe(userId,);
+    expect(decoded.payload.amr,).toEqual(["mfa-totp",],);
+    expect(decoded.payload.auth_time,).toBe(Math.floor(T0 / 1000,),);
+  });
+
+  test("fails with 500 when the JWT secret is not configured", async () => {
+    const { userId, sessionId, } = await seedSession();
+    const config = { auth: { jwtSecret: "", jwtExpiresIn: 86_400, }, } as unknown as Config;
+    const res = await elevateSessionWithMfa({
+      database: db,
+      config,
+      userId,
+      sessionId,
+      method: "mfa-totp",
+      now,
+    },);
+
+    expect(res.status,).toBe(500,);
+    expect(res.headers.get("set-cookie",),).toBeNull();
+  });
+
+  test("unknown users read as not found and mint no cookie", async () => {
+    const res = await elevateSessionWithMfa({
+      database: db,
+      config: makeConfig(),
+      userId: "no-such-user",
+      sessionId: "sess-nope",
+      method: "mfa-totp",
+      now,
+    },);
+
+    expect(res.status,).toBe(404,);
+    expect(res.headers.get("set-cookie",),).toBeNull();
   });
 });

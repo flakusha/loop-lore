@@ -19,6 +19,7 @@ import {
   disableTotpFactor,
   enrollTotpFactor,
   listAuthFactors,
+  TOTP_ISSUER,
   verifyTotpFactor,
 } from "./totp-enrollment";
 
@@ -95,6 +96,18 @@ describe("enrollTotpFactor", () => {
     },),).rejects.toThrow("not configured",);
 
     expect(await db.selectFrom("auth_factors",).selectAll().execute(),).toHaveLength(0,);
+  });
+});
+
+describe("enrollTotpFactor default issuer", () => {
+  test("uses TOTP_ISSUER and the user id as account when labels are omitted", async () => {
+    const userId = await seedUser();
+    const enrolled = await enrollTotpFactor({ database: db, userId, encryptionKey: ENCRYPTION_KEY, now, },);
+    const query = new URLSearchParams(enrolled.otpauthUri.split("?",)[1],);
+    expect(query.get("issuer",),).toBe(TOTP_ISSUER,);
+    expect(enrolled.otpauthUri.startsWith(`otpauth://totp/${encodeURIComponent(TOTP_ISSUER,)}:${userId}?`,),).toBe(
+      true,
+    );
   });
 });
 
