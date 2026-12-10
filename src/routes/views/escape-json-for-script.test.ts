@@ -127,4 +127,14 @@ describe("layout identity interpolation", () => {
     expect(html,).toContain('globalThis.__USER_ID = "u-1";',);
     expect(html,).toContain('globalThis.__SESSION_ID = "s-2";',);
   }, 30_000,);
+
+  test("renders schema.org JSON-LD metadata", async () => {
+    const res = respond("<p>hi</p>", false, "T", "u-1", "s-2",);
+    const html = await res.text();
+
+    expect(html,).toContain('<script type="application/ld+json"',);
+    expect(html,).toContain('"@context":"https://schema.org"',);
+    expect(html,).toContain('"@type":"WebSite"',);
+    expect(html,).toContain('"name":"Loop Lore"',);
+  }, 30_000,);
 });
