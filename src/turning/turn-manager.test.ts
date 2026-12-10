@@ -340,6 +340,26 @@ describe("TurnManager", () => {
       expect(await tm.requestRegeneration("t1", "really bad",),).toBe(false,);
     });
 
+    test("concurrent calls at attempt=max-1 grant only one regeneration", async () => {
+      const { chatId, tm, } = await makeChat(undefined, { maxRegenerations: 2, },);
+      await tm.initialize();
+      // attempt = 1 = max - 1: exactly one more grant fits under the cap.
+      expect(await tm.requestRegeneration("t1", "bad",),).toBe(true,);
+
+      const rival = new TurnManager({ db, chatId, maxRegenerations: 2, },);
+      await rival.initialize();
+      const results = await Promise.all([
+        tm.requestRegeneration("t2", "race a",),
+        rival.requestRegeneration("t3", "race b",),
+      ],);
+
+      expect(results.filter(Boolean,),).toHaveLength(1,);
+
+      const fresh = new TurnManager({ db, chatId, },);
+      await fresh.initialize();
+      expect(fresh.stateSnapshot!.pendingRegeneration?.attempt,).toBe(2,);
+    });
+
     test("clearRegeneration resets pending", async () => {
       const { tm, } = await makeChat();
       await tm.initialize();
