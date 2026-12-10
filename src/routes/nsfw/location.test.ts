@@ -203,6 +203,27 @@ describe("location routes — PUT /api/nsfw/location/:locationId", () => {
     expect(atmosphere.comfortable,).toBe(50,);
   });
 
+  test("location in another user world -> 403, config not written", async () => {
+    const locationId = await seedLocation("putother",);
+    const strangerId = await seedUser("putotherstranger",);
+    const res = await makeApp(strangerId,).handle(
+      new Request(`http://localhost/api/nsfw/location/${locationId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ privacyLevel: "public", },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const row = await db
+      .selectFrom("location_nsfw_config",)
+      .select("privacy_level",)
+      .where("location_id", "=", locationId,)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
+  });
+
   test("NSFW disabled → 403", async () => {
     const userId = await seedUser("putdisabled",);
     const res = await makeApp(userId, makeConfig({ allowNsfw: false, },),).handle(

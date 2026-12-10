@@ -156,6 +156,33 @@ describe("encounter routes — GET /api/nsfw/encounters/:id", () => {
     expect(body.id,).toBe(encounter.id,);
     expect(body.status,).toBe("active",);
   });
+
+  test("encounter owned by another user -> 403", async () => {
+    const owner = await seedAuthorized("getother",);
+    const chatId = await seedChatWithConsent("getother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    const encounter = await createRes.json() as Record<string, unknown>;
+    const stranger = await seedAuthorized("getotherstranger",);
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/${String(encounter.id,)}`,),
+    );
+
+    expect(res.status,).toBe(403,);
+  });
 });
 
 describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
@@ -255,6 +282,45 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
 
     expect(row?.status,).toBe("completed",);
   });
+
+  test("advance on another user encounter -> 403, still active", async () => {
+    const owner = await seedAuthorized("advanceother",);
+    const chatId = await seedChatWithConsent("advanceother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    const encounter = await createRes.json() as Record<string, unknown>;
+    const encId = String(encounter.id,);
+    const stranger = await seedAuthorized("advanceotherstranger",);
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/${encId}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({},),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const row = await db
+      .selectFrom("nsfw_encounters",)
+      .select("status",)
+      .where("id", "=", encId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("active",);
+  });
 });
 
 describe("encounter routes — GET /api/nsfw/encounters/world/:worldId", () => {
@@ -302,6 +368,34 @@ describe("encounter routes — GET /api/nsfw/encounters/world/:worldId", () => {
     const { userId, worldId, } = await seedAuthorized("listworldempty",);
     const res = await makeApp(userId,).handle(
       new Request(`http://localhost/api/nsfw/encounters/world/${worldId}`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(await res.json(),).toEqual([],);
+  });
+
+  test("world list excludes encounters the caller is not a party to", async () => {
+    const owner = await seedAuthorized("listother",);
+    const chatId = await seedChatWithConsent("listother", owner.userId, owner.actorId,);
+    const createRes = await makeApp(owner.userId,).handle(
+      new Request("http://localhost/api/nsfw/encounters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({
+          chatId,
+          actorId: owner.actorId,
+          worldId: owner.worldId,
+          encounterType: "romantic",
+          participants: [owner.actorId,],
+        },),
+      },),
+    );
+
+    expect(createRes.status,).toBe(200,);
+    const stranger = await seedAuthorized("listotherstranger",);
+
+    const res = await makeApp(stranger.userId,).handle(
+      new Request(`http://localhost/api/nsfw/encounters/world/${owner.worldId}`,),
     );
 
     expect(res.status,).toBe(200,);
