@@ -2833,6 +2833,7 @@ describe("TotpVerifyBody", () => {
 
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.TotpVerifyBody,));
 });
+
 describe("tradeLineSchema", () => {
   test("accepts generated values", () => checkAllValid(routes_trade_shared.tradeLineSchema,));
 
@@ -3167,4 +3168,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 504 schemas discovered across 613 module(s).
+// 504 schemas discovered across 614 module(s).
