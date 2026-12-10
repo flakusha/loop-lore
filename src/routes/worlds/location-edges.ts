@@ -22,6 +22,7 @@ import {
   routeSpec,
 } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
+import type { WorldPermCheck, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
 
 /** Edge row as exposed over the wire (booleans decoded). */
@@ -93,13 +94,6 @@ interface CreateEdgeBody {
   requiresDiscovery?: boolean;
   cost?: unknown;
 }
-
-type WorldPermCheck = (
-  database: HandleOpts["database"],
-  worldId: string,
-  userId: string | null,
-  userRole: string | null,
-) => Promise<Response | null>;
 
 /**
  * Shared caller resolution + world-permission check.

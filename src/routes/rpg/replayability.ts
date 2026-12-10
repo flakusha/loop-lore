@@ -22,24 +22,12 @@
 import { Elysia, t, } from "elysia";
 import { ReplayabilityService, } from "../../rpg/replayability";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { forbiddenResponse, internalError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
 import { replayabilityPlaythroughRoutes, } from "./replayability-playthroughs";
 import { newGamePlusBody, } from "./replayability-schemas";
+import { requireOwnPlayer, } from "./require-own-player";
 import type { HandlerOpts, } from "./types";
-
-/**
- * Require `playerId` to equal the authenticated user; returns userId string
- * on success, else a Response.
- * @param ctx
- * @param playerId
- */
-function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  if (playerId !== userId) { return forbiddenResponse(); }
-  return userId;
-}
 
 /**
  * @param root0

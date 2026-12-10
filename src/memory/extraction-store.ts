@@ -35,7 +35,7 @@ export interface MemoryProvenance {
 /**
  * @returns logger scoped to the memory-extraction module
  */
-function getLog() {
+export function getLog() {
   return getLogger().child({ module: "memory-extraction", },);
 }
 

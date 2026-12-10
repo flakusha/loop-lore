@@ -20,19 +20,7 @@ import {
   playthroughsQuery,
   recordSecretBody,
 } from "./replayability-schemas";
-
-/**
- * Require `playerId` to equal the authenticated user; returns userId string
- * on success, else a Response.
- * @param ctx
- * @param playerId
- */
-function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  if (playerId !== userId) { return forbiddenResponse(); }
-  return userId;
-}
+import { requireOwnPlayer, } from "./require-own-player";
 
 /**
  * @param svc

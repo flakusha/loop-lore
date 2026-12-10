@@ -4,7 +4,6 @@
 import { Elysia, t, } from "elysia";
 import { checkChatAccess, joinParty, leaveParty, } from "../../chat/service";
 import { ChatParticipantRole, } from "../../db/enums";
-import { getLogger, type Logger, } from "../../logger";
 import { notifyChatInvite, } from "../../notifications/service";
 import {
   ChatIdParams,
@@ -24,12 +23,8 @@ import {
 } from "../http-utils";
 import { enforceNsfwConsentGate, } from "../messages/guards";
 import { requireChatManager, } from "./chat-manager-guard";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
-
-/** */
-function log(): Logger {
-  return getLogger().child({ module: "chats", },);
-}
 
 /**
  * @param opts

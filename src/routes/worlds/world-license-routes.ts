@@ -34,6 +34,7 @@ import {
   routeSpec,
 } from "../http-utils";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
+import type { WorldPermCheck, } from "./map-routes-shared";
 import type { HandleOpts, } from "./types";
 
 /** `t.UnionEnum` needs a non-empty TUPLE; `Object.values` widens to a plain
@@ -73,13 +74,6 @@ const LicenseBody = t.Object({
 const ValidateImportBody = t.Object({
   declaredProhibitedUse: t.Array(t.UnionEnum(USE_FLAGS_WIRE,),),
 },);
-
-type WorldPermCheck = (
-  database: HandleOpts["database"],
-  worldId: string,
-  userId: string | null,
-  userRole: string | null,
-) => Promise<Response | null>;
 
 /**
  * Build an Elysia beforeHandle gate from one world-permission check.

@@ -4,7 +4,6 @@
 import { Elysia, } from "elysia";
 import { recordTurnSkip, } from "../../chat/service/crud/turn-skip";
 import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
-import { getLogger, type Logger, } from "../../logger";
 import { createRateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
 import { ChatIdParams, TurnSkipBody, } from "../../validation/schemas";
 import {
@@ -13,15 +12,11 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
 /** Per-user + per-chat skip budget: 10 events / minute. */
 const turnSkipLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 10, },);
-
-/** Logger bound to the chats module namespace. */
-function log(): Logger {
-  return getLogger().child({ module: "chats", },);
-}
 
 /**
  * Mount POST /api/chats/:id/turn-skip on a parent Elysia app.

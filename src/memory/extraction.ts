@@ -12,18 +12,10 @@ import { callAux, } from "../aux-pipeline";
 import { resolveClassifierPrompt, } from "../aux-pipeline/class-template-resolver";
 import type { DB, } from "../db";
 import type { GenerationMessage, } from "../generation/gen-types-options";
-import { getLogger, } from "../logger";
 import { jsonParseOr, } from "../utils";
 import { sanitizeEmotionImpact, } from "./emotion-impact";
-import { resolveReviewStatus, storeMemories, } from "./extraction-store";
+import { getLog, resolveReviewStatus, storeMemories, } from "./extraction-store";
 import type { ExtractedMemory, ExtractionOpts, } from "./types";
-
-/**
- * @returns logger scoped to the memory-extraction module
- */
-function getLog() {
-  return getLogger().child({ module: "memory-extraction", },);
-}
 
 /**
  * Extract memories from an AI response.

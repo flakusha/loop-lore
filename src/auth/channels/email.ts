@@ -14,8 +14,8 @@ import type { DB, } from "../../db/schema";
 import type { MessageBridge, } from "../../integrations/bridge";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createRateLimiter, } from "../../middleware/rate-limit";
-import { issueChallenge, } from "../factors/challenge";
-import type { ChallengeError, ChallengeResult, IssuedChallenge, } from "../factors/types";
+import { fail, issueChallenge, } from "../factors/challenge";
+import type { ChallengeResult, IssuedChallenge, } from "../factors/types";
 
 /** `system_config` key holding the MFA sender address (admin-override layer). */
 export const MFA_EMAIL_SENDER_KEY = "integrations.email.mfa_sender";
@@ -104,10 +104,6 @@ export interface SendMfaEmailOptions {
   limiter?: RateLimiter;
   ttlMs?: number;
   now?: () => number;
-}
-
-function fail(code: ChallengeError["code"], message: string,): { ok: false; error: ChallengeError } {
-  return { ok: false, error: { code, message, }, };
 }
 
 /** Issue an MFA challenge and deliver its code to `toEmail` via the bridge.

@@ -21,12 +21,12 @@ import type { MemoryType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { registerProvider, unregisterProvider, } from "../generation/providers/registry";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../generation/providers/types";
-import { createLogger, } from "../logger";
+import { createLogger, getLogger, setGlobalLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { extractAndStoreMemories, extractMemories, } from "./extraction";
 import { extractFromBurst, } from "./extraction-burst";
-import { storeMemories, } from "./extraction-store";
+import { getLog, storeMemories, } from "./extraction-store";
 
 /**
  * Cast a raw string to MemoryType. The storing tests deliberately pass
@@ -94,6 +94,39 @@ function resetStub(): void {
   stubThrows = false;
   lastRequest = undefined;
 }
+
+describe("getLog", () => {
+  it("logs under the memory-extraction module", async () => {
+    let prevRoot: ReturnType<typeof getLogger> | undefined;
+    try {
+      prevRoot = getLogger();
+    } catch {
+      prevRoot = undefined;
+    }
+
+    const seen: Array<{ message: unknown; module?: string }> = [];
+    const root = createLogger({ level: "info", console: false, },);
+    root.addTransport({
+      name: "probe",
+      async write(entry,) {
+        seen.push(entry,);
+      },
+      async flush() {},
+    },);
+
+    setGlobalLogger(root,);
+
+    try {
+      getLog().info("probe-message",);
+      await root.flush();
+
+      expect(seen.map((entry,) => entry.message),).toEqual(["probe-message",],);
+      expect(seen[0]?.module,).toBe("memory-extraction",);
+    } finally {
+      setGlobalLogger(prevRoot ?? createLogger({ level: "error", },),);
+    }
+  });
+});
 
 describe("extractMemories", () => {
   let db: Kysely<DB>;

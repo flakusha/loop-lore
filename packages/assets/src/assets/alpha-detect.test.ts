@@ -8,7 +8,7 @@
  * fixtures, no decoder. Short/empty inputs must return false, never throw.
  */
 import { describe, expect, test, } from "bun:test";
-import { detectGifAlpha, detectPngAlpha, detectWebpAlpha, } from "./alpha-detect";
+import { detectGifAlpha, detectPngAlpha, detectWebpAlpha, readUint32BE, readUint32LE, } from "./alpha-detect";
 
 /** Minimal PNG: 33-byte header with a chosen color type, plus extra chunks. */
 function png(colorType: number, extra: number[] = [],): Uint8Array {
@@ -143,6 +143,20 @@ describe("detectWebpAlpha", () => {
 
   test("false (no throw) on empty input", () => {
     expect(detectWebpAlpha(new Uint8Array(0,),),).toBe(false,);
+  });
+});
+
+describe("readUint32BE / readUint32LE", () => {
+  test("read the same 4 bytes in either endianness", () => {
+    const buf = new Uint8Array([0x12, 0x34, 0x56, 0x78,],);
+    expect(readUint32BE(buf, 0,),).toBe(0x12_34_56_78,);
+    expect(readUint32LE(buf, 0,),).toBe(0x78_56_34_12,);
+  });
+
+  test("honour the offset and stay unsigned", () => {
+    const buf = new Uint8Array([0x00, 0x00, 0xff, 0xff, 0xff, 0xff,],);
+    expect(readUint32BE(buf, 2,),).toBe(0xffff_ffff,);
+    expect(readUint32LE(buf, 2,),).toBe(0xffff_ffff,);
   });
 });
 

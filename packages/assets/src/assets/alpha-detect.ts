@@ -16,7 +16,7 @@ const TRNSSIG = 0x74_52_4E_53; // 'tRNS' in big-endian
  * @param offset
  * @returns number
  */
-function readUint32BE(buf: Uint8Array, offset: number,): number {
+export function readUint32BE(buf: Uint8Array, offset: number,): number {
   return ((buf[offset]! << 24) | (buf[offset + 1]! << 16) | (buf[offset + 2]! << 8) | buf[offset + 3]!) >>> 0;
 }
 
@@ -25,7 +25,7 @@ function readUint32BE(buf: Uint8Array, offset: number,): number {
  * @param offset
  * @returns number
  */
-function readUint32LE(buf: Uint8Array, offset: number,): number {
+export function readUint32LE(buf: Uint8Array, offset: number,): number {
   return ((buf[offset + 3]! << 24) | (buf[offset + 2]! << 16) | (buf[offset + 1]! << 8) | buf[offset]!) >>> 0;
 }
 

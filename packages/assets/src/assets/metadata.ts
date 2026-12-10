@@ -7,7 +7,7 @@
  * No external dependencies — reads binary headers directly.
  * Supports: PNG, JPEG, WebP, GIF. Alpha detection lives in ./alpha-detect.
  */
-import { detectGifAlpha, detectPngAlpha, detectWebpAlpha, } from "./alpha-detect";
+import { detectGifAlpha, detectPngAlpha, detectWebpAlpha, readUint32BE, readUint32LE, } from "./alpha-detect";
 import { decodeTextChunk, ZTXTSIG, } from "./png-text-chunk";
 
 /** */
@@ -37,15 +37,6 @@ function readUint16BE(buf: Uint8Array, offset: number,): number {
  * @param offset
  * @returns void
  */
-function readUint32BE(buf: Uint8Array, offset: number,): number {
-  return ((buf[offset]! << 24) | (buf[offset + 1]! << 16) | (buf[offset + 2]! << 8) | buf[offset + 3]!) >>> 0;
-}
-
-/**
- * @param buf
- * @param offset
- * @returns void
- */
 function readUint16LE(buf: Uint8Array, offset: number,): number {
   return (buf[offset + 1]! << 8) | buf[offset]!;
 }
@@ -57,15 +48,6 @@ function readUint16LE(buf: Uint8Array, offset: number,): number {
  */
 function readUint24LE(buf: Uint8Array, offset: number,): number {
   return (buf[offset]! | (buf[offset + 1]! << 8) | (buf[offset + 2]! << 16)) >>> 0;
-}
-
-/**
- * @param buf
- * @param offset
- * @returns decoded value
- */
-function readUint32LE(buf: Uint8Array, offset: number,): number {
-  return ((buf[offset + 3]! << 24) | (buf[offset + 2]! << 16) | (buf[offset + 1]! << 8) | buf[offset]!) >>> 0;
 }
 
 /**

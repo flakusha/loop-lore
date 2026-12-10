@@ -203,7 +203,7 @@ export function warnUnknownClassifierServes(raw: Record<string, unknown>,): void
  * @param a
  * @param b
  */
-function levenshtein(a: string, b: string,): number {
+export function levenshtein(a: string, b: string,): number {
   let prev: number[] = Array.from({ length: b.length + 1, }, (_, i,) => i,);
   for (let i = 1; i <= a.length; i++) {
     const curr: number[] = [i,];
