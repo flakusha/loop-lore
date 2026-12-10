@@ -244,6 +244,8 @@ export const checks = {
   "frontend - minify parity": "bun run scripts/check-html-minify-parity.ts",
   // Blocking: unescaped server-derived data in innerHTML is a stored-XSS vector.
   "frontend - innerHTML xss": "bun run scripts/check-frontend-innerhtml-xss.ts",
+  // Blocking: x-html is Alpine innerHTML — only audited-safe renderers allowed.
+  "frontend - x-html allowlist": "bun run scripts/check-frontend-xhtml-allowlist.ts",
   // Browser baseline: one serial gate runs the complete Playwright surface.
   // Built lazily by `e2eBrowserCommand()` in gates.mjs, like the coverage gate,
   // so it can narrow to the specs `--diff-base` touched.
