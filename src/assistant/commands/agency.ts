@@ -21,11 +21,12 @@ import {
   setStoryPointCap,
   spendStoryPoints,
 } from "../../services/agency/story-points";
+import { toNumberOr, } from "../../utils/parse-number";
 import { type CommandResult, registerCommand, } from "./registry";
 
 function parseAmount(raw: string | undefined,): number | null {
   if (raw === undefined) { return null; }
-  const n = Number(raw,);
+  const n = toNumberOr(raw, Number.NaN,);
   if (!Number.isFinite(n,) || !Number.isInteger(n,)) { return null; }
   return n;
 }

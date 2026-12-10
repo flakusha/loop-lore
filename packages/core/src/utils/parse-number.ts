@@ -71,3 +71,20 @@ export function parseFloatOr(text: string, fallback: number,): number {
   const result = safeParseFloat(text,);
   return result.ok ? result.value : fallback;
 }
+
+/**
+ * Coerce a value to a finite number, falling back on invalid input.
+ *
+ * Numeric-input sibling of `parseFloatOr`: plain `Number()` semantics apply
+ * (whitespace trimmed, `0x10`/`1e3` accepted, `""` and `null` are 0), so every
+ * value that coerces to a finite number round-trips unchanged; only NaN and
+ * ±Infinity fall back. Pass `Number.NaN` as the fallback to keep a caller's
+ * own `Number.isFinite`/integer reject branch in charge.
+ * @param value - Raw input to coerce.
+ * @param fallback - Value returned when the coercion is not a finite number.
+ * @returns Finite number or `fallback`.
+ */
+export function toNumberOr(value: unknown, fallback: number,): number {
+  const asNumber = Number(value,);
+  return Number.isFinite(asNumber,) ? asNumber : fallback;
+}

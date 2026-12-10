@@ -8,6 +8,7 @@
 
 import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "../config/sections/menu-data";
 import { PROMPT_BUDGET_BOUNDS, } from "../config/sections/prompt";
+import { toNumberOr, } from "../utils/parse-number";
 import type { ConfigEntry, } from "./config";
 
 /** Keys whose values must never leave the server in cleartext. */
@@ -59,7 +60,7 @@ const SUPPORTED_AGE_GATE_MODES: ReadonlySet<string> = new Set([
  */
 export function validateEditableConfigValue(key: string, raw: unknown,): string | null {
   if (key === AGE_GATE_MIN_AGE_KEY) {
-    const minimumAge = Number(raw,);
+    const minimumAge = toNumberOr(raw, Number.NaN,);
     if (!Number.isInteger(minimumAge,) || minimumAge < 1 || minimumAge > 150) {
       return `Invalid ${key}: expected an integer between 1 and 150`;
     }
@@ -85,7 +86,7 @@ export function validateEditableConfigValue(key: string, raw: unknown,): string 
 
   if (!BUDGET_CONFIG_KEYS.has(key,)) { return null; }
 
-  const budget = Number(raw,);
+  const budget = toNumberOr(raw, Number.NaN,);
   if (
     !Number.isInteger(budget,) ||
     budget < PROMPT_BUDGET_BOUNDS.min ||

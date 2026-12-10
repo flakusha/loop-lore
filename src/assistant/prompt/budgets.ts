@@ -21,6 +21,7 @@ import { getConfigValue, } from "../../admin/config";
 import { EDITABLE_SYSTEM_CONFIG_KEYS, } from "../../config/sections/menu-data";
 import { effectivePromptBudget, } from "../../config/sections/prompt";
 import type { DB, } from "../../db/schema";
+import { toNumberOr, } from "../../utils/parse-number";
 import type { AssembleContext, } from "./types";
 
 /** Prompt sections whose token budget honours the per-world ratio. */
@@ -69,7 +70,7 @@ export async function resolveSectionBudget(
     : EDITABLE_SYSTEM_CONFIG_KEYS.memoryTokenBudget;
 
   const stored = await getConfigValue(ctx.db, key,);
-  const parsed = stored ? Number(stored,) : undefined;
+  const parsed = stored ? toNumberOr(stored, Number.NaN,) : undefined;
   const base = parsed !== undefined && Number.isFinite(parsed,) ? parsed : configured;
 
   const ratio = await worldBudgetRatio(ctx.db, ctx.chat.world_id,);

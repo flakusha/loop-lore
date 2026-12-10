@@ -19,6 +19,7 @@ import {
 } from "../../integrations/harness/dispatch";
 import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
+import { toNumberOr, } from "../../utils/parse-number";
 import { type CommandContext, type CommandResult, registerCommand, } from "./registry";
 
 /** A harness turn may run for minutes - the guard's default 10s is too short. */
@@ -57,7 +58,7 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     const [flag, value, ...tail] = words;
     if (value === undefined) { break; }
     if (flag === "--priority") {
-      const priority = Number(value,);
+      const priority = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(priority,)) {
         return {
           handled: true,
