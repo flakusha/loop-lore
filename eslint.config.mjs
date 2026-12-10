@@ -407,7 +407,6 @@ export default [
   // Specific source files with JSON.parse/stringify or fetch
   {
     files: [
-      "src/chat/music-links.ts",
       "src/utils.ts",
     ],
     rules: {
