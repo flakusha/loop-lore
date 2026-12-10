@@ -135,7 +135,7 @@ async function renderPreviewBody(
  */
 export async function openAssetPreview(id: string,): Promise<void> {
   try {
-    const res = await feFetch(`/api/v1/assets/${id}`,);
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(id,)}`,);
     if (!res.ok) { return; }
     const parsed = await safeResponseJson(res,) as any;
     if (parsed === null) { throw new Error("Malformed JSON response",); }
@@ -208,7 +208,7 @@ export async function deleteAssetPreview(): Promise<boolean> {
   if (!a?.id || !confirm("Delete this asset?",)) { return false; }
   const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${a.id}`, { method: "DELETE", },);
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(a.id,)}`, { method: "DELETE", },);
     if (res.ok) {
       document.querySelector("#preview-modal",)?.classList.remove("open",);
       globalThis.__previewAsset = null;
