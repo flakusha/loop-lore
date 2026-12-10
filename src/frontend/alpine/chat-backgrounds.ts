@@ -9,6 +9,7 @@
 // calling loadBackground() after a location change reflects the switch.
 import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
+import { t, } from "./i18n";
 import { jsonBody, } from "./json";
 import { log as rootLog, } from "./logger";
 import type { ChatState, } from "./types";
@@ -43,6 +44,8 @@ export const chatBackgrounds:
     _backgrounds: [] as ChatBackgroundRow[],
     _backgroundsLoading: false,
     _backgroundsOpen: false,
+    _backgroundPrompt: "",
+    _backgroundGenerating: false,
 
     /**
      * Raw-asset URL for the chat's current background. Derived from reactive
@@ -149,6 +152,58 @@ export const chatBackgrounds:
         if (res.ok) { this._background = null; }
       } catch (error) {
         log.warn("removeBackground failed", { error: String(error,), },);
+      }
+    },
+
+    /**
+     * Generate a backdrop with the configured image engine and set it as the
+     * chat background. The backend binds the first persisted image when
+     * `setAsChatBackground` is set.
+     * @returns {Promise<void>}
+     */
+    async generateBackgroundFromPrompt() {
+      if (!this.activeChat) { return; }
+      if (this._backgroundGenerating) { return; }
+      const prompt = this._backgroundPrompt.trim();
+      if (!prompt) {
+        this.$dispatch?.("show-toast", {
+          type: "warning",
+          message: "Enter a prompt to generate a background.",
+        },);
+
+        return;
+      }
+
+      this._backgroundGenerating = true;
+      try {
+        const res = await apiFetch("/api/v1/generation/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", },
+          body: jsonBody({ chatId: this.activeChat, prompt, setAsChatBackground: true, },),
+        },);
+
+        if (res.ok) {
+          this._backgroundPrompt = "";
+          await this.loadBackground();
+          await this.loadBackgrounds();
+          this.$dispatch?.("show-toast", { type: "info", message: "Background generated.", },);
+        } else if (res.status === 501) {
+          this.$dispatch?.("show-toast", {
+            type: "info",
+            message: t("toasts.imageGenerationNotConfigured",),
+          },);
+        } else {
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
+          this.$dispatch?.("show-toast", {
+            type: "error",
+            message: err.error || "Failed to generate background.",
+          },);
+        }
+      } catch {
+        this.$dispatch?.("show-toast", { type: "error", message: "Network error generating background.", },);
+      } finally {
+        this._backgroundGenerating = false;
       }
     },
   };
