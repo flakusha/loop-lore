@@ -62,6 +62,23 @@ describe("isAllowlisted", () => {
     }
   });
 
+  test("allows the public account-code flows for logged-out callers", () => {
+    for (
+      const p of [
+        "/api/auth/email/verify/request",
+        "/api/v1/auth/email/verify/request",
+        "/api/auth/email/verify",
+        "/api/v1/auth/email/verify",
+        "/api/auth/password/forgot",
+        "/api/v1/auth/password/forgot",
+        "/api/auth/password/reset",
+        "/api/v1/auth/password/reset",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(true,);
+    }
+  });
+
   test("allows infra probes and discovery", () => {
     for (
       const p of [
