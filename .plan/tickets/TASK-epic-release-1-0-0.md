@@ -23,9 +23,9 @@ Theme tickets (this release scope):
 GAP tickets (2026-11-11):
 
 1. TASK-1-0-0-gap-unified-cross-surface-omni-search.md (issue 9d90969) — Done
-2. TASK-1-0-0-gap-sd-cpp-local-image-wiring-as-owned-scope.md (issue 4bd966e) — Done for the owned discovery/setup/failover slice; listed remainders are separate tickets
+2. TASK-1-0-0-gap-sd-cpp-local-image-wiring-as-owned-scope.md (issue 4bd966e) — Done for the owned discovery/setup/failover slice; listed remainders are separate tickets. (Note 2026-12-10: ComfyUI auto-start and image-edit provider already on dev; sd.cpp matting post-1.0.0 per operator ruling.)
 3. TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md (issue 2f405b6) — Done (2026-12-10): variants selectable; validation-harness setter shipped (`src/frontend/pages/new-chat/submit.ts:123-132`) and picker actor-kind filter shipped (`src/frontend/actor-kind.ts:26-39`)
-4. TASK-1-0-0-gap-backup-restore-before-1-0-0-required-unstarted.md (issue 942d357) — Done; download/upload, scheduling and admin UI deferred
+4. TASK-1-0-0-gap-backup-restore-before-1-0-0-required-unstarted.md (issue 942d357) — Done; HTTP layer (`src/routes/admin/db-backup.ts`), scheduling (wired) and admin panel landed on dev — item CLOSED 2026-12-10 per operator ruling
 5. TASK-1-0-0-gap-vn-custom-typeable-choices.md — Done; closes the VN Required line's custom-typeable leg (typed question answers + typed branching actions, provenance-flagged; branch vn-free-text-choices)
 6. TASK-1-0-0-gap-omni-search-frontend-consumer.md (issue 91d9e08) — Done; Alpine search callers and the browser flow use the unified endpoint.
 MFA (deferred-then-approved 2026-11-11): TASK-1-0-0-mfa-email-messenger-code-channel-first-metaapplication.md — Done for email/messenger code delivery; TOTP later. Dedicated operator docs now exist (`docs/guide/mfa.md:4-32`); the earlier "still absent" note was stale.
@@ -54,6 +54,19 @@ Resolved items 4–7 are recorded in the decision log below; only operator-owned
 - Still open before scope can close: the explicit Not-Started epic OUT slug list — `TASK-decide-1-0-0-epic-scope-exclusions.md` recorded a partial ruling on 2026-11-19 and deliberately did not invent the remaining slugs. Dedicated MFA operator docs are no longer missing: they shipped (`docs/guide/mfa.md:4-32`).
 - Remaining operator items (status-vocab enforcement, actor-kind verification, init-image affordance, H18 path hygiene) stay deferred per their existing tickets.
 
+## Decision log (2026-12-10)
+
+- (1.1) Ticket-index split: **stays REQUIRED for 1.0.0** (supersedes the SCHEDULE phrasing). Upstream giwt shard support is the scheduled prerequisite, tracked as a cross-repo lane; `TASK-split-ticket-index-before-1-0-0.md` records it.
+- (1.2) Status vocabulary: **migrate all tickets to the 6-token status enum, then hard gate**. Migration first (sibling lane), enforcement gate after the enum lands.
+- (1.3) Theme-5 contract gate AC6: **DESCOPED from 1.0.0**. Note added on the theme-5 ticket; AC box left unticked.
+- (1.4) Encryption-at-rest default: **flips to `standard`, SMK required** (implementation lane `t1-encryption-flip-1210`; startup warnings included).
+- (1.5) "Transient" travel: **left undefined for 1.0.0** — no spec, no blocking ticket; the Required line keeps the note only.
+- (1.6) Assistant→char impersonation: **REQUIRED and being implemented** (operator correction; earlier "not required" answer was an error). Lane `t1-assistant-impersonation-1210`.
+- (1.7) Backup HTTP layer: **CLOSED** — `src/routes/admin/db-backup.ts` (download/upload/restore routes) landed on dev, scheduler wired (`src/resource/backup-scheduler.ts` + `src/cron/boot.ts`), admin panel landed; follow-up ticket `TASK-backup-download-upload-scheduling-and-admin-panel-follow-up.md` is Done.
+- (1.8) TOTP: **ruling pending** with the operator; email/messenger code channel remains the shipped MFA path.
+- (1.9) sd.cpp: **ComfyUI auto-start and the image-edit provider are already on dev**; sd.cpp matting is **post-1.0.0**.
+- (1.11) Middleware M3/M7/M8/M9: **ruling pending** with the operator.
+
 Related: .tmp/research/release-1.0.0-roadmap.md
 
 ## Operator-approved scope (2026-11-11)
@@ -64,8 +77,8 @@ Required (32, grouped) — verbatim at .tmp/intercom/RELEASE-1.0.0.md:
 - VN mode: VN mode + story generation with limited/custom-typeable choices.
 - Users + setup: multi-user + permission gating + solo 1-user; out-of-box config + empty-state recovery.
 - Memory + context + privacy: chat/harness memory + linkage/drop/search; rotation/invisible compaction; msg compression/encryption-at-rest + access gating.
-- World + lore: location/locationless + transient travel + fractal locations; lore/memories/event propagation.
-- Characters + impersonation: full character system (create/edit/emotion/state/stats/specs/loadouts/ref/voice/greeting); world-level memories; user->char + assistant->char impersonation.
+- World + lore: location/locationless + transient travel + fractal locations; lore/memories/event propagation. (Note 2026-12-10: "transient" travel left undefined for 1.0.0 per operator ruling — decision log.)
+- Characters + impersonation: full character system (create/edit/emotion/state/stats/specs/loadouts/ref/voice/greeting); world-level memories; user->char + assistant->char impersonation. (Note 2026-12-10: assistant→char impersonation is REQUIRED and being implemented per operator ruling — decision log.)
 - Platform tail: gallery (frontend/caption/metadata/assistant-loop/download/encrypt); search utilities; llama-swap local LLM + sd.cpp/comfyui; RSI + ACP/SDK harness + consent; grading/autoroute; orchestration; web+TUI; settings; backup/recovery; logging; image/audio gen.
 
 Desirable (11): fast finalize/gates; db slicing/sharding; gaming mechanics; engine export/RenPy; 2d/3d content; 2d/3d canvas; wasm egui; rpg rules; compacted migrations; nsfw; multi-instance federation.

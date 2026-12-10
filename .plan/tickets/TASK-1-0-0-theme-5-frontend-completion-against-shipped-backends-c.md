@@ -14,6 +14,7 @@ Rationale: Cheapest user-visible wins are UI over already-wired backends (age-ga
 Feeds: epic-priority-analysis §B1/C1 (age-gate); matrix-frontend-backend-integration (23 epics, contract gate); matrix-cross-mechanics §0.1.0 alignment (NSFW x chat, gallery x chat, assistant-tooling x wizards, memory+template x chat); next-epic-selection §2(d) collision warning; parked branches per receipt
 
 AC6 Frontend completion: age-gate UI enforced against the shipped backend (minor flow blocked without birth_date/acceptance); API-contract gate green across the 23-epic frontend surface; no parked-branch file collisions at landing.
+Note 2026-12-10: DESCOPED for 1.0.0 by operator ruling 2026-12-10 (decision log, tracker).
 
 Related: .tmp/research/release-1.0.0-roadmap.md
 Scope note: serves Required gallery/search/frontend-completion items (UI over shipped backends).

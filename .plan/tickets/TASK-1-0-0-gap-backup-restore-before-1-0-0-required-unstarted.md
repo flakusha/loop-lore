@@ -16,6 +16,7 @@ Required claims data resilience but epic-database-backup-recovery.md and epic-db
 **Context:**
 
 (see Implementation note below)
+Note 2026-12-10: HTTP layer + scheduling + admin panel landed on dev; item closed 2026-12-10.
 
 **Acceptance Criteria:**
 
