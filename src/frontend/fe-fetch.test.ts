@@ -133,6 +133,25 @@ describe("idempotency key", () => {
     );
   });
 
+  test("mints a key without crypto.randomUUID (insecure context)", async () => {
+    const { feFetch, } = await importFeFetch();
+    const real = globalThis.crypto.randomUUID;
+    (globalThis.crypto as { randomUUID: unknown }).randomUUID = () => {
+      throw new TypeError("not available in insecure contexts",);
+    };
+
+    try {
+      await feFetch("/x", { idempotencyKey: true, },);
+    } finally {
+      (globalThis.crypto as { randomUUID: unknown }).randomUUID = real;
+    }
+
+    const headers = calls[0]!.opts.headers as Headers;
+    expect(headers.get("Idempotency-Key",),).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
   test("uses a caller-supplied string key verbatim", async () => {
     const { feFetch, } = await importFeFetch();
     await feFetch("/x", { idempotencyKey: "my-key", },);

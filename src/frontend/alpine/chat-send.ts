@@ -187,7 +187,7 @@ export const chatSendMethods: Partial<ChatState> & ThisType<ChatState> = {
     // One key per send, shared by header + body: the server's header cache
     // (10s window) and the DB unique index (migration 045) then coalesce the
     // same logical turn instead of minting independent keys per layer.
-    const idempotencyKey = crypto.randomUUID();
+    const idempotencyKey = browserRandomUUIDv7();
     // The exact serialized body of the LAST post attempt. The offline gate
     // enqueues these bytes so a drained replay is identical to the original
     // send (encryption included) and the intake idempotency coalesces it.

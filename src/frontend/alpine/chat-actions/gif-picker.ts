@@ -164,7 +164,7 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
     try {
       // safeFetch is text/JSON-only; the GIF binary re-upload needs Response.blob().
       // eslint-disable-next-line no-restricted-syntax
-      const downloaded = await fetch(result.url,);
+      const downloaded = await fetch(result.url, { signal: AbortSignal.timeout(10_000,), },);
       if (!downloaded.ok) {
         this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
         return;
