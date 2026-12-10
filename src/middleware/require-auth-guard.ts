@@ -268,9 +268,12 @@ function isOpenPluginRoute(method: string, pathname: string,): boolean {
  * prefix path only; prefix entries also match their subpaths). */
 function matchesAllowEntry(entry: AllowEntry, pathname: string,): boolean {
   const base = entry.prefix.endsWith("/",) ? entry.prefix.slice(0, -1,) : entry.prefix;
-  if (entry.exact) { return pathname === base; }
+  // Ignore ONE trailing slash so `/x/` and `/x` authorize identically; no
+  // other normalization (no case folding, no prefix widening).
+  const path = pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+  if (entry.exact) { return path === base; }
 
-  return pathname === base || pathname.startsWith(base + "/",);
+  return path === base || path.startsWith(base + "/",);
 }
 
 export function isAllowlisted(method: string, pathname: string, userRole: string | null,): boolean {

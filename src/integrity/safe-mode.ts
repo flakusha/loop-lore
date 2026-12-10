@@ -20,13 +20,22 @@ const RECOVER_PATHS = new Set([
   "/api/v1/admin/integrity/recover",
 ],);
 
+/** Ignore ONE trailing slash so `/x/` and `/x` are the same route. Nothing
+ * else is normalized: root, doubled slashes, case and query stay untouched. */
+function withoutTrailingSlash(pathname: string,): string {
+  return pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+}
+
 /**
  * Whether this request must be rejected under safe mode.
  * @param method - HTTP method.
  * @param pathname - Request pathname; the integrity-recover POST is exempt.
  */
 export function isWriteBlocked(method: string, pathname?: string,): boolean {
-  if (pathname !== undefined && RECOVER_PATHS.has(pathname,) && method.toUpperCase() === "POST") {
+  if (
+    pathname !== undefined && RECOVER_PATHS.has(withoutTrailingSlash(pathname,),) &&
+    method.toUpperCase() === "POST"
+  ) {
     return false;
   }
 
