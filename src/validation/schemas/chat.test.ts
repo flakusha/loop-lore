@@ -137,15 +137,15 @@ describe("ChatUpdateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("quickReplies accepts a large array (no maxItems cap)", () => {
-    // Pin the lack of maxItems: 1000-item arrays are accepted at the
-    // validation layer. Downstream rendering/UI must enforce its own cap.
+  test("quickReplies rejects a large array (200-row cap)", () => {
+    // The list is capped at 200 rows at the validation layer; the exact
+    // boundary lives in ./chat.bounds.test.ts.
     const many = Array.from({ length: 1000, }, (_, i,) => ({
       label: `q${i}`,
       command: `cmd${i}`,
     }),);
 
-    expect(Value.Check(ChatUpdateBody, body({ quickReplies: many, },),),).toBe(true,);
+    expect(Value.Check(ChatUpdateBody, body({ quickReplies: many, },),),).toBe(false,);
   });
 
   test("quickReplies accepts null (clear)", () => {

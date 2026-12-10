@@ -76,3 +76,76 @@ describe("GmConfigSchema llmConfig/outputStyle bounds", () => {
     expect(Value.Check(GmConfigSchema, { outputStyle: { customInstruction: "x".repeat(5001,), }, },),).toBe(false,);
   });
 });
+
+describe("GmConfigSchema actorModels / humanGM / vnTypewriterSpeed bounds", () => {
+  /**
+   * @param model
+   * @param provider
+   */
+  const slot = (model = "m", provider = "p",) => ({ model, provider, });
+
+  /**
+   * Per-actor model overrides for `count` actors.
+   * @param count
+   */
+  function perActor(count: number,): Record<string, { model: string; provider: string }> {
+    return Object.fromEntries(
+      Array.from({ length: count, }, (_, i,) => [`actor-${i}`, slot(),],),
+    );
+  }
+
+  test("accepts actorModels at the participant and model/provider caps", () => {
+    const actors = perActor(200,);
+    actors["actor-0"] = slot("m".repeat(256,), "p".repeat(128,),);
+    expect(Value.Check(GmConfigSchema, { actorModels: actors, },),).toBe(true,);
+  });
+
+  test("accepts the empty slot the settings modal keeps for unassigned actors", () => {
+    expect(Value.Check(GmConfigSchema, { actorModels: { "actor-1": slot("", "",), }, },),).toBe(true,);
+  });
+
+  test("rejects actorModels above the participant cap", () => {
+    expect(Value.Check(GmConfigSchema, { actorModels: perActor(201,), },),).toBe(false,);
+  });
+
+  test("rejects actorModels entries above the shared model/provider caps", () => {
+    expect(Value.Check(GmConfigSchema, { actorModels: { a: slot("m".repeat(257,),), }, },),).toBe(false,);
+    expect(Value.Check(GmConfigSchema, { actorModels: { a: slot("m", "p".repeat(129,),), }, },),).toBe(false,);
+  });
+
+  test("llmConfig and actorModels accept the same at-cap model and provider", () => {
+    const { model, provider, } = slot("m".repeat(256,), "p".repeat(128,),);
+    expect(
+      Value.Check(GmConfigSchema, {
+        llmConfig: { model, provider, systemPrompt: "", temperature: 1, maxTokens: 1, },
+        actorModels: { a: { model, provider, }, },
+      },),
+    ).toBe(true,);
+  });
+
+  test("bounds humanGM.actorId at 256 chars", () => {
+    expect(
+      Value.Check(GmConfigSchema, { humanGM: { actorId: "a".repeat(256,), notifications: true, }, },),
+    ).toBe(true,);
+
+    expect(
+      Value.Check(GmConfigSchema, { humanGM: { actorId: "a".repeat(257,), notifications: true, }, },),
+    ).toBe(false,);
+  });
+
+  test("keeps vnTypewriterSpeed inside the settings slider range", () => {
+    for (const speed of [10, 30, 120,]) {
+      expect(Value.Check(GmConfigSchema, { vnTypewriterSpeed: speed, },),).toBe(true,);
+    }
+
+    for (const speed of [9, 121, -1,]) {
+      expect(Value.Check(GmConfigSchema, { vnTypewriterSpeed: speed, },),).toBe(false,);
+    }
+  });
+
+  test("accepts turnPriority at the participant cap", () => {
+    const many: Record<string, "low"> = {};
+    for (let i = 0; i < 200; i++) { many[`k${i}`] = "low"; }
+    expect(Value.Check(GmGuidanceSchema, { constraints: [], turnPriority: many, },),).toBe(true,);
+  });
+});
