@@ -34,8 +34,8 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   const panel = document.querySelector<HTMLElement>("[data-field='tags-panel']",);
   if (!panel) { return; }
 
-  const tagsRes = await feFetch(`/api/v1/assets/${assetId}/tags`,).catch(() => null);
-  const propRes = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`,).catch(() => null);
+  const tagsRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,).catch(() => null);
+  const propRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,).catch(() => null);
 
   const tagsPayload = tagsRes?.ok ? await safeResponseJson(tagsRes,) : undefined;
   if (tagsRes?.ok && tagsPayload === null) { throw new Error("Malformed JSON response",); }
@@ -206,7 +206,7 @@ async function renderAutocomplete(
 async function submitTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
   const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, scope, },),
@@ -222,7 +222,7 @@ async function submitTag(assetId: string, tag: string, scope: "user" | "global",
 async function removeTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
   const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, scope, },),
@@ -245,7 +245,7 @@ async function removeTag(assetId: string, tag: string, scope: "user" | "global",
 async function renameTag(assetId: string, oldTag: string, newTag: string,): Promise<void> {
   const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags/rename`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags/rename`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ oldTag, newTag, scope: "user", },),
@@ -261,7 +261,7 @@ async function renameTag(assetId: string, oldTag: string, newTag: string,): Prom
 async function dismissTag(assetId: string, tag: string,): Promise<void> {
   const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, },),

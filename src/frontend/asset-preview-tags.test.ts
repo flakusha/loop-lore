@@ -465,6 +465,73 @@ describeOrSkip("renderAutocomplete", () => {
 // no panel host in the document the render is a no-op (no fetches fired).
 const docGlobal = globalThis as { document?: unknown };
 
+describeOrSkip("asset id encoding", () => {
+  const weirdId = "a/b?x=1#frag";
+  const enc = encodeURIComponent(weirdId,);
+
+  function serveWeirdTags(): void {
+    feHandler = (url, init,) => {
+      if (url === `/api/v1/assets/${enc}` && !init.method) {
+        return jsonResponse({ ...ASSET, id: weirdId, },);
+      }
+
+      if (url === `/api/v1/assets/${enc}/tags` && !init.method) {
+        return jsonResponse({
+          tags: [{ id: "t1", tag: "chip", scope: "user", source: "manual", },],
+        },);
+      }
+
+      if (url === `/api/v1/assets/${enc}/tag-propositions` && !init.method) {
+        return jsonResponse({ propositions: [{ tag: "prop", provenance: "filename", },], },);
+      }
+
+      if (url.startsWith(`/api/v1/assets/${enc}/`,)) { return jsonResponse({},); }
+      return jsonResponse({}, 404,);
+    };
+  }
+
+  test("panel fetch encodes the asset id in tags and tag-propositions GETs", async () => {
+    serveWeirdTags();
+    await previewHost.openAssetPreview!(weirdId,);
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && !c.opts.method),).toBe(true,);
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tag-propositions` && !c.opts.method),).toBe(true,);
+    expect(calls.some((c,) => c.url.includes(weirdId,)),).toBe(false,);
+  });
+
+  test("submit POSTs to the encoded tags URL", async () => {
+    serveWeirdTags();
+    await previewHost.openAssetPreview!(weirdId,);
+    tagDom.input.value = "newtag";
+    await tagDom.form.dispatch("submit",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && c.opts.method === "POST"),).toBe(true,);
+  });
+
+  test("remove and dismiss DELETEs use encoded asset urls", async () => {
+    serveWeirdTags();
+    await previewHost.openAssetPreview!(weirdId,);
+    await tagDom.removeBtn.dispatch("click",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && c.opts.method === "DELETE"),).toBe(true,);
+    await tagDom.dismissBtn.dispatch("click",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tag-propositions` && c.opts.method === "DELETE"),).toBe(
+      true,
+    );
+  });
+
+  test("rename POSTs to the encoded rename URL", async () => {
+    serveWeirdTags();
+    await previewHost.openAssetPreview!(weirdId,);
+    await tagDom.renameBtn.dispatch("click",);
+    await flushMicrotasks();
+    tagDom.renameInput.value = "renamed";
+    await tagDom.renameForm.dispatch("submit",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags/rename` && c.opts.method === "POST"),).toBe(true,);
+  });
+},);
+
 describeOrSkip("renderTagsPanel (no host no-op)", () => {
   test("resolves without fetching when the panel host is absent", async () => {
     docGlobal.document = { querySelector: () => null, };
