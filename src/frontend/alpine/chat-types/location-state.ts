@@ -88,6 +88,14 @@ export interface ChatLocationState {
     id: string;
     name: string;
     description: string | null;
+    kind?: string | null;
+  }[];
+  _locationStates: {
+    location_id: string;
+    atmosphere: string | null;
+    weather: string | null;
+    time_of_day: string | null;
+    description_override: string | null;
   }[];
   _locationsLoading: boolean;
   _locationOpen: boolean;
@@ -116,4 +124,5 @@ export interface ChatLocationState {
   transferChatLocation(): Promise<void>;
   _locationWorldId(): Promise<string | null>;
   _emitLocationChanged(): void;
+  readonly locationAmbience: { mood: string; accent: string; glow: string };
 }

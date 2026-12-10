@@ -163,6 +163,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
     this._activeSectionId = null;
     this._background = null;
     this._locations = [];
+    this._locationStates = [];
     this._selectedLocationId = "";
     this._chatWorldId = null;
     this._chatCurrentLocationId = null;
@@ -181,6 +182,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
       this.loadGalleryAssets(),
       this.loadCharacterInfo(),
       this.loadMood(),
+      this.loadLocations(),
     ],);
 
     if (selectReload.some((r,) => r.status === "rejected")) { throw new Error("select chat reload failed",); }
