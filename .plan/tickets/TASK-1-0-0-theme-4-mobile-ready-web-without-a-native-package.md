@@ -43,6 +43,9 @@ fixtures in `lore.test.ts` / `memories.test.ts`.
 
 Still open (not started, do not half-build):
 - AC4 phone-viewport verification (<800px tiers, 44px coarse-pointer targets).
+  CLOSED by the 2026-12-10 re-run recorded below (3/3 pass) for the <800px
+  tier leg; the 44px coarse-pointer leg is still unasserted in the browser
+  (see the Acceptance Criteria section).
 
 **Implementation note (2026-11-12, phone-viewport spec — this worktree):**
 
@@ -99,8 +102,27 @@ AC4's two residuals are closed against dev tip `6178273f502e74e48f20910d6b3e8732
 
 Verification: the browser spec passed 3/3 both before and after the test change (`BROWSER_JOBS=1 E2E_SAFEGUARD=1 HTTP_PROXY= NO_PROXY='*' bun test --max-concurrency=1 ./tests/e2e/flows/browser/mobile-outbox.browser.ts`); `bun run format`, `bun run typecheck:frontend` and `bun run size:check` pass. Full check was not run in this lane.
 
+**Re-verification (2026-12-10, worktree t1-bookkeeping-1210):** the single spec was
+re-run in isolation — `E2E_SAFEGUARD=1 bun test --max-concurrency=1
+./tests/e2e/flows/browser/mobile-outbox.browser.ts` → **3 pass / 0 fail**
+(5 expect() calls, 30.59s). Scoped unit suites (`src/frontend/pwa/outbox-store.test.ts`,
+`src/frontend/pwa/register.test.ts`, `src/frontend/pwa/sw-strategy.test.ts`,
+`src/frontend/stores/connection.test.ts`, `src/assistant/prompt/budgets.test.ts`,
+`src/frontend/alpine/chat-style-picker.test.ts`) → **75 pass / 0 fail** (6 files).
+No code changed in this lane; only the Acceptance Criteria boxes were reconciled
+against that fresh evidence. Two AC4/AC5 legs remain unproven and are left
+unchecked in the Acceptance Criteria list below: the 44px coarse-pointer tap
+targets at a phone viewport (the browser spec asserts overflow only) and an
+assembly-level long-context budget measurement (current coverage is per-section
+budget math only).
+
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] AC4 — PWA shell shipped: manifest + service-worker offline fallback (`src/public/manifest.webmanifest`, `src/public/offline.html`, `src/frontend/pwa/sw.ts`, `src/frontend/pwa/sw-strategy.ts`, `src/frontend/pwa/register.ts`), unit-covered by `sw-strategy.test.ts` / `register.test.ts`.
+- [x] AC4 — queued sends survive offline→online and deliver in order: fresh isolated browser run of `tests/e2e/flows/browser/mobile-outbox.browser.ts` passes 3/3 (offline enqueue → reconnect drain → delivery).
+- [x] AC4 — <800px tiers: the chat shell renders with no horizontal overflow at 375px and 360px (same fresh run).
+- [ ] AC4 — 44px coarse-pointer tap targets verified on a phone viewport — unchecked: the browser spec asserts overflow only; the coarse-pointer 44px rules in `src/public/css/app.css` are not asserted at a phone viewport.
+- [x] AC5 — the hardcoded 1024-token caps are replaced by a config budget plus a per-world context-share ratio (`src/assistant/prompt/budgets.ts` / `resolveSectionBudget`, `worlds.prompt_budget_ratio`), covered by `budgets.test.ts` plus the config-honored fixtures in `lore.test.ts` / `memories.test.ts`.
+- [ ] AC5 — prompt assembly stays within budget on a measured long-context fixture — unchecked: no assembly-level long-context measurement exists; current coverage is per-section budget math only.
+- [x] Tests passing — scoped suites green: browser spec 3 pass / 0 fail, unit suites 75 pass / 0 fail (6 files).
+- [ ] Documentation updated — unchecked: no operator-facing PWA/offline guide exists (`docs/` has no outbox/offline page); only the ticket notes document this surface.

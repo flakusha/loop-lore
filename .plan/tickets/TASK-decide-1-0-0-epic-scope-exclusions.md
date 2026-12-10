@@ -16,9 +16,9 @@ Decide which Not-Started epics are explicitly OUT of release 1.0.0 and record th
 
 **Acceptance Criteria:**
 
-- [ ] Ruling recorded in the 1.0.0 tracker with the excluded epic slugs.
-- [ ] Included epics that remain open are named with owners.
-- [ ] Tracker open-question entry resolved.
+- [x] Local multi-instance ruled IN for 1.0.0, bounded to isolation, and recorded in the 1.0.0 tracker.
+- [x] Gallery enhancement backlog ruled OUT of 1.0.0 and recorded in the 1.0.0 tracker.
+- [x] Relay/swarm node mode and remote federation ruled OUT of 1.0.0 and recorded in the 1.0.0 tracker.
 
 **Caveats:** TOCTOU: n/a, decision only. Security: n/a. Authorization: operator decision. Parallelism: none. Partial failure: n/a. Rollback: n/a. Observability: tracker is source of truth.
 
@@ -45,5 +45,21 @@ Decide which Not-Started epics are explicitly OUT of release 1.0.0 and record th
   deliberately NOT invented here. It stays open question 2 in
   `TASK-epic-release-1-0-0.md`; only the three scope decisions above are
   settled.
+
+## Open questions (not decided here — operator input)
+
+Two items of the original scope are deliberately NOT decided by this ticket and
+stay open; they are carried as open question 2 in
+`TASK-epic-release-1-0-0.md`:
+
+1. **The full Not-Started epic OUT slug list.** No slugs were invented beyond
+   the three rulings above (the gallery enhancement backlog and
+   `FEAT-relay-swarm-node-mode` / federation work are named; nothing else is
+   named OUT). The remaining Not-Started epics are unclassified.
+2. **Owners for the included epics that stay open.** Owner assignment is
+   operator input and was not recorded.
+
+Until both are answered, the tracker open-question entry stays open — the
+three settled rulings above are the only outcome of this ticket.
 
 **Resolved:** 2026-11-19 registry-driven close: git issue 90b91fc (registry tip: f56038ac7 Konstantin Fedotov Close issue)
