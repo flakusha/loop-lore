@@ -40,6 +40,8 @@
  *   - 32-byte (256-bit) message keys — direct AES-256-GCM.
  */
 
+import { toBufferSourceCopy, } from "../../utils/buffer-source";
+
 const CHAIN_KEY_INFO = "loop-lore-e2e-chain-key-v1" as const;
 const MESSAGE_KEY_INFO = "loop-lore-e2e-message-key-v1" as const;
 const KEY_LENGTH = 32;
@@ -90,7 +92,7 @@ export async function nextRatchetStep(chainKey: Uint8Array,): Promise<RatchetSte
 async function importHmacKey(rawKey: Uint8Array,): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "raw",
-    toBufferSource(rawKey,),
+    toBufferSourceCopy(rawKey,),
     { name: "HKDF", },
     false,
     ["deriveBits",],
@@ -118,17 +120,4 @@ async function hkdfExpand(baseKey: CryptoKey, info: string, out: Uint8Array,): P
   );
 
   out.set(new Uint8Array(derived,),);
-}
-
-/**
- * WebCrypto wants `BufferSource`; typed-array views are accepted but the type
- *  signature varies by @types/web. Narrowing via fresh ArrayBuffer copy is the
- *  portable approach used across this module.
- * @param bytes
- * @returns void
- */
-function toBufferSource(bytes: Uint8Array,): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(bytes.byteLength,);
-  copy.set(bytes,);
-  return copy as Uint8Array<ArrayBuffer>;
 }

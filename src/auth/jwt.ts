@@ -8,6 +8,7 @@
  * Token format: HS256 (HMAC-SHA256) with standard JOSE headers.
  */
 
+import { toBufferSource, } from "@loop-lore/core/utils/buffer-source";
 import { getChildLogger, } from "../logger/index";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
 import { fromBase64, toBase64, } from "../utils/base64";
@@ -98,15 +99,6 @@ function base64urlDecode(str: string,): Uint8Array {
 }
 
 // ── Crypto helpers ────────────────────────────────────────────
-
-/**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr
- * @returns void
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
-}
 
 /**
  * Derive the JWT-signing HMAC key from the shared auth secret.

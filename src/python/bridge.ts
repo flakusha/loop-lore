@@ -21,6 +21,8 @@ import fsPromises from "node:fs/promises";
 import { join, relative, resolve, sep, } from "node:path";
 import { appTmpRoot, } from "../test-utils/tmp-root";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
+import { createInstanceLock, } from "../utils/instance-lock";
+import { collectStream, } from "../utils/stream-collect";
 
 /** What a probe learned from one python3 binary. */
 export interface PythonCapabilityInfo {
@@ -89,7 +91,9 @@ const PROBE_EXPR = "import sys,json;print('PY_CAP='+json.dumps({'version':sys.ve
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 const STREAM_GRACE_MS = 100;
-const tails = new Map<string, Promise<void>>();
+
+/** Per-instance FIFO lock for python jobs (own scope; blender bridge has its own). */
+const instanceLock = createInstanceLock();
 
 /** @returns a JSON digest that pins the exact recipe invoked. */
 function digest(value: string | Uint8Array,): string {
@@ -108,74 +112,9 @@ function venvBinary(venvPath: string | undefined, binary: string | undefined,): 
   return fs.existsSync(candidate,) ? candidate : null;
 }
 
-async function withInstanceLock<T,>(key: string, fn: () => Promise<T>,): Promise<T> {
-  const previous = tails.get(key,) ?? Promise.resolve();
-  let release!: () => void;
-  const mine = new Promise<void>((resolve,) => {
-    release = resolve;
-  },);
-
-  tails.set(key, mine,);
-  await previous;
-  try {
-    return await fn();
-  } finally {
-    if (tails.get(key,) === mine) { tails.delete(key,); }
-    release();
-  }
-}
-
 /** Test seam: drops queued-per-instance tails. */
 export function __resetPythonLocks(): void {
-  tails.clear();
-}
-
-/** Drained bytes survive a cancelled read so timeout results keep partial output. */
-interface StreamCollector {
-  done: Promise<void>;
-  text: () => string;
-  stop: () => void;
-}
-
-function collectStream(stream: ReadableStream<Uint8Array> | null,): StreamCollector {
-  if (!stream) {
-    // No pipe to drain; stop is a deliberate no-op.
-    const noop = () => {/* nothing to cancel */};
-    return { done: Promise.resolve(), text: () => "", stop: noop, };
-  }
-
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  let stopped = false;
-  const done = (async () => {
-    try {
-      for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done || stopped) { break; }
-        text += decoder.decode(chunk.value, { stream: true, },);
-      }
-
-      if (!stopped) { text += decoder.decode(); }
-    } catch {
-      // A killed child can close a pipe mid-read; keep bytes already read.
-    } finally {
-      try {
-        reader.releaseLock();
-      } catch { /* reader already cancelled */ }
-    }
-  })();
-
-  return {
-    done,
-    text: () => text,
-    stop: () => {
-      stopped = true;
-      try {
-        void reader.cancel().catch(() => undefined);
-      } catch { /* already drained */ }
-    },
-  };
+  instanceLock.reset();
 }
 
 interface ProcessOutcome {
@@ -409,7 +348,7 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
   const invalid = validateJob(spec,);
   if (invalid) { return { ok: false, status: "invalid", message: invalid, }; }
   const key = spec.instanceId ?? "default";
-  return withInstanceLock(key, async () => {
+  return instanceLock.withLock(key, async () => {
     const binary = venvBinary(spec.venvPath, spec.binary,) ?? "python3";
     const timeoutMs = spec.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const serialized = safeJsonStringify(spec.params ?? {},);

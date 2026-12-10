@@ -25,6 +25,7 @@
  * `buildUserNotificationBody` / `NOTIFICATION_BODY_MAX_CHARS`; `audit.ts`
  * delegates here so there is one canned map and one cap.
  */
+import { toBufferSource, } from "@loop-lore/core/utils/buffer-source";
 import { resolveNsfwPiiSecret, } from "../config/load/pii-safety";
 import { jsonStringifyOr, } from "../utils";
 import { DOMAIN_INFO, domainKey, } from "../utils/hkdf";
@@ -107,14 +108,6 @@ export function resetNsfwPiiSecretCache(): void {
   cachedSecret = null;
   hmacKeyPromise = null;
   keySecret = null;
-}
-
-/**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
 }
 
 /**
