@@ -2,6 +2,7 @@
 import { describe, expect, test, } from "bun:test";
 import {
   asError,
+  asNumber,
   asRecord,
   assertNever,
   asString,
@@ -97,6 +98,18 @@ describe("asString", () => {
     expect(asString("",),).toBeUndefined();
     expect(asString(42,),).toBeUndefined();
     expect(asString(null,),).toBeUndefined();
+  });
+});
+
+describe("asNumber", () => {
+  test("returns finite numbers and undefined otherwise", () => {
+    expect(asNumber(3,),).toBe(3,);
+    expect(asNumber(0,),).toBe(0,);
+    expect(asNumber(-1.5,),).toBe(-1.5,);
+    expect(asNumber("3",),).toBeUndefined();
+    expect(asNumber(Number.NaN,),).toBeUndefined();
+    expect(asNumber(Number.POSITIVE_INFINITY,),).toBeUndefined();
+    expect(asNumber(undefined,),).toBeUndefined();
   });
 });
 

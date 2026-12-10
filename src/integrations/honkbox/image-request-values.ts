@@ -62,7 +62,7 @@ export interface HonkboxHiresFixBody {
  * @param fields - the structured fields
  * @returns {void}
  */
-function warn(message: string, fields: Record<string, unknown>,): void {
+export function warn(message: string, fields: Record<string, unknown>,): void {
   getChildLogger("integrations/honkbox",)?.warn(message, fields,);
 }
 

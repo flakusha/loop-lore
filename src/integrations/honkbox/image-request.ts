@@ -18,7 +18,6 @@
  */
 
 import type { ImageGenOptions, } from "../../generation/image-engine";
-import { getChildLogger, } from "../../logger";
 import {
   CFG_SCALE_RANGE,
   DEFAULT_HONKBOX_OUTPUT_FORMAT,
@@ -35,6 +34,7 @@ import {
   honkboxHiresFix,
   type HonkboxHiresFixBody,
   honkboxSize,
+  warn,
 } from "./image-request-values";
 
 export type { HonkboxHiresFixBody, } from "./image-request-values";
@@ -64,15 +64,6 @@ export interface HonkboxImageRequestBody {
   readonly seed?: number;
   /** Optional hires-fix second pass. */
   readonly hires_fix?: HonkboxHiresFixBody;
-}
-
-/** Structured warning on the honkbox module logger (null before logger init).
- * @param message - the warning message
- * @param fields - the structured fields
- * @returns {void}
- */
-function warn(message: string, fields: Record<string, unknown>,): void {
-  getChildLogger("integrations/honkbox",)?.warn(message, fields,);
 }
 
 /** The sampler name honkbox accepts: an sd.cpp spelling. A ComfyUI/loop-lore

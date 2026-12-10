@@ -26,7 +26,7 @@ import type { AssetLinkInput, AssetRecord, } from "../../assets/service/types";
 import { validateFileSize, validateMimeType, } from "../../assets/service/validate";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { asRecord, asString, jsonParseOr, safeFetch, } from "../../utils";
+import { asNumber, asRecord, asString, jsonParseOr, safeFetch, } from "../../utils";
 import {
   type HonkboxArtifactKindRule,
   honkboxArtifactKindRule,
@@ -108,13 +108,6 @@ export function selectHonkboxArtifact(
   return selectHonkboxArtifactFrames(frames, opts,)[0];
 }
 
-/** @param value - unknown JSON scalar
- * @returns a finite number, or undefined
- */
-function asFiniteNumber(value: unknown,): number | undefined {
-  return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
-}
-
 /** @param value - unknown JSON value
  * @returns parsed annotations, dropping malformed entries; never throws
  */
@@ -124,7 +117,7 @@ function parseHonkboxAnnotations(value: unknown,): HonkboxNsfwAnnotation[] | und
   for (const entry of value) {
     const row = asRecord(entry,);
     if (!row) { continue; }
-    const score = asFiniteNumber(row.score,);
+    const score = asNumber(row.score,);
     const modelVersion = asString(row.model_version,) ?? asString(row.modelVersion,);
     if (score === undefined || score < 0 || score > 1 || modelVersion === undefined) { continue; }
     const classes = Array.isArray(row.classes,)
@@ -148,7 +141,7 @@ function parseHonkboxAnnotations(value: unknown,): HonkboxNsfwAnnotation[] | und
 function parseFrameArtifactMeta(row: Record<string, unknown>,): Partial<HonkboxJobEvent> {
   const artifactName = asString(row.artifact_name,) ?? asString(row.artifactName,);
   const artifactKind = asString(row.artifact_kind,) ?? asString(row.artifactKind,);
-  const artifactIndex = asFiniteNumber(row.artifact_index,) ?? asFiniteNumber(row.artifactIndex,);
+  const artifactIndex = asNumber(row.artifact_index,) ?? asNumber(row.artifactIndex,);
   const artifactPrimary = typeof row.artifact_primary === "boolean"
     ? row.artifact_primary
     : typeof row.artifactPrimary === "boolean"
@@ -177,7 +170,7 @@ export function parseHonkboxJobEvent(
 
   const artifactId = asString(row.artifact_id,) ?? asString(row.artifactId,);
   const sha256 = asString(row.sha256,);
-  const sizeBytes = asFiniteNumber(row.size_bytes,) ?? asFiniteNumber(row.sizeBytes,);
+  const sizeBytes = asNumber(row.size_bytes,) ?? asNumber(row.sizeBytes,);
   const annotations = parseHonkboxAnnotations(row.annotations,);
   if (
     !artifactId && !sha256 && sizeBytes === undefined &&
@@ -193,11 +186,11 @@ export function parseHonkboxJobEvent(
     ...(asString(row.id,) ? { id: asString(row.id,), } : {}),
     ...(asString(row.kind,) ? { kind: asString(row.kind,), } : {}),
     cancelled: row.cancelled === true,
-    ...(asFiniteNumber(row.step,) === undefined ? {} : { step: asFiniteNumber(row.step,), }),
-    ...(asFiniteNumber(row.total_steps,) === undefined
+    ...(asNumber(row.step,) === undefined ? {} : { step: asNumber(row.step,), }),
+    ...(asNumber(row.total_steps,) === undefined
       ? {}
-      : { totalSteps: asFiniteNumber(row.total_steps,), }),
-    ...(asFiniteNumber(row.pct,) === undefined ? {} : { pct: asFiniteNumber(row.pct,), }),
+      : { totalSteps: asNumber(row.total_steps,), }),
+    ...(asNumber(row.pct,) === undefined ? {} : { pct: asNumber(row.pct,), }),
     ...(artifactId ? { artifactId, } : {}),
     ...(sha256 ? { sha256, } : {}),
     ...(sizeBytes === undefined ? {} : { sizeBytes, }),
@@ -403,7 +396,7 @@ function parseArtifactRef(value: unknown,): HonkboxJobEvent | undefined {
   if (!artifactId) { return undefined; }
   const artifactName = asString(row.name,) ?? asString(row.artifact_name,);
   const artifactKind = asString(row.kind,) ?? asString(row.artifact_kind,);
-  const artifactIndex = asFiniteNumber(row.index,) ?? asFiniteNumber(row.artifact_index,);
+  const artifactIndex = asNumber(row.index,) ?? asNumber(row.artifact_index,);
   const artifactPrimary = typeof row.primary === "boolean"
     ? row.primary
     : typeof row.artifact_primary === "boolean"
