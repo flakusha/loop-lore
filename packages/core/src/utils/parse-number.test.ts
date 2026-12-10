@@ -1,5 +1,5 @@
 import { describe, expect, it, } from "bun:test";
-import { safeParseFloat, safeParseInt, } from "./parse-number";
+import { safeParseFloat, safeParseInt, toNumberOr, } from "./parse-number";
 
 describe("parse-number (real logic)", () => {
   it("safeParseInt parses valid integer", () => {
@@ -45,5 +45,27 @@ describe("parse-number (real logic)", () => {
     expect(safeParseFloat("1.0",),).toEqual({ ok: true, value: 1, },);
     expect(safeParseFloat("+1",),).toEqual({ ok: true, value: 1, },);
     expect(safeParseFloat("99999999999999999999",).ok,).toBe(true,);
+  });
+
+  it("toNumberOr keeps every finite Number() coercion", () => {
+    expect(toNumberOr(42, -1,),).toBe(42,);
+    expect(toNumberOr(-3.5, -1,),).toBe(-3.5,);
+    expect(toNumberOr("3.5", -1,),).toBe(3.5,);
+    expect(toNumberOr(" 7 ", -1,),).toBe(7,);
+    expect(toNumberOr("0x10", -1,),).toBe(16,);
+    // Number("") and Number(null) are 0 - not a rejection case.
+    expect(toNumberOr("", -1,),).toBe(0,);
+    expect(toNumberOr(null, -1,),).toBe(0,);
+  });
+
+  it("toNumberOr falls back on NaN, Infinity and non-numeric input", () => {
+    expect(toNumberOr(Number.NaN, -1,),).toBe(-1,);
+    expect(toNumberOr("abc", -1,),).toBe(-1,);
+    expect(toNumberOr(undefined, -1,),).toBe(-1,);
+    expect(toNumberOr(Number.POSITIVE_INFINITY, -1,),).toBe(-1,);
+    expect(toNumberOr(Number.NEGATIVE_INFINITY, -1,),).toBe(-1,);
+    expect(toNumberOr("Infinity", -1,),).toBe(-1,);
+    // NaN fallback keeps a caller-side Number.isFinite reject branch working.
+    expect(Number.isFinite(toNumberOr("abc", Number.NaN,),),).toBe(false,);
   });
 });

@@ -121,6 +121,20 @@ const customRestrictedSyntax = [
     message:
       "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
   },
+  {
+    // Same sink class, third spelling: Alpine's `x-html` attribute IS
+    // innerHTML, and markup built inside a .ts template string / view builder
+    // never passes through the property selectors above. `.html` templates are
+    // gated by the blocking scripts/check-frontend-xhtml-allowlist.ts
+    // allowlist, which scans .html only - this covers the .ts side that gate
+    // leaves out. No .ts source emits the attribute today (zero hits); an
+    // audited site takes an inline disable with reason. Tests/e2e/scripts
+    // exempt as above.
+    selector:
+      "Literal[value=/\\bx-html\\s*=/], TemplateElement[value.raw=/\\bx-html\\s*=/]",
+    message:
+      "x-html is Alpine innerHTML: bind only audited renderers (renderMarkdown/DOMPurify - see the ALLOWLIST in scripts/check-frontend-xhtml-allowlist.ts); audited sites take an inline disable with reason",
+  },
 ];
 const localPlugin = {
   rules: {

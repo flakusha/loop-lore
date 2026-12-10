@@ -24,6 +24,7 @@ import { AgeGateSection, } from "../config/sections/age-gate";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { can, } from "../users/permissions";
+import { toNumberOr, } from "../utils/parse-number";
 import * as AgeGateService from "./service";
 
 import { jsonError, jsonResponse, } from "../routes/http-utils";
@@ -124,7 +125,7 @@ export async function applyStoredAgeGateConfig(db: Kysely<DB>,): Promise<void> {
   const minAgeRaw = await getConfigValue(db, AGE_GATE_MIN_AGE_KEY,);
   if (minAgeRaw !== undefined) {
     if (validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, minAgeRaw,) === null) {
-      patch.minimumAge = Number(minAgeRaw,);
+      patch.minimumAge = toNumberOr(minAgeRaw, Number.NaN,);
     } else {
       getLogger().warn(`Ignoring invalid ageGate.minimumAge=${minAgeRaw} from system_config`,);
     }
