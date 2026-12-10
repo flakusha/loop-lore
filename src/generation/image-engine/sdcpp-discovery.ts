@@ -17,6 +17,7 @@
  */
 
 import { safeFetch, } from "../../utils";
+import { asString, } from "./comfyui-discovery";
 
 /** Native sd.cpp capabilities endpoint, relative to the provider base URL. */
 export const SDCPP_CAPABILITIES_PATH = "/sdcpp/v1/capabilities";
@@ -203,12 +204,4 @@ export async function probeSdCpp(opts: ProbeSdCppOptions,): Promise<SdCppProbe> 
     latencyMs: Date.now() - start,
     ...parsed.info,
   };
-}
-
-/**
- * @param value - unknown JSON value
- * @returns the value when it is a non-empty string, else undefined
- */
-function asString(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }

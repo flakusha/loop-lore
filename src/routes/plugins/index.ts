@@ -18,7 +18,6 @@
 import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
-import { getLogger, } from "../../logger";
 import { initializePlugin, resetPluginInit, } from "../../plugins/loader";
 import { getComponentsForMountPoint, } from "../../plugins/mount-points";
 import { registry, } from "../../plugins/registry";
@@ -27,13 +26,9 @@ import { forbidden, } from "../../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { pluginConfigRoutes, } from "./config";
+import { log, } from "./log";
 import { pluginMgmtRoutes, } from "./mgmt";
 import type { ScanAvailablePluginsOpts, } from "../../plugins/loader";
-
-/** */
-function log() {
-  return getLogger().child({ module: "plugins", },);
-}
 
 /**
  * @param root0

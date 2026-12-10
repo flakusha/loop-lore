@@ -28,7 +28,7 @@ const DEFAULT_DURATION: Record<TransitionType, number> = {
 /**
  * Check if user prefers reduced motion.
  */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return globalThis.matchMedia("(prefers-reduced-motion: reduce)",).matches;
 }
 

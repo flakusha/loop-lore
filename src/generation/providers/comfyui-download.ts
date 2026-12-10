@@ -10,7 +10,7 @@ import { proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 import type { ComfyUIOutputFile, } from "./comfyui";
 
 /** Auth headers for proxy-fronted engines; empty for stock ComfyUI. */
-function authHeaders(apiKey: string | undefined,): Record<string, string> {
+export function authHeaders(apiKey: string | undefined,): Record<string, string> {
   return apiKey ? { authorization: `Bearer ${apiKey}`, } : {};
 }
 

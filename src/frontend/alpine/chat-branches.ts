@@ -11,6 +11,7 @@
  * one `show-toast` error dispatch.
  */
 import { safeResponseJson, } from "../../utils";
+import { uiStore, } from "./chat-branch-merge-helpers";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { ChatBranchesState, ChatBranchRow, } from "./chat-types/branches-state";
 import { apiFetch, } from "./htmx";
@@ -21,19 +22,6 @@ import type { ChatState, } from "./types";
 /** Envelope the branch routes wrap payloads in: `{ data: … }`. */
 interface BranchEnvelope<T,> {
   data?: T;
-}
-
-/**
- * `$store.ui` when Alpine is initialized; null during tests/SSR.
- * @returns the ui store or null
- */
-function uiStore(): Record<string, unknown> | null {
-  if (typeof Alpine === "undefined") { return null; }
-  try {
-    return Alpine.store("ui",) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 /** i18n keys for the failure / success toast of one branch mutation. */

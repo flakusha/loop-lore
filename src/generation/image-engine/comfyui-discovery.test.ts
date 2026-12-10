@@ -12,6 +12,7 @@
  */
 import { afterEach, describe, expect, test, } from "bun:test";
 import {
+  asString,
   COMFYUI_SYSTEM_STATS_PATH,
   DEFAULT_COMFYUI_PROBE_TIMEOUT_MS,
   parseComfyUIStats,
@@ -91,6 +92,15 @@ describe("parseComfyUIStats", () => {
       expect(parsed.info.version,).toBeUndefined();
       expect(parsed.info.devices,).toEqual([],);
     }
+  });
+});
+
+describe("asString", () => {
+  test("keeps non-empty strings and drops everything else", () => {
+    expect(asString("value",),).toBe("value",);
+    expect(asString("",),).toBeUndefined();
+    expect(asString(42,),).toBeUndefined();
+    expect(asString(null,),).toBeUndefined();
   });
 });
 
