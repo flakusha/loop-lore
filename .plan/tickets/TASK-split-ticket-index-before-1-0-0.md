@@ -14,7 +14,7 @@ The tracked .plan/tickets/index.json is ~2.2 MB and churns every plan sync. Spli
 
 **Context:**
 
-Operator ruling 2026-11-19: the index split is required before 1.0.0 (tracker decision log). The single tracked `.plan/tickets/index.json` is ~2.2 MB and is rewritten on every plan sync. Per the standing operator ruling, sync-tooling changes belong in the giwt repo, not this repo; this ticket tracks the loop-lore-side cutover once giwt supports shards. Alternatives: keep one file (rejected — operator required the split); generate shards but keep a merged tracked index (rejected — no churn reduction).
+Operator ruling 2026-11-19: the index split is required before 1.0.0 (tracker decision log). Note 2026-12-10: upstream giwt shard support is the scheduled prerequisite — a cross-repo lane in the giwt repo; this ticket tracks the loop-lore-side cutover. The single tracked `.plan/tickets/index.json` is ~2.2 MB and is rewritten on every plan sync. Per the standing operator ruling, sync-tooling changes belong in the giwt repo, not this repo; this ticket tracks the loop-lore-side cutover once giwt supports shards. Alternatives: keep one file (rejected — operator required the split); generate shards but keep a merged tracked index (rejected — no churn reduction).
 
 **Acceptance Criteria:**
 
