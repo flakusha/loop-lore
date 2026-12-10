@@ -135,6 +135,7 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
     const body = await fetchMemoryPage(characterId, 1,);
     const items = body.data ?? [];
     if (items.length === 0) {
+      // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
       el.innerHTML = `<p style="color:var(--text-secondary)">${escapeHtml(t("journalKeyphrases.empty",),)}</p>`;
       return;
     }
@@ -149,6 +150,7 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
     // Shell is static markup; the rows go in as one whole-value assignment
     // because `renderRows` already escapes every value it interpolates —
     // re-escaping here would double-encode the keyphrase text.
+    // eslint-disable-next-line no-restricted-syntax -- static shell markup; dynamic rows go through renderRows, which escapes every interpolation
     el.innerHTML = `<div data-testid="journal-keyphrase-rows"></div>` +
       `<div data-testid="journal-keyphrase-controls"></div>`;
 
@@ -156,9 +158,11 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
     const controlsEl = el.querySelector<HTMLElement>("[data-testid='journal-keyphrase-controls']",);
     if (!rowsEl || !controlsEl) { return; }
 
+    // eslint-disable-next-line no-restricted-syntax -- renderRows escapes every interpolated value; re-escaping here would double-encode
     rowsEl.innerHTML = renderRows(items,);
 
     const renderControls = (hasMore: boolean,) => {
+      // eslint-disable-next-line no-restricted-syntax -- i18n strings escapeHtml-d; only static button markup otherwise
       controlsEl.innerHTML =
         `<p data-testid="journal-keyphrase-count" style="color:var(--text-secondary);font-size:var(--text-sm)">${
           escapeHtml(t("journalKeyphrases.showing", {
@@ -211,6 +215,7 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
 
     renderControls(page < totalPages,);
   } catch {
+    // eslint-disable-next-line no-restricted-syntax -- i18n string escapeHtml-d; only static p markup otherwise
     el.innerHTML = `<p style="color:var(--accent-red)">${escapeHtml(t("journalKeyphrases.loadFailed",),)}</p>`;
   }
 };

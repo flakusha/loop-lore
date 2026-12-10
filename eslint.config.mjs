@@ -98,6 +98,17 @@ const customRestrictedSyntax = [
     message:
       "safeFromUint8Array() does not decode. Buffer.from(<string literal>) must be encoded with safeFromString()/mustFromString() so the coercion is validated.",
   },
+  {
+    // Only live XSS sink class in the tree: every current site is either
+    // escaped (escapeHtml), sanitized (DOMPurify + SANITIZE_CONFIG), a static
+    // literal, or a same-origin static partial behind a type gate — each
+    // takes an inline disable with reason. Tests/e2e stay exempt via their
+    // blanket `no-restricted-syntax: off` blocks below.
+    selector:
+      "AssignmentExpression[left.type='MemberExpression'][left.property.name=/^(innerHTML|outerHTML)$/]",
+    message:
+      "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
+  },
 ];
 const localPlugin = {
   rules: {

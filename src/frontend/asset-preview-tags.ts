@@ -49,6 +49,7 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
     ? ((propositionsPayload as any).propositions as TagProposition[] | undefined) ?? []
     : [];
 
+  // eslint-disable-next-line no-restricted-syntax -- every tag/scope/provenance interpolation escapeHtml-d; rest is static form markup
   panel.innerHTML = `<div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);">
     <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2)">${
     tags.map((tag,): string =>
@@ -139,6 +140,7 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
  */
 function showRenameEditor(assetId: string, oldTag: string, slot: HTMLElement,): void {
   slot.style.display = "flex";
+  // eslint-disable-next-line no-restricted-syntax -- oldTag escapeHtml-d inside the value attribute; rest is static form markup
   slot.innerHTML = `<form data-rename-form style="display:flex;gap:var(--space-2);width:100%">
       <input type="text" name="newTag" data-rename-input value="${
     escapeHtml(oldTag,)
@@ -165,6 +167,7 @@ async function renderAutocomplete(
   const q = query.trim();
   if (q === "") {
     container.style.display = "none";
+    // eslint-disable-next-line no-restricted-syntax -- static empty-string clear, no HTML parsed
     container.innerHTML = "";
     return;
   }
@@ -177,6 +180,7 @@ async function renderAutocomplete(
     if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
     const { tags, } = parsedJson3 as { tags: string[] };
     if (seq !== request.seq) { return; }
+    // eslint-disable-next-line no-restricted-syntax -- every tag interpolation escapeHtml-d (label and data attribute)
     container.innerHTML = tags
       .slice(0, 8,)
       .map((t,) =>

@@ -56,6 +56,7 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
   if (!result.ok) { return null; }
   // Same-origin static partial (src/partials/gallery/preview-modal.html): the chat SANITIZE_CONFIG allowlist would strip the modal controls, so a type gate (not a sanitizer) is the correct guard here — no `as` cast.
   if (typeof result.data !== "string") { return null; }
+  // eslint-disable-next-line no-restricted-syntax -- allowlisted: same-origin static partial (partials/gallery/preview-modal.html); SANITIZE_CONFIG would strip modal controls, so the typeof type-gate above (not a sanitizer) is the guard
   container.innerHTML = result.data;
   if (globalThis.Alpine) {
     (globalThis.Alpine as { initTree(el: HTMLElement,): void }).initTree(container as HTMLElement,);
@@ -98,6 +99,7 @@ async function renderPreviewBody(
 
   switch (a.asset_type) {
     case "image": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc and filename escapeHtml-d; only static img markup otherwise
       body.innerHTML = `<img src="${escapeHtml(mediaSrc,)}" alt="${
         escapeHtml(a.filename ?? "",)
       }" style="width:100%;display:block" />`;
@@ -107,6 +109,7 @@ async function renderPreviewBody(
     }
 
     case "audio": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc escapeHtml-d; only static audio markup otherwise
       body.innerHTML = `<audio controls style="width:100%;padding:var(--space-6)"><source src="${
         escapeHtml(mediaSrc,)
       }" /></audio>`;
@@ -115,6 +118,7 @@ async function renderPreviewBody(
     }
 
     case "video": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc escapeHtml-d; only static video markup otherwise
       body.innerHTML = `<video controls style="width:100%;display:block"><source src="${
         escapeHtml(mediaSrc,)
       }" /></video>`;
@@ -123,6 +127,7 @@ async function renderPreviewBody(
     }
 
     default: {
+      // eslint-disable-next-line no-restricted-syntax -- static literal, no interpolation
       body.innerHTML =
         `<div style="padding:var(--space-6);text-align:center"><div class="file-icon" style="font-size:48px">📄</div></div>`;
     }

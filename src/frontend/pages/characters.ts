@@ -46,6 +46,7 @@ async function ensureModal(): Promise<HTMLElement | null> {
   if (!container) { return null; }
   const html = await fetchPartial("/partials/characters/detail-modal",);
   if (!html) { return null; }
+  // eslint-disable-next-line no-restricted-syntax -- allowlisted: same-origin static partial (partials/characters/detail-modal) behind the null guard above; no user input in the serving path
   container.innerHTML = html;
   if (globalThis.Alpine) { globalThis.Alpine.initTree(container as HTMLElement,); }
   return document.querySelector<HTMLElement>("#character-detail-modal",);
@@ -64,6 +65,7 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
     (char.system_prompt || "No system prompt") as string;
 
   const avatarId = char.avatar_asset_id as string | undefined;
+  // eslint-disable-next-line no-restricted-syntax -- avatarId escapeHtml-d; fallback is a static literal
   modal.querySelector("[data-field='avatar']",)!.innerHTML = avatarId
     ? `<img src="/api/v1/assets/${
       escapeHtml(avatarId,)

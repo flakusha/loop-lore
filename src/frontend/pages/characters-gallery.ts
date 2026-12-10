@@ -29,11 +29,13 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
     if (avatars === null) { throw new Error("Malformed JSON response",); }
 
     if (!Array.isArray(avatars,) || avatars.length === 0) {
+      // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
       container.innerHTML = "<div data-field='gallery-empty'>No linked assets.</div>";
 
       return;
     }
 
+    // eslint-disable-next-line no-restricted-syntax -- av.assetId, av.label and id escapeHtml-d; rest is static gallery markup
     container.innerHTML = Array.from(
       avatars,
       (av,) =>
@@ -54,6 +56,7 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
     </div>`,
     ).join("",);
   } catch {
+    // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='gallery-empty'>Failed to load gallery.</div>";
   }
 }
