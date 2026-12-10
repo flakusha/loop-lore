@@ -14,7 +14,10 @@ import {
   isTotpCode,
   matchTotp,
   totp,
+  TOTP_DIGITS,
   TOTP_SECRET_BYTES,
+  TOTP_STEP_SECONDS,
+  TOTP_WINDOW,
 } from "./totp";
 
 /** RFC 6238 SHA-1 test secret: the ASCII bytes of "12345678901234567890". */
@@ -117,5 +120,34 @@ describe("buildOtpauthUri", () => {
     expect(query.get("algorithm",),).toBe("SHA1",);
     expect(query.get("digits",),).toBe("6",);
     expect(query.get("period",),).toBe("30",);
+  });
+});
+
+describe("fixed TOTP profile constants", () => {
+  const stepMs = TOTP_STEP_SECONDS * 1000;
+  const t0 = 1_700_000_000_000;
+  const stepStart = Math.floor(t0 / stepMs,) * stepMs;
+
+  test("digit count governs code shape", () => {
+    expect(TOTP_DIGITS,).toBe(6,);
+    expect(totp(RFC_SECRET, t0,),).toHaveLength(TOTP_DIGITS,);
+    expect(isTotpCode("1".repeat(TOTP_DIGITS,),),).toBe(true,);
+    expect(isTotpCode("1".repeat(TOTP_DIGITS - 1,),),).toBe(false,);
+    expect(isTotpCode("1".repeat(TOTP_DIGITS + 1,),),).toBe(false,);
+  });
+
+  test("step length governs which instants share a code", () => {
+    expect(TOTP_STEP_SECONDS,).toBe(30,);
+    const step = Math.floor(stepStart / stepMs,);
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, stepStart,), stepStart + stepMs - 1,),).toBe(step,);
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, stepStart + stepMs,), stepStart + stepMs,),).toBe(step + 1,);
+  });
+
+  test("window governs accepted drift in steps", () => {
+    expect(TOTP_WINDOW,).toBe(1,);
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, t0 + TOTP_WINDOW * stepMs,), t0,),).not.toBeNull();
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, t0 - TOTP_WINDOW * stepMs,), t0,),).not.toBeNull();
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, t0 + (TOTP_WINDOW + 1) * stepMs,), t0,),).toBeNull();
+    expect(matchTotp(RFC_SECRET, totp(RFC_SECRET, t0 - (TOTP_WINDOW + 1) * stepMs,), t0,),).toBeNull();
   });
 });
