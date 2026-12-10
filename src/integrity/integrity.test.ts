@@ -224,6 +224,20 @@ describe("safe-mode write gate", () => {
       clearSafeMode();
     }
   });
+
+  test("a trailing slash does not lock the operator out of recover", () => {
+    enterSafeMode("test",);
+    try {
+      expect(isWriteBlocked("POST", "/api/v1/admin/integrity/recover/",),).toBe(false,);
+      expect(isWriteBlocked("POST", "/api/admin/integrity/recover/",),).toBe(false,);
+      // Only ONE trailing slash is ignored — nothing else becomes exempt.
+      expect(isWriteBlocked("POST", "/api/v1/admin/integrity/recover//",),).toBe(true,);
+      expect(isWriteBlocked("POST", "/api/plugin/evil/admin/integrity/recover/",),).toBe(true,);
+      expect(isWriteBlocked("PUT", "/api/v1/admin/integrity/recover/",),).toBe(true,);
+    } finally {
+      clearSafeMode();
+    }
+  });
 });
 
 describe("sqlite quick_check binding", () => {

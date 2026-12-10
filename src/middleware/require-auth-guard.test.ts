@@ -94,6 +94,28 @@ describe("isAllowlisted", () => {
     }
   });
 
+  test("public exact entries stay public with a trailing slash", () => {
+    for (
+      const p of [
+        "/api/auth/password/reset/",
+        "/api/v1/auth/password/reset/",
+        "/api/auth/email/verify/",
+        "/api/v1/auth/password/forgot/",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(true,);
+    }
+  });
+
+  test("a trailing slash never widens the allowlist", () => {
+    // Guarded routes stay guarded with a trailing slash.
+    expect(isAllowlisted("POST", "/api/worlds/", null,),).toBe(false,);
+    expect(isAllowlisted("POST", "/api/v1/chats/", null,),).toBe(false,);
+    // Exact entries still reject subpaths and doubled slashes.
+    expect(isAllowlisted("POST", "/api/auth/password/reset/anything/", null,),).toBe(false,);
+    expect(isAllowlisted("POST", "/api/auth/password/reset//", null,),).toBe(false,);
+  });
+
   test("non-exact prefix entries still allow their subpaths", () => {
     // The exact-match flag is scoped to the eight account-code routes; every
     // other prefix entry keeps prefix semantics.
