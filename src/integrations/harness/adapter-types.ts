@@ -416,6 +416,17 @@ export interface HarnessAdapterCommandOptions {
 }
 
 /**
+ * The `models` session field as the ACP-serving harnesses return it
+ * (claude-agent-acp, hermes): `availableModels: [{modelId, name, description}]`
+ * plus `currentModelId`, instead of a stable ACP v1 model configOption.
+ */
+export interface SessionModelStateShape {
+  models?: {
+    availableModels?: Array<{ modelId?: unknown }> | null;
+  } | null;
+}
+
+/**
  * Factory the registry uses to connect one profile. Production passes the
  * omp adapter; tests pass a fake. Must not throw — connection failures are
  * reported through the first adapter call rejecting.

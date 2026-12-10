@@ -12,6 +12,8 @@
  * @module workflow-substitutor
  */
 
+import { mulberry32, } from "../autonomy/rng";
+
 /** Substitution map: variable name → replacement value */
 export type SubstitutionVars = Record<string, string | number | boolean>;
 
@@ -50,17 +52,6 @@ const WHOLE_PLACEHOLDER_RE = /^\{\{([^}]+)\}\}$/;
 
 /** Innermost single-brace group. Only groups containing `|` expand. */
 const INNER_VARIANT_RE = /\{([^{}]*)\}/g;
-
-/** mulberry32 — small seeded PRNG for deterministic variant picks. */
-function mulberry32(seed: number,): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let mixed = Math.imul(state ^ (state >>> 15), state | 1,);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61,);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
 
 /** Pick the variant seed: explicit option, else numeric `vars.seed`, else random. */
 function resolveVariantSeed(options: SubstituteOptions, vars: SubstitutionVars,): number {

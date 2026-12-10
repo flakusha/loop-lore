@@ -23,6 +23,7 @@
  * Uses the Web Crypto API (same as src/auth/jwt.ts). No external deps.
  */
 
+import { toBufferSource, } from "@loop-lore/core/utils/buffer-source";
 import { getChildLogger, } from "../../../../src/logger/index";
 import { DOMAIN_INFO, domainKey, } from "../../../../src/utils/hkdf";
 import { base64urlDecode, base64urlEncode, } from "./base64url";
@@ -46,15 +47,6 @@ export function isSignedUrlAction(value: string,): value is SignedUrlAction {
  */
 function getLog() {
   return getChildLogger("assets/signed-url",);
-}
-
-/**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr - source bytes
- * @returns the same bytes typed as a fixed ArrayBuffer view
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
 }
 
 /**

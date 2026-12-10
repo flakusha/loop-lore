@@ -33,6 +33,8 @@
  *   - Key escrow / recovery: needs design decision.
  */
 
+import { toBufferSourceCopy, } from "../../utils/buffer-source";
+
 /** Default ECDH curve for v1. */
 const NAMED_CURVE = "P-256" as const;
 
@@ -165,7 +167,7 @@ export interface DeriveSharedSecretOpts {
 export async function deriveSharedSecret(opts: DeriveSharedSecretOpts,): Promise<CryptoKey> {
   const sharedBits = await crypto.subtle.deriveBits({ name: "ECDH", public: opts.publicKey, }, opts.privateKey, 256,);
   const sharedBytes = new Uint8Array(sharedBits,);
-  const ikm = toBufferSource(sharedBytes,);
+  const ikm = toBufferSourceCopy(sharedBytes,);
 
   const sessionKey = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveKey",],);
 
@@ -196,16 +198,3 @@ export async function deriveSharedBytes(opts: DeriveSharedSecretOpts,): Promise<
 }
 
 // ── Internal helpers ───────────────────────────────────────
-
-/**
- * WebCrypto requires `BufferSource` for input; many lib versions don't accept `Uint8Array` directly.
- * @param bytes - typed-array view of key material
- * @returns a fresh `Uint8Array<ArrayBuffer>` (no shared memory with the caller).
- */
-function toBufferSource(bytes: Uint8Array,): Uint8Array<ArrayBuffer> {
-  // Slice into a fresh ArrayBuffer so the typed array satisfies BufferSource's
-  // narrower type without sharing memory with the caller's buffer.
-  const out = new Uint8Array(bytes.byteLength,);
-  out.set(bytes,);
-  return out as Uint8Array<ArrayBuffer>;
-}
