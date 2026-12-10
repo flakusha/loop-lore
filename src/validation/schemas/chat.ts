@@ -54,7 +54,7 @@ export const ChatCreateBody = t.Object({
   gmConfig: t.Optional(GmConfigSchema,),
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
   visibility: t.Optional(ChatVisibilitySchema,),
-  /** Encryption tier for message content at rest. Defaults to "none" on the server. */
+  /** Encryption tier for message content at rest. Defaults to `standard` on the server (needs SERVER_ENCRYPTION_KEY). */
   encryptionLevel: t.Optional(EncryptionLevelSchema,),
   templateId: t.Optional(t.String({ minLength: 1, },),),
   // Memory carry: seed the new chat with the participant character's

@@ -112,7 +112,12 @@ function providerHealthCheck(): SetupCheck {
 function smkCheck(): SetupCheck {
   return isEncryptionEnabled()
     ? { id: "smk", ok: true, }
-    : { id: "smk", ok: false, hint: "Message encryption is disabled (no SERVER_ENCRYPTION_KEY).", };
+    : {
+      id: "smk",
+      ok: false,
+      hint: "SERVER_ENCRYPTION_KEY (encryption.serverEncryptionKey) is not set: new chats default to the standard " +
+        "tier and writes to them are refused until it is set.",
+    };
 }
 
 /** The `main` model role resolves to a provider AND an LLM-capable model entry. */

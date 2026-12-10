@@ -125,6 +125,14 @@ export const EncryptionLevel = {
 /** */
 export type EncryptionLevel = (typeof EncryptionLevel)[keyof typeof EncryptionLevel];
 
+/**
+ * Tier given to a new chat when the caller names none. `standard`: new chats
+ * are encrypted at rest by default, and a write that would need the server
+ * master key fails closed when it is not loaded. Pass `EncryptionLevel.None`
+ * explicitly to opt out.
+ */
+export const DEFAULT_ENCRYPTION_LEVEL: EncryptionLevel = EncryptionLevel.Standard;
+
 // ── Plugin Lifecycle ─────────────────────────────────────
 export const PluginStatus = {
   Active: "active",

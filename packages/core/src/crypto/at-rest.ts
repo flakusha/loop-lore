@@ -31,7 +31,7 @@
  */
 
 import type { Kysely, } from "kysely";
-import type { EncryptionLevel, } from "../../../../src/db/enums";
+import { DEFAULT_ENCRYPTION_LEVEL, type EncryptionLevel, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { safeJsonParse, } from "../utils/safe-json";
 import { deriveChatKeyForChat, getChatKeyById, } from "./chat-keys";
@@ -42,7 +42,7 @@ import {
   isEncryptedPayload,
 } from "./pipeline";
 import type { PipelineConfig, } from "./pipeline";
-import { getSmk, isEncryptionEnabled, } from "./smk";
+import { getSmk, isEncryptionEnabled, SmkMissingError, } from "./smk";
 
 /** */
 export interface AtRestEncryptOpts {
@@ -92,9 +92,8 @@ export async function encryptAtRest(opts: AtRestEncryptOpts,): Promise<AtRestRes
     case "none":
       return { storedContent: plaintext, keyId: null, wasEncrypted: false, };
     case "standard": {
-      if (!isEncryptionEnabled()) { return { storedContent: plaintext, keyId: null, wasEncrypted: false, }; }
       const smk = getSmk();
-      if (!smk) { throw new Error("standard tier requires SMK — set SERVER_ENCRYPTION_KEY",); }
+      if (!smk) { throw new SmkMissingError(); }
       // AC6: if a rotateKeyOnLeave is in flight for this chat, block
       // until it commits so the send observes the post-rotation key
       // (or fails if rotation failed). Stale-key writes are forbidden.
@@ -141,12 +140,10 @@ export async function decryptAtRest(opts: AtRestDecryptOpts,): Promise<string> {
       return storedContent;
     case "standard": {
       if (!isEncryptedPayload(storedContent,)) { return storedContent; }
-      if (!isEncryptionEnabled()) {
-        throw new Error("Content is encrypted but encryption is not enabled on this server",);
-      }
+      if (!isEncryptionEnabled()) { throw new SmkMissingError(); }
 
       const smk = getSmk();
-      if (!smk) { throw new Error("standard tier requires SMK — set SERVER_ENCRYPTION_KEY",); }
+      if (!smk) { throw new SmkMissingError(); }
       const keyId = extractKeyIdFromPayload(storedContent,);
       if (!keyId) { return storedContent; }
       const chatKey = await getChatKeyById(database, keyId, smk,);
@@ -188,7 +185,28 @@ export async function getChatEncryptionLevel(database: Kysely<DB>, chatId: strin
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
-  return (row?.encryption_level as EncryptionLevel) ?? "none";
+  return (row?.encryption_level as EncryptionLevel | undefined) ?? DEFAULT_ENCRYPTION_LEVEL;
+}
+
+/**
+ * Fail closed when a tier needs the server master key and none is loaded.
+ * @param encryptionLevel
+ * @throws {SmkMissingError}
+ */
+export function assertTierKeyAvailable(encryptionLevel: EncryptionLevel,): void {
+  if (encryptionLevel === "standard" && !isEncryptionEnabled()) { throw new SmkMissingError(); }
+}
+
+/**
+ * Fail closed before a message write: a `standard` chat must not receive
+ * plaintext because the server master key is missing. Costs nothing once the
+ * key is loaded; reads the chat's tier only when it is not.
+ * @param database
+ * @param chatId
+ * @throws {SmkMissingError}
+ */
+export async function assertChatKeyAvailable(database: Kysely<DB>, chatId: string,): Promise<void> {
+  if (!isEncryptionEnabled()) { assertTierKeyAvailable(await getChatEncryptionLevel(database, chatId,),); }
 }
 
 /**

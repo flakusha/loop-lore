@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import { assertTierKeyAvailable, } from "../../../crypto/at-rest";
+import { DEFAULT_ENCRYPTION_LEVEL, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { withTransaction, } from "../../../db/transaction";
 import { emitPluginEvent, } from "../../../plugins/event-bus";
@@ -41,12 +43,17 @@ function dedupeParticipantIds(participantIds: string[] | undefined, createdBy: s
  * @param database
  * @param params
  * @returns The new chat ID
+ * A chat at the default `standard` tier needs the server master key, so it is
+ * refused before any row is written when the key is not loaded.
+ * @throws {SmkMissingError} When the tier needs the server master key and it is not loaded
  * @throws When any write fails (the transaction is rolled back)
  */
 export async function createChat(
   database: Kysely<DB>,
   params: CreateChatParams,
 ): Promise<string> {
+  const encryptionLevel = params.encryptionLevel ?? DEFAULT_ENCRYPTION_LEVEL;
+  assertTierKeyAvailable(encryptionLevel,);
   const newChatId = crypto.randomUUID();
   const { materializeCreatorOwnerRow, } = await import("../owners-core");
   const participantIds = dedupeParticipantIds(params.participantIds, params.createdBy,);
@@ -72,7 +79,7 @@ export async function createChat(
         template_id: params.templateId ?? null,
         parent_chat_id: params.parentChatId ?? null,
         visibility: params.visibility ?? "private",
-        encryption_level: params.encryptionLevel ?? "none",
+        encryption_level: encryptionLevel,
         purpose: params.purpose ?? null,
         max_turns: params.maxTurns ?? null,
         auto_advance: params.autoAdvance ?? null,

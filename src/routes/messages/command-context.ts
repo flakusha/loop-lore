@@ -9,7 +9,12 @@
 import type { Kysely, } from "kysely";
 import type { CommandContext, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import {
+  assertChatKeyAvailable,
+  encryptMessageContent,
+  getSmk,
+  isEncryptionEnabled,
+} from "../../crypto";
 import {
   ChatParticipantRole,
   type ContentEncoding,
@@ -48,6 +53,7 @@ export async function insertCommandSystemMessage(
   const sysContentEncoding = "identity";
   let sysKeyId: string | null = null;
 
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk()!;
     const enc = await encryptMessageContent({

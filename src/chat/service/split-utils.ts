@@ -14,6 +14,8 @@ interface BranchChatFields {
   mode: string;
   gm_config: string | null;
   world_id: string | null;
+  /** Inherited: a branch of an encrypted chat is never silently downgraded to plaintext. */
+  encryption_level: string;
 }
 
 /**
@@ -48,6 +50,7 @@ export async function createBranchChat(
       mode: source.mode as never,
       created_by: actorId,
       world_id: source.world_id,
+      encryption_level: source.encryption_level,
       current_location_id: locationId || null,
       gm_config: source.gm_config,
       parent_chat_id: sourceChatId,

@@ -20,7 +20,7 @@
 import type { Kysely, } from "kysely";
 import { runTranslate, } from "../assistant/commands/translate";
 import type { Config, } from "../config/schema";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../crypto";
+import { assertChatKeyAvailable, encryptMessageContent, getSmk, isEncryptionEnabled, } from "../crypto";
 import { ContentEncoding, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { normalizeBcp47Tag, } from "../i18n/bcp47";
@@ -108,6 +108,7 @@ export async function translateMessageToLocale(
   let storedContent = translated;
   let keyId: string | null = null;
   let encoding: ContentEncoding = ContentEncoding.Identity;
+  await assertChatKeyAvailable(database, opts.chatId,);
   if (isEncryptionEnabled()) {
     const enc = await encryptMessageContent({
       database,

@@ -50,6 +50,7 @@ export const STARTUP_CHECK_IDS = [
   "db.open",
   "db.schema",
   "db.data",
+  "encryption.none-tier",
   "integrity",
   "provider.registry",
   "provider.health",
@@ -151,6 +152,29 @@ async function dataCheck(database: Db,): Promise<StartupCheck> {
 }
 
 /**
+ * Count the chats still at the plaintext `none` tier, so the operator can
+ * schedule re-encryption. One indexed COUNT; before `chats` exists there is
+ * nothing to count (the schema check reports that state).
+ * @param database
+ */
+async function plaintextTierCheck(database: Db,): Promise<StartupCheck> {
+  try {
+    const { rows, } = await sql<{ n: number | bigint }>`select count(*) as n from chats where encryption_level = 'none'`
+      .execute(database,);
+
+    const count = Number(rows[0]?.n ?? 0,);
+    return check(
+      "encryption.none-tier",
+      false,
+      true,
+      count > 0 ? `${count} chats still at encryption_level none (plaintext)` : undefined,
+    );
+  } catch {
+    return check("encryption.none-tier", false, true,);
+  }
+}
+
+/**
  * Collect the full report. All probes are read-only and individually guarded.
  * @param opts - loaded config, live DB, and optional precomputed setup checks
  * @returns checks, resolved paths, pending ids and aggregate readiness
@@ -190,6 +214,7 @@ export async function collectStartupChecks(opts: {
     },),
     await probe("db.schema", true, () => schemaCheck(database,),),
     await probe("db.data", true, () => dataCheck(database,),),
+    await plaintextTierCheck(database,),
     check("integrity", true, integrity.verdict !== "fail", integrity.verdict,),
     check("provider.registry", false, getHealthCache().length > 0, `${getHealthCache().length} registered`,),
     await probe("seeding", false, async () => {

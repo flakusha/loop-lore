@@ -9,14 +9,16 @@
  * agree with `VARIANT_DEFAULTS`, and the variant default is what actually
  * lands in the `chats` row (`type`, `mode`, `gm_config`).
  */
-import { describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { VARIANT_DEFAULTS, } from "../../chat/types/variants";
 import type { Config, } from "../../config/schema";
+import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActorMemories, insertActors, insertUsers, } from "../../test-utils/insert-helpers";
+import { onValidationError, } from "../../validation";
 import { chatsRoutes, } from "./index";
 
 const testConfig = {
@@ -27,6 +29,24 @@ const testConfig = {
 } as unknown as Config;
 
 const USER_ID = "variant-creator";
+
+// New chats default to the `standard` tier, which needs the server master key.
+const WITH_SMK = {
+  serverEncryptionKey: "d".repeat(64,),
+  required: false,
+  compressThreshold: 1024,
+  compressAlgorithm: "gzip" as const,
+};
+
+const WITHOUT_SMK = { required: false, compressThreshold: 1024, compressAlgorithm: "gzip" as const, };
+
+beforeAll(async () => {
+  await initSmk(WITH_SMK,);
+},);
+
+afterAll(async () => {
+  await initSmk(WITHOUT_SMK,);
+},);
 
 /** Seed the session user plus its actor row (both are FKs on `chats`). */
 async function seed(db: Kysely<DB>,): Promise<void> {
@@ -40,7 +60,9 @@ async function seed(db: Kysely<DB>,): Promise<void> {
  * @param userId
  */
 function makeApp(db: Kysely<DB>, userId: string | null,) {
+  // Same error boundary as the root app (src/elysia-app.ts).
   return new Elysia()
+    .onError((ctx: any,) => onValidationError("UNKNOWN", ctx.error, ctx.set,))
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
     .use(chatsRoutes({ database: db, config: testConfig, },),);
 }
@@ -234,13 +256,66 @@ describe("chats/create — variant taxonomy wiring", () => {
     const created = await res.json() as { id?: string };
     const messages = await db
       .selectFrom("messages",)
-      .select(["actor_id", "content",],)
+      .select(["actor_id", "content_plaintext as content",],)
       .where("chat_id", "=", created.id!,)
       .execute();
 
     expect(res.status,).toBe(201,);
     expect(messages,).toEqual([{ actor_id: "greeter-actor", content: "Hello!", },],);
     await db.destroy();
+  });
+
+  test("a chat without an explicit tier defaults to standard and its greeting is sealed", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await insertActors(db, "Greeter", {
+      id: "greeter-actor",
+      owner_id: USER_ID,
+      welcome_message: "Hello!",
+    } as never,);
+
+    const res = await postChat(makeApp(db, USER_ID,), {
+      name: "Sealed",
+      participantIds: ["greeter-actor",],
+    },);
+
+    const created = await res.json() as { id?: string };
+    const chat = await db
+      .selectFrom("chats",)
+      .select("encryption_level",)
+      .where("id", "=", created.id!,)
+      .executeTakeFirstOrThrow();
+
+    const greeting = await db
+      .selectFrom("messages",)
+      .select(["content", "content_plaintext", "key_id",],)
+      .where("chat_id", "=", created.id!,)
+      .executeTakeFirstOrThrow();
+
+    expect(res.status,).toBe(201,);
+    expect(chat.encryption_level,).toBe("standard",);
+    expect(greeting.key_id,).not.toBeNull();
+    expect(greeting.content,).not.toBe("Hello!",);
+    expect(greeting.content_plaintext,).toBe("Hello!",);
+    await db.destroy();
+  });
+
+  test("without the SMK a standard chat is refused (503) and no chat row is written", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+    await initSmk(WITHOUT_SMK,);
+    try {
+      const res = await postChat(makeApp(db, USER_ID,), { name: "Refused", },);
+      const body = await res.json() as { error?: string };
+      const rows = await db.selectFrom("chats",).select("id",).where("name", "=", "Refused",).execute();
+
+      expect(res.status,).toBe(503,);
+      expect(body.error,).toContain("SERVER_ENCRYPTION_KEY",);
+      expect(rows,).toHaveLength(0,);
+    } finally {
+      await initSmk(WITH_SMK,);
+      await db.destroy();
+    }
   });
 
   test("an explicit greeting index seeds the selected alternate", async () => {
@@ -262,7 +337,7 @@ describe("chats/create — variant taxonomy wiring", () => {
     const created = await res.json() as { id?: string };
     const messages = await db
       .selectFrom("messages",)
-      .select(["actor_id", "content",],)
+      .select(["actor_id", "content_plaintext as content",],)
       .where("chat_id", "=", created.id!,)
       .execute();
 
@@ -297,7 +372,7 @@ describe("chats/create — variant taxonomy wiring", () => {
       const created = await res.json() as { id?: string };
       const messages = await db
         .selectFrom("messages",)
-        .select("content",)
+        .select("content_plaintext as content",)
         .where("chat_id", "=", created.id!,)
         .execute();
 
@@ -340,7 +415,7 @@ describe("chats/create — variant taxonomy wiring", () => {
     const created = await res.json() as { id?: string };
     const messages = await db
       .selectFrom("messages",)
-      .select(["actor_id", "content",],)
+      .select(["actor_id", "content_plaintext as content",],)
       .where("chat_id", "=", created.id!,)
       .orderBy("actor_id",)
       .execute();

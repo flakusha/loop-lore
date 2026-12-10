@@ -3,6 +3,7 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
+import { installFakeLogger, } from "../../../../src/test-utils/fake-logger";
 import { getSmk, initSmk, isEncryptionEnabled, } from "./smk";
 
 const VALID_64_HEX = "a".repeat(64,); // 32 bytes = 256-bit key
@@ -51,6 +52,28 @@ describe("initSmk — null / dev mode", () => {
     // beforeEach already reset state
     expect(getSmk(),).toBeNull();
     expect(isEncryptionEnabled(),).toBe(false,);
+  });
+
+  test("a missing key warns at startup and names the key to set", async () => {
+    const logger = installFakeLogger();
+    try {
+      await initSmk({ required: false, ...BASE_ENCRYPTION_CONFIG, },);
+      const warnings = logger.calls.filter((call,) => call.level === "warn").map((call,) => call.message);
+      expect(warnings,).toHaveLength(1,);
+      expect(warnings[0],).toContain("SERVER_ENCRYPTION_KEY",);
+    } finally {
+      logger.restore();
+    }
+  });
+
+  test("a loaded key emits no warning", async () => {
+    const logger = installFakeLogger();
+    try {
+      await initSmk({ serverEncryptionKey: VALID_64_HEX, required: false, ...BASE_ENCRYPTION_CONFIG, },);
+      expect(logger.calls.filter((call,) => call.level === "warn"),).toHaveLength(0,);
+    } finally {
+      logger.restore();
+    }
   });
 
   test("empty string key + required=false returns null", async () => {

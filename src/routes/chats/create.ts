@@ -6,7 +6,6 @@ import { getRuntimeConfig, } from "../../age-gate/controller";
 import { getStatus, } from "../../age-gate/service";
 import { createChat, getChatSetupTemplate, } from "../../chat/service";
 import {
-  ContentEncoding,
   MessageContentFormat,
   MessageContentType,
   MessageRole,
@@ -25,6 +24,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { prepareContentStorage, } from "../messages/post";
 import { resolveVariantOverrides, } from "./create-variant";
 import type { HandlerOpts, } from "./types";
 
@@ -112,6 +112,16 @@ async function seedWelcomeMessages(
     .execute();
 
   for (const actor of characterActors) {
+    // Same store boundary as a posted message: the greeting is sealed for a
+    // `standard` chat instead of landing as the one plaintext row in it.
+    const stored = await prepareContentStorage(
+      database,
+      opts.config,
+      chatId,
+      actor.actor_id,
+      resolveGreeting(actor.alternate_greetings, actor.welcome_message!, body.greetingIndex,),
+    );
+
     await database
       .insertInto("messages",)
       .values({
@@ -120,11 +130,12 @@ async function seedWelcomeMessages(
         actor_id: actor.actor_id,
         parent_id: null,
         role: MessageRole.Character,
-        content: resolveGreeting(actor.alternate_greetings, actor.welcome_message!, body.greetingIndex,),
-        key_id: null,
+        content: stored.storedContent,
+        key_id: stored.storedKeyId,
+        content_plaintext: stored.storedPlaintext,
         content_type: MessageContentType.Text,
         content_format: MessageContentFormat.Markdown,
-        content_encoding: ContentEncoding.Identity,
+        content_encoding: stored.contentEncoding,
         status: "confirmed",
         visibility: "visible",
       },)
@@ -280,7 +291,9 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
             visibility: hasExplicit("visibility",)
               ? body.visibility
               : (template?.visibility ?? undefined),
-            encryptionLevel: body.encryptionLevel,
+            // Elysia fills an absent optional enum with its first member (`none`),
+            // so only a caller-sent tier is explicit; absent falls to the service default.
+            encryptionLevel: hasExplicit("encryptionLevel",) ? body.encryptionLevel : undefined,
             templateId: template?.id,
             purpose: resolvedPurpose ?? (hasExplicit("purpose",) ? body.purpose : undefined),
             maxTurns: resolvedMaxTurns ?? (hasExplicit("maxTurns",) ? body.maxTurns : undefined),
