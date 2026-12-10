@@ -185,13 +185,14 @@ describe("createBootReconcilers", () => {
     await destroyTestDb(fixture,);
   },);
 
-  test("registers exactly the five boot sweeps in order", () => {
+  test("registers exactly the six boot sweeps in order", () => {
     expect(createBootReconcilers({ config: {} as Config, },).map((reconciler,) => reconciler.id),).toEqual([
       "emotion-avatar-jobs",
       "generation-attempts",
       "interrupted-jobs",
       "request-results",
       "ivss-fragments",
+      "story-turns",
     ],);
   });
 
@@ -484,13 +485,14 @@ describe("interrupted-jobs sweep", () => {
   const reconcilers = () =>
     createBootReconcilers({ config: { assets: { uploadDir: "/tmp/test-uploads", }, } as Config, },);
 
-  test("registers exactly the five boot sweeps in order", () => {
+  test("registers exactly the six boot sweeps in order", () => {
     expect(reconcilers().map((reconciler,) => reconciler.id),).toEqual([
       "emotion-avatar-jobs",
       "generation-attempts",
       "interrupted-jobs",
       "request-results",
       "ivss-fragments",
+      "story-turns",
     ],);
   });
 

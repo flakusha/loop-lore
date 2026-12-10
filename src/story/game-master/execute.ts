@@ -8,6 +8,7 @@
  */
 import { randomUUID, } from "node:crypto";
 import { GameMasterType, WorldEventType, } from "../../db/enums";
+import { TurnStatus, } from "../../db/enums-story/turns";
 import { processMovementTick, } from "../../rpg/npc-navigation/service/processing";
 import type { WorldEvent, } from "../story-events-types";
 import { getGmDecision, recordGmTurn, } from "./decisions";
@@ -82,7 +83,26 @@ export async function executeTurn(
   // so it keeps the default (`true`) and still moves NPCs exactly as before.
   const movementEvents: WorldEvent[] = [];
   if (options.moveNpcs !== false && context.world.id !== "") {
-    const movementResults = await processMovementTick(state.db, context.world.id,);
+    let movementResults;
+    try {
+      movementResults = await processMovementTick(state.db, context.world.id,);
+    } catch (err) {
+      // The turn row already exists (`pending`): fail it CAS-style instead
+      // of stranding it, then surface the original error. Best-effort — a
+      // failed mark must not mask the tick failure (the stale-turn sweep
+      // is the backstop).
+      const failedAt = new Date().toISOString();
+      await state.db
+        .updateTable("story_turns",)
+        .set({ status: TurnStatus.Failed, completed_at: failedAt, updated_at: failedAt, },)
+        .where("id", "=", turnId,)
+        .where("status", "=", TurnStatus.Pending,)
+        .execute()
+        .catch(() => undefined);
+
+      throw err;
+    }
+
     for (const r of movementResults) {
       if (r.success && r.toLocationId) {
         movementEvents.push({

@@ -17,6 +17,42 @@ import { buildResult, } from "./decisions";
 import type { GmState, GmTurnResult, } from "./types";
 
 /**
+ * Persist a non-accepted turn outcome so the row does not stay `pending`.
+ *
+ * CAS on the status read at accept time: a turn concurrently moved to a
+ * terminal status is never overwritten, and an illegal transition (per
+ * `turnStatusMachine`) is a no-op rather than a throw — the branch's
+ * result shape is unchanged for callers.
+ * @param state
+ * @param turnId
+ * @param fromStatus Status read when the turn was loaded.
+ * @param status Terminal outcome to persist.
+ * @param response Response received, when the branch has one.
+ * @returns {Promise<void>}
+ */
+async function persistTurnOutcome(
+  state: GmState,
+  turnId: string,
+  fromStatus: TurnStatus,
+  status: TurnStatus,
+  response?: string,
+): Promise<void> {
+  if (!turnStatusMachine.canTransition(fromStatus, status,)) { return; }
+  const now = new Date().toISOString();
+  await state.db
+    .updateTable("story_turns",)
+    .set({
+      status,
+      completed_at: now,
+      updated_at: now,
+      ...(response !== undefined ? { response_received: response, } : {}),
+    },)
+    .where("id", "=", turnId,)
+    .where("status", "=", fromStatus,)
+    .execute();
+}
+
+/**
  * Accept a response and process it through the full pipeline
  * @param state
  * @param turnId
@@ -69,6 +105,9 @@ export async function acceptResponse(state: GmState, turnId: string, response: s
   if (qualityEval.escalationReason) {
     escalated = true;
     if (state.config.type === GameMasterType.Hybrid || state.config.type === GameMasterType.Human) {
+      // Persist the escalation: returning without writing left the row
+      // `pending` forever (escalated is terminal in the turn machine).
+      await persistTurnOutcome(state, turnId, turn.status, TurnStatus.Escalated, response,);
       return buildResult({
         turn,
         response,
@@ -85,6 +124,10 @@ export async function acceptResponse(state: GmState, turnId: string, response: s
     const canRegen = await state.turnManager.requestRegeneration(turnId, qualityEval.regenerationReason,);
     regenerationSuggested = true;
     if (canRegen) {
+      // `requestRegeneration` only records the retry in chat story_state;
+      // persist this attempt as `failed` (failed → regenerating stays
+      // legal) so it does not linger as `pending`.
+      await persistTurnOutcome(state, turnId, turn.status, TurnStatus.Failed, response,);
       return buildResult({
         turn,
         response,
@@ -131,6 +174,12 @@ export async function acceptResponse(state: GmState, turnId: string, response: s
     },);
 
     await state.turnManager.recordTurn();
+  }
+
+  if (!accepted && escalated) {
+    // LLM escalation and regeneration-cap-exceeded fall-through land here:
+    // persist `escalated` (terminal) instead of leaving the row `pending`.
+    await persistTurnOutcome(state, turnId, turn.status, TurnStatus.Escalated, response,);
   }
 
   return buildResult({
