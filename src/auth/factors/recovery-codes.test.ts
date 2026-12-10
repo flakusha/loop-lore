@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { createHash, } from "node:crypto";
 import { FactorKind, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertAuthFactors, insertUsers, } from "../../test-utils/insert-helpers";
+import { verifyPassword, } from "../password";
 import {
   consumeRecoveryCode,
   generateRecoveryCodes,
   hashRecoveryCode,
   isRecoveryCode,
+  legacyRecoveryCodeDigest,
   normalizeRecoveryCode,
   RECOVERY_CODE_BYTES,
   RECOVERY_CODE_COUNT,
@@ -54,12 +55,14 @@ describe("normalizeRecoveryCode / isRecoveryCode", () => {
 });
 
 describe("hashRecoveryCode", () => {
-  test("is the lowercase hex SHA-256 digest of the canonical code", () => {
+  test("is a salted argon2id hash, never the plaintext or a fixed digest", async () => {
     const code = "ABCD-EFGH-2345-6723";
-    const expected = createHash("sha256",).update(code, "utf8",).digest("hex",);
-    expect(hashRecoveryCode(code,),).toBe(expected,);
-    expect(hashRecoveryCode(code,),).toMatch(/^[0-9a-f]{64}$/,);
-    expect(hashRecoveryCode(code,),).not.toBe(hashRecoveryCode("ABCD-EFGH-2345-6722",),);
+    const hash = await hashRecoveryCode(code,);
+    expect(hash,).toStartWith("$argon2id$",);
+    expect(hash,).not.toContain(code,);
+    expect(await verifyPassword(code, hash,),).toBe(true,);
+    expect(await verifyPassword("ABCD-EFGH-2345-6722", hash,),).toBe(false,);
+    expect(await hashRecoveryCode(code,),).not.toBe(hash,);
   });
 });
 
@@ -103,18 +106,18 @@ describe("replaceRecoveryCodes + consumeRecoveryCode", () => {
       expect(row.used_at,).toBeNull();
       expect(row.created_at,).toBe(T0,);
       expect(codes,).not.toContain(row.code_hash,);
-      expect(row.code_hash,).toMatch(/^[0-9a-f]{64}$/,);
+      expect(row.code_hash,).toStartWith("$argon2id$",);
     }
 
     const [first,] = codes as [string,];
     expect(await consumeRecoveryCode({ database: db, userId, factorId, code: first, now, },),).toBe(true,);
     const spent = await db.selectFrom("auth_recovery_codes",).select("used_at",).where(
-      "code_hash",
+      "used_at",
       "=",
-      hashRecoveryCode(first,),
-    ).executeTakeFirst();
+      T0,
+    ).execute();
 
-    expect(spent?.used_at,).toBe(T0,);
+    expect(spent,).toHaveLength(1,);
     expect(await consumeRecoveryCode({ database: db, userId, factorId, code: first, now, },),).toBe(false,);
     expect(await consumeRecoveryCode({ database: db, userId, factorId, code: "ZZZZ-ZZZZ-ZZZZ-ZZZZ", now, },),).toBe(
       false,
@@ -151,5 +154,33 @@ describe("replaceRecoveryCodes + consumeRecoveryCode", () => {
     expect(await consumeRecoveryCode({ database: db, userId, factorId, code: codes[0] as string, now, },),).toBe(
       false,
     );
+  });
+
+  test("legacy SHA-256 rows still verify while new rows use argon2id", async () => {
+    const { userId, factorId, } = await seedFactor();
+    const legacy = "ABCD-EFGH-2345-6723";
+    const modern = "WXYZ-2345-6723-ABCD";
+    await db.insertInto("auth_recovery_codes",).values([
+      {
+        id: "legacy-1",
+        user_id: userId,
+        factor_id: factorId,
+        code_hash: legacyRecoveryCodeDigest(legacy,),
+        created_at: T0,
+        used_at: null,
+      },
+      {
+        id: "modern-1",
+        user_id: userId,
+        factor_id: factorId,
+        code_hash: await hashRecoveryCode(modern,),
+        created_at: T0,
+        used_at: null,
+      },
+    ],).execute();
+
+    expect(await consumeRecoveryCode({ database: db, userId, factorId, code: legacy, now, },),).toBe(true,);
+    expect(await consumeRecoveryCode({ database: db, userId, factorId, code: legacy, now, },),).toBe(false,);
+    expect(await consumeRecoveryCode({ database: db, userId, factorId, code: modern, now, },),).toBe(true,);
   });
 });

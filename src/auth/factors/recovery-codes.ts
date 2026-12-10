@@ -5,15 +5,16 @@
  * One-time recovery codes for a TOTP factor.
  *
  * A recovery code stands in for an authenticator code when the device is
- * lost. Only the SHA-256 digest of a code is stored — the `account_tokens`
- * convention — and each code carries 80 random bits, so a leaked digest
- * cannot be guessed offline. A code is spent by a guarded update and never
+ * lost. Only a salted argon2id hash of a code is stored, and each code carries
+ * 80 random bits, so a leaked hash cannot be guessed offline. A code is spent
+ * by a guarded update and never
  * works twice.
  */
-import type { Kysely, } from "kysely";
-import { createHash, randomBytes, } from "node:crypto";
+import type { Insertable, Kysely, } from "kysely";
+import { createHash, randomBytes, timingSafeEqual, } from "node:crypto";
 import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
+import { hashPassword, verifyPassword, } from "../password";
 import { base32Encode, } from "./totp";
 
 /** Codes minted per set. */
@@ -54,13 +55,43 @@ export function isRecoveryCode(input: string,): boolean {
   return CANONICAL_SHAPE.test(normalizeRecoveryCode(input,),);
 }
 
+/** Shape of the pre-argon2id stored form: lowercase hex SHA-256. */
+const LEGACY_DIGEST_SHAPE = /^[0-9a-f]{64}$/;
+
 /**
- * The stored form of a canonical recovery code.
+ * The legacy stored form of a canonical recovery code: unsalted SHA-256.
+ * Kept only so rows written before the argon2id switch still verify.
  * @param code - Canonical recovery code.
  * @returns Lowercase hex SHA-256 digest.
  */
-export function hashRecoveryCode(code: string,): string {
+export function legacyRecoveryCodeDigest(code: string,): string {
   return createHash("sha256",).update(code, "utf8",).digest("hex",);
+}
+
+/**
+ * The stored form of a canonical recovery code: salted argon2id at the pinned
+ * password cost, so the same code hashes differently every time.
+ * @param code - Canonical recovery code.
+ * @returns The argon2id hash.
+ */
+export async function hashRecoveryCode(code: string,): Promise<string> {
+  return hashPassword(code,);
+}
+
+/**
+ * Whether `code` matches `stored`, accepting both the argon2id form and the
+ * legacy unsalted SHA-256 digest (compared in constant time).
+ * @param code - Canonical recovery code.
+ * @param stored - Stored hash.
+ * @returns Whether the code matches.
+ */
+async function matchesStoredHash(code: string, stored: string,): Promise<boolean> {
+  if (LEGACY_DIGEST_SHAPE.test(stored,)) {
+    const digest = legacyRecoveryCodeDigest(code,);
+    return timingSafeEqual(Buffer.from(digest, "hex",), Buffer.from(stored, "hex",),);
+  }
+
+  return verifyPassword(code, stored,);
 }
 
 /**
@@ -103,21 +134,25 @@ export async function replaceRecoveryCodes(
 ): Promise<void> {
   const { database, userId, factorId, now = Date.now, } = options;
   const createdAt = now();
+  // argon2id allocates 64 MiB per hash at the pinned cost, so hash every code
+  // before opening the write transaction and never hold the SQLite lock.
+  const rows: Insertable<DB["auth_recovery_codes"]>[] = [];
+  for (const code of options.codes) {
+    rows.push({
+      id: uid(),
+      user_id: userId,
+      factor_id: factorId,
+      code_hash: await hashRecoveryCode(code,),
+      created_at: createdAt,
+      used_at: null,
+    },);
+  }
+
   await database.transaction().execute(async (trx,) => {
     await trx.deleteFrom("auth_recovery_codes",).where("factor_id", "=", factorId,).execute();
-    if (options.codes.length === 0) { return; }
+    if (rows.length === 0) { return; }
 
-    await trx
-      .insertInto("auth_recovery_codes",)
-      .values(options.codes.map((code,) => ({
-        id: uid(),
-        user_id: userId,
-        factor_id: factorId,
-        code_hash: hashRecoveryCode(code,),
-        created_at: createdAt,
-        used_at: null,
-      })),)
-      .execute();
+    await trx.insertInto("auth_recovery_codes",).values(rows,).execute();
   },);
 }
 
@@ -129,12 +164,32 @@ export async function replaceRecoveryCodes(
 export async function consumeRecoveryCode(
   options: RecoveryCodeStoreOptions & { code: string },
 ): Promise<boolean> {
-  const { database, factorId, now = Date.now, } = options;
+  const { database, factorId, code, now = Date.now, } = options;
+  const open = await database
+    .selectFrom("auth_recovery_codes",)
+    .select(["id", "code_hash",],)
+    .where("factor_id", "=", factorId,)
+    .where("used_at", "is", null,)
+    .execute();
+
+  // Salted hashes cannot be looked up by value: verify each open code in turn,
+  // bounded by the size of the set, before touching the write path. Legacy rows
+  // stay legacy until the next replaceRecoveryCodes, because re-hashing the rest
+  // needs their plaintext, which is never held here.
+  let matchedId: string | undefined;
+  for (const row of open) {
+    if (await matchesStoredHash(code, row.code_hash,)) {
+      matchedId = row.id;
+      break;
+    }
+  }
+
+  if (matchedId === undefined) { return false; }
+
   const spent = await database
     .updateTable("auth_recovery_codes",)
     .set({ used_at: now(), },)
-    .where("factor_id", "=", factorId,)
-    .where("code_hash", "=", hashRecoveryCode(options.code,),)
+    .where("id", "=", matchedId,)
     .where("used_at", "is", null,)
     .executeTakeFirst();
 
