@@ -4,7 +4,7 @@
 // size-allow: 400
 /** Verified manifest ingest for honkbox's typed OpenSCAD jobs. */
 
-import { safeFetch, } from "../../utils";
+import { asRecord, asString, safeFetch, } from "../../utils";
 import {
   honkboxArtifactByteCap,
   type HonkboxArtifactClientOptions,
@@ -55,15 +55,6 @@ export type IngestHonkboxOpenScadJobResultOutcome =
     completion: OpenScadJobCompletion;
   };
 
-/** @param value - unknown JSON value
- * @returns a non-array object, or undefined
- */
-function record(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
 /** @param value - candidate object
  * @param keys - the complete allowed key set
  * @returns whether the object has exactly those keys
@@ -80,13 +71,6 @@ function positiveNumber(value: unknown,): number | undefined {
 }
 
 /** @param value - unknown JSON scalar
- * @returns a non-empty string, or undefined
- */
-function text(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-/** @param value - unknown JSON scalar
  * @returns a non-negative safe integer, or undefined
  */
 function count(value: unknown,): number | undefined {
@@ -99,7 +83,7 @@ function count(value: unknown,): number | undefined {
  * @throws {HonkboxOpenScadManifestError} when the shape is not exact
  */
 function parseProp(value: unknown,): OpenScadJobCompletion["job"]["prop"] {
-  const row = record(value,);
+  const row = asRecord(value,);
   if (!row) { throw new HonkboxOpenScadManifestError("manifest job.prop is not an object",); }
 
   if (row.kind === "box") {
@@ -150,7 +134,7 @@ function vector(value: unknown,): [number, number, number,] | undefined {
  * @throws {HonkboxOpenScadManifestError} when any field is malformed
  */
 function parseCompletion(value: unknown,): OpenScadJobCompletion {
-  const row = record(value,);
+  const row = asRecord(value,);
   const keys = [
     "manifest",
     "openscad_version",
@@ -170,14 +154,14 @@ function parseCompletion(value: unknown,): OpenScadJobCompletion {
     throw new HonkboxOpenScadManifestError("manifest schema version must be 1",);
   }
 
-  const version = text(row.openscad_version,);
-  const recipeVersion = text(row.recipe_version,);
-  const recipeHash = text(row.recipe_sha256,);
+  const version = asString(row.openscad_version,);
+  const recipeVersion = asString(row.recipe_version,);
+  const recipeHash = asString(row.recipe_sha256,);
   if (!version || !recipeVersion || !recipeHash || !SHA256_RE.test(recipeHash,)) {
     throw new HonkboxOpenScadManifestError("manifest engine, recipe, or recipe hash is invalid",);
   }
 
-  const job = record(row.job,);
+  const job = asRecord(row.job,);
   if (!job || !exactKeys(job, ["prop",],)) {
     throw new HonkboxOpenScadManifestError("manifest job has unexpected fields",);
   }
@@ -189,16 +173,16 @@ function parseCompletion(value: unknown,): OpenScadJobCompletion {
   }
 
   const artifacts = row.artifacts.map((entry,) => {
-    const artifact = record(entry,);
+    const artifact = asRecord(entry,);
     if (!artifact || !exactKeys(artifact, ["name", "kind", "bytes", "sha256", "artifact_id",],)) {
       throw new HonkboxOpenScadManifestError("manifest artifact has unexpected fields",);
     }
 
-    const name = text(artifact.name,);
-    const kind = text(artifact.kind,);
+    const name = asString(artifact.name,);
+    const kind = asString(artifact.kind,);
     const bytes = count(artifact.bytes,);
-    const sha256 = text(artifact.sha256,);
-    const artifactId = text(artifact.artifact_id,);
+    const sha256 = asString(artifact.sha256,);
+    const artifactId = asString(artifact.artifact_id,);
     if (!name || !kind || bytes === undefined || bytes === 0 || !sha256 || !SHA256_RE.test(sha256,) || !artifactId) {
       throw new HonkboxOpenScadManifestError("manifest artifact fields are invalid",);
     }
@@ -210,7 +194,7 @@ function parseCompletion(value: unknown,): OpenScadJobCompletion {
     throw new HonkboxOpenScadManifestError("manifest warnings must be strings",);
   }
 
-  const stats = record(row.stats,);
+  const stats = asRecord(row.stats,);
   if (!stats || !exactKeys(stats, ["triangles", "min_mm", "max_mm",],)) {
     throw new HonkboxOpenScadManifestError("manifest stats have unexpected fields",);
   }
@@ -307,7 +291,7 @@ function validateContentUrl(
     throw new HonkboxOpenScadManifestError("content-url response has unexpected fields",);
   }
 
-  const raw = text(minted.url,);
+  const raw = asString(minted.url,);
   const expiresUnix = count(minted.expires_unix,);
   if (!raw || expiresUnix === undefined || expiresUnix <= Date.now() / 1000) {
     throw new HonkboxOpenScadManifestError("content URL is missing or expired",);
@@ -392,7 +376,7 @@ export async function fetchHonkboxOpenScadManifest(
       );
     }
 
-    const mintedRecord = record(minted.data,);
+    const mintedRecord = asRecord(minted.data,);
     if (!mintedRecord) {
       throw new HonkboxOpenScadManifestError("content-url response is not an object",);
     }

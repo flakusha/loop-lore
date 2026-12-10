@@ -20,7 +20,7 @@
 
 import { createHash, } from "node:crypto";
 import { getChildLogger, } from "../../logger";
-import { safeFetch, } from "../../utils";
+import { asRecord, asString, safeFetch, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 
 /** Native capabilities endpoint, relative to the provider base URL (`/v1` included). */
@@ -712,27 +712,27 @@ export function parseHonkboxCapabilities(
     return { ok: false, error: "capabilities response has no api_version", };
   }
 
-  const server = asObject(doc.server,);
-  const features = asObject(doc.features,);
-  const formats = asObject(doc.formats,);
-  const limits = asObject(formats?.limits,);
-  const compression = asObject(limits?.output_compression,);
-  const auth = asObject(doc.auth,);
-  const queue = asObject(doc.queue,);
-  const vision = asObject(features?.vision,);
-  const controlnet = asObject(features?.controlnet,);
-  const audioCpp = asObject(features?.audio_cpp,);
-  const imageOps = asObject(doc.image_ops,);
-  const openscadLimits = asObject(doc.openscad_limits,);
-  const tools = asObject(doc.tools,);
-  const recognition = asObject(doc.recognition,);
-  const externalTools = asObject(doc.external_tools,);
-  const storage = asObject(doc.storage,);
-  const scopes = asObject(doc.scopes,);
-  const nsfw = asObject(doc.nsfw,);
-  const mesh = asObject(doc.mesh,);
-  const signedUrls = asObject(doc.signed_urls,);
-  const licenses = asObject(doc.licenses,);
+  const server = asRecord(doc.server,);
+  const features = asRecord(doc.features,);
+  const formats = asRecord(doc.formats,);
+  const limits = asRecord(formats?.limits,);
+  const compression = asRecord(limits?.output_compression,);
+  const auth = asRecord(doc.auth,);
+  const queue = asRecord(doc.queue,);
+  const vision = asRecord(features?.vision,);
+  const controlnet = asRecord(features?.controlnet,);
+  const audioCpp = asRecord(features?.audio_cpp,);
+  const imageOps = asRecord(doc.image_ops,);
+  const openscadLimits = asRecord(doc.openscad_limits,);
+  const tools = asRecord(doc.tools,);
+  const recognition = asRecord(doc.recognition,);
+  const externalTools = asRecord(doc.external_tools,);
+  const storage = asRecord(doc.storage,);
+  const scopes = asRecord(doc.scopes,);
+  const nsfw = asRecord(doc.nsfw,);
+  const mesh = asRecord(doc.mesh,);
+  const signedUrls = asRecord(doc.signed_urls,);
+  const licenses = asRecord(doc.licenses,);
 
   return {
     ok: true,
@@ -778,7 +778,7 @@ export function parseHonkboxCapabilities(
       },
       formats: {
         read: asStringArray(formats?.read,),
-        write: asObjectArray(formats?.write,).map((row,) => ({
+        write: asRecordArray(formats?.write,).map((row,) => ({
           format: asString(row.format,) ?? "",
           compression: asBool(row.compression,),
         })),
@@ -817,7 +817,7 @@ export function parseHonkboxCapabilities(
         gpuSlots: asNumber(queue?.gpu_slots,),
         queueWaitSecs: asNumber(queue?.queue_wait_secs,),
         retryAfterSecs: asNumber(queue?.retry_after_secs,),
-        kinds: asObjectArray(queue?.kinds,).map((row,) => ({
+        kinds: asRecordArray(queue?.kinds,).map((row,) => ({
           kind: asString(row.kind,) ?? "",
           queueCap: asNumber(row.queue_cap,),
           ttlSecs: asNumber(row.ttl_secs,),
@@ -867,7 +867,7 @@ export function parseHonkboxCapabilities(
       ...(licenses
         ? {
           licenses: {
-            rows: asObjectArray(licenses.rows,).map((row,) => {
+            rows: asRecordArray(licenses.rows,).map((row,) => {
               const licenseUrl = asString(row.license_url,);
               const territory = asString(row.territory,);
               const sourceUrl = asString(row.source_url,);
@@ -890,7 +890,7 @@ export function parseHonkboxCapabilities(
       ...(externalTools
         ? {
           externalTools: {
-            tools: asObjectArray(externalTools.tools,).map((row,) => {
+            tools: asRecordArray(externalTools.tools,).map((row,) => {
               const version = asString(row.version,);
               const unavailable = asString(row.unavailable,);
               return {
@@ -910,22 +910,6 @@ export function parseHonkboxCapabilities(
       models: asString(doc.models,) ?? "",
     },
   };
-}
-
-/** @param value - unknown JSON value
- * @returns an object view, or undefined
- */
-function asObject(value: unknown,): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value,)
-    ? value as Record<string, unknown>
-    : undefined;
-}
-
-/** @param value - unknown JSON value
- * @returns a non-empty string, or undefined
- */
-function asString(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 /** @param value - unknown JSON value
@@ -959,11 +943,11 @@ function asStringArray(value: unknown,): string[] {
 /** @param value - unknown JSON value
  * @returns an array of object views
  */
-function asObjectArray(value: unknown,): Record<string, unknown>[] {
+function asRecordArray(value: unknown,): Record<string, unknown>[] {
   if (!Array.isArray(value,)) { return []; }
   const out: Record<string, unknown>[] = [];
   for (const entry of value) {
-    const obj = asObject(entry,);
+    const obj = asRecord(entry,);
     if (obj) { out.push(obj,); }
   }
 

@@ -9,6 +9,7 @@
  */
 import { afterAll, afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import {
   destroyChoiceCards,
   initChoiceCards,
@@ -47,11 +48,6 @@ if (ISOLATED) {
     feFetch: async () => new Response("{}", { status: 200, },),
     getCsrfToken: () => "",
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 // ── Fake DOM (choice-cards-render.test.ts convention) ───────────────────────

@@ -12,7 +12,7 @@
  * children nor 60-second waits.
  */
 import type { Logger, } from "../../logger";
-import { safeFetch, } from "../../utils";
+import { safeFetch, sleep as defaultSleep, } from "../../utils";
 
 import {
   createState,
@@ -65,12 +65,6 @@ export interface Supervisor {
   run(): Promise<number>;
   /** Begin graceful stop: forward the signal, then SIGKILL after the grace period. */
   stop(signal?: "SIGTERM" | "SIGINT",): void;
-}
-
-function defaultSleep(ms: number,): Promise<void> {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms,);
-  return promise;
 }
 
 /** Build a supervisor. No child is spawned until `run()` is called. */

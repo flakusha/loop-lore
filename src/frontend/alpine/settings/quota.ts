@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeResponseJson, } from "../../../utils";
+import { clamp, safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 import { log as rootLog, } from "../logger";
 import type {
@@ -22,7 +22,7 @@ export type { QuotaGaugeDimension, QuotaGaugeResource, };
  */
 export function quotaPercentUsed(used: number, ceiling: number | null,): number {
   if (ceiling === null || ceiling <= 0) { return 0; }
-  return Math.min(1, Math.max(0, used / ceiling,),);
+  return clamp(used / ceiling, 0, 1,);
 }
 
 /**

@@ -7,7 +7,7 @@
  * anchor (face/center marker) sits at the slot baseline regardless of framing.
  * Missing anchor clears to the CSS default; fetch failures resolve to null.
  */
-import { safeResponseJson, } from "../../utils";
+import { clamp, safeResponseJson, } from "../../utils";
 
 /** Normalized face-anchor point in 0..1 image space. */
 export interface SpriteAnchor {
@@ -43,8 +43,7 @@ export function anchorFromTransform(row: SpriteTransformRow | null | undefined,)
  * @returns CSS object-position value.
  */
 export function anchorToObjectPosition(anchor: SpriteAnchor,): string {
-  const clamp = (v: number,): number => Math.min(1, Math.max(0, v,),);
-  return `${clamp(anchor.x,) * 100}% ${clamp(anchor.y,) * 100}%`;
+  return `${clamp(anchor.x, 0, 1,) * 100}% ${clamp(anchor.y, 0, 1,) * 100}%`;
 }
 
 /**

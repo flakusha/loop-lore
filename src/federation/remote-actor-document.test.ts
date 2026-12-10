@@ -13,8 +13,8 @@
  * file, no module-level mutable state.
  */
 import { describe, expect, test, } from "bun:test";
+import { isRecord, } from "../utils";
 import {
-  isObjectLike,
   parseActorDocument,
   parseJsonObject,
   stringField,
@@ -134,12 +134,12 @@ describe("parseJsonObject", () => {
   });
 });
 
-describe("isObjectLike", () => {
+describe("isRecord", () => {
   test("accepts plain objects only", () => {
-    expect(isObjectLike({},),).toBe(true,);
-    expect(isObjectLike({ a: 1, },),).toBe(true,);
+    expect(isRecord({},),).toBe(true,);
+    expect(isRecord({ a: 1, },),).toBe(true,);
     for (const value of [null, undefined, [], ["a",], "a", 1, true,]) {
-      expect(isObjectLike(value,),).toBe(false,);
+      expect(isRecord(value,),).toBe(false,);
     }
   });
 });

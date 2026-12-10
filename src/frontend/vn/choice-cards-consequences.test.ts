@@ -8,6 +8,7 @@
  */
 import { afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import {
   extractReunionSource,
   extractSplitBranches,
@@ -29,11 +30,6 @@ if (ISOLATED) {
     },
     getCsrfToken: () => "",
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 afterEach(() => {

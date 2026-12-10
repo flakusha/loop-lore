@@ -15,7 +15,7 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { resolveSystemPrompt, } from "../prompts";
-import { safeJsonParse, } from "../utils";
+import { clamp01, safeJsonParse, } from "../utils";
 
 /** Injection categories, matching the LLM classifier taxonomy. */
 export type InjectionCategory =
@@ -242,12 +242,4 @@ export function parseInjectionVerdict(
   }
 
   return { injected, category, confidence: clamp01(obj.confidence,), };
-}
-
-/**
- * @param value - value to clamp (any; only finite numbers pass through)
- * @returns `value` clamped to `[0, 1]` if it is a finite number; `0` for non-numbers / `NaN` / `Infinity`.
- */
-function clamp01(value: unknown,): number {
-  return typeof value === "number" && Number.isFinite(value,) ? Math.min(1, Math.max(0, value,),) : 0;
 }

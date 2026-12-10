@@ -10,6 +10,8 @@
  * placement always wins; no automatic detector exists yet.
  */
 
+import { clamp, } from "../utils";
+
 /** Normalized anchor point in 0..1 image space. */
 export interface AnchorPoint {
   x: number;
@@ -32,10 +34,9 @@ export interface AnchorEditorDeps {
  * @returns Normalized anchor point.
  */
 export function normalizePoint(width: number, height: number, offsetX: number, offsetY: number,): AnchorPoint {
-  const clamp = (v: number,): number => Math.min(1, Math.max(0, v,),);
   return {
-    x: width > 0 ? clamp(offsetX / width,) : 0.5,
-    y: height > 0 ? clamp(offsetY / height,) : 0.5,
+    x: width > 0 ? clamp(offsetX / width, 0, 1,) : 0.5,
+    y: height > 0 ? clamp(offsetY / height, 0, 1,) : 0.5,
   };
 }
 

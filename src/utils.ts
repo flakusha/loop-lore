@@ -35,6 +35,15 @@ export { proxyForUrl, safeFetch, safeFetchWithRetry, } from "./utils/safe-fetch"
 // cannot be tricked by out-of-range or non-finite input.
 export { clamp, clampUnit, } from "./utils/clamp";
 
+/**
+ * Clamp a candidate value into `[0, 1]`; anything not a finite number is `0`.
+ * @param value - candidate number
+ * @returns `value` clamped to `[0, 1]`, or `0` when not a finite number.
+ */
+export function clamp01(value: unknown,): number {
+  return typeof value === "number" && Number.isFinite(value,) ? Math.min(1, Math.max(0, value,),) : 0;
+}
+
 // ── Content Hash (dedup substrate, no callers wired yet) ────
 
 export type { DuplicateEntry, } from "./utils/content-hash";
@@ -74,6 +83,26 @@ export function asRecord(value: unknown,): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value,)
     ? value as Record<string, unknown>
     : undefined;
+}
+
+/**
+ * Narrow an unknown value to a non-empty string, or undefined.
+ * @param value - unknown JSON value
+ * @returns a non-empty string, or undefined
+ */
+export function asString(value: unknown,): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/**
+ * Resolve after `ms` milliseconds.
+ * @param ms - delay in milliseconds
+ * @returns a promise resolving after ms
+ */
+export function sleep(ms: number,): Promise<void> {
+  const { promise, resolve, } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms,);
+  return promise;
 }
 
 // ── Error Helpers ─────────────────────────────────────────────

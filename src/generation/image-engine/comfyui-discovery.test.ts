@@ -11,8 +11,8 @@
  * base URLs with path prefixes.
  */
 import { afterEach, describe, expect, test, } from "bun:test";
+import { asString, } from "../../utils";
 import {
-  asString,
   COMFYUI_SYSTEM_STATS_PATH,
   DEFAULT_COMFYUI_PROBE_TIMEOUT_MS,
   parseComfyUIStats,

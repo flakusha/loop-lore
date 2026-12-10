@@ -7,6 +7,7 @@
  */
 import { spawn, } from "node:child_process";
 import { fileURLToPath, } from "node:url";
+import { sleep, } from "../utils";
 import { getApiBase, } from "../utils/api-base";
 import { safeFetch, } from "../utils/safe-fetch";
 
@@ -116,16 +117,6 @@ function loopbackPort(apiBase: string,): string | undefined {
   if (!loopback) { return undefined; }
 
   return url.port || (url.protocol === "https:" ? "443" : "80");
-}
-
-/**
- * @param ms - delay
- * @returns a promise resolving after ms
- */
-function sleep(ms: number,): Promise<void> {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms,);
-  return promise;
 }
 
 /**
