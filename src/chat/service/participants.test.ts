@@ -18,7 +18,8 @@ import {
   insertLocations,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { updateAssistantImpersonation, updateImpersonation, } from "./participants";
+import { isChatManager, } from "./owners-core";
+import { isAssistantParticipant, updateAssistantImpersonation, updateImpersonation, } from "./participants";
 
 describe("updateImpersonation", () => {
   let db: Kysely<DB>;
@@ -386,5 +387,38 @@ describe("updateImpersonation", () => {
       .executeTakeFirst();
 
     expect(row?.impersonate_actor_id,).toBeNull();
+  });
+
+  test("isChatManager grants a chat owner without an admin role", async () => {
+    expect(await isChatManager(db, chatAssistant, userA, null,),).toBe(true,);
+  });
+
+  test("isChatManager grants an admin.chat holder who is not the owner", async () => {
+    expect(await isChatManager(db, chatAssistant, userB, "admin",),).toBe(true,);
+  });
+
+  test("isChatManager denies a non-owner without admin.chat", async () => {
+    expect(await isChatManager(db, chatAssistant, userB, null,),).toBe(false,);
+    expect(await isChatManager(db, chatAssistant, userB, "member",),).toBe(false,);
+  });
+
+  test("isChatManager denies a missing chat even for an owner or admin", async () => {
+    const missingChatId = crypto.randomUUID();
+    expect(await isChatManager(db, missingChatId, userA, null,),).toBe(false,);
+    expect(await isChatManager(db, missingChatId, userB, "admin",),).toBe(false,);
+  });
+
+  test("isAssistantParticipant accepts an LLM-driven assistant participant", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, assistantActorId,),).toBe(true,);
+  });
+
+  test("isAssistantParticipant rejects user and non-agent participants", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, userA,),).toBe(false,);
+    expect(await isAssistantParticipant(db, chatAssistant, assistantHeroId,),).toBe(false,);
+  });
+
+  test("isAssistantParticipant rejects non-participant and absent actors", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, outsiderCharId,),).toBe(false,);
+    expect(await isAssistantParticipant(db, chatAssistant, crypto.randomUUID(),),).toBe(false,);
   });
 });
