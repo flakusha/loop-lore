@@ -30,8 +30,9 @@
  * the dispatch refusal (the `HarnessDispatchCode` vocabulary plus
  * `interrupted` and `deadline_expired`); there is no automatic retry — re-enqueue is the operator's
  * explicit retry, and `attempts` counts claims for observability only.
- * Cancellation is enqueue-time only: a running turn has a live harness
- * process behind it and no interrupt seam, so cancel refuses it.
+ * Cancellation: a queued turn is dropped; a running turn on this instance is
+ * cancelled via the queue store (and its live harness session is signalled
+ * when one exists). A late dispatch completion never overwrites a cancelled row.
  */
 import { type Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
@@ -461,25 +462,20 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       }
 
       // The client already speaks `session/cancel`; this is its queue-side
-      // seam. A turn running on a factory-created (non-registry) connection
-      // has no signalable adapter on this instance and is refused, not faked.
+      // seam. A factory-created (non-registry) / delegated child connection has
+      // no signalable adapter on this instance: skip the signal and still mark
+      // the row cancelled so the in-flight dispatch cannot overwrite it.
       const adapter = options.runtime()?.registry?.connection(row.profile,);
-      if (!adapter) {
-        return {
-          ok: false,
-          code: "not_cancellable",
-          reason: "the running turn has no live harness session on this instance",
-        };
-      }
-
-      try {
-        await adapter.cancel();
-      } catch (error) {
-        return {
-          ok: false,
-          code: "not_cancellable",
-          reason: `the harness refused cancel: ${(error as Error).message}`,
-        };
+      if (adapter) {
+        try {
+          await adapter.cancel();
+        } catch (error) {
+          return {
+            ok: false,
+            code: "not_cancellable",
+            reason: `the harness refused cancel: ${(error as Error).message}`,
+          };
+        }
       }
 
       // Mark the turn cancelled BEFORE the terminal write so a completion racing
