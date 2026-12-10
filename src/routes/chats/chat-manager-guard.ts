@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import { isChatOwner, } from "../../chat/service";
+import { isChatManager, } from "../../chat/service";
 import type { DB, } from "../../db/schema";
-import { can, } from "../../users/permissions";
 import { notFoundResponse, } from "../http-utils";
 
 /**
  * Shared chats-route guard: denies the request unless the user is the chat's
- * owner or holds the admin.chat permission.
+ * owner or holds the admin.chat permission. The authority itself is
+ * {@link isChatManager}, which the assistant impersonation leg shares.
  * @param database - typed Kysely instance
  * @param chatId - chat id from the route params
  * @param userId - authenticated user id
@@ -22,15 +22,6 @@ export async function requireChatManager(
   userId: string,
   userRole: string | null,
 ): Promise<Response | null> {
-  const chat = await database
-    .selectFrom("chats",)
-    .select("created_by",)
-    .where("id", "=", chatId,)
-    .executeTakeFirst();
-
-  if (!chat || (!can(userRole, "admin.chat",) && !(await isChatOwner(database, chatId, userId,)))) {
-    return notFoundResponse("Chat not found",);
-  }
-
-  return null;
+  if (await isChatManager(database, chatId, userId, userRole,)) { return null; }
+  return notFoundResponse("Chat not found",);
 }

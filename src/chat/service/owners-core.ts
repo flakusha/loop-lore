@@ -9,6 +9,7 @@
 import type { Kysely, } from "kysely";
 import { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { can, } from "../../users/permissions";
 import { buildOwnersAuditMeta, type OwnersChangeEvent, } from "./owners-events";
 
 /**
@@ -34,6 +35,33 @@ export async function isChatOwner(
     .executeTakeFirst();
 
   return !!row;
+}
+
+/**
+ * Chat-manager predicate — ONE rule for the chats-route guard
+ * (`requireChatManager`) and the assistant impersonation leg: the chat exists
+ * AND the user holds `admin.chat` or an owners row.
+ * @param {Kysely<DB>} database
+ * @param {string} chatId
+ * @param {string} userId
+ * @param {string | null} userRole
+ * @returns {Promise<boolean>}
+ */
+export async function isChatManager(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+  userRole: string | null,
+): Promise<boolean> {
+  const chat = await database
+    .selectFrom("chats",)
+    .select("id",)
+    .where("id", "=", chatId,)
+    .executeTakeFirst();
+
+  if (!chat) { return false; }
+  if (can(userRole, "admin.chat",)) { return true; }
+  return isChatOwner(database, chatId, userId,);
 }
 
 /**
