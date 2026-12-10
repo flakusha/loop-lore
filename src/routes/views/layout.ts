@@ -86,6 +86,13 @@ const DOCS_NAV_HTML = `
         </a>
 `.trim();
 
+const SCHEMA_ORG_JSON_LD = jsonStringifyOr({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  description: "LLM RPG chat platform.",
+  name: "Loop Lore",
+}, "{}",);
+
 /**
  * Demo-login entry point. Replaces `{{demoLoginLink}}` in views/login.html;
  * omitted in required mode because the endpoint refuses anonymous minting.
@@ -141,6 +148,7 @@ function wrapWithLayout(
   layout = layout.replace("{{webTerminalEnabled}}", () => (layoutConfig().terminalEnabled ? "true" : "false"),);
 
   layout = layout.replace("{{docsNav}}", () => (isDocsServed() ? DOCS_NAV_HTML : ""),);
+  layout = layout.replace("{{schemaOrgJsonLd}}", () => escapeJsonForScript(SCHEMA_ORG_JSON_LD,),);
   // Both land in an inline <script> block (views/layout.html), so they get the
   // same `</script>` breakout escape as the locale data below. Not reachable
   // with a payload today (they come from the DB row and the session), but the
