@@ -25,6 +25,22 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
   const encounterService = new EncounterService(database,);
   const locationNsfwService = new LocationNsfwService(database,);
 
+  // Party membership = owning at least one participant actor. The create
+  // route requires ownership of the main actor and owned-or-chat-participant
+  // checks for every participant; read/advance require the same ownership
+  // relation, scoped to party membership.
+  async function ownsAnyParticipant(
+    participants: string[],
+    userId: string,
+    userRole: string | null,
+  ): Promise<boolean> {
+    for (const participant of participants) {
+      if (await checkNsfwTargetAccess(database, participant, userId, userRole, null,)) { return true; }
+    }
+
+    return false;
+  }
+
   return (
     new Elysia({ name: "nsfw-encounters", },)
       .post(
@@ -94,6 +110,10 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
               return jsonError("Encounter not found", 404,);
             }
 
+            if (!(await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,))) {
+              return jsonError("Forbidden", 403,);
+            }
+
             return jsonResponse(encounter,);
           } catch (error) {
             return internalError(log(), "Failed to get encounter", error,);
@@ -108,6 +128,11 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            const existing = await encounterService.getEncounter(ctx.params.id,);
+            if (existing && !(await ownsAnyParticipant(existing.participants, userId, ctx.userRole ?? null,))) {
+              return jsonError("Forbidden", 403,);
+            }
+
             const result = await encounterService.advancePhase(ctx.params.id,);
             return jsonResponse(result,);
           } catch (error) {
@@ -124,7 +149,16 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
             const encounters = await encounterService.listEncounters(ctx.params.worldId,);
-            return jsonResponse(encounters,);
+            // World list is party-scoped: only encounters the caller is a
+            // party to (owns a participant) are visible.
+            const visible = [];
+            for (const encounter of encounters) {
+              if (await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,)) {
+                visible.push(encounter,);
+              }
+            }
+
+            return jsonResponse(visible,);
           } catch (error) {
             return internalError(log(), "Failed to list encounters", error,);
           }

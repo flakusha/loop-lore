@@ -115,6 +115,20 @@ export function fantasyRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Load-then-own: the fantasy id names the row; only the owner of
+            // its actor may record exploration against it. A missing fantasy
+            // keeps the legacy path (recordExploration reports false).
+            const fantasy = await database
+              .selectFrom("character_fantasies",)
+              .select("actor_id",)
+              .where("id", "=", ctx.params.id,)
+              .executeTakeFirst();
+
+            if (fantasy) {
+              const ownership = await requireNsfwActorAccess(database, fantasy.actor_id, ctx,);
+              if (typeof ownership !== "string") { return ownership; }
+            }
+
             const body = ctx.body as Record<string, unknown>;
             const success = await fantasyService.recordExploration(
               ctx.params.id,
