@@ -63,9 +63,9 @@ Resolved items 4–7 are recorded in the decision log below; only operator-owned
 - (1.5) "Transient" travel: **left undefined for 1.0.0** — no spec, no blocking ticket; the Required line keeps the note only.
 - (1.6) Assistant→char impersonation: **REQUIRED and being implemented** (operator correction; earlier "not required" answer was an error). Lane `t1-assistant-impersonation-1210`.
 - (1.7) Backup HTTP layer: **CLOSED** — `src/routes/admin/db-backup.ts` (download/upload/restore routes) landed on dev, scheduler wired (`src/resource/backup-scheduler.ts` + `src/cron/boot.ts`), admin panel landed; follow-up ticket `TASK-backup-download-upload-scheduling-and-admin-panel-follow-up.md` is Done.
-- (1.8) TOTP: **ruling pending** with the operator; email/messenger code channel remains the shipped MFA path.
+- (1.8) TOTP: **BUILD for 1.0.0 per operator ruling 2026-12-10** — implemented in lane `t1-mfa-totp-1210` (commit `4668b700b`): enroll/confirm/verify/disable + recovery codes, migration 037; WebAuthn remains a separate open AC.
 - (1.9) sd.cpp: **ComfyUI auto-start and the image-edit provider are already on dev**; sd.cpp matting is **post-1.0.0**.
-- (1.11) Middleware M3/M7/M8/M9: **ruling pending** with the operator.
+- (1.11) Middleware: **BUILD for 1.0.0 per operator ruling 2026-12-10** — lane `t1-middleware-openlow-1210` (commit `3d8c60250`): M3 already fixed on dev, M8/M9 fixed; M7 (client-controlled request ids as idempotency keys) left unchanged as a shipped contract — operator decision pending.
 
 Related: .tmp/research/release-1.0.0-roadmap.md
 
