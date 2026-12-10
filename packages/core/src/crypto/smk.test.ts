@@ -3,8 +3,34 @@
  */
 
 import { afterAll, beforeEach, describe, expect, test, } from "bun:test";
-import { installFakeLogger, } from "../../../../src/test-utils/fake-logger";
+import { getLogger, type Logger, setGlobalLogger, } from "../logger";
 import { getSmk, initSmk, isEncryptionEnabled, } from "./smk";
+
+/**
+ * Capture warnings from the global logger without reaching into the app
+ * source tree (core may not import app code outside the reviewed escapes).
+ * @returns the captured warning messages and a restore that reinstates the previous root
+ */
+function captureWarnings(): { warnings: string[]; restore: () => void } {
+  const warnings: string[] = [];
+  const stub = new Proxy({}, {
+    get: (_target: unknown, level: string | symbol,) => {
+      if (level === "child") { return () => stub; }
+      return (message: string,): void => {
+        if (level === "warn") { warnings.push(message,); }
+      };
+    },
+  },) as unknown as Logger;
+  const previous = (() => {
+    try {
+      return getLogger();
+    } catch {
+      return null;
+    }
+  })();
+  setGlobalLogger(stub,);
+  return { warnings, restore: () => setGlobalLogger(previous as Logger,), };
+}
 
 const VALID_64_HEX = "a".repeat(64,); // 32 bytes = 256-bit key
 const BASE_ENCRYPTION_CONFIG = { compressThreshold: 128, compressAlgorithm: "gzip" as const, };
@@ -55,10 +81,10 @@ describe("initSmk — null / dev mode", () => {
   });
 
   test("a missing key warns at startup and names the key to set", async () => {
-    const logger = installFakeLogger();
+    const logger = captureWarnings();
     try {
       await initSmk({ required: false, ...BASE_ENCRYPTION_CONFIG, },);
-      const warnings = logger.calls.filter((call,) => call.level === "warn").map((call,) => call.message);
+      const warnings = logger.warnings;
       expect(warnings,).toHaveLength(1,);
       expect(warnings[0],).toContain("SERVER_ENCRYPTION_KEY",);
     } finally {
@@ -67,10 +93,10 @@ describe("initSmk — null / dev mode", () => {
   });
 
   test("a loaded key emits no warning", async () => {
-    const logger = installFakeLogger();
+    const logger = captureWarnings();
     try {
       await initSmk({ serverEncryptionKey: VALID_64_HEX, required: false, ...BASE_ENCRYPTION_CONFIG, },);
-      expect(logger.calls.filter((call,) => call.level === "warn"),).toHaveLength(0,);
+      expect(logger.warnings,).toHaveLength(0,);
     } finally {
       logger.restore();
     }
