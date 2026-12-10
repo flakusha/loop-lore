@@ -40,6 +40,7 @@ import { restoreVideoJob, } from "../generation/video-job-recovery";
 import type { Logger, } from "../logger";
 import { isExportJobRecord, restoreExportJob, } from "../routes/export-sse/job-recovery";
 import { reconcileJournaledJobs, } from "../services/job-journal-recovery";
+import { sweepStaleStoryTurns, } from "../story/game-master/orphan-sweep";
 
 /** Per-reconciler counts, keyed by counter name. */
 export interface ReconcileCounts {
@@ -119,7 +120,7 @@ export async function runRestartRecovery(
  * which the later request sweep must not fail (see src/async/
  * restart-reconcile.ts).
  * @param options - config for restoring video jobs (API key resolution, upload dir)
- * @returns A fresh array with the five boot sweeps.
+ * @returns A fresh array with the six boot sweeps.
  */
 export function createBootReconcilers(options: {
   config: Config;
@@ -217,6 +218,17 @@ export function createBootReconcilers(options: {
           adopted: summary.adopted,
           scenesFailed: summary.scenesFailed,
         };
+      },
+    },
+    {
+      // Age-based, not owner-scoped: `story_turns` carries no owner_slug,
+      // and a pending turn older than the staleness threshold is abandoned
+      // regardless of which instance recorded it. Runs last so in-flight
+      // work above settles first.
+      id: "story-turns",
+      run: async ({ database, },) => {
+        const summary = await sweepStaleStoryTurns(database,);
+        return { interrupted: summary.failed, };
       },
     },
   ];
