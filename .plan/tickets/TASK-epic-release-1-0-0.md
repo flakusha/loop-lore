@@ -79,7 +79,7 @@ Related: .tmp/intercom/RELEASE-1.0.0.md (operator lists verbatim).
 - Chat scenarios + assistant: epic-chat-variants-taxonomy.md (Done) + epic-group-chat.md (In Progress). GAP: multi-assistant/multi-LLM rows unverified → TASK-1-0-0-gap-verify-multi-assistant-and-multi-llm-chat-rows.md (2f405b6).
 - Messages + branching: epic-conversation-branching.md (header Not Started — DRIFT: all 3 body ACs checked with shipped code `src/chat/service/branch-merge.ts` + migration 047; effective Shipped) + epic-frontend-emoji-reactions.md (In Progress).
 - VN mode: epic-visual-novel-mode.md (In Progress; 5 VN tickets re-synced Done → In Progress per 2026-10-18 adjudication).
-- Users + setup: epic-auth-access.md (In Progress) + epic-guest-access.md (In Progress) + epic-first-run-auto-setup.md (Not Started) + epic-configs-path-resolution.md (Not Started).
+- Users + setup: epic-auth-access.md (In Progress) + epic-guest-access.md (In Progress) + epic-first-run-auto-setup.md (In Progress — core first-boot legs shipped: promotion, setup-state, init alias, readiness line; reconciled 2026-12-10) + epic-configs-path-resolution.md (Not Started).
 - Memory + context + privacy: epic-memory-knowledge-systems.md (In Progress) + epic-memory-propagation.md (In Progress, first slice) + epic-chat-context-optimization.md (Not Started) + epic-chat-privacy.md (Not Started) + epic-crypto.md (In Progress) + epic-encryption-workflow.md (In Progress).
 - World + lore: epic-world-locations.md (Not Started) + epic-fractal-locations.md (Done) + epic-lore-knowledge.md (In Progress).
 - Characters + impersonation: epic-character-core-system.md (In Progress) + epic-impersonation.md (In Progress).
