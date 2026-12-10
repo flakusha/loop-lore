@@ -15,6 +15,7 @@ import { FactorKind, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { authProtectedRoutes, authPublicRoutes, } from "./index";
 import {
@@ -22,6 +23,12 @@ import {
   createEnrollLimiter,
   createLoginLimiter,
 } from "./shared";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 let fixture: TestDb | undefined;
 let db: Kysely<DB>;

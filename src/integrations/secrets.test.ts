@@ -9,7 +9,8 @@
  * Plaintext credentials below are fixtures — none may ever leak into a
  * sealed blob, an error, or a redacted record.
  */
-import { describe, expect, test, } from "bun:test";
+import { beforeEach, describe, expect, test, } from "bun:test";
+import { clearSmk, } from "../test-utils/encryption";
 import type { SecretEnvelopeCode, } from "./secrets";
 import {
   openCredential,
@@ -20,6 +21,12 @@ import {
   sealCredential,
   SecretEnvelopeError,
 } from "./secrets";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 const PLAIN = "s3cure-hunter2-plaintext";
 const REF_HEAD = "secret:v1:";

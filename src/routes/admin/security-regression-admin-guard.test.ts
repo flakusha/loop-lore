@@ -13,15 +13,22 @@
  */
 import type { LogEntry, Transport, } from "@loop-lore/core/logger/types";
 import type { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { createLogger, type Logger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import { telemetryRoutes, } from "../telemetry";
 import { adminRoutes, } from "./index";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 /** Non-admin roles that must never pass an admin.* permission guard. */
 const NON_ADMIN_ROLES = ["user", "viewer", "moderator",] as const;

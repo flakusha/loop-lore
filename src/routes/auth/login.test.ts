@@ -13,9 +13,16 @@ import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import { insertUsers, } from "../../test-utils/insert-helpers";
 import { handleDemoLogin, handleLogin, } from "./login";
 import { createDemoLoginLimiter, createLoginLimiter, } from "./shared";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 let db: Kysely<DB>;
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
