@@ -338,6 +338,19 @@ describeOrSkip("openAssetPreview", () => {
     expect(previewHost.__previewAsset?.id,).toBe("a1",); // recorded before bailing
     expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],); // no modal fetch
   });
+
+  test("encodes asset id in URL paths", async () => {
+    const trickyId = "a/1?x y";
+    const encoded = "/api/v1/assets/a%2F1%3Fx%20y";
+    feHandler = (url,) => {
+      if (url === encoded) { return jsonResponse({ ...IMAGE, id: trickyId, },); }
+      if (url === `${encoded}/signed-url/raw`) { return jsonResponse({ url: "/signed/raw", },); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!(trickyId,);
+    expect(calls.map((c,) => c.url),).toEqual([encoded, `${encoded}/signed-url/raw`,],);
+  });
 },);
 
 describeOrSkip("previewEscape", () => {

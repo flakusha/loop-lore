@@ -65,6 +65,7 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
  */
 async function requestSignedUrl(assetId: string, action: string,): Promise<string | null> {
   try {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     const res = await feFetch(
       `/api/v1/assets/${encodeURIComponent(assetId,)}/signed-url/${encodeURIComponent(action,)}`,
       { method: "POST", },
@@ -165,6 +166,7 @@ export async function copyAssetUrl(): Promise<void> {
   try {
     const url = (await requestSignedUrl(a.id, "raw",)) ??
       `${location.origin}/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 
     await navigator.clipboard.writeText(url,);
     const { showToast, t, } = await import("./ui");
