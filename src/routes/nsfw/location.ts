@@ -4,7 +4,7 @@
 import { Elysia, } from "elysia";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { requireWorldOwner, } from "../worlds/access";
+import { requireWorldAccess, requireWorldOwner, } from "../worlds/access";
 import {
   log,
   nsfwAccessErrorResponse,
@@ -31,6 +31,17 @@ export function locationRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Read scope mirrors the mutation guard: the location's world
+            // decides who may see its NSFW config.
+            const location = await database
+              .selectFrom("locations",)
+              .select("world_id",)
+              .where("id", "=", ctx.params.locationId,)
+              .executeTakeFirst();
+
+            if (!location) { return jsonError("Location not found", 404,); }
+            const worldErr = await requireWorldAccess(database, location.world_id, userId, ctx.userRole ?? null,);
+            if (worldErr) { return worldErr; }
             const configObj = await locationService.getConfig(ctx.params.locationId,);
             return jsonResponse(configObj,);
           } catch (error) {
