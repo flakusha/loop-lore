@@ -4,11 +4,14 @@ import {
   asError,
   asRecord,
   assertNever,
+  asString,
+  clamp01,
   type FetchFailure,
   isRecord,
   safeFetch,
   safeFetchWithRetry,
   secureToken,
+  sleep,
   toErrorMessage,
   uid,
 } from "./utils.ts";
@@ -85,6 +88,44 @@ describe("record narrowing", () => {
     expect(asRecord(null,),).toBeUndefined();
     expect(asRecord([1, 2,],),).toBeUndefined();
     expect(asRecord("str",),).toBeUndefined();
+  });
+});
+
+describe("asString", () => {
+  test("returns non-empty strings and undefined otherwise", () => {
+    expect(asString("value",),).toBe("value",);
+    expect(asString("",),).toBeUndefined();
+    expect(asString(42,),).toBeUndefined();
+    expect(asString(null,),).toBeUndefined();
+  });
+});
+
+describe("clamp01", () => {
+  test("clamps finite numbers into [0, 1]", () => {
+    expect(clamp01(0.5,),).toBe(0.5,);
+    expect(clamp01(0,),).toBe(0,);
+    expect(clamp01(1,),).toBe(1,);
+    expect(clamp01(2,),).toBe(1,);
+    expect(clamp01(-1,),).toBe(0,);
+  });
+
+  test("returns 0 for non-numbers and non-finite values", () => {
+    for (const value of [undefined, null, "0.5", Number.NaN, Number.POSITIVE_INFINITY,]) {
+      expect(clamp01(value,),).toBe(0,);
+    }
+  });
+});
+
+describe("sleep", () => {
+  test("resolves after the delay, not synchronously", async () => {
+    let resolved = false;
+    const pending = sleep(5,).then(() => {
+      resolved = true;
+    },);
+
+    expect(resolved,).toBe(false,);
+    await pending;
+    expect(resolved,).toBe(true,);
   });
 });
 

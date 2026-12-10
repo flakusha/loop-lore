@@ -11,6 +11,7 @@
  */
 import { afterAll, afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import { isVnDecisionPending, setChoicePending, setQuestionPending, } from "./pending-decision";
 import {
   answerQuestion,
@@ -34,11 +35,6 @@ if (ISOLATED) {
       return apiHandler(url, opts ?? {},);
     },
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 // ── Fake DOM (choice-cards.test.ts convention) ──────────────────────────────

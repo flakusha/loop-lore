@@ -26,7 +26,7 @@ import type { AssetLinkInput, AssetRecord, } from "../../assets/service/types";
 import { validateFileSize, validateMimeType, } from "../../assets/service/validate";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
-import { asRecord, jsonParseOr, safeFetch, } from "../../utils";
+import { asRecord, asString, jsonParseOr, safeFetch, } from "../../utils";
 import {
   type HonkboxArtifactKindRule,
   honkboxArtifactKindRule,
@@ -115,13 +115,6 @@ function asFiniteNumber(value: unknown,): number | undefined {
   return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
 }
 
-/** @param value - unknown JSON scalar
- * @returns a non-empty string, or undefined
- */
-function asText(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
 /** @param value - unknown JSON value
  * @returns parsed annotations, dropping malformed entries; never throws
  */
@@ -132,11 +125,11 @@ function parseHonkboxAnnotations(value: unknown,): HonkboxNsfwAnnotation[] | und
     const row = asRecord(entry,);
     if (!row) { continue; }
     const score = asFiniteNumber(row.score,);
-    const modelVersion = asText(row.model_version,) ?? asText(row.modelVersion,);
+    const modelVersion = asString(row.model_version,) ?? asString(row.modelVersion,);
     if (score === undefined || score < 0 || score > 1 || modelVersion === undefined) { continue; }
     const classes = Array.isArray(row.classes,)
       ? row.classes.flatMap((value,): string[] => {
-        const text = asText(value,);
+        const text = asString(value,);
         return text ? [text,] : [];
       },)
       : [];
@@ -153,8 +146,8 @@ function parseHonkboxAnnotations(value: unknown,): HonkboxNsfwAnnotation[] | und
  * @returns the metadata fields that are present and well-typed
  */
 function parseFrameArtifactMeta(row: Record<string, unknown>,): Partial<HonkboxJobEvent> {
-  const artifactName = asText(row.artifact_name,) ?? asText(row.artifactName,);
-  const artifactKind = asText(row.artifact_kind,) ?? asText(row.artifactKind,);
+  const artifactName = asString(row.artifact_name,) ?? asString(row.artifactName,);
+  const artifactKind = asString(row.artifact_kind,) ?? asString(row.artifactKind,);
   const artifactIndex = asFiniteNumber(row.artifact_index,) ?? asFiniteNumber(row.artifactIndex,);
   const artifactPrimary = typeof row.artifact_primary === "boolean"
     ? row.artifact_primary
@@ -182,8 +175,8 @@ export function parseHonkboxJobEvent(
   const row = asRecord(value,);
   if (!row) { return undefined; }
 
-  const artifactId = asText(row.artifact_id,) ?? asText(row.artifactId,);
-  const sha256 = asText(row.sha256,);
+  const artifactId = asString(row.artifact_id,) ?? asString(row.artifactId,);
+  const sha256 = asString(row.sha256,);
   const sizeBytes = asFiniteNumber(row.size_bytes,) ?? asFiniteNumber(row.sizeBytes,);
   const annotations = parseHonkboxAnnotations(row.annotations,);
   if (
@@ -196,9 +189,9 @@ export function parseHonkboxJobEvent(
   }
 
   return {
-    event: asText(row.event,) ?? fallbackEvent ?? "",
-    ...(asText(row.id,) ? { id: asText(row.id,), } : {}),
-    ...(asText(row.kind,) ? { kind: asText(row.kind,), } : {}),
+    event: asString(row.event,) ?? fallbackEvent ?? "",
+    ...(asString(row.id,) ? { id: asString(row.id,), } : {}),
+    ...(asString(row.kind,) ? { kind: asString(row.kind,), } : {}),
     cancelled: row.cancelled === true,
     ...(asFiniteNumber(row.step,) === undefined ? {} : { step: asFiniteNumber(row.step,), }),
     ...(asFiniteNumber(row.total_steps,) === undefined
@@ -209,7 +202,7 @@ export function parseHonkboxJobEvent(
     ...(sha256 ? { sha256, } : {}),
     ...(sizeBytes === undefined ? {} : { sizeBytes, }),
     ...parseFrameArtifactMeta(row,),
-    ...(asText(row.status,) ? { status: asText(row.status,), } : {}),
+    ...(asString(row.status,) ? { status: asString(row.status,), } : {}),
     ...(annotations?.length ? { annotations, } : {}),
   };
 }
@@ -406,10 +399,10 @@ async function jobsSnapshot(opts: IngestHonkboxJobResultOptions,): Promise<unkno
 function parseArtifactRef(value: unknown,): HonkboxJobEvent | undefined {
   const row = asRecord(value,);
   if (!row) { return undefined; }
-  const artifactId = asText(row.artifact_id,) ?? asText(row.artifactId,);
+  const artifactId = asString(row.artifact_id,) ?? asString(row.artifactId,);
   if (!artifactId) { return undefined; }
-  const artifactName = asText(row.name,) ?? asText(row.artifact_name,);
-  const artifactKind = asText(row.kind,) ?? asText(row.artifact_kind,);
+  const artifactName = asString(row.name,) ?? asString(row.artifact_name,);
+  const artifactKind = asString(row.kind,) ?? asString(row.artifact_kind,);
   const artifactIndex = asFiniteNumber(row.index,) ?? asFiniteNumber(row.artifact_index,);
   const artifactPrimary = typeof row.primary === "boolean"
     ? row.primary

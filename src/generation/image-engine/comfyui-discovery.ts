@@ -17,7 +17,7 @@
  * See https://docs.comfy.org/essential/core-concepts/system-stats
  */
 
-import { safeFetch, } from "../../utils";
+import { asString, safeFetch, } from "../../utils";
 
 /** Native ComfyUI stats endpoint, relative to the provider base URL. */
 export const COMFYUI_SYSTEM_STATS_PATH = "/system_stats";
@@ -194,12 +194,4 @@ export async function probeComfyUI(opts: ProbeComfyUIOptions,): Promise<ComfyUIP
     latencyMs: Date.now() - start,
     ...parsed.info,
   };
-}
-
-/**
- * @param value - unknown JSON value
- * @returns the value when it is a non-empty string, else undefined
- */
-export function asString(value: unknown,): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
 }

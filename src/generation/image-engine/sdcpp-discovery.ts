@@ -16,8 +16,7 @@
  * See https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/server/api.md
  */
 
-import { safeFetch, } from "../../utils";
-import { asString, } from "./comfyui-discovery";
+import { asString, safeFetch, } from "../../utils";
 
 /** Native sd.cpp capabilities endpoint, relative to the provider base URL. */
 export const SDCPP_CAPABILITIES_PATH = "/sdcpp/v1/capabilities";

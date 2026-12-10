@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { type SharedAdmissionBudget, sharedAdmissionBudget, } from "../../integrations/harness/shared-admission-budget";
+import { sleep as defaultSleep, } from "../../utils";
 import { checkWorktreeCapacity, type SandboxDecision, } from "./sandbox";
 
 /** Default ceiling for one waiter (`waitMs`). */
@@ -56,12 +57,6 @@ export interface WorktreeSlotQueue {
 
 interface Waiter {
   tokenId: string;
-}
-
-function defaultSleep(ms: number,): Promise<void> {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms,);
-  return promise;
 }
 
 /** Remove a waiter by identity; duplicates of the same tokenId are safe. */

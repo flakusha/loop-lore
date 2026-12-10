@@ -10,14 +10,11 @@
 
 import { Type, } from "@sinclair/typebox";
 import type { Static, } from "@sinclair/typebox";
-import { parseSchema, type ParseResult, } from "../../validation";
+import { HAND_SIZE_RANGE, parseSchema, type ParseResult, } from "../../validation";
 import { COMBAT_ACTIONS, DIFFICULTIES, } from "./types";
 
 /** Inclusive bounds of the `playerHp` field. */
 const HP_RANGE = { minimum: 10, maximum: 1000 } as const;
-
-/** Inclusive bounds of the `handSize` field. */
-const HAND_SIZE_RANGE = { minimum: 3, maximum: 7 } as const;
 
 /** Body of POST /api/v1/card-battle/start. */
 const StartBody = Type.Object({

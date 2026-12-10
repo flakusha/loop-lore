@@ -6,6 +6,7 @@
  * GETs `/history/<prompt_id>` and resolves the terminal state, plus the
  * deadline-bounded wait loop on top of it.
  */
+import { sleep, } from "../../utils";
 import { proxyForUrl, safeFetch, } from "../../utils/safe-fetch";
 import type {
   ComfyUIExecutionStatus,
@@ -186,13 +187,6 @@ export async function pollComfyResult(
   }
 
   return { done: false, };
-}
-
-/** Resolve after `ms`, for the poll loop's interval. */
-function sleep(ms: number,): Promise<void> {
-  const { promise, resolve, } = Promise.withResolvers<void>();
-  setTimeout(resolve, ms,);
-  return promise;
 }
 
 /** Options for {@link waitForComfyFiles}. */

@@ -9,17 +9,8 @@
  * recurse; arrays and scalars are replaced (stored wins).
  */
 
-import { jsonParseOr, } from "../../../../src/utils";
+import { isRecord, jsonParseOr, } from "../../../../src/utils";
 import type { PluginConfigSchema } from "./types";
-
-/**
- * Check whether a value is a mergeable plain object.
- * @param value - Value to test.
- * @returns True for non-array, non-null objects.
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 const DANGEROUS_KEYS = ["__proto__", "constructor", "hasOwnProperty"];
 
@@ -43,7 +34,7 @@ export function mergePluginConfig(
     // boundary — dangerous own keys are skipped, never merged.
     if (DANGEROUS_KEYS.includes(key)) { continue; }
     const base = merged[key];
-    merged[key] = isPlainObject(base) && isPlainObject(value)
+    merged[key] = isRecord(base) && isRecord(value)
       ? mergePluginConfig(base, value)
       : value;
   }

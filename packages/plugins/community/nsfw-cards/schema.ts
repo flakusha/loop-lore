@@ -10,11 +10,8 @@
 
 import { Type, } from "@sinclair/typebox";
 import type { Static, } from "@sinclair/typebox";
-import { parseSchema, type ParseResult, } from "../../validation";
+import { HAND_SIZE_RANGE, parseSchema, type ParseResult, } from "../../validation";
 import { SEDUCTION_CARD_TYPES, SEDUCTION_DIFFICULTIES, } from "./types";
-
-/** Inclusive bounds of the `handSize` field. */
-const HAND_SIZE_RANGE = { minimum: 3, maximum: 7 } as const;
 
 /** Inclusive bounds of the `cardPower` field. */
 const CARD_POWER_RANGE = { minimum: 1, maximum: 5 } as const;

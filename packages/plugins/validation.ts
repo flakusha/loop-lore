@@ -16,6 +16,9 @@ import type { Static, TSchema, } from "@sinclair/typebox";
 /** Default cap on a plugin JSON body (1 MiB); a route may pass a smaller one. */
 const MAX_JSON_BODY_BYTES = 1024 * 1024;
 
+/** Inclusive bounds of the `handSize` field shared by the card-game schemas. */
+export const HAND_SIZE_RANGE = { minimum: 3, maximum: 7 } as const;
+
 /** A validated payload, or the reason the payload was rejected. */
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
