@@ -22,6 +22,7 @@
  */
 
 import { type FetchFailure, safeFetch, safeJsonStringify, } from "../utils";
+import { browserRandomUUIDv7, } from "./browser-uuid";
 
 const API_BASE = "";
 
@@ -117,7 +118,7 @@ export async function feFetch(
   // header. The server uses it to coalesce re-fired requests.
   const headers = new Headers(options.headers ?? {},);
   if (options.idempotencyKey === true) {
-    headers.set("Idempotency-Key", crypto.randomUUID(),);
+    headers.set("Idempotency-Key", browserRandomUUIDv7(),);
   } else if (typeof options.idempotencyKey === "string" && options.idempotencyKey !== "") {
     headers.set("Idempotency-Key", options.idempotencyKey,);
   }

@@ -73,10 +73,15 @@ function keyEvent(key: string,): KeyboardEvent {
 }
 
 const originalFetch = globalThis.fetch;
-let fetchHandler: (url: string,) => Promise<Response> = async () => new Response("x",);
+let fetchHandler: (url: string, init?: RequestInit,) => Promise<Response> = async () => new Response("x",);
+let lastFetchInit: RequestInit | undefined;
 
 beforeEach(() => {
-  globalThis.fetch = ((url: unknown,) => fetchHandler(String(url,),)) as typeof fetch;
+  lastFetchInit = undefined;
+  globalThis.fetch = ((url: unknown, init?: RequestInit,) => {
+    lastFetchInit = init;
+    return fetchHandler(String(url,), init,);
+  }) as typeof fetch;
 },);
 
 afterEach(() => {
@@ -190,6 +195,7 @@ describeOrSkip("gifPicker.insertGif", () => {
     await gifPicker.insertGif!.call(ctx as never, gif("a",),);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "quota exceeded", },],);
     expect(ctx.pendingAssets,).toEqual([],);
+    expect(lastFetchInit?.signal,).toBeInstanceOf(AbortSignal,);
   });
 
   test("network failure surfaces the attach-failed toast", async () => {
