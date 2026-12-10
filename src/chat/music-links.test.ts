@@ -16,6 +16,20 @@ import { extractTrackId, toEmbedSrc, } from "./music-links/url";
 /** */
 function makeMockDb(): Record<string, unknown> {
   const lastInserted: Record<string, Record<string, unknown>> = {};
+  const makeBuilder = (table: string,) => {
+    const builder: Record<string, unknown> = {
+      selectAll: () => builder,
+      select: () => builder,
+      innerJoin: () => builder,
+      where: () => builder,
+      orderBy: () => builder,
+      executeTakeFirst: async () => lastInserted[table] ?? null,
+      execute: async () => (lastInserted[table] ? [lastInserted[table],] : []),
+    };
+
+    return builder;
+  };
+
   return {
     insertInto: (table: string,) => ({
       values: (row: Record<string, unknown>,) => ({
@@ -24,11 +38,12 @@ function makeMockDb(): Record<string, unknown> {
         },
       }),
     }),
-    selectFrom: (table: string,) => ({
-      selectAll: () => ({
-        where: () => ({
-          executeTakeFirst: async () => lastInserted[table] ?? null,
-        }),
+    selectFrom: (table: string,) => makeBuilder(table,),
+    deleteFrom: (table: string,) => ({
+      where: () => ({
+        execute: async () => {
+          delete lastInserted[table];
+        },
       }),
     }),
   };
@@ -134,6 +149,20 @@ describe("MusicLinkService", () => {
       }
     });
 
+    test("returns the oEmbed html when the service provides one", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch =
+        (async () =>
+          new Response(JSON.stringify({ html: "<iframe></iframe>", },), { status: 200, },)) as unknown as typeof fetch;
+
+      try {
+        const html = await service.getEmbedHtml("https://open.spotify.com/track/abc123", "spotify",);
+        expect(html,).toBe("<iframe></iframe>",);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
     test("falls back when oEmbed JSON is not an object", async () => {
       const originalFetch = globalThis.fetch;
       globalThis.fetch =
@@ -146,6 +175,34 @@ describe("MusicLinkService", () => {
       } finally {
         globalThis.fetch = originalFetch;
       }
+    });
+  });
+
+  describe("fetchMetadata", () => {
+    test("maps the oEmbed fields for a service with an oEmbed endpoint", async () => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({ title: "Track", author_name: "Artist", thumbnail_url: "https://img/thumb.png", },),
+          { status: 200, },
+        )) as unknown as typeof fetch;
+
+      try {
+        const metadata = await service.fetchMetadata("https://open.spotify.com/track/abc123", "spotify",);
+        expect(metadata.title,).toBe("Track",);
+        expect(metadata.artist,).toBe("Artist",);
+        expect(metadata.thumbnailUrl,).toBe("https://img/thumb.png",);
+        expect(metadata.isPlaylist,).toBe(false,);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    test("falls back to constructed metadata for a service without an oEmbed endpoint", async () => {
+      const metadata = await service.fetchMetadata("https://music.youtube.com/watch?v=abc123", "youtube_music",);
+      expect(metadata.title,).toBe("Music",);
+      expect(metadata.artist,).toBe("Unknown",);
+      expect(metadata.thumbnailUrl,).toBeNull();
     });
   });
 
@@ -207,6 +264,70 @@ describe("MusicLinkService", () => {
 
       expect(row.nsfw_hidden,).toBe(0,);
       expect(row.explicit,).toBe(1,);
+    });
+  });
+
+  describe("list and destroy", () => {
+    const metadata = {
+      title: "Track",
+      artist: "Artist",
+      thumbnailUrl: null,
+      durationSecs: null,
+      serviceTrackId: "abc",
+      serviceUrl: "https://open.spotify.com/track/abc",
+      isPlaylist: false,
+      trackCount: null,
+      explicit: false,
+      year: null,
+      genre: null,
+    };
+
+    test("lists the stored links of a chat", async () => {
+      await service.store({
+        chatId: "chat-list",
+        senderId: "user-1",
+        sectionId: null,
+        url: "https://open.spotify.com/track/abc",
+        service: "spotify",
+        metadata,
+        embedHtml: "<iframe></iframe>",
+      },);
+
+      const rows = await service.list("chat-list",);
+      expect(rows.length,).toBe(1,);
+      expect(rows[0]!.chat_id,).toBe("chat-list",);
+    });
+
+    test("the original sender can delete their own link", async () => {
+      const row = await service.store({
+        chatId: "chat-del",
+        senderId: "user-1",
+        sectionId: null,
+        url: "https://open.spotify.com/track/abc",
+        service: "spotify",
+        metadata,
+        embedHtml: "<iframe></iframe>",
+      },);
+
+      expect(await service.destroy(row.id, "user-1", "user",),).toBe(true,);
+      expect(await service.list("chat-del",),).toEqual([],);
+    });
+
+    test("a stranger cannot delete the link", async () => {
+      const row = await service.store({
+        chatId: "chat-denied",
+        senderId: "user-1",
+        sectionId: null,
+        url: "https://open.spotify.com/track/abc",
+        service: "spotify",
+        metadata,
+        embedHtml: "<iframe></iframe>",
+      },);
+
+      expect(await service.destroy(row.id, "user-2", "user",),).toBe(false,);
+
+      const emptyService = createMusicLinkService(makeMockDb() as never, { nsfwFilterEnabled: false, },);
+      expect(await emptyService.destroy("missing-id", "user-1", "user",),).toBe(false,);
     });
   });
 
