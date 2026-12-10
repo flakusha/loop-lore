@@ -2816,6 +2816,23 @@ describe("ThinkingVisibilitySchema", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_primitives.ThinkingVisibilitySchema,));
 });
 
+describe("TotpConfirmBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_auth.TotpConfirmBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.TotpConfirmBody,));
+});
+
+describe("TotpEnrollBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_auth.TotpEnrollBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.TotpEnrollBody,));
+});
+
+describe("TotpVerifyBody", () => {
+  test("accepts generated values", () => checkAllValid(validation_auth.TotpVerifyBody,));
+
+  test("survives a JSON round-trip", () => checkJsonRoundTrip(validation_auth.TotpVerifyBody,));
+});
 describe("tradeLineSchema", () => {
   test("accepts generated values", () => checkAllValid(routes_trade_shared.tradeLineSchema,));
 
@@ -3150,4 +3167,4 @@ describe("xpBody", () => {
   test("survives a JSON round-trip", () => checkJsonRoundTrip(routes_rpg_skillsSchemas.xpBody,));
 });
 
-// 501 schemas discovered across 612 module(s).
+// 504 schemas discovered across 613 module(s).
