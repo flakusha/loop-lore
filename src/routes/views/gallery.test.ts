@@ -19,8 +19,9 @@ import {
   insertAssetTags,
   insertUsers,
 } from "../../test-utils/insert-helpers";
+import { formatSize, } from "../../utils/format-size";
 import { galleryMediaContext, inheritedHiddenAssetIds, serveGalleryGrid, } from "./gallery";
-import { formatSize, renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
+import { renderGalleryCards, renderGalleryErrorCard, } from "./gallery-cards";
 import { type GalleryAssetItem, previewForAssetType, } from "./view-models/gallery-grid";
 
 /**

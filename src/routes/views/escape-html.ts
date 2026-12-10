@@ -2,23 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Canonical HTML escaping for server-rendered markup.
+ * HTML escaping for server-rendered markup.
  *
- * Delegates to `Bun.escapeHTML` (epic-platform-api-adoption): the runtime
- * escapes `& < > " '` to `&amp; &lt; &gt; &quot; &#x27;` — strictly more
- * than the old four-character table, which left raw apostrophes behind.
- * Server-only: `Bun.escapeHTML` does not exist in the browser bundle.
+ * Re-exports the canonical pure helper from `../../utils/html-escape` (the
+ * same code the browser bundle uses), so server and client escaping cannot
+ * drift. Escapes `& < > " '` to entities.
  *
  * Lives in its own leaf module (rather than `layout.ts`) so modules that
  * `layout` renders can escape without importing `layout` back — avoids a
  * `layout <-> consumer` import cycle.
- *
- * @param str - raw text to escape
- * @returns text with `&`, `<`, `>`, `"` and `'` replaced by HTML entities.
  */
-export function escapeHtml(str: string,): string {
-  return Bun.escapeHTML(str,);
-}
+export { escapeHtml, } from "../../utils/html-escape";
 
 /**
  * Escape a JSON string for interpolation into an inline `<script>` block.

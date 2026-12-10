@@ -8,7 +8,7 @@
  * contract for the `TASK-adopt-bun-escapehtml-for-xss-prevention` ticket.
  */
 import { describe, expect, test, } from "bun:test";
-import { escapeHtml, } from "./html-escape";
+import { escapeHtml, } from "../utils/html-escape";
 
 const FIXTURES: string[] = [
   "",
@@ -43,6 +43,13 @@ describe("frontend escapeHtml / Bun.escapeHTML equivalence", () => {
       }
 
       expect(escapeHtml(s,),).toBe(Bun.escapeHTML(s,),);
+    }
+  });
+
+  test("matches Bun.escapeHTML for every ASCII code unit", () => {
+    for (let i = 0; i <= 255; i++) {
+      const ch = String.fromCharCode(i,);
+      expect(escapeHtml(ch,),).toBe(Bun.escapeHTML(ch,),);
     }
   });
 });

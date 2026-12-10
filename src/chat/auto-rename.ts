@@ -11,6 +11,8 @@
  * LLM-based: sends first 3-5 messages to LLM with rename prompt.
  */
 
+import { truncateWithEllipsis, } from "../utils/text";
+
 // ─── Types ────────────────────────────────────────────────────
 
 /** */
@@ -38,15 +40,15 @@ export function generateRuleName(
   const parts: string[] = [];
 
   if (characterName) {
-    parts.push(truncate(characterName, 25,),);
+    parts.push(truncateWithEllipsis(characterName, 25,),);
   }
 
   if (locationName) {
-    parts.push(truncate(locationName, 25,),);
+    parts.push(truncateWithEllipsis(locationName, 25,),);
   } else if (firstUserMessage) {
     const topic = extractTopic(firstUserMessage,);
     if (topic) {
-      parts.push(truncate(topic, 25,),);
+      parts.push(truncateWithEllipsis(topic, 25,),);
     }
   }
 
@@ -54,7 +56,7 @@ export function generateRuleName(
     ? parts.join(" — ",)
     : "New Chat";
 
-  return { name: truncate(name, 60,), source: "auto-rule", };
+  return { name: truncateWithEllipsis(name, 60,), source: "auto-rule", };
 }
 
 // ─── LLM-Based Rename ─────────────────────────────────────────
@@ -101,15 +103,4 @@ function extractTopic(message: string,): string | null {
   // Take first 4-6 words as topic
   const words = cleaned.split(/\s+/,).slice(0, 5,);
   return words.join(" ",);
-}
-
-/**
- * Truncate a string to maxLen, adding "…" if truncated.
- * @param s
- * @param maxLen
- * @returns void
- */
-function truncate(s: string, maxLen: number,): string {
-  if (s.length <= maxLen) { return s; }
-  return `${s.slice(0, maxLen - 1,)}…`;
 }

@@ -11,6 +11,7 @@
  */
 
 import type { Config, } from "../config/schema";
+import { escapeRegExp, } from "../regex/escape";
 
 /** */
 export interface AssistantResponse {
@@ -63,7 +64,7 @@ const ORDERED_KEYWORDS: [string, AssistantResponse[],][] = Object.entries(RESPON
 // risk); avoids a RegExp compile per keyword per request.
 const ORDERED_PATTERNS: [RegExp, AssistantResponse[],][] = ORDERED_KEYWORDS.map(
   ([keyword, responses,],) => {
-    const escaped = keyword.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`,);
+    const escaped = escapeRegExp(keyword,);
     return [new RegExp(String.raw`(?:^|\W)${escaped}\b`, "i",), responses,];
   },
 );

@@ -13,6 +13,7 @@
  */
 
 import { safeFetch, } from "../utils";
+import { formatSize, } from "../utils/format-size";
 import { tagsToAnsi, } from "./ansi";
 import { API_BASE, } from "./chat";
 import { renderFramed, } from "./frame";
@@ -67,16 +68,6 @@ function assetRows(asset: LinkedAsset, index: number, count: number,): string[] 
 
   rows.push("", "{cyan-fg}← → navigate{/cyan-fg}",);
   return rows;
-}
-
-/**
- * @param bytes - raw byte count
- * @returns human-readable size (`B` / `KB` / `MB`).
- */
-function formatSize(bytes: number,): string {
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1024 * 1024) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / (1024 * 1024)).toFixed(1,)} MB`;
 }
 
 /** */

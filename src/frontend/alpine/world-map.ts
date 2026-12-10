@@ -15,24 +15,13 @@
  * world-timeline-bar/worldState use) so x-data resolves from the pages bundle.
  */
 import { safeResponseJson, } from "../../utils";
+import { escapeSvgText, } from "../../utils/html-escape";
 import { feFetch, } from "../fe-fetch";
 import { log as rootLog, } from "./logger";
 import { zoneEditor, } from "./world-map-edit";
 import type { MapWire, MapZoneGroup, ZoneEditorState, ZoneWire, } from "./world-map-edit";
 
 const log = rootLog.child({ module: "world-map-zones", },);
-
-/** Escape zone names before they go through x-html (SVG inner markup).
- * KEPT SVG-specific (canonical escapeHtml adoption): SVG `<text>` content
- * is XML text — `& < >` only; quotes are legal there and entity-encoding
- * them would change rendered labels for zero security gain. */
-function escapeSvgText(value: string,): string {
-  return value
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}
 
 /** Coerce an API numeric field into a finite, non-negative SVG number. */
 function svgNumber(value: unknown,): number {

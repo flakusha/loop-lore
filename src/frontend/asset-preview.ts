@@ -12,6 +12,7 @@
  */
 
 import { safeFetch, safeResponseJson, } from "../utils";
+import { formatSize, } from "../utils/format-size";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { renderTagsPanel, } from "./asset-preview-tags";
 import { feFetch, } from "./fe-fetch";
@@ -31,16 +32,6 @@ interface PreviewAsset {
 
 declare global {
   var __previewAsset: PreviewAsset | null | undefined;
-}
-
-/**
- * @param bytes - size in bytes
- * @returns human-readable size string
- */
-function formatSize(bytes: number,): string {
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / 1_048_576).toFixed(1,)} MB`;
 }
 
 /**
