@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 389
+// size-allow: 390
 // Cohesive admin grading route surface; every endpoint shares one bounded-read posture.
 
 /**
@@ -21,6 +21,7 @@ import type { DB, } from "../../db/schema";
 import { type AliasEntry, approveAlias, identityKey, } from "../../models/free-to-paid-alias";
 import { jsonParseOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
+import { toNumberOr, } from "../../utils/parse-number";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
@@ -103,7 +104,7 @@ interface DecisionAcc extends DecisionRow {
 function parseLimit(raw: string | undefined,): number | null {
   if (raw === undefined) { return DEFAULT_LIMIT; }
   if (!/^\d+$/.test(raw,)) { return null; }
-  const n = Number(raw,);
+  const n = toNumberOr(raw, Number.NaN,);
   if (!Number.isFinite(n,) || n < 1) { return null; }
   return Math.min(n, MAX_LIMIT,);
 }

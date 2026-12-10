@@ -9,6 +9,7 @@ import { logEntryEnvelope, } from "../../db/log-entries";
 import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
 import { jsonParseOr, safeJsonStringify, } from "../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
 import {
   ADMIN_ROLES,
   AdminRoleUpdateBody,
@@ -55,7 +56,10 @@ export async function wouldRemoveLastAdmin(
     .where("id", "!=", id,)
     .executeTakeFirst();
 
-  return !remaining || Number(remaining.count,) === 0;
+  // A missing row or an unparseable aggregate must not fail open: both mean
+  // "no other admins", so the last-admin guard refuses the mutation.
+  const remainingAdmins = remaining ? toNumberOr(remaining.count, Number.NaN,) : 0;
+  return !Number.isFinite(remainingAdmins,) || remainingAdmins === 0;
 }
 
 /**
