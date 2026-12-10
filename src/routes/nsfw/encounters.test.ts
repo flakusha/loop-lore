@@ -8,8 +8,8 @@
  * exercised by the barrel suite in index.test.ts.)
  *
  * Edge classes: unauthenticated (401), missing encounter (404), advance on a
- * missing encounter (complete: true), phase progression, completion, and
- * world-scoped listing.
+ * missing encounter (404, no state change), not-a-party (404 — indistinguishable
+ * from missing), phase progression, completion, and world-scoped listing.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
@@ -157,7 +157,7 @@ describe("encounter routes — GET /api/nsfw/encounters/:id", () => {
     expect(body.status,).toBe("active",);
   });
 
-  test("encounter owned by another user -> 403", async () => {
+  test("encounter owned by another user -> 404 (same as missing)", async () => {
     const owner = await seedAuthorized("getother",);
     const chatId = await seedChatWithConsent("getother", owner.userId, owner.actorId,);
     const createRes = await makeApp(owner.userId,).handle(
@@ -181,7 +181,10 @@ describe("encounter routes — GET /api/nsfw/encounters/:id", () => {
       new Request(`http://localhost/api/nsfw/encounters/${String(encounter.id,)}`,),
     );
 
-    expect(res.status,).toBe(403,);
+    // Same status/body as a missing encounter: no existence oracle.
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error,).toBe("Encounter not found",);
   });
 });
 
@@ -198,7 +201,7 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
     expect(res.status,).toBe(401,);
   });
 
-  test("advance on missing encounter → 200 complete: true", async () => {
+  test("advance on missing encounter → 404, no state change", async () => {
     const { userId, } = await seedAuthorized("advancemissing",);
     const res = await makeApp(userId,).handle(
       new Request("http://localhost/api/nsfw/encounters/no-such-encounter/advance", {
@@ -208,9 +211,16 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
       },),
     );
 
-    expect(res.status,).toBe(200,);
+    expect(res.status,).toBe(404,);
     const body = await res.json() as Record<string, unknown>;
-    expect(body.complete,).toBe(true,);
+    expect(body.error,).toBe("Encounter not found",);
+    const row = await db
+      .selectFrom("nsfw_encounters",)
+      .select("id",)
+      .where("id", "=", "no-such-encounter",)
+      .executeTakeFirst();
+
+    expect(row,).toBeUndefined();
   });
 
   test("advance progresses phases then completes", async () => {
@@ -283,7 +293,7 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
     expect(row?.status,).toBe("completed",);
   });
 
-  test("advance on another user encounter -> 403, still active", async () => {
+  test("advance on another user encounter -> 404, still active", async () => {
     const owner = await seedAuthorized("advanceother",);
     const chatId = await seedChatWithConsent("advanceother", owner.userId, owner.actorId,);
     const createRes = await makeApp(owner.userId,).handle(
@@ -312,7 +322,10 @@ describe("encounter routes — POST /api/nsfw/encounters/:id/advance", () => {
       },),
     );
 
-    expect(res.status,).toBe(403,);
+    // Same status/body as a missing encounter: no existence oracle.
+    expect(res.status,).toBe(404,);
+    const body = await res.json() as Record<string, unknown>;
+    expect(body.error,).toBe("Encounter not found",);
     const row = await db
       .selectFrom("nsfw_encounters",)
       .select("status",)

@@ -25,10 +25,12 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
   const encounterService = new EncounterService(database,);
   const locationNsfwService = new LocationNsfwService(database,);
 
-  // Party membership = owning at least one participant actor. The create
-  // route requires ownership of the main actor and owned-or-chat-participant
-  // checks for every participant; read/advance require the same ownership
-  // relation, scoped to party membership.
+  // Party membership = the caller owns at least one participant actor.
+  // Contract: read/advance party checks are OWNERSHIP-ONLY (chatId is null), so
+  // a chat-membership-only party (accepted at create time via `chatId`) cannot
+  // read or advance the encounter — the encounter row stores no chat id, so
+  // there is nothing to check chat membership against. Widening that needs a
+  // persisted chat reference on the encounter row and is out of scope here.
   async function ownsAnyParticipant(
     participants: string[],
     userId: string,
@@ -106,12 +108,14 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
             const encounter = await encounterService.getEncounter(ctx.params.id,);
+            // Missing and not-a-party are indistinguishable: an existence
+            // oracle would let a caller probe encounter ids (404 vs 403).
             if (!encounter) {
               return jsonError("Encounter not found", 404,);
             }
 
             if (!(await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,))) {
-              return jsonError("Forbidden", 403,);
+              return jsonError("Encounter not found", 404,);
             }
 
             return jsonResponse(encounter,);
@@ -129,8 +133,15 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
             const existing = await encounterService.getEncounter(ctx.params.id,);
-            if (existing && !(await ownsAnyParticipant(existing.participants, userId, ctx.userRole ?? null,))) {
-              return jsonError("Forbidden", 403,);
+            // Missing and not-a-party are indistinguishable (no existence
+            // oracle), and a missing encounter must NOT reach advancePhase —
+            // it would synthesise a completed result for a row that is not there.
+            if (!existing) {
+              return jsonError("Encounter not found", 404,);
+            }
+
+            if (!(await ownsAnyParticipant(existing.participants, userId, ctx.userRole ?? null,))) {
+              return jsonError("Encounter not found", 404,);
             }
 
             const result = await encounterService.advancePhase(ctx.params.id,);
