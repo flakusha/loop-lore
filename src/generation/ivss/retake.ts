@@ -15,7 +15,7 @@ import { FragmentStatus, } from "../../db/enums-generation";
 import type { DB, } from "../../db/schema";
 import { safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
-import { parseIntOr, } from "../../utils/parse-number";
+import { safeParseInt, } from "../../utils/parse-number";
 
 /** Minimal target shape needed to validate retake lineage and workflow pin. */
 export interface RetakeTargetFragment {
@@ -69,9 +69,18 @@ export async function createIvssFragmentRetake(opts: {
   const siblings = await db.selectFrom("scenario_fragments",).select("take",)
     .where("parent_fragment_id", "=", source.id,).execute();
 
-  const nextTake = siblings.length === 0
-    ? 1
-    : Math.max(...siblings.map((row,) => parseIntOr(row.take, 0,)),) + 1;
+  // Strict-parse siblings; reject corrupt rows (e.g. "12abc") instead of
+  // coercing them to 0, which could reuse a take number already in use.
+  const strictTakes = siblings.map((row,) => {
+    const parsed = safeParseInt(row.take,);
+    if (!parsed.ok) {
+      throw new Error(`IVSS retake sibling fragment has corrupt take "${row.take}"`,);
+    }
+
+    return parsed.value;
+  },);
+
+  const nextTake = strictTakes.length === 0 ? 1 : Math.max(...strictTakes,) + 1;
 
   const take = String(nextTake,);
   const input = safeJsonStringify({
