@@ -103,6 +103,51 @@ describe("aux telemetry route", () => {
     expect(body.events[0].errorCategory,).toBe("timeout",);
   });
 
+  test("limit=0 and unparsable limit fall back to the default limit", async () => {
+    await seedAuxCall({},);
+    await seedAuxCall({},);
+    await seedAuxCall({},);
+    for (const limit of ["0", "not-a-number",]) {
+      const res = await app.handle(
+        new Request(`http://localhost/admin/telemetry/aux?limit=${limit}`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json();
+      expect(body.events.length,).toBe(3,);
+    }
+  });
+
+  test("non-finite latencyMs and token counts become 0", async () => {
+    await db.db
+      .insertInto("telemetry_events",)
+      .values({
+        id: crypto.randomUUID(),
+        event_type: "aux.call",
+        source: "server",
+        session_id: null,
+        user_id: null,
+        chat_id: null,
+        event_data: JSON.stringify({
+          task: "narrate",
+          latencyMs: "Infinity",
+          promptTokens: "Infinity",
+          completionTokens: "not-a-number",
+        },),
+        created_at: new Date().toISOString(),
+      },)
+      .execute();
+
+    const res = await app.handle(
+      new Request("http://localhost/admin/telemetry/aux",),
+    );
+
+    const body = await res.json();
+    expect(body.events[0].latencyMs,).toBe(0,);
+    expect(body.events[0].promptTokens,).toBe(0,);
+    expect(body.events[0].completionTokens,).toBe(0,);
+  });
+
   test("aggregate_only=true returns no events but keeps aggregates", async () => {
     await seedAuxCall({},);
     const res = await app.handle(

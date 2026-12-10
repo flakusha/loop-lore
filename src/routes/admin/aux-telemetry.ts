@@ -26,6 +26,7 @@ import { resolveTelemetryPiiSecret as resolveSharedTelemetryPiiSecret, } from ".
 import { jsonParseOr, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 import { DOMAIN_INFO, domainKey, } from "../../utils/hkdf";
+import { toNumberOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import {
   ErrorCode,
@@ -154,8 +155,9 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
 
       const aggregateOnly = ctx.query?.aggregate_only === true || ctx.query?.aggregate_only === "true";
+      const parsedLimit = toNumberOr(ctx.query?.limit, Number.NaN,);
       const limit = Math.min(
-        Math.max(Number(ctx.query?.limit,) || DEFAULT_LIMIT, 1,),
+        Math.max(parsedLimit || DEFAULT_LIMIT, 1,),
         MAX_LIMIT,
       );
 
@@ -233,10 +235,10 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
           task: rowTask,
           model: typeof data.model === "string" ? data.model : null,
           provider: typeof data.provider === "string" ? data.provider : null,
-          latencyMs: Number(data.latencyMs,) || 0,
+          latencyMs: toNumberOr(data.latencyMs, 0,),
           success: Boolean(data.success,),
-          promptTokens: Number(data.promptTokens,) || 0,
-          completionTokens: Number(data.completionTokens,) || 0,
+          promptTokens: toNumberOr(data.promptTokens, 0,),
+          completionTokens: toNumberOr(data.completionTokens, 0,),
           errorCategory: classifyError(data.error,),
           userHash: row.user_id ? userHashMap.get(row.user_id,) ?? null : null,
           chatHash: row.chat_id ? chatHashMap.get(row.chat_id,) ?? null : null,
