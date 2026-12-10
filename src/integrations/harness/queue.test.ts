@@ -558,7 +558,7 @@ describe("priority and deadline admission", () => {
 });
 
 describe("cancel", () => {
-  it("cancels a queued turn, never a running one", async () => {
+  it("cancels a queued turn and a running child with no live session", async () => {
     const single = createHarnessTurnQueue({
       database: fixture.db,
       runtime: () => FAKE_RUNTIME,
@@ -574,8 +574,10 @@ describe("cancel", () => {
 
     await flush();
 
-    // "head" is running on a fake runtime with no registry session, so its
-    // cancel reads not_cancellable with a reason; the queued "tail" cancels.
+    // "head" is running on a fake runtime with no registry session (a
+    // delegated/factory-created child has no signalable adapter): cancel marks
+    // the row cancelled in the queue store and the late completion must not
+    // overwrite it. "tail" is still queued and cancels normally.
     const [headId, tailId,] = batch.turnIds;
     await expect(single.cancel("no-such-id",),).resolves.toEqual({
       ok: false,
@@ -583,11 +585,7 @@ describe("cancel", () => {
       reason: `queue turn "no-such-id" is unknown`,
     },);
 
-    await expect(single.cancel(headId!,),).resolves.toEqual({
-      ok: false,
-      code: "not_cancellable",
-      reason: "the running turn has no live harness session on this instance",
-    },);
+    await expect(single.cancel(headId!,),).resolves.toEqual({ ok: true, },);
 
     await expect(single.cancel(tailId!,),).resolves.toEqual({ ok: true, },);
     await expect(single.cancel(tailId!,),).resolves.toEqual({
@@ -600,7 +598,7 @@ describe("cancel", () => {
     await single.idle();
 
     const rows = await rowsByPrompt();
-    expect(rows.get("head",)?.status,).toBe("completed",);
+    expect(rows.get("head",)?.status,).toBe("cancelled",);
     expect(rows.get("tail",)?.status,).toBe("cancelled",);
   });
 

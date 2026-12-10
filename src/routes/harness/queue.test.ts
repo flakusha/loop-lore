@@ -349,7 +349,7 @@ describe("harnessQueueRoutes", () => {
   });
 
   describe("cancel", () => {
-    it("404s an unknown turn, 409s a running one, 200s a queued one", async () => {
+    it("404s an unknown turn, cancels a running child with no live session, 200s a queued one", async () => {
       const stub = stubDispatch();
       composeQueue(stub.dispatch, 1,);
 
@@ -366,10 +366,12 @@ describe("harnessQueueRoutes", () => {
       const missing = await hit("admin", "POST", "/api/v1/harness/queue/turns/no-such/cancel",);
       expect(missing.status,).toBe(404,);
 
-      // Cap 1: "head" claimed (running), "tail" queued — the running turn
-      // has a live harness process behind it and cannot be cancelled.
+      // Cap 1: "head" claimed (running), "tail" queued — a running turn with
+      // no signalable adapter (delegated child) still cancels via the queue
+      // store; the late dispatch completion must not overwrite it.
       const running = await hit("admin", "POST", `/api/v1/harness/queue/turns/${turnIds[0]}/cancel`,);
-      expect(running.status,).toBe(409,);
+      expect(running.status,).toBe(200,);
+      expect(await running.json(),).toMatchObject({ ok: true, },);
 
       const queued = await hit("admin", "POST", `/api/v1/harness/queue/turns/${turnIds[1]}/cancel`,);
       expect(queued.status,).toBe(200,);
