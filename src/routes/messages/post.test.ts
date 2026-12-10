@@ -112,6 +112,12 @@ describe("post.ts", () => {
   }
 
   describe("prepareContentStorage (encryption disabled)", () => {
+    // The preload tops a key-less SMK up with the test key before each test;
+    // this block re-establishes the disabled state in its own beforeEach.
+    beforeEach(async () => {
+      await initSmk({ required: false, compressThreshold: 1024, compressAlgorithm: "gzip", },);
+    },);
+
     test("returns the payload untouched for client-pre-encrypted content", async () => {
       const payload = encryptedPayload("key-pre-1",);
       const result = await prepareContentStorage(db, testConfig, uid(), owner, payload,);

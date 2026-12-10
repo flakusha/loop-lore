@@ -297,6 +297,10 @@ export function loadTestConfig(
   // JWT secret is required by all login handlers (demo-login, login, register).
   // Use a deterministic test secret so JWT verify works in authenticate().
   config.auth.jwtSecret ||= "e2e-test-jwt-secret";
+  // New chats default to the `standard` tier, whose writes fail closed
+  // without an SMK; give the e2e server a throwaway key by default. A spec
+  // that wants the key-less path overrides `encryption.serverEncryptionKey`.
+  config.encryption.serverEncryptionKey ||= "0123456789abcdef".repeat(4,);
   enforceE2eSafeguard(config,);
 
   if (overrides) {
@@ -389,7 +393,8 @@ export async function createTestServer(
     const logger = createLogger({ level: "error", },);
     setGlobalLogger(logger,);
     initAgeGate(config.ageGate,);
-    // Reset SMK from any prior unit tests — test config has no encryption key
+    // Reset SMK from any prior unit tests to the key this server configured
+    // (the loadTestConfig throwaway default, unless a spec overrode it).
     await initSmk(config.encryption,);
 
     // Initialize providers from config (real or mock)

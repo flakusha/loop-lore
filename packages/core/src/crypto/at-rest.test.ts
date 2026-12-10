@@ -2,7 +2,7 @@
  * Tests for crypto/at-rest.ts — tier-aware encryption layer
  */
 
-import { beforeAll, describe, expect, mock, test, } from "bun:test";
+import { beforeAll, beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import {
@@ -290,7 +290,10 @@ describe("getChatEncryptionLevel", () => {
 // ── SMK missing: fail closed, never store plaintext ────────
 
 describe("SMK not loaded", () => {
-  beforeAll(async () => {
+  // beforeEach (not beforeAll): the preload tops a key-less state up with the
+  // test SMK before each test, so the disabled state must be re-established
+  // after that hook has run.
+  beforeEach(async () => {
     await initSmk(NO_SMK,);
   },);
 
