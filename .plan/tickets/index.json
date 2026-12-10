@@ -61559,7 +61559,7 @@
     "epic": "epic-impersonation",
     "extid": "TASK-REFINE-IMPERSONATION-CONSTRAINT-TO-LOCATION-TIMELINE-SCOPE",
     "git_issue": "322da5e",
-    "status": "Not Started",
+    "status": "done",
     "source": ".plan/tickets/TASK-refine-impersonation-constraint-to-location-timeline-scope.md",
     "hash": "322da5e",
     "title": "Refine impersonation constraint to location/timeline scope",
