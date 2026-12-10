@@ -200,6 +200,6 @@ export async function probeComfyUI(opts: ProbeComfyUIOptions,): Promise<ComfyUIP
  * @param value - unknown JSON value
  * @returns the value when it is a non-empty string, else undefined
  */
-function asString(value: unknown,): string | undefined {
+export function asString(value: unknown,): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }

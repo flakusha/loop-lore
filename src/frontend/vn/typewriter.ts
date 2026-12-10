@@ -10,6 +10,7 @@
 import type { VnScene, } from "./scene-renderer/types";
 import { resolveAnyTemplate, } from "./templates/apply";
 import { getDialogueTemplate, } from "./templates/scene-templates";
+import { prefersReducedMotion, } from "./transition-engine";
 
 /** */
 export interface TypewriterOptions {
@@ -34,13 +35,6 @@ let activeTimeout: ReturnType<typeof setTimeout> | null = null;
 let activeResolve: (() => void) | null = null;
 /** Bumped by every skip so an already-fired timer becomes inert. */
 let activeGeneration = 0;
-
-/**
- * Check if user prefers reduced motion.
- */
-function prefersReducedMotion(): boolean {
-  return globalThis.matchMedia("(prefers-reduced-motion: reduce)",).matches;
-}
 
 /**
  * Animate text character-by-character into a container.

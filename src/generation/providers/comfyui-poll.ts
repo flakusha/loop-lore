@@ -13,6 +13,7 @@ import type {
   ComfyUIOutputFile,
   ComfyUIOutputKind,
 } from "./comfyui";
+import { authHeaders, } from "./comfyui-download";
 
 /** Output buckets that are not `images`, in history key → media kind form. */
 const NON_IMAGE_BUCKETS = [
@@ -101,11 +102,6 @@ export interface ComfyUIPollResult {
   images?: ComfyUIOutputFile[];
   files?: { kind: ComfyUIOutputKind; file: ComfyUIOutputFile }[];
   error?: string;
-}
-
-/** Auth headers for proxy-fronted engines; empty for stock ComfyUI. */
-function authHeaders(apiKey: string | undefined,): Record<string, string> {
-  return apiKey ? { authorization: `Bearer ${apiKey}`, } : {};
 }
 
 /** Flatten history node outputs into the kind-indexed file list pollers consume. */
