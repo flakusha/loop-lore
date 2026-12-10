@@ -4,6 +4,7 @@
 // ── Knowledge-graph panel (admin analytics tab) — FEA-2026-058 ──
 
 import { safeResponseJson, } from "../../utils";
+import { escapeSvgText, } from "../../utils/html-escape";
 import { t, } from "./i18n";
 
 interface KnowledgeNodeRaw {
@@ -53,18 +54,6 @@ const KG_FILL: Record<KnowledgeNodeRaw["kind"], string> = {
   entity: "var(--warning)",
 };
 
-/** Escape a label for safe inclusion in SVG markup.
- * KEPT SVG/XML-specific (canonical escapeHtml adoption): SVG text nodes
- * need only `& < >`; quotes are legal there and the canonical five-char
- * HTML table would needlessly re-encode them. */
-function escapeXml(value: string,): string {
-  return value
-    .replaceAll("&", "&amp;",)
-    .replaceAll("<", "&lt;",)
-    .replaceAll(">", "&gt;",)
-    .replaceAll('"', "&quot;",);
-}
-
 function truncateLabel(label: string,): string {
   return label.length > 18 ? label.slice(0, 17,) + "…" : label;
 }
@@ -87,10 +76,10 @@ export function buildGraphSvg(nodes: GraphNode[], edges: GraphEdge[],): string {
   );
 
   const nodeMarks = nodes.map((n,) =>
-    `<circle cx="${n.x}" cy="${n.y}" r="8" fill="${escapeXml(n.fill,)}">` +
-    `<title>${escapeXml(n.label,)}</title></circle>` +
+    `<circle cx="${n.x}" cy="${n.y}" r="8" fill="${escapeSvgText(n.fill,)}">` +
+    `<title>${escapeSvgText(n.label,)}</title></circle>` +
     `<text x="${n.x}" y="${n.y - 12}" text-anchor="middle" fill="var(--text-primary, #212529)"` +
-    ` style="font-size: 9px">${escapeXml(truncateLabel(n.label,),)}</text>`
+    ` style="font-size: 9px">${escapeSvgText(truncateLabel(n.label,),)}</text>`
   );
 
   return [...lines, ...nodeMarks,].join("",);

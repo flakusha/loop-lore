@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeJsonStringify, } from "../../utils";
+import { truncateWithEllipsis, } from "../../utils/text";
 import { escapeMarkup, } from "../markup";
 import type { Escalation, PendingPermission, QueuedTurn, SandboxFiles, } from "./api";
 import type {
@@ -39,8 +40,7 @@ export function formatDuration(ms: number,): string {
  * @returns the task, shortened with a trailing ellipsis when too long.
  */
 export function truncateTask(task: string,): string {
-  if (task.length <= MAX_TASK_LEN) { return task; }
-  return `${task.slice(0, MAX_TASK_LEN - 1,)}…`;
+  return truncateWithEllipsis(task, MAX_TASK_LEN,);
 }
 
 /**
