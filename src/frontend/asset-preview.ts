@@ -65,7 +65,11 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
  */
 async function requestSignedUrl(assetId: string, action: string,): Promise<string | null> {
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/signed-url/${action}`, { method: "POST", },);
+    const res = await feFetch(
+      `/api/v1/assets/${encodeURIComponent(assetId,)}/signed-url/${encodeURIComponent(action,)}`,
+      { method: "POST", },
+    );
+
     if (!res.ok) { return null; }
     const data = await safeResponseJson(res,) as any;
     if (data === null) { throw new Error("Malformed JSON response",); }
@@ -83,7 +87,7 @@ async function renderPreviewBody(
   body: HTMLElement,
   a: PreviewAsset,
 ): Promise<void> {
-  let mediaSrc = `/api/v1/assets/${a.id}/raw`;
+  let mediaSrc = `/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
   if (a.asset_type && ["image", "audio", "video",].includes(a.asset_type,)) {
     mediaSrc = (await requestSignedUrl(a.id, "raw",)) ?? mediaSrc;
   }
@@ -159,7 +163,9 @@ export async function copyAssetUrl(): Promise<void> {
   const a = globalThis.__previewAsset;
   if (!a?.id) { return; }
   try {
-    const url = (await requestSignedUrl(a.id, "raw",)) ?? `${location.origin}/api/v1/assets/${a.id}/raw`;
+    const url = (await requestSignedUrl(a.id, "raw",)) ??
+      `${location.origin}/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
+
     await navigator.clipboard.writeText(url,);
     const { showToast, t, } = await import("./ui");
     showToast("success", t("toasts.urlCopied",),);
@@ -178,7 +184,7 @@ export async function downloadAsset(): Promise<void> {
   try {
     // Prefer a signed `download` URL (server forces Content-Disposition:
     // attachment). Falls back to the direct endpoint for existing sessions.
-    const url = (await requestSignedUrl(a.id, "download",)) ?? `/api/v1/assets/${a.id}/download`;
+    const url = (await requestSignedUrl(a.id, "download",)) ?? `/api/v1/assets/${encodeURIComponent(a.id,)}/download`;
     const el = document.createElement("a",);
     el.href = url;
     el.download = a.filename || "asset";
