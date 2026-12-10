@@ -63,7 +63,7 @@ export function createRequestHandler(
 
     // Safe mode blocks writes centrally (all routes + plugins); reads and
     // health probes still serve. Verdict detail lives in the health endpoint.
-    if (isWriteBlocked(request.method,)) {
+    if (isWriteBlocked(request.method, new URL(request.url,).pathname,)) {
       return safeModeResponse();
     }
 

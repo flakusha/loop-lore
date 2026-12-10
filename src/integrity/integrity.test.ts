@@ -204,6 +204,20 @@ describe("safe-mode write gate", () => {
     clearSafeMode();
     expect(isWriteBlocked("POST",),).toBe(false,);
   });
+
+  test("integrity recover POST stays reachable in safe mode", () => {
+    enterSafeMode("test",);
+    try {
+      for (const p of ["/api/admin/integrity/recover", "/api/v1/admin/integrity/recover",]) {
+        expect(isWriteBlocked("POST", p,),).toBe(false,);
+      }
+
+      expect(isWriteBlocked("POST", "/api/admin/integrity/other",),).toBe(true,);
+      expect(isWriteBlocked("PUT", "/api/admin/integrity/recover",),).toBe(true,);
+    } finally {
+      clearSafeMode();
+    }
+  });
 });
 
 describe("sqlite quick_check binding", () => {
