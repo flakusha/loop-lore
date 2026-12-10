@@ -51,6 +51,7 @@ function walk(dir: string,): string[] {
     const p = path.join(dir, e,);
     const s = statSync(p,);
     if (s.isDirectory()) { out.push(...walk(p,),); }
+    // .html only: x-html emitted from .ts template strings is out of scope (none exists today).
     else if (e.endsWith(".html",)) { out.push(p,); }
   }
   return out;
@@ -77,10 +78,10 @@ function scan(): Finding[] {
       if (!SCOPES.some((s,) => rel === s || rel.startsWith(s + "/",))) { continue; }
     }
     const src = readFileSync(file, "utf8",);
-    const re = /x-html\s*=\s*"([^"]*)"/g;
+    const re = /x-html\s*=\s*(["'])([\s\S]*?)\1/gi;
     let m: RegExpExecArray | null;
     while ((m = re.exec(src,)) !== null) {
-      const expr = m[1];
+      const expr = m[2];
       const root = rootOf(expr,);
       if (root !== null && ALLOWLIST[root]) { continue; }
       const line = src.slice(0, m.index,).split("\n",).length;
