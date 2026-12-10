@@ -767,7 +767,9 @@ describeReal("CG-18 residual — tool-result rows are FTS-searchable", () => {
     sqlite.close();
   },);
 
-  test("encryption off: persists content_plaintext so FTS MATCH finds the tool-result row", async () => {
+  test("none tier, encryption off: persists content_plaintext so FTS MATCH finds the tool-result row", async () => {
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+    await db.updateTable("chats",).set({ encryption_level: "none", },).where("id", "=", chatId,).execute();
     const token = `cg18tool${suffix}`;
     const content = `watchword ${token} end`;
     registry.addTools("test-plugin", [

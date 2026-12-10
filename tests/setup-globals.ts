@@ -3,6 +3,8 @@
 
 import { createLogger, getLogger, type Logger, setGlobalLogger, } from "@loop-lore/core/logger";
 import { afterEach, beforeEach, } from "bun:test";
+import { getSmk, initSmk, } from "../src/crypto/smk";
+import { TEST_SMK_CONFIG, } from "../src/test-utils/encryption";
 import { ISOLATED, } from "../src/test-utils/isolate-only";
 
 // tests/setup-globals.ts
@@ -93,6 +95,19 @@ type Snapshot = {
   present: Record<GuardKey, boolean>;
   logger: Logger | null;
 };
+
+// New chats default to the `standard` tier, whose writes fail closed without
+// an SMK, so a key-less state at test start is topped up with the throwaway
+// key. Suites exercising the key-less path disable it in their own
+// `beforeEach`/test body, which run after this hook (registered first from
+// the preload) and therefore still win; registered once per process/file.
+const SMK_GUARD_KEY = "__loopLoreSetupSmkGuard";
+if (!(globalThis as Record<string, unknown>)[SMK_GUARD_KEY]) {
+  (globalThis as Record<string, unknown>)[SMK_GUARD_KEY] = true;
+  beforeEach(async () => {
+    if (!getSmk()) { await initSmk(TEST_SMK_CONFIG,); }
+  },);
+}
 
 if (!ISOLATED && !(globalThis as Record<string, unknown>)[GUARD_KEY]) {
   (globalThis as Record<string, unknown>)[GUARD_KEY] = true;

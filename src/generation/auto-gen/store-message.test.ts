@@ -117,6 +117,7 @@ describe("storeMessage", () => {
         },),
       ),
     ).rejects.toBeInstanceOf(SmkMissingError,);
+
     expect(await countRows(),).toBe(0,);
   });
 

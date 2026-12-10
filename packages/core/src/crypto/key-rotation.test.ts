@@ -11,6 +11,7 @@ import {
   runAutoRotation,
   startAutoRotationTimer,
 } from "./key-rotation";
+import { initSmk, } from "./smk";
 
 // ── Mocks ──────────────────────────────────────────────────
 
@@ -86,7 +87,8 @@ describe("findExpiredKeys", () => {
 
 describe("runAutoRotation", () => {
   test("returns early when encryption not enabled", async () => {
-    // SMK not initialized = encryption disabled
+    // Explicitly key-less: the preload otherwise loads the test SMK.
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
     const result = await runAutoRotation(mockDb, 30,);
     expect(result.checked,).toBe(0,);
     expect(result.rotated,).toBe(0,);

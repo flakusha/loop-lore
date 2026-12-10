@@ -5,17 +5,10 @@ import { type Context, Elysia, } from "elysia";
 import { getRuntimeConfig, } from "../../age-gate/controller";
 import { getStatus, } from "../../age-gate/service";
 import { createChat, getChatSetupTemplate, } from "../../chat/service";
-import {
-  MessageContentFormat,
-  MessageContentType,
-  MessageRole,
-} from "../../db/enums";
-import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
 import type { TranslatorFn, } from "../../i18n/types";
-import { getLogger, } from "../../logger";
 import { canAccessNsfw, getActorContentRating, isNsfwRating, } from "../../middleware/nsfw-gate";
 import { can, } from "../../users/permissions";
-import { jsonParseOr, uid, } from "../../utils";
+import { jsonParseOr, } from "../../utils";
 import { ChatCreateBody, } from "../../validation/schemas";
 import {
   badRequestResponse as badRequest,
@@ -24,11 +17,9 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
-import { prepareContentStorage, } from "../messages/post";
+import { seedWelcomeMessages, } from "./create-seed";
 import { resolveVariantOverrides, } from "./create-variant";
 import type { HandlerOpts, } from "./types";
-
-import { resolveGreeting, } from "../../characters/greetings";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -85,77 +76,6 @@ async function resolveTemplate(
   if (!body.templateId && !hasExplicit("templateId",)) { return null; }
   const templateId = body.templateId ?? (rawBody.templateId as string | undefined);
   return templateId ? await getChatSetupTemplate(database, templateId,) : null;
-}
-
-/**
- * @param database
- * @param chatId
- * @param body
- * @param body.participantIds
- * @param body.greetingIndex
- * @param opts
- * @param userId
- */
-async function seedWelcomeMessages(
-  database: HandlerOpts["database"],
-  chatId: string,
-  body: { participantIds?: string[]; greetingIndex?: number },
-  opts: HandlerOpts,
-  userId: string,
-) {
-  const characterActors = await database
-    .selectFrom("chat_participants",)
-    .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
-    .select(["chat_participants.actor_id", "actors.welcome_message", "actors.alternate_greetings",],)
-    .where("chat_participants.chat_id", "=", chatId,)
-    .where("actors.welcome_message", "is not", null,)
-    .execute();
-
-  for (const actor of characterActors) {
-    // Same store boundary as a posted message: the greeting is sealed for a
-    // `standard` chat instead of landing as the one plaintext row in it.
-    const stored = await prepareContentStorage(
-      database,
-      opts.config,
-      chatId,
-      actor.actor_id,
-      resolveGreeting(actor.alternate_greetings, actor.welcome_message!, body.greetingIndex,),
-    );
-
-    await database
-      .insertInto("messages",)
-      .values({
-        id: uid(),
-        chat_id: chatId,
-        actor_id: actor.actor_id,
-        parent_id: null,
-        role: MessageRole.Character,
-        content: stored.storedContent,
-        key_id: stored.storedKeyId,
-        content_plaintext: stored.storedPlaintext,
-        content_type: MessageContentType.Text,
-        content_format: MessageContentFormat.Markdown,
-        content_encoding: stored.contentEncoding,
-        status: "confirmed",
-        visibility: "visible",
-      },)
-      .execute();
-  }
-
-  if (characterActors.length === 0 && body.participantIds?.length) {
-    const { database: db, config, } = opts;
-    if (isLlmGenerationConfigured(config,)) {
-      void triggerAutoGeneration({ database: db, config, chatId, parentMessageId: null, userId, },).catch(
-        (error: unknown,) => {
-          // Fire-and-forget: surface failures via the structured logger instead
-          // of emitting an unhandled-rejection warning at runtime.
-          getLogger().child({ module: "chats", },).error(`triggerAutoGeneration failed: ${String(error,)}`, undefined, {
-            chatId,
-          },);
-        },
-      );
-    }
-  }
 }
 
 /**
