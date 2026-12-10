@@ -109,6 +109,18 @@ const customRestrictedSyntax = [
     message:
       "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
   },
+  {
+    // Same sink class as the innerHTML/outerHTML assignment above, different
+    // spelling: Element.insertAdjacentHTML(position, html) parses `html` the
+    // same way. Only automated coverage for this call shape (the sibling
+    // check-frontend-innerhtml-xss script gate does not scan it). One known
+    // site (characters-journal-keyphrases renderRows, escaped) takes an
+    // inline disable with reason. Tests/e2e/scripts exempt as above.
+    selector:
+      "CallExpression[callee.property.name='insertAdjacentHTML']",
+    message:
+      "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
+  },
 ];
 const localPlugin = {
   rules: {

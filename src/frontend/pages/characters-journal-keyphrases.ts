@@ -201,6 +201,7 @@ globalThis.initJournalKeyphrases = async function(characterId: string,) {
         const next = await fetchMemoryPage(characterId, page + 1,);
         const nextItems = next.data ?? [];
         if (nextItems.length > 0) {
+          // eslint-disable-next-line no-restricted-syntax -- renderRows escapes every interpolated value (same audit as the rowsEl.innerHTML assignment above)
           rowsEl.insertAdjacentHTML("beforeend", renderRows(nextItems,),);
           loaded += nextItems.length;
         }
