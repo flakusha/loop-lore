@@ -7,7 +7,7 @@
  * Best-effort narrator-voiced timeline messages for party join/leave events.
  */
 import type { Kysely, } from "kysely";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import { assertChatKeyAvailable, encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
 import {
   ContentEncoding,
   MessageContentFormat,
@@ -57,6 +57,7 @@ export async function injectPartyNarration(
     const narrationId = crypto.randomUUID();
     let storedContent = text;
     let storedKeyId: string | null = null;
+    await assertChatKeyAvailable(database, chatId,);
     if (isEncryptionEnabled()) {
       const smk = getSmk()!;
       const enc = await encryptMessageContent({

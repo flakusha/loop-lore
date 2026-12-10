@@ -5,6 +5,7 @@
 
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, test, } from "bun:test";
+import { SmkMissingError, } from "../crypto/smk";
 import {
   BadRequestError,
   ForbiddenError,
@@ -66,5 +67,15 @@ describe("errorHandler", () => {
 
     expect(res.status,).toBe(409,);
     expect(body.error_code,).toBe("STALE_CHAT_KEY",);
+  });
+
+  test("maps SmkMissingError to 503 SERVICE_UNAVAILABLE naming the key", async () => {
+    const res = errorHandler(new SmkMissingError(), "req-7",);
+    const body = await res.json();
+
+    expect(res.status,).toBe(503,);
+    expect(body.error_code,).toBe("SERVICE_UNAVAILABLE",);
+    expect(body.message,).toContain("SERVER_ENCRYPTION_KEY",);
+    expect(Value.Check(ErrorEnvelope, body,),).toBe(true,);
   });
 });

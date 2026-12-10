@@ -10,6 +10,7 @@ import { postInitialJobStatus, } from "../../chat/service/job-status";
 import type { Config, } from "../../config/schema";
 
 import {
+  assertChatKeyAvailable,
   encryptMessageContent,
   getSmk,
   isEncryptionEnabled,
@@ -140,6 +141,7 @@ export async function maybeAutoReply(
       const replyEncoding = "identity";
       let replyKeyId: string | null = null;
 
+      await assertChatKeyAvailable(database, chatId,);
       if (isEncryptionEnabled()) {
         const smk = getSmk()!;
         const enc = await encryptMessageContent({

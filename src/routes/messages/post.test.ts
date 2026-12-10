@@ -11,7 +11,7 @@ import type { Database, } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
-import { initSmk, } from "../../crypto/smk";
+import { initSmk, SmkMissingError, } from "../../crypto/smk";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
@@ -103,6 +103,14 @@ describe("post.ts", () => {
     resetTestDb(sqlite,);
   },);
 
+  /** An existing `none`-tier chat: writable and readable without the SMK. */
+  async function seedNoneChat(name: string,): Promise<string> {
+    await seedUser(db, owner, "Owner",);
+    const chatId = uid();
+    await insertChats(db, name, owner, { id: chatId, encryption_level: "none", },);
+    return chatId;
+  }
+
   describe("prepareContentStorage (encryption disabled)", () => {
     test("returns the payload untouched for client-pre-encrypted content", async () => {
       const payload = encryptedPayload("key-pre-1",);
@@ -116,7 +124,8 @@ describe("post.ts", () => {
 
     test("gzips content above the large-content threshold", async () => {
       const long = "A".repeat(11_000,);
-      const result = await prepareContentStorage(db, testConfig, uid(), owner, long,);
+      const chatId = await seedNoneChat("Large legacy chat",);
+      const result = await prepareContentStorage(db, testConfig, chatId, owner, long,);
 
       expect(result.contentEncoding,).toBe("gzip",);
       expect(result.storedKeyId,).toBeNull();
@@ -125,12 +134,24 @@ describe("post.ts", () => {
     });
 
     test("stores small content as identity", async () => {
-      const result = await prepareContentStorage(db, testConfig, uid(), owner, "short body",);
+      const chatId = await seedNoneChat("Small legacy chat",);
+      const result = await prepareContentStorage(db, testConfig, chatId, owner, "short body",);
 
       expect(result.storedContent,).toBe("short body",);
       expect(result.contentEncoding,).toBe("identity",);
       expect(result.storedKeyId,).toBeNull();
       expect(result.storedPlaintext,).toBe("short body",);
+    });
+
+    test("refuses to store plaintext for a standard-tier chat when the SMK is missing", async () => {
+      const actorId = uid();
+      await seedUser(db, actorId, "Owner",);
+      const chatId = uid();
+      await insertChats(db, "Encrypted chat", actorId, { id: chatId, encryption_level: "standard", },);
+
+      await expect(
+        prepareContentStorage(db, testConfig, chatId, actorId, "secret body",),
+      ).rejects.toBeInstanceOf(SmkMissingError,);
     });
   });
 

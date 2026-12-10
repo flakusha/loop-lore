@@ -5,6 +5,7 @@ import { Elysia, t, } from "elysia";
 import { deleteMessageTranslations, } from "../../chat/message-translations";
 import { checkChatAccess, getMessageWithAccess, } from "../../chat/service";
 import {
+  assertChatKeyAvailable,
   encryptMessageContent,
   getSmk,
   isEncryptedPayload,
@@ -164,6 +165,8 @@ export function updateRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           storedContent = enc.storedContent;
           storedKeyId = enc.keyId;
+        } else {
+          await assertChatKeyAvailable(database, msg.chat_id,);
         }
 
         // Stale invalidation: an edit makes every cached translation of the

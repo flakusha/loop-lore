@@ -132,6 +132,36 @@ describe("collectStartupChecks", () => {
       await db.destroy();
     }
   });
+
+  test("counts the chats still at the plaintext none tier without failing readiness", async () => {
+    const db = await makeDb();
+    try {
+      await sql`create table chats (encryption_level text)`.execute(db,);
+      await sql`insert into chats (encryption_level) values ('none'), ('none'), ('standard')`.execute(db,);
+      const report = await collectStartupChecks({ config: createConfigSchema().defaults, database: db, },);
+      const noneTier = report.checks.find((check,) => check.id === "encryption.none-tier");
+      expect(noneTier?.ok,).toBe(true,);
+      expect(noneTier?.required,).toBe(false,);
+      expect(noneTier?.hint,).toBe("2 chats still at encryption_level none (plaintext)",);
+      expect(report.requiredOk,).toBe(true,);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("reports nothing to re-encrypt when no chat is at the none tier", async () => {
+    const db = await makeDb();
+    try {
+      await sql`create table chats (encryption_level text)`.execute(db,);
+      await sql`insert into chats (encryption_level) values ('standard')`.execute(db,);
+      const report = await collectStartupChecks({ config: createConfigSchema().defaults, database: db, },);
+      const noneTier = report.checks.find((check,) => check.id === "encryption.none-tier");
+      expect(noneTier?.ok,).toBe(true,);
+      expect(noneTier?.hint,).toBeUndefined();
+    } finally {
+      await db.destroy();
+    }
+  });
 });
 
 describe("startup check identity", () => {

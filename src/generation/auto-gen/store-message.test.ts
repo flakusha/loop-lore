@@ -20,6 +20,7 @@ import type { Database, } from "bun:sqlite";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import { encryptAtRest, getChatEncryptionLevel, getSmk, initSmk, SmkMissingError, } from "../../crypto";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { TOOL_CATALOG_HASH, TOOL_CATALOG_VERSION, } from "../../harness/tool-catalog";
@@ -97,6 +98,27 @@ describe("storeMessage", () => {
     await insertActors(db, "Actor", { id: `actor-${chatId}`, user_id: userId, },);
     await insertChats(db, "Chat", userId, { id: chatId, },);
   }
+
+  test("a standard-tier chat refuses a plaintext write when the SMK is missing: no row", async () => {
+    await initSmk({ required: false, compressThreshold: 1, compressAlgorithm: "gzip", },);
+    const userId = await insertUsers(db, "u-sealed", "User", { id: "user-sealed", },);
+    await insertActors(db, "Actor", { id: "actor-sealed", user_id: userId, },);
+    await insertChats(db, "Sealed", userId, { id: "chat-sealed", encryption_level: "standard", },);
+    const countRows = async (): Promise<number> =>
+      (await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-sealed",).execute()).length;
+
+    expect(await countRows(),).toBe(0,);
+    await expect(
+      storeMessage(
+        makeOpts(db, {
+          d: { ...makeDeps(), getSmk, getChatEncryptionLevel, encryptAtRest, } as unknown as GenDeps,
+          chatId: "chat-sealed",
+          actorId: "actor-sealed",
+        },),
+      ),
+    ).rejects.toBeInstanceOf(SmkMissingError,);
+    expect(await countRows(),).toBe(0,);
+  });
 
   test("happy path without parent persists message with null swipe index", async () => {
     await seedChat("chat-1",);

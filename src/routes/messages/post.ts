@@ -9,6 +9,7 @@ import type { Config, } from "../../config/schema";
 import { encodeContent, } from "../../content/encode";
 import type { ContentEncoding, } from "../../content/types";
 import {
+  assertChatKeyAvailable,
   encryptAtRest,
   ensureActorKey,
   getChatEncryptionLevel,
@@ -74,6 +75,7 @@ export async function prepareContentStorage(
     };
   }
 
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk() ?? undefined;
     if (smk) { await ensureActorKey({ database, actorId, smk, },); }

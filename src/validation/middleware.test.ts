@@ -1,6 +1,7 @@
 import { TypeCompiler, } from "@sinclair/typebox/compiler";
 import { describe, expect, test, } from "bun:test";
 import { Elysia, t, } from "elysia";
+import { SmkMissingError, } from "../crypto/smk";
 import { BadRequestError, ErrorCode, ForbiddenError, NotFoundError, StaleChatKeyError, } from "../routes/http-utils";
 import { forbidden, notFound, onValidationError, unauthorized, } from "./middleware";
 import {
@@ -453,6 +454,13 @@ describe("onValidationError direct branches", () => {
     const body = onValidationError("UNKNOWN", new StaleChatKeyError("stale",), set,);
     expect(set.status,).toBe(400,);
     expect(body.code,).toBe(ErrorCode.StaleChatKey,);
+  });
+
+  test("maps an SmkMissingError to 503 SERVICE_UNAVAILABLE", () => {
+    const set: { status?: number } = { status: undefined, };
+    const body = onValidationError("UNKNOWN", new SmkMissingError(), set,);
+    expect(set.status,).toBe(503,);
+    expect(body.code,).toBe(ErrorCode.ServiceUnavailable,);
   });
 
   test("VALIDATION falls back to valueError details when the compiler throws", () => {

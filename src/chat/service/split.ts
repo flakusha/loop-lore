@@ -90,7 +90,7 @@ export async function splitParty(
 
   const chat = await database
     .selectFrom("chats",)
-    .select(["id", "name", "created_by", "type", "mode", "gm_config", "world_id",],)
+    .select(["id", "name", "created_by", "type", "mode", "gm_config", "world_id", "encryption_level",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -123,6 +123,7 @@ export async function splitParty(
         mode: chat.mode,
         gm_config: chat.gm_config,
         world_id: chat.world_id,
+        encryption_level: chat.encryption_level,
       },
       branch.name ?? "Unknown",
       branch.locationId,

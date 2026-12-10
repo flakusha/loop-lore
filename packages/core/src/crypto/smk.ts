@@ -12,6 +12,7 @@
  */
 
 import type { EncryptionConfig, } from "../config/schema";
+import { getChildLogger, } from "../logger";
 
 const SMK_SALT = "loop-lore-smk-v1";
 const SMK_INFO = "loop-lore-smk-derive";
@@ -20,13 +21,39 @@ const SMK_INFO = "loop-lore-smk-derive";
 const smkState = { activeSmk: null as CryptoKey | null, };
 
 /**
- * Load the SMK at startup and store it globally.
+ * The server master key is not loaded, so a `standard`-tier write cannot be
+ * stored encrypted. Fail closed: never store such a write as plaintext.
+ */
+export class SmkMissingError extends Error {
+  /**
+   * @param options
+   */
+  constructor(options?: ErrorOptions,) {
+    super(
+      "SERVER_ENCRYPTION_KEY (encryption.serverEncryptionKey) is not set: the server master key is " +
+        "required to write to standard-tier chats. Set it and restart, or create the chat with " +
+        'encryptionLevel "none".',
+      options,
+    );
+    this.name = "SmkMissingError";
+  }
+}
+
+/**
+ * Load the SMK at startup and store it globally. Warns when no key is loaded:
+ * new chats default to the `standard` tier and their writes are refused.
  * Call once from server entry point.
  * @param config
  * @returns Promise<unknown>
  */
 export async function initSmk(config: EncryptionConfig,): Promise<void> {
   smkState.activeSmk = await loadSmk(config,);
+  if (!smkState.activeSmk) {
+    getChildLogger("crypto",)?.warn(
+      "SERVER_ENCRYPTION_KEY is not set: new chats default to the standard tier and writes to them are refused " +
+        "(set SERVER_ENCRYPTION_KEY / encryption.serverEncryptionKey and restart)",
+    );
+  }
 }
 
 /**

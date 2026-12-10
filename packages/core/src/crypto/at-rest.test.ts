@@ -6,12 +6,32 @@ import { beforeAll, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import {
+  assertChatKeyAvailable,
+  assertTierKeyAvailable,
   decryptAtRest,
   encryptAtRest,
   getChatEncryptionLevel,
   needsEncryption,
 } from "./at-rest";
 import { compressThenEncrypt, } from "./pipeline";
+import { initSmk, SmkMissingError, } from "./smk";
+
+const NO_SMK = { required: false, compressThreshold: 128, compressAlgorithm: "gzip" as const, };
+
+/** Mock handle whose single chat lookup answers `level`. */
+function dbWithLevel(level: string | undefined,): Kysely<DB> {
+  return {
+    selectFrom: mock(() => ({
+      select: mock(() => ({
+        where: mock(() => ({
+          executeTakeFirst: mock(() =>
+            Promise.resolve(level === undefined ? undefined : { encryption_level: level, },)
+          ),
+        })),
+      })),
+    })),
+  } as unknown as Kysely<DB>;
+}
 
 // ── Mocks ──────────────────────────────────────────────────
 
@@ -251,7 +271,7 @@ describe("getChatEncryptionLevel", () => {
     expect(result,).toBe("standard",);
   });
 
-  test("returns 'none' when no row found", async () => {
+  test("defaults to standard when no row found (never assumed plaintext)", async () => {
     const mockDbEmpty = {
       selectFrom: mock(() => ({
         select: mock(() => ({
@@ -263,6 +283,70 @@ describe("getChatEncryptionLevel", () => {
     } as unknown as Kysely<DB>;
 
     const result = await getChatEncryptionLevel(mockDbEmpty, "chat-1",);
-    expect(result,).toBe("none",);
+    expect(result,).toBe("standard",);
+  });
+});
+
+// ── SMK missing: fail closed, never store plaintext ────────
+
+describe("SMK not loaded", () => {
+  beforeAll(async () => {
+    await initSmk(NO_SMK,);
+  },);
+
+  test("standard tier refuses to encrypt instead of storing plaintext", async () => {
+    await expect(
+      encryptAtRest({
+        database: mockDb,
+        chatId: "chat-1",
+        plaintext: "secret",
+        encryptionLevel: "standard",
+      },),
+    ).rejects.toBeInstanceOf(SmkMissingError,);
+  });
+
+  test("standard tier refuses to open an envelope it cannot decrypt", async () => {
+    const storedContent = await compressThenEncrypt({
+      plaintext: "secret",
+      chatKey: testSmk,
+      keyId: testKeyId,
+    },);
+    await expect(
+      decryptAtRest({ database: mockDb, chatId: "chat-1", storedContent, encryptionLevel: "standard", },),
+    ).rejects.toBeInstanceOf(SmkMissingError,);
+  });
+
+  test("an existing none-tier row passes through untouched on write and read", async () => {
+    const written = await encryptAtRest({
+      database: mockDb,
+      chatId: "chat-1",
+      plaintext: "legacy plaintext",
+      encryptionLevel: "none",
+    },);
+    expect(written,).toEqual({ storedContent: "legacy plaintext", keyId: null, wasEncrypted: false, },);
+    await expect(
+      decryptAtRest({
+        database: mockDb,
+        chatId: "chat-1",
+        storedContent: "legacy plaintext",
+        encryptionLevel: "none",
+      },),
+    ).resolves.toBe("legacy plaintext",);
+  });
+
+  test("assertTierKeyAvailable only refuses the standard tier", () => {
+    expect(() => assertTierKeyAvailable("none",)).not.toThrow();
+    expect(() => assertTierKeyAvailable("at-rest",)).not.toThrow();
+    expect(() => assertTierKeyAvailable("standard",)).toThrow(SmkMissingError,);
+  });
+
+  test("assertChatKeyAvailable reads the tier only to refuse a standard chat", async () => {
+    await expect(assertChatKeyAvailable(dbWithLevel("none",), "chat-1",),).resolves.toBeUndefined();
+    await expect(assertChatKeyAvailable(dbWithLevel("standard",), "chat-1",),).rejects.toBeInstanceOf(
+      SmkMissingError,
+    );
+    await expect(assertChatKeyAvailable(dbWithLevel(undefined,), "chat-1",),).rejects.toBeInstanceOf(
+      SmkMissingError,
+    );
   });
 });

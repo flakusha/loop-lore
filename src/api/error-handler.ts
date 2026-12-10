@@ -8,6 +8,7 @@
  * Legacy `jsonError` wire output is untouched — migration lands later.
  */
 
+import { SmkMissingError, } from "../crypto/smk";
 import {
   BadRequestError,
   ErrorCode,
@@ -46,6 +47,11 @@ export function errorHandler(err: unknown, requestId: string,): Response {
     // Recoverable: the client refetches the chat key and retries.
     status = HttpStatus.Conflict;
     errorCode = ErrorCode.StaleChatKey;
+    message = err.message;
+  } else if (err instanceof SmkMissingError) {
+    // Operator configuration gap: the message names the key to set, nothing internal.
+    status = HttpStatus.ServiceUnavailable;
+    errorCode = ErrorCode.ServiceUnavailable;
     message = err.message;
   }
   // Any other error keeps the generic 500 SERVER_ERROR body: an unknown

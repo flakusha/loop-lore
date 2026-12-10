@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { initSmk, } from "../crypto/smk";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
 import {
@@ -8,6 +9,20 @@ import {
   insertUsers,
 } from "../test-utils/insert-helpers";
 import { createChat, } from "./service";
+
+/** New chats default to the `standard` tier, which needs the server master key. */
+beforeAll(async () => {
+  await initSmk({
+    serverEncryptionKey: "f".repeat(64,),
+    required: false,
+    compressThreshold: 128,
+    compressAlgorithm: "gzip",
+  },);
+},);
+
+afterAll(async () => {
+  await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+},);
 
 describe("createChat memory carry", () => {
   let db: Kysely<DB>;

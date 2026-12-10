@@ -13,7 +13,12 @@
  */
 
 import type { Kysely, } from "kysely";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import {
+  assertChatKeyAvailable,
+  encryptMessageContent,
+  getSmk,
+  isEncryptionEnabled,
+} from "../../crypto";
 import type { DB, } from "../../db/schema";
 
 /**
@@ -36,6 +41,7 @@ export async function encryptStoredContent({
   actorId: string;
   plaintext: string;
 },): Promise<{ storedContent: string; storedKeyId: string | null }> {
+  await assertChatKeyAvailable(database, chatId,);
   if (!isEncryptionEnabled()) {
     return { storedContent: plaintext, storedKeyId: null, };
   }

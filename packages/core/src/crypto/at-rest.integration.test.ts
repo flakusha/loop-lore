@@ -20,9 +20,15 @@ import path from "node:path";
 import { createSqliteDialect, } from "../../../../src/db";
 import type { DB, } from "../../../../src/db/schema";
 import { createLogger, } from "../logger";
-import { decryptAtRest, encryptAtRest, getChatEncryptionLevel, isE2eOrEncrypted, } from "./at-rest";
+import {
+  assertChatKeyAvailable,
+  decryptAtRest,
+  encryptAtRest,
+  getChatEncryptionLevel,
+  isE2eOrEncrypted,
+} from "./at-rest";
 import { isEncryptedPayload, } from "./pipeline";
-import { initSmk, } from "./smk";
+import { initSmk, SmkMissingError, } from "./smk";
 
 const VALID_HEX_KEY = "b".repeat(64,);
 const USER_ID = "at-rest-user-001";
@@ -267,9 +273,63 @@ describe("getChatEncryptionLevel", () => {
     expect(level,).toBe("standard",);
   });
 
-  test("defaults to none for unknown chat", async () => {
+  test("defaults to standard for unknown chat", async () => {
     const level = await getChatEncryptionLevel(db, "nonexistent-chat-id",);
-    expect(level,).toBe("none",);
+    expect(level,).toBe("standard",);
+  });
+});
+
+describe("SMK not loaded — fail closed", () => {
+  async function insertChat(chatId: string, level: "none" | "standard",): Promise<void> {
+    await db.insertInto("chats",).values({
+      id: chatId,
+      name: chatId,
+      type: "direct",
+      mode: "direct",
+      created_by: USER_ID,
+      encryption_level: level,
+    },).execute();
+  }
+
+  test("a standard chat refuses a write; no plaintext is returned", async () => {
+    await insertChat("chat-sealed", "standard",);
+    await initSmk({ required: false, compressThreshold: 1024, compressAlgorithm: "gzip", },);
+    try {
+      await expect(
+        encryptAtRest({ database: db, chatId: "chat-sealed", plaintext: "secret", encryptionLevel: "standard", },),
+      ).rejects.toBeInstanceOf(SmkMissingError,);
+    } finally {
+      await initSmk({
+        serverEncryptionKey: VALID_HEX_KEY,
+        required: false,
+        compressThreshold: 1024,
+        compressAlgorithm: "gzip",
+      },);
+    }
+  });
+
+  test("an existing none-tier chat reads and writes verbatim without the SMK", async () => {
+    await insertChat("chat-legacy", "none",);
+    await initSmk({ required: false, compressThreshold: 1024, compressAlgorithm: "gzip", },);
+    try {
+      expect(await getChatEncryptionLevel(db, "chat-legacy",),).toBe("none",);
+      await expect(assertChatKeyAvailable(db, "chat-legacy",),).resolves.toBeUndefined();
+      await expect(
+        decryptAtRest({
+          database: db,
+          chatId: "chat-legacy",
+          storedContent: "legacy plaintext",
+          encryptionLevel: "none",
+        },),
+      ).resolves.toBe("legacy plaintext",);
+    } finally {
+      await initSmk({
+        serverEncryptionKey: VALID_HEX_KEY,
+        required: false,
+        compressThreshold: 1024,
+        compressAlgorithm: "gzip",
+      },);
+    }
   });
 });
 
