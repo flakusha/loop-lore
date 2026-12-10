@@ -7,20 +7,9 @@
  * keys the chat settings modal persists (`chat-settings.ts`).
  */
 
-/** Turn priority level a GM assigns to a participant for the next round. */
-export type GmTurnPriority = "high" | "medium" | "low";
+import type { GmGuidance, GmTurnPriority, } from "../../../chat/types/config";
 
-/** Narrative guidance a human Game Master applies to a story chat. */
-export interface GmGuidance {
-  /** Free-form narrative constraints for the next turn (in-character, topic, tone). */
-  constraints: string[];
-  /** Character the GM wants to respond next. */
-  targetCharacter?: string;
-  /** Scene description broadcast to all participants. */
-  sceneDescription?: string;
-  /** Per-participant turn priority for the next round. */
-  turnPriority: Record<string, GmTurnPriority>;
-}
+export type { GmGuidance, GmTurnPriority, };
 
 /** A participant in a GM-guided story, from the user-GM's perspective. */
 export interface GmParticipant {
