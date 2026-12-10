@@ -27,6 +27,8 @@ const log = rootLog.child({ module: "gif-picker", },);
 
 /** Results requested per search — bounds provider quota and the DOM list. */
 const GIF_SEARCH_LIMIT = 12;
+/** Hard cap on downloaded GIF bytes before re-upload. */
+const MAX_GIF_BYTES = 8 * 1024 * 1024;
 
 type GifCtx = ChatState & GifPickerState;
 
@@ -170,7 +172,19 @@ export const gifPicker: Partial<GifPickerState> & ThisType<GifCtx> = {
         return;
       }
 
+      const contentLength = downloaded.headers.get("content-length",);
+      const bytes = contentLength === null ? NaN : Number(contentLength,);
+      if (Number.isFinite(bytes,) && bytes > MAX_GIF_BYTES) {
+        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+        return;
+      }
+
       const blob = await downloaded.blob();
+      if (blob.size > MAX_GIF_BYTES) {
+        this.$dispatch?.("show-toast", { type: "error", message: t("gifPicker.downloadFailed",), },);
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", new File([blob,], filename, { type: "image/gif", },),);
       formData.append("alt_text", result.title || filename,);
