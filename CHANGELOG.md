@@ -88,6 +88,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Travel-route stops and transport attach are bound to the path world** — POST stops and POST/DELETE attach now resolve the route under the path world and answer 404 for a foreign route id, and detach only clears a transport actually bound to that route, so one world owner can no longer mutate another world's stops or transport bindings by guessing ids.
 - **Impersonation in one timeline no longer mutes the same character in another** — the group-chat turn selector suppression scope now includes `timeline_id`, matching the canonical write-side constraint, so impersonating a character in timeline B leaves their AI turns live in timeline A of the same world and location.
 - **A corrupt historical canvas snapshot no longer hides the current one** — the latest game-state row is served even when the row before it fails validation; the diff degrades to first-state instead of the whole state going 404.
 - **Logging in no longer loses the session cookie to the CSRF cookie** — the CSRF after-handle now merges its `csrf_token` Set-Cookie into the response instead of overwriting it, so an exempt session-minting POST (login/register/demo-login) keeps the `ll_token` cookie the handler set.
