@@ -107,6 +107,9 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
+        // The route must belong to THIS world (cross-world mutation guard).
+        const route = await routes.getRoute(ctx.params.worldId, ctx.params.routeId,);
+        if (!route) { return jsonError({ message: "route not found", status: HttpStatus.NotFound, },); }
         try {
           const stopId = await routes.addStop({
             routeId: ctx.params.routeId,
@@ -166,6 +169,8 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
+        const route = await routes.getRoute(ctx.params.worldId, ctx.params.routeId,);
+        if (!route) { return jsonError({ message: "route not found", status: HttpStatus.NotFound, },); }
         try {
           await routes.attachTransport(ctx.params.locId, ctx.params.routeId,);
           return jsonResponse({ ok: true, },);
@@ -186,6 +191,8 @@ export function fractalTravelRoutes(opts: HandleOpts, prefix = "/api",) {
         const { userId, userRole, } = extractAuth(ctx,);
         const worldErr = await requireWorldOwner(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
+        const route = await routes.getRoute(ctx.params.worldId, ctx.params.routeId,);
+        if (!route) { return jsonError({ message: "route not found", status: HttpStatus.NotFound, },); }
         await routes.detachTransport(ctx.params.locId, ctx.params.routeId,);
         return new Response(null, { status: 204, },);
       },
