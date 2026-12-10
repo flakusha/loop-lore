@@ -20,7 +20,7 @@ import {
   insertUsers,
 } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { sweepStaleStoryTurns, } from "./orphan-sweep";
+import { STORY_TURN_PENDING_STALE_MS, sweepStaleStoryTurns, } from "./orphan-sweep";
 
 const NOW = new Date("2026-12-10T12:00:00.000Z",);
 const STALE_AT = "2026-12-08T12:00:00.000Z";
@@ -116,6 +116,25 @@ describe("sweepStaleStoryTurns", () => {
 
       expect((await readTurn(db, first,)).status,).toBe("failed",);
       expect((await readTurn(db, secondTurn,)).status,).toBe("failed",);
+    } finally {
+      await destroyTestDb(fixture,);
+    }
+  });
+
+  test("default threshold is 24h: just-stale fails, at-cutoff stays pending", async () => {
+    const fixture = await createTestDb();
+    const { db, } = fixture;
+    try {
+      const { chatId, actorId, } = await seedChatActor(db,);
+      const atCutoff = new Date(NOW.getTime() - STORY_TURN_PENDING_STALE_MS,).toISOString();
+      const justStale = new Date(NOW.getTime() - STORY_TURN_PENDING_STALE_MS - 1000,).toISOString();
+      const atCutoffTurn = await seedTurn(db, chatId, actorId, TurnStatus.Pending, atCutoff,);
+      const justStaleTurn = await seedTurn(db, chatId, actorId, TurnStatus.Pending, justStale,);
+
+      const summary = await sweepStaleStoryTurns(db, { now: () => NOW, },);
+      expect(summary.failed,).toBe(1,);
+      expect((await readTurn(db, justStaleTurn,)).status,).toBe("failed",);
+      expect(await readTurn(db, atCutoffTurn,),).toMatchObject({ status: "pending", completed_at: null, },);
     } finally {
       await destroyTestDb(fixture,);
     }
