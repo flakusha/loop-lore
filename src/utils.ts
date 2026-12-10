@@ -95,6 +95,15 @@ export function asString(value: unknown,): string | undefined {
 }
 
 /**
+ * Narrow an unknown value to a finite number, or undefined.
+ * @param value - unknown JSON value
+ * @returns a finite number, or undefined
+ */
+export function asNumber(value: unknown,): number | undefined {
+  return typeof value === "number" && Number.isFinite(value,) ? value : undefined;
+}
+
+/**
  * Resolve after `ms` milliseconds.
  * @param ms - delay in milliseconds
  * @returns a promise resolving after ms

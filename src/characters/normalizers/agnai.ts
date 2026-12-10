@@ -11,10 +11,10 @@
 // mirrors upstream `common/characters.ts` (`exportCharacter`), which is where
 // Agnai itself decides what a native character means on its Tavern export.
 
+import { asNumber, } from "../../utils";
 import type { CanonicalCharacter, LorebookData, LorebookEntry, } from "../spec";
 import {
   buildCanonicalFields,
-  cardNumber,
   cardObject,
   cardOptionalText,
   cardText,
@@ -85,11 +85,11 @@ function nativeLoreEntry(entry: Record<string, unknown>, index: number,): Lorebo
     keys: cardTextList(entry.keywords,) ?? [],
     content: cardText(entry.entry,),
     enabled: entry.enabled !== false,
-    insertion_order: cardNumber(entry.weight,) ?? 0,
+    insertion_order: asNumber(entry.weight,) ?? 0,
     case_sensitive: false,
     name: cardText(entry.name,),
-    priority: cardNumber(entry.priority,) ?? 0,
-    id: cardNumber(entry.id,) ?? index,
+    priority: asNumber(entry.priority,) ?? 0,
+    id: asNumber(entry.id,) ?? index,
     comment: cardOptionalText(entry.comment,),
     selective: entry.selective === true,
     constant: entry.constant === true,
@@ -109,8 +109,8 @@ function nativeLorebook(book: Record<string, unknown>,): LorebookData {
   return {
     name: cardOptionalText(book.name,),
     description: cardOptionalText(book.description,),
-    scan_depth: cardNumber(book.scanDepth,),
-    token_budget: cardNumber(book.tokenBudget,),
+    scan_depth: asNumber(book.scanDepth,),
+    token_budget: asNumber(book.tokenBudget,),
     recursive_scanning: typeof book.recursiveScanning === "boolean"
       ? book.recursiveScanning
       : undefined,

@@ -11,7 +11,7 @@
 
 import { describe, expect, test, } from "bun:test";
 import type { ImageGenOptions, } from "../../generation/image-engine";
-import { clampFinite, honkboxHiresFix, honkboxSize, } from "./image-request-values";
+import { clampFinite, honkboxHiresFix, honkboxSize, warn, } from "./image-request-values";
 
 /** The smallest option bag the helpers read. */
 const BASE: ImageGenOptions = { prompt: "a cat", n: 1, outputFormat: "png", };
@@ -90,5 +90,11 @@ describe("honkboxHiresFix", () => {
 
   test("clamps the denoise strength", () => {
     expect(honkboxHiresFix({ ...BASE, enableHr: true, denoise: 0, }, 1024,),).toEqual({ denoise: 0.01, },);
+  });
+});
+
+describe("warn", () => {
+  test("does not throw before logger init", () => {
+    expect(() => warn("msg", { k: 1, },)).not.toThrow();
   });
 });
