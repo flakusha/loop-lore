@@ -12,9 +12,13 @@ import { getIntegrityState, } from "./state";
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE",],);
 
-/** Recovery endpoint suffix: the one POST that must stay reachable in safe
- * mode, or the mode locks itself out (operator can never acknowledge). */
-const RECOVER_SUFFIX = "/admin/integrity/recover";
+/** Recovery endpoints: the one POST that must stay reachable in safe mode, or
+ * the mode locks itself out (operator can never acknowledge). Exact paths — a
+ * suffix match would exempt unrelated paths that merely end the same way. */
+const RECOVER_PATHS = new Set([
+  "/api/admin/integrity/recover",
+  "/api/v1/admin/integrity/recover",
+],);
 
 /**
  * Whether this request must be rejected under safe mode.
@@ -22,7 +26,7 @@ const RECOVER_SUFFIX = "/admin/integrity/recover";
  * @param pathname - Request pathname; the integrity-recover POST is exempt.
  */
 export function isWriteBlocked(method: string, pathname?: string,): boolean {
-  if (pathname?.endsWith(RECOVER_SUFFIX,) && method.toUpperCase() === "POST") {
+  if (pathname !== undefined && RECOVER_PATHS.has(pathname,) && method.toUpperCase() === "POST") {
     return false;
   }
 
