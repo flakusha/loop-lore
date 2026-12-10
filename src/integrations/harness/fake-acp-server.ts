@@ -171,9 +171,12 @@ process.stdin.on("data", (c) => {
       if (process.env.FAKE_AVAILABLE_COMMANDS) {
         send({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "fake-session-1", update: { sessionUpdate: "available_commands_update", availableCommands: JSON.parse(process.env.FAKE_AVAILABLE_COMMANDS) } } });
       }
+      const effortOption = process.env.FAKE_EFFORT_OPTIONS
+        ? [{ id: process.env.FAKE_EFFORT_ID ?? "effort", name: "Effort", type: "select", currentValue: "", options: process.env.FAKE_EFFORT_OPTIONS.split(",").filter(Boolean).map((v) => ({ value: v })) }]
+        : [];
       send({ jsonrpc: "2.0", id: m.id, result: {
         sessionId: "fake-session-1",
-        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: models.map((v) => ({ value: v })) }],
+        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: models.map((v) => ({ value: v })) }].concat(effortOption),
       } });
     } else if (m.method === "unstable_setSessionModel") {
       if (rejectModel && m.params.modelId === rejectModel) {
@@ -188,6 +191,7 @@ process.stdin.on("data", (c) => {
         send({ jsonrpc: "2.0", id: m.id, result: {} });
       }
     } else if (m.method === "session/set_config_option") {
+      if (process.env.FAKE_LOG_CONFIG) { logEvent({ event: "set_config_option", configId: typeof m.params?.configId === "string" ? m.params.configId : null, value: typeof m.params?.value === "string" ? m.params.value : null }); }
       if (rejectModel && m.params.value === rejectModel) {
         send({ jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "Unknown ACP model " + m.params.value } });
       } else {
@@ -322,6 +326,12 @@ export interface FakeAcpEnv {
   FAKE_AVAILABLE_COMMANDS?: string;
   /** When set, log a bounded shape of each received prompt block array. */
   FAKE_LOG_PROMPT?: string;
+  /** Comma-separated effort values `session/new` advertises as a select config option. */
+  FAKE_EFFORT_OPTIONS?: string;
+  /** Config-option id of the advertised effort select (default `effort`). */
+  FAKE_EFFORT_ID?: string;
+  /** When set, log every `session/set_config_option` request the fixture received. */
+  FAKE_LOG_CONFIG?: string;
 }
 
 /** One observed client reaction, as logged by the fixture child. */
@@ -331,6 +341,7 @@ export type FakeAcpLogEntry =
   | { event: "read_text"; path: string; content: unknown }
   | { event: "write_text"; path: string; content: unknown }
   | { event: "set_mode"; modeId: string | null }
+  | { event: "set_config_option"; configId: string | null; value: string | null }
   | { event: "delete_session"; sessionId: string | null }
   | { event: "load_session"; sessionId: string | null }
   | { event: "initialize"; params: Record<string, unknown> }
@@ -346,6 +357,7 @@ const LOG_EVENTS = new Set([
   "read_text",
   "write_text",
   "set_mode",
+  "set_config_option",
   "delete_session",
   "load_session",
   "initialize",

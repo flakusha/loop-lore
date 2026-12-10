@@ -3,10 +3,39 @@
 
 /** Session lifecycle, model/mode switching and read-only handshake facts. */
 
-import { toAcpError, } from "./acp-base";
+import { asRecord, toAcpError, } from "./acp-base";
 import { AcpSessionTransport, } from "./acp-session-transport";
-import { HarnessAcpError, type HarnessAcpSessionInfo, } from "./adapter-types";
+import { HarnessAcpError, type HarnessAcpSessionInfo, type HarnessEffortLevel, } from "./adapter-types";
 import { type HarnessTurnTranscript, TurnTranscriptCollector, } from "./turn-transcript";
+
+/** Config-option ids harnesses use for a reasoning-effort select. */
+const EFFORT_CONFIG_IDS = new Set(["effort", "reasoning_effort", "reasoningeffort",],);
+
+/**
+ * The advertised effort config-option id that accepts `level`, or null.
+ * Only an option the session itself advertised can carry the request: a
+ * harness that publishes none is left at its own default.
+ * @param options - the session/new response
+ * @param level - requested effort level
+ * @returns the config-option id to set, or null when none can carry it
+ */
+function advertisedEffortOption(options: unknown, level: string,): string | null {
+  const configOptions = asRecord(options,)?.configOptions;
+  if (!Array.isArray(configOptions,)) { return null; }
+
+  for (const entry of configOptions) {
+    const record = asRecord(entry,);
+    if (record === null) { continue; }
+
+    const id = record.id;
+    if (typeof id !== "string" || !EFFORT_CONFIG_IDS.has(id.toLowerCase(),)) { continue; }
+
+    const values = Array.isArray(record.options,) ? record.options : [];
+    if (values.some((value,) => asRecord(value,)?.value === level)) { return id; }
+  }
+
+  return null;
+}
 
 export abstract class AcpSessionControl extends AcpSessionTransport {
   /**
@@ -30,6 +59,29 @@ export abstract class AcpSessionControl extends AcpSessionTransport {
       await this.applySessionModel(sessionId, this.toWireModelId(modelId,),);
     } catch (error) {
       throw toAcpError("model", error,);
+    }
+  }
+
+  /**
+   * Request a reasoning-effort level via the session's advertised effort
+   * config option. Nothing goes on the wire when the harness advertises no
+   * effort option, or none that accepts the level.
+   * @param level - requested level, in the shared wire vocabulary
+   * @throws {HarnessAcpError} kind `session` when the harness rejects the option
+   */
+  async setEffort(level: HarnessEffortLevel,): Promise<void> {
+    const session = await this.ensureSession();
+    const configId = advertisedEffortOption(session.options, level,);
+    if (configId === null) { return; }
+
+    try {
+      await this.rpc!.request("session/set_config_option", {
+        sessionId: session.sessionId,
+        configId,
+        value: level,
+      },);
+    } catch (error) {
+      throw toAcpError("session", error,);
     }
   }
 

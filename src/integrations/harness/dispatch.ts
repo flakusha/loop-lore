@@ -50,7 +50,7 @@ import {
 import { hashId, record, } from "../../telemetry/service";
 import { isAdminRole, resolveUserRole, } from "../../users/roles";
 import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../../validation/prompt-injection";
-import { HarnessAuthRequiredError, } from "./adapter-types";
+import { HarnessAuthRequiredError, type HarnessEffortLevel, } from "./adapter-types";
 import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-settings";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
 import { assertHarnessExecution, } from "./isolation-gate";
@@ -264,6 +264,8 @@ export interface DispatchHarnessTurnOptions {
   prompt: string;
   /** Requested model from the queued row; admission still applies every gate. */
   requestedModel?: string;
+  /** Reasoning-effort level for the turn; absent = the harness's own default. */
+  effort?: HarnessEffortLevel;
   /** Urgency hint from the queued payload; the selector owns its meaning. */
   priority?: number;
   /** The database the turn's rows land in. */
@@ -419,6 +421,7 @@ export async function dispatchHarnessTurn(
     ...(gate.unpinned ? {} : { profile: gate.profile.name, }),
     ...(options.tier ? { preferredTier: options.tier, } : {}),
     ...(options.requestedModel && !approvedAlias ? { model: options.requestedModel, } : {}),
+    ...(options.effort !== undefined ? { effort: options.effort, } : {}),
     ...(options.priority !== undefined ? { priority: options.priority, } : {}),
     ...(worktreeRoot ? { worktreeRoot, } : {}),
   };
