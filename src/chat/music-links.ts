@@ -11,7 +11,7 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { escapeHtml, } from "../routes/views/escape-html";
 import { can, } from "../users/permissions";
-import { safeResponseJson, uid, } from "../utils";
+import { safeFetch, uid, } from "../utils";
 import type { MusicService, } from "../validation/schemas/music-links";
 import { isChatOwner, } from "./service/owners-core";
 
@@ -58,9 +58,12 @@ export function createMusicLinkService(db: Kysely<DB>, config: MusicLinkConfig,)
   async function fetchOembed(url: string, oembedEndpoint: string,): Promise<Record<string, unknown> | null> {
     try {
       const fetchUrl = `${oembedEndpoint}?url=${encodeURIComponent(url,)}&format=json`;
-      const res = await fetch(fetchUrl, { signal: AbortSignal.timeout(5000,), },);
-      if (!res.ok) { return null; }
-      const data: unknown = await safeResponseJson(res,);
+      // safeFetch: 5s timeout, non-2xx -> ok:false, JSON parsed with the same
+      // safeJsonParse the old safeResponseJson path used. `redirect: "follow"`
+      // keeps the bare-fetch default (oEmbed endpoints redirect).
+      const result = await safeFetch<unknown>(fetchUrl, { timeout: 5000, redirect: "follow", },);
+      if (!result.ok) { return null; }
+      const data: unknown = result.data;
       if (typeof data !== "object" || data === null || Array.isArray(data,)) { return null; }
       return data as Record<string, unknown>;
     } catch {
