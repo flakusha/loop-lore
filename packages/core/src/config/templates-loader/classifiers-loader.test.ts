@@ -17,6 +17,7 @@ import path from "node:path";
 import type { ClassifiersTemplateConfig, ClassTemplateConfig, } from "../sections/templates";
 import { mergeClassifiersConfig, } from "./classifiers-merge";
 import {
+  levenshtein,
   validateClassifiersConfig,
   warnUnknownClassifierServes,
 } from "./classifiers-validation";
@@ -173,6 +174,14 @@ describe("mergeClassifiersConfig", () => {
     const merged = mergeClassifiersConfig(base, { classifiers: { b: pack({ id: "b", },), }, }, "replace",);
     expect(merged.classifiers.a,).toBeUndefined();
     expect(merged.classifiers.b,).toBeDefined();
+  });
+});
+
+describe("levenshtein", () => {
+  test("counts single-character edits", () => {
+    expect(levenshtein("kitten", "sitting",),).toBe(3,);
+    expect(levenshtein("same", "same",),).toBe(0,);
+    expect(levenshtein("", "abc",),).toBe(3,);
   });
 });
 

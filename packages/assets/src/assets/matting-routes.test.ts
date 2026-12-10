@@ -22,7 +22,7 @@ import { createLogger, } from "../../../../src/logger";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { insertUsers, } from "../../../../src/test-utils/insert-helpers";
 import { assetRoutes, } from "./controller";
-import { mattingRoutes, } from "./matting-routes";
+import { authOf, mattingRoutes, } from "./matting-routes";
 import { createAsset, linkAsset, } from "./service";
 import { makeMinimalPng, } from "./test-helpers";
 
@@ -312,6 +312,22 @@ describe("POST /api/assets/:id/matte", () => {
       restore();
       await cleanup(fx,);
     }
+  });
+});
+
+describe("authOf", () => {
+  test("keeps string auth fields and nulls anything else", () => {
+    expect(authOf({ userId: "u1", userRole: "admin", },),).toEqual({
+      userId: "u1",
+      userRole: "admin",
+    },);
+
+    expect(authOf({ userId: 42, userRole: null, },),).toEqual({
+      userId: null,
+      userRole: null,
+    },);
+
+    expect(authOf({},),).toEqual({ userId: null, userRole: null, },);
   });
 });
 

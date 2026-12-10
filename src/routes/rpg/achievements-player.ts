@@ -9,23 +9,11 @@
 import { Elysia, t, } from "elysia";
 import { AchievementsService, } from "../../rpg/achievements";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
-import { forbiddenResponse, internalError, jsonResponse, notFoundResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { progressBody, } from "./achievements-schemas";
 import { log, } from "./log";
+import { requireOwnPlayer, } from "./require-own-player";
 import type { HandlerOpts, } from "./types";
-
-/**
- * Require `playerId` to equal the authenticated user; returns userId string
- * on success, else a Response.
- * @param ctx
- * @param playerId
- */
-function requireOwnPlayer(ctx: any, playerId: string,): string | Response {
-  const userId = requireUserId(ctx,);
-  if (typeof userId !== "string") { return userId; }
-  if (playerId !== userId) { return forbiddenResponse(); }
-  return userId;
-}
 
 /**
  * @param root0

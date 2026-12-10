@@ -42,7 +42,7 @@ export const MapSchemas = {
   },),
 };
 
-type WorldPermCheck = (
+export type WorldPermCheck = (
   database: HandleOpts["database"],
   worldId: string,
   userId: string | null,

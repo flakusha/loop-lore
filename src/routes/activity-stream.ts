@@ -17,18 +17,12 @@ import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
-import { computeActivity, } from "./activity";
+import { type ActivityEntry, computeActivity, } from "./activity";
 import { requireUserId, } from "./http-utils";
 import { type SseSend, sseStream, } from "./sse-stream";
 
 const POLL_INTERVAL_MS = 5000;
 const KEEPALIVE_MS = 8000;
-
-interface ActivityEntry {
-  unseenCount: number;
-  lastMessageCreatedAt: string | null;
-  chatName: string;
-}
 
 /**
  * Stable signature of an activity snapshot for change detection.

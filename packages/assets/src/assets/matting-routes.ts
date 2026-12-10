@@ -159,7 +159,7 @@ async function handleServeMatted(opts: ServeMattedOpts,): Promise<Response> {
  * @param ctx - Elysia route context.
  * @returns Auth fields, null when absent or of the wrong type.
  */
-function authOf(ctx: object,): { userId: string | null; userRole: string | null } {
+export function authOf(ctx: object,): { userId: string | null; userRole: string | null } {
   const candidate = ctx as { userId?: unknown; userRole?: unknown };
   return {
     userId: typeof candidate.userId === "string" ? candidate.userId : null,

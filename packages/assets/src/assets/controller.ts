@@ -52,7 +52,7 @@ import { jsonStringifyOr, } from "../../../../src/utils";
 import { safeFromUint8Array, } from "../../../../src/utils/safe-buffer";
 import { resolveEffectiveNaming, } from "./download-resolution";
 import { isEncryptedAsset, } from "./encryption";
-import { findMattedDerivative, } from "./matting-routes";
+import { authOf, findMattedDerivative, } from "./matting-routes";
 import {
   handleServeCompressed,
   resolveAsset,
@@ -137,22 +137,6 @@ export async function requireAssetOwner(
   const asset = await getOwnedAsset(database, assetId, userId,);
   if (!asset) { return notOwnerResponse("Asset",); }
   return asset;
-}
-
-/**
- * Narrow the auth-derived context fields (`userId` / `userRole`) that the
- * app-level auth middleware sets at runtime. They are statically invisible
- * on this self-contained Elysia instance, so they are validated structurally
- * instead of casting the whole context away (BUG-route-bootstrap-as-any).
- * @param ctx - Elysia route context.
- * @returns Auth fields, null when absent or of the wrong type.
- */
-function authOf(ctx: object,): { userId: string | null; userRole: string | null } {
-  const candidate = ctx as { userId?: unknown; userRole?: unknown };
-  return {
-    userId: typeof candidate.userId === "string" ? candidate.userId : null,
-    userRole: typeof candidate.userRole === "string" ? candidate.userRole : null,
-  };
 }
 
 /**

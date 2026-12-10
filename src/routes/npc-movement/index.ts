@@ -7,7 +7,7 @@
  * HTTP endpoints for querying and storing movement events in chat.
  */
 import { Elysia, t, } from "elysia";
-import { NpcMovementIndicatorService, } from "../../chat/npc-movement";
+import { type MovementEvent, NpcMovementIndicatorService, } from "../../chat/npc-movement";
 import { checkChatAccess, } from "../../chat/service";
 import { getLogger, type Logger, } from "../../logger";
 import type { HandlerOpts, } from "../actor-auth";
@@ -135,15 +135,6 @@ export function npcMovementRoutes(opts: HandlerOpts, prefix = "/api",) {
         description: "Retrieve recent NPC movement events for chat UI display.",
       },
     },);
-}
-
-// Type alias for the schema
-interface MovementEvent {
-  actorId: string;
-  fromLocationId: string;
-  toLocationId: string;
-  pattern: string;
-  timestamp: string;
 }
 
 // Helper for logging errors

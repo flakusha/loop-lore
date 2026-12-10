@@ -21,7 +21,7 @@ import type { DB, } from "../db/schema";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { jsonResponse, requireUserId, } from "./http-utils";
 
-interface ActivityEntry {
+export interface ActivityEntry {
   unseenCount: number;
   lastMessageCreatedAt: string | null;
   chatName: string;
