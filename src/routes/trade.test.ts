@@ -319,4 +319,24 @@ describe("trade routes (auth-gated)", () => {
     expect(body.code,).toBe("BAD_REQUEST",);
     expect(body.meta.api_version,).toBe("1",);
   });
+
+  test("thrown handler errors answer with sanitized 500 envelope (no raw leak)", async () => {
+    // mockDb has no query builder, so the balance handler throws inside
+    // requireWorldAccess; the family onError must sanitize it plugin-locally
+    // (this mount has no app-global handler).
+    const app = new Elysia({ name: "test-trade-throw", },)
+      .derive({ as: "scoped", }, (_ctx,) => ({ userId, userRole: "user", }),)
+      .use(tradeRoutes({ database: mockDb, },),);
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/trade/balance?actorId=${buyer}`,),
+    );
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { error: string; code: string; meta: { api_version: string } };
+    expect(body.error,).toBe("Internal server error",);
+    expect(body.code,).toBe("SERVER_ERROR",);
+    expect(body.meta.api_version,).toBe("1",);
+    expect(JSON.stringify(body,),).not.toContain("selectFrom",);
+  });
 });
