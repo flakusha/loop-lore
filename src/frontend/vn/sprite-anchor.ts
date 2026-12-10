@@ -72,7 +72,10 @@ export function isAssetIdRef(ref: string | undefined,): ref is string {
  * @returns Transform row, or null when missing or unreachable.
  */
 async function fetchTransformRow(assetId: string,): Promise<SpriteTransformRow | null> {
-  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`,).catch(() => null);
+  const res = await globalThis.fetch(`/api/v1/assets/${assetId}/transform?context=sprite`, {
+    signal: AbortSignal.timeout(5_000,),
+  },).catch(() => null);
+
   if (!res?.ok) { return null; }
   const parsedJson: unknown = await safeResponseJson(res,);
   if (parsedJson === null) { throw new Error("Malformed JSON response",); }
