@@ -23,6 +23,7 @@ import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
 import { getChildLogger, } from "../../logger";
 import { TradeService, } from "../../services/trade";
+import { asError, } from "../../utils";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
@@ -62,6 +63,14 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
           getChildLogger("trade-routes",)?.warn("trade request validation failed", { detail, },);
           return jsonError({ message: "Invalid request", status: 400, },);
         }
+
+        // Any other throw (service/DB fault): log the detail server-side and
+        // answer with the generic 500 envelope — raw error text (SQL, paths)
+        // must never reach the wire, even when this plugin is mounted
+        // without the app-global handler (mirrors taggedErrorBoundary).
+        getChildLogger("trade-routes",)?.error("trade route failed", asError(error,),);
+        set.status = 500;
+        return jsonError({ message: "Internal server error", status: 500, },);
       },)
       .get(`${prefix}/worlds/:worldId/trade/balance`, async (ctx: any,) => {
         const userId = requireUserId(ctx,);
