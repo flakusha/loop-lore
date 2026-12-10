@@ -56,7 +56,7 @@ export const MessageCreateBody = t.Object({
 
 export const MessageForwardBody = t.Object({
   targetChatId: t.String({ minLength: 1, },),
-  idempotencyKey: t.Optional(t.String(),),
+  idempotencyKey: t.Optional(t.String({ maxLength: MAX_IDEMPOTENCY_KEY, },),),
 },);
 
 export const MessageAiActionBody = t.Object({

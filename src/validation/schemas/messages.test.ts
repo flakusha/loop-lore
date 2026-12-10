@@ -13,6 +13,7 @@ import { describe, expect, test, } from "bun:test";
 import { Value, } from "@sinclair/typebox/value";
 import {
   MessageCreateBody,
+  MessageForwardBody,
   MessagesQuery,
   MessageStatusUpdateBody,
   MessageVariantQuery,
@@ -310,4 +311,22 @@ describe("MessagesQuery — pagination edge cases", () => {
     ).toBe(true,);
   });
 },);
+
+describe("MessageForwardBody — idempotencyKey bound", () => {
+  test("enforces the same 255 maxLength as MessageCreateBody", () => {
+    expect(
+      Value.Check(MessageForwardBody, body({
+        targetChatId: "550e8400-e29b-41d4-a716-446655440000",
+        idempotencyKey: "k".repeat(255,),
+      },),),
+    ).toBe(true,);
+
+    expect(
+      Value.Check(MessageForwardBody, body({
+        targetChatId: "550e8400-e29b-41d4-a716-446655440000",
+        idempotencyKey: "k".repeat(256,),
+      },),),
+    ).toBe(false,);
+  });
+});
 
