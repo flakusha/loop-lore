@@ -36,6 +36,7 @@ import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access"
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
 import { asError, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, type HttpStatusCode, jsonError, jsonResponse, } from "../http-utils";
 import { harnessRunFiles, type SandboxFilesError, } from "./files";
@@ -130,7 +131,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
       app
         .get(`${prefix}/harness/runs`, async (ctx,) => {
           const q = ctx.query as Record<string, string | undefined>;
-          const limit = Number.parseInt(q.limit ?? "", 10,);
+          const limit = parseIntOr(q.limit ?? "", Number.NaN,);
           const turnId = q.turnId;
           const items = await listRuns(
             {

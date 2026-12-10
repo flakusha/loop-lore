@@ -14,6 +14,7 @@
  */
 import * as net from "node:net";
 import * as tls from "node:tls";
+import { parseIntOr, } from "../../utils/parse-number";
 import type { EmailTransport, EmailTransportMessage, } from "./adapter";
 
 /** Per-command timeout when none is supplied. */
@@ -122,7 +123,7 @@ function openSession(
     while ((nl = buffer.indexOf("\r\n",)) !== -1) {
       const line = buffer.slice(0, nl,);
       buffer = buffer.slice(nl + 2,);
-      const code = /^\d{3}/.test(line,) ? Number.parseInt(line.slice(0, 3,), 10,) : undefined;
+      const code = /^\d{3}/.test(line,) ? parseIntOr(line.slice(0, 3,), 0,) : undefined;
       if (code === undefined) {
         fail(new Error(`SMTP: malformed reply "${line}"`,),);
         socket.destroy();

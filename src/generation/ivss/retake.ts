@@ -15,6 +15,7 @@ import { FragmentStatus, } from "../../db/enums-generation";
 import type { DB, } from "../../db/schema";
 import { safeJsonStringify, } from "../../utils";
 import { toDate, } from "../../utils/date";
+import { parseIntOr, } from "../../utils/parse-number";
 
 /** Minimal target shape needed to validate retake lineage and workflow pin. */
 export interface RetakeTargetFragment {
@@ -70,7 +71,7 @@ export async function createIvssFragmentRetake(opts: {
 
   const nextTake = siblings.length === 0
     ? 1
-    : Math.max(...siblings.map((row,) => Number.parseInt(row.take, 10,) || 0),) + 1;
+    : Math.max(...siblings.map((row,) => parseIntOr(row.take, 0,)),) + 1;
 
   const take = String(nextTake,);
   const input = safeJsonStringify({

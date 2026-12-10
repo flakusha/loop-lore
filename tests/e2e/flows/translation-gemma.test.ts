@@ -22,6 +22,7 @@
 
 import type { CommandContext, } from "@/assistant/commands/registry";
 import { runTranslate, } from "@/assistant/commands/translate";
+import { parseIntOr, } from "@/utils/parse-number";
 import { describe, expect, test, } from "bun:test";
 
 const LIVE_BASE_URL = process.env.BYOK_E2E_BASE_URL ?? "https://openrouter.ai/api/v1";
@@ -30,8 +31,7 @@ const LIVE_MODEL = process.env.E2E_TRANSLATE_MODEL ?? "google/gemma-4-26b-a4b-it
 
 // 429 retry sleep, read once: TRANSLATION_E2E_RETRY_BACKOFF_MS — integer
 // milliseconds ≥ 0, default 15000 (default behavior unchanged when unset).
-const parsedBackoffMs = Number.parseInt(process.env.TRANSLATION_E2E_RETRY_BACKOFF_MS ?? "15000", 10,);
-const RETRY_BACKOFF_MS = Math.max(0, Number.isNaN(parsedBackoffMs,) ? 15000 : parsedBackoffMs,);
+const RETRY_BACKOFF_MS = Math.max(0, parseIntOr(process.env.TRANSLATION_E2E_RETRY_BACKOFF_MS ?? "15000", 15000,),);
 
 const LIVE = LIVE_KEY !== "" && process.env.BYOK_E2E_SKIP !== "1";
 const describeLive = LIVE ? describe : describe.skip;

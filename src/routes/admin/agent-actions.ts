@@ -15,6 +15,7 @@
 import { Elysia, t, } from "elysia";
 import { hashAgentToken, } from "../../agent/api/auth";
 import { can, } from "../../users/permissions";
+import { parseIntOr, } from "../../utils/parse-number";
 import { forbiddenResponse, jsonResponse, requireUserId, } from "../http-utils";
 import type { AdminRouteOpts, } from "./types";
 
@@ -62,7 +63,7 @@ export function agentActionsRoutes(opts: AdminRouteOpts, prefix = "/api",): Elys
       if (!can(ctx.userRole ?? null, "admin.system",)) { return forbiddenResponse(); }
 
       const query = ctx.query as { token?: string; action?: string; limit?: string };
-      const parsed = Number.parseInt(query.limit ?? "", 10,);
+      const parsed = parseIntOr(query.limit ?? "", Number.NaN,);
       const limit = Number.isFinite(parsed,)
         ? Math.min(Math.max(parsed, 1,), MAX_LIMIT,)
         : DEFAULT_LIMIT;

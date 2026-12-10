@@ -39,6 +39,7 @@ import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
 import { createRateLimiter, type RateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
 import { asError, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { getClientIp, } from "../auth/shared";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
@@ -242,8 +243,8 @@ export function reportRoutes(
         },)
         .get(`${prefix}/harness/reports`, async (ctx,) => {
           const q = ctx.query as Record<string, string | undefined>;
-          const limit = Number.parseInt(q.limit ?? "", 10,);
-          const offset = Number.parseInt(q.offset ?? "", 10,);
+          const limit = parseIntOr(q.limit ?? "", Number.NaN,);
+          const offset = parseIntOr(q.offset ?? "", Number.NaN,);
           try {
             const page = await listToolingReports(database, {
               // Always this server's instance: rows are stamped with the

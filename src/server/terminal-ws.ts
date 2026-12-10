@@ -18,6 +18,7 @@ import { authenticate, } from "../middleware/auth/authenticate";
 import { requirePermission, } from "../middleware/permissions";
 import type { RequestContext, } from "../middleware/types";
 import { isWithin, } from "../utils/is-within";
+import { parseIntOr, } from "../utils/parse-number";
 import {
   buildTerminalSpawnRecord,
   clampDimension,
@@ -262,8 +263,20 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
         return textResponse(400, "Path escapes the repository root",);
       }
 
-      const cols = clampDimension(Number.parseInt(url.searchParams.get("cols",) ?? "", 10,), MIN_COLS, MAX_COLS, 80,);
-      const rows = clampDimension(Number.parseInt(url.searchParams.get("rows",) ?? "", 10,), MIN_ROWS, MAX_ROWS, 24,);
+      const cols = clampDimension(
+        parseIntOr(url.searchParams.get("cols",) ?? "", Number.NaN,),
+        MIN_COLS,
+        MAX_COLS,
+        80,
+      );
+
+      const rows = clampDimension(
+        parseIntOr(url.searchParams.get("rows",) ?? "", Number.NaN,),
+        MIN_ROWS,
+        MAX_ROWS,
+        24,
+      );
+
       const upgraded = server.upgrade(request, {
         data: {
           userId,

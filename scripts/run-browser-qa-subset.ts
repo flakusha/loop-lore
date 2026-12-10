@@ -16,6 +16,7 @@
  */
 import { readFile, } from "node:fs/promises";
 import { join, resolve, } from "node:path";
+import { parseIntOr, } from "../src/utils/parse-number";
 import { ensureFrontendBuild, } from "../tests/e2e/helpers/browser-frontend-build";
 
 const root = resolve(import.meta.dir, "..",);
@@ -43,7 +44,7 @@ const buildDir = ensureFrontendBuild();
 
 const BROWSER_JOBS = Math.max(
   1,
-  Number.parseInt(process.env.BROWSER_JOBS ?? "2", 10,) || 2,
+  parseIntOr(process.env.BROWSER_JOBS ?? "2", 2,) || 2,
 );
 console.log(`BROWSER_JOBS=${BROWSER_JOBS}`,);
 

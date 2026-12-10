@@ -7,6 +7,7 @@
  * same way `/image` and `/upload` are handled in `chat/index.ts`.
  */
 import { safeJsonParse, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import {
   type BranchListData,
   type BranchResult,
@@ -116,7 +117,7 @@ export async function dispatchBranchCommand(host: ChatHost, text: string,): Prom
     }
 
     const match = /^\d+$/.test(token,)
-      ? listed.data.branches[Number.parseInt(token, 10,) - 1]
+      ? listed.data.branches[parseIntOr(token, 0,) - 1]
       : listed.data.branches.find((branch,) => branch.id === token || branch.name === token);
 
     if (!match) {

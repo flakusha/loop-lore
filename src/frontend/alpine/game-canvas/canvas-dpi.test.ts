@@ -70,9 +70,11 @@ class FakeCanvas {
   cssScale = 1;
   /** Layout width: the explicit style width once the canvas has been sized. */
   get clientWidth() {
+    // eslint-disable-next-line no-restricted-syntax -- mock mirrors draw.ts `${n}px` style writes; strict helpers reject the suffix.
     return (Number.parseFloat(this.style.width ?? "",) || 640) * this.cssScale;
   }
   get clientHeight() {
+    // eslint-disable-next-line no-restricted-syntax -- mock mirrors draw.ts `${n}px` style writes; strict helpers reject the suffix.
     return (Number.parseFloat(this.style.height ?? "",) || 640) * this.cssScale;
   }
   parentElement: FakeCanvas | null = null;

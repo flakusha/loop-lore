@@ -6,6 +6,7 @@
  * row of that same page. Re-listing on selection keeps this stateless: no
  * module-level cache that a chat switch could invalidate.
  */
+import { parseIntOr, } from "../../utils/parse-number";
 import { createChatWithCharacter, listCharacters, } from "./characters-api";
 import type { ChatHost, } from "./types";
 
@@ -41,7 +42,7 @@ export async function dispatchCharacterCommand(host: ChatHost, text: string,): P
     return true;
   }
 
-  const index = Number.parseInt(token, 10,) - 1;
+  const index = parseIntOr(token, 0,) - 1;
   const row = rows[index];
   if (!Number.isInteger(index,) || index < 0 || row === undefined) {
     host.showError(`No character #${token} on this page. Run /chars to list.`,);

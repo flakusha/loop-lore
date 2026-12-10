@@ -10,6 +10,7 @@
  */
 import { resolveMention, } from "../../group-chat/mention-parser";
 import { safeFetch as _realFetch, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import { API_BASE, type CommandDescriptor, } from "./api";
 import type { ChatHost, } from "./types";
 
@@ -175,7 +176,7 @@ export async function dispatchGroupCommand(host: ChatHost, text: string,): Promi
     }
 
     // A number selects the nth row of the same listing (1-based, as /chars).
-    const index = /^\d+$/.test(token,) ? Number.parseInt(token, 10,) - 1 : -1;
+    const index = /^\d+$/.test(token,) ? parseIntOr(token, -1,) - 1 : -1;
     const target = index >= 0 ? people.data[index] : people.data.find((p,) => p.actor_id === token);
     if (!target) {
       host.showError("No such participant. Run /participants to list.",);
