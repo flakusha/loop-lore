@@ -2430,6 +2430,13 @@ body {
   display: flex;
   position: relative;
   min-width: 0;
+  --ambience-accent: #8fa3b8;
+  --ambience-glow: rgba(143, 163, 184, 0.08);
+}
+
+/* Location ambience: subtle mood tint driven by data-location-mood / CSS vars. */
+.chat-container[data-location-mood]:not([data-location-mood="neutral"]) {
+  box-shadow: inset 0 0 120px var(--ambience-glow);
 }
 
 /* Stored chat background — sits behind bubbles / VN scene, never interactive. */

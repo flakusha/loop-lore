@@ -38,7 +38,11 @@
       {{> chat/game-canvas.html }}
 
       <!-- Chat container (centered) — switches between VN and bubble layout -->
-      <div class="chat-container">
+      <div
+        class="chat-container"
+        :data-location-mood="locationAmbience.mood"
+        :style="{ '--ambience-accent': locationAmbience.accent, '--ambience-glow': locationAmbience.glow }"
+      >
         <!-- Stored chat background: non-interactive backdrop behind bubbles / VN scene. -->
         <div
           class="chat-background-backdrop"
