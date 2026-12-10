@@ -390,6 +390,8 @@ export interface AuthFactors {
   created_at: number;
   target: string | null;
   verified_at: number | null;
+  totp_secret_encrypted: string | null;
+  totp_last_step: number | null;
 }
 
 // ── auth_challenges ────────────────────────────────────────────
@@ -2545,4 +2547,14 @@ export interface AcpSessions {
   additional_directories: string;
   mode_id: string | null;
   model_id: string | null;
+}
+
+// ── auth_recovery_codes ────────────────────────────────────────────
+export interface AuthRecoveryCodes {
+  id: string;
+  user_id: string;
+  factor_id: string;
+  code_hash: string;
+  created_at: number;
+  used_at: number | null;
 }

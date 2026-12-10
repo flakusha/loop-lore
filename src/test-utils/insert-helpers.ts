@@ -810,7 +810,13 @@ export async function insertAuthFactors(
   user_id: string,
   kind: FactorKind,
   created_at: number,
-  opts?: { id?: string; target?: string | null; verified_at?: number | null },
+  opts?: {
+    id?: string;
+    target?: string | null;
+    verified_at?: number | null;
+    totp_secret_encrypted?: string | null;
+    totp_last_step?: number | null;
+  },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
   const id = providedId ?? crypto.randomUUID();
@@ -7216,6 +7222,28 @@ export async function insertAcpSessions(
     owner_key,
     chat_id,
     additional_directories,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a auth_recovery_codes row. */
+export async function insertAuthRecoveryCodes(
+  db: Db,
+  user_id: string,
+  factor_id: string,
+  code_hash: string,
+  created_at: number,
+  opts?: { id?: string; used_at?: number | null },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("auth_recovery_codes",).values({
+    id,
+    user_id,
+    factor_id,
+    code_hash,
+    created_at,
     ...restOpts,
   } as any,).execute();
   return id;

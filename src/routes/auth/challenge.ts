@@ -72,6 +72,9 @@ function isDestinationForKind(destination: string, kind: FactorKind,): boolean {
     case FactorKind.MessengerIm:
       return isTelegramDestination(destination,);
     case FactorKind.FederatedOidc:
+      // TOTP factors have no delivery destination; they never issue codes.
+      return false;
+    case FactorKind.Totp:
       return false;
   }
 }

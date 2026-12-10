@@ -271,6 +271,16 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("integer", { notNull: true, },),
     target: col("text",),
     verified_at: col("integer",),
+    totp_secret_encrypted: col("text",),
+    totp_last_step: col("integer",),
+  },)
+  .table("auth_recovery_codes", {
+    id: col("text", { primaryKey: true, },),
+    user_id: col("text", { notNull: true, },),
+    factor_id: col("text", { notNull: true, },),
+    code_hash: col("text", { notNull: true, },),
+    created_at: col("integer", { notNull: true, },),
+    used_at: col("integer",),
   },)
   .table("autonomy_budget", {
     scope_kind: col("text", { notNull: true, },),

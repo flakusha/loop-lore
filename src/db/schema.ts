@@ -281,4 +281,5 @@ export interface DB {
   grading_runs: import("./schema-core").GradingRuns;
   model_characteristics: import("./schema-core").ModelCharacteristics;
   acp_sessions: import("./schema-core").AcpSessions;
+  auth_recovery_codes: import("./schema-core").AuthRecoveryCodes;
 }
