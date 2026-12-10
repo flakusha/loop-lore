@@ -12,7 +12,32 @@ import type { DB, } from "../../db/schema";
 import { REDACTED_MARKER, } from "../../integrations/secrets";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
-import { usersRoutes, } from "./users";
+import { usersRoutes, wouldRemoveLastAdmin, } from "./users";
+
+/**
+ * Minimal DB stub: the first query reads the target role, the second reads the
+ * remaining-admin count aggregate.
+ * @param countValue - value the count aggregate returns
+ * @returns a Kysely-shaped stub
+ */
+function stubCountDb(countValue: unknown,): Kysely<DB> {
+  let calls = 0;
+  const chain = (result: unknown,) => ({
+    select: () => chain(result,),
+    where: () => chain(result,),
+    executeTakeFirst: async () => result,
+  });
+
+  const db = {
+    fn: { count: () => ({ as: () => "count", }), },
+    selectFrom: () => {
+      calls++;
+      return chain(calls === 1 ? { role: "admin", } : { count: countValue, },);
+    },
+  };
+
+  return db as unknown as Kysely<DB>;
+}
 
 /**
  * @param db
@@ -201,6 +226,22 @@ describe("admin users routes", () => {
     } finally {
       tdb.sqlite.close();
     }
+  });
+});
+
+describe("wouldRemoveLastAdmin count parsing", () => {
+  test("refuses the demotion when the remaining-admin count is unparseable", async () => {
+    expect(await wouldRemoveLastAdmin(stubCountDb("not-a-number",), "target",),).toBe(true,);
+    expect(await wouldRemoveLastAdmin(stubCountDb(Number.NaN,), "target",),).toBe(true,);
+  });
+
+  test("allows the demotion when other admins remain", async () => {
+    expect(await wouldRemoveLastAdmin(stubCountDb(2,), "target",),).toBe(false,);
+    expect(await wouldRemoveLastAdmin(stubCountDb("3",), "target",),).toBe(false,);
+  });
+
+  test("refuses the demotion when no other admin remains", async () => {
+    expect(await wouldRemoveLastAdmin(stubCountDb(0,), "target",),).toBe(true,);
   });
 });
 
