@@ -71,11 +71,14 @@ export interface ChatLocationState {
   }[];
   _backgroundsLoading: boolean;
   _backgroundsOpen: boolean;
+  _backgroundPrompt: string;
+  _backgroundGenerating: boolean;
   toggleBackgroundPanel(): void;
   loadBackground(): Promise<void>;
   loadBackgrounds(): Promise<void>;
   setBackground(backgroundId: string,): Promise<void>;
   removeBackground(): Promise<void>;
+  generateBackgroundFromPrompt(): Promise<void>;
 
   /** Raw-asset URL for the current chat background, or null when unset. */
   backgroundImageUrl(): string | null;

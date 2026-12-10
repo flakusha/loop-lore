@@ -43,6 +43,8 @@ const buildCtx = (activeChat: string | null,): ChatState =>
     _backgrounds: [],
     _backgroundsLoading: false,
     _backgroundsOpen: false,
+    _backgroundPrompt: "",
+    _backgroundGenerating: false,
   }) as unknown as ChatState;
 
 const okJson = (data: unknown,): Response => Response.json({ data, },);
@@ -291,6 +293,75 @@ describeOrSkip("chatBackgrounds.setBackground", () => {
 
     expect(calls,).toHaveLength(0,);
     expect(ctx._background,).toBeNull();
+  });
+},);
+
+describeOrSkip("chatBackgrounds.generateBackgroundFromPrompt", () => {
+  const toastCtx = (ctx: ChatState,): { type: string; message: string }[] => {
+    const toasts: { type: string; message: string }[] = [];
+    (ctx as unknown as { $dispatch: (event: string, detail: unknown,) => void }).$dispatch = (
+      _event: string,
+      detail: unknown,
+    ) => {
+      toasts.push(detail as { type: string; message: string },);
+    };
+
+    return toasts;
+  };
+
+  test("does nothing without an active chat", async () => {
+    const ctx = buildCtx(null,);
+    ctx._backgroundPrompt = "a misty forest";
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    expect(calls,).toHaveLength(0,);
+  });
+
+  test("warns and skips the request for an empty prompt", async () => {
+    const ctx = buildCtx("chat-1",);
+    ctx._backgroundPrompt = "   ";
+    const toasts = toastCtx(ctx,);
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    expect(calls,).toHaveLength(0,);
+    expect(toasts[0]!.type,).toBe("warning",);
+  });
+
+  test("posts the prompt with the background flag and reloads", async () => {
+    handler = async () => okJson([{ id: "asset-9", url: "/api/v1/assets/asset-9/raw", },],);
+    const ctx = buildCtx("chat-1",);
+    ctx._backgroundPrompt = "  a misty forest  ";
+    const toasts = toastCtx(ctx,);
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    const gen = calls.find((c,) => c.url === "/api/v1/generation/image");
+    expect(gen,).toBeDefined();
+    expect(gen!.opts.method,).toBe("POST",);
+    const body = JSON.parse(String(gen!.opts.body,),) as Record<string, unknown>;
+    expect(body,).toEqual({
+      chatId: "chat-1",
+      prompt: "a misty forest",
+      setAsChatBackground: true,
+    },);
+
+    expect(ctx._backgroundPrompt,).toBe("",);
+    expect(ctx._backgroundGenerating,).toBe(false,);
+    expect(toasts[0]!.type,).toBe("info",);
+  });
+
+  test("shows an info toast when image generation is not configured", async () => {
+    handler = async () => Response.json({ error: "nope", }, { status: 501, },);
+    const ctx = buildCtx("chat-1",);
+    ctx._backgroundPrompt = "a misty forest";
+    const toasts = toastCtx(ctx,);
+
+    await chatBackgrounds.generateBackgroundFromPrompt!.call(ctx,);
+
+    expect(toasts[0]!.type,).toBe("info",);
+    expect(ctx._backgroundPrompt,).toBe("a misty forest",);
   });
 },);
 
