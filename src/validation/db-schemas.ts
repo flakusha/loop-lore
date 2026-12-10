@@ -98,7 +98,14 @@ export const CancelSourceSchema = t.UnionEnum([
   "chat_switch",
   "system",
 ],);
-export const ChallengePurposeSchema = t.UnionEnum(["login", "stepup", "enroll", "address-change", "unlock",],);
+export const ChallengePurposeSchema = t.UnionEnum([
+  "login",
+  "stepup",
+  "enroll",
+  "disable",
+  "address-change",
+  "unlock",
+],);
 export const CharacterStateSchema = t.UnionEnum(["active", "injured", "unconscious", "dead",],);
 export const ChatModeSchema = t.UnionEnum(["direct", "group", "story", "battle",],);
 export const ChatParticipantRoleSchema = t.UnionEnum(["member", "owner", "observer", "guest", "gm",],);
@@ -232,7 +239,7 @@ export const FactionDiplomaticStatusSchema = t.UnionEnum([
   "at_war",
 ],);
 export const FactionRoleSchema = t.UnionEnum(["leader", "officer", "member", "ally",],);
-export const FactorKindSchema = t.UnionEnum(["messenger-matrix", "messenger-im", "email", "federated-oidc",],);
+export const FactorKindSchema = t.UnionEnum(["messenger-matrix", "messenger-im", "email", "totp", "federated-oidc",],);
 export const FantasyCategorySchema = t.UnionEnum([
   "power_exchange",
   "exhibitionism",
@@ -1115,6 +1122,8 @@ export const AuthFactorsSchema = t.Object({
   created_at: t.Number(),
   target: t.Optional(t.String(),),
   verified_at: t.Optional(t.Number(),),
+  totp_secret_encrypted: t.Optional(t.String(),),
+  totp_last_step: t.Optional(t.Number(),),
 },);
 
 // ── auth_challenges ────────────────────────────────────────────
@@ -4416,4 +4425,13 @@ export const AcpSessionsSchema = t.Object({
   cwd: t.Optional(t.String(),),
   mode_id: t.Optional(t.String(),),
   model_id: t.Optional(t.String(),),
+},);
+
+// ── auth_recovery_codes ────────────────────────────────────────────
+export const AuthRecoveryCodesSchema = t.Object({
+  user_id: t.String(),
+  factor_id: t.String(),
+  code_hash: t.String(),
+  created_at: t.Number(),
+  used_at: t.Optional(t.Number(),),
 },);

@@ -3,9 +3,11 @@
 
 # Multi-factor authentication
 
-Loop Lore 1.0.0 ships code-based MFA over email or messenger. A factor is an
-operator/user-owned delivery destination; a challenge is a short-lived code
-sent to that destination. TOTP and WebAuthn are not built in this release.
+Loop Lore 1.0.0 ships code-based MFA over email or messenger, plus TOTP
+authenticator-app factors (RFC 6238). A factor is an operator/user-owned
+delivery destination — or, for TOTP, a shared secret held by an authenticator
+app; a challenge is a short-lived code sent to that destination. WebAuthn is
+not built in this release.
 
 ## Enroll a factor
 
@@ -22,6 +24,36 @@ rate-limited per user.
 Unknown, foreign and channel-mismatched factors share one 404 so the endpoint
 does not disclose which factors exist. If no delivery bridge is configured,
 challenge issuance fails closed rather than silently dropping the code.
+
+## TOTP authenticator factors
+
+TOTP factors do not use issued challenges: the code is derived from a shared
+secret and the current time step, so there is nothing to send.
+
+1. `POST /api/v1/auth/factors/totp/enroll` with an empty body mints an
+   unconfirmed factor and returns `{ factorId, secret, otpauthUri }` — the
+   only response that ever carries the secret. Scan `otpauthUri` (or type
+   `secret`) into the authenticator app. Enrollment is rate-limited per user
+   and fails closed (503) when no secret-sealing key is configured
+   (`byoKey.encryptionKey`).
+2. `POST /api/v1/auth/factors/totp/confirm` with `{ factorId, code }` proves
+   possession of the secret. On success the factor becomes active and the
+   response carries ten one-time recovery codes — shown once, stored only as
+   SHA-256 digests. Confirm with a wrong code and the factor stays
+   unconfirmed with no auth power.
+3. `POST /api/v1/auth/factors/totp/verify` with `{ factorId, code, purpose }`
+   spends a code: a six-digit TOTP code (accepted within ±1 time step of the
+   server clock; a step can be spent only once, so replayed codes are
+   refused) or a recovery code (single-use). Purposes `login` and `stepup`
+   re-sign the session JWT with `amr: ["mfa-totp"]`; purpose `disable`
+   deletes the factor, but only after the code verifies — a wrong code
+   leaves the factor untouched.
+4. `GET /api/v1/auth/factors` lists the caller factor kinds and verification
+   state. It never returns secret material.
+
+The shared secret is stored sealed with the per-user key envelope (the same
+convention as API-key storage), bound to the owning user; secrets are never
+logged and never returned after enrollment.
 
 ## Operator configuration
 
@@ -115,10 +147,12 @@ enroll `messenger-matrix` factors expecting delivery.
 
 ## Recovery
 
-There are no backup or recovery codes, and TOTP/WebAuthn are not built in this
-release (see the intro). Login stays password-based, so a user who loses a
-delivery destination can still sign in and recover from an authenticated
-session:
+TOTP factors carry ten one-time recovery codes, minted at confirmation and
+stored only as SHA-256 digests; spending one at
+`POST /api/v1/auth/factors/totp/verify` works like a TOTP code and burns that
+code. WebAuthn is not built in this release. Login stays password-based, so
+a user who loses a delivery destination (or a TOTP device, recovery codes
+included) can still sign in and recover from an authenticated session:
 
 1. Enroll a replacement factor with `POST /api/v1/auth/factors` using
    `{ "kind": "email" | "messenger-im", "target": "..." }`.
@@ -131,8 +165,9 @@ A challenge is single-use, expires after 10 minutes, allows five code attempts
 and is swept once its TTL elapses; resends are capped at one per user per
 60-second window. The `unlock` and `address-change` purposes are reserved in the
 challenge vocabulary but have no shipped self-service flow in 1.0.0 — do not
-treat them as a recovery mechanism. There is no API to list or delete individual
-factors: clearing a user's factors is a direct database operation on
-`auth_factors` (and any pending `auth_challenges`), followed by re-enrollment as
-above. `DELETE /api/v1/users/me` also removes factors, but deletes the account's
+treat them as a recovery mechanism. Factors can be listed with
+`GET /api/v1/auth/factors`, and a TOTP factor can be disabled with purpose
+`disable` at the TOTP verify endpoint. Clearing an email/messenger factor
+remains a direct database operation on `auth_factors` (and any pending
+`auth_challenges`), followed by re-enrollment as above. `DELETE /api/v1/users/me` also removes factors, but deletes the account's
 other data with them and is not a recovery step.

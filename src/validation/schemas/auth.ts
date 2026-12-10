@@ -32,6 +32,7 @@ export const IssueChallengeBody = t.Object({
     t.Literal("enroll",),
     t.Literal("address-change",),
     t.Literal("unlock",),
+    t.Literal("disable",),
   ],),
 },);
 
@@ -46,5 +47,28 @@ export const VerifyFactorBody = t.Object({
     t.Literal("enroll",),
     t.Literal("address-change",),
     t.Literal("unlock",),
+    t.Literal("disable",),
+  ],),
+},);
+
+// ── MFA TOTP factor ──────────────────────────────────────────
+
+/** Enroll body for `POST /auth/factors/totp/enroll` — no destination; the secret is generated server-side. */
+export const TotpEnrollBody = t.Object({},);
+
+/** Confirm body for `POST /auth/factors/totp/confirm` — first authenticator code. */
+export const TotpConfirmBody = t.Object({
+  factorId: t.String({ minLength: 1, },),
+  code: t.String({ minLength: 1, maxLength: 64, },),
+},);
+
+/** Verify/disable body for `POST /auth/factors/totp/verify` — TOTP or recovery code. */
+export const TotpVerifyBody = t.Object({
+  factorId: t.String({ minLength: 1, },),
+  code: t.String({ minLength: 1, maxLength: 64, },),
+  purpose: t.Union([
+    t.Literal("login",),
+    t.Literal("stepup",),
+    t.Literal("disable",),
   ],),
 },);

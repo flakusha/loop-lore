@@ -6,6 +6,7 @@
  * Split from index.ts to keep the size gate green; behavior unchanged.
  */
 import { Elysia, t, } from "elysia";
+import { listAuthFactors, } from "../../auth/factors/totp-enrollment";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { uid, } from "../../utils";
 import { unauthorized, } from "../../validation/middleware";
@@ -14,6 +15,7 @@ import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
 import { challengeRoute, } from "./challenge-routes";
 import { handleLogout, handleMe, } from "./session";
 import { enrollLimiter, verifyLimiter, } from "./shared";
+import { totpRoute, } from "./totp-routes";
 import type { HandleOpts, } from "./types";
 import { handleVerifyFactor, } from "./verify";
 
@@ -63,6 +65,24 @@ async function handleEnrollFactor(options: {
 /** Mount the authenticated auth endpoints. */
 export function authProtectedRoutes({ database, config, bridge, limiters, }: HandleOpts, prefix = "/api",): Elysia {
   return new Elysia({ name: "auth-protected", },)
+    .get(
+      `${prefix}/auth/factors`,
+      async ({ ...rest },) => {
+        const userId = "userId" in rest && typeof rest.userId === "string" ? rest.userId : null;
+        const sessionId = "sessionId" in rest && typeof rest.sessionId === "string" ? rest.sessionId : null;
+        if (!userId || !sessionId) { return unauthorized(); }
+        const factors = await listAuthFactors({ database, userId, },);
+        return jsonResponse({ factors, },);
+      },
+      {
+        response: { 200: SuccessResponse, 401: ErrorResponse, },
+        detail: {
+          summary: "List MFA factors",
+          description: "List the factors of the authenticated caller (kind + verification state, never secrets).",
+          tags: ["Auth",],
+        },
+      },
+    )
     .post(
       `${prefix}/auth/factors`,
       async ({ body, ...rest },) => {
@@ -159,5 +179,6 @@ export function authProtectedRoutes({ database, config, bridge, limiters, }: Han
         },
       },
     )
-    .use(challengeRoute({ database, bridge, }, prefix,),);
+    .use(challengeRoute({ database, bridge, }, prefix,),)
+    .use(totpRoute({ database, config, limiters, }, prefix,),);
 }

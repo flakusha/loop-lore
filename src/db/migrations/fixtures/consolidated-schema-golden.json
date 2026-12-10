@@ -453,6 +453,12 @@
     },
     {
       "type": "index",
+      "name": "idx_auth_recovery_codes_factor",
+      "tbl_name": "auth_recovery_codes",
+      "sql": "CREATE INDEX idx_auth_recovery_codes_factor ON auth_recovery_codes (factor_id, used_at)"
+    },
+    {
+      "type": "index",
       "name": "idx_autonomy_budget_scope",
       "tbl_name": "autonomy_budget",
       "sql": "CREATE INDEX idx_autonomy_budget_scope on autonomy_budget (scope_kind, scope_id)"
@@ -2571,6 +2577,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_auth_recovery_codes_1",
+      "tbl_name": "auth_recovery_codes",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_autonomy_budget_1",
       "tbl_name": "autonomy_budget",
       "sql": ""
@@ -4263,6 +4275,12 @@
     },
     {
       "type": "index",
+      "name": "uq_auth_recovery_codes_open",
+      "tbl_name": "auth_recovery_codes",
+      "sql": "CREATE UNIQUE INDEX uq_auth_recovery_codes_open ON auth_recovery_codes (factor_id, code_hash) WHERE used_at IS NULL"
+    },
+    {
+      "type": "index",
       "name": "uq_branch_merge_sources_tip",
       "tbl_name": "branch_merge_sources",
       "sql": "CREATE UNIQUE INDEX uq_branch_merge_sources_tip on branch_merge_sources (merge_id, tip_message_id)"
@@ -4607,7 +4625,13 @@
       "type": "table",
       "name": "auth_factors",
       "tbl_name": "auth_factors",
-      "sql": "CREATE TABLE auth_factors (id text primary key, user_id text not null references users (id) on delete cascade, kind text not null, created_at integer not null, target text, verified_at integer)"
+      "sql": "CREATE TABLE auth_factors (id text primary key, user_id text not null references users (id) on delete cascade, kind text not null, created_at integer not null, target text, verified_at integer, totp_secret_encrypted text, totp_last_step integer)"
+    },
+    {
+      "type": "table",
+      "name": "auth_recovery_codes",
+      "tbl_name": "auth_recovery_codes",
+      "sql": "CREATE TABLE auth_recovery_codes (id text primary key, user_id text not null references users (id) on delete cascade, factor_id text not null references auth_factors (id) on delete cascade, code_hash text not null, created_at integer not null, used_at integer)"
     },
     {
       "type": "table",
@@ -9648,11 +9672,101 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "totp_secret_encrypted",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "totp_last_step",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
         {
           "id": 0,
+          "seq": 0,
+          "table": "users",
+          "from": "user_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        }
+      ]
+    },
+    "auth_recovery_codes": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "factor_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "code_hash",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "created_at",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "used_at",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": [
+        {
+          "id": 0,
+          "seq": 0,
+          "table": "auth_factors",
+          "from": "factor_id",
+          "to": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "CASCADE",
+          "match": "NONE"
+        },
+        {
+          "id": 1,
           "seq": 0,
           "table": "users",
           "from": "user_id",
