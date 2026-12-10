@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import { safeResponseJson, } from "../../../utils";
-import { toNumberOr, } from "../../utils/parse-number";
-import { t, } from "../i18n";
+import type { ModelRolesResponse, ModelsState, } from "./types";
 import { jsonBody, } from "../json";
 import { log, } from "./shared";
-import type { ModelRolesResponse, ModelsState, } from "./types";
+import { safeResponseJson, } from "../../../utils";
+import { t, } from "../i18n";
+import { toNumberOr, } from "../../../utils/parse-number";
+import { toNumberOr, } from "../../utils/parse-number";
 
 /**
  * A numeric tuning field is either absent (`null` clears the override) or a
@@ -36,13 +36,6 @@ function parseRoleTuning(tuning: { temperature: string; maxTokens: string },): {
 }
 
 export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
-  modelRoleList: [] as { role: string; provider: string; model: string }[],
-  overrides: {} as Record<
-    string,
-    { provider: string; model: string; temperature: number | null; maxTokens: number | null }
-  >,
-  roleTuning: {} as Record<string, { temperature: string; maxTokens: string }>,
-
   /**
    * @returns {Promise<void>}
    */
@@ -78,6 +71,7 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
       log.warn("Failed to load model roles",);
     }
   },
+
   /**
    * @param {string} role
    * @returns {void}
@@ -86,6 +80,7 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
     const entry = this.modelRoleList.find((e,) => e.role === role);
     if (entry) { entry.model = ""; }
   },
+
   /**
    * @param {string} role
    * @returns {Promise<void>}
@@ -124,6 +119,7 @@ export const roleState: Partial<ModelsState> & ThisType<ModelsState> = {
       showToast("error", t("toasts.networkError",),);
     }
   },
+
   /**
    * @param {string} role
    * @returns {Promise<void>}
