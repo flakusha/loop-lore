@@ -194,6 +194,76 @@ describe("federation-peer-save — savePeer", () => {
       await db.destroy();
     }
   });
+
+  test("an invalid payload is refused before any DNS or probe", async () => {
+    const { db, } = await createTestDb();
+    let resolved = 0;
+    let probed = 0;
+    const opts = {
+      ...optsFor(db,),
+      validateResolve: async () => {
+        resolved += 1;
+        return ["93.184.216.34",];
+      },
+      probeFetch: async () => {
+        probed += 1;
+        return { ok: true, status: 200, body: { instanceId: "x", workloadClasses: [PeerWorkloadClass.Chat,], }, };
+      },
+    } as unknown as AdminFederationRouteOpts;
+
+    // A loopback origin without a token is rejected by the registry validator.
+    const res = await savePeer(opts, "admin-1", { origin: LOOPBACK, },);
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { data?: { reason?: string } };
+    expect(body.data?.reason,).toBe("loopback_without_token",);
+    expect(resolved,).toBe(0,);
+    expect(probed,).toBe(0,);
+    await db.destroy();
+  });
+
+  test("a duplicate origin is refused without a probe", async () => {
+    const { db, } = await createTestDb();
+    expect((await savePeer(optsFor(db,), "admin-1", { origin: REMOTE, },)).status,).toBe(200,);
+
+    let resolved = 0;
+    let probed = 0;
+    const opts = {
+      ...optsFor(db,),
+      validateResolve: async () => {
+        resolved += 1;
+        return ["93.184.216.34",];
+      },
+      probeFetch: async () => {
+        probed += 1;
+        return { ok: true, status: 200, body: { instanceId: "dup", workloadClasses: [PeerWorkloadClass.Chat,], }, };
+      },
+    } as unknown as AdminFederationRouteOpts;
+
+    const res = await savePeer(opts, "admin-1", { origin: REMOTE, },);
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { data?: { reason?: string } };
+    expect(body.data?.reason,).toBe("duplicate_origin",);
+    expect(resolved,).toBe(0,);
+    expect(probed,).toBe(0,);
+    await db.destroy();
+  });
+
+  test("a valid payload probes exactly once", async () => {
+    const { db, } = await createTestDb();
+    let probed = 0;
+    const probeFetch: PeerProbeFetch = async () => {
+      probed += 1;
+      return { ok: true, status: 200, body: { instanceId: "once", workloadClasses: [PeerWorkloadClass.Chat,], }, };
+    };
+
+    const res = await savePeer(optsFor(db, probeFetch,), "admin-1", { origin: REMOTE, },);
+
+    expect(res.status,).toBe(200,);
+    expect(probed,).toBe(1,);
+    await db.destroy();
+  });
 });
 
 describe("federation-peer-save — badOriginResponse", () => {

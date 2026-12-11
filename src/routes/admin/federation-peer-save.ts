@@ -26,8 +26,12 @@ import { PEER_INSTANCE_KINDS, PEER_WORKLOAD_CLASSES, PeerLinkKind, } from "../..
 import { setPeerState, } from "../../federation/coordinator";
 import { canonicalOrigin, } from "../../federation/peer-fetch";
 import { type PeerProbeFetch, probePeerHealth, } from "../../federation/peer-health-probe";
-import { PeerWorkloadValidationError, savePeerWorkload, } from "../../federation/peer-registry";
-import { derivedLinkKind, } from "../../federation/peer-registry-validation";
+import { savePeerWorkload, } from "../../federation/peer-registry";
+import {
+  derivedLinkKind,
+  PeerWorkloadValidationError,
+  validatePeerWorkloadSave,
+} from "../../federation/peer-registry-validation";
 import { getChildLogger, } from "../../logger";
 import { validateFetchUrl, } from "../../utils/url-validation";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
@@ -43,6 +47,21 @@ import type { AdminFederationRouteOpts, } from "./federation-types";
 /** Per-peer CA/SPKI trust overrides for the probe, from `config.federation.peers`. */
 function configTrustFor(opts: AdminFederationRouteOpts, origin: string,) {
   return opts.config.federation.peers.find((peer,) => canonicalOrigin(peer.origin,) === origin);
+}
+
+/**
+ * Map a registry validation failure onto its 400 response, or `null` when the
+ * error is not a validation failure and must be rethrown.
+ * @param error - error caught around a peer-workload validate/save call
+ * @returns {Response | null}
+ */
+function peerErrorResponse(error: PeerWorkloadValidationError,): Response {
+  return jsonError({
+    message: error.message,
+    status: HttpStatus.BadRequest,
+    code: ErrorCode.BadRequest,
+    data: { reason: error.reason, },
+  },);
 }
 
 /** Validate + save one peer, mapping every rejection onto a 400. */
@@ -80,6 +99,37 @@ export async function savePeer(
 
   for (const entry of body.allowedWorkloadClasses ?? []) {
     if (!isWorkloadClass(entry,)) { return notInEnumResponse("allowedWorkloadClasses", entry, PEER_WORKLOAD_CLASSES,); }
+  }
+
+  // Cheap checks FIRST: the registry validator (payload shape, link-kind/auth
+  // rules) and the duplicate-origin read are local, so run them before any DNS
+  // lookup or live probe — invalid input must never trigger network I/O.
+  // `savePeerWorkload` re-runs the same validator below.
+  try {
+    validatePeerWorkloadSave({
+      origin,
+      displayName: body.displayName ?? null,
+      instanceKind: kind,
+      workloadTrust: body.workloadTrust === true,
+      allowedWorkloadClasses: (body.allowedWorkloadClasses ?? []).filter(isWorkloadClass,),
+      stickyEnabled: body.stickyEnabled === true,
+      sharedToken: body.sharedToken ?? null,
+    },);
+  } catch (error: unknown) {
+    if (error instanceof PeerWorkloadValidationError) { return peerErrorResponse(error,); }
+    throw error;
+  }
+
+  const existing = await opts.database
+    .selectFrom("mesh_peers",)
+    .select("origin",)
+    .where("origin", "=", origin,)
+    .executeTakeFirst();
+
+  if (existing !== undefined) {
+    return peerErrorResponse(
+      new PeerWorkloadValidationError("duplicate_origin", `peer origin is already registered: ${origin}`,),
+    );
   }
 
   // RA-08: the probe issues a server-side GET to an admin-supplied origin.
@@ -120,16 +170,8 @@ export async function savePeer(
       sharedToken: body.sharedToken ?? null,
       encryptionKey: opts.encryptionKey,
     },);
-  } catch (error) {
-    if (error instanceof PeerWorkloadValidationError) {
-      return jsonError({
-        message: error.message,
-        status: HttpStatus.BadRequest,
-        code: ErrorCode.BadRequest,
-        data: { reason: error.reason, },
-      },);
-    }
-
+  } catch (error: unknown) {
+    if (error instanceof PeerWorkloadValidationError) { return peerErrorResponse(error,); }
     throw error;
   }
 

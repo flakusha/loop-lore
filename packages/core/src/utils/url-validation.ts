@@ -296,10 +296,19 @@ export function isMetadataTarget(hostname: string,): boolean {
  */
 export type HostResolver = (hostname: string,) => Promise<string[]>;
 
+/**
+ * Default budget for a DNS resolution during validation, in ms.
+ * Matches the repo's other peer/probe network budgets (`PEER_FETCH_TIMEOUT_MS`,
+ * the 5s probe timeout behind `probePeerHealth`).
+ */
+export const DNS_TIMEOUT_MS = 5_000;
+
 /** */
 export interface FetchUrlOptions {
   /** DNS resolver seam. Defaults to node:dns `lookup` with `all: true`. */
   resolve?: HostResolver;
+  /** Budget for one resolution attempt in ms. Defaults to {@link DNS_TIMEOUT_MS}. */
+  dnsTimeoutMs?: number;
 }
 
 const defaultResolve: HostResolver = async (hostname: string,) => {
@@ -356,12 +365,24 @@ export async function validateFetchUrl(
   }
 
   const resolve = options.resolve ?? defaultResolve;
+  const dnsTimeoutMs = options.dnsTimeoutMs ?? DNS_TIMEOUT_MS;
   let addresses: string[];
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    addresses = await resolve(hostname,);
+    // A hung resolver must not stall the caller unboundedly: race it against a
+    // timer. The timeout surfaces through the same "Could not resolve host"
+    // failure as any other resolution error — no new error class.
+    addresses = await Promise.race([
+      resolve(hostname,),
+      new Promise<never>((_, reject,) => {
+        timer = setTimeout(() => reject(new Error(`DNS lookup timed out after ${dnsTimeoutMs}ms`,),), dnsTimeoutMs,);
+      },),
+    ],);
   } catch (error: unknown) {
     const why = error instanceof Error ? error.message : String(error,);
     return reject(`Could not resolve host: ${why}`, false,);
+  } finally {
+    clearTimeout(timer,);
   }
 
   if (addresses.length === 0) { return reject("Host resolved to no addresses", false,); }

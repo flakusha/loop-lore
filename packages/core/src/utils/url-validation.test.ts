@@ -218,4 +218,24 @@ describe("validateFetchUrl (server-side fetch of a user-supplied URL)", () => {
       expect(r.ok,).toBe(false,);
     }
   });
+
+  it("fails closed when DNS resolution exceeds the timeout budget", async () => {
+    const r = await validateFetchUrl("https://hung.example.com/x", {
+      resolve: () => new Promise<string[]>(() => {},),
+      dnsTimeoutMs: 1,
+    },);
+
+    expect(r.ok,).toBe(false,);
+    expect(r.error,).toContain("Could not resolve host",);
+    expect(r.error,).toContain("timed out",);
+  });
+
+  it("resolves inside the timeout budget without aborting", async () => {
+    const r = await validateFetchUrl("https://slow-but-fine.example.com/x", {
+      resolve: () => new Promise((resolve,) => setTimeout(() => resolve(["93.184.216.34",],), 5,)),
+      dnsTimeoutMs: 2_000,
+    },);
+
+    expect(r.ok,).toBe(true,);
+  });
 });
