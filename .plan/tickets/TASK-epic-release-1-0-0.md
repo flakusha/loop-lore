@@ -7,6 +7,8 @@
 **Priority:** high
 **Effort:** Medium
 
+**Caveats:** TOCTOU: n/a, planning tracker. Security: n/a. Authorization: operator decides open questions. Parallelism: theme tickets proceed in sequence per roadmap §6. Partial failure: themes land independently. Rollback: n/a. Observability: this ticket tracks the six theme issues.
+
 **Summary:**
 
 Release 1.0.0 roadmap tracker. Thesis: an operator can install loop-lore, gate who runs what, import characters without silent loss, and run chat from a phone browser — with a finalize cadence fast enough to ship fixes the same day.
@@ -136,8 +138,6 @@ Related: .tmp/intercom/RELEASE-1.0.0.md (operator lists verbatim).
 - Scope/polish filed: `TASK-add-init-image-attachment-affordance.md` (4d84a63), scoped against `TASK-img2img-init-image-plumbing.md`; `TASK-close-multi-instance-h18-path-hygiene.md` (6d125d3), scoped against `TASK-instance-path-hygiene-close-f18-h4-h5.md` (c5b2746).
 - Existing homes confirmed (no duplicate filing): status-vocab `TASK-ticket-status-enum-and-migration.md` (5af9ef9), mobile `TASK-1-0-0-theme-4-mobile-ready-web-without-a-native-package.md` (c137c78), API mechanism `TASK-openapi-specification.md` (ad49660), i18n `TASK-i18n-locale-completion.md` (270c4fb), e2e gate `TASK-browser-suite-release-gate-wiring.md` (6465282), backup UI `TASK-backup-download-upload-scheduling-and-admin-panel-follow-up.md` (cd35549), MFA docs `TASK-mfa-dedicated-operator-documentation.md` (26384e0), rerank `FEAT-dedicated-rerank-model-role-and-task-signal-with-aux-general.md` (d195a7c), release-gate debt `TASK-close-remaining-release-gate-debt.md` (65a5e31).
 - Required-scope epics already have implementation tickets; desirable items are tracked at epic level. No new epic-level tickets were filed for items that already have a home.
-
-**Caveats:** TOCTOU: n/a, planning tracker. Security: n/a. Authorization: operator decides open questions. Parallelism: theme tickets proceed in sequence per roadmap §6. Partial failure: themes land independently. Rollback: n/a. Observability: this ticket tracks the six theme issues.
 
 **Context:**
 
