@@ -152,6 +152,18 @@ describe("resolveUploadDir — instance anchoring (F10)", () => {
     const injected = join(tmpdir(), "injected-instance",);
     expect(resolveUploadDir("uploads", { instanceDir: injected, },),).toBe(join(injected, "uploads",),);
   });
+
+  test("two different instance dirs resolve to two different upload dirs", () => {
+    process.env[ENV_INSTANCE] = "alpha";
+    const alpha = resolveUploadDir(ASSETS_DEFAULTS.uploadDir,);
+
+    process.env[ENV_INSTANCE] = "beta";
+    const beta = resolveUploadDir(ASSETS_DEFAULTS.uploadDir,);
+
+    expect(alpha,).toBe(join(stateRoot, "alpha", "uploads",),);
+    expect(beta,).toBe(join(stateRoot, "beta", "uploads",),);
+    expect(alpha,).not.toBe(beta,);
+  });
 });
 
 describe("resolveUploadDir — runtime instance dir (B1)", () => {

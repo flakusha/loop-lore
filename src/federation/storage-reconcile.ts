@@ -20,10 +20,10 @@
 import type { Kysely, } from "kysely";
 import { readdir, stat, } from "node:fs/promises";
 import { join, relative, } from "node:path";
+import { resolveUploadDir, } from "../assets/service/file-system";
 import type { DB, } from "../db/schema";
 import { getChildLogger, } from "../logger";
 import { safeJsonStringify, } from "../utils";
-import { resolveUploadRoot, } from "./upload-root";
 
 /** Lazy: a bare import must not throw when no root logger exists yet. */
 const getLog = () => getChildLogger("federation/storage-reconcile",);
@@ -90,7 +90,7 @@ export async function reconcileStorageUsage(opts: {
   const trackedIds = rows.map((row,) => row.id);
   const knownPaths = new Set(rows.map((row,) => row.storage_path ?? "").filter((path,) => path !== ""),);
 
-  const walk = await walkAssetRoot(resolveUploadRoot(opts.uploadDir,), { maxEntries, },);
+  const walk = await walkAssetRoot(resolveUploadDir(opts.uploadDir,), { maxEntries, },);
   const diskPaths = new Set(walk.files.map((file,) => file.path),);
 
   const vanishedIds = rows
