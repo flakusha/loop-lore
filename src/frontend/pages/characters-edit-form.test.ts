@@ -13,9 +13,12 @@
  * listener-stashing fakes.
  */
 import "../alpine/i18n.test-helper";
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { t, } from "../alpine/i18n";
+
+// Serial: tests share the module-level fetch log and the DOM/toast stubs — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let feHandler: ((url: string, opts?: RequestInit,) => Response | Promise<Response>) | null = null;

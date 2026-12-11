@@ -6,10 +6,13 @@
  * preview image, prefill from the sprite transform, transport failure
  * fallbacks, click-to-save round-trip, and remount disposal.
  */
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { type FakeDom, type FakeEl, installVnFakeDom, makeEl, tick, } from "./tests/vn-fake-dom";
+
+// Serial: tests swap document/img stubs per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 let dom: FakeDom;
 let calls: { url: string; opts: RequestInit }[];

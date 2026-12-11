@@ -11,10 +11,13 @@
  * particular is the one field the variant does NOT own, so it must survive.
  */
 import "../../alpine/i18n.test-helper";
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { t, } from "../../alpine/i18n";
 import { createCtx, } from "./state";
+
+// Serial: tests share the module-level fetch log and the document/location stubs — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 interface FakeEl {
   value: string;

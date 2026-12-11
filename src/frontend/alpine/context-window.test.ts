@@ -2,9 +2,12 @@
 import "./i18n.test-helper";
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./context-window";
+
+// Serial: tests share the module-level fetch log and the Alpine store — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type CtxWindowState = {
   currentTokens: number;

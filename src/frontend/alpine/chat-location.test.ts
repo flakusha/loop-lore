@@ -1,7 +1,10 @@
-import { afterAll, afterEach, expect, mock, test, vi, } from "bun:test";
+import { afterAll, afterEach, expect, mock, test as bunTest, vi, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import { chatLocation, } from "./chat-location";
 import type { ChatState, } from "./types";
+
+// Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // bun test has no `window`/`dispatchEvent`; override `globalThis.dispatchEvent`
 // to a stub that records dispatched events so we can assert on the

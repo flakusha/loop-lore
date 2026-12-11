@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import "../i18n.test-helper";
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { gifPicker, type GifResult, } from "./gif-picker";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
+
+// Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must precede importing ./gif-picker usage) ──
 let calls: { url: string; opts: RequestInit }[] = [];
