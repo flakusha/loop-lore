@@ -3,7 +3,6 @@
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import { safeResponseJson, } from "../../../utils";
-import { toNumberOr, } from "../../../utils/parse-number";
 import { toNumberOr, } from "../../utils/parse-number";
 
 interface ComparisonModel {
