@@ -69,21 +69,6 @@ Resolved items 4–7 are recorded in the decision log below; only operator-owned
 
 Related: .tmp/research/release-1.0.0-roadmap.md
 
-## Folded post-1.0.0 items into 1.0.0 (2026-12-11)
-
-Operator directive 2026-12-11: the items previously ruled post-1.0.0 are now FOLDED INTO the 1.0.0 release scope. This supersedes the "post-1.0.0" rulings recorded in the 2026-11-19 decision log (Gemini Decision 1 adapter, relay/swarm node mode, gallery backlog) and the Desirable-list rows for db slicing/sharding, gaming mechanics, 2d/3d content, 2d/3d canvas, wasm egui, rpg rules and nsfw. Scope below is recorded by ticket slug only; the sibling lane branches own the files.
-
-| item | ticket slug | owning worktree/branch | state |
-| ---- | ----------- | ---------------------- | ----- |
-| 4.1 Gemini Decision 1 remote adapter | `FEAT-gemini-decision-1-remote-adapter.md` | `fold-gemini-adapter-1211` (tip `d54c7a0f0`) | filed; build blocked on the credential + transport lane (no implementation) |
-| 4.2 relay/swarm residual | `FEAT-relay-swarm-node-mode.md` | `fold-relay-swarm-1211` | residual ACs re-scoped; relay content-plane 403 guard implemented worktree-only |
-| 4.3 gallery family | `TASK-gallery-download-review.md`, `TASK-gallery-fuzzy-search-pagination.md`, `TASK-gallery-editor-structured-ui.md`, `TASK-gallery-review-approval-queue.md`, `TASK-gallery-generation-linkage-wiring.md`, `TASK-gallery-set-and-3d-surface.md`, `TASK-gallery-review-minors-sweep-*` | `fold-gallery-1211` | re-scoped to 1.0.0; no new tickets |
-| 4.4 DB slicing/sharding | `TASK-db-slicing-sharding-scoping.md` | `fold-db-sharding-1211` (tip `d5ee84364`) | scoping ticket filed; strategy A recommended, C deferred |
-| 4.5 remainder subitems | `TASK-wasm-egui-scoping.md`, `TASK-2d-3d-content-and-canvas-scoping.md`, `TASK-rpg-rules-scoping.md`, `TASK-nsfw-tail-scoping.md` | `fold-remainder-scoping-1211` (tip `b6c454a0b`) | four scoping tickets filed |
-
-Ticket-index entries for all of the above are deferred to the post-merge `plan:sync`: every lane was forbidden to run `plan:sync` / `giwt sync`, so `.plan/tickets/index.json` was deliberately not touched by any of them.
-RenPy stays Done and is not refiled (it was excluded from the remainder subitems).
-
 ## Operator-approved scope (2026-11-11)
 
 Required (32, grouped) — verbatim at .tmp/intercom/RELEASE-1.0.0.md:
