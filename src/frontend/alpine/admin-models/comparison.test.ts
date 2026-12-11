@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { beforeEach, describe, expect, mock, test, } from "bun:test";
+import { beforeEach, expect, mock, test, } from "bun:test";
+import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 
 interface ComparisonRequestBody {
   prompt?: string;
@@ -16,16 +17,20 @@ let responder: (url: string,) => Response = (url,) =>
     ? Response.json({ comparisons: [], },)
     : Response.json({ id: "", results: [], },);
 
-mock.module("../htmx", () => ({
-  apiFetch: (url: string, options?: RequestInit,) => {
-    calls.push({
-      url,
-      body: JSON.parse(String(options?.body ?? "{}",),) as ComparisonRequestBody,
-    },);
+// ISOLATED-only: mock.module is process-global and poisons later files
+// htmx importers in a shared-process run (see test-utils/isolate-only).
+if (ISOLATED) {
+  mock.module("../htmx", () => ({
+    apiFetch: (url: string, options?: RequestInit,) => {
+      calls.push({
+        url,
+        body: JSON.parse(String(options?.body ?? "{}",),) as ComparisonRequestBody,
+      },);
 
-    return Promise.resolve(responder(url,),);
-  },
-}),);
+      return Promise.resolve(responder(url,),);
+    },
+  }),);
+}
 
 // Dynamic import: `mock.module` has to be registered before comparison.ts
 // pulls in its htmx dependency, so a static import would load the real one.
@@ -50,7 +55,7 @@ beforeEach(() => {
   comparisonState.loadingComparisons = false;
 },);
 
-describe("comparisonState numeric input", () => {
+describeOrSkip("comparisonState numeric input", () => {
   test("omits a non-numeric temperature instead of sending null", async () => {
     comparisonState.comparisonPrompt = "hello";
     comparisonState.comparisonModels = [
@@ -86,9 +91,9 @@ describe("comparisonState numeric input", () => {
     await comparisonState.rateComparison(0,);
     expect(calls.length,).toBe(0,);
   });
-});
+},);
 
-describe("runComparison", () => {
+describeOrSkip("runComparison", () => {
   test("maps results onto the comparison id, resets ratings and reloads history", async () => {
     comparisonState.comparisonPrompt = "hi";
     comparisonState.comparisonModels = [
@@ -148,9 +153,9 @@ describe("runComparison", () => {
     await expect(comparisonState.runComparison(),).rejects.toThrow("Malformed JSON response",);
     expect(comparisonState.loadingComparisons,).toBe(false,);
   });
-});
+},);
 
-describe("loadComparisonHistory", () => {
+describeOrSkip("loadComparisonHistory", () => {
   test("stores the history when the response is ok", async () => {
     responder = () =>
       Response.json({ comparisons: [{ id: "c1", prompt: "p", results: [], ratings: {}, createdAt: "t", },], },);
@@ -175,9 +180,9 @@ describe("loadComparisonHistory", () => {
 
     await expect(comparisonState.loadComparisonHistory(),).rejects.toThrow("Malformed JSON response",);
   });
-});
+},);
 
-describe("rateComparison", () => {
+describeOrSkip("rateComparison", () => {
   test("posts the overall rating for the selected result", async () => {
     comparisonState.comparisonResults = [{
       id: "cmp-1",
@@ -213,4 +218,4 @@ describe("rateComparison", () => {
 
     expect(calls.length,).toBe(0,);
   });
-});
+},);

@@ -4,14 +4,21 @@
 /** Hi-DPI canvas: the backing store is sized in device pixels while the
  *  layout and hit-testing stay in CSS pixels, and a resize redraws. */
 
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
+import { ISOLATED, } from "../../../test-utils/isolate-only";
 import type { GameStateBody, } from "./draw";
 import type { GameCanvasComponent, } from "./index";
 
+// ISOLATED-only: mock.module doubles are process-global; outside per-file
+// isolation this suite skips instead of poisoning later files.
+const test = bunTest.skipIf(!ISOLATED,);
+
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 
-mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
-mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: () => {}, }),);
+if (ISOLATED) {
+  mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+  mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: () => {}, }),);
+}
 
 // A static import would evaluate the module before these mock.module registrations.
 await import("./index");

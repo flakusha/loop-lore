@@ -5,11 +5,15 @@
  * Tests for frontend/alpine/game-canvas/zones.ts — chat world reads and the
  * zone layer fetch, with the world-route fetch mocked out (no network).
  */
-import { afterEach, describe, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test, } from "bun:test";
+import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 
-mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+// ISOLATED-only: mock.module is process-global and poisons later files.
+if (ISOLATED) {
+  mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+}
 
 // A static import would evaluate the module before the mock.module registration.
 const { fetchMapZones, loadZoneLayer, readChatWorld, } = await import("./zones");
@@ -32,7 +36,7 @@ afterEach(() => {
   apiFetchMock.mockImplementation(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 },);
 
-describe("readChatWorld", () => {
+describeOrSkip("readChatWorld", () => {
   test("is unbound without the Alpine chat store", () => {
     delete (globalThis as Record<string, unknown>).Alpine;
     expect(readChatWorld(),).toEqual({ worldId: null, locationId: null, },);
@@ -54,9 +58,9 @@ describe("readChatWorld", () => {
 
     expect(readChatWorld(),).toEqual({ worldId: null, locationId: null, },);
   });
-});
+},);
 
-describe("fetchMapZones", () => {
+describeOrSkip("fetchMapZones", () => {
   test("hits the map zones route and returns the zones", async () => {
     apiFetchMock.mockImplementation(async () => okZones());
     const zones = await fetchMapZones("w 1", "m/2", () => false,);
@@ -87,9 +91,9 @@ describe("fetchMapZones", () => {
 
     expect(await fetchMapZones("w1", "m1", () => false,),).toBeNull();
   });
-});
+},);
 
-describe("loadZoneLayer", () => {
+describeOrSkip("loadZoneLayer", () => {
   test("draws nothing when the state has no map binding", async () => {
     expect(await loadZoneLayer({}, () => false,),).toEqual([],);
     expect(apiFetchMock.mock.calls.length,).toBe(0,);
@@ -111,4 +115,4 @@ describe("loadZoneLayer", () => {
     expect(zones?.length,).toBe(1,);
     expect(String(apiFetchMock.mock.calls[0]?.[0] ?? "",),).toContain("/api/v1/worlds/w1/maps/m1/zones",);
   });
-});
+},);

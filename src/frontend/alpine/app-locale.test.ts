@@ -1,9 +1,29 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 
 const host = globalThis as unknown as Record<string, unknown>;
+
+// install()/tests swap these globals and never restored them — leaked
+// window/apiFetch/__localeStrings poisoned later files in a shared process.
+const SWAPPED_KEYS = ["document", "localStorage", "window", "apiFetch", "__localeStrings", "app",] as const;
+let savedGlobals: Map<string, unknown> | null = null;
+
+beforeEach(() => {
+  savedGlobals = new Map();
+  for (const key of SWAPPED_KEYS) { savedGlobals.set(key, host[key],); }
+},);
+
+afterEach(() => {
+  if (!savedGlobals) { return; }
+  for (const [key, value,] of savedGlobals) {
+    if (value === undefined) { delete host[key]; }
+    else { host[key] = value; }
+  }
+
+  savedGlobals = null;
+},);
 
 interface AppState {
   loadLocale: (locale: string,) => Promise<void>;
