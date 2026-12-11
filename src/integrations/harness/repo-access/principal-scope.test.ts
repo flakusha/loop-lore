@@ -17,6 +17,7 @@ import { appTmpRoot, } from "../../../test-utils/tmp-root";
 import {
   assertParamsWithinPrincipalScope,
   isTurnWorktreeRef,
+  isUnderCanonicalTreeDir,
   type RepoAccessPrincipal,
   resolveScopeRoot,
   resolveTurnWorktreeRoot,
@@ -349,5 +350,19 @@ describe("isTurnWorktreeRef", () => {
     expect(isTurnWorktreeRef("",),).toBe(false,);
     expect(isTurnWorktreeRef(null,),).toBe(false,);
     expect(isTurnWorktreeRef(42,),).toBe(false,);
+  });
+});
+
+describe("isUnderCanonicalTreeDir — platform separator", () => {
+  it("admits a Windows realpath pair and denies a sibling outside tree\\", () => {
+    expect(isUnderCanonicalTreeDir("C:\\repo", "C:\\repo\\tree\\wt", "\\",),).toBe(true,);
+    expect(isUnderCanonicalTreeDir("C:\\repo", "C:\\repo\\outside\\wt", "\\",),).toBe(false,);
+  });
+
+  it("keeps the POSIX deny semantics unchanged", () => {
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/tree/wt", "/",),).toBe(true,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/outside/wt", "/",),).toBe(false,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/tree", "/",),).toBe(false,);
+    expect(isUnderCanonicalTreeDir("/repo", "/repo/treex/wt", "/",),).toBe(false,);
   });
 });

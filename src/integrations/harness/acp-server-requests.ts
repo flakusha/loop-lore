@@ -32,8 +32,11 @@ function sliceRequestedLines(text: string, line: unknown, limit: unknown,): stri
   const max = typeof limit === "number" && Number.isInteger(limit,) && limit >= 0 ? limit : null;
   if (first === 0 && max === null) { return text; }
 
-  const lines = text.split("\n",);
-  return lines.slice(first, max === null ? lines.length : first + max,).join("\n",);
+  // The file's own terminator, so a CRLF range comes back with `\r\n` instead
+  // of a dangling `\r` and a lone-CR file is addressable by line.
+  const terminator = /\r\n|\n|\r/.exec(text,)?.[0] ?? "\n";
+  const lines = text.split(terminator,);
+  return lines.slice(first, max === null ? lines.length : first + max,).join(terminator,);
 }
 
 /**

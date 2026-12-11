@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // hint: Logic changed on both sides. Requires understanding intent of each change.
-// size-allow: 470
+// size-allow: 484
 // Composition root: one place wires the ACP stack; split when another subsystem is added.
+// The strict non-text decode guard for the fs read bridge added 14 code lines.
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -178,6 +179,33 @@ async function openForWrite(resolved: string,): Promise<FileHandle> {
   }
 }
 
+/** Strict UTF-8 decoder; `ignoreBOM` keeps a BOM in the output, as `toString("utf8")` did. */
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true, },);
+
+/**
+ * Decode the bytes an agent asked to read as UTF-8 text. A NUL byte or an
+ * invalid UTF-8 sequence means the file is not text: a lossy decode would hand
+ * the agent mojibake it can edit and write back, silently changing the file's
+ * bytes, so the read is refused with the typed error the other bridge
+ * refusals use.
+ * @param bytes - the bytes already read from the descriptor
+ * @param path - the path the agent asked for, named in the refusal
+ * @returns the file's text; a BOM and CRLF survive exactly as before
+ * @throws {JsonRpcRequestError} when the bytes are not UTF-8 text
+ */
+function decodeSandboxedText(bytes: Uint8Array, path: string,): string {
+  if (!bytes.includes(0,)) {
+    try {
+      return STRICT_UTF8.decode(bytes,);
+    } catch {
+      // not UTF-8 — refuse below
+    }
+  }
+
+  log()?.warn("harness fs read refused — not UTF-8 text", { path, },);
+  throw new JsonRpcRequestError(`the requested file "${path}" is not UTF-8 text and cannot be read`, -32000,);
+}
+
 /**
  * Read a file for an agent's `fs/read_text_file` ask, confined to the
  * profile's sandbox root. The path is resolved against that root and checked
@@ -201,7 +229,7 @@ async function openForWrite(resolved: string,): Promise<FileHandle> {
  * @param path - the path the agent asked for
  * @returns the file's text
  * @throws {JsonRpcRequestError} when the path escapes the root, names a secret
- *   file, is over the 1 MiB read cap, or the read fails
+ *   file, is over the 1 MiB read cap, is not UTF-8 text, or the read fails
  */
 export async function readSandboxedText(root: string, path: string,): Promise<string> {
   if (isSecretBasename(path,)) {
@@ -234,13 +262,14 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
   // below, which keeps its descriptor-bound recheck as the SAFE FALLBACK.
   const target = await beneathTarget(root, resolved,);
   if (target !== null) {
-    const text = await withBeneathFd(target.rootReal, target.rel, "read", async (fd,) => {
+    const bytes = await withBeneathFd(target.rootReal, target.rel, "read", async (fd,) => {
       await assertHandleWithinScope({ fd, }, root, resolved,);
-      const bytes = readFdUpto(fd, MAX_READ_BYTES,);
-      return bytes === null ? null : bytes.toString("utf8",);
+      return readFdUpto(fd, MAX_READ_BYTES,);
     },);
 
-    if (text !== null) { return text; }
+    // Decoded OUTSIDE withBeneathFd: it swallows every throw so the caller can
+    // fall back, and a non-text refusal must reach the agent instead.
+    if (bytes !== null) { return decodeSandboxedText(bytes, path,); }
   }
 
   try {
@@ -259,7 +288,7 @@ export async function readSandboxedText(root: string, path: string,): Promise<st
 
       const buffer = Buffer.alloc(MAX_READ_BYTES,);
       const { bytesRead, } = await handle.read(buffer, 0, MAX_READ_BYTES, 0,);
-      return buffer.toString("utf8", 0, bytesRead,);
+      return decodeSandboxedText(buffer.subarray(0, bytesRead,), path,);
     } finally {
       await handle.close();
     }

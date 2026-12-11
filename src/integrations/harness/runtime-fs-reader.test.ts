@@ -173,4 +173,61 @@ describe("harness runtime fs/read_text_file bridge (fake ACP fixture)", () => {
       error: { code: -32000, message: "path is outside the sandbox root", },
     },);
   });
+
+  it("answers a CRLF range with the file's own terminator", async () => {
+    const root = tempDir("harness-acp-sandbox-",);
+    const file = join(root, "note.txt",);
+    writeFileSync(file, "one\r\ntwo\r\nthree\r\n", "utf8",);
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_READ_FILE: file,
+      FAKE_READ_FILE_LINE: "2",
+      FAKE_READ_FILE_LIMIT: "2",
+    },);
+
+    const runtime = runtimeFor(root, server,);
+
+    await runtime.registry.ensureProbed("p",);
+    await runtime.registry.connection("p",)?.prompt("read it",);
+
+    expect(readEntry(server.readLog(),)?.content,).toEqual({ content: "two\r\nthree", },);
+  });
+
+  it("addresses a lone-CR file by line", async () => {
+    const root = tempDir("harness-acp-sandbox-",);
+    const file = join(root, "note.txt",);
+    writeFileSync(file, "one\rtwo\rthree", "utf8",);
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_READ_FILE: file,
+      FAKE_READ_FILE_LINE: "2",
+      FAKE_READ_FILE_LIMIT: "1",
+    },);
+
+    const runtime = runtimeFor(root, server,);
+
+    await runtime.registry.ensureProbed("p",);
+    await runtime.registry.connection("p",)?.prompt("read it",);
+
+    expect(readEntry(server.readLog(),)?.content,).toEqual({ content: "two", },);
+  });
+
+  it("slices a file with no trailing newline", async () => {
+    const root = tempDir("harness-acp-sandbox-",);
+    const file = join(root, "note.txt",);
+    writeFileSync(file, "one\ntwo\nthree", "utf8",);
+    const server = serve({
+      FAKE_MODELS: "m",
+      FAKE_READ_FILE: file,
+      FAKE_READ_FILE_LINE: "2",
+      FAKE_READ_FILE_LIMIT: "2",
+    },);
+
+    const runtime = runtimeFor(root, server,);
+
+    await runtime.registry.ensureProbed("p",);
+    await runtime.registry.connection("p",)?.prompt("read it",);
+
+    expect(readEntry(server.readLog(),)?.content,).toEqual({ content: "two\nthree", },);
+  });
 });
