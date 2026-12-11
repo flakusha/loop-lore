@@ -5,7 +5,7 @@
  * Advisory free-space warning for the per-worktree cargo target directories.
  *
  * The per-worktree `CARGO_TARGET_DIR` lives under the OS tmp dir; a runaway
- * target directory consumes disk there. This module never deletes anything —
+ * target directory consumes space there. This module never deletes anything —
  * `freeSpaceWarning()` reports when the filesystem holding the cargo target
  * directory is below a floor, with a listing of the existing `cargo-*`
  * directories and the literal cleanup command, and returns `undefined` when
