@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { safeJsonParse, } from "../utils";
+import { clamp01, safeJsonParse, } from "../utils";
 
 /**
  * Prompt Improve — Service
@@ -212,14 +212,6 @@ function stripWrappers(content: string,): string {
   const quoted = out.match(/^"([\s\S]*)"$/,);
   if (quoted?.[1]) { out = quoted[1].trim(); }
   return out;
-}
-
-/**
- * @param value - candidate number
- * @returns `value` clamped to `[0, 1]`, or `0` when not a finite number.
- */
-function clamp01(value: unknown,): number {
-  return typeof value === "number" && Number.isFinite(value,) ? Math.min(1, Math.max(0, value,),) : 0;
 }
 
 /**

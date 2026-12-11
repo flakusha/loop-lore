@@ -14,6 +14,7 @@
  * steer an in-progress story.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -64,7 +65,8 @@ interface GmGuidanceComponent {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}`, { headers: { Accept: "application/json", }, },);
         if (!res.ok) { return; }
-        const chat = await res.json() as { gm_config?: string; mode?: string };
+        const chat = (await safeResponseJson(res,)) as ({ gm_config?: string; mode?: string }) | null;
+        if (chat === null) { throw new Error("Malformed JSON response",); }
         const config = jsonParseOr<GmConfig>(chat.gm_config ?? "{}", {},);
         this._storyMode = config.storyMode ?? false;
         this._gmGuidance = config.gmGuidance ?? { constraints: [], turnPriority: {}, };
@@ -85,12 +87,17 @@ interface GmGuidanceComponent {
       try {
         const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
         if (res.ok) {
-          this._gmParticipants = await res.json() as {
-            actor_id: string;
-            name: string;
-            display_name?: string;
-            actor_type?: string;
-          }[];
+          const parsed = (await safeResponseJson(res,)) as
+            | ({
+              actor_id: string;
+              name: string;
+              display_name?: string;
+              actor_type?: string;
+            }[])
+            | null;
+
+          if (parsed === null) { throw new Error("Malformed JSON response",); }
+          this._gmParticipants = parsed;
         }
       } catch {
         /* ignore */
@@ -155,7 +162,8 @@ interface GmGuidanceComponent {
         if (res.ok) {
           this.$dispatch?.("show-toast", { type: "success", message: t("toasts.gmGuidanceApplied",), },);
         } else {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as any;
+          if (err === null) { throw new Error("Malformed JSON response",); }
           this.$dispatch?.("show-toast", { type: "error", message: err.error || t("toasts.gmGuidanceFailed",), },);
         }
       } catch {

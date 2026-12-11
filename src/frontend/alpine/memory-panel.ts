@@ -11,10 +11,16 @@
 import { memoryPanelActions, } from "./memory-panel-actions";
 import { memoryPanelCore, } from "./memory-panel-core";
 import { memoryPanelAudit, } from "./memory-panel/audit";
-import { formatMemoryDate as formatMemoryDateIso, injectAuditKinds, } from "./memory-panel/transform";
+import {
+  formatMemoryDate as formatMemoryDateIso,
+  injectAuditKinds,
+  parseAuditDetails,
+} from "./memory-panel/transform";
 import type { AuditEntry, ChatState, } from "./types";
 
-export const memoryPanel: Partial<ChatState> & ThisType<ChatState> = {
+export const memoryPanel: Partial<ChatState> & ThisType<ChatState> & {
+  getInjectAuditSummary(entry: AuditEntry,): string;
+} = {
   ...memoryPanelActions,
   ...memoryPanelCore,
   memoryPanel: {
@@ -44,6 +50,20 @@ export const memoryPanel: Partial<ChatState> & ThisType<ChatState> = {
 
   getInjectAuditKinds(entry: AuditEntry,): string[] {
     return injectAuditKinds(entry, this.memoryPanel,);
+  },
+
+  /**
+   * Safe summary for an `inject` audit row (no raw JSON.parse in template).
+   * @param entry - audit entry whose details may be malformed
+   * @returns prompt-injection summary string
+   */
+  getInjectAuditSummary(entry: AuditEntry,): string {
+    const details = parseAuditDetails(entry.details ?? "",);
+    const memoryIds = details["memoryIds"];
+    const memoryCount = Array.isArray(memoryIds,) ? memoryIds.length : 0;
+    const rawActorCount = details["actorCount"];
+    const actorCount = typeof rawActorCount === "number" && Number.isFinite(rawActorCount,) ? rawActorCount : 0;
+    return `Injected into prompt: ${memoryCount} memory(ies) across ${actorCount} actor(s)`;
   },
 
   /**

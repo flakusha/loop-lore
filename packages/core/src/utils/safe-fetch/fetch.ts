@@ -1,3 +1,4 @@
+// size-allow: 270
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
@@ -7,11 +8,15 @@
  * Designed to be compatible with the existing `feFetch` frontend utility while
  * also working on the backend (Node.js/Bun server-side).
  */
+import { normalizeMaxSize, } from "../safe-buffer/constants";
 import type { JsonResult, } from "../safe-json";
-import { safeJsonParse, safeJsonStringify, } from "../safe-json";
+import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../safe-json";
 import { DEFAULT_MAX_SIZE, DEFAULT_TIMEOUT, } from "./constants";
 import { buildAuthHeaders, } from "./headers";
+import { readTextCapped, } from "./read-text-capped";
 import type { FetchAuth, FetchFailure, FetchResult, SafeFetchOptions, } from "./types";
+
+export { readTextCapped, };
 
 /**
  * Fetch with safety guarantees: timeout, safe JSON, Result type, size limits.
@@ -112,8 +117,8 @@ function buildRequestHeaders(
  */
 async function readErrorBody(response: Response, maxSize: number,): Promise<unknown> {
   try {
-    const text = await response.text();
-    if (text.length > maxSize) { return undefined; }
+    const text = await readTextCapped(response, maxSize,);
+    if (text === null) { return undefined; }
 
     const contentType = response.headers.get("content-type",) ?? "";
     if (contentType.includes("json",)) {
@@ -128,6 +133,18 @@ async function readErrorBody(response: Response, maxSize: number,): Promise<unkn
   } catch {
     return undefined;
   }
+}
+/**
+ * Render a safeFetch error body the way the old `await response.text()` did.
+ * @param error - safeFetch rejection carrying the server's error body
+ * @param fallback - returned when the body could not be read
+ * @returns the body text, or `fallback` when it could not be read
+ */
+export function errorDetail(error: Error, fallback: string,): string {
+  const bodyValue: unknown = "body" in error ? error.body : undefined;
+  if (typeof bodyValue === "string") { return bodyValue; }
+  if (bodyValue !== undefined) { return jsonStringifyOr(bodyValue, fallback,); }
+  return fallback;
 }
 
 /**
@@ -150,7 +167,8 @@ export async function safeFetch<T = unknown,>(
     auth,
     handle401 = true,
     onAuthError,
-    redirect,
+    redirect = "manual",
+    fetchImpl,
     ...fetchOptions
   } = options;
 
@@ -178,12 +196,13 @@ export async function safeFetch<T = unknown,>(
 
     const headers = buildRequestHeaders(fetchOptions.headers, auth, serializedBody,);
 
-    const response = await fetch(url, {
+    const impl = fetchImpl ?? fetch;
+    const response = await impl(url, {
       ...fetchOptions,
       body: serializedBody,
       signal: combinedSignal,
       headers,
-      ...(redirect === undefined ? {} : { redirect, }),
+      redirect,
     },);
 
     // Handle 401 — mirrors feFetch's redirect behavior
@@ -200,10 +219,11 @@ export async function safeFetch<T = unknown,>(
     // Check response size before reading body (bounded requests only). Stream
     // mode hands the body back unconsumed, so the caller — not the wrapper —
     // owns size limits; maxSize is a buffering guard and has no meaning there.
-    const contentLength = response.headers.get("content-length",);
+    // ponytail: tolerate headerless Response fakes in unit stubs.
+    const contentLength = response.headers?.get?.("content-length",);
     if (!stream && contentLength) {
       const size = Number(contentLength,);
-      if (!Number.isNaN(size,) && size > maxSize) {
+      if (!Number.isNaN(size,) && size > normalizeMaxSize(maxSize,)) {
         return {
           ok: false,
           error: new Error(`Response too large: ${size} bytes (max: ${maxSize})`,),
@@ -218,8 +238,10 @@ export async function safeFetch<T = unknown,>(
       // The caller's own reason for the refusal lives in the body, so a
       // caller that asked for it gets it on the error. Opt-in: reading a
       // failed response's body costs memory, and only a caller that shows the
-      // server's reason needs it.
-      if (includeErrorBody && !stream) {
+      // server's reason needs it. Error bodies are buffered even in stream
+      // mode: the error path never hands back the live Response, so nothing
+      // the caller owns is consumed.
+      if (includeErrorBody) {
         const body = await readErrorBody(response, maxSize,);
         if (body !== undefined) { (error as FetchFailure).body = body; }
       }
@@ -238,13 +260,15 @@ export async function safeFetch<T = unknown,>(
       return { ok: true, data: response as unknown as T, status: response.status, headers: response.headers, };
     }
 
-    // Read and optionally parse body
+    // Read and optionally parse body — incrementally under maxSize, so a
+    // headerless/chunked/gzip body is cancelled mid-stream once it exceeds
+    // the cap instead of being buffered in full.
     if (parseJson) {
-      const text = await response.text();
-      if (text.length > maxSize) {
+      const text = await readTextCapped(response, maxSize,);
+      if (text === null) {
         return {
           ok: false,
-          error: new Error(`Response body too large: ${text.length} chars (max: ${maxSize})`,),
+          error: new Error(`Response body too large: over ${maxSize} bytes (max: ${maxSize})`,),
           status: response.status,
           headers: response.headers,
         };
@@ -263,12 +287,12 @@ export async function safeFetch<T = unknown,>(
       return { ok: true, data: jsonResult.value, status: response.status, headers: response.headers, };
     }
 
-    // Return raw text
-    const text = await response.text();
-    if (text.length > maxSize) {
+    // Return raw text (same incremental cap as the JSON path)
+    const text = await readTextCapped(response, maxSize,);
+    if (text === null) {
       return {
         ok: false,
-        error: new Error(`Response body too large: ${text.length} chars (max: ${maxSize})`,),
+        error: new Error(`Response body too large: over ${maxSize} bytes (max: ${maxSize})`,),
         status: response.status,
         headers: response.headers,
       };
@@ -291,4 +315,23 @@ export async function safeFetch<T = unknown,>(
   } finally {
     clearTimeout(timeoutId,);
   }
+}
+/**
+ * Per-request proxy bypass for a URL: false for loopback hosts
+ * (127.0.0.1, localhost, ::1) so local legs never leave the machine via a
+ * proxy, undefined otherwise (remote legs keep the default). Unparseable
+ * input yields undefined. Pure: safe to call at every loopback call site.
+ */
+export function proxyForUrl(url: string,): false | undefined {
+  let hostname: string;
+  try {
+    hostname = new URL(url,).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  const host = hostname.endsWith(".",) ? hostname.slice(0, -1,) : hostname;
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]") {
+    return false;
+  }
+  return undefined;
 }

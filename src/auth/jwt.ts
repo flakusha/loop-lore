@@ -8,6 +8,7 @@
  * Token format: HS256 (HMAC-SHA256) with standard JOSE headers.
  */
 
+import { toBufferSource, } from "@loop-lore/core/utils/buffer-source";
 import { getChildLogger, } from "../logger/index";
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
 import { fromBase64, toBase64, } from "../utils/base64";
@@ -35,6 +36,8 @@ export interface JwtPayload {
   exp: number;
   /** Session ID for revocation tracking */
   sid: string;
+  /** Issuer (env `AUTH_JWT_ISSUER`); absent in legacy mode when unset. */
+  iss?: string;
   /** Authentication methods (e.g. `["mfa-email"]`); absent = password only. */
   amr?: string[];
   /** Seconds since epoch when step-up MFA completed; absent = never. */
@@ -98,15 +101,6 @@ function base64urlDecode(str: string,): Uint8Array {
 // ── Crypto helpers ────────────────────────────────────────────
 
 /**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr
- * @returns void
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
-}
-
-/**
  * Derive the JWT-signing HMAC key from the shared auth secret.
  *
  * SECURITY (BUG-jwtsecret-reused-across-three-security-domains): the same
@@ -130,6 +124,17 @@ async function importSecretKey(secret: string,): Promise<CryptoKey> {
 // ── Public API ────────────────────────────────────────────────
 
 /**
+ * Resolve the configured JWT issuer. Read at call time so env changes
+ * apply without a reload and tests can stub per case.
+ * ponytail: env-only knob; promote to AuthConfig when the config shape
+ * is next extended.
+ */
+function configuredIssuer(): string | undefined {
+  const value = process.env.AUTH_JWT_ISSUER;
+  return value && value.length > 0 ? value : undefined;
+}
+
+/**
  * Sign a JWT token.
  * @param opts
  * @returns Signed JWT string (header.payload.signature)
@@ -137,12 +142,14 @@ async function importSecretKey(secret: string,): Promise<CryptoKey> {
 export async function signJwt(opts: SignJwtOpts,): Promise<string> {
   const header = { alg: "HS256", typ: "JWT", };
   const now = Math.floor(Date.now() / 1000,);
+  const issuer = configuredIssuer();
   const payload: JwtPayload = {
     sub: opts.userId,
     role: opts.role,
     iat: now,
     exp: now + opts.expiresInSeconds,
     sid: opts.sessionId,
+    ...(issuer === undefined ? {} : { iss: issuer, }),
     ...(opts.amr === undefined ? {} : { amr: opts.amr, }),
     ...(opts.authTime === undefined ? {} : { auth_time: opts.authTime, }),
   };
@@ -195,6 +202,19 @@ export async function verifyJwt(opts: VerifyJwtOpts,): Promise<JwtResult> {
       return { valid: false, error: "Invalid signature", };
     }
 
+    // Assert the JOSE header before any header-derived value (e.g. `kid`)
+    // could be trusted. Verification above is always HMAC-SHA256, so a
+    // forged `alg` must never steer verification down another algorithm.
+    const headerStr = new TextDecoder().decode(base64urlDecode(headerB64,),);
+    const headerParsed = safeJsonParse<Record<string, unknown>>(headerStr,);
+    if (
+      !headerParsed.ok || !headerParsed.value ||
+      typeof headerParsed.value !== "object" || Array.isArray(headerParsed.value,) ||
+      headerParsed.value.alg !== "HS256" || headerParsed.value.typ !== "JWT"
+    ) {
+      return { valid: false, error: "Invalid header", };
+    }
+
     const payloadBytes = base64urlDecode(payloadB64,);
     const payloadStr = new TextDecoder().decode(payloadBytes,);
     // Defense-in-depth: a malformed payload must NOT silently coerce to {} —
@@ -216,6 +236,13 @@ export async function verifyJwt(opts: VerifyJwtOpts,): Promise<JwtResult> {
       typeof payload.sid !== "string" || payload.sid.length === 0
     ) {
       return { valid: false, error: "Missing required claims", };
+    }
+
+    // Legacy mode (no env issuer) accepts tokens with or without `iss`.
+    // Once configured, a missing or mismatched issuer fails closed.
+    const expectedIssuer = configuredIssuer();
+    if (expectedIssuer !== undefined && payload.iss !== expectedIssuer) {
+      return { valid: false, error: "Invalid issuer", };
     }
 
     // Finite, future-dated expiration. A token missing `exp` or with a

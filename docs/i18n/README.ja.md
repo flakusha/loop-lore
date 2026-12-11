@@ -37,9 +37,9 @@ LLM — を健全な基盤の上に再構築します:
 [`AGENTS.md`](../../AGENTS.md) です — この README のディレクトリ一覧は数日
 で古くなります。
 
-機能ステータスは [`.plan/epics-index.md`](../../.plan/epics-index.md)、
-進行中の作業は [`.plan/priority-matrix.md`](../../.plan/priority-matrix.md) に
-あります — ここでは重複させません。
+機能ステータスは `.plan/epics-index.md`、進行中の作業は
+`.plan/priority-matrix.md` にあります（いずれも生成アーティファクトで未追跡 —
+`bun run plan:artifacts` で再生成）— ここでは重複させません。
 
 ---
 

@@ -2,7 +2,7 @@
  * Tests for characters/charx.ts — CHARX archive round-trip.
  */
 import { describe, expect, test, } from "bun:test";
-import { createCharx, extractCharx, } from "./charx";
+import { CHARX_MAX_ENTRY_BYTES, CHARX_MAX_TOTAL_BYTES, createCharx, extractCharx, } from "./charx";
 
 describe("CHARX round-trip", () => {
   test("extractCharx(createCharx(data)) preserves card fields", async () => {
@@ -48,5 +48,24 @@ describe("CHARX round-trip", () => {
     const { card, assets, } = await extractCharx(buf,);
     expect(card,).toMatchObject({ name: "Lonely", description: "No assets", },);
     expect(assets,).toEqual([],);
+  });
+});
+
+describe("CHARX zip-bomb caps", () => {
+  test("an oversized entry is refused without being decompressed", async () => {
+    // Highly compressible payload: the archive itself is small, but the
+    // entry's DECLARED uncompressed size busts the per-entry cap, so
+    // extraction must throw before materializing the buffer.
+    const huge = Buffer.alloc(CHARX_MAX_ENTRY_BYTES + 1, 0,);
+    const buf = await createCharx({ name: "Bomb", }, [
+      { path: "assets/avatar.png", data: huge, },
+    ],);
+
+    expect(extractCharx(buf,),).rejects.toThrow("per-entry limit",);
+  });
+
+  test("the cumulative cap sits above the per-entry cap", () => {
+    expect(CHARX_MAX_TOTAL_BYTES,).toBe(128 * 1024 * 1024,);
+    expect(CHARX_MAX_TOTAL_BYTES,).toBeGreaterThan(CHARX_MAX_ENTRY_BYTES,);
   });
 });

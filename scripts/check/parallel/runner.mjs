@@ -36,16 +36,8 @@ import { ADVISORY_GATES, checks, TEST_CHUNK_GATE_NAMES, } from "./gates.mjs";
 // finalizations on heavy gates is the shape that has NOT been re-measured.
 // Pass --jobs N to take that on explicitly.
 const DEFAULT_JOBS = 4;
-function parseJobs() {
-  const flagIdx = process.argv.indexOf("--jobs",);
-  let raw;
-  if (flagIdx !== -1 && flagIdx + 1 < process.argv.length) {
-    raw = process.argv[flagIdx + 1];
-  } else if (process.env.CHECK_JOBS !== undefined) {
-    raw = process.env.CHECK_JOBS;
-  } else {
-    raw = `${DEFAULT_JOBS}`;
-  }
+function parseJobs(rawFlag,) {
+  const raw = rawFlag ?? process.env.CHECK_JOBS ?? `${DEFAULT_JOBS}`;
   const parsed = Number.parseInt(raw, 10,);
   if (!Number.isFinite(parsed,) || parsed < 1) {
     console.error(
@@ -62,7 +54,12 @@ function parseJobs() {
   }
   return parsed;
 }
-const JOBS = Math.min(parseJobs(), Object.keys(checks,).length,);
+export let JOBS = DEFAULT_JOBS;
+
+/** Apply the jobs flag parsed once by the entry point, capped at gate count. */
+export function configureRunner({ jobs, },) {
+  JOBS = Math.min(parseJobs(jobs,), Object.keys(checks,).length,);
+}
 
 // giwt reconciles .plan/ against the git issue CLI by shelling out to
 // `git issue ls --all --format oneline` with a hard 10s budget (~3.2k issues;

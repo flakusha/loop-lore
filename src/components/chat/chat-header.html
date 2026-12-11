@@ -65,8 +65,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Sections"
-      aria-label="Sections"
+      title="{{{t('chat.sections')}}}"
+      aria-label="{{{t('chat.sections')}}}"
       @click="$store.ui.showSectionsPanel = !$store.ui.showSectionsPanel"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-sections-panel"
@@ -75,8 +75,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Location"
-      aria-label="Location"
+      title="{{{t('chat.location')}}}"
+      aria-label="{{{t('chat.location')}}}"
       @click="$store.ui.showLocationPanel = !$store.ui.showLocationPanel"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-location-panel"
@@ -85,8 +85,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Pinned Messages"
-      aria-label="Pinned Messages"
+      title="{{{t('chat.pinnedMessages')}}}"
+      aria-label="{{{t('chat.pinnedMessages')}}}"
       @click="togglePinsPanel()"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-pins-panel"
@@ -95,8 +95,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Music"
-      aria-label="Music"
+      title="{{{t('chat.music')}}}"
+      aria-label="{{{t('chat.music')}}}"
       @click="toggleMusicLinksPanel()"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-music-links-panel"
@@ -105,8 +105,8 @@
     </button>
     <button
       class="btn-icon"
-      title="Background"
-      aria-label="Background"
+      title="{{{t('chat.background')}}}"
+      aria-label="{{{t('chat.background')}}}"
       @click="$store.ui.showBackgroundPanel = !$store.ui.showBackgroundPanel"
       x-show="$store.ui.hasActiveChat"
       data-testid="toggle-background-panel"

@@ -3,7 +3,7 @@
 
 # TASK: Config init CLI alias (bun run init)
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-first-run-auto-setup
@@ -27,13 +27,13 @@ Alternatives considered: a separate `init` CLI entry under `src/cli/` that re-im
 
 **Acceptance Criteria:**
 
-- [ ] `bun run init` on a fresh clone (no config files) writes the promoted file, prints its path, and exits 0
-- [ ] `bun run init` with a pre-existing config file refuses, prints an explanatory message, leaves files untouched, and exits non-zero
-- [ ] `bun run init --force` overwrites the promoted file and exits 0
-- [ ] the CLI and first boot produce identical promoted content for the same default set (single writer)
-- [ ] generated secrets are >=32 chars and the file is chmod 0600 under a gitignored name
-- [ ] works on Windows/Linux/macOS (pure Bun APIs)
-- [ ] unit test covers: fresh write, refusal without --force, overwrite with --force
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [x] `bun run init` on a fresh clone (no config files) writes the promoted file, prints its path, and exits 0
+- [x] `bun run init` with a pre-existing config file refuses, prints an explanatory message, leaves files untouched, and exits non-zero
+- [x] `bun run init --force` overwrites the promoted file and exits 0
+- [x] the CLI and first boot produce identical promoted content for the same default set (single writer)
+- [x] generated secrets are >=32 chars and the file is chmod 0600 under a gitignored name
+- [x] works on Windows/Linux/macOS (pure Bun APIs)
+- [x] unit test covers: fresh write, refusal without --force, overwrite with --force
+- [x] Implementation complete
+- [x] Tests passing
+- [x] Documentation updated

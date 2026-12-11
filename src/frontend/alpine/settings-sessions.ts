@@ -10,6 +10,7 @@
  * state/actions shape; rendered as a settings tab next to the keys tab.
  */
 
+import { safeResponseJson, } from "../../utils";
 import { formatDisplayDate, } from "./chat-utils/time";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -49,7 +50,11 @@ function requestFn(): ApiFetch {
  */
 async function errorMessage(res: Response,): Promise<string | null> {
   try {
-    const body = (await res.json()) as { message?: unknown };
+    const body = (await safeResponseJson(res,)) as { message?: unknown };
+    if (body === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return typeof body.message === "string" ? body.message : null;
   } catch {
     return null;
@@ -121,7 +126,11 @@ export function sessionsPanel(): SessionsPanelState {
           return null;
         }
 
-        const body = (await res.json()) as { data?: SessionInfo[] };
+        const body = (await safeResponseJson(res,)) as { data?: SessionInfo[] };
+        if (body === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         return body.data ?? [];
       } catch (error) {
         log.warn("session list fetch failed", { error: String(error,), },);

@@ -10,9 +10,11 @@
 
 import { isPluralNode, pluralRuleFor, selectVariant, } from "../i18n/plurals";
 import type { Locale, LocaleInfo, TranslationMap, } from "../i18n/types";
+import { safeResponseJson, } from "../utils";
 import { TranslationMapSchema, } from "../validation/schemas/responses";
 import { parseOr, } from "./alpine/validation";
 import { feFetch, } from "./fe-fetch";
+import { readLocal, writeLocal, } from "./storage";
 
 export type { Locale, LocaleInfo, TranslationMap, };
 
@@ -95,7 +97,9 @@ export function resolveKey(
   // A plural node is a leaf VALUE, not a missing key: returning `undefined`
   // here is what made the browser render the raw key instead of "1 item".
   if (!isPluralNode(current,)) { return undefined; }
-  if (count === undefined) { return current.other; }
+  // Non-finite or negative counts are not plural counts: the server
+  // translator takes `other` for them, so the frontend must too.
+  if (count === undefined || !Number.isFinite(count,) || count < 0) { return current.other; }
   return selectVariant(current, pluralRuleFor(activeLocale(),)(count,),);
 }
 
@@ -161,7 +165,8 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
   try {
     const res = await feFetch(`/locales/${locale}.json`,);
     if (res.ok) {
-      const raw = await res.json();
+      const raw = await safeResponseJson(res,) as any;
+      if (raw === null) { throw new Error("Malformed JSON response",); }
       return parseOr(TranslationMapSchema, raw, null as unknown as TranslationMap,) as TranslationMap | null;
     }
   } catch {
@@ -172,12 +177,13 @@ export async function loadTranslations(locale: string,): Promise<TranslationMap 
 }
 
 /**
- * Detect saved locale from localStorage.
- * Returns the saved locale if valid, otherwise the default.
+ * Resolve the active locale: an explicit localStorage preference wins, then
+ * the server-rendered `<html lang>` (Accept-Language detection), then default.
  * @returns {Locale}
  */
 export function getSavedLocale(): Locale {
-  const saved = localStorage.getItem("locale",);
+  const serverLocale = globalThis.document?.documentElement?.lang ?? "";
+  const saved = readLocal("locale",) || serverLocale;
   if (saved && (SUPPORTED_LOCALES as string[]).includes(saved,)) {
     return saved as Locale;
   }
@@ -191,7 +197,7 @@ export function getSavedLocale(): Locale {
  * @returns {void}
  */
 export function saveLocale(locale: Locale,): void {
-  localStorage.setItem("locale", locale,);
+  writeLocal("locale", locale,);
   // Cookie for server-side detection (middleware reads this)
 
   document.cookie = `ll_locale=${locale}; path=/; SameSite=Lax; max-age=31536000`;

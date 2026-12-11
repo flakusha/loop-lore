@@ -4,6 +4,7 @@
   "lineWidth": 120,
   "excludes": [
     "**/.plan/**",
+    "**/vendor/**",
     "**/dist",
     "eslint.config.mjs",
     "**/data",
@@ -11,6 +12,7 @@
     "**/.hermes",
     "**/.vitepress",
     "**/docs/**",
+    "configs/workflows/originals/**",
     "**/plugins",
     "**/tree/",
     "**/schemas/",

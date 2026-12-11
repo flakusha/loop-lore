@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * F7 settings menu: account state from /auth/me plus one-key entry points to
+ * sign-in, BYOK keys, the read-only admin dashboard, models/roles (F6) and a
+ * refresh. The MenuList keeps the highlighted row; letter keys work while it
+ * is focused because the global router passes unclaimed letters through.
+ */
+
+import { clearSessionToken, readSessionToken, } from "../auth/session-token";
+import { loadMe, logout, } from "./account-api";
+import { tagsToAnsi, } from "./ansi";
+import { renderFramed, } from "./frame";
+import { LOCAL_SERVER_STARTING, } from "./local-server";
+import { escapeMarkup, } from "./markup";
+import { MenuList, } from "./menu";
+import { type Component, type Focusable, } from "./pi";
+
+/** Construction options for {@link SettingsOverlay}. */
+export interface SettingsOverlayOptions {
+  sessionToken?: string;
+  onRequestRender?: () => void;
+  getViewportRows?: () => number;
+  onSignIn: () => void;
+  onKeys: () => void;
+  onAdmin: () => void;
+  onModels: () => void;
+  onRefresh: () => void;
+  /** Token clearing seam; defaults to the shared session-token module. */
+  clearToken?: () => void;
+  /** Reads the token after clearing; config fallback detection for tests. */
+  readToken?: () => string | undefined;
+  /** Host callback after logout (status line, other overlays). */
+  onSessionTokenChange?: (token?: string,) => void;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
+}
+
+/** Repaint no-op when the host supplies no hook. */
+const noop = (): undefined => undefined;
+
+/** Full-screen settings menu. */
+export class SettingsOverlay implements Component, Focusable {
+  focused = false;
+  private visibleFlag = false;
+  private sessionToken: string | undefined;
+  private rows: string[] = [];
+  private account = "Not signed in — i: sign in";
+  private status = "Enter: select | i/o/b/a/m/r: actions | Esc: close";
+  private actions: (() => void)[] = [];
+  private readonly menu: MenuList;
+  private readonly requestRender: () => void;
+  private readonly getViewportRows: () => number;
+  private readonly handlers: Pick<SettingsOverlayOptions, "onSignIn" | "onKeys" | "onAdmin" | "onModels" | "onRefresh">;
+  private readonly clearToken: () => void;
+  private readonly readToken: () => string | undefined;
+  private readonly onSessionTokenChange: (() => void) | undefined;
+  private readonly whenServerReady: () => Promise<unknown>;
+
+  /** @param options - menu handlers and repaint hooks */
+  constructor(options: SettingsOverlayOptions,) {
+    this.sessionToken = options.sessionToken === "" ? undefined : options.sessionToken;
+    this.requestRender = options.onRequestRender ?? noop;
+    this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.handlers = options;
+    this.clearToken = options.clearToken ?? ((): void => clearSessionToken());
+    this.readToken = options.readToken ?? readSessionToken;
+    this.onSessionTokenChange = options.onSessionTokenChange;
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
+    this.menu = new MenuList({
+      rows: () => this.rows,
+      onSelect: (index,) => this.actions[index]?.(),
+      vi: true,
+    },);
+
+    this.buildRows();
+  }
+
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
+  /** @param width */
+  render(width: number,): readonly string[] {
+    const bodyHeight = Math.max(1, Math.max(8, this.getViewportRows(),) - 3,);
+    this.menu.setHeight(bodyHeight,);
+    const body = [`{bold}Account:{/bold} ${escapeMarkup(this.account,)}`, "", ...this.menu.render(width - 2,),];
+    while (body.length < bodyHeight) { body.push("",); }
+    return [
+      ...renderFramed({ title: "Settings", rows: body, width, },),
+      ` ${tagsToAnsi(this.status,)}`,
+    ];
+  }
+
+  /** @param data - raw key data from pi-tui */
+  handleInput(data: string,): void {
+    if (!this.visibleFlag) { return; }
+    if (data === "i") {
+      this.handlers.onSignIn();
+      return;
+    }
+
+    if (data === "o" && this.sessionToken) {
+      void this.signOut();
+      return;
+    }
+
+    if (data === "b") {
+      this.handlers.onKeys();
+      return;
+    }
+
+    if (data === "a") {
+      this.handlers.onAdmin();
+      return;
+    }
+
+    if (data === "m") {
+      this.handlers.onModels();
+      return;
+    }
+
+    if (data === "r") {
+      this.handlers.onRefresh();
+      return;
+    }
+
+    this.menu.handleInput(data,);
+    this.requestRender();
+  }
+
+  /** Show the menu and refresh account state. */
+  show(): void {
+    this.visibleFlag = true;
+    this.menu.resetCursor();
+    void this.refresh();
+  }
+
+  /** Hide the menu. */
+  hide(): void {
+    this.visibleFlag = false;
+    this.requestRender();
+  }
+
+  /** @returns true when the menu was open and is now closed */
+  dismiss(): boolean {
+    if (!this.visibleFlag) { return false; }
+    this.hide();
+    return true;
+  }
+
+  /** @returns whether the menu is currently shown */
+  isVisible(): boolean {
+    return this.visibleFlag;
+  }
+
+  /** Fetch /auth/me so the sign-in/out row reflects the stored token. */
+  async refresh(): Promise<void> {
+    this.account = LOCAL_SERVER_STARTING;
+    this.status = LOCAL_SERVER_STARTING;
+    this.buildRows();
+    this.requestRender();
+    await this.whenServerReady();
+    const result = await loadMe(this.sessionToken,);
+    this.account = result.ok
+      ? `Signed in as ${result.data.display_name || result.data.username} (${result.data.role})`
+      : "Not signed in — i: sign in";
+
+    this.status = result.ok ? "o: sign out | Enter: select | Esc: close" : "i: sign in | Enter: select | Esc: close";
+    this.buildRows();
+    this.requestRender();
+  }
+
+  /** Revoke the server session first; only then clear the local token. */
+  private async signOut(): Promise<void> {
+    const result = await logout(this.sessionToken,);
+    if (!result.ok) {
+      this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg}`;
+      this.requestRender();
+      return;
+    }
+
+    this.sessionToken = undefined;
+    this.clearToken();
+    this.onSessionTokenChange?.();
+    await this.refresh();
+    // The state file is gone, but a stale [tui].sessionToken still resolves.
+    this.status = this.readToken()
+      ? "Signed out — remove [tui].sessionToken from config to stay signed out"
+      : "Signed out";
+
+    this.requestRender();
+  }
+
+  /** Keep menu rows and their Enter actions in lockstep. */
+  private buildRows(): void {
+    const signedIn = this.account.startsWith("Signed in",);
+    this.actions = [
+      signedIn
+        ? () => {
+          void this.signOut();
+        }
+        : () => this.handlers.onSignIn(),
+      () => this.handlers.onKeys(),
+      () => this.handlers.onAdmin(),
+      () => this.handlers.onModels(),
+      () => this.handlers.onRefresh(),
+    ];
+
+    this.rows = [
+      `${signedIn ? "o: Sign out" : "i: Sign in"}`,
+      "b: BYOK provider keys",
+      "a: Admin dashboard (read-only)",
+      "m: Models & roles (F6)",
+      "r: Refresh",
+    ];
+  }
+}

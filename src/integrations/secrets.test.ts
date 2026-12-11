@@ -9,7 +9,8 @@
  * Plaintext credentials below are fixtures — none may ever leak into a
  * sealed blob, an error, or a redacted record.
  */
-import { describe, expect, test, } from "bun:test";
+import { beforeEach, describe, expect, test, } from "bun:test";
+import { clearSmk, } from "../test-utils/encryption";
 import type { SecretEnvelopeCode, } from "./secrets";
 import {
   openCredential,
@@ -20,6 +21,12 @@ import {
   sealCredential,
   SecretEnvelopeError,
 } from "./secrets";
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 const PLAIN = "s3cure-hunter2-plaintext";
 const REF_HEAD = "secret:v1:";
@@ -178,6 +185,16 @@ describe("rewrapCredential", () => {
 });
 
 describe("redactCredentials", () => {
+  test("redacts a BYO apiKey (RA-09)", () => {
+    const record = { provider: "openai", apiKey: "sk-plain-secret", theme: "dark", };
+    const redacted = redactCredentials(record,);
+
+    expect(redacted.apiKey,).toBe(REDACTED_MARKER,);
+    expect(redacted.provider,).toBe("openai",);
+    expect(redacted.theme,).toBe("dark",);
+    expect(record.apiKey,).toBe("sk-plain-secret",);
+  });
+
   test("redacts every sensitive kind in a nested config record, leaks no plaintext", async () => {
     const key = await makeKey();
     const sealedToken = await sealCredential("matrix-syt-token", { smk: () => key, },);

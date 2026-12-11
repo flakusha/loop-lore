@@ -21,3 +21,5 @@ Extension: build on FEAT-swarm-mode-reconciliation to offer real-time multiplaye
 - [ ] Implementation complete
 - [ ] Tests passing
 - [ ] Documentation updated
+
+git issue: b172e12

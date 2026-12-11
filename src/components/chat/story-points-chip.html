@@ -23,7 +23,7 @@
       const res = await fetch(`/api/v1/agency/balance${qs}`, { credentials: 'include' })
         .catch(() => null);
       if (!res || !res.ok) { return; }
-      const data = await res.json().catch(() => null);
+      const data = await window.safeResponseJson(res);
       if (!data) { return; }
       this.balance = data.balance ?? 0;
       this.cap = data.cap ?? null;

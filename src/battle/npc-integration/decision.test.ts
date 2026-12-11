@@ -180,4 +180,20 @@ describe("makeNPCDecision", () => {
     expect(decision.confidence,).toBeLessThanOrEqual(100,);
     expect(Number.isInteger(decision.confidence,),).toBe(true,);
   });
+
+  test("a zero max health is treated as zero health, not NaN", () => {
+    // No max health: healthPercent must fall to 0, so the cautious defender
+    // gets its low-health boosts instead of every weight turning NaN.
+    const decision = makeNPCDecision(
+      personality({ aggression: 0, courage: 0, caution: 100, intelligence: 0, loyalty: 0, },),
+      0,
+      0,
+      1,
+      1,
+      [],
+    );
+
+    expect(decision.type,).toBe("defend",);
+    expect(decision.confidence,).toBe(60,);
+  });
 });

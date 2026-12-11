@@ -41,25 +41,19 @@ describe("rpg/dice/roll (real logic - 3 assertions)", () => {
     }
   });
 
-  it("rollDie with negative sides always returns 1 (Uint32 % -1 === 0)", () => {
-    for (let i = 0; i < 5; i++) {
-      const r = rollDie(-1 as unknown as 4,);
-      expect(r,).toBe(1,);
-    }
+  it("rollDie with negative sides throws RangeError", () => {
+    expect(() => rollDie(-1 as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie(0) returns NaN", () => {
-    expect(Number.isNaN(rollDie(0 as unknown as 4,),),).toBe(true,);
+  it("rollDie(0) throws RangeError", () => {
+    expect(() => rollDie(0 as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie with NaN sides returns NaN", () => {
-    expect(Number.isNaN(rollDie(NaN as unknown as 4,),),).toBe(true,);
+  it("rollDie with NaN sides throws RangeError", () => {
+    expect(() => rollDie(NaN as unknown as 4,)).toThrow(RangeError,);
   });
 
-  it("rollDie with Infinity sides returns a finite positive integer bounded by 2^32", () => {
-    const r = rollDie(Infinity as unknown as 4,);
-    expect(Number.isInteger(r,),).toBe(true,);
-    expect(r >= 1,).toBe(true,);
-    expect(r <= 2 ** 32,).toBe(true,);
+  it("rollDie with Infinity sides throws RangeError", () => {
+    expect(() => rollDie(Infinity as unknown as 4,)).toThrow(RangeError,);
   });
 });

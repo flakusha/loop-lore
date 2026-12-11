@@ -18,14 +18,8 @@ import { discoverHarnessModels, } from "../../integrations/harness/model-discove
 import { getHarnessRuntime, } from "../../integrations/harness/runtime";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
-
-/** Error when the runtime (and with it every connection) is not composed. */
-const NOT_COMPOSED = {
-  message: "harness runtime not composed — the ACP integration is disabled or not booted",
-  status: HttpStatus.ServiceUnavailable,
-  code: ErrorCode.ServiceUnavailable,
-} as const;
+import { jsonError, jsonResponse, } from "../http-utils";
+import { NOT_COMPOSED, } from "./not-composed";
 
 /**
  * Build the harness model discovery route plugin.

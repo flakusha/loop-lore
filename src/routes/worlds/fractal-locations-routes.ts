@@ -6,12 +6,26 @@
  * Split from fractal-travel-routes.ts so both files stay under the 250L
  * size-strict gate.
  */
-import { Elysia, t, } from "elysia";
-import { ActorPositionService, LocationTreeService, } from "../../locations";
+import { type Context, Elysia, t, } from "elysia";
+import { ActorPositionService, type LocationTreeNode, LocationTreeService, } from "../../locations";
+import { can, } from "../../users/permissions";
 import { ErrorResponse, } from "../../validation/schemas";
-import { extractAuth, HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { resolveActorAccess, } from "../actor-access";
+import {
+  extractAuth,
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  routeDetail,
+  routeErrors,
+  unauthorizedResponse,
+} from "../http-utils";
+import type { AuthContext, } from "../http-utils/handler-context";
 import { requireWorldAccess, requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
+
+/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
+type Ctx = Context & AuthContext;
 
 /**
  * @param opts
@@ -23,11 +37,21 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
   const tree = new LocationTreeService(database,);
   const positions = new ActorPositionService(database,);
 
+  /** Location row scoped to the world — existence check shared by nav endpoints. */
+  async function locationInWorld(worldId: string, locId: string,) {
+    return database
+      .selectFrom("locations",)
+      .select(["id", "parent_location_id", "path",],)
+      .where("id", "=", locId,)
+      .where("world_id", "=", worldId,)
+      .executeTakeFirst();
+  }
+
   return new Elysia({ name: "worlds-fractal-locations", },)
     .get(
       `${prefix}/worlds/:worldId/locations/tree`,
-      async (ctx: any,) => {
-        const { userId, userRole, } = extractAuth(ctx,);
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
         const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
         if (worldErr) { return worldErr; }
         const nodes = await tree.tree(ctx.params.worldId,);
@@ -36,20 +60,19 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
       {
         response: {
           200: t.Object({ data: t.Array(t.Any(),), },),
-          401: ErrorResponse,
-          404: ErrorResponse,
+          ...routeErrors(),
         },
-        detail: {
+        ...routeDetail({
           summary: "Recursive location tree",
           description: "All locations in a world as a parent/child tree using recursive CTE.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .post(
       `${prefix}/actors/:actorId/position`,
-      async (ctx: any,) => {
-        const { userId, userRole, } = extractAuth(ctx,);
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
         const physLoc = await database.selectFrom("locations",).select(["world_id",],).where(
           "id",
           "=",
@@ -59,6 +82,12 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
         if (!physLoc) { return jsonError({ message: "physical location not found", status: HttpStatus.NotFound, },); }
         const worldErr = await requireWorldOwner(database, physLoc.world_id, userId, userRole,);
         if (worldErr) { return worldErr; }
+        if (typeof userId !== "string") { return unauthorizedResponse(); }
+        const actorDenied = await resolveActorAccess(database, ctx.params.actorId, userId,);
+        if (actorDenied && (actorDenied.status !== 403 || !can(userRole, "admin.character",))) {
+          return actorDenied;
+        }
+
         try {
           await positions.setPosition(ctx.params.actorId, ctx.body.physicalLocationId, ctx.body.spatialLocationId,);
           return jsonResponse({ ok: true, },);
@@ -71,18 +100,18 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
           physicalLocationId: t.String(),
           spatialLocationId: t.String(),
         },),
-        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        response: { 200: t.Object({ ok: t.Boolean(), },), 400: ErrorResponse, ...routeErrors(), },
+        ...routeDetail({
           summary: "Set actor position",
           description: "Place an actor at (physical, spatial) location pair. Same world enforced server-side.",
           tags: ["Worlds",],
-        },
+        },),
       },
     )
     .get(
       `${prefix}/actors/:actorId/position`,
-      async (ctx: any,) => {
-        const { userId, userRole, } = extractAuth(ctx,);
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
         const pos = await positions.getPosition(ctx.params.actorId,);
         if (!pos) { return jsonError({ message: "actor position not found", status: HttpStatus.NotFound, },); }
         const worldErr = await requireWorldAccess(database, pos.worldId, userId, userRole,);
@@ -90,12 +119,88 @@ export function fractalLocationsRoutes(opts: HandleOpts, prefix = "/api",) {
         return jsonResponse({ data: pos, },);
       },
       {
-        response: { 200: t.Object({ data: t.Any(), },), 401: ErrorResponse, 404: ErrorResponse, },
-        detail: {
+        response: { 200: t.Object({ data: t.Any(), },), ...routeErrors(), },
+        ...routeDetail({
           summary: "Get actor position",
           description: "Returns physical + spatial location ids and the entered_at timestamp.",
           tags: ["Worlds",],
+        },),
+      },
+    )
+    .get(
+      `${prefix}/worlds/:worldId/locations/:locId/ancestors`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
+        const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const loc = await locationInWorld(ctx.params.worldId, ctx.params.locId,);
+        if (!loc) { return jsonError({ message: "location not found", status: HttpStatus.NotFound, },); }
+        const nodes = await tree.getAncestors(loc.id,);
+        return jsonResponse({ data: nodes, },);
+      },
+      {
+        response: {
+          200: t.Object({ data: t.Array(t.Any(),), },),
+          ...routeErrors(),
         },
+        ...routeDetail({
+          summary: "Location ancestors",
+          description: "Ancestors of a location, root-most first, excluding itself.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .get(
+      `${prefix}/worlds/:worldId/locations/:locId/descendants`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
+        const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const loc = await locationInWorld(ctx.params.worldId, ctx.params.locId,);
+        if (!loc) { return jsonError({ message: "location not found", status: HttpStatus.NotFound, },); }
+        const nodes = await tree.getDescendants(loc.id,);
+        return jsonResponse({ data: nodes, },);
+      },
+      {
+        response: {
+          200: t.Object({ data: t.Array(t.Any(),), },),
+          ...routeErrors(),
+        },
+        ...routeDetail({
+          summary: "Location descendants",
+          description: "All locations below a location, breadth-first, excluding itself.",
+          tags: ["Worlds",],
+        },),
+      },
+    )
+    .get(
+      `${prefix}/worlds/:worldId/locations/:locId/path`,
+      async (ctx,) => {
+        const { userId, userRole, } = extractAuth(ctx as unknown as Ctx,);
+        const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, userRole,);
+        if (worldErr) { return worldErr; }
+        const loc = await locationInWorld(ctx.params.worldId, ctx.params.locId,);
+        if (!loc) { return jsonError({ message: "location not found", status: HttpStatus.NotFound, },); }
+        const ancestors = await tree.getAncestors(loc.id,);
+        const self: LocationTreeNode = {
+          id: loc.id,
+          parent_location_id: loc.parent_location_id,
+          path: loc.path,
+          depth: ancestors.length,
+        };
+
+        return jsonResponse({ data: [...ancestors, self,], },);
+      },
+      {
+        response: {
+          200: t.Object({ data: t.Array(t.Any(),), },),
+          ...routeErrors(),
+        },
+        ...routeDetail({
+          summary: "Location path",
+          description: "Root-to-leaf breadcrumb path: ancestors followed by the location itself.",
+          tags: ["Worlds",],
+        },),
       },
     );
 }

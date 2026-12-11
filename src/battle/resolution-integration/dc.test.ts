@@ -17,8 +17,8 @@ describe("getCombatDC", () => {
     expect(getCombatDC("shove", 1,).value,).toBe(10,);
   });
 
-  test("unknown action falls through and returns undefined", () => {
-    expect(getCombatDC("snipe" as "aim", 10,),).toBeUndefined();
+  test("unknown action fails loudly instead of returning undefined", () => {
+    expect(() => getCombatDC("snipe" as "aim", 10,)).toThrow(/Unhandled case/,);
   });
 
   test("grapple scales 1:1 with target level", () => {

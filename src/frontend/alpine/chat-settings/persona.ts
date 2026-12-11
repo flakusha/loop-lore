@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
@@ -16,7 +17,14 @@ export const personaActions: Partial<ChatState> & ThisType<ChatState> = {
   async loadPersonas() {
     try {
       const res = await apiFetch("/api/v1/personas",);
-      if (res.ok) { this._personas = await res.json(); }
+      if (res.ok) {
+        const personas = await safeResponseJson(res,);
+        if (personas === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
+        this._personas = personas as { id: string; name?: string }[];
+      }
     } catch {
       /* ignore */
     }
@@ -72,7 +80,11 @@ export const personaActions: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (res.ok) {
-        const participants = await res.json();
+        const participants = await safeResponseJson(res,);
+        if (participants === null) {
+          throw new Error("Malformed JSON response",);
+        }
+
         const me = Array.isArray(participants,)
           ? participants.find((p: any,) => p.role_in_chat === "owner")
           : null;

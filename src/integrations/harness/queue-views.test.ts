@@ -23,6 +23,9 @@ const baseRow: QueuedTurnRow = {
   requested_by: "user-admin",
   requested_role: "admin",
   turn_key: null,
+  owner_slug: null,
+  worktree_ref: null,
+  effort: null,
   attempts: 0,
   result_message_id: null,
   error_code: null,
@@ -30,6 +33,9 @@ const baseRow: QueuedTurnRow = {
   created_at: "2026-01-01T00:00:00.000Z",
   started_at: null,
   finished_at: null,
+  requested_model: null,
+  priority: 0,
+  deadline_at: null,
 };
 
 /** The base view every state view projects onto. */
@@ -46,6 +52,16 @@ const baseView = {
 describe("rowToView", () => {
   it("maps a queued row to exactly the queued shape (base fields camelCased)", () => {
     expect(rowToView(baseRow,),).toEqual({ ...baseView, status: "queued", },);
+  });
+
+  it("carries the requested effort through, and omits it for a row without one", () => {
+    expect(rowToView({ ...baseRow, effort: "high", },),).toEqual({
+      ...baseView,
+      effort: "high",
+      status: "queued",
+    },);
+
+    expect(rowToView(baseRow,),).not.toHaveProperty("effort",);
   });
 
   it("maps a running row, falling startedAt back to createdAt", () => {

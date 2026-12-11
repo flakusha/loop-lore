@@ -20,9 +20,14 @@ import {
   pickModalityTemplate,
   resolveModalityTemplate,
 } from "./modality-templates/shared";
+import type { PromptTemplateMessage, } from "./prompt-templates/types";
 
 /** Builtin profiles + default registry (construction in audio-prompt-profiles.ts). */
-import { BUILTIN_AUDIO_PROFILES, DEFAULT_AUDIO_PROFILE_REGISTRY, } from "./audio-prompt-profiles";
+import {
+  assertTtsInputWithinLimit,
+  BUILTIN_AUDIO_PROFILES,
+  DEFAULT_AUDIO_PROFILE_REGISTRY,
+} from "./audio-prompt-profiles";
 export { BUILTIN_AUDIO_PROFILES, DEFAULT_AUDIO_PROFILE_REGISTRY, };
 
 /** `resolveTemplate` contract shared across modalities (FEAT-065 parent spec). */
@@ -89,6 +94,8 @@ export interface ResolveAudioProfileOptions extends MatchProfileOptions {
   registry?: AudioProfileRegistry;
   /** Full template override (e.g. a user template body) — replaces the builtin. */
   templateOverride?: string;
+  /** Raw TTS input; when present, rejected if it exceeds TTS_INPUT_MAX_CHARS. */
+  ttsInput?: string;
 }
 
 /** */
@@ -100,10 +107,7 @@ export interface ResolvedAudioProfile {
 }
 
 /** */
-export interface AudioPromptMessage {
-  role: "system" | "user";
-  content: string;
-}
+export type AudioPromptMessage = PromptTemplateMessage;
 
 // ── Resolution + message building ───────────────────────────
 
@@ -114,6 +118,7 @@ export interface AudioPromptMessage {
  * @param opts
  * @returns The matched profile plus the resolved template body for the subtype.
  * @throws {Error} When the resolved profile does not support `subtype`.
+ * @throws {TtsInputTooLongError} When `opts.ttsInput` exceeds `TTS_INPUT_MAX_CHARS`.
  */
 export function resolveAudioProfile(
   subtype: AudioSubtype,
@@ -121,6 +126,10 @@ export function resolveAudioProfile(
   opts: ResolveAudioProfileOptions = {},
 ): ResolvedAudioProfile {
   const registry = opts.registry ?? DEFAULT_AUDIO_PROFILE_REGISTRY;
+  if (opts.ttsInput !== undefined) {
+    assertTtsInputWithinLimit(opts.ttsInput,);
+  }
+
   const profile = matchModalityProfile(registry, opts,);
   if (!profile.subtypes.includes(subtype,)) {
     throw new Error(`Audio profile "${profile.id}" does not support the "${subtype}" subtype`,);

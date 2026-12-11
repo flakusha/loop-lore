@@ -13,11 +13,10 @@ import {
   rotateActorKey,
 } from "./actor-keys";
 
-import { createSqliteDialect, } from "@/db/index";
-import { up as migrate, } from "@/db/migrations/001_init";
-import type { DB, } from "@/db/schema";
 import { Database, } from "bun:sqlite";
 import { Kysely, } from "kysely";
+import type { DB, } from "../../../../src/db/schema";
+import { createTestDb, } from "../../../../src/test-utils/create-test-db";
 import { getSmk, initSmk, } from "./smk";
 
 const VALID_HEX_KEY = "a".repeat(64,);
@@ -47,10 +46,9 @@ async function ensureActor(actorId: string,): Promise<void> {
 }
 
 beforeAll(async () => {
-  const sqlite = new Database(":memory:",);
-  rawSqlite = sqlite;
-  db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
-  await migrate(db as unknown as Kysely<unknown>,);
+  const created = await createTestDb();
+  db = created.db;
+  rawSqlite = created.sqlite;
   for (const actorId of KEY_BEARING_ACTORS) { await ensureActor(actorId,); }
   await initSmk({
     serverEncryptionKey: VALID_HEX_KEY,
@@ -125,6 +123,16 @@ describe("ensureActorKey", () => {
 
     const row = await db.selectFrom("actor_keys",).select("status",).where("id", "=", newId,).executeTakeFirst();
     expect(row!.status,).toBe("active",);
+  });
+
+  test("returns empty string when the actor row is absent", async () => {
+    const smk = getSmkKeySafe();
+    const id = await ensureActorKey({ database: db, actorId: "actor-absent-xyz", smk, },);
+    expect(id,).toBe("",);
+
+    const row = await db.selectFrom("actor_keys",).select("id",).where("actor_id", "=", "actor-absent-xyz",)
+      .executeTakeFirst();
+    expect(row,).toBeUndefined();
   });
 });
 

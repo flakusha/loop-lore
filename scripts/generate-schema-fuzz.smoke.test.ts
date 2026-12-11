@@ -133,6 +133,9 @@ async function runScript(script: string, args: string[] = [],): Promise<{
   const proc = Bun.spawn({
     cmd: ["bun", "run", script, ...args,],
     cwd: REPO_ROOT,
+    // The fixture asserts import-guard behaviour; skipping the generator's
+    // bunx dprint spawn keeps cold-start cost out of the per-test budget.
+    env: { ...process.env, SCHEMA_FUZZ_SKIP_FORMAT: "1", },
     stdout: "pipe",
     stderr: "pipe",
   },);

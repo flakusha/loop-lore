@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { loadRunDetail, loadRuns, loadStats, setFetch, } from "./api";
-import type { HarnessRunDetail, } from "./types";
+import { buildResult, doFetch, loadRunDetail, loadRuns, loadStats, loadUsage, postAction, setFetch, } from "./api";
+import type { HarnessProfileUsage, HarnessRunDetail, } from "./types";
 
 interface CallRecord {
   url: string;
@@ -266,5 +266,70 @@ describe("loadStats", () => {
 
     await loadRunDetail("abc?def", undefined,);
     expect(calls[0]!.url,).toContain("abc%3Fdef",);
+  });
+});
+
+describe("loadUsage", () => {
+  beforeEach(() => {
+    calls = [];
+  },);
+
+  const usageRow = (): HarnessProfileUsage => ({
+    profile: "p1",
+    dispatchesInWindow: 1,
+    tokensInDay: 10,
+    quotaResetAt: null,
+    quotaSurface: "none",
+    breakerOpen: false,
+    breakerCooldownRemainingMs: 0,
+    breakerTrips: 0,
+    tokensPerDayCap: 100,
+    remainingTokensInDay: 90,
+    rpmCap: 10,
+    remainingDispatches: 9,
+  });
+
+  it("calls GET /api/v1/harness/usage and returns the rows", async () => {
+    const mockResult: FetchResult<{ items: HarnessProfileUsage[] }> = {
+      ok: true,
+      data: { items: [usageRow(),], },
+      status: 200,
+      headers: new Headers(),
+    };
+
+    setFetch(makeMockSafeFetch(mockResult,) as Parameters<typeof setFetch>[0],);
+    const result = await loadUsage(undefined,);
+    expect(calls.length,).toBe(1,);
+    expect(calls[0]!.url,).toBe("/api/v1/harness/usage",);
+    expect(result.ok,).toBe(true,);
+    if (result.ok) {
+      expect(result.data.items,).toHaveLength(1,);
+      expect(result.data.items[0]!.profile,).toBe("p1",);
+    }
+  });
+
+  it("returns error with 'admin only' on 403", async () => {
+    const mockResult: FetchResult<never> = {
+      ok: false,
+      error: new Error("Forbidden",),
+      status: 403,
+      headers: new Headers(),
+    };
+
+    setFetch(makeMockSafeFetch(mockResult,) as Parameters<typeof setFetch>[0],);
+    const result = await loadUsage(undefined,);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) {
+      expect(result.error,).toBe("admin only",);
+      expect(result.status,).toBe(403,);
+    }
+  });
+});
+
+describe("fetch seam", () => {
+  it("re-exports the primitives the split modules build on", () => {
+    expect(typeof doFetch,).toBe("function",);
+    expect(typeof buildResult,).toBe("function",);
+    expect(typeof postAction,).toBe("function",);
   });
 });

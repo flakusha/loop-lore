@@ -9,7 +9,7 @@ import { describe, expect, it, } from "bun:test";
 import { fileURLToPath, } from "node:url";
 import { jsonSchema, } from "../schema-class/json-schema";
 import type { HarnessAcpConfig, } from "../schema/harness";
-import { HARNESS_FLAVORS, } from "../schema/harness";
+import { HARNESS_FLAVORS, HARNESS_TRANSPORTS, HarnessFsRootRequiredError, } from "../schema/harness";
 import {
   HARNESS_DEFAULT_COOLDOWN_MS,
   HARNESS_DEFAULT_MAX_CONSECUTIVE_FAILURES,
@@ -26,6 +26,7 @@ function profile(overrides: Record<string, unknown> = {},): Record<string, unkno
     name: "p1",
     command: ["omp", "acp",],
     tiers: { good: { model: "zai/glm-5.3", capabilities: ["tools",], }, },
+    sandboxRoot: process.cwd(),
     ...overrides,
   };
 }
@@ -74,6 +75,26 @@ describe("harness.acp config section", () => {
     );
   });
 
+  it("accepts omitted transport and explicit acp", () => {
+    expect(() => validateAcpProfiles(acp([profile(),],),)).not.toThrow();
+    expect(() => validateAcpProfiles(acp([profile({ transport: "acp", },),],),)).not.toThrow();
+  });
+
+  it("rejects unimplemented transports", () => {
+    expect(() => validateAcpProfiles(acp([profile({ transport: "sdk", },),],),)).toThrow(
+      /transport "sdk" is not implemented/,
+    );
+    expect(() => validateAcpProfiles(acp([profile({ transport: "websocket", },),],),)).toThrow(
+      /is not implemented/,
+    );
+  });
+
+  it("reserves default as an alias, not a profile name", () => {
+    expect(() => validateAcpProfiles(acp([profile({ name: "default", },),],),)).toThrow(
+      /default is reserved for implicit failover/,
+    );
+  });
+
   it("rejects unknown tier keys", () => {
     const p = profile();
     (p.tiers as Record<string, unknown>).weird = { model: "a/b", capabilities: [], };
@@ -107,6 +128,25 @@ describe("harness.acp config section", () => {
       .toThrow();
   });
 
+  it("accepts every shipped flavor and still refuses an unshipped one", () => {
+    expect(HARNESS_FLAVORS.slice(0, 7,),).toEqual([
+      "omp",
+      "opencode",
+      "codex",
+      "claude-code",
+      "hermes",
+      "openclaw",
+      "antigravity",
+    ],);
+    for (const flavor of HARNESS_FLAVORS) {
+      expect(() => validateAcpProfiles(acp([profile({ harness: flavor, },),],),)).not.toThrow();
+    }
+
+    expect(() => validateAcpProfiles(acp([profile({ harness: "bedrock", },),],),)).toThrow(
+      /unknown harness flavor/,
+    );
+  });
+
   it("accepts strategy failover", () => {
     expect(() => validateAcpProfiles(acp([profile({ strategy: "failover", },),],),)).not.toThrow();
   });
@@ -120,7 +160,7 @@ describe("harness.acp config section", () => {
     );
   });
 
-  it("json-schema meta exposes the harness flavor enum", () => {
+  it("json-schema meta exposes the harness flavor and transport enums", () => {
     const section = harnessMeta.properties.acp as { properties?: Record<string, unknown> };
     const profiles = section.properties?.profiles as
       | { items?: { properties?: Record<string, { enum?: string[]; default?: string }> } }
@@ -129,6 +169,10 @@ describe("harness.acp config section", () => {
     const flavor = profiles?.items?.properties?.harness;
     expect(flavor?.enum,).toEqual([...HARNESS_FLAVORS,],);
     expect(flavor?.default,).toBe("omp",);
+
+    const transport = profiles?.items?.properties?.transport;
+    expect(transport?.enum,).toEqual([...HARNESS_TRANSPORTS,],);
+    expect(transport?.default,).toBe("acp",);
   });
 
   it("rejects non-positive limits", () => {
@@ -194,10 +238,28 @@ describe("harness.acp config section", () => {
     expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: "  ", },),],),)).toThrow(/non-empty path/,);
   });
 
+  it("requires sandboxRoot for an fs-capable profile", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, },),],),)).toThrow(
+      HarnessFsRootRequiredError,
+    );
+  });
+
+  it("leaves a non-fs profile without a root unchanged", () => {
+    expect(() => validateAcpProfiles(acp([profile({ sandboxRoot: undefined, fs: false, },),],),)).not.toThrow();
+  });
+
+  it("requires an absolute bwrapPath when confinement is configured", () => {
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "bwrap", },),],),)).toThrow(/absolute path/,);
+    expect(() => validateAcpProfiles(acp([profile({ bwrapPath: "/usr/bin/bwrap", },),],),)).not.toThrow();
+  });
+
   it("json-schema meta documents sandboxRoot", () => {
     const prop = harnessMeta.properties.acp.properties.profiles.items.properties.sandboxRoot;
     expect(prop.type,).toBe("string",);
-    expect(prop.description,).toMatch(/process cwd/,);
+    expect(prop.description,).toMatch(/No process\.cwd\(\) fallback/,);
+    const props = harnessMeta.properties.acp.properties.profiles.items.properties;
+    expect(props.fs.default,).toBe(true,);
+    expect(props.bwrapPath.type,).toBe("string",);
   });
 
   it("json-schema meta documents tosGrayzoneAcknowledged with the ToS warning", () => {

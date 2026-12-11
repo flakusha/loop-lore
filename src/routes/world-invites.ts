@@ -38,10 +38,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -167,6 +164,13 @@ export function worldInvitesRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx: any,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
+          if (!can((ctx as { userRole?: string | null }).userRole, "world.join",)) {
+            return jsonError({
+              message: (ctx as { t?: (k: string,) => string }).t?.("errors.forbidden",) ?? "Forbidden",
+              status: HttpStatus.Forbidden,
+            },);
+          }
+
           const { code, } = ctx.params as { code: string };
 
           const outcome = await redeemWorldInvite(database, { code, actorId: userId, },);

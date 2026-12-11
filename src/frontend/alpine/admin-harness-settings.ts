@@ -14,15 +14,27 @@
  * A settings failure is classified independently of runs/stats: the panel
  * shows the settings error inline without blanking the telemetry tables.
  */
+import { safeResponseJson, } from "../../utils";
 import { harnessFailure, harnessThrownMessage, JSON_HEADERS, log, SETTINGS_URL, } from "./admin-harness-detail";
+import { applySettings, } from "./admin-harness-profile-crud";
 import {
+  type HarnessAvailabilityView,
   HarnessSettingsNullable,
-  type HarnessSettingsView,
 } from "./admin-harness-schema";
 import { t, } from "./i18n";
 import { safeJsonStringify, } from "./json";
 import { parseOr, } from "./validation";
-
+export {
+  applySettings,
+  buildProfileRows,
+  cancelHarnessProfileDelete,
+  closeHarnessProfileForm,
+  confirmHarnessProfileDelete,
+  openHarnessProfileAdd,
+  openHarnessProfileEdit,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
+} from "./admin-harness-profile-crud";
 /** One usage-class badge: label + whether the class is ungated (not ToS-limited). */
 export interface HarnessUsageClassBadge {
   /** The raw class value (`subscription-backed` / `local` / `api`). */
@@ -43,11 +55,19 @@ export interface HarnessProfileRow {
   noteKey: string;
   subscriptionBacked: boolean;
   acknowledged: boolean;
+  /** Binary availability verdict from the canonical settings wire type. */
+  availability: HarnessAvailabilityView;
+  /** Admin activation intent; drafts stay disabled until a file command exists. */
+  enabled: boolean;
+  /** True when the profile has no file-backed command. */
+  fileCommandRequired: boolean;
 }
 
 /** Settings state the tab owns inside `adminHarness`. */
 export interface HarnessSettingsState {
   harnessSettingsEnabled: boolean;
+  /** Read-only mirror of the canonical wire field; never writable here. */
+  harnessRepoAccessEnabled: boolean;
   harnessProfileRows: HarnessProfileRow[];
   loadingHarnessSettings: boolean;
   harnessSettingsError: string;
@@ -57,18 +77,38 @@ export interface HarnessSettingsState {
   harnessAckModalOpen: boolean;
   /** True while a settings save is in flight (confirm button disabled). */
   savingHarnessSettings: boolean;
+  /** Add/edit form state — redacted fields only, never a command or credential. */
+  harnessProfileFormOpen: boolean;
+  harnessProfileEditingName: string;
+  harnessProfileFormName: string;
+  harnessProfileFormFlavor: string;
+  harnessProfileFormModel: string;
+  harnessProfileFormError: string;
+  /** Name waiting for an explicit delete confirmation (empty = none). */
+  harnessProfileDeleteName: string;
+  /** True while a profile CRUD request is in flight. */
+  harnessProfileCrudBusy: boolean;
 }
 
 /** Empty settings state: nothing loaded, nothing enabled (no silent default-on). */
 export function emptyHarnessSettingsState(): HarnessSettingsState {
   return {
     harnessSettingsEnabled: false,
+    harnessRepoAccessEnabled: false,
     harnessProfileRows: [],
     loadingHarnessSettings: false,
     harnessSettingsError: "",
     harnessToggleIntent: false,
     harnessAckModalOpen: false,
     savingHarnessSettings: false,
+    harnessProfileFormOpen: false,
+    harnessProfileEditingName: "",
+    harnessProfileFormName: "",
+    harnessProfileFormFlavor: "omp",
+    harnessProfileFormModel: "",
+    harnessProfileFormError: "",
+    harnessProfileDeleteName: "",
+    harnessProfileCrudBusy: false,
   };
 }
 
@@ -86,15 +126,17 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
     if (failure !== null) {
       state.harnessProfileRows = [];
       state.harnessSettingsEnabled = false;
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = failure;
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 
     if (data === null) {
+      state.harnessRepoAccessEnabled = false;
       state.harnessSettingsError = t("harness.errorShape",);
       return;
     }
@@ -106,38 +148,6 @@ export async function loadHarnessSettings(state: HarnessSettingsState,): Promise
   } finally {
     state.loadingHarnessSettings = false;
   }
-}
-
-/**
- * Rebuild the rows model from a decoded settings payload.
- * @param state - Live tab state (mutated in place)
- * @param data - decoded `GET /harness/settings` body
- * @returns {void}
- */
-export function applySettings(state: HarnessSettingsState, data: HarnessSettingsView,): void {
-  state.harnessSettingsEnabled = data.enabled;
-  state.harnessProfileRows = buildProfileRows(data.profiles,);
-}
-
-/**
- * Shape the wire profiles into table rows: one pre-translated badge per
- * usage class, with `local`/`api` visibly flagged ungated.
- * @param profiles - profiles from the settings response
- * @returns {HarnessProfileRow[]} rows the table renders
- */
-export function buildProfileRows(profiles: HarnessSettingsView["profiles"],): HarnessProfileRow[] {
-  return profiles.map((p,) => ({
-    name: p.name,
-    flavor: p.flavor,
-    usageBadges: p.usageClasses.map((value,) => ({
-      value,
-      label: t(`harness.usage.${value}`,),
-      ungated: value !== "subscription-backed",
-    })),
-    noteKey: p.noteKey,
-    subscriptionBacked: p.subscriptionBacked,
-    acknowledged: p.tosGrayzoneAcknowledged,
-  }));
 }
 
 /**
@@ -223,7 +233,7 @@ export async function applyHarnessSettings(
       return;
     }
 
-    const data = parseOr(HarnessSettingsNullable, await res.json(), null, () => {
+    const data = parseOr(HarnessSettingsNullable, await safeResponseJson(res,), null, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

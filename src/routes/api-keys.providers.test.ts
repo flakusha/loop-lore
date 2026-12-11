@@ -22,17 +22,19 @@ import { uid, } from "../utils";
 import { apiKeysRoutes, } from "./api-keys";
 
 /**
+ * @param enabled - whether the BYO API key feature is enabled
  * @returns a config with an openai-compatible, an anthropic and an ollama instance
  */
-function testConfig(): Config {
+function testConfig(enabled = true,): Config {
   return {
-    byoKey: { enabled: true, encryptionKey: "test-encryption-key-32-bytes!!", },
+    byoKey: { enabled, encryptionKey: "test-encryption-key-32-bytes!!", },
     generation: {
       providers: {
         openaiCompatible: [{ name: "test-prov", },],
         anthropic: { name: "anthropic", },
         ollamaNative: { name: "ollama-native", },
         sd: [{ name: "sd-remote", allowUserApiKey: true, },],
+        video: [{ name: "video-remote", },],
       },
     },
   } as unknown as Config;
@@ -44,7 +46,7 @@ function testConfig(): Config {
  * @param cfg
  * @returns the mounted api-keys app
  */
-function makeApp(db: Kysely<DB>, userId: string, cfg: Config,): Elysia {
+function makeApp(db: Kysely<DB>, userId: string | null, cfg: Config,): Elysia {
   return new Elysia({ name: "test-api-keys-providers", },)
     .derive({ as: "scoped", }, () => ({ userId, userRole: "user", }),)
     .use(apiKeysRoutes({ database: db, config: cfg, },),) as unknown as Elysia;
@@ -205,5 +207,77 @@ describe("BYO key store provider validation", () => {
     // Absent flag defaults to allowed — the historical default-allow rule.
     expect(findSdProviderInstance(cfg, "sd-default",)?.allowUserApiKey,).toBe(true,);
     expect(findSdProviderInstance(cfg, "sd-ghost",),).toBeUndefined();
+  });
+});
+
+describe("BYOK provider name list", () => {
+  let db: Kysely<DB>;
+  const userId = uid();
+
+  beforeAll(async () => {
+    createLogger({ level: "error", },);
+    ({ db, } = await createTestDb());
+    await insertUsers(db, `user-${userId}`, "Key User", { id: userId, } as never,);
+  },);
+
+  afterAll(async () => {
+    await db.destroy();
+  },);
+
+  test("a signed-in non-admin user gets the sorted union of every eligible instance", async () => {
+    const app = makeApp(db, userId, testConfig(),);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/user-api-keys/providers",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body: { providers: string[] } = await res.json();
+
+    // chat + image + video instances, sorted and de-duplicated.
+    expect(body.providers,).toEqual([
+      "anthropic",
+      "ollama-native",
+      "sd-remote",
+      "test-prov",
+      "video-remote",
+    ],);
+  });
+
+  test("a signed-in user gets 403 when the BYO feature is disabled", async () => {
+    const app = makeApp(db, userId, testConfig(false,),);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/user-api-keys/providers",),
+    );
+
+    expect(res.status,).toBe(403,);
+    const body: { error?: string } = await res.json();
+    expect(body.error,).toBe("BYO API key feature is disabled",);
+  });
+
+  test("an anonymous caller is rejected with 401", async () => {
+    const app = makeApp(db, null, testConfig(),);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/user-api-keys/providers",),
+    );
+
+    expect(res.status,).toBe(401,);
+  });
+
+  test("the listing carries provider names only — no key material", async () => {
+    const app = makeApp(db, userId, testConfig(),);
+
+    const res = await app.handle(
+      new Request("http://localhost/api/user-api-keys/providers",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body: { providers: string[] } = await res.json();
+
+    expect(Object.keys(body,).sort(),).toEqual(["meta", "providers",],);
+    expect(body.providers.every((name,) => typeof name === "string"),).toBe(true,);
+    expect(JSON.stringify(body,),).not.toMatch(/api[_-]?key|secret/i,);
   });
 });

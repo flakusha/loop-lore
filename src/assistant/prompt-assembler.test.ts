@@ -27,10 +27,13 @@ import {
   insertChatParticipants,
   insertChats,
   insertMessages,
+  insertPersonas,
   insertUsers,
 } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
 import { PromptAssembler, } from "./prompt-assembler";
+import { PROMPT_SECTIONS, } from "./prompt/registry";
+import { cacheBandForSection, } from "./prompt/types";
 
 const EMOTION_SENTINEL = "Current emotional state:";
 
@@ -108,6 +111,48 @@ describe("PromptAssembler emotion wiring", () => {
     // The same assemble without userId (legacy callers) must stay inert.
     const withoutUser = await assembler.assemble({ actorId, chatId, modelId: "mock", },);
     expect(withoutUser.messages.some((m,) => m.content.includes("user_persona",)),).toBe(false,);
+  });
+
+  test("impersonation wins over persona in the assembled prompt", async () => {
+    const scopedUserId = uid();
+    const scopedChatId = uid();
+    await insertUsers(db, `persona-${scopedUserId}`, "Persona User", { id: scopedUserId, } as never,);
+    await insertActors(db, "Persona User", {
+      id: scopedUserId as never,
+      user_id: scopedUserId,
+      owner_id: scopedUserId,
+    },);
+
+    const heroId = uid();
+    await insertActors(db, "Impersonated Hero", {
+      id: heroId as never,
+      description: "Hero description.",
+    },);
+
+    const personaId = await insertPersonas(db, scopedUserId, "Chosen Persona", {
+      description: "Persona description.",
+    },);
+
+    await insertChats(db, "Persona chat", scopedUserId, { id: scopedChatId, } as never,);
+    await insertChatParticipants(db, scopedChatId, actorId,);
+    await insertChatParticipants(db, scopedChatId, scopedUserId, {
+      impersonate_actor_id: heroId,
+      persona_id: personaId,
+    },);
+
+    const assembler = new PromptAssembler(db,);
+    const assembled = await assembler.assemble({
+      actorId,
+      chatId: scopedChatId,
+      modelId: "mock",
+      userId: scopedUserId,
+    },);
+
+    const personaMsg = assembled.messages.find((m,) => m.content.includes("user_persona",));
+    expect(personaMsg,).toBeDefined();
+    expect(String(personaMsg?.content,),).toContain("Name: Impersonated Hero",);
+    expect(String(personaMsg?.content,),).not.toContain("Chosen Persona",);
+    expect(String(personaMsg?.content,),).not.toContain("Persona description.",);
   });
 });
 
@@ -327,6 +372,28 @@ describe("PromptAssembler two-tier custom instructions", () => {
   });
 });
 
+describe("prompt section cache order", () => {
+  test("classifies history, live context, and stable instructions into separate cache bands", () => {
+    expect(cacheBandForSection("system",),).toBe("stable",);
+    expect(cacheBandForSection("chatHistory",),).toBe("conversation",);
+    expect(cacheBandForSection("lore",),).toBe("volatile",);
+    expect(cacheBandForSection("dynamicContext",),).toBe("volatile",);
+    expect(cacheBandForSection("postHistory",),).toBe("volatile",);
+  });
+
+  test("volatile sections follow chat history and precede post-history", () => {
+    const names = PROMPT_SECTIONS.map((section,) => section.name);
+    const historyIndex = names.indexOf("chatHistory",);
+    const postHistoryIndex = names.indexOf("postHistory",);
+
+    expect(names.indexOf("examples",),).toBeLessThan(historyIndex,);
+    for (const name of ["dynamicContext", "recentEvents", "interactionContext",]) {
+      expect(names.indexOf(name,),).toBeGreaterThan(historyIndex,);
+      expect(names.indexOf(name,),).toBeLessThan(postHistoryIndex,);
+    }
+  });
+});
+
 describe("PromptAssembler post-history position", () => {
   let db: Kysely<DB>;
   let sqlite: Database;
@@ -410,9 +477,29 @@ describe("PromptAssembler post-history position", () => {
       expect(idx,).toBeLessThan(postHistoryIdx,);
     }
 
+    const dynamicContextIdx = assembled.messages.findIndex(
+      (m,) => typeof m.content === "string" && m.content.includes("[Current date:",),
+    );
+
+    expect(dynamicContextIdx,).toBeGreaterThanOrEqual(0,);
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      const idx = assembled.messages.findIndex((m,) => m.content === needle);
+      expect(idx,).toBeLessThan(dynamicContextIdx,);
+    }
+
+    expect(dynamicContextIdx,).toBeLessThan(postHistoryIdx,);
+
     // The post-history message must be the last message in the assembled
     // prompt — there are no trailing sections after it.
     expect(postHistoryIdx,).toBe(assembled.messages.length - 1,);
+
+    for (const needle of ["first user turn", "first assistant turn", "second user turn",]) {
+      expect(assembled.messages.find((m,) => m.content === needle)?.cacheBand,).toBe("conversation",);
+    }
+
+    expect(assembled.messages[dynamicContextIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages[postHistoryIdx]?.cacheBand,).toBe("volatile",);
+    expect(assembled.messages.find((m,) => m.role === "system")?.cacheBand,).toBe("stable",);
   });
 });
 

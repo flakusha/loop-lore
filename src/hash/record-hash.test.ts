@@ -106,6 +106,10 @@ describe("computeRecordHash", () => {
     expect(before,).not.toBe(manualV2,);
   });
 
+  test("a caller-supplied v cannot override the envelope version", () => {
+    expect(computeRecordHash(table, pk, { ...inputs, v: 99, },),).toBe(computeRecordHash(table, pk, inputs,),);
+  });
+
   test("different PK gives different hash", () => {
     expect(computeRecordHash(table, pk, inputs,),).not.toBe(computeRecordHash(table, "m-2", inputs,),);
   });

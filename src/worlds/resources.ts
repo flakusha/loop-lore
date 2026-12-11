@@ -27,18 +27,18 @@
  * (`./resource-node`). This module is the public surface.
  */
 import type { Kysely, } from "kysely";
+import { mulberry32, } from "../autonomy/rng";
 import { NodeInstanceState, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { emitWorldEvent, } from "../rpg/world-discovery/events";
 import { discoveryDb, } from "../rpg/world-discovery/types";
-import { jsonParseOr, jsonStringifyOr, } from "../utils";
+import { jsonStringifyOr, } from "../utils";
 import {
   calculateExtractionDifficulty,
   type ExtractionActorModifiers,
   type ExtractionNodeState,
   type ExtractionYieldEntry,
-  mulberry32,
   ResourceError,
   rollExtraction,
 } from "./resource-core";
@@ -219,7 +219,6 @@ export async function attemptExtraction(
 }
 
 /**
-// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * Restore every node in ONE world whose respawn window has elapsed.
  *
  * Respects the def's `respawn_time_seconds` through the instance's `respawn_at`:
@@ -256,16 +255,11 @@ export async function regenerateResources(
   return { regenerated, };
 }
 
-/** Decode a stored `extraction_rolls.yield` blob back into entries. */
-export function parseStoredYield(raw: string,): ExtractionYieldEntry[] {
-  return jsonParseOr<ExtractionYieldEntry[]>(raw, [],);
-}
-
 /** Re-exported so callers get the whole extraction surface from one module. */
+export { mulberry32, } from "../autonomy/rng";
 export {
   calculateExtractionDifficulty,
   MAX_ABILITY_BONUS,
-  mulberry32,
   ResourceError,
   rollExtraction,
 } from "./resource-core";

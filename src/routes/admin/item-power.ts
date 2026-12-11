@@ -6,6 +6,7 @@ import { ItemVisibility, } from "../../db/enums";
 import { rankItemPower, } from "../../story/items/balance";
 import type { ItemDefinition, ItemInstance, } from "../../story/items/types";
 import { jsonParseOr, } from "../../utils";
+import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, WorldIdParams, } from "../../validation/schemas";
 import {
   jsonResponse,
@@ -24,8 +25,8 @@ const MAX_LIMIT = 200;
  */
 function parseLimit(raw: string | null,): number {
   if (raw === null) { return DEFAULT_LIMIT; }
-  const parsed = Number.parseInt(raw, 10,);
-  if (!Number.isFinite(parsed,) || parsed <= 0) { return DEFAULT_LIMIT; }
+  const parsed = parseIntOr(raw, DEFAULT_LIMIT,);
+  if (parsed <= 0) { return DEFAULT_LIMIT; }
   return Math.min(parsed, MAX_LIMIT,);
 }
 

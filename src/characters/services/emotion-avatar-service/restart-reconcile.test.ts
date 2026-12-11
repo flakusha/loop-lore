@@ -16,20 +16,26 @@
  * state instead of hanging.
  */
 import { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { resolveInstanceSlug, } from "../../../config/state-dir";
 import { createSqliteDialect, } from "../../../db/index";
 import { runMigrations, } from "../../../db/migrate";
 import type { DB, } from "../../../db/schema";
 import { createLogger, } from "../../../logger";
 import { handleJobStream, } from "../../../routes/character-emotion-avatars-stream";
+import { createTestDb, destroyTestDb, type TestDb, } from "../../../test-utils/create-test-db";
+import { insertActors, } from "../../../test-utils/insert-helpers";
 import { createGenerationJobRecord, EMOTION_AVATAR_JOB_KIND, getGenerationJobRecord, } from "./job-records";
 import { getJob, listJobs, } from "./job-store";
 import { reconcileInterruptedJobs, RESTART_INTERRUPTED_REASON, } from "./restart-reconcile";
 import type { BatchJobId, } from "./types";
+
+// File-backed DB setup per case plus a polling SSE wait; a loaded run exceeds bun's 5s default.
+setDefaultTimeout(30_000,);
 
 createLogger({ level: "error", },);
 
@@ -198,7 +204,7 @@ describe("emotion-avatar job restart reconciliation", () => {
 
     // ── Session 2: fresh handle + migrations + the startup sweep. ──
     db = await openDb();
-    const summary = await reconcileInterruptedJobs(db,);
+    const summary = await reconcileInterruptedJobs(db, { instanceSlug: resolveInstanceSlug(), },);
     expect(summary.interrupted,).toBe(1,);
     expect(summary.cached,).toBe(2,);
 
@@ -270,9 +276,9 @@ describe("emotion-avatar job restart reconciliation", () => {
         startedAt: new Date().toISOString(),
       },);
 
-      const first = await reconcileInterruptedJobs(idemDb,);
+      const first = await reconcileInterruptedJobs(idemDb, { instanceSlug: resolveInstanceSlug(), },);
       expect(first.interrupted,).toBe(1,);
-      const second = await reconcileInterruptedJobs(idemDb,);
+      const second = await reconcileInterruptedJobs(idemDb, { instanceSlug: resolveInstanceSlug(), },);
       expect(second.interrupted,).toBe(0,);
       expect(second.cached,).toBe(1,);
 
@@ -382,7 +388,7 @@ describe("emotion-avatar job restart reconciliation", () => {
         startedAt: new Date().toISOString(),
       },);
 
-      await reconcileInterruptedJobs(sseDb,);
+      await reconcileInterruptedJobs(sseDb, { instanceSlug: resolveInstanceSlug(), },);
     } finally {
       await sseDb.destroy();
       rmSync(dir, { recursive: true, force: true, },);
@@ -405,5 +411,126 @@ describe("emotion-avatar job restart reconciliation", () => {
     expect(text,).toContain("event: progress",);
     expect(text,).toContain('"status":"failed"',);
     expect(text,).toContain("event: done",);
+  });
+});
+
+describe("instance-scoped emotion-avatar job sweep", () => {
+  let fixture: TestDb;
+  let db: Kysely<DB>;
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    db = fixture.db;
+  },);
+
+  afterEach(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  const insertJob = async (id: string, actorId: string,): Promise<void> => {
+    await createGenerationJobRecord(db, {
+      id,
+      kind: EMOTION_AVATAR_JOB_KIND,
+      actorId,
+      payload: { emotions: ["happy",], baseAvatarId: "avatar-base", },
+      startedAt: new Date().toISOString(),
+    },);
+  };
+
+  const selectJob = async (id: string,): Promise<Record<string, unknown>> => {
+    return await db.selectFrom("generation_jobs",).selectAll().where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+  };
+
+  /** Stamp `owner_slug` on a seeded job row. */
+  const stampOwner = async (id: string, ownerSlug: string | null,): Promise<void> => {
+    await db.updateTable("generation_jobs",).set({ owner_slug: ownerSlug, },)
+      .where("id", "=", id,).execute();
+  };
+
+  test("fails rows owned by the sweeping instance and ownerless rows", async () => {
+    const actorId = await insertActors(db, "sweep-actor",);
+    const own = "job-sweep-own";
+    const orphan = "job-sweep-orphan";
+    await insertJob(own, actorId,);
+    await insertJob(orphan, actorId,);
+    await stampOwner(own, "instance-b",);
+    await stampOwner(orphan, null,);
+
+    const summary = await reconcileInterruptedJobs(db, { instanceSlug: "instance-b", },);
+
+    expect(summary.interrupted,).toBe(2,);
+    expect((await selectJob(own,)).status,).toBe("failed",);
+    expect((await selectJob(orphan,)).status,).toBe("failed",);
+  });
+
+  test("leaves a sibling instance's rows untouched", async () => {
+    const actorId = await insertActors(db, "sweep-actor-sibling",);
+    const sibling = "job-sweep-sibling";
+    await insertJob(sibling, actorId,);
+    await stampOwner(sibling, "instance-a",);
+    const before = await selectJob(sibling,);
+
+    const summary = await reconcileInterruptedJobs(db, { instanceSlug: "instance-b", },);
+
+    expect(summary.interrupted,).toBe(0,);
+    expect(await selectJob(sibling,),).toEqual(before,);
+  });
+
+  test("with instanceSlug null sweeps ownerless rows only", async () => {
+    const actorId = await insertActors(db, "sweep-actor-null",);
+    const orphan = "job-sweep-null-orphan";
+    const sibling = "job-sweep-null-sibling";
+    await insertJob(orphan, actorId,);
+    await insertJob(sibling, actorId,);
+    await stampOwner(orphan, null,);
+    await stampOwner(sibling, "instance-a",);
+
+    const summary = await reconcileInterruptedJobs(db, { instanceSlug: null, },);
+
+    expect(summary.interrupted,).toBe(1,);
+    expect((await selectJob(orphan,)).status,).toBe("failed",);
+    expect((await selectJob(sibling,)).status,).toBe("running",);
+  });
+
+  test("createGenerationJobRecord stamps the resolved instance slug", async () => {
+    const actorId = await insertActors(db, "sweep-actor-stamp",);
+    const previous = { instance: process.env.LOOP_LORE_INSTANCE, };
+    process.env.LOOP_LORE_INSTANCE = "instance-b";
+    try {
+      await insertJob("job-sweep-stamped", actorId,);
+    } finally {
+      if (previous.instance === undefined) {
+        delete process.env.LOOP_LORE_INSTANCE;
+      } else {
+        process.env.LOOP_LORE_INSTANCE = previous.instance;
+      }
+    }
+
+    expect((await selectJob("job-sweep-stamped",)).owner_slug,).toBe("instance-b",);
+  });
+
+  test("createGenerationJobRecord leaves owner_slug NULL when identity is unstable", async () => {
+    const actorId = await insertActors(db, "sweep-actor-unstable",);
+    const previous = { instance: process.env.LOOP_LORE_INSTANCE, port: process.env.PORT, };
+    delete process.env.LOOP_LORE_INSTANCE;
+    process.env.PORT = "0";
+    try {
+      await insertJob("job-sweep-unstable", actorId,);
+    } finally {
+      if (previous.instance === undefined) {
+        delete process.env.LOOP_LORE_INSTANCE;
+      } else {
+        process.env.LOOP_LORE_INSTANCE = previous.instance;
+      }
+
+      if (previous.port === undefined) {
+        delete process.env.PORT;
+      } else {
+        process.env.PORT = previous.port;
+      }
+    }
+
+    expect((await selectJob("job-sweep-unstable",)).owner_slug,).toBeNull();
   });
 });

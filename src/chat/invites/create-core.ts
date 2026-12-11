@@ -12,7 +12,7 @@ import type { DB, } from "../../db/schema";
 import { uid, } from "../../utils";
 import { parseExpiryMs, } from "../../utils/date";
 import { generateInviteCode, } from "./code";
-import type { InviteError, } from "./types";
+import type { InviteResult, } from "./types";
 
 export type InviteTableName = "chat_invites" | "world_invites";
 export type InviteScopeId = string;
@@ -31,9 +31,7 @@ export interface CreateInviteParams<Input extends InviteCreateCommon,> {
   resolveScope: ResolveScope<Input>;
 }
 
-export type InviteResult<T,> =
-  | { ok: true; value: T }
-  | { ok: false; error: InviteError };
+export type { InviteResult, };
 
 /**
  * @param {CreateInviteParams<Input>} params

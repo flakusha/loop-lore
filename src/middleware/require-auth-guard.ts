@@ -19,6 +19,8 @@ export interface GuardIdentity {
 interface AllowEntry {
   method: string;
   prefix: string;
+  /** Match the pathname EXACTLY — no subpath under the prefix is allowed. */
+  exact?: boolean;
 }
 
 const PUBLIC_ENTRIES: readonly AllowEntry[] = [
@@ -30,6 +32,17 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "POST", prefix: "/api/v1/demo-login", },
   { method: "POST", prefix: "/api/auth/logout", },
   { method: "POST", prefix: "/api/v1/auth/logout", },
+  // Public account-code flows: logged-out callers only (account-code-routes).
+  // EXACT match: a prefix match would leave every subpath under these
+  // routes unauthenticated at the central guard.
+  { method: "POST", prefix: "/api/auth/email/verify/request", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/email/verify/request", exact: true, },
+  { method: "POST", prefix: "/api/auth/email/verify", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/email/verify", exact: true, },
+  { method: "POST", prefix: "/api/auth/password/forgot", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/password/forgot", exact: true, },
+  { method: "POST", prefix: "/api/auth/password/reset", exact: true, },
+  { method: "POST", prefix: "/api/v1/auth/password/reset", exact: true, },
   { method: "GET", prefix: "/health/live", },
   { method: "GET", prefix: "/health/ready", },
   { method: "GET", prefix: "/api/health", },
@@ -54,6 +67,19 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "POST", prefix: "/api/v1/battle/weather", },
   // HMAC trust (not session): verified per-request inside the handler.
   { method: "POST", prefix: "/api/v1/integrations/webhooks/", },
+  // RSI agent tokens (agent-api-router ticket): authority IS the presented
+  // bearer token, verified per-request by requireAgentScope inside the agent
+  // surface (401 unknown/revoked, 403 wrong scope) — never the session chain.
+  { method: "GET", prefix: "/api/agent/", },
+  { method: "GET", prefix: "/api/v1/agent/", },
+  { method: "POST", prefix: "/api/agent/", },
+  { method: "POST", prefix: "/api/v1/agent/", },
+  { method: "PUT", prefix: "/api/agent/", },
+  { method: "PUT", prefix: "/api/v1/agent/", },
+  { method: "PATCH", prefix: "/api/agent/", },
+  { method: "PATCH", prefix: "/api/v1/agent/", },
+  { method: "DELETE", prefix: "/api/agent/", },
+  { method: "DELETE", prefix: "/api/v1/agent/", },
   // Peer-credential trust: PSK proof / peer credential checked in-handler.
   { method: "POST", prefix: "/api/mesh-reserve", },
   { method: "POST", prefix: "/api/mesh-deliver", },
@@ -65,6 +91,11 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "GET", prefix: "/api/v1/emoji", },
   { method: "GET", prefix: "/api/i18n/locales", },
   { method: "GET", prefix: "/api/v1/i18n/locales", },
+  // RSI agent surface: bearer-token trust, verified in the route's own
+  // requireAgentScope guard. The session guard must not reject these first.
+  { method: "GET", prefix: "/api/v1/agent/whoami", },
+  { method: "POST", prefix: "/api/v1/agent/worktrees", },
+  { method: "POST", prefix: "/api/v1/agent/check", },
   { method: "GET", prefix: "/api/local-inference/manifest", },
   { method: "GET", prefix: "/api/v1/local-inference/manifest", },
   { method: "GET", prefix: "/api/local-inference/capability", },
@@ -163,7 +194,10 @@ function isNonApiGet(method: string, pathname: string,): boolean {
  *   or sits under `integrations` but outside `integrations/webhooks/`
  */
 export function isIntegrationAgentPath(pathname: string,): boolean {
-  const stripped = stripApiVersion(pathname,);
+  // Ignore ONE trailing slash so `/capabilities/` authorizes like
+  // `/capabilities`; no other normalization (root, doubled slashes, case).
+  const normalized = pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+  const stripped = stripApiVersion(normalized,);
   if (stripped === null) { return false; }
   // `stripApiVersion` keeps the leading slash: "/integrations/...". Segment-
   // exact, so lookalikes like `/integrations-webhooks` never match.
@@ -172,7 +206,10 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
     return false;
   }
 
-  return !stripped.startsWith("/integrations/webhooks/",);
+  // Webhook receivers stay off-limits in BOTH slash forms: the normalization
+  // above turns `/integrations/webhooks/` into the bare directory, which the
+  // prefix test alone would no longer exclude.
+  return stripped !== "/integrations/webhooks" && !stripped.startsWith("/integrations/webhooks/",);
 }
 
 /**
@@ -189,6 +226,24 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
  * dispatch: an `/api/v1/...` request matches a plugin route registered
  * with or without the plugin's own `/api` prefix.
  */
+/**
+ * Segment-exact path match for a registered plugin route: every segment must
+ * be equal, and a `:name` route segment matches any one path segment. Used
+ * instead of a substring test so `/plugin` never matches `/plugin-extra` and
+ * parameterized open routes (`/plugin/:id`) are honored.
+ * @param path - normalized request path
+ * @param routePath - normalized registered route path
+ */
+export function matchesPluginRoutePath(path: string, routePath: string,): boolean {
+  const pathSegments = path.split("/",);
+  const routeSegments = routePath.split("/",);
+  if (pathSegments.length !== routeSegments.length) { return false; }
+
+  return routeSegments.every(
+    (segment, index,) => segment.startsWith(":",) || segment === pathSegments[index],
+  );
+}
+
 function isOpenPluginRoute(method: string, pathname: string,): boolean {
   const normalized = normalizePluginRoutePath(pathname,);
   const stripped = pathname.startsWith("/api/v1/",)
@@ -203,7 +258,7 @@ function isOpenPluginRoute(method: string, pathname: string,): boolean {
     if (route.method !== method) { continue; }
 
     const routePath = normalizePluginRoutePath(route.path,);
-    if (!stripped.includes(routePath,)) { continue; }
+    if (!stripped.some((candidate,) => matchesPluginRoutePath(candidate, routePath,))) { continue; }
 
     if (route.requiresAuth === true) { return false; }
 
@@ -215,15 +270,24 @@ function isOpenPluginRoute(method: string, pathname: string,): boolean {
   return false;
 }
 
+/** Whether a pathname matches one allowlist entry (exact entries match the
+ * prefix path only; prefix entries also match their subpaths). */
+function matchesAllowEntry(entry: AllowEntry, pathname: string,): boolean {
+  const base = entry.prefix.endsWith("/",) ? entry.prefix.slice(0, -1,) : entry.prefix;
+  // Ignore ONE trailing slash so `/x/` and `/x` authorize identically; no
+  // other normalization (no case folding, no prefix widening).
+  const path = pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+  if (entry.exact) { return path === base; }
+
+  return path === base || path.startsWith(base + "/",);
+}
+
 export function isAllowlisted(method: string, pathname: string, userRole: string | null,): boolean {
   const upper = method.toUpperCase();
 
   for (const entry of PUBLIC_ENTRIES) {
     if (upper !== entry.method) { continue; }
-
-    const p = entry.prefix;
-    const base = p.endsWith("/",) ? p.slice(0, -1,) : p;
-    if (pathname === base || pathname.startsWith(base + "/",)) { return true; }
+    if (matchesAllowEntry(entry, pathname,)) { return true; }
   }
 
   if (upper === "OPTIONS" || upper === "HEAD") { return true; }

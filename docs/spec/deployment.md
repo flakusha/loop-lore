@@ -7,13 +7,13 @@
 
 ## Overview
 
-Loop-lore supports two database backends — SQLite (WAL mode, single instance) and Postgres (remote, multi-instance) — with different ACID guarantees. This spec is the authoritative reference for operators choosing a backend and understanding what integrity guarantees they get.
+The only operational database backend is SQLite (bun:sqlite via Kysely, WAL mode, single instance). A Postgres backend (remote, multi-instance) is **planned, not operational** — until a Postgres dialect/driver lands, the runtime ignores an unsupported `db.type` and boots on SQLite regardless (see `validateDatabaseSafety()` in `packages/core/src/config/load/safety.ts`, re-exported by `src/config/load/safety.ts`). The comparisons below record design intent for both backends so the target guarantees stay visible.
 
 The backend is selected via `type` in `src/config/sections/database.ts`. The config loader enforces safety guards (`validateDatabaseSafety()` in `src/config/load/safety.ts`) that reject unsafe combinations at startup.
 
 ## ACID Guarantees by Backend
 
-| Property             | SQLite (WAL, single instance)             | Postgres (remote, multi-instance)                |
+| Property             | SQLite (WAL, single instance)             | Postgres (remote, multi-instance) — planned      |
 | -------------------- | ----------------------------------------- | ------------------------------------------------ |
 | Atomicity            | ✅ per transaction                        | ✅ per transaction                               |
 | Consistency          | ✅ (FK/CHECK enforced)                    | ✅ (FK/CHECK + richer constraints)               |
@@ -22,9 +22,9 @@ The backend is selected via `type` in `src/config/sections/database.ts`. The con
 | Concurrent writers   | ❌ serializes to 1 writer                 | ✅ many writers, row-level locks                 |
 | Multi-container safe | ❌ locking breaks over NFS/shared volumes | ✅ designed for networked access                 |
 | Migration leadership | N/A (single instance)                     | 🔜 planned via `pg_advisory_lock` (Epic 26)      |
-| Recommended for      | A, B                                      | C, D, E                                          |
+| Recommended for      | A, B (only operational backend)           | C, D, E (planned)                                |
 
-**Consequence:** Topologies D/E are Postgres-only. SQLite is correct only for A/B. `row_version` gives row-level optimistic concurrency on either backend once Phase 2 enforces it.
+**Consequence:** Topologies D/E are Postgres-only and therefore **planned, not operational** — the runtime opens SQLite only, so multi-instance topologies cannot run until the Postgres backend lands. SQLite is correct only for A/B. `row_version` gives row-level optimistic concurrency on either backend once Phase 2 enforces it.
 
 ## Write-Path Notes
 
@@ -47,11 +47,11 @@ A zero-row result indicates a stale write — the row was modified by another tr
 ### Transaction Boundaries
 
 - **SQLite (WAL):** Single writer at a time. Readers do not block writers (WAL mode). Transactions are serializable by file lock.
-- **Postgres:** MVCC snapshot isolation. Concurrent writers proceed with row-level locks. Deadlocks possible under high contention — `pg_advisory_lock` for migration leadership is planned (Epic 26).
+- **Postgres (planned, not operational):** MVCC snapshot isolation. Concurrent writers proceed with row-level locks. Deadlocks possible under high contention — `pg_advisory_lock` for migration leadership is planned (Epic 26).
 
 ### Multi-Container Safety
 
-SQLite file-locking is unsafe over network filesystems (NFS, EFS, shared container volumes). The config loader (`src/config/load/safety.ts`) rejects `type=sqlite` when `INSTANCE_COUNT > 1` or `UNSAFE_SQLITE_MULTIINSTANCE` is set. Postgres is designed for networked access and is the only safe choice for multi-container deployments.
+SQLite file-locking is unsafe over network filesystems (NFS, EFS, shared container volumes). The config loader (`packages/core/src/config/load/safety.ts`) rejects `type=sqlite` when `INSTANCE_COUNT > 1`; `UNSAFE_SQLITE_MULTIINSTANCE=true` does not lift this guard — it also aborts startup when SQLite is configured. Postgres is designed for networked access and, once its backend lands, will be the safe choice for multi-container deployments (until then, one SQLite instance per database file is the only supported shape).
 
 ## Backend Selection Guidance
 
@@ -59,13 +59,13 @@ SQLite file-locking is unsafe over network filesystems (NFS, EFS, shared contain
 | -------- | -- | ------- | --------- | ----- |
 | Local solo | A | SQLite | 1 (Bun process) | ✅ |
 | Single container / binary | B | SQLite | 1 | ✅ |
-| Docker Compose | C | Postgres | 1 app + 1 PG | ✅ |
-| Reverse proxy + N app | D | Postgres | N app + 1 PG (or pooler) | ✅ |
-| Kubernetes | E | Postgres (StatefulSet or managed) | N replicas + Ingress | ✅ |
+| Docker Compose | C | Postgres (planned) | 1 app + 1 PG | 🔜 planned |
+| Reverse proxy + N app | D | Postgres (planned) | N app + 1 PG (or pooler) | 🔜 planned |
+| Kubernetes | E | Postgres (StatefulSet or managed) — planned | N replicas + Ingress | 🔜 planned |
 
-**Hard rule:** Topologies D and E require `type=postgres`. SQLite is single-writer — valid only for A/B. Mixing SQLite + N instances is rejected at startup by `validateDatabaseSafety()`.
+**Hard rule:** Topologies D and E are reserved for the planned `type=postgres` backend and cannot run today — the runtime opens SQLite only (`src/db/index.ts`, `bun:sqlite`). SQLite is single-writer — valid only for A/B. Mixing SQLite + N instances is rejected at startup by `validateDatabaseSafety()`.
 
-**Network filesystem warning:** When SQLite WAL path is on a network filesystem (NFS/EFS/etc.), the server logs a warning. Use Postgres for any networked storage.
+**Network filesystem warning:** When SQLite WAL path is on a network filesystem (NFS/EFS/etc.), the server logs a warning. Once the Postgres backend lands it will be the right choice for networked storage; until then, keep SQLite on local disk.
 
 ## Related Specs
 

@@ -8,12 +8,10 @@
  * Exposes the EmotionAvatarService for character-specific emotion variants.
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { AvatarService, } from "../characters/services/avatar-service";
 import { EmotionAvatarService, } from "../characters/services/emotion-avatar-service";
 import { INVALID_SEED_MESSAGE, isValidSeed, } from "../characters/services/emotion-avatar-service/seed";
 import { EmotionType, } from "../db/enums";
-import type { DB, } from "../db/schema";
 import {
   EmotionAvatarActorParams,
   ErrorResponse,
@@ -26,11 +24,12 @@ import {
   jsonCreated,
   jsonError,
   jsonResponse,
-  requireUserId,
+  withUserAuth,
 } from "./http-utils";
 
 import { handleJobStream, } from "./character-emotion-avatars-stream";
 import { validateEmotionsParam, } from "./character-emotions/emotion-request";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /**
  * Character Emotion Avatars Routes
@@ -38,10 +37,6 @@ import { validateEmotionsParam, } from "./character-emotions/emotion-request";
  * API endpoints for emotion avatar batch generation and management.
  * Exposes the EmotionAvatarService for character-specific emotion variants.
  */
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 /**
  * Map the endpoint's seedStrategy string onto the service option.
@@ -246,29 +241,25 @@ export function characterEmotionAvatarsRoutes(opts: HandlerOpts, prefix = "/api"
       },
     },)
     // ── Get emotion prompt modifier ──────────────────────────────
-    .get(`${prefix}/emotions/prompt-modifier/:emotion`, (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+    .get(`${prefix}/emotions/prompt-modifier/:emotion`, (ctx: any,) =>
+      withUserAuth(ctx, async (_userId,) => {
+        const { emotion, } = ctx.params as { emotion: string };
+        const validEmotions = Object.values(EmotionType,) as string[];
+        if (!validEmotions.includes(emotion,)) {
+          return jsonError({ message: `Invalid emotion: ${emotion}`, status: HttpStatus.BadRequest, },);
+        }
 
-      const { emotion, } = ctx.params as { emotion: string };
-      const validEmotions = Object.values(EmotionType,) as string[];
-      if (!validEmotions.includes(emotion,)) {
-        return jsonError({ message: `Invalid emotion: ${emotion}`, status: HttpStatus.BadRequest, },);
-      }
-
-      const modifier = emotionAvatarService.getEmotionPromptModifier(emotion as EmotionType,);
-      return jsonResponse({ emotion, modifier, },);
-    },)
+        const modifier = emotionAvatarService.getEmotionPromptModifier(emotion as EmotionType,);
+        return jsonResponse({ emotion, modifier, },);
+      },),)
     // ── List available emotion types ───────────────────────────
-    .get(`${prefix}/emotions/types`, (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (typeof userId !== "string") { return userId; }
+    .get(`${prefix}/emotions/types`, (ctx: any,) =>
+      withUserAuth(ctx, async (_userId,) => {
+        const emotions = Array.from(Object.values(EmotionType,), (emotion,) => ({
+          value: emotion,
+          displayName: emotion.charAt(0,).toUpperCase() + emotion.slice(1,),
+        }),);
 
-      const emotions = Array.from(Object.values(EmotionType,), (emotion,) => ({
-        value: emotion,
-        displayName: emotion.charAt(0,).toUpperCase() + emotion.slice(1,),
-      }),);
-
-      return jsonResponse(emotions,);
-    },);
+        return jsonResponse(emotions,);
+      },),);
 }

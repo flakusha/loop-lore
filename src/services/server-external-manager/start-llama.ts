@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { spawn, } from "bun";
-import { readFileSync, } from "node:fs";
+import { mkdirSync, readFileSync, } from "node:fs";
 import { homedir, } from "node:os";
-import { resolve, } from "node:path";
+import { join, resolve, } from "node:path";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import {
   BINARY_CANDIDATES,
+  binaryResolutionHint,
   findBinary,
   isHuggingFaceRef,
   isPortFree,
   waitForHealth,
   waitForPort,
 } from "../external-server-utils";
+import { spawnLogged, } from "./spawn-logged";
 import type {
   LlamaCppOptions,
   LlamaSwapOptions,
@@ -92,6 +94,20 @@ function appendLlamaAdvancedArgs(args: string[], opts: LlamaCppOptions,): void {
 }
 
 /**
+ * Resolve the slot-state directory when slot persistence is enabled: the
+ * repo convention is `<instance state dir>/llama-slots`, created on demand.
+ * @param opts
+ * @returns the directory path, or undefined when slotPersistence is off
+ * @throws {Error} when the directory cannot be created (filesystem error)
+ */
+function resolveSlotSavePath(opts: LlamaCppOptions,): string | undefined {
+  if (!opts.slotPersistence) { return undefined; }
+  const dir = join(resolveInstanceDir(), "llama-slots",);
+  mkdirSync(dir, { recursive: true, },);
+  return dir;
+}
+
+/**
  * Start llama.cpp server on given port.
  * modelPath accepts local path (/path/to/model.gguf) or HuggingFace ID (org/repo:quant).
  * Skips (returns null) if binary not found or port unavailable.
@@ -103,10 +119,11 @@ export async function startLlamaCpp(
   host: ServerExternalHost,
   opts: LlamaCppOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("llama-cpp",);
+  const binary = findBinary("llama-cpp", { binaryPath: opts.binaryPath, },);
   if (!binary) {
     host.log.warn("llama-server not found in PATH — skipping auto-start", {
       binaryCandidates: BINARY_CANDIDATES["llama-cpp"],
+      hint: binaryResolutionHint("llama-cpp",),
     },);
 
     return null;
@@ -137,10 +154,12 @@ export async function startLlamaCpp(
   appendLlamaCacheArgs(args, opts,);
   appendLlamaSamplerArgs(args, opts,);
   appendLlamaAdvancedArgs(args, opts,);
+  const slotSavePath = resolveSlotSavePath(opts,);
+  if (slotSavePath) { args.push("--slot-save-path", slotSavePath,); }
 
   if (opts.extraArgs) { args.push(...opts.extraArgs,); }
 
-  const proc = spawn({ cmd: args, stdout: "pipe", stderr: "pipe", },);
+  const proc = spawnLogged({ cmd: args, name: "llama-cpp", host, },);
 
   const ready = await waitForHealth(`http://127.0.0.1:${opts.port}/health`, { timeoutMs: 120_000, },);
   if (!ready) {
@@ -155,6 +174,7 @@ export async function startLlamaCpp(
     port: opts.port,
     pid: proc.pid,
     startedAt: Date.now(),
+    launch: { kind: "llama-cpp", opts, },
   };
 
   host.instances.push(instance,);
@@ -172,9 +192,12 @@ export async function startLlamaSwap(
   host: ServerExternalHost,
   opts: LlamaSwapOptions,
 ): Promise<ServerInstance | null> {
-  const binary = findBinary("llama-swap",);
+  const binary = findBinary("llama-swap", { binaryPath: opts.binaryPath, },);
   if (!binary) {
-    host.log.warn("llama-swap not found in PATH — skipping auto-start",);
+    host.log.warn("llama-swap not found in PATH — skipping auto-start", {
+      hint: binaryResolutionHint("llama-swap",),
+    },);
+
     return null;
   }
 
@@ -189,10 +212,10 @@ export async function startLlamaSwap(
   }
 
   host.log.info("Starting llama-swap", { binary, config: resolvedConfig, port, },);
-  const proc = spawn({
+  const proc = spawnLogged({
     cmd: [binary, "--config", resolvedConfig, "--listen", `127.0.0.1:${port}`,],
-    stdout: "pipe",
-    stderr: "pipe",
+    name: "llama-swap",
+    host,
   },);
 
   // Probe the actual listening port (llama-swap has no guaranteed /health route).
@@ -209,6 +232,7 @@ export async function startLlamaSwap(
     port,
     pid: proc.pid,
     startedAt: Date.now(),
+    launch: { kind: "llama-swap", opts, },
   };
 
   host.instances.push(instance,);

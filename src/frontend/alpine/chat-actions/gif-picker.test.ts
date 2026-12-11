@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import "../i18n.test-helper";
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { gifPicker, type GifResult, } from "./gif-picker";
 
 import type { ApiFetchMock, Toast, } from "../../tests/test-types";
+
+// Serial: tests share the module-level fetch log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must precede importing ./gif-picker usage) ──
 let calls: { url: string; opts: RequestInit }[] = [];
@@ -73,10 +76,15 @@ function keyEvent(key: string,): KeyboardEvent {
 }
 
 const originalFetch = globalThis.fetch;
-let fetchHandler: (url: string,) => Promise<Response> = async () => new Response("x",);
+let fetchHandler: (url: string, init?: RequestInit,) => Promise<Response> = async () => new Response("x",);
+let lastFetchInit: RequestInit | undefined;
 
 beforeEach(() => {
-  globalThis.fetch = ((url: unknown,) => fetchHandler(String(url,),)) as typeof fetch;
+  lastFetchInit = undefined;
+  globalThis.fetch = ((url: unknown, init?: RequestInit,) => {
+    lastFetchInit = init;
+    return fetchHandler(String(url,), init,);
+  }) as typeof fetch;
 },);
 
 afterEach(() => {
@@ -190,6 +198,7 @@ describeOrSkip("gifPicker.insertGif", () => {
     await gifPicker.insertGif!.call(ctx as never, gif("a",),);
     expect(ctx.toasts,).toEqual([{ type: "error", message: "quota exceeded", },],);
     expect(ctx.pendingAssets,).toEqual([],);
+    expect(lastFetchInit?.signal,).toBeInstanceOf(AbortSignal,);
   });
 
   test("network failure surfaces the attach-failed toast", async () => {

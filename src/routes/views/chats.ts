@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Expression, type ExpressionBuilder, type Kysely, sql, type SqlBool, } from "kysely";
+import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
 import { parseIntOr, } from "../../utils/parse-number";
 import { enrichChats, renderChatListItems, } from "./chat-render";
@@ -29,12 +30,15 @@ function visibleToViewer(
   return (eb,) =>
     eb.or([
       eb("chats.created_by", "=", userId,),
-      eb.exists(
-        eb.selectFrom("chat_participants",)
-          .select("chat_participants.chat_id",)
-          .whereRef("chat_participants.chat_id", "=", "chats.id",)
-          .where("chat_participants.actor_id", "=", userId,),
-      ),
+      eb.and([
+        eb.exists(
+          eb.selectFrom("chat_participants",)
+            .select("chat_participants.chat_id",)
+            .whereRef("chat_participants.chat_id", "=", "chats.id",)
+            .where("chat_participants.actor_id", "=", userId,),
+        ),
+        chatsWithoutModerationBlock(userId,)(eb,),
+      ],),
     ],);
 }
 
@@ -113,7 +117,7 @@ async function serveChatsListDb(
 }
 
 /**
- * Fetch and project one page of chat-search results — the single data path
+ * Fetch and project one page of chat search results — the single data path
  * behind the htmx search fragment and the JSON view-model branch.
  * @param options
  * @returns the view-model both representations share
@@ -180,7 +184,7 @@ export async function loadChatsSearchViewModel(
 /**
  * @param database
  * @param params
- * @returns the paginated chat-search HTML fragment
+ * @returns the paginated chat search HTML fragment
  */
 async function serveChatsSearch(
   database: Kysely<DB>,

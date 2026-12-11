@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { ActorType, AgentType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -17,13 +18,18 @@ import {
   insertLocations,
   insertUsers,
 } from "../../test-utils/insert-helpers";
-import { updateImpersonation, } from "./participants";
+import { isChatManager, } from "./owners-core";
+import { isAssistantParticipant, updateAssistantImpersonation, updateImpersonation, } from "./participants";
 
 describe("updateImpersonation", () => {
   let db: Kysely<DB>;
   const userA: string = crypto.randomUUID();
   const userB: string = crypto.randomUUID();
   const heroActorId: string = crypto.randomUUID();
+  const assistantActorId: string = crypto.randomUUID();
+  const assistantHeroId: string = crypto.randomUUID();
+  const outsiderCharId: string = crypto.randomUUID();
+  const chatAssistant = crypto.randomUUID();
   const worldId = "test-world-impersonation";
   const otherWorldId = "test-world-impersonation-other";
   const chatWorld = crypto.randomUUID();
@@ -94,6 +100,32 @@ describe("updateImpersonation", () => {
     await insertChatParticipants(db, chatWorld2, userB, {},);
     await insertChatParticipants(db, chatOtherWorld, userB, {},);
     await insertChatParticipants(db, chatNoWorld, userA, {},);
+
+    // Assistant-leg fixtures: an AI assistant actor and a character actor
+    // participant in a dedicated chat owned by userA (insertChats seeds the
+    // creator's chat_owners row).
+    await insertActors(
+      db,
+      "Assistant",
+      { id: assistantActorId, actor_type: ActorType.Character, agent_type: AgentType.Ai, owner_id: userA, } as never,
+    );
+
+    await insertActors(
+      db,
+      "Assistant Hero",
+      { id: assistantHeroId, actor_type: ActorType.Character, owner_id: userA, } as never,
+    );
+
+    await insertActors(
+      db,
+      "Outsider Char",
+      { id: outsiderCharId, actor_type: ActorType.Character, owner_id: userB, } as never,
+    );
+
+    await insertChats(db, "Chat Assistant", userA, { id: chatAssistant, world_id: worldId, } as never,);
+    await insertChatParticipants(db, chatAssistant, userA, {},);
+    await insertChatParticipants(db, chatAssistant, assistantActorId, {},);
+    await insertChatParticipants(db, chatAssistant, assistantHeroId, {},);
   },);
 
   afterAll(async () => {
@@ -275,5 +307,118 @@ describe("updateImpersonation", () => {
       .executeTakeFirst();
 
     expect(row?.impersonate_actor_id,).toBeNull();
+  });
+
+  test("assistant leg sets impersonation on the assistant's own row", async () => {
+    const result = await updateAssistantImpersonation(db, {
+      chatId: chatAssistant,
+      assistant: { kind: "assistant", actorId: assistantActorId, },
+      impersonateActorId: assistantHeroId,
+      principalUserId: userA,
+    },);
+
+    expect(result,).toBeUndefined();
+
+    const row = await db
+      .selectFrom("chat_participants",)
+      .select("impersonate_actor_id",)
+      .where("chat_id", "=", chatAssistant,)
+      .where("actor_id", "=", assistantActorId,)
+      .executeTakeFirst();
+
+    expect(row?.impersonate_actor_id,).toBe(assistantHeroId,);
+  });
+
+  test("assistant leg refuses a principal who is not a chat manager", async () => {
+    const result = await updateAssistantImpersonation(db, {
+      chatId: chatAssistant,
+      assistant: { kind: "assistant", actorId: assistantActorId, },
+      impersonateActorId: assistantHeroId,
+      principalUserId: userB,
+    },);
+
+    expect(result?.code,).toBe("forbidden",);
+  });
+
+  test("assistant leg refuses a character who is not a chat participant", async () => {
+    const result = await updateAssistantImpersonation(db, {
+      chatId: chatAssistant,
+      assistant: { kind: "assistant", actorId: assistantActorId, },
+      impersonateActorId: outsiderCharId,
+      principalUserId: userA,
+    },);
+
+    expect(result?.code,).toBe("not_found",);
+  });
+
+  test("assistant leg refuses an actor who is not an assistant participant", async () => {
+    const result = await updateAssistantImpersonation(db, {
+      chatId: chatAssistant,
+      assistant: { kind: "assistant", actorId: outsiderCharId, },
+      impersonateActorId: assistantHeroId,
+      principalUserId: userA,
+    },);
+
+    expect(result?.code,).toBe("forbidden",);
+  });
+
+  test("assistant leg shares the double-impersonation guard with the user leg", async () => {
+    // The assistant already holds assistantHeroId in this world (set above);
+    // the user leg in another chat of the same world must be refused.
+    const result = await updateImpersonation(db, chatWorld, userA, assistantHeroId,);
+    expect(result?.code,).toBe("bad_request",);
+  });
+
+  test("assistant leg clears impersonation symmetric to setting it", async () => {
+    const result = await updateAssistantImpersonation(db, {
+      chatId: chatAssistant,
+      assistant: { kind: "assistant", actorId: assistantActorId, },
+      impersonateActorId: null,
+      principalUserId: userA,
+    },);
+
+    expect(result,).toBeUndefined();
+
+    const row = await db
+      .selectFrom("chat_participants",)
+      .select("impersonate_actor_id",)
+      .where("chat_id", "=", chatAssistant,)
+      .where("actor_id", "=", assistantActorId,)
+      .executeTakeFirst();
+
+    expect(row?.impersonate_actor_id,).toBeNull();
+  });
+
+  test("isChatManager grants a chat owner without an admin role", async () => {
+    expect(await isChatManager(db, chatAssistant, userA, null,),).toBe(true,);
+  });
+
+  test("isChatManager grants an admin.chat holder who is not the owner", async () => {
+    expect(await isChatManager(db, chatAssistant, userB, "admin",),).toBe(true,);
+  });
+
+  test("isChatManager denies a non-owner without admin.chat", async () => {
+    expect(await isChatManager(db, chatAssistant, userB, null,),).toBe(false,);
+    expect(await isChatManager(db, chatAssistant, userB, "member",),).toBe(false,);
+  });
+
+  test("isChatManager denies a missing chat even for an owner or admin", async () => {
+    const missingChatId = crypto.randomUUID();
+    expect(await isChatManager(db, missingChatId, userA, null,),).toBe(false,);
+    expect(await isChatManager(db, missingChatId, userB, "admin",),).toBe(false,);
+  });
+
+  test("isAssistantParticipant accepts an LLM-driven assistant participant", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, assistantActorId,),).toBe(true,);
+  });
+
+  test("isAssistantParticipant rejects user and non-agent participants", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, userA,),).toBe(false,);
+    expect(await isAssistantParticipant(db, chatAssistant, assistantHeroId,),).toBe(false,);
+  });
+
+  test("isAssistantParticipant rejects non-participant and absent actors", async () => {
+    expect(await isAssistantParticipant(db, chatAssistant, outsiderCharId,),).toBe(false,);
+    expect(await isAssistantParticipant(db, chatAssistant, crypto.randomUUID(),),).toBe(false,);
   });
 });

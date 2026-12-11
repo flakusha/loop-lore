@@ -8,6 +8,8 @@
  * `actor-keys.ts` to keep it under the file-size guard. Byte-identical.
  */
 
+import { toBufferSource, } from "../utils/buffer-source";
+
 const IV_LENGTH = 12; // 96-bit nonce for GCM
 
 /**
@@ -41,13 +43,4 @@ export async function decryptBytes(key: CryptoKey, encrypted: string,): Promise<
   const data = toBufferSource(Uint8Array.fromBase64(parts[1]!,),);
   const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, }, key, data,);
   return new Uint8Array(plaintext,);
-}
-
-/**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr - typed array view of a key/IV
- * @returns the same array retyped to `Uint8Array<ArrayBuffer>` for WebCrypto APIs.
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
 }

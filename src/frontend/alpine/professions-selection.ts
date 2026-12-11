@@ -7,6 +7,7 @@
  * Split from `professions.ts` for the 250-line size ceiling; spread into
  * the panel mixin like the progression mirror.
  */
+import { safeResponseJson, } from "../../utils";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { log as rootLog, } from "./logger";
@@ -37,7 +38,9 @@ export async function selectProfession(this: ChatState, id: string,): Promise<vo
       return;
     }
 
-    const data = (await res.json()) as { specializations?: ChatState["selectedProfessionSpecs"] };
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const data = parsed as { specializations?: ChatState["selectedProfessionSpecs"] };
     this.selectedProfessionSpecs = Array.isArray(data.specializations,) ? data.specializations : [];
   } catch (error) {
     log.error("Failed to load profession details", error instanceof Error ? error : undefined,);

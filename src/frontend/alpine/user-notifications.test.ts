@@ -2,8 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import "./i18n.test-helper";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import "./user-notifications";
+
+// Serial: tests swap globalThis apiFetch/EventSource per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type ApiFetchMock = (url: string, opts?: RequestInit,) => Promise<Response>;
 

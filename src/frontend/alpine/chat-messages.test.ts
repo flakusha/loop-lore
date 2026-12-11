@@ -1,8 +1,11 @@
 import "./i18n.test-helper";
-import { afterAll, afterEach, describe, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, describe, expect, mock, test as bunTest, } from "bun:test";
 import { chatMessages, } from "./chat-messages";
 import { chatReactionMethods, } from "./chat-reactions";
 import type { ChatState, Message, } from "./types";
+
+// Serial: tests swap globalThis fetch/document per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock global apiFetch (chat-messages uses bare `apiFetch` = globalThis.apiFetch) ──
 // htmx.ts assigns globalThis.apiFetch at import; mocking the `./htmx` module export
@@ -236,14 +239,14 @@ describe("chatMessages", () => {
 });
 
 describe("loadMessages stale-response guard", () => {
-  test("slow response for old chat does not overwrite switched-to chat state", async () => {
-    afterEach(() => {
-      // Deterministic teardown: this suite reassigns the file-global mock fetch;
-      // reset it so later suites never inherit a pending deferred handler.
-      fetchHandler = null;
-      fetchCalls = [];
-    },);
+  afterEach(() => {
+    // Deterministic teardown: this suite reassigns the file-global mock fetch;
+    // reset it so later suites never inherit a pending deferred handler.
+    fetchHandler = null;
+    fetchCalls = [];
+  },);
 
+  test("slow response for old chat does not overwrite switched-to chat state", async () => {
     const state = {
       activeChat: "chat-a" as string | null,
       messages: [] as Message[],

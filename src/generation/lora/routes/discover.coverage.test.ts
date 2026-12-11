@@ -7,7 +7,7 @@
  * Drives `POST /api/lora/discover` through in-process Elysia handles against
  * real loopback HTTP stubs — no module mocks. Covers the auth gate, the
  * single-backend branch (explicit `baseUrl` and config-resolved `baseUrl`),
- * and the all-backends aggregation branch including its models/errors loops.
+ * and the all-backends aggregation branch (including a `{}` body).
  */
 import { beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
@@ -129,32 +129,7 @@ function post(path: string, body: unknown,): Request {
   },);
 }
 
-/** Route record as exposed by the Elysia route table. */
-interface RouteRecord {
-  method: string;
-  path: string;
-  handler: (ctx: unknown,) => Promise<Response>;
-}
-
-/**
- * Invoke the discover handler with `body.backend` genuinely absent.
- *
- * `app.handle` cannot reach the all-backends branch: Elysia's `t.UnionEnum`
- * substitutes its first member ("comfyui") whenever an optional member is
- * missing, so every HTTP body — including `{}` — takes the single-backend
- * path. Calling the mounted handler directly is the only way to exercise the
- * aggregation branch. Auth context is supplied explicitly, matching the
- * middleware-injected derive used by the HTTP tests above.
- * @param config - App config
- * @param body - Validated body shape to hand the handler
- * @returns The handler's response
- */
-async function invokeDiscoverHandler(config: Config, body: unknown,): Promise<Response> {
-  const routes = discoverRoutes(config,).routes as unknown as RouteRecord[];
-  const route = routes.find((r,) => r.method === "POST" && r.path === "/api/lora/discover");
-  if (!route) { throw new Error("discover route is not mounted",); }
-  return await route.handler({ body, userId: "sm-cov-user", userRole: "admin", },);
-}
+// An omitted `backend` reaches the all-backends branch through `app.handle`.
 
 beforeEach(() => {
   clearDiscoveryCache();
@@ -283,10 +258,7 @@ describe("POST /api/lora/discover — all backends", () => {
     return new Response("not found", { status: 404, },);
   }
 
-  test("a `{}` HTTP body still takes the single-backend branch", async () => {
-    // Elysia substitutes the first UnionEnum member for a missing optional
-    // member, so no HTTP body can leave `backend` undefined — see
-    // invokeDiscoverHandler for how the aggregation branch is reached.
+  test("a `{}` HTTP body discovers every configured backend", async () => {
     const stub = startStub(backendHandler,);
     try {
       const app = authedApp(configWithSd([provider("comfyui", stub.origin,), provider("sdcpp", stub.origin,),],),);
@@ -294,9 +266,9 @@ describe("POST /api/lora/discover — all backends", () => {
       expect(res.status,).toBe(200,);
       const body = await res.json() as DiscoverBody;
       expect(body.ok,).toBe(true,);
-      expect(body.models?.map((m,) => m.backend),).toEqual(["comfyui", "comfyui",],);
-      expect(body.results,).toBeUndefined();
-      expect(stub.paths,).toEqual(["/object_info",],);
+      expect(body.models?.map((m,) => m.backend),).toEqual(["comfyui", "comfyui", "sd-server",],);
+      expect(body.results?.map((r,) => r.backend),).toEqual(["comfyui", "sd-server",],);
+      expect(stub.paths.toSorted(),).toEqual(["/object_info", "/sd-api/v1/models",],);
     } finally {
       await stub.stop();
     }
@@ -305,8 +277,8 @@ describe("POST /api/lora/discover — all backends", () => {
   test("aggregates models from every configured backend", async () => {
     const stub = startStub(backendHandler,);
     try {
-      const config = configWithSd([provider("comfyui", stub.origin,), provider("sdcpp", stub.origin,),],);
-      const res = await invokeDiscoverHandler(config, { forceRefresh: true, },);
+      const app = authedApp(configWithSd([provider("comfyui", stub.origin,), provider("sdcpp", stub.origin,),],),);
+      const res = await app.handle(post("/api/lora/discover", { forceRefresh: true, },),);
       expect(res.status,).toBe(200,);
       const body = await res.json() as DiscoverBody;
       expect(body.ok,).toBe(true,);
@@ -326,8 +298,8 @@ describe("POST /api/lora/discover — all backends", () => {
     );
 
     try {
-      const config = configWithSd([provider("comfyui", stub.origin,), provider("sdcpp", stub.origin,),],);
-      const res = await invokeDiscoverHandler(config, { forceRefresh: true, },);
+      const app = authedApp(configWithSd([provider("comfyui", stub.origin,), provider("sdcpp", stub.origin,),],),);
+      const res = await app.handle(post("/api/lora/discover", { forceRefresh: true, },),);
       expect(res.status,).toBe(200,);
       const body = await res.json() as DiscoverBody;
       expect(body.ok,).toBe(false,);
@@ -339,5 +311,38 @@ describe("POST /api/lora/discover — all backends", () => {
     } finally {
       await stub.stop();
     }
+  });
+
+  test("the aggregate branch probes only configured families", async () => {
+    // Only a ComfyUI provider is configured: sd.cpp's localhost fallback must
+    // not be probed just because the backend list used to be unconditional.
+    const stub = startStub((path,) =>
+      path === "/object_info" ? Response.json(COMFY_OBJECT_INFO,) : new Response("not found", { status: 404, },)
+    );
+
+    try {
+      const app = authedApp(configWithSd([provider("comfyui", stub.origin,),],),);
+      const res = await app.handle(post("/api/lora/discover", {},),);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as DiscoverBody;
+      expect(body.ok,).toBe(true,);
+      expect(body.results?.map((r,) => r.backend),).toEqual(["comfyui",],);
+      expect(body.models?.map((m,) => m.backend),).toEqual(["comfyui", "comfyui",],);
+      expect(body.errors,).toBeUndefined();
+      expect(stub.paths,).toEqual(["/object_info",],);
+    } finally {
+      await stub.stop();
+    }
+  });
+
+  test("returns ok with empty results when no sd provider is configured", async () => {
+    const app = authedApp(configWithSd([],),);
+    const res = await app.handle(post("/api/lora/discover", {},),);
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as DiscoverBody;
+    expect(body.ok,).toBe(true,);
+    expect(body.models,).toEqual([],);
+    expect(body.results,).toEqual([],);
+    expect(body.errors,).toBeUndefined();
   });
 });

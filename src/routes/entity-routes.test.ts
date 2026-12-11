@@ -28,6 +28,7 @@ const NOTES_CONFIG: EntityConfig = {
   ownershipTable: "actors",
   ownershipFkColumn: "user_id",
   orderBy: [{ column: "created_at", dir: "desc", },],
+  filterField: { param: "category", column: "category", },
   fieldMappings: {
     title: "title",
     content: "content",
@@ -166,6 +167,35 @@ describe("createEntityRoutes", () => {
     expect(body.pagination.page,).toBe(1,);
   });
 
+  // Regression: the list route called `where()` on the immutable Kysely
+  // builders and threw the returned builder away, so `?category=` was
+  // silently ignored — the response carried every row of the parent while
+  // the pagination total claimed the same unfiltered count.
+  test("GET list applies the configured filterField query parameter", async () => {
+    await db
+      .insertInto("actor_notes",)
+      .values([
+        { id: uid(), actor_id: actorId, title: "combat note", content: "x", category: "combat", },
+        { id: uid(), actor_id: actorId, title: "general note", content: "y", category: "general", },
+      ],)
+      .execute();
+
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes?category=combat`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as {
+      data: Array<{ category: string }>;
+      pagination: { total: number };
+    };
+
+    expect(body.data.length,).toBe(1,);
+    expect(body.data[0]?.category,).toBe("combat",);
+    expect(body.pagination.total,).toBe(1,);
+  });
+
   test("GET returns 404 when parent not found", async () => {
     const app = createApp(db, userId,);
     const res = await app.handle(new Request(`http://localhost/api/actors/nonexistent/notes`,),);
@@ -260,6 +290,45 @@ describe("createEntityRoutes", () => {
       .executeTakeFirstOrThrow();
 
     expect(row.content,).toBe("AFTER",);
+  });
+
+  // Regression: the shared write schemas enumerate only a subset of the
+  // columns the entity families map, and Elysia STRIPS everything else — so
+  // actor-notes `title`/`category`/`sortOrder` (and item `quantity`, lore
+  // `secondaryKeys`, …) could never be edited: the PUT answered 200 and
+  // discarded the client's edit. Assert against the re-read ROW.
+  test("PUT applies mapped fields the update schema does not enumerate", async () => {
+    const app = createApp(db, userId,);
+    const noteCreate = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ title: "Before", content: "Original", },),
+      },),
+    );
+
+    expect(noteCreate.status,).toBe(201,);
+    const { id, } = (await noteCreate.json()) as { id: string };
+
+    const res = await app.handle(
+      new Request(`http://localhost/api/actors/${actorId}/notes/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ title: "After", category: "story", sortOrder: 7, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+
+    const row = await db
+      .selectFrom("actor_notes",)
+      .select(["title", "category", "sort_order",],)
+      .where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    expect(row.title,).toBe("After",);
+    expect(row.category,).toBe("story",);
+    expect(row.sort_order,).toBe(7,);
   });
 
   test("PUT returns 404 for nonexistent entity", async () => {

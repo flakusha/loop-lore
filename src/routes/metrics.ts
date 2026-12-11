@@ -7,14 +7,14 @@
  * `GET /metrics` — returns process-level metrics in Prometheus text exposition
  * format. OPT-IN via `config.observability.metrics.enabled` (default off).
  * When disabled, the route is NOT mounted. Exposes only aggregate process
- * metrics (uptime, memory, event loop) plus, when the harness runtime is
- * composed, the harness block (run/error/spend counters, per-profile usage
- * windows, breaker state); no secrets, user identifiers, prompt content, or
- * request-scoped data.
+ * metrics (uptime, memory, event loop), bounded canvas/world counters, and,
+ * when the harness runtime is composed, the harness block (run/error/spend
+ * counters, per-profile usage windows, breaker state); no secrets, user
+ * identifiers, prompt content, or request-scoped data.
  */
 import { Elysia, } from "elysia";
 import type { Config, } from "../config/schema";
-import { gauge, harnessSharedBlock, PROM_TEXT_MIME, } from "./harness/prometheus";
+import { canvasMetricsBlock, gauge, harnessSharedBlock, PROM_TEXT_MIME, } from "./harness/prometheus";
 
 interface MetricsOpts {
   config: Config;
@@ -85,6 +85,10 @@ export function renderMetrics(): string {
       "Active libuv handles.",
     ),
   );
+
+  // Canvas/world counters are process-local and allowlist-labelled; they
+  // render only through this opt-in route (the disabled route is unmounted).
+  lines.push(canvasMetricsBlock(),);
 
   // The shared harness block renders only when the ACP runtime is composed; a
   // disabled integration contributes no harness metrics at all. The admin-gated

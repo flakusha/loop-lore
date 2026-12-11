@@ -9,6 +9,7 @@ import { QuestType, } from "../db/enums-story";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
+import { clearSmk, loadTestSmk, } from "../test-utils/encryption";
 import {
   insertChatSetupTemplates,
   insertGroupInitiatives,
@@ -45,6 +46,7 @@ describe("chatsRoutes", () => {
   const userId = uid();
 
   beforeAll(async () => {
+    await loadTestSmk();
     createLogger({ level: "error", },);
     ({ db, } = await createTestDb());
 
@@ -79,6 +81,7 @@ describe("chatsRoutes", () => {
   },);
 
   afterAll(async () => {
+    await clearSmk();
     await db.destroy();
   },);
 
@@ -903,6 +906,7 @@ describe("chatsRoutes — side-channels + turn-order (C1)", () => {
   const aiActorId = uid();
 
   beforeAll(async () => {
+    await loadTestSmk();
     createLogger({ level: "error", },);
     ({ db, } = await createTestDb());
 
@@ -951,6 +955,7 @@ describe("chatsRoutes — side-channels + turn-order (C1)", () => {
   },);
 
   afterAll(async () => {
+    await clearSmk();
     await db.destroy();
   },);
 

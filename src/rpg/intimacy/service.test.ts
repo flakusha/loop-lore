@@ -3,7 +3,14 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertActors, insertCharacterMood, insertCharacterStats, } from "../../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertCharacterMood,
+  insertCharacterStats,
+  insertUsers,
+  insertWorlds,
+} from "../../test-utils/insert-helpers";
+import { LevelServiceError, } from "../level/types";
 import { INTIMACY_THRESHOLDS, IntimacyService, } from "./service";
 
 // Initialize logger for tests (error only to suppress noise)
@@ -550,5 +557,79 @@ describe("IntimacyService", () => {
       .execute();
 
     expect(events,).toEqual([],);
+  });
+
+  test("concurrent applyAction on one pair: winner applies, loser gets concurrent_update", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+    await service.getPair("actor-1", "actor-2",);
+
+    const winner = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    const loser = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a2", name: "Note", type: "verbal", delta: 5, minIntimacy: 0, requiresConsent: false, },
+    },).then(
+      () => null,
+      (error: unknown,) => error,
+    );
+
+    const [won, lost,] = await Promise.all([winner, loser,],);
+    expect(won.applied,).toBe(true,);
+    expect(won.newScore,).toBe(3,);
+    expect(lost,).toBeInstanceOf(LevelServiceError,);
+    expect((lost as LevelServiceError).code,).toBe("concurrent_update",);
+
+    const pair = await service.getPair("actor-1", "actor-2",);
+    expect(pair.score,).toBe(3,);
+    expect(pair.actionHistory,).toHaveLength(1,);
+  });
+
+  test("concurrent applyAction on a fresh pair: getPair loser re-reads", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+    // Non-null world: the (actor, target, world) key is enforced (SQLite
+    // treats NULLs as distinct, so a NULL world would silently duplicate).
+    await insertUsers(db, "owner", "Owner", { id: "user-owner", } as never,);
+    await insertWorlds(db, "user-owner", "World 1", { id: "world-1", },);
+
+    // No prior getPair: both racers miss, one wins the unique key, the
+    // loser must re-read instead of throwing a raw constraint error.
+    // The score CAS still lets exactly one action through.
+    const winner = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      worldId: "world-1",
+      action: { id: "a1", name: "Gift", type: "verbal", delta: 3, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    const loser = service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      worldId: "world-1",
+      action: { id: "a2", name: "Note", type: "verbal", delta: 5, minIntimacy: 0, requiresConsent: false, },
+    },).then(
+      () => null,
+      (error: unknown,) => error,
+    );
+
+    const [won, lost,] = await Promise.all([winner, loser,],);
+    expect(won.applied,).toBe(true,);
+    expect(won.newScore,).toBe(3,);
+    expect(lost,).toBeInstanceOf(LevelServiceError,);
+    expect((lost as LevelServiceError).code,).toBe("concurrent_update",);
+
+    const pair = await service.getPair("actor-1", "actor-2", "world-1",);
+    expect(pair.score,).toBe(3,);
+    expect(pair.actionHistory,).toHaveLength(1,);
   });
 });

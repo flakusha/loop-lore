@@ -7,6 +7,7 @@
  18:
  */
 
+import { SmkMissingError, } from "../crypto/smk";
 import { getLogger, } from "../logger";
 import {
   API_VERSION,
@@ -95,6 +96,22 @@ export function onValidationError(
     };
   }
 
+  // ── Tampered/stale signed cookie: client error, not a server fault ──
+  if (code === "INVALID_COOKIE_SIGNATURE") {
+    set.status = 401;
+    return { error: "Invalid cookie signature", code: "UNAUTHORIZED", meta: { api_version: API_VERSION, }, };
+  }
+
+  // ── Unsupported uploaded file type: client error, not a server fault ──
+  if (code === "INVALID_FILE_TYPE") {
+    set.status = 400;
+    return {
+      error: err?.message ?? "Invalid file type",
+      code: ErrorCode.BadRequest,
+      meta: { api_version: API_VERSION, },
+    };
+  }
+
   // ── Service-layer errors ────────────────────────────────
   if (err instanceof NotFoundError) {
     set.status = 404;
@@ -117,6 +134,13 @@ export function onValidationError(
   if (err instanceof StaleChatKeyError) {
     set.status = 400;
     return { error: err.message, code: ErrorCode.StaleChatKey, meta: { api_version: API_VERSION, }, };
+  }
+
+  // The server master key is not loaded and the write needs it: refused, never
+  // downgraded to plaintext. The message names the key to set, nothing internal.
+  if (err instanceof SmkMissingError) {
+    set.status = 503;
+    return { error: err.message, code: ErrorCode.ServiceUnavailable, meta: { api_version: API_VERSION, }, };
   }
 
   // ── Unknown errors → 500 ────────────────────────────────

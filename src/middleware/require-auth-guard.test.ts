@@ -10,6 +10,7 @@ import {
   isGuestReadPath,
   isGuestReadRequest,
   isIntegrationAgentPath,
+  matchesPluginRoutePath,
   requireAuthGuard,
   stripApiVersion,
 } from "./require-auth-guard";
@@ -61,6 +62,67 @@ describe("isAllowlisted", () => {
     }
   });
 
+  test("allows the public account-code flows for logged-out callers", () => {
+    for (
+      const p of [
+        "/api/auth/email/verify/request",
+        "/api/v1/auth/email/verify/request",
+        "/api/auth/email/verify",
+        "/api/v1/auth/email/verify",
+        "/api/auth/password/forgot",
+        "/api/v1/auth/password/forgot",
+        "/api/auth/password/reset",
+        "/api/v1/auth/password/reset",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(true,);
+    }
+  });
+
+  test("account-code flows are exact — subpaths are not allowlisted", () => {
+    for (
+      const p of [
+        "/api/auth/password/forgot/anything",
+        "/api/auth/password/reset/anything",
+        "/api/auth/email/verify/anything",
+        "/api/auth/email/verify/request/anything",
+        "/api/v1/auth/email/verify/request/x",
+        "/api/v1/auth/password/forgot/x",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(false,);
+    }
+  });
+
+  test("public exact entries stay public with a trailing slash", () => {
+    for (
+      const p of [
+        "/api/auth/password/reset/",
+        "/api/v1/auth/password/reset/",
+        "/api/auth/email/verify/",
+        "/api/v1/auth/password/forgot/",
+      ]
+    ) {
+      expect(isAllowlisted("POST", p, null,),).toBe(true,);
+    }
+  });
+
+  test("a trailing slash never widens the allowlist", () => {
+    // Guarded routes stay guarded with a trailing slash.
+    expect(isAllowlisted("POST", "/api/worlds/", null,),).toBe(false,);
+    expect(isAllowlisted("POST", "/api/v1/chats/", null,),).toBe(false,);
+    // Exact entries still reject subpaths and doubled slashes.
+    expect(isAllowlisted("POST", "/api/auth/password/reset/anything/", null,),).toBe(false,);
+    expect(isAllowlisted("POST", "/api/auth/password/reset//", null,),).toBe(false,);
+  });
+
+  test("non-exact prefix entries still allow their subpaths", () => {
+    // The exact-match flag is scoped to the eight account-code routes; every
+    // other prefix entry keeps prefix semantics.
+    expect(isAllowlisted("POST", "/api/frontend/logs", null,),).toBe(true,);
+    expect(isAllowlisted("POST", "/api/frontend/logs/extra", null,),).toBe(true,);
+  });
+
   test("allows infra probes and discovery", () => {
     for (
       const p of [
@@ -96,6 +158,20 @@ describe("isAllowlisted", () => {
   test("non-guest anonymous GET to guest paths is denied", () => {
     expect(isAllowlisted("GET", "/api/v1/worlds/abc", null,),).toBe(false,);
     expect(isAllowlisted("GET", "/api/v1/chats", null,),).toBe(false,);
+  });
+});
+
+describe("matchesPluginRoutePath", () => {
+  test("matches exactly, never by substring", () => {
+    expect(matchesPluginRoutePath("/plugin", "/plugin",),).toBe(true,);
+    expect(matchesPluginRoutePath("/api/v1/plugin-extra", "/plugin",),).toBe(false,);
+    expect(matchesPluginRoutePath("/api/v1/plugins", "/plugin",),).toBe(false,);
+  });
+
+  test("a :param route segment matches exactly one segment", () => {
+    expect(matchesPluginRoutePath("/plugin/abc", "/plugin/:id",),).toBe(true,);
+    expect(matchesPluginRoutePath("/plugin/abc/def", "/plugin/:id",),).toBe(false,);
+    expect(matchesPluginRoutePath("/plugin", "/plugin/:id",),).toBe(false,);
   });
 });
 
@@ -207,6 +283,29 @@ describe("isIntegrationAgentPath", () => {
     expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/discord",),).toBe(false,);
     expect(isIntegrationAgentPath("/api/integrations/webhooks/telegram",),).toBe(false,);
   });
+
+  test("a trailing slash authorizes exactly like the slashless form", () => {
+    expect(isIntegrationAgentPath("/api/v1/capabilities/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/capabilities/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/chat.send/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/",),).toBe(true,);
+  });
+
+  test("a trailing slash never widens the token-principal surface", () => {
+    expect(isIntegrationAgentPath("/api/v1/capabilities/admin/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/capabilitiesx/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/capabilities//",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/chats/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/admin/integration-tokens/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations-webhooks/x/",),).toBe(false,);
+  });
+
+  test("webhook receivers stay excluded in BOTH slash forms", () => {
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/discord/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/integrations/webhooks/",),).toBe(false,);
+  });
 });
 
 describe("requireAuthGuard - external-agent surface confinement", () => {
@@ -270,5 +369,43 @@ describe("requireAuthGuard - external-agent surface confinement", () => {
     expect(out,).not.toBeUndefined();
     if (out === undefined) { throw new Error("expected a 401 response",); }
     expect(out.status,).toBe(401,);
+  });
+
+  test("a trailing slash neither widens nor narrows the token surface", () => {
+    expect(guardRes("GET", "/api/v1/capabilities/", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    expect(guardRes("POST", "/api/v1/integrations/chat.send/", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    expect(guardRes("POST", "/api/v1/integrations/webhooks/discord/", ISSUER, null, "external-agent",).status,).toBe(
+      401,
+    );
+
+    expect(guardRes("POST", "/api/v1/integrations/webhooks/", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("POST", "/api/v1/integrations/webhooks", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("GET", "/api/v1/chats/", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("GET", "/api/v1/admin/integration-tokens/", ISSUER, null, "external-agent",).status,).toBe(401,);
+  });
+});
+
+describe("trailing-slash behaviour of the matchers left untouched", () => {
+  test("non-API GETs already authorize both slash forms", () => {
+    // `isNonApiGet` ends in the `!pathname.startsWith("/api")` catch-all, so
+    // `/chat/` already authorizes like `/chat` without any normalization.
+    expect(isAllowlisted("GET", "/chat", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/chat/", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/register/", null,),).toBe(true,);
+  });
+
+  test("the /api/views prefix is deliberately NOT normalized", () => {
+    // Normalizing the request pathname would flip the bare `/api/views/` from
+    // allowed to denied; the prefix matcher keeps its slash separator.
+    expect(isAllowlisted("GET", "/api/views/chat.html", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/views/", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/views", null,),).toBe(false,);
+  });
+
+  test("guest read shapes already tolerate a trailing slash", () => {
+    // `isGuestReadPath` drops empty segments, so the shape match is already
+    // slash-insensitive; no normalization is needed or applied.
+    expect(isGuestReadRequest("GET", "/api/v1/chats/",),).toBe(true,);
+    expect(isGuestReadRequest("GET", "/api/v1/worlds/abc/messages/",),).toBe(false,);
   });
 });

@@ -9,7 +9,12 @@
 import type { Kysely, } from "kysely";
 import type { CommandContext, } from "../../assistant/commands/registry";
 import type { Config, } from "../../config/schema";
-import { encryptMessageContent, getSmk, isEncryptionEnabled, } from "../../crypto";
+import {
+  assertChatKeyAvailable,
+  encryptMessageContent,
+  getSmk,
+  isEncryptionEnabled,
+} from "../../crypto";
 import {
   ChatParticipantRole,
   type ContentEncoding,
@@ -32,6 +37,7 @@ import { toErrorMessage, uid, } from "../../utils";
  * @param chatId - Target chat
  * @param actorId - Actor attributed with the system message
  * @param text - System message text
+ * @param untrusted - Store as `tool_result` so prompt history excludes it
  * @throws {Error} When the message insert fails
  */
 export async function insertCommandSystemMessage(
@@ -40,12 +46,14 @@ export async function insertCommandSystemMessage(
   chatId: string,
   actorId: string,
   text: string,
+  untrusted = false,
 ): Promise<void> {
   const sysMsgId = uid();
   let sysStoredContent = text;
   const sysContentEncoding = "identity";
   let sysKeyId: string | null = null;
 
+  await assertChatKeyAvailable(database, chatId,);
   if (isEncryptionEnabled()) {
     const smk = getSmk()!;
     const enc = await encryptMessageContent({
@@ -77,7 +85,7 @@ export async function insertCommandSystemMessage(
 
       content_format: MessageContentFormat.Markdown,
 
-      content_type: MessageContentType.Text,
+      content_type: untrusted ? MessageContentType.ToolResult : MessageContentType.Text,
       content_encoding: sysContentEncoding as ContentEncoding,
       status: MessageStatus.Confirmed,
       visibility: "visible",

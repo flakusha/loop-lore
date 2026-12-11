@@ -93,10 +93,36 @@ describe("runTranslate — remaining parse branches", () => {
     expect(result.systemMessage,).toContain("No text provided",);
   });
 
-  test("rejects an empty text in the <text> to <lang> form", async () => {
+  test("treats a leading bare `to es` as <lang> <text>", async () => {
+    // No words precede the `to`, so the <text> to <lang> parse rejects it
+    // (empty text); `to` is itself a well-formed BCP-47 primary tag, so the
+    // <lang>-first form translates the remaining word.
     const result = await runTranslate(["to", "es",], ctx(), {},);
     expect(result.handled,).toBe(true,);
-    expect(result.systemMessage,).toContain("No text provided",);
+    const payload = result.actionPayload as { targetLang: string; original: string };
+    expect(payload.targetLang,).toBe("to",);
+    expect(payload.original,).toBe("es",);
+  });
+
+  test("uses the LAST `to` when prose contains an earlier one", async () => {
+    const result = await runTranslate(["I", "want", "to", "go", "to", "French",], ctx(), {},);
+    expect(result.handled,).toBe(true,);
+    const payload = result.actionPayload as { targetLang: string; original: string };
+    expect(payload.targetLang,).toBe("fr",);
+    expect(payload.original,).toBe("I want to go",);
+  });
+
+  test("service path with a named lang ignores mid-sentence `to`", async () => {
+    const result = await runTranslate(
+      ["Welcome", "to", "the", "village",],
+      { chatId: "chat-1", namedArgs: { lang: "fr", }, },
+      {},
+    );
+
+    expect(result.handled,).toBe(true,);
+    const payload = result.actionPayload as { targetLang: string; original: string };
+    expect(payload.targetLang,).toBe("fr",);
+    expect(payload.original,).toBe("Welcome to the village",);
   });
 
   test("passes unknown language codes through in the to-form", async () => {

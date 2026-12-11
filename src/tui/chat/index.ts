@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 360
+// size-allow: 570
 /**
  * TUI Chat Widget (pi-tui)
  *
@@ -27,18 +27,33 @@ import {
   loadMessages as loadMessagesDispatch,
   uploadAsset as uploadAssetDispatch,
 } from "./api";
-import type { ImageGenResult, MessageAttachment, UploadResult, } from "./api";
+import type { CommandDescriptor, ImageGenResult, MessageAttachment, UploadResult, } from "./api";
+import { routeClientCommand, } from "./client-commands";
 import { CommandCompleter, } from "./commands";
 import { formatMessageLine, } from "./display";
+import { dispatchGroupCommand, GROUP_COMMANDS, } from "./group-commands";
 import { ChatInputField, } from "./input-field";
+import { dispatchModerationCommand, MODERATION_COMMANDS, } from "./moderation-commands";
+import { applyStreamRow, } from "./stream-row";
 import { TranscriptPane, } from "./transcript";
 import type { ChatHost, ChatMessage, ChatWidgetOptions, } from "./types";
+import {
+  answerVnPrompt as answerVnPromptDispatch,
+  formatVnPromptRows,
+  loadVnPrompts,
+  numberedOptions,
+  type NumberedVnOption,
+  type VnPrompt,
+} from "./vn-prompts";
 
 export { API_BASE, } from "./api";
 export type { ChatMessage, ChatWidgetOptions, } from "./types";
 
 /** Typing placeholder row, in blessed-tag form like every other row. */
 const TYPING_ROW = "{italic}{yellow}... typing{/yellow}{/italic}";
+
+/** Client-only commands advertised next to the live server registry. */
+const CLIENT_COMMANDS: CommandDescriptor[] = [...GROUP_COMMANDS, ...MODERATION_COMMANDS,];
 
 /** */
 export class ChatWidget implements Component, ChatHost {
@@ -52,6 +67,8 @@ export class ChatWidget implements Component, ChatHost {
    * `hideTyping` removes THIS row, not the tail — after a load or an error line
    * the tail is a real message, and popping it lost one per send. */
   private typingRow: number | null = null;
+  /** Row the live generation snapshot occupies; replaced on every token. */
+  private streamRow: number | null = null;
   isSending = false;
   sessionToken: string | undefined;
   sendTimeoutMs: number;
@@ -65,6 +82,13 @@ export class ChatWidget implements Component, ChatHost {
   private onChatChange?: (chatId: string,) => void;
   private onAssetsRefresh: () => void;
   private linkAsset?: (assetId: string,) => Promise<boolean>;
+  /** Scene the VN card routes are queried about; no scene renderer in the TUI. */
+  vnSceneIndex = 0;
+  /** Pending cards currently rendered as numbered transcript rows. */
+  private vnPrompts: VnPrompt[] = [];
+  /** Exact rows rendered for the pending block; the identity clear removes. */
+  private vnPromptRows: string[] = [];
+  private vnLoadSeq = 0;
 
   /** @returns row count of the transcript, placeholder included. */
   get itemCount(): number {
@@ -91,7 +115,10 @@ export class ChatWidget implements Component, ChatHost {
     this.linkAsset = options.linkAsset;
 
     this.completer = new CommandCompleter({
-      loadRegistry: () => loadCommands(this.sessionToken, this.chatId,),
+      loadRegistry: async () => {
+        const registry = await loadCommands(this.sessionToken, this.chatId,);
+        return registry.ok ? { ok: true, data: [...registry.data, ...CLIENT_COMMANDS,], } : registry;
+      },
       onChange: () => {
         this.completionHint = this.completer.hint() ?? "";
         this.requestRender();
@@ -166,7 +193,7 @@ export class ChatWidget implements Component, ChatHost {
   /**
    * @param token
    */
-  setSessionToken(token: string,): void {
+  setSessionToken(token: string | undefined,): void {
     this.sessionToken = token;
   }
 
@@ -215,6 +242,10 @@ export class ChatWidget implements Component, ChatHost {
     // A fresh transcript has no typing placeholder: whatever row one held is
     // gone with the old rows.
     this.typingRow = null;
+    this.streamRow = null;
+    this.vnPrompts = [];
+    this.vnPromptRows = [];
+    this.vnLoadSeq += 1;
     this.transcriptLines = Array.from(messages, (msg,) => formatMessageLine(msg,),);
     this.scrollToBottom();
   }
@@ -223,6 +254,10 @@ export class ChatWidget implements Component, ChatHost {
   clearMessages(): void {
     this.messages = [];
     this.typingRow = null;
+    this.streamRow = null;
+    this.vnPrompts = [];
+    this.vnPromptRows = [];
+    this.vnLoadSeq += 1;
     this.transcriptLines = [];
     this.syncTranscript();
   }
@@ -252,11 +287,116 @@ export class ChatWidget implements Component, ChatHost {
   }
 
   /**
+   * Show the latest generation snapshot in one row, replacing the previous
+   * one. `null` removes the row (stream done, error or send settled).
+   * @param content - plain text from the SSE stream, or null to clear
+   */
+  setStreamContent(content: string | null,): void {
+    this.streamRow = applyStreamRow(this.streamRow, this.transcriptLines, content,);
+    this.scrollToBottom();
+  }
+
+  /**
    * @param message - error text to append in red
    */
   showError(message: string,): void {
     this.transcriptLines.push(`{red-fg}⚠ Error: ${escapeMarkup(message,)}{/red-fg}`,);
     this.scrollToBottom();
+  }
+  /** Remove the exact rendered prompt block, wherever it now sits in the transcript. */
+  private clearVnPrompts(): void {
+    const rows = this.vnPromptRows;
+    this.vnPromptRows = [];
+    this.vnPrompts = [];
+    if (rows.length === 0) { return; }
+
+    for (let start = this.transcriptLines.length - rows.length; start >= 0; start--) {
+      if (!rows.every((row, i,) => this.transcriptLines[start + i] === row)) { continue; }
+      this.transcriptLines.splice(start, rows.length,);
+      // Rows appended after the block shift down; a row inside it is gone.
+      const shift = (index: number | null,): number | null => {
+        if (index === null || index < start) { return index; }
+        return index < start + rows.length ? null : index - rows.length;
+      };
+
+      this.typingRow = shift(this.typingRow,);
+      this.streamRow = shift(this.streamRow,);
+      return;
+    }
+    // No exact match: leave rows alone rather than deleting unrelated history.
+  }
+
+  /** Replace the tail block with rows for the pending cards. */
+  private setVnPrompts(prompts: VnPrompt[],): void {
+    this.clearVnPrompts();
+    this.vnPrompts = prompts;
+    const rows = formatVnPromptRows(prompts,);
+    this.transcriptLines.push(...rows,);
+    this.vnPromptRows = rows;
+    this.scrollToBottom();
+  }
+
+  /** Fetch pending cards once and render them; stale/changed chats are ignored. */
+  async refreshVnPrompts(): Promise<void> {
+    const chatId = this.chatId;
+    if (chatId === null) { return; }
+    const seq = ++this.vnLoadSeq;
+    const prompts = await loadVnPrompts({
+      chatId,
+      sessionToken: this.sessionToken,
+      sceneIndex: this.vnSceneIndex,
+    },);
+
+    if (seq !== this.vnLoadSeq || chatId !== this.chatId) { return; }
+    // A live typing/stream row owns the tail; do not splice it away.
+    if (this.typingRow !== null || this.streamRow !== null) { return; }
+    this.setVnPrompts(prompts,);
+  }
+
+  /** A bare option number resolves a pending card instead of sending a message. */
+  private tryAnswerVnPrompt(value: string,): boolean {
+    if (!/^[0-9]+$/.test(value,)) { return false; }
+    const target = numberedOptions(this.vnPrompts,)[Number(value,) - 1];
+    if (target === undefined) { return false; }
+    this.input.setValue("",);
+    this.completer.update("",);
+    void this.answerVnPrompt(target,);
+    return true;
+  }
+
+  /** POST the number's decision; the resolved card becomes plain history. */
+  private async answerVnPrompt(target: NumberedVnOption,): Promise<void> {
+    const chatId = this.chatId;
+    if (chatId === null) { return; }
+    const seq = this.vnLoadSeq;
+    const result = await answerVnPromptDispatch({
+      chatId,
+      sessionToken: this.sessionToken,
+      sceneIndex: this.vnSceneIndex,
+      prompt: target.prompt,
+      option: target.option,
+    },);
+
+    if (seq !== this.vnLoadSeq || chatId !== this.chatId) { return; }
+    if (!result.ok) {
+      if (result.reason === "pending_choice" || result.reason === "pending_question") {
+        if (result.sceneIndex !== undefined) { this.vnSceneIndex = result.sceneIndex; }
+        if (result.prompts !== undefined) { this.setVnPrompts(result.prompts,); }
+      }
+
+      this.showError(result.error,);
+      return;
+    }
+
+    if (result.sceneIndex !== undefined) { this.vnSceneIndex = result.sceneIndex; }
+    this.clearVnPrompts();
+    this.addMessage({ id: crypto.randomUUID(), role: "system", content: result.data, },);
+    if (result.prompts !== undefined) {
+      this.setVnPrompts(result.prompts,);
+      return;
+    }
+
+    await this.refreshVnPrompts();
   }
 
   /** @inheritdoc */
@@ -288,10 +428,29 @@ export class ChatWidget implements Component, ChatHost {
     }
 
     const trimmed = value.trim();
+    if (this.tryAnswerVnPrompt(trimmed,)) {
+      this.requestRender();
+      return;
+    }
+
     // Client-side image-gen and upload: the TUI cannot rely on the web
     // frontend's command-action dispatch, so `/image` and `/upload` are
     // handled here. Anything else goes through the normal send path (the
     // server still dispatches its own `/image` command for other clients).
+    // HTTP-backed branch/character commands are not message text for the LLM.
+    if (/^\/(branch|fork|branches|switch|split|reunite|side|chars)(\s|$)/.test(trimmed,)) {
+      this.input.setValue("",);
+      this.completer.update("",);
+      void routeClientCommand(this, trimmed,);
+      return;
+    }
+
+    if (/^\/(group|participants|impersonate|mention|hide|delete|queue)(\s|$)/.test(trimmed,)) {
+      this.input.setValue("",);
+      void this.routeGroupModeration(trimmed,);
+      return;
+    }
+
     if (trimmed.startsWith("/image ",)) {
       this.input.setValue("",);
       void this.generateImageFlow(trimmed.slice("/image ".length,),);
@@ -314,6 +473,17 @@ export class ChatWidget implements Component, ChatHost {
     }
 
     this.requestRender();
+  }
+
+  /**
+   * Group-chat and moderation commands are thin HTTP commands; each
+   * dispatcher returns `false` for anything it does not own.
+   * @param text - trimmed input starting with `/`
+   */
+  private async routeGroupModeration(text: string,): Promise<void> {
+    if (!(await dispatchGroupCommand(this, text,))) {
+      await dispatchModerationCommand(this, text,);
+    }
   }
 
   // ── API wiring ─────────────────────────────────────────────────
@@ -429,6 +599,7 @@ export class ChatWidget implements Component, ChatHost {
    * @returns resolves once the list holds that page.
    */
   async loadMessages(): Promise<void> {
-    return loadMessagesDispatch(this,);
+    await loadMessagesDispatch(this,);
+    await this.refreshVnPrompts();
   }
 }

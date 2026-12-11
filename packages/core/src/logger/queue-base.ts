@@ -7,7 +7,7 @@
  * Batches entries → dispatches to transports on 100ms interval / 50 entry batch.
  */
 
-import { formatTime, unixSec, } from "@/utils/date";
+import { formatTime, unixSec, } from "../utils/date";
 import type { LogEntry, Transport, } from "./types";
 
 export const DEFAULT_FLUSH_INTERVAL = 100;
@@ -26,7 +26,8 @@ export abstract class AsyncLogQueueBase {
   protected buffer: LogEntry[] = [];
   /** The owner's live transport list. `readonly` here, not a copy: the logger
    *  that handed it over stays the sole mutator (`addTransport`), so a snapshot
-   *  would diverge the moment a transport is registered at runtime. */
+   *  would diverge the moment a transport is registered at runtime. Children
+   *  share the same list — one queue, one timer, every transport. */
   protected readonly transports: readonly Transport[];
   protected timer: ReturnType<typeof setInterval> | null = null;
   protected flushing = false;

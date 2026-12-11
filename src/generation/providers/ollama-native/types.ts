@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { BaseProviderState, } from "../base";
+
 // Internal state + response payload types for the Ollama-native provider.
 //
 // These are package-internal: the public surface exported by the barrel is the
 // `OllamaNativeProvider` class only.
 
 /** Private runtime state threaded through the dispatcher modules. */
-export interface OllamaNativeState {
-  baseUrl: string;
-  apiKey: string | undefined;
-  defaultModel: string;
-  timeout: number;
-  retries: number;
-  headers: Record<string, string>;
-}
+export type OllamaNativeState = BaseProviderState;
 
 /** Non-streaming `POST /api/chat` response. */
 export interface OllamaChatResponse {

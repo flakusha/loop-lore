@@ -3,14 +3,15 @@
 
 // src/config/load/env.ts — Environment variable application
 
-import { isWellFormedBcp47, } from "@/i18n/bcp47";
+import { isWellFormedBcp47, } from "../../../../i18n/src/bcp47";
 import type { Config, ProviderInstanceConfig, } from "../schema";
-import { coerceValue, getTypeOfPath, setByPath, } from "./parse";
+import { coerceValue, getTypeOfPath, parseFiniteNumber, setByPath, } from "./parse";
 
 /**
  * @param config
  * @param environmentMap
  * @returns Config
+ * @throws {Error} when an env value does not coerce to the path's type
  */
 export function applyEnvironmentOverrides(config: Config, environmentMap: Record<string, string>,): Config {
   const result = structuredClone(config,) as unknown as Record<string, unknown>;
@@ -18,6 +19,14 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
     const environmentValue = process.env[environmentVariable];
     if (environmentValue !== undefined) {
       const targetType = getTypeOfPath(config as unknown as Record<string, unknown>, configPath,);
+      // Fail fast: coercing a malformed PORT to 0 would silently bind a random port.
+      if (targetType === "number" && (environmentValue.trim() === "" || !Number.isFinite(Number(environmentValue,),))) {
+        throw new Error(
+          `Environment variable ${environmentVariable} must be a finite number, got ${
+            JSON.stringify(environmentValue,)
+          }`,
+        );
+      }
       const coerced = coerceValue(environmentValue, targetType,);
       setByPath(result, configPath, coerced,);
     }
@@ -109,18 +118,19 @@ export function applyProviderEnvVars(config: Config,): void {
     baseUrl,
     apiKey: process.env.LLM_PROVIDER_API_KEY,
     model: process.env.LLM_PROVIDER_MODEL ?? "default",
-    timeout: Number.isNaN(Number(process.env.LLM_PROVIDER_TIMEOUT,),)
-      ? 30_000
-      : Number(process.env.LLM_PROVIDER_TIMEOUT,),
-    retries: Number.isNaN(Number(process.env.LLM_PROVIDER_RETRIES,),)
-      ? 3
-      : Number(process.env.LLM_PROVIDER_RETRIES,),
+    timeout: parseFiniteNumber(process.env.LLM_PROVIDER_TIMEOUT ?? "", 30_000, 0,),
+    retries: parseFiniteNumber(process.env.LLM_PROVIDER_RETRIES ?? "", 3, 0,),
     allowUserApiKey: allowUserKey === undefined ? true : ENABLED_VALUES.has(allowUserKey,),
     locale,
     models: {},
   };
 
-  config.generation.providers.openaiCompatible.push(provider,);
+  // Replace a same-named entry instead of appending: loadConfig() runs on
+  // every hot reload, and unconditional pushes accumulated duplicates.
+  const providers = config.generation.providers.openaiCompatible;
+  const existing = providers.findIndex((entry,) => entry.name === provider.name);
+  if (existing >= 0) { providers[existing] = provider; }
+  else { providers.push(provider,); }
 
   if (!config.generation.defaultProvider && process.env.LLM_DEFAULT_PROVIDER) {
     config.generation.defaultProvider = process.env.LLM_DEFAULT_PROVIDER;

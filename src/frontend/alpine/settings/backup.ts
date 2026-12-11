@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, jsonParseOr, safeJsonStringify, } from "../json";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
@@ -114,7 +115,12 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
 
         const res = await apiFetch("/api/v1/settings", { headers: { Accept: "application/json", }, },);
         if (res.ok) {
-          const settings = await res.json() as { backupEnabled?: boolean; backupTypes?: Record<string, boolean> };
+          const settings = await safeResponseJson(res,) as {
+            backupEnabled?: boolean;
+            backupTypes?: Record<string, boolean>;
+          };
+
+          if (settings === null) { throw new Error("Malformed JSON response",); }
           if (typeof settings.backupEnabled === "boolean") { this.backupEnabled = settings.backupEnabled; }
           if (settings.backupTypes) {
             for (const t of ["chat", "asset", "world", "lore",] as BackupResourceType[]) {
@@ -172,7 +178,8 @@ export function backup(): Partial<SettingsState> & ThisType<SettingsState> {
       try {
         const res = await apiFetch("/api/v1/settings/backups/hashes", { headers: { Accept: "application/json", }, },);
         if (!res.ok) { return; }
-        const data = await res.json() as { hashes?: Record<string, BackupServerState> };
+        const data = await safeResponseJson(res,) as { hashes?: Record<string, BackupServerState> };
+        if (data === null) { throw new Error("Malformed JSON response",); }
         this.backupReport = reconcileBackups(locals, data.hashes ?? {},);
         this.backupNotice = this.backupReport.some((e,) => e.status !== "consistent")
           ? "backupDrift"

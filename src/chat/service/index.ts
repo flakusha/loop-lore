@@ -46,7 +46,13 @@ export { resolveGroupTurnOrder, } from "./turn-order";
 export type { GroupTurnOrder, TurnOrderSlot, } from "./turn-order";
 
 // ── Participants ──────────────────────────────────────────────
-export { updateImpersonation, } from "./participants";
+export {
+  type AssistantImpersonationInput,
+  type AssistantImpersonator,
+  isAssistantParticipant,
+  updateAssistantImpersonation,
+  updateImpersonation,
+} from "./participants";
 
 // ── Ownership transfer (TASK-chat-feature-ownership-transfer) ─
 export {
@@ -58,7 +64,7 @@ export {
 
 // ── Owners set (epic-chat-multi-ownership) ──────────────────────
 export { addChatOwner, removeChatOwner, } from "./owners";
-export { isChatOwner, listOwnerUserIds, } from "./owners-core";
+export { isChatManager, isChatOwner, listOwnerUserIds, } from "./owners-core";
 export {
   type AddChatOwnerOptions,
   type ChatOwnersOpOutcome,
@@ -222,6 +228,8 @@ export {
   listChatPolls,
   type ListPollsResult,
   type MessagePoll,
+  type PollParams,
+  type PollResult,
   type PollTally,
   votePoll,
   type VotePollResult,

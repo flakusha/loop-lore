@@ -18,8 +18,9 @@
  *    external-agent's `worktree:spawn`/`check:run` grants scope their own
  *    agent worktree (principal-scope.ts), never the repo root.
  * 3. CAPABILITY GRANTED — the required capability must be in the kind's
- *    (optionally narrowed) grant set (grants.ts). Fail-closed: unknown
- *    grant names vanish, a grant list never exceeds the kind defaults.
+ *    (optionally narrowed) grant set (grants.ts). A server-derived branchId
+ *    loads persisted grants; explicit input still wins. Fail-closed: unknown
+ *    names vanish, no list ever exceeds the kind defaults.
  * 4. ROOT RESOLVED — the scope root must resolve for the principal
  *    (principal-scope.ts); git-detection failure denies (no cwd fallback).
  *
@@ -34,7 +35,11 @@ import type { Kysely, } from "kysely";
 import { recordToolCallAudit, } from "../../../assistant/guard/audit";
 import type { DB, } from "../../../db/schema";
 import type { RepoCapability, } from "./capabilities";
-import { holdsCapability, resolveRepoGrants, } from "./grants";
+import {
+  holdsCapability,
+  resolveChatBranchGrants,
+  resolveRepoGrants,
+} from "./grants";
 import { type RepoAccessPrincipal, type RepoScopeResolution, } from "./principal-scope";
 import { resolveScopeRoot, } from "./principal-scope";
 import { getRepoAccessSettings, } from "./settings";
@@ -83,6 +88,12 @@ export interface RepoAccessGateInput {
    * omitted, the kind defaults apply as-is.
    */
   granted?: readonly string[];
+  /**
+   * SERVER-DERIVED chat branch id, never a request-body or wire field. The
+   * caller must obtain it from an authenticated server-side lookup; passing
+   * an untrusted id here would let a body select another branch's grants.
+   */
+  branchId?: string;
   /** Database handle — every decision is audited through it. */
   db: Kysely<DB>;
 }
@@ -159,7 +170,18 @@ export async function assertRepoAccessExecution(input: RepoAccessGateInput,): Pr
   }
 
   // 3. Capability grants (fail-closed intersection; admission-only ops skip).
-  const grants = resolveRepoGrants({ kind: input.principal.kind, granted: input.granted, },);
+  // Explicit list wins; a server-derived branch reads the persisted list;
+  // with neither, the kind defaults apply exactly as before.
+  const grants = input.granted !== undefined
+    ? resolveRepoGrants({ kind: input.principal.kind, granted: input.granted, },)
+    : input.branchId !== undefined
+    ? await resolveChatBranchGrants({
+      database: input.db,
+      branchId: input.branchId,
+      kind: input.principal.kind,
+    },)
+    : resolveRepoGrants({ kind: input.principal.kind, },);
+
   if (input.required !== undefined && !holdsCapability(grants, input.required,)) {
     return deny("capability_missing", `grant "${input.required}" is not held`,);
   }

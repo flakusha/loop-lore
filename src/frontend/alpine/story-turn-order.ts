@@ -16,6 +16,7 @@
  * participants, fetch failure) renders the empty-state hint only.
  */
 
+import { safeResponseJson, } from "../../utils";
 import type { GroupTurnOrder, TurnOrderSlot, } from "./chat-types/participants-state";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -178,14 +179,18 @@ export interface StoryTurnOrderComponent {
     async _loadSnapshot(chatId: string,): Promise<void> {
       const res = await apiFetch(`/api/v1/chats/${chatId}/turn-order`,);
       if (!res.ok) { return; }
-      const body = (await res.json()) as { turnOrder: GroupTurnOrder | null };
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed2 as { turnOrder: GroupTurnOrder | null };
       this.snapshot = body.turnOrder ?? null;
     },
 
     async _loadInitiative(chatId: string,): Promise<void> {
       const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
-      const rows = (await res.json()) as { actor_id: string; initiative: number | null }[];
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      const rows = parsed as { actor_id: string; initiative: number | null }[];
       this.initiativeRows = rows.map((r,) => ({ actor_id: r.actor_id, initiative: r.initiative, }));
     },
   };

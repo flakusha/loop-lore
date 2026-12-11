@@ -137,15 +137,15 @@ describe("ChatUpdateBody — additional field edge cases", () => {
     ).toBe(true,);
   });
 
-  test("quickReplies accepts a large array (no maxItems cap)", () => {
-    // Pin the lack of maxItems: 1000-item arrays are accepted at the
-    // validation layer. Downstream rendering/UI must enforce its own cap.
+  test("quickReplies rejects a large array (200-row cap)", () => {
+    // The list is capped at 200 rows at the validation layer; the exact
+    // boundary lives in ./chat.bounds.test.ts.
     const many = Array.from({ length: 1000, }, (_, i,) => ({
       label: `q${i}`,
       command: `cmd${i}`,
     }),);
 
-    expect(Value.Check(ChatUpdateBody, body({ quickReplies: many, },),),).toBe(true,);
+    expect(Value.Check(ChatUpdateBody, body({ quickReplies: many, },),),).toBe(false,);
   });
 
   test("quickReplies accepts null (clear)", () => {
@@ -321,7 +321,21 @@ describe("ChatMarkReadBody / BatchIdsBody — required-field contracts", () => {
   });
 
   test("BatchIdsBody accepts a single-item ids array", () => {
-    expect(Value.Check(BatchIdsBody, body({ ids: ["one",], },),),).toBe(true,);
+    expect(Value.Check(BatchIdsBody, body({ ids: [crypto.randomUUID(),], },),),).toBe(true,);
+  });
+
+  test("BatchIdsBody accepts exactly 200 ids", () => {
+    const ids = Array.from({ length: 200, }, () => crypto.randomUUID(),);
+    expect(Value.Check(BatchIdsBody, body({ ids, },),),).toBe(true,);
+  });
+
+  test("BatchIdsBody rejects more than 200 ids", () => {
+    const ids = Array.from({ length: 201, }, () => crypto.randomUUID(),);
+    expect(Value.Check(BatchIdsBody, body({ ids, },),),).toBe(false,);
+  });
+
+  test("BatchIdsBody rejects a malformed id", () => {
+    expect(Value.Check(BatchIdsBody, body({ ids: ["not-a-uuid",], },),),).toBe(false,);
   });
 
 

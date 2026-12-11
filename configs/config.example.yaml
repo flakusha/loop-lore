@@ -4,27 +4,28 @@
 # $schema: ../schemas/loop-lore-config.schema.json
 #
 # NOTE: paths below are examples for configs/ directory layout.
-# Defaults are computed from DATA_DIR (src/config/constants.ts) which
-# resolves relative to the source file location, not CWD or config dir.
+# Defaults live under the per-instance XDG state dir; `${DATA_DIR}` resolves to
+# THIS instance's dir, never to CWD or the config dir.
 # Overriding a path here makes it literal — not relative to this file.
 
 server:
   port: 3000
   host: "localhost"
-  tls:
-    key: "../loop-lore-data/certs/key.pem" # auto-generated if missing
-    cert: "../loop-lore-data/certs/cert.pem" # auto-generated if missing
+  # tls: # resolves inside THIS instance's state dir
+  #   key: "${DATA_DIR}/certs/key.pem" # auto-generated if missing
+  #   cert: "${DATA_DIR}/certs/cert.pem" # auto-generated if missing
 
 db:
-  type: sqlite # "sqlite" or "postgres"
-  sqliteFilename: "../loop-lore-data/loop-lore.db"
+  # type: "sqlite" or "postgres"
+  type: sqlite
+  # sqliteFilename: "../loop-lore-data/loop-lore.db" # WARNING: repo-sibling paths escape the per-instance state dir — keep commented for the XDG default (the server ignores this knob — the DB path comes from LOOP_LORE_DB_PATH)
   # For Postgres:
   # type: postgres
   # url: "postgres://user:pass@localhost:5432/loop-lore"
 
 assets:
   enabled: true
-  uploadDir: "../loop-lore-data/uploads"
+  # uploadDir: "${DATA_DIR}/uploads" # resolves inside THIS instance's state dir
   maxFileSize: 10485760 # 10 MB
   compression: true
 
@@ -91,6 +92,13 @@ messages:
   maxGenerationRetries: 3
   generationTimeoutMs: 30000
   idempotencyExpiryHours: 24
+
+# ── Prompt context window ──
+# 0 (default) follows the model's registered context window; when no window
+# is registered the safe 32K fallback applies. A positive value caps the window.
+prompt:
+  recommendedContextTokens: 0
+  # recommendedContextTokens: 4096  # prune earlier than the model window
 
 # ── NSFW ──
 nsfw:
@@ -179,6 +187,7 @@ generation:
   #     specType: "draft-eagle3,ngram-map-k4v"
   #     specDraftNMax: 4
   #     reasoningBudget: -1                # -1 = unlimited thinking
+  #     slotPersistence: false              # KV slots via --slot-save-path under the instance state dir
   #   sdCpp:
   #     enabled: true
   #     modelType: checkpoint                  # checkpoint (-m) or diffusion (--diffusion-model)
@@ -207,6 +216,24 @@ generation:
   #   # llamaSwap:
   #   #   enabled: true
   #   #   configPath: "~/git-ai/ai-scripts/llama-swap.yaml"  # ~ expands to $HOME
+  #   #   binaryPath: vendor/llama-swap/bin/llama-swap  # written by bun run init --with-vendor; wins over PATH
+  #   # ── standalone ComfyUI (auto-start, default OFF) ─────
+  #   # comfyui:
+  #   #   enabled: true
+  #   #   binary: python                     # launch command
+  #   #   args: ["main.py", "--listen", "--port", "8188"]  # must bind the baseUrl port
+  #   #   baseUrl: "http://127.0.0.1:8188"   # explicit port required; GET /system_stats readiness
+  #   #   readinessTimeoutMs: 120000
+  #   # ── honkbox server (auto-start) ───────────────────────
+  #   # honkbox:
+  #   #   enabled: true
+  #   #   port: 9010                         # GET /health readiness probe (60s timeout)
+  #   #   # host: 127.0.0.1                  # loopback only — honkbox refuses unauthenticated
+  #   #                                    # non-loopback binds
+  #   #   # apiKey: "..."                    # bearer credential (loopback usually needs none)
+  #   #   # configPath: "~/git-ai/honkbox/config.toml"  # ~ expands to $HOME
+  #   #   # model: local-chat                # model alias via the OpenAI-compatible API
+  #   #   # extraArgs: ["--log-level", "debug"]
 
 # ── BYO API Keys ──
 byoKey:
@@ -265,3 +292,53 @@ dynamicResponse:
 
 frontend:
   mode: htmx
+
+# External ACP harness profiles (opt-in). Shipped flavors: omp, opencode,
+# codex, claude-code, hermes, openclaw, antigravity, gemini-cli, cline,
+# cursor, goose, kiro. Credentials stay inside the harness CLI; command
+# is its ACP spawn argv. Every fs-capable profile needs an absolute
+# sandboxRoot and at least one concrete provider/id tier model.
+# harness:
+#   acp:
+#     enabled: false
+#     profiles:
+#       - name: gemini-cli
+#         harness: gemini-cli
+#         command: [gemini, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: gemini/gemini-2.5-pro
+#             capabilities: [tools, thinking]
+#       - name: cline
+#         harness: cline
+#         command: [cline, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cline/claude-sonnet-4-6
+#             capabilities: [tools, thinking]
+#       - name: cursor
+#         harness: cursor
+#         command: [cursor, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: cursor/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: goose
+#         harness: goose
+#         command: [goose, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: goose/gpt-5
+#             capabilities: [tools, thinking]
+#       - name: kiro
+#         harness: kiro
+#         command: [kiro, --acp]
+#         sandboxRoot: /absolute/workspace
+#         tiers:
+#           good:
+#             model: kiro/claude-sonnet-4-6
+#             capabilities: [tools, thinking]

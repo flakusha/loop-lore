@@ -7,7 +7,8 @@
 **Context:** (none captured)
 **Acceptance Criteria:** (none captured)
 
-**Status:** Not Started
+**Status:** In Progress
+**Status Note:** Scanner module + standalone CLI shipped worktree-only; commit-gate wiring (#8) still open.
 **Priority:** High
 **Effort:** Low
 **Type:** Feature Task / Security
@@ -24,10 +25,14 @@ Pre-commit hook scanning agent patches for secrets (`.credentials.env`, `*.pem`,
 
 ## Acceptance Criteria
 
-- [ ] Patch with AWS key, GitHub PAT, or PEM block rejected with file + line cited
+- [x] Patch with AWS key, GitHub PAT, or PEM block rejected with file + line cited (`scanPatchForSecrets` `src/agent/api/secret-scan.ts:88`, cited via `formatHit` `scripts/secret-scan.ts`; scanner tests + CLI tests green)
 - [ ] Clean patches pass with <100ms added latency on 100KB diff
 - [ ] No false positive on repo test fixtures (allowlist covers them)
-- [ ] Unit tests per pattern + adversarial cases (split-lines, base64-wrapped)
+- [x] Unit tests per pattern + adversarial cases (split-lines, base64-wrapped) (scanner `src/agent/api/secret-scan.test.ts` shipped; CLI `scripts/secret-scan.test.ts` 10 pass)
+
+## Status Notes
+
+Delivered shapes: the scanner module (`src/agent/api/secret-scan.ts`, patterns AWS/GitHub/PEM/credentials-path/entropy with two-line split detection and allowlist) already shipped on dev; this lane adds the standalone CLI residual — `scripts/secret-scan.ts` (file args or stdin, `--allowlist` path substrings, exit 1 on hits) with `scripts/secret-scan.test.ts` (10 pass ×3). The blocking gate in the agent commit path (#8) remains open (upstream #8 not implemented); latency AC not measured here. Commit sha: see `.tmp/intercom/FIXED-rsi-secrets-cli-2026-11-29.md`.
 
 ## Files
 

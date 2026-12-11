@@ -7,13 +7,29 @@ export { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants"
 export { applyProviderEnvVars, } from "./env";
 export {
   ensureFirstBootPiiSecrets,
+  ensureFirstBootPiiSecretsWithOutcome,
   FIRST_BOOT_FILE,
+  FIRST_BOOT_READ_ATTEMPTS,
+  FIRST_BOOT_READ_INTERVAL_MS,
+  FirstBootContentionError,
   generatePiiSecret,
+  getLastFirstBootPromotion,
   hasAnyConfigFile,
-  renderFirstBootYaml,
+  publishOrAdoptFirstBootSecrets,
+  publishOrAdoptFirstBootSecretsWithOutcome,
+  readWinnerFirstBootSecrets,
+  resolveFirstBootInstanceDir,
   writeFirstBootFile,
 } from "./first-boot";
-export type { FirstBootSecrets, } from "./first-boot";
+export type { FirstBootPromotion, } from "./first-boot";
+export {
+  extractWinnerSecrets,
+  firstBootPatch,
+  type FirstBootSecrets,
+  renderFirstBootYaml,
+} from "./first-boot-content";
+export { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
+export type { LegacyFirstBootMigration, } from "./first-boot-migrate";
 export { loadConfig, validateConfig, } from "./load";
 export { coerceValue, deepMerge, setByPath, } from "./parse";
 export { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";
@@ -25,3 +41,18 @@ export {
   validateAuthSafety,
   validateDatabaseSafety,
 } from "./safety";
+export {
+  applyConfigUpgrade,
+  createFsConfigUpgradeWriter,
+  PROMOTED_SECRET_PATHS,
+  upgradePromotedConfig,
+} from "./upgrade-config";
+export type { UpgradePromotedConfigResult, } from "./upgrade-config";
+export {
+  appendMissingYamlKeys,
+  CONFIG_KEY_MIGRATIONS,
+  fillMissingConfigPaths,
+  mergeMissingConfigKeys,
+  readConfigPath,
+  UPGRADE_COMMENT_MARKER,
+} from "./upgrade-merge";

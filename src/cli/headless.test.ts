@@ -319,3 +319,20 @@ describe("headless characters", () => {
     expect((post?.body as FormData).get("file",),).toBeTruthy();
   });
 });
+
+describe("API base resolution", () => {
+  it("resolves env at call time rather than at import time", async () => {
+    const key = "LOOP_LORE_API_BASE_URL";
+    const original = process.env[key];
+    process.env[key] = "http://late.test";
+    try {
+      stubFetch(jsonHandler({ id: "id-1", },),);
+      const res = await headlessChatCreate("x", undefined,);
+      expect(res.ok,).toBe(true,);
+      expect(calls.every((call,) => call.url.startsWith("http://late.test/",)),).toBe(true,);
+    } finally {
+      if (original === undefined) { delete process.env[key]; }
+      else { process.env[key] = original; }
+    }
+  });
+});

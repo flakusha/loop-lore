@@ -99,11 +99,14 @@ function findScriptCloseEnd(lower: string, from: number,): number {
   return -1;
 }
 
-/** Match inline event handlers with double-quoted attributes */
-export const ON_EVENT_DOUBLE = /\bon\w+="[^"]*"/gi;
+/** Match inline event handlers with double-quoted attributes, tolerating
+ *  whitespace around the `=` (`onclick="…"`, `onclick = "…"`) — both are
+ *  valid HTML. */
+export const ON_EVENT_DOUBLE = /\bon\w+\s*=\s*"[^"]*"/gi;
 
-/** Match inline event handlers with single-quoted attributes */
-export const ON_EVENT_SINGLE = /\bon\w+='[^']*'/gi;
+/** Match inline event handlers with single-quoted attributes (same
+ *  whitespace tolerance as the double-quoted form). */
+export const ON_EVENT_SINGLE = /\bon\w+\s*=\s*'[^']*'/gi;
 
 /** Match unquoted inline event handlers, tolerating whitespace around the
  *  `=` (`onerror=alert(1)`, `onerror = alert(1)`) — both are valid HTML. */
@@ -136,6 +139,7 @@ function normalizeUrlValue(raw: string,): string {
 
   const value = (quoted ? raw.slice(1, -1,) : raw)
     .replace(NUMERIC_REF, (_match, hex?: string, dec?: string,) => {
+      // eslint-disable-next-line no-restricted-syntax -- hex entity branch needs radix 16; capture groups are [0-9a-fA-F]/[0-9] only, so strict base-10 helpers do not apply.
       const code = Number.parseInt(hex ?? dec ?? "", hex === undefined ? 10 : 16,);
       return Number.isFinite(code,) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code,) : "";
     },)

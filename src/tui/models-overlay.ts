@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 300
+// size-allow: 420
 
 /**
  * TUI Models Overlay (pi-tui)
@@ -14,9 +14,8 @@
  * purpose: temperature/maxTokens editors, the capabilities registry, plugin
  * toggles, anything destructive.
  *
- * Keybinding is **F6**. F1/F2/F3 are chat picker / assets / harness, F4 is
- * reserved by TASK-harness-topic-tui-surface and F5 is refresh, so F6 is the
- * next free key in the same block.
+ * Keybinding is **F6**. F1/F2/F3 are chat picker / assets / harness and F5 is
+ * refresh, so F6 is the next free key in the same block.
  *
  * Why `source` is rendered on every row: it is the diagnostic that matters
  * when a generation is behaving badly over ssh with no browser. A role reading
@@ -26,6 +25,7 @@
 import { getChildLogger, } from "../logger";
 import { tagsToAnsi, } from "./ansi";
 import { renderFramed, } from "./frame";
+import { tuiT, } from "./i18n";
 import { MenuList, } from "./menu";
 import {
   assignRole,
@@ -62,9 +62,9 @@ export interface ModelsOverlayOptions {
  * levels. No such binding existed and none does; the claim was removed rather
  * than shipped, per the no-unverified-hints rule.) */
 const HINTS: Record<OverlayLevel, string> = {
-  roles: "Up/Down: move | Enter: pick provider | c: clear override | Esc: close",
-  providers: "Up/Down: move | Enter: pick model | p: ping | r: rescan | Esc: close",
-  models: "Up/Down: move | Enter: assign | Esc: close",
+  roles: tuiT("tui.modelsHints.roles",),
+  providers: tuiT("tui.modelsHints.providers",),
+  models: tuiT("tui.modelsHints.models",),
 };
 
 /**
@@ -107,6 +107,11 @@ export class ModelsOverlay implements Component, Focusable {
       rows: () => this.rows,
       onSelect: () => undefined,
     },);
+  }
+
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
   }
 
   /** @param width */
@@ -329,10 +334,10 @@ export class ModelsOverlay implements Component, Focusable {
   /**
    * Put a one-line outcome in the footer. Every mutating key ends here, so a
    * failed write and a successful one land in the same place.
-   * @param message - text to show in place of the level's key hints
+   * @param message - outcome text shown ahead of the level's key hints
    */
   private showStatus(message: string,): void {
-    this.statusText = message;
+    this.statusText = `${message} | ${HINTS[this.level]}`;
     this.requestRender();
   }
 

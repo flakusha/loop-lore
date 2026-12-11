@@ -52,6 +52,16 @@ describe("buildBody", () => {
     expect(body.messages,).toHaveLength(1,);
   });
 
+  test("strips internal cache-band metadata from wire messages", () => {
+    const body = buildBody(
+      state,
+      baseReq({ messages: [{ role: "user", content: "hi", cacheBand: "conversation", },], },),
+      false,
+    );
+
+    expect(body.messages,).toEqual([{ role: "user", content: "hi", },],);
+  });
+
   test("falls back to the default model when the request omits it", () => {
     const body = buildBody(state, baseReq({ model: "", },), false,);
     expect(body.model,).toBe("default-model",);
@@ -97,6 +107,9 @@ describe("buildBody", () => {
           dynatempRange: 1.5,
           dynatempExponent: 1,
           reasoningBudget: 2048,
+          reasoningEffort: "high",
+          chatTemplateKwargs: { enable_thinking: false, },
+          reasoningFormat: "deepseek",
         },
       },),
       false,
@@ -113,6 +126,12 @@ describe("buildBody", () => {
     expect(body.dynatemp_range,).toBeCloseTo(1.5, 5,);
     expect(body.dynatemp_exponent,).toBe(1,);
     expect(body.reasoning_budget,).toBe(2048,);
+    expect(body.reasoning_effort,).toBe("high",);
+    expect(body.chat_template_kwargs,).toEqual({ enable_thinking: false, },);
+    expect("reasoningEffort" in body,).toBe(false,);
+    expect("chatTemplateKwargs" in body,).toBe(false,);
+    expect(body.reasoning_format,).toBe("deepseek",);
+    expect("reasoningFormat" in body,).toBe(false,);
   });
 
   test("passes tools through when present", () => {
@@ -145,13 +164,24 @@ describe("buildBody", () => {
   test("drops undefined param values instead of leaking camelCase keys", () => {
     const body = buildBody(
       state,
-      baseReq({ params: { minP: undefined, vendor_flag: undefined, }, },),
+      baseReq({
+        params: {
+          minP: undefined,
+          reasoningEffort: undefined,
+          chatTemplateKwargs: undefined,
+          reasoningFormat: undefined,
+          vendor_flag: undefined,
+        },
+      },),
       false,
     );
 
     expect("minP" in body,).toBe(false,);
     expect("vendor_flag" in body,).toBe(false,);
     expect("min_p" in body,).toBe(false,);
+    expect("reasoning_effort" in body,).toBe(false,);
+    expect("chat_template_kwargs" in body,).toBe(false,);
+    expect("reasoning_format" in body,).toBe(false,);
   });
 
   test("ignores __proto__ params instead of corrupting the body prototype", () => {
@@ -226,8 +256,8 @@ describe("handleErrorResponse", () => {
     }
   });
 
-  test("maps 400 and 422 to non-retryable errors", async () => {
-    for (const status of [400, 422,]) {
+  test("maps 400, 422 and 501 to non-retryable errors", async () => {
+    for (const status of [400, 422, 501,]) {
       const resp = Response.json({ error: { message: "nope", }, }, { status, },);
       try {
         await handleErrorResponse(resp,);
@@ -297,6 +327,39 @@ describe("combineAbortSignals", () => {
 // ── fetchRaw ──────────────────────────────────────────────
 
 describe("fetchRaw", () => {
+  test("a stream that stalls after the first chunk rejects within the timeout", async () => {
+    const stalledState: OpenAiCompatibleState = { ...state, timeout: 100, };
+    const stall = new ReadableStream<Uint8Array>({
+      start(controller,) {
+        controller.enqueue(new TextEncoder().encode('data: {"x":1}\n\n',),);
+        // Never closes, never errors — a half-open upstream.
+      },
+    },);
+
+    const originalFetch = globalThis.fetch;
+    (globalThis as Record<string, unknown>).fetch = () =>
+      new Response(stall, { status: 200, headers: { "content-type": "text/event-stream", }, },);
+
+    try {
+      const resp = await fetchRaw(stalledState, "https://provider.example/chat/completions", undefined, undefined,);
+      expect(resp.ok,).toBe(true,);
+      const reader = resp.body!.getReader();
+      const first = await reader.read();
+      expect(first.done,).toBe(false,);
+
+      const result = await Promise.race([
+        reader.read().then(() => "resolved").catch((error: unknown,) =>
+          error instanceof DOMException && error.name === "AbortError" ? "aborted" : "other-error"
+        ),
+        new Promise<string>((resolve,) => setTimeout(() => resolve("hung",), 2000,)),
+      ],);
+
+      expect(result,).toBe("aborted",);
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = originalFetch;
+    }
+  });
+
   /**
    * @param handler
    * @param fn
@@ -327,18 +390,18 @@ describe("fetchRaw", () => {
 
     expect(captured?.url,).toBe("https://provider.example/chat/completions",);
     expect(captured?.init.method,).toBe("POST",);
-    const headers = captured?.init.headers as Record<string, string>;
-    expect(headers["Content-Type"],).toBe("application/json",);
-    expect(headers.Authorization,).toBe("Bearer sk-test",);
-    expect(headers["X-Custom"],).toBe("yes",);
+    const headers = new Headers(captured?.init.headers,);
+    expect(headers.get("Content-Type",),).toBe("application/json",);
+    expect(headers.get("Authorization",),).toBe("Bearer sk-test",);
+    expect(headers.get("X-Custom",),).toBe("yes",);
     expect(JSON.parse(captured?.init.body as string,),).toEqual({ a: 1, },);
   });
 
   test("uses the api key override instead of the state key", async () => {
-    let capturedHeaders: Record<string, string> | undefined;
+    let capturedHeaders: Headers | undefined;
     await withMockFetch(
       async (_url: string, init: RequestInit,) => {
-        capturedHeaders = init.headers as Record<string, string>;
+        capturedHeaders = new Headers(init.headers,);
         return new Response("{}", { status: 200, },);
       },
       async () => {
@@ -346,15 +409,15 @@ describe("fetchRaw", () => {
       },
     );
 
-    expect(capturedHeaders?.Authorization,).toBe("Bearer byo-key",);
+    expect(capturedHeaders?.get("Authorization",),).toBe("Bearer byo-key",);
   });
 
   test("omits the Authorization header when no key is configured", async () => {
-    let capturedHeaders: Record<string, string> | undefined;
+    let capturedHeaders: Headers | undefined;
     const noKeyState: OpenAiCompatibleState = { ...state, apiKey: undefined, };
     await withMockFetch(
       async (_url: string, init: RequestInit,) => {
-        capturedHeaders = init.headers as Record<string, string>;
+        capturedHeaders = new Headers(init.headers,);
         return new Response("{}", { status: 200, },);
       },
       async () => {
@@ -362,7 +425,7 @@ describe("fetchRaw", () => {
       },
     );
 
-    expect(capturedHeaders?.Authorization,).toBeUndefined();
+    expect(capturedHeaders?.get("Authorization",),).toBeNull();
   });
 
   test("sends GET when there is no body", async () => {

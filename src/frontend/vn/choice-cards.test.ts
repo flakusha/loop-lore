@@ -9,6 +9,7 @@
  */
 import { afterAll, afterEach, expect, mock, test, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+import { jsonRes, } from "../tests/json-res";
 import {
   destroyChoiceCards,
   initChoiceCards,
@@ -47,11 +48,6 @@ if (ISOLATED) {
     feFetch: async () => new Response("{}", { status: 200, },),
     getCsrfToken: () => "",
   }),);
-}
-
-/** */
-function jsonRes(body: unknown, status = 200,): Response {
-  return Response.json(body, { status, },);
 }
 
 // ── Fake DOM (choice-cards-render.test.ts convention) ───────────────────────
@@ -220,13 +216,13 @@ describeOrSkip("loadChoices", () => {
     // Available cards first (in order), selected card last.
     const cards = container.children[0]!.children;
     expect(cards.map((c,) => c.children[0]?.textContent ?? ""),)
-      .toEqual(["Custom label", "Untitled choice", "Open the door",],);
+      .toEqual(["Custom label", "vn.untitledChoice", "Open the door",],);
 
     expect(cards[0]!.children[1]?.textContent,).toBe("A narrow path",);
     const selectedCard = cards[2]!;
     expect(selectedCard.className,).toBe("vn-choice-card vn-choice-card--selected",);
     expect(selectedCard.disabled,).toBe(true,);
-    expect(selectedCard.attrs["aria-selected"],).toBe("true",);
+    expect(selectedCard.attrs["aria-pressed"],).toBe("true",);
   });
 
   test("accepts the {data: [...]} response shape", async () => {

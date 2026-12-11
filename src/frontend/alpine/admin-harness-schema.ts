@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 540
 
 /**
  * Wire shapes for the read-only harness endpoints (`/api/v1/harness/*`).
@@ -10,6 +11,7 @@
  * up as "unexpected shape" instead of an untyped cast.
  */
 import { type Static, Type, } from "@sinclair/typebox";
+import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
 
 /**
  * One row of `GET /api/v1/harness/runs`.
@@ -51,6 +53,9 @@ export const HarnessRunSummarySchema = Type.Object({
   // Turn correlation id; null on every line written before turns were
   // correlated, and on paths with no turn in scope (an initial greeting).
   turnId: Type.Union([Type.String(), Type.Null(),],),
+  // Instance slug that recorded the run; null on every line written before
+  // per-instance attribution existed.
+  instanceId: Type.Union([Type.String(), Type.Null(),],),
 },);
 
 /**
@@ -193,16 +198,24 @@ export const HarnessProfileSettingsSchema = Type.Object({
   name: Type.String(),
   /** `harness` flavor, defaulted to `"omp"` when the profile omitted it. */
   flavor: Type.String(),
+  /** Transport driving the profile (only ACP stdio is implemented). */
+  transport: Type.Literal("acp",),
   usageClasses: Type.Array(Type.String(),),
   subscriptionBacked: Type.Boolean(),
   /** Locale key (`harness.tos.note.*`) of the provider ToS note. */
   noteKey: Type.String(),
   tosGrayzoneAcknowledged: Type.Boolean(),
+  /** Admin activation intent; a DB-only profile stays disabled. */
+  enabled: Type.Optional(Type.Boolean(),),
+  /** True when the name has no file-backed command — draft, never dispatchable. */
+  fileCommandRequired: Type.Optional(Type.Boolean(),),
   /** Binary availability verdict for the profile's configured command. */
   availability: HarnessAvailabilitySchema,
 },);
 
-/** `GET /api/v1/harness/settings` body (also the PUT response shape). */
+// Profile CRUD body schema: see ./admin-harness-profile-schema.ts.
+
+/** `GET /api/v1/harness/settings` body (also the PUT/CRUD response shape). */
 export const HarnessSettingsResponse = Type.Object({
   enabled: Type.Boolean(),
   profiles: Type.Array(HarnessProfileSettingsSchema,),
@@ -325,6 +338,13 @@ export type HarnessModelsView = Static<typeof HarnessModelsResponse>;
 
 // ── Turn queue (TASK-harness-multi-agent-turn-queue) ──────────────────
 
+/**
+ * Reasoning-effort levels a queued harness turn may request or report. The
+ * union is built from the shared wire vocabulary (`HarnessEffortLevel` is
+ * `WireEffortLevel`), so a new level lands in one place.
+ */
+const HarnessEffortLevelSchema = Type.Union(WIRE_EFFORT_LEVELS.map((level,) => Type.Literal(level,)),);
+
 /** The common fields every queue-turn state carries. */
 const HarnessQueueTurnBaseFields = {
   id: Type.String({},),
@@ -334,6 +354,8 @@ const HarnessQueueTurnBaseFields = {
   chatId: Type.String({},),
   actorId: Type.String({},),
   createdAt: Type.String({},),
+  /** Requested reasoning-effort level; absent = the harness's own default. */
+  effort: Type.Optional(HarnessEffortLevelSchema,),
 } as const;
 
 /**
@@ -375,11 +397,46 @@ export const HarnessQueuedTurnSchema = Type.Union([
   },),
 ],);
 
+/**
+ * Live read-only occupancy: no ceiling policy, no scheduling input. A null
+ * ceiling means the process-wide shared admission budget is disabled.
+ */
+const HarnessQueueOccupancySchema = Type.Object({
+  shared: Type.Object({ inUse: Type.Number(), ceiling: Type.Union([Type.Number(), Type.Null(),],), },),
+  byProfile: Type.Array(Type.Object({ profile: Type.String(), queued: Type.Number(), running: Type.Number(), },),),
+},);
+
+/** Static view of the occupancy signal on `GET /api/v1/harness/queue`. */
+export type HarnessQueueOccupancy = Static<typeof HarnessQueueOccupancySchema>;
+
 /** `GET /api/v1/harness/queue` body (newest first). */
 export const HarnessQueueResponse = Type.Object({
   items: Type.Array(HarnessQueuedTurnSchema,),
+  occupancy: Type.Optional(HarnessQueueOccupancySchema,),
 },);
 
+/**
+ * `POST /api/v1/harness/queue` create body, shared by the route and the TUI.
+ * Emptiness stays a service refusal (`empty_batch`), not a schema minimum.
+ */
+export const HarnessQueueEnqueueRequest = Type.Object({
+  turns: Type.Array(Type.Object({
+    profile: Type.String({ minLength: 1, },),
+    prompt: Type.String({ minLength: 1, },),
+    chatId: Type.String({ minLength: 1, },),
+    actorId: Type.String({ minLength: 1, },),
+    turnKey: Type.Optional(Type.String({ minLength: 1, },),),
+    model: Type.Optional(Type.String({ minLength: 1, },),),
+    effort: Type.Optional(HarnessEffortLevelSchema,),
+    priority: Type.Optional(Type.Number(),),
+    deadline: Type.Optional(Type.String({ format: "date-time", },),),
+    worktreeRef: Type.Optional(Type.String(),),
+  },),),
+  batchId: Type.Optional(Type.String({ minLength: 1, },),),
+},);
+
+/** Static view of {@link HarnessQueueEnqueueRequest}. */
+export type HarnessQueueEnqueueRequest = Static<typeof HarnessQueueEnqueueRequest>;
 /** `POST /api/v1/harness/queue` body — the batch was accepted and queued. */
 export const HarnessQueueEnqueueResponse = Type.Object({
   batchId: Type.String({},),
@@ -390,3 +447,105 @@ export const HarnessQueueEnqueueResponse = Type.Object({
 export const HarnessQueueCancelResponse = Type.Object({
   ok: Type.Boolean({},),
 },);
+
+// ── Usage ledger + admin metrics ───────────────────────────────────────────
+
+/** One row of `GET /api/v1/harness/ledger` (the raw ledger snapshot). */
+export const HarnessLedgerRowSchema = Type.Object({
+  profile: Type.String(),
+  dispatchesInWindow: Type.Number(),
+  tokensInDay: Type.Number(),
+  quotaResetAt: Type.Union([Type.Number(), Type.Null(),],),
+},);
+
+/** `GET /api/v1/harness/ledger` body. */
+export const HarnessLedgerResponse = Type.Object({
+  items: Type.Array(HarnessLedgerRowSchema,),
+},);
+
+/** Static view of one ledger row, for typed table shaping. */
+export type HarnessLedgerRow = Static<typeof HarnessLedgerRowSchema>;
+
+/** One row of `GET /api/v1/harness/usage` (ledger snapshot + breaker state). */
+export const HarnessUsageRowSchema = Type.Object({
+  profile: Type.String(),
+  breakerOpen: Type.Boolean(),
+  breakerTrips: Type.Number(),
+  breakerCooldownRemainingMs: Type.Number(),
+  // Additive fields: old payloads still decode; the admin panel reads one
+  // unified /harness/usage row for both the ledger and breaker columns.
+  dispatchesInWindow: Type.Optional(Type.Number(),),
+  tokensInDay: Type.Optional(Type.Number(),),
+  quotaResetAt: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  quotaSurface: Type.Optional(Type.String(),),
+  tokensPerDayCap: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  remainingTokensInDay: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  rpmCap: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+  remainingDispatches: Type.Optional(Type.Union([Type.Number(), Type.Null(),],),),
+},);
+
+/** `GET /api/v1/harness/usage` body. */
+export const HarnessUsageResponse = Type.Object({
+  items: Type.Array(HarnessUsageRowSchema,),
+},);
+
+/** Static view of one usage row, for typed table shaping. */
+export type HarnessUsageRow = Static<typeof HarnessUsageRowSchema>;
+
+/**
+ * Admin-only Prometheus families that `/harness/metrics` adds over the public
+ * scrape. The shared families are already covered by the stats cards.
+ */
+const HARNESS_ADMIN_FAMILIES = [
+  "loop_lore_harness_dispatch_total",
+  "loop_lore_harness_profile_dispatch_total",
+  "loop_lore_harness_profile_quota_reset_epoch_seconds",
+  "loop_lore_harness_profile_info",
+  "loop_lore_harness_profile_available",
+] as const;
+
+/**
+ * Pull the admin-only sample lines out of a Prometheus exposition body.
+ * @param text - raw `GET /api/v1/harness/metrics` response text
+ * @returns the sample lines (HELP/TYPE metadata lines excluded)
+ */
+export function decodeHarnessAdminSignals(text: string,): string[] {
+  return text.split("\n",).filter((line,) => HARNESS_ADMIN_FAMILIES.some((family,) => line.startsWith(`${family}{`,)));
+}
+
+// ── Tooling failure reports ────────────────────────────────────────────────
+
+/**
+ * One row of `GET /api/v1/harness/reports` — mirrors the route's
+ * `ToolingReportRow` wire shape (snake_case columns as served).
+ */
+export const HarnessReportRowSchema = Type.Object({
+  id: Type.String(),
+  ts: Type.String(),
+  source: Type.String(),
+  category: Type.String(),
+  tool: Type.String(),
+  attempt: Type.Union([Type.Integer(), Type.Null(),],),
+  max_attempts: Type.Union([Type.Integer(), Type.Null(),],),
+  detail: Type.String(),
+  duration_ms: Type.Union([Type.Integer(), Type.Null(),],),
+  profile: Type.Union([Type.String(), Type.Null(),],),
+  branch: Type.Union([Type.String(), Type.Null(),],),
+  git_sha: Type.Union([Type.String(), Type.Null(),],),
+  instance_id: Type.String(),
+  dedupe_key: Type.Union([Type.String(), Type.Null(),],),
+  count: Type.Number(),
+  last_seen: Type.Union([Type.String(), Type.Null(),],),
+},);
+
+/** `GET /api/v1/harness/reports` body. */
+export const HarnessReportsResponse = Type.Object({
+  items: Type.Array(HarnessReportRowSchema,),
+  total: Type.Number(),
+},);
+
+/** Nullable for `parseOr`: no list loaded is the same state as a bad response. */
+export const HarnessReportsNullable = Type.Union([HarnessReportsResponse, Type.Null(),],);
+
+/** Static view of one tooling report row, for typed table shaping. */
+export type HarnessReportRow = Static<typeof HarnessReportRowSchema>;

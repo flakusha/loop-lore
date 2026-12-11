@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/routes/messages/list-page.ts — the GET /chats/:id/messages handler body
 // as a callable service.
 //
@@ -8,14 +7,15 @@
 // HTTP route and the loop-lore-facade `chat.history` op share ONE pipeline:
 // access check -> listMessages -> enrichment -> avatar resolution -> read-time
 // translation negotiation -> jsonPaginated envelope.
-
 import type { Kysely, } from "kysely";
 import { attachMessageAvatars, } from "../../characters/services/wardrobe/message-avatar";
 import { checkChatAccess, listMessages, } from "../../chat/service";
+import { attachVnCast, } from "../../chat/vn-cast-projection";
 import type { Config, RegexTransform, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger";
 import { detectLocale, } from "../../middleware/i18n";
+import { globalScoresForModels, } from "../../models/global-score";
 import { notFound, } from "../../validation/middleware";
 import { jsonPaginated, } from "../http-utils";
 import { enrichMessageForList, } from "./helpers";
@@ -95,6 +95,37 @@ export async function listChatMessagesPage(
   } catch (error) {
     getChildLogger("routes.messages.read",)?.error(
       "Failed to attach message avatars",
+      error instanceof Error ? error : undefined,
+      { chatId, },
+    );
+  }
+
+  // VN cast: only chat participants named in gm_config.cast are projected.
+  // attachVnCast degrades to no field on any failure, so the client keeps its
+  // single-speaker fallback and a stale cast member never breaks the page.
+  await attachVnCast({ database, chatId, messages: enriched, },);
+
+  // Reuse the admin providers' global-score lookup so a board verdict is
+  // reachable on assistant messages too. A lookup failure leaves scores
+  // absent; it never costs the reader their message page.
+  try {
+    const modelIds = [
+      ...new Set(
+        enriched
+          .map((row,) => row.model_id)
+          .filter((id,): id is string => typeof id === "string" && id !== ""),
+      ),
+    ];
+
+    if (modelIds.length > 0) {
+      const scores = await globalScoresForModels(database, modelIds,);
+      for (const row of enriched) {
+        if (typeof row.model_id === "string") { row.globalScore = scores.get(row.model_id,) ?? null; }
+      }
+    }
+  } catch (error) {
+    getChildLogger("routes.messages.read",)?.error(
+      "Failed to attach model ranking scores",
       error instanceof Error ? error : undefined,
       { chatId, },
     );

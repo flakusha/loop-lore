@@ -7,8 +7,9 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { adminHarness, } from "./admin-harness";
+import { adminHarness, renderHarnessGradingPanel, } from "./admin-harness";
 import { buildStatCards, EMPTY_STATS, } from "./admin-harness-rows";
+import { harnessUsage, } from "./admin-harness-usage";
 
 import type { ApiFetchMock, } from "../tests/test-types";
 import { RUN, STATS, } from "./admin-harness-fixtures";
@@ -71,6 +72,7 @@ function route(opts: {
   modelsStatus?: number;
   detail?: unknown;
   detailStatus?: number;
+  grading?: unknown;
 },): void {
   handler = async (url,) => {
     if (url.startsWith("/api/v1/harness/runs/",)) {
@@ -95,6 +97,49 @@ function route(opts: {
 
     if (url.startsWith("/api/v1/harness/models",)) { return modelsResponse(opts,); }
 
+    if (url.startsWith("/api/v1/admin/grading/runs",)) {
+      return Response.json(opts.grading ?? { rows: [], truncated: false, },);
+    }
+
+    if (url.startsWith("/api/v1/harness/usage",)) {
+      return Response.json({
+        items: [{
+          profile: "p",
+          dispatchesInWindow: 2,
+          tokensInDay: 10,
+          quotaResetAt: null,
+          quotaSurface: "none",
+          breakerOpen: true,
+          breakerTrips: 1,
+          breakerCooldownRemainingMs: 500,
+        },],
+      },);
+    }
+
+    if (url.startsWith("/api/v1/harness/reports",)) {
+      return Response.json({
+        items: [{
+          id: "rep-1",
+          ts: "2026-01-01T00:00:00.000Z",
+          source: "check",
+          category: "test",
+          tool: "bun",
+          attempt: 1,
+          max_attempts: 2,
+          detail: "boom",
+          duration_ms: 3,
+          profile: null,
+          branch: null,
+          git_sha: null,
+          instance_id: "inst",
+          dedupe_key: null,
+          count: 1,
+          last_seen: null,
+        },],
+        total: 1,
+      },);
+    }
+
     return new Response("", { status: 404, },);
   };
 }
@@ -118,13 +163,19 @@ describe("adminHarness.loadHarness", () => {
     expect(state.harnessModelRows,).toHaveLength(2,);
     expect(state.harnessGapRows,).toEqual([{ toolingGap: "no-web-search", count: 4, },],);
     expect(state.harnessRunsEmpty(),).toBe(false,);
+    expect(state.harnessUsageRows[0]?.breakerOpen,).toBe(true,);
+    expect(state.harnessReportRows,).toHaveLength(1,);
     expect(calls.sort(),).toEqual([
+      "/api/v1/admin/grading/runs?limit=50",
       "/api/v1/harness/escalations",
+      "/api/v1/harness/metrics",
       "/api/v1/harness/models",
       "/api/v1/harness/permissions",
+      "/api/v1/harness/reports?limit=50&offset=0",
       "/api/v1/harness/runs?limit=50",
       "/api/v1/harness/settings",
       "/api/v1/harness/stats",
+      "/api/v1/harness/usage",
     ],);
   });
 
@@ -276,5 +327,153 @@ describe("adminHarness.openHarnessRun", () => {
 
     expect(state.harnessDetail,).toBeNull();
     expect(state.harnessError,).not.toBe("",);
+  });
+});
+
+describe("adminHarness.loadHarnessUsage", () => {
+  test("decodes ledger rows and the admin-only metric families", async () => {
+    handler = async (url,) => {
+      if (url === "/api/v1/harness/metrics") {
+        return new Response([
+          "# HELP loop_lore_harness_dispatch_total dispatches",
+          "# TYPE loop_lore_harness_dispatch_total counter",
+          'loop_lore_harness_dispatch_total{task_type="harnessCode"} 4',
+          'loop_lore_harness_profile_available{profile="omp"} 1',
+          "loop_lore_harness_process_cpu_seconds_total 12",
+        ].join("\n",),);
+      }
+
+      if (url === "/api/v1/harness/usage") {
+        return Response.json({
+          items: [
+            {
+              profile: "omp",
+              dispatchesInWindow: 3,
+              tokensInDay: 1200,
+              quotaResetAt: 1_800_000_000_000,
+              quotaSurface: "omp-ext",
+              breakerOpen: true,
+              breakerTrips: 2,
+              breakerCooldownRemainingMs: 1_500,
+              tokensPerDayCap: 2000,
+              remainingTokensInDay: 800,
+              rpmCap: 5,
+              remainingDispatches: 2,
+            },
+            {
+              profile: "codex",
+              dispatchesInWindow: 0,
+              tokensInDay: 0,
+              quotaResetAt: null,
+              quotaSurface: "none",
+              breakerOpen: false,
+              breakerTrips: 0,
+              breakerCooldownRemainingMs: 0,
+              tokensPerDayCap: null,
+              remainingTokensInDay: null,
+              rpmCap: null,
+              remainingDispatches: null,
+            },
+          ],
+        },);
+      }
+
+      return new Response("", { status: 404, },);
+    };
+
+    const state = freshState();
+    await state.loadHarnessUsage();
+
+    expect(adminHarness.loadHarnessUsage,).toBe(harnessUsage.loadHarnessUsage,);
+    expect(state.harnessUsageRows,).toEqual([
+      {
+        profile: "omp",
+        dispatchesInWindow: 3,
+        tokensInDay: 1200,
+        quotaResetAt: 1_800_000_000_000,
+        quotaSurface: "omp-ext",
+        breakerOpen: true,
+        breakerTrips: 2,
+        breakerCooldownRemainingMs: 1_500,
+        tokensPerDayCap: 2000,
+        remainingTokensInDay: 800,
+        rpmCap: 5,
+        remainingDispatches: 2,
+      },
+      {
+        profile: "codex",
+        dispatchesInWindow: 0,
+        tokensInDay: 0,
+        quotaResetAt: null,
+        quotaSurface: "none",
+        breakerOpen: false,
+        breakerTrips: 0,
+        breakerCooldownRemainingMs: 0,
+        tokensPerDayCap: null,
+        remainingTokensInDay: null,
+        rpmCap: null,
+        remainingDispatches: null,
+      },
+    ],);
+
+    expect(calls,).toContain("/api/v1/harness/usage",);
+    expect(calls,).not.toContain("/api/v1/harness/ledger",);
+
+    expect(state.harnessLedgerRows,).toEqual([
+      { profile: "omp", dispatchesInWindow: 3, tokensInDay: 1200, quotaResetAt: 1_800_000_000_000, },
+      { profile: "codex", dispatchesInWindow: 0, tokensInDay: 0, quotaResetAt: null, },
+    ],);
+
+    expect(state.harnessAdminSignals,).toEqual([
+      'loop_lore_harness_dispatch_total{task_type="harnessCode"} 4',
+      'loop_lore_harness_profile_available{profile="omp"} 1',
+    ],);
+  });
+});
+
+describe("adminHarness grading panel", () => {
+  test("escapes injected run labels and renders unknown stats", () => {
+    const html = renderHarnessGradingPanel({
+      runs: [{
+        kind: "<img src=x onerror=alert(1)>",
+        status: "completed",
+        rubricVersion: 'v1" onload="bad()"',
+        windowStart: "2026-12-05T00:00:00.000Z",
+        windowEnd: "2026-12-05T01:00:00.000Z",
+        startedAt: "2026-12-05T01:00:00.000Z",
+        finishedAt: "2026-12-05T01:00:01.000Z",
+        stats: { observations: null, skipped: null, groups: null, characteristics: null, },
+      },],
+      truncated: false,
+    },);
+
+    expect(html,).not.toContain("<img src=x",);
+    expect(html,).toContain("&lt;img src=x onerror=alert(1)&gt;",);
+    expect(html,).toContain("onload=&quot;bad()&quot;",);
+    expect(html,).toContain("<td>unknown</td>",);
+    expect(html,).toContain('data-testid="harness-grading-runs"',);
+  });
+
+  test("loadHarness fills grading runs from the admin endpoint", async () => {
+    route({
+      grading: {
+        rows: [{
+          kind: "shadow",
+          status: "completed",
+          rubricVersion: "v1",
+          windowStart: "2026-12-05T00:00:00.000Z",
+          windowEnd: "2026-12-05T01:00:00.000Z",
+          startedAt: "2026-12-05T01:00:00.000Z",
+          finishedAt: "2026-12-05T01:00:01.000Z",
+          stats: { observations: 4, skipped: null, groups: 1, characteristics: 2, },
+        },],
+        truncated: true,
+      },
+    },);
+
+    const state = freshState();
+    await state.loadHarness();
+    expect(state.harnessGradingRuns.length,).toBe(1,);
+    expect(state.harnessGradingTruncated,).toBe(true,);
   });
 });

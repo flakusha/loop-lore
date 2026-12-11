@@ -13,17 +13,17 @@
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db";
 import { AgencyDimension, AgencyMode, } from "../../db/enums";
-import { createLogger, getLogger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 
-// Lazy logger init — module body must not throw if the global logger
-// has not been initialized yet (e.g. direct module import in tests).
-try {
-  getLogger();
-} catch {
-  createLogger({ level: "error", },);
+/**
+ * The module logger (null before logger init). The child is memoized per
+ * module name and shares the root's queue and transports, so every call
+ * writes into the root's file (JSONL) and DB transports.
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  return getChildLogger("agency/quality-metrics",);
 }
-
-const log = getLogger().child({ module: "agency/quality-metrics", },);
 
 /**
  * Stamp the agency mode on an existing `interaction_logs` row.
@@ -43,7 +43,7 @@ export async function recordAgencyMode(
     .where("id", "=", logId,)
     .execute();
 
-  log.debug("agency_mode recorded", { logId, mode, },);
+  log()?.debug("agency_mode recorded", { logId, mode, },);
 }
 
 /**
@@ -70,7 +70,7 @@ export async function recordActionType(
     .where("id", "=", logId,)
     .execute();
 
-  log.debug("action_type recorded", { logId, actionType, },);
+  log()?.debug("action_type recorded", { logId, actionType, },);
 }
 
 /**
@@ -98,7 +98,7 @@ export async function recordActorDecisionType(
     .executeTakeFirst();
 
   if (!row) {
-    log.debug("no interaction log for actor — decision not stamped", { actorId, actionType, },);
+    log()?.debug("no interaction log for actor — decision not stamped", { actorId, actionType, },);
     return;
   }
 

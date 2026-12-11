@@ -6,6 +6,7 @@
 // Extracted from the `OpenAiCompatibleProvider` class body. Threaded with an
 // Explicit `state` handle (the class's private fields).
 
+import { safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import { modelInfoFromOpenAi, } from "./metadata";
@@ -23,10 +24,18 @@ export async function listModelsDispatch(state: OpenAiCompatibleState,): Promise
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as { data?: Record<string, unknown>[] };
-  return data.data
-    ? Array.from(data.data, (m,) => modelInfoFromOpenAi(m,),)
-    : [];
+  const data = (await safeResponseJson(response,)) as { data?: Record<string, unknown>[] };
+  if (data === null) {
+    throw new Error("Malformed JSON response",);
+  }
+
+  if (!data.data) { return []; }
+
+  // Honkbox catalogs mix LLMs with SD/LoRA/etc entries. Only LLMs may answer
+  // chat and pass this provider's health probe; generic servers omit `kind`.
+  const chatEntries = data.data.filter((m,) => m.kind === undefined || m.kind === null || m.kind === "llm");
+
+  return Array.from(chatEntries, (m,) => modelInfoFromOpenAi(m,),);
 }
 
 /**

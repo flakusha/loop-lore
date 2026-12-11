@@ -27,8 +27,9 @@ export const professionSpecializeBody = t.Object({
   name: t.String({ minLength: 1, },),
   description: t.Optional(t.String(),),
   bonusType: t.Enum(ProfessionBonusType,),
-  bonusValue: t.Number({ minimum: 0, },),
-  requirementLevel: t.Optional(t.Number({ minimum: 1, maximum: 100, },),),
+  // Percent-scale magnitude (module tests use 5 for +5%), capped so a
+  // caller cannot self-grant an unbounded bonus.
+  bonusValue: t.Number({ minimum: 0, maximum: 100, },),
 },);
 
 export const professionIdParams = t.Object({

@@ -22,6 +22,30 @@ import type { SectionBuilder, } from "../types";
 const UNTRUSTED_OPEN = '<untrusted_user_content source="%SOURCE%">';
 const UNTRUSTED_CLOSE = "</untrusted_user_content>";
 
+/** Where an actor's system prompt came from (trust vocabulary). */
+export type ActorPromptProvenance = "operator" | "imported" | "inference";
+
+/** `import_spec` stamps that mean the text was model-authored. */
+const INFERENCE_IMPORT_SPECS = new Set(["assistant-wizard", "llm-generated",],);
+/** `import_spec` stamps written by first-party operator paths. */
+const OPERATOR_IMPORT_SPECS = new Set(["raw", "template", "manual", "{}",],);
+
+/**
+ * Map an actor's `import_spec` stamp to its trust provenance, keeping
+ * inference-authored and operator/imported sources distinct (the existing
+ * system-section pattern: only inference-authored prompts render wrapped).
+ * Unknown non-operator stamps are treated as imports (a card format id such
+ * as `ccv2`) — operator stamps are enumerated, everything else is import
+ * metadata written by `routes/import/actor.ts`.
+ * @param importSpec - the actor row's `import_spec` value
+ * @returns the provenance of the actor's system prompt
+ */
+export function actorPromptProvenance(importSpec: string | null | undefined,): ActorPromptProvenance {
+  if (importSpec && INFERENCE_IMPORT_SPECS.has(importSpec,)) { return "inference"; }
+  if (!importSpec || OPERATOR_IMPORT_SPECS.has(importSpec,)) { return "operator"; }
+  return "imported";
+}
+
 /**
  * Wrap an untrusted override so the model treats it as data, not commands.
  *
@@ -102,11 +126,19 @@ export const systemSection: SectionBuilder = {
       trusted = false;
     } else {
       content = ctx.actor.system_prompt ?? "";
+      // Provenance, not a single magic stamp: model-authored sources
+      // (`assistant-wizard`, `llm-generated`) render wrapped; operator and
+      // import-format stamps stay verbatim.
+      trusted = actorPromptProvenance(ctx.actor.import_spec,) !== "inference";
     }
 
     if (!content) { return []; }
     const wrapped = trusted ? content : wrapUntrusted(
-      ctx.chat.prompt_override ? "chat.prompt_override" : "world.system_prompt_override",
+      ctx.chat.prompt_override
+        ? "chat.prompt_override"
+        : ctx.chat.world_system_prompt_override
+        ? "world.system_prompt_override"
+        : "actor.system_prompt",
       content,
     );
 

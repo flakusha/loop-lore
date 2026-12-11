@@ -3,7 +3,7 @@
 
 # TASK: boot readiness summary: off-capabilities log line at ready=true
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Epic:** epic-first-run-auto-setup

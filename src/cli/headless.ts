@@ -17,6 +17,8 @@
 
 import { jsonStringifyOr, safeJsonParse, } from "../utils";
 
+import { resolveApiBase, } from "../utils/api-base";
+
 export const HEADLESS_API_BASE = process.env.LOOP_LORE_API_BASE_URL ?? "http://localhost:3000";
 
 /** Result union shared by every headless call. */
@@ -50,7 +52,7 @@ function absorbCsrf(response: Response,): void {
 async function ensureCsrf(sessionToken: string | undefined,): Promise<void> {
   if (_csrfToken) { return; }
   try {
-    const response = await _fetch(`${HEADLESS_API_BASE}/api/v1/auth/me`, {
+    const response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/auth/me`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
@@ -73,6 +75,12 @@ export function setHeadlessFetch(fn: FetchFn,): void {
 
 function authHeaders(sessionToken: string | undefined,): Record<string, string> {
   return sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {};
+}
+
+/** Bare network failures get an actionable next step; HTTP errors keep their body. */
+function transportError(error: unknown,): string {
+  const message = error instanceof Error ? error.message : String(error,);
+  return message === "fetch failed" ? `${message} — run bun run doctor` : message;
 }
 
 async function readErrorText(response: Response,): Promise<string> {
@@ -122,7 +130,7 @@ async function postJson<T,>(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -135,7 +143,7 @@ async function postJson<T,>(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -144,12 +152,12 @@ async function postJson<T,>(
 async function getJson<T,>(path: string, sessionToken: string | undefined,): Promise<HeadlessResult<T>> {
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}${path}`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}${path}`, {
       headers: { ...authHeaders(sessionToken,), },
       signal: AbortSignal.timeout(30_000,),
     },);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson<T>(response,);
@@ -242,14 +250,14 @@ export async function headlessGenerateStream(
   let response: Response;
   try {
     response = await _fetch(
-      `${HEADLESS_API_BASE}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
+      `${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/generation/stream/${encodeURIComponent(chatId,)}`,
       {
         headers: { Accept: "text/event-stream", ...authHeaders(sessionToken,), },
         signal: AbortSignal.timeout(300_000,),
       },
     );
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   if (!response.ok || !response.body) {
@@ -318,7 +326,7 @@ export async function headlessAssetUpload(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/assets`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/assets`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),
@@ -330,7 +338,7 @@ export async function headlessAssetUpload(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);
@@ -407,7 +415,7 @@ export async function headlessCharacterImport(
   await ensureCsrf(sessionToken,);
   let response: Response;
   try {
-    response = await _fetch(`${HEADLESS_API_BASE}/api/v1/actors/import`, {
+    response = await _fetch(`${resolveApiBase(HEADLESS_API_BASE,)}/api/v1/actors/import`, {
       method: "POST",
       headers: {
         ...authHeaders(sessionToken,),
@@ -419,7 +427,7 @@ export async function headlessCharacterImport(
 
     absorbCsrf(response,);
   } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error,), };
+    return { ok: false, error: transportError(error,), };
   }
 
   return parseJson(response,);

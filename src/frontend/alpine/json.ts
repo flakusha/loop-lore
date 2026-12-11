@@ -50,6 +50,20 @@ export function jsonParseOr<T,>(text: string, fallback: T,): T {
 }
 
 /**
+ * Read a Response body as JSON without throwing on malformed input.
+ * @param response
+ * @returns {Promise<unknown>} parsed value, or null if unreadable/invalid.
+ */
+export async function safeResponseJson(response: Response,): Promise<unknown> {
+  try {
+    const parsed = safeJsonParse<unknown>(await response.text(),);
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Safely stringify to a JSON body string for API requests.
  * Throws on failure (caught by existing try/catch blocks around apiFetch calls).
  * @param data

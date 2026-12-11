@@ -29,7 +29,7 @@ export function calculateRallyEffect(
   const rallyAmount = Math.min(20, Math.floor(bonus / 5,),);
 
   // Can't rally above max
-  const moraleEffect = Math.min(rallyAmount, maxMorale - currentMorale,);
+  const moraleEffect = Math.max(0, Math.min(rallyAmount, maxMorale - currentMorale,),);
 
   const newMorale = moraleEffect === 0
     ? allyMorale
@@ -71,7 +71,7 @@ export function calculateInspireEffect(
   const inspireAmount = Math.min(25, Math.floor(bonus / 4,),);
 
   // Can't inspire above max
-  const moraleEffect = Math.min(inspireAmount, 100 - currentMorale,);
+  const moraleEffect = Math.max(0, Math.min(inspireAmount, 100 - currentMorale,),);
 
   const newMorale = moraleEffect === 0
     ? allyMorale

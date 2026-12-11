@@ -15,6 +15,7 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { dispatchCommand, } from "../../routes/messages/command";
 import { createTestDb, } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import {
   insertActors,
   insertChatParticipants,
@@ -25,6 +26,12 @@ import { uid, } from "../../utils";
 import { clearSessions, } from "../workflow-session";
 import { deletePersistedSession, } from "../workflow-session-store";
 import "./index"; // register all slash commands (self-registering)
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 const CALLER_ID = "workflow-user";
 

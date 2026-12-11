@@ -22,16 +22,15 @@
  * in the Bun-bundled driver).
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { sql, } from "kysely";
 import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
 import {
   createRateLimiter,
   type RateLimiter,
   rateLimitHeaders,
 } from "../middleware/rate-limit";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, parsePaginationParams, } from "../routes/http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 import {
   isFrontendTelemetryEnabled,
@@ -46,10 +45,10 @@ import {
   TelemetryEventBody,
 } from "../validation/schemas";
 import { getClientIp, } from "./auth/shared";
+import { llmUsageRoutes, } from "./telemetry-llm-usage";
 import { purgeTelemetryEvents, } from "./telemetry-purge";
 
-interface HandleOpts {
-  database: Kysely<DB>;
+interface HandleOpts extends HandlerOpts {
   /** Server config; when omitted (tests) the IP key falls back to peer-only. */
   config?: Config;
   /** Test seam: override the per-IP event limiter (defaults to a fresh one). */
@@ -85,9 +84,17 @@ export function telemetryRoutes(
   const trustConfig = config ?? ({ server: {}, } as Config);
 
   return new Elysia({ name: "telemetry", },)
+    .use(llmUsageRoutes({ database, }, prefix,),)
     .post(`${prefix}/telemetry/event`, async (ctx: any,) => {
+      // Both sinks gate real storage: the event sink (record() no-ops without
+      // it) and the frontend sink. Checking both BEFORE the rate limiter keeps
+      // a disabled sink from consuming per-IP budget and answering ok.
       if (!isFrontendTelemetryEnabled()) {
         return jsonResponse({ ok: true, dropped: "frontend telemetry disabled", },);
+      }
+
+      if (!isTelemetryEnabled()) {
+        return jsonResponse({ ok: true, dropped: "telemetry disabled", },);
       }
 
       // Per-IP gate BEFORE record(): anonymous flood stops growing
@@ -145,11 +152,19 @@ export function telemetryRoutes(
 
       const row = await database
         .selectFrom("telemetry_events",)
-        .select((eb,) => eb.fn.count<number>("id",).as("total",))
+        .select((eb,) => [
+          eb.fn.count<number>("id",).as("total",),
+          eb.fn.count<number>("session_id",).distinct().as("distinct_sessions",),
+          eb.fn.count<number>("user_id",).distinct().as("distinct_users",),
+        ])
         .where("source", "=", "server",)
         .executeTakeFirst();
 
-      return jsonResponse({ total: row?.total ?? 0, },);
+      return jsonResponse({
+        total: row?.total ?? 0,
+        distinct_sessions: row?.distinct_sessions ?? 0,
+        distinct_users: row?.distinct_users ?? 0,
+      },);
     }, {
       response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, },
       detail: {
@@ -255,6 +270,7 @@ export function telemetryRoutes(
           sql<string>`substr(${eb.ref("telemetry_events.created_at",)}, 1, 10)`.as("date",),
         ])
         .select((eb,) => eb.fn.count<number>("id",).as("count",))
+        .select((eb,) => eb.fn.count<number>("user_id",).distinct().as("active_users",))
         .where("source", "=", "server",)
         .groupBy("date",)
         .orderBy("date", "desc",)

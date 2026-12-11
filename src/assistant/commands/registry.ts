@@ -13,6 +13,8 @@ import type { TObject, } from "@sinclair/typebox";
 import type { Config, } from "../../config/schema";
 import type { ChatParticipantRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { ExternalToolScope, } from "../../harness/tool-scope";
+import type { RepoAccessPrincipal, } from "../../integrations/harness/repo-access/principal-scope";
 import type { CapabilityTag, ToolLimits, } from "../capabilities";
 import { DEFAULT_LIMITS, } from "../capabilities";
 import type { PipeEmit, } from "./pipe";
@@ -46,6 +48,13 @@ export interface CommandContext {
    * permissions — fail closed.
    */
   userRole?: string | null;
+  /**
+   * Caller-supplied cwd/env scope for external tools. Unset on legacy callers;
+   * see `src/harness/tool-scope.ts` for the guard contract.
+   */
+  scope?: ExternalToolScope;
+  /** Server-issued repo scope from the request boundary; never from body/args. */
+  readonly principal?: RepoAccessPrincipal;
 }
 
 /** Result returned by a command handler */
@@ -57,6 +66,12 @@ export interface CommandResult {
   actionPayload?: Record<string, unknown>;
   /** Whether to prevent sending the message to the LLM */
   handled: boolean;
+  /**
+   * Set for handlers that display untrusted output (tool/file contents).
+   * Such rows stay visible in chat but are stored as `tool_result`, which the
+   * prompt history excludes, so they cannot be replayed as system instructions.
+   */
+  untrusted?: boolean;
   /**
    * What this command pipes into the next `|` stage's `{{pipe}}` macro.
    * Omitted = the system message pipes through (empty when none).

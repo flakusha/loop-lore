@@ -10,9 +10,9 @@
  * Keys are stored in `actor_keys` table, encrypted at rest by SMK.
  */
 
-import type { DB, } from "@/db/schema";
-import { uid, } from "@/utils";
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../../src/db/schema";
+import { uid, } from "../../../../src/utils";
 import { decryptBytes, encryptBytes, } from "./actor-key-bytes";
 
 // ── Types ──────────────────────────────────────────────────
@@ -134,6 +134,16 @@ export async function generateActorKey({
  * @returns The active key's ID.
  */
 export async function ensureActorKey({ database, actorId, smk, }: EnsureActorKeyOpts,): Promise<string> {
+  // No actor row (e.g. a legacy user without an actors entry): there is
+  // nothing to provision a key against — actor_keys.actor_id FKs actors.id,
+  // so inserting would throw. Callers treat "" as the no-key path.
+  const actor = await database
+    .selectFrom("actors",)
+    .select("id",)
+    .where("id", "=", actorId,)
+    .executeTakeFirst();
+  if (!actor) { return ""; }
+
   const existing = await database
     .selectFrom("actor_keys",)
     .select("id",)

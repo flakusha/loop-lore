@@ -85,6 +85,22 @@ describe("rollEncounter", () => {
     expect(afterCooldown.triggered,).toBe(true,);
   });
 
+  test("two concurrent rolls of one template record exactly ONE ledger row", async () => {
+    await certainTemplate("Only", { cooldown_seconds: 3600, },);
+
+    const settled = await Promise.allSettled([roll(7,), roll(7,),],);
+    const results = settled.flatMap((outcome,) => outcome.status === "fulfilled" ? [outcome.value,] : []);
+
+    // The cooldown read, the draw and the ledger write are one unit, so the
+    // second roll sees the first roll's row and reports the cooldown.
+    expect(results.length,).toBe(2,);
+    expect(results.filter((result,) => result.triggered).length,).toBe(1,);
+    expect(results.filter((result,) => result.reason === ROLL_REASONS.AllOnCooldown).length,).toBe(1,);
+
+    const rolls = await fixture.db.selectFrom("encounter_rolls",).selectAll().execute();
+    expect(rolls.length,).toBe(1,);
+  });
+
   test("a lost chance roll writes no ledger row", async () => {
     await insertEncounterTemplates(fixture.db, "Impossible", {
       world_id: "w1",

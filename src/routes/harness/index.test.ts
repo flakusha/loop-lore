@@ -16,6 +16,7 @@ import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { deleteConfig, } from "../../admin/config";
 import type { HarnessAcpConfig, } from "../../config/schema/harness";
 import type { DB, } from "../../db/schema";
 import { setExecLogPath, } from "../../harness/exec-log";
@@ -29,7 +30,12 @@ import type {
   HarnessTaskType,
 } from "../../harness/types";
 import { serializeRun, toSummary, } from "../../harness/types";
-import { initHarnessAdminSettings, resetHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
+import {
+  HARNESS_SETTINGS_ACKS_KEY,
+  HARNESS_SETTINGS_PROFILES_KEY,
+  initHarnessAdminSettings,
+  resetHarnessAdminSettings,
+} from "../../integrations/harness/admin-settings";
 import * as realAvailability from "../../integrations/harness/availability";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -100,11 +106,13 @@ const SETTINGS_FIXTURE: HarnessAcpConfig = {
     {
       name: "omp-main",
       command: [MISSING_BINARY, "acp",],
+      fs: false,
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },
     {
       name: "codex-sub",
       command: [MISSING_BINARY, "--acp",],
+      fs: false,
       harness: "codex",
       tiers: { good: { model: "test-provider/test-model", capabilities: ["tools",], }, },
     },
@@ -216,6 +224,63 @@ describe("harnessRoutes", () => {
     it("denies an unauthenticated request", async () => {
       expect((await get(null, "/api/v1/harness/runs",)).status,).toBe(403,);
     });
+
+    it("denies non-admin and unauthenticated profile CRUD", async () => {
+      const body = { action: "add", name: "draft", changes: { flavor: "omp", transport: "acp", tiers: {}, }, };
+      expect((await send("user", "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send(null, "/api/v1/harness/settings/profiles", body, "POST",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", body, "PUT",)).status,).toBe(403,);
+      expect((await send("user", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",)).status,).toBe(403,);
+    });
+  });
+
+  describe("admin profile CRUD endpoints", () => {
+    const draftBody = {
+      action: "add",
+      name: "draft",
+      changes: {
+        flavor: "omp",
+        transport: "acp",
+        tiers: { good: { model: "provider/model", capabilities: ["tools",], }, },
+      },
+    };
+
+    afterEach(async () => {
+      resetHarnessAdminSettings();
+      await deleteConfig(db, HARNESS_SETTINGS_PROFILES_KEY,);
+      await deleteConfig(db, HARNESS_SETTINGS_ACKS_KEY,);
+    },);
+
+    it("adds a disabled draft and deletes it through the admin gate", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      const added = await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      expect(added.status,).toBe(200,);
+      const payload = await added.json() as {
+        profiles: Array<{ name: string; enabled: boolean; fileCommandRequired: boolean }>;
+      };
+
+      expect(payload.profiles.find((p,) => p.name === "draft"),).toMatchObject({
+        enabled: false,
+        fileCommandRequired: true,
+      },);
+
+      const deleted = await send("admin", "/api/v1/harness/settings/profiles/draft", {}, "DELETE",);
+      expect(deleted.status,).toBe(200,);
+    });
+
+    it("returns the file_command_required refusal when a draft is enabled", async () => {
+      initHarnessAdminSettings({ enabled: true, profiles: [], },);
+      await send("admin", "/api/v1/harness/settings/profiles", draftBody, "POST",);
+      const res = await send("admin", "/api/v1/harness/settings/profiles/draft", {
+        action: "edit",
+        name: "draft",
+        changes: { enabled: true, },
+      }, "PUT",);
+
+      expect(res.status,).toBe(400,);
+      const error = (await res.json()) as { error: string };
+      expect(error.error,).toContain("file_command_required",);
+    });
   });
 
   describe("GET /api/v1/harness/settings", () => {
@@ -244,10 +309,13 @@ describe("harnessRoutes", () => {
           {
             name: string;
             flavor: string;
+            transport: "acp";
             usageClasses: string[];
             subscriptionBacked: boolean;
             noteKey: string;
             tosGrayzoneAcknowledged: boolean;
+            enabled: boolean;
+            fileCommandRequired: boolean;
             availability: { available: boolean; reason?: string };
           }
         >;
@@ -257,11 +325,14 @@ describe("harnessRoutes", () => {
       expect(body.profiles,).toHaveLength(2,);
       expect(body.profiles[0],).toEqual({
         name: "omp-main",
+        transport: "acp",
         flavor: "omp",
         usageClasses: ["api", "local",],
         subscriptionBacked: false,
         noteKey: "harness.tos.note.omp",
         tosGrayzoneAcknowledged: false,
+        enabled: true,
+        fileCommandRequired: false,
         availability: { available: false, reason: `"${MISSING_BINARY}" not found on PATH`, },
       },);
 
@@ -331,6 +402,20 @@ describe("harnessRoutes", () => {
       const res = await get("admin", "/api/v1/harness/runs?limit=7&taskType=chat&result=error",);
       expect(res.status,).toBe(200,);
       expect(seen,).toEqual([{ taskType: "chat", result: "error", }, 7,],);
+    });
+
+    it("passes the turnId filter through to listRuns", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?turnId=turn-42",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{ turnId: "turn-42", }, undefined,],);
     });
   });
 
@@ -491,8 +576,8 @@ describe("harnessRoutes", () => {
       // Three real rows: a chat run, a harnessCode run and a chat run that
       // timed out. Written by the real serializer, so the lines are
       // indistinguishable from the ones the running server produces.
-      const rows: Array<{ runId: string; taskType: HarnessTaskType; result: HarnessResult }> = [
-        { runId: "run-chat", taskType: "chat", result: "ok", },
+      const rows: Array<{ runId: string; taskType: HarnessTaskType; result: HarnessResult; profile?: string }> = [
+        { runId: "run-chat", taskType: "chat", result: "ok", profile: "good-profile", },
         { runId: "run-code", taskType: "harnessCode", result: "ok", },
         { runId: "run-timeout", taskType: "chat", result: "timeout", },
       ];
@@ -507,7 +592,7 @@ describe("harnessRoutes", () => {
           tools: ["read",],
         },);
 
-        return JSON.stringify(serializeRun({ ...record, runId: row.runId, },),);
+        return JSON.stringify(serializeRun({ ...record, runId: row.runId, profile: row.profile, },),);
       },);
 
       writeFileSync(log, lines.join("\n",) + "\n", "utf8",);
@@ -521,6 +606,12 @@ describe("harnessRoutes", () => {
       setExecLogPath(null,);
       rmSync(dir, { recursive: true, force: true, },);
     },);
+
+    it("returns the exec-log profile on the list row", async () => {
+      const res = await get("admin", "/api/v1/harness/runs",);
+      const body = await res.json() as { items: Array<{ runId: string; profile?: string | null }> };
+      expect(body.items.find((item,) => item.runId === "run-chat")?.profile,).toBe("good-profile",);
+    });
 
     it("returns only the rows whose task type matches the panel's vocabulary", async () => {
       const res = await get("admin", "/api/v1/harness/runs?taskType=harnessCode",);

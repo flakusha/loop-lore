@@ -6,11 +6,11 @@
 // CCv3 (Character Card V3) normalizer.
 // Converts CCv3 format to canonical character card.
 
+import { asNumber, } from "../../utils";
 import type { CanonicalCharacter, CharacterAsset, LorebookData, } from "../spec";
 import {
   buildCanonicalFields,
   buildLorebook,
-  cardNumber,
   cardObject,
   cardOptionalText,
   cardText,
@@ -47,8 +47,8 @@ export function normalizeCcV3(data: Record<string, unknown>,): CanonicalCharacte
     ...buildCanonicalFields(raw,),
     nickname: cardOptionalText(raw.nickname,),
     extensions: cardObject(raw.extensions,),
-    creation_date: cardNumber(raw.creation_date,),
-    modification_date: cardNumber(raw.modification_date,),
+    creation_date: asNumber(raw.creation_date,),
+    modification_date: asNumber(raw.modification_date,),
     lorebook,
     assets,
   };

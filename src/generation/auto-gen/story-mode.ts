@@ -118,7 +118,11 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
   // or finish reason flows through the GM service), so latency is timed
   // here and token counts are estimated from the raw response text.
   const turnStartedAt = Date.now();
-  const turnResult = await gm.executeTurn();
+  // Cascade re-entry: speak as the cascade-selected actor instead of running
+  // turn selection again (the cascade already advanced the turn state when it
+  // picked this actor — selecting again would ping-pong back to the previous
+  // speaker). Mirrors the battle path honoring `_cascadeActorId`.
+  const turnResult = await gm.executeTurn(opts._cascadeActorId,);
   const turnLatencyMs = Date.now() - turnStartedAt;
 
   // In Human GM mode `turnResult.response` is null — there is no AI reply
@@ -208,17 +212,31 @@ export async function triggerStoryModeGeneration(opts: StoryModeOpts,): Promise<
     const maxTurns = chatRow?.max_turns ?? 0;
     const autoAdvance = (chatRow?.auto_advance ?? 0) > 0;
     if (chatRow?.type === "group" && (autoAdvance || maxTurns > 1)) {
-      const { triggerGroupCascade, } = await import("./group-cascade");
-      await triggerGroupCascade({
-        database,
-        config,
-        chatId,
-        userId,
-        aiContent: turnResult.response,
-        previousActorId: turnResult.actorId,
-        depth: 0,
-        deps,
-      },);
+      // Single-assistant (or user-only) groups have nobody to cascade to —
+      // resolveNextCascadeActor would stop on its own, but skip the depth
+      // bookkeeping entirely when fewer than two AI participants qualify.
+      const aiParticipants = await database
+        .selectFrom("chat_participants",)
+        .innerJoin("actors", "actors.id", "chat_participants.actor_id",)
+        .select("actors.id",)
+        .where("chat_participants.chat_id", "=", chatId,)
+        .where("actors.actor_type", "!=", "user",)
+        .where("actors.agent_type", "!=", "none",)
+        .execute();
+
+      if (aiParticipants.length >= 2) {
+        const { triggerGroupCascade, } = await import("./group-cascade");
+        await triggerGroupCascade({
+          database,
+          config,
+          chatId,
+          userId,
+          aiContent: turnResult.response,
+          previousActorId: turnResult.actorId,
+          depth: opts._cascadeDepth ?? 0,
+          deps,
+        },);
+      }
     }
   } catch (error) {
     log.warn("story-mode: cascade failed (non-fatal)", {

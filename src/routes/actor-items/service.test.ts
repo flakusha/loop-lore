@@ -17,12 +17,18 @@ import { randomUUID, } from "node:crypto";
 import type { Db, } from "../../db";
 import { EquipState, ItemCategory, } from "../../db/enums";
 import { createSqliteDialect, } from "../../db/index";
+import { idempotent, } from "../../middleware/idempotency";
+import { requestIdMiddleware, } from "../../middleware/request-id";
 import { actorItemsGameplayRoutes, } from "./service";
 
 const OWNER = randomUUID();
 const STRANGER = randomUUID();
 const ACTOR = randomUUID();
 const BASE = `http://localhost/api/actors/${ACTOR}/items`;
+
+const HEAL_META = JSON.stringify({
+  effects: [{ kind: "on_use", action: "heal", payload: { amount: 6, }, },],
+},);
 
 /** Build a minimal DB with `users`, `actors`, `actor_items` tables. */
 async function makeDb(): Promise<Db> {
@@ -96,6 +102,19 @@ async function makeDb(): Promise<Db> {
     )`,
   );
 
+  sqlite.run(
+    `CREATE TABLE character_stats (
+      id text primary key,
+      actor_id text not null references actors(id),
+      level integer not null default 1,
+      hp integer not null,
+      max_hp integer not null,
+      ac integer not null default 10,
+      conditions text not null default '[]',
+      active_effects text not null default '[]'
+    )`,
+  );
+
   return new Kysely<import("../../db/schema").DB>({ dialect: createSqliteDialect(sqlite,), },);
 }
 
@@ -119,22 +138,66 @@ async function seed(db: Db,): Promise<void> {
     owner_id: OWNER,
     settings: '{"strength":10}',
   },).execute();
+
+  await db.insertInto("character_stats",).values({
+    actor_id: ACTOR,
+    hp: 4,
+    max_hp: 10,
+    ac: 10,
+  } as never,).execute();
 }
 
 /** Build the route app with the supplied identity injected into ctx. */
 function makeApp(db: Db, userId: string | null,): Elysia {
-  const app = new Elysia();
+  // Mirrors the production request-id + idempotency guard so retry tests
+  // exercise the same replay contract real clients get from elysia-app.ts.
+  const idem = idempotent({ backend: "memory", },);
+  const app = new Elysia().derive(requestIdMiddleware(),);
   if (userId) {
     app.derive(() => ({ userId, }));
   }
 
-  return app.use(actorItemsGameplayRoutes({ database: db, },),);
+  app
+    .onBeforeHandle((ctx: any,) =>
+      idem.beforeHandle({
+        request: ctx.request,
+        route: ctx.route,
+        requestId: ctx.requestId,
+        userId: userId ?? null,
+      },)
+    )
+    .onAfterHandle((ctx: any,) => {
+      const requestId = ctx.requestId as string | undefined;
+      if (!requestId) { return; }
+      if (!(ctx.response instanceof Response) || ctx.response.status >= 300) {
+        idem.release({
+          method: ctx.request.method,
+          route: ctx.route ?? "?",
+          requestId,
+          userId: userId ?? null,
+          resolvedPath: new URL(ctx.request.url,).pathname,
+        },);
+
+        return;
+      }
+
+      idem.recordResponse({
+        method: ctx.request.method,
+        route: ctx.route ?? "?",
+        requestId,
+        userId: userId ?? null,
+        resolvedPath: new URL(ctx.request.url,).pathname,
+        response: ctx.response,
+      },);
+    },);
+
+  return app.use(actorItemsGameplayRoutes({ database: db, },),) as unknown as Elysia;
 }
 
 /** Insert a basic actor item row. */
 async function insertItem(
   db: Db,
-  opts: { id?: string; name?: string; type: ItemCategory; equipped?: EquipState; quantity?: number },
+  opts: { id?: string; name?: string; type: ItemCategory; equipped?: EquipState; quantity?: number; metadata?: string },
 ): Promise<string> {
   const id = opts.id ?? randomUUID();
   await db.insertInto("actor_items",).values({
@@ -147,7 +210,7 @@ async function insertItem(
     value: 0,
     weight: 1,
     tags: "[]",
-    metadata: "{}",
+    metadata: opts.metadata ?? "{}",
     equipped: opts.equipped ?? EquipState.Unequipped,
     sort_order: 0,
     durability: 100,
@@ -315,9 +378,48 @@ describe("actorItemsGameplayRoutes", () => {
     expect(targetRows[0]?.quantity,).toBe(2,);
   });
 
+  test("transfer denies a destination actor owned by another user", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const foreignActor = randomUUID();
+    await db.insertInto("actors",).values({
+      id: foreignActor,
+      display_name: "Foreign",
+      user_id: STRANGER,
+      owner_id: STRANGER,
+      settings: "{}",
+    },).execute();
+
+    const itemId = await insertItem(db, { type: ItemCategory.Consumable, name: "Potion", quantity: 3, },);
+    const app = makeApp(db, OWNER,);
+
+    const res = await app.handle(
+      new Request(`${BASE}/${itemId}/transfer`, {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body: JSON.stringify({ toActorId: foreignActor, quantity: 2, },),
+      },),
+    );
+
+    expect(res.status,).toBe(403,);
+    const source = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).execute();
+    expect(source[0]?.quantity,).toBe(3,);
+    const target = await db.selectFrom("actor_items",).select("id",).where("actor_id", "=", foreignActor,).execute();
+    expect(target,).toHaveLength(0,);
+  });
+
   test("transfer rejects non-positive quantity with 400", async () => {
     const db = await makeDb();
     await seed(db,);
+    const ownedTarget = randomUUID();
+    await db.insertInto("actors",).values({
+      id: ownedTarget,
+      display_name: "Owned target",
+      user_id: OWNER,
+      owner_id: OWNER,
+      settings: "{}",
+    },).execute();
+
     const itemId = await insertItem(db, { type: ItemCategory.Consumable, name: "Potion", quantity: 1, },);
     const app = makeApp(db, OWNER,);
 
@@ -325,7 +427,7 @@ describe("actorItemsGameplayRoutes", () => {
       new Request(`${BASE}/${itemId}/transfer`, {
         method: "POST",
         headers: { "content-type": "application/json", },
-        body: JSON.stringify({ toActorId: randomUUID(), quantity: 0, },),
+        body: JSON.stringify({ toActorId: ownedTarget, quantity: 0, },),
       },),
     );
 
@@ -410,5 +512,118 @@ describe("actorItemsGameplayRoutes", () => {
     );
 
     expect(res.status,).toBe(403,);
+  });
+
+  test("use applies the on-use heal and spends one unit", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const itemId = await insertItem(db, {
+      type: ItemCategory.Consumable,
+      name: "Potion",
+      quantity: 2,
+      metadata: HEAL_META,
+    },);
+
+    const app = makeApp(db, OWNER,);
+
+    const res = await app.handle(
+      new Request(`${BASE}/${itemId}/use`, {
+        method: "POST",
+        headers: { "idempotency-key": "use-1", },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as {
+      ok: boolean;
+      itemId: string;
+      healed: number;
+      hp: number;
+      maxHp: number;
+      quantity: number;
+    };
+
+    expect(body,).toMatchObject({ ok: true, itemId, healed: 6, hp: 10, maxHp: 10, quantity: 1, },);
+
+    const item = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
+    const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", ACTOR,)
+      .executeTakeFirst();
+
+    expect(item?.quantity,).toBe(1,);
+    expect(stats?.hp,).toBe(10,);
+  });
+
+  test("use rejects an exhausted stack without changing inventory or HP", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const itemId = await insertItem(db, {
+      type: ItemCategory.Consumable,
+      name: "Empty flask",
+      quantity: 0,
+      metadata: HEAL_META,
+    },);
+
+    const app = makeApp(db, OWNER,);
+
+    const res = await app.handle(new Request(`${BASE}/${itemId}/use`, { method: "POST", },),);
+    expect(res.status,).toBe(400,);
+    const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", ACTOR,)
+      .executeTakeFirst();
+
+    expect(stats?.hp,).toBe(4,);
+  });
+
+  test("use denies a foreign actor's item without consuming it", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const itemId = await insertItem(db, {
+      type: ItemCategory.Consumable,
+      name: "Potion",
+      quantity: 3,
+      metadata: HEAL_META,
+    },);
+
+    const app = makeApp(db, STRANGER,);
+
+    const res = await app.handle(new Request(`${BASE}/${itemId}/use`, { method: "POST", },),);
+    expect(res.status,).toBe(403,);
+    const item = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
+    expect(item?.quantity,).toBe(3,);
+  });
+
+  test("a retried use replays; a new key is a legitimate repeat use", async () => {
+    const db = await makeDb();
+    await seed(db,);
+    const itemId = await insertItem(db, {
+      type: ItemCategory.Consumable,
+      name: "Potion",
+      quantity: 3,
+      metadata: HEAL_META,
+    },);
+
+    const app = makeApp(db, OWNER,);
+    const request = (key: string,) =>
+      app.handle(
+        new Request(`${BASE}/${itemId}/use`, {
+          method: "POST",
+          headers: { "idempotency-key": key, },
+        },),
+      );
+
+    const first = await request("retry-key",);
+    const replay = await request("retry-key",);
+    expect(first.status,).toBe(200,);
+    expect(replay.status,).toBe(200,);
+    expect(await replay.json(),).toEqual(await first.json(),);
+
+    let item = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
+    expect(item?.quantity,).toBe(2,);
+
+    const fresh = await request("fresh-key",);
+    expect(fresh.status,).toBe(200,);
+    item = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
+    expect(item?.quantity,).toBe(1,);
+    const body = await fresh.json() as { healed: number };
+    expect(body.healed,).toBe(0,);
   });
 });

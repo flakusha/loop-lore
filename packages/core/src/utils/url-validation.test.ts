@@ -20,6 +20,18 @@ describe("url-validation (real logic)", () => {
     expect(r.local,).toBe(true,);
   });
 
+  it("rejects link-local metadata IP even when blockLocalAddrs is false", () => {
+    const r = validateProviderUrl("http://169.254.169.254/latest/meta-data/",);
+    expect(r.ok,).toBe(false,);
+    expect(r.error,).toContain("Metadata endpoint",);
+  });
+
+  it("rejects AWS IPv6 metadata endpoint even when blockLocalAddrs is false", () => {
+    const r = validateProviderUrl("http://[fd00:ec2::254]/",);
+    expect(r.ok,).toBe(false,);
+    expect(r.error,).toContain("Metadata endpoint",);
+  });
+
   it("blocks unknown scheme", () => {
     const r = validateProviderUrl("ftp://127.0.0.1/",);
     expect(r.ok,).toBe(false,);
@@ -129,6 +141,27 @@ describe("validateFetchUrl (server-side fetch of a user-supplied URL)", () => {
   it("blocks when ANY resolved address is private", async () => {
     const r = await validateFetchUrl("https://mixed.example.com/", {
       resolve: resolvingTo(["93.184.216.34", "192.168.1.5",],),
+    },);
+
+    expect(r.ok,).toBe(false,);
+  });
+
+  it("blocks the Alibaba metadata literal that looks public", async () => {
+    const r = await validateFetchUrl("http://100.100.100.200/latest/meta-data/",);
+    expect(r.ok,).toBe(false,);
+  });
+
+  it("blocks a hostname resolving to the Alibaba metadata address", async () => {
+    const r = await validateFetchUrl("https://metadata.example.com/", {
+      resolve: resolvingTo(["100.100.100.200",],),
+    },);
+
+    expect(r.ok,).toBe(false,);
+  });
+
+  it("blocks a known metadata hostname even when it resolves public", async () => {
+    const r = await validateFetchUrl("http://metadata.google.internal/computeMetadata/v1/", {
+      resolve: resolvingTo(["93.184.216.34",],),
     },);
 
     expect(r.ok,).toBe(false,);

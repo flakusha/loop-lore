@@ -733,6 +733,17 @@ describe("GameMasterService — acceptResponse", () => {
     expect(result.regenerationSuggested,).toBe(false,);
     expect(result.qualityEvaluation,).toBeDefined();
     expect(result.qualityEvaluation?.scores.overall,).toBeLessThan(80,);
+
+    // The escalated branch must persist its outcome: the turn row lands
+    // in the terminal `escalated` status instead of lingering `pending`.
+    const turn = await testDb
+      .selectFrom("story_turns",)
+      .selectAll()
+      .where("id", "=", turnId,)
+      .executeTakeFirst();
+
+    expect(turn?.status,).toBe("escalated",);
+    expect(turn?.completed_at,).not.toBeNull();
   });
 
   test("regeneration path: custom thresholds trigger regeneration", async () => {
@@ -776,6 +787,57 @@ describe("GameMasterService — acceptResponse", () => {
     // With overall ~60, should be below accept(80) but above regen(61) → regeneration
     expect(result.regenerationSuggested,).toBe(true,);
     expect(result.accepted,).toBe(false,);
+
+    // The regeneration-granted branch must persist its outcome: the turn
+    // row lands in `failed` (failed → regenerating stays legal) instead
+    // of lingering `pending`.
+    const turn = await testDb
+      .selectFrom("story_turns",)
+      .selectAll()
+      .where("id", "=", turnId,)
+      .executeTakeFirst();
+
+    expect(turn?.status,).toBe("failed",);
+    expect(turn?.completed_at,).not.toBeNull();
+  });
+
+  test("hybrid escalation early-return persists escalated status", async () => {
+    const chatId = await seedChat(testDb,);
+    const actorId = await seedActor(testDb, { display_name: "Hero", },);
+    const turnId = await seedStoryTurn(testDb, chatId, actorId,);
+
+    const generateText: GenerateTextFn = () => Promise.resolve("test",);
+    // Same thresholds as the LLM escalation test: "ok" (~60) escalates.
+    const thresholds: QualityThresholds = {
+      accept: 100,
+      regenerate: 30,
+      escalate: 80,
+      maxRegenerations: 3,
+    };
+
+    const gm = new GameMasterService({
+      db: testDb,
+      chatId,
+      gmConfig: makeHybridConfig(),
+      generateText,
+      qualityThresholds: thresholds,
+    },);
+
+    await gm.initialize();
+
+    const result = await gm.acceptResponse(turnId, "ok",);
+
+    expect(result.escalated,).toBe(true,);
+    expect(result.accepted,).toBe(true,);
+
+    const turn = await testDb
+      .selectFrom("story_turns",)
+      .selectAll()
+      .where("id", "=", turnId,)
+      .executeTakeFirst();
+
+    expect(turn?.status,).toBe("escalated",);
+    expect(turn?.completed_at,).not.toBeNull();
   });
 
   test("humanOverride updates turn with decision", async () => {

@@ -608,6 +608,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     const result = await useBattleItem({ database: db, }, {
@@ -657,6 +658,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     // Fail the SECOND write (persistBattle) after the inventory consumption.
@@ -679,6 +681,61 @@ describe("battle item + social service", () => {
     } finally {
       sqlite.exec("DROP TRIGGER fail_battle_persist_tx;",);
     }
+  });
+
+  it("useBattleItem loses the write from a stale snapshot and keeps the stock", async () => {
+    const actorId = uid();
+    await seedActor(db, createdBy, actorId,);
+    const itemId = "dr-stale";
+    await insertActorItems(db, actorId, "Healing Draught", "consumable" as never, {
+      id: itemId,
+      quantity: 2,
+      metadata: healMeta(6,),
+    },);
+
+    const battle = await startBattle({ database: db, }, {
+      chatId: uid(),
+      createdBy,
+      combatants: [makeCombatant(actorId, "Alice", false, 20,), makeCombatant("orc-stale", "Orc", true, 15,),],
+    },);
+
+    const orc = battle.combatants.find((c,) => c.id === "orc-stale")!;
+    orc.hp = 10;
+    await persistBattle(
+      { database: db, },
+      battle.id,
+      battle.round,
+      battle.turnIndex,
+      battle.combatants,
+      battle.log,
+      BattleStatus.Active,
+      battle.updatedAt,
+    );
+
+    // A concurrent battle action lands AFTER this caller read its snapshot
+    // (fired on the actor_items read, which follows the battle read) but
+    // before its transactional write. The snapshot-conditional battle update
+    // must refuse, and the inventory unit consumed in the same transaction
+    // rolls back with it.
+    const raced = db.withPlugin(interleaveAfterActorItemsRead(
+      () => {
+        sqlite.run(
+          "UPDATE battles SET round = round + 1, updated_at = datetime('now') WHERE id = ?",
+          [battle.id,],
+        );
+      },
+    ),);
+
+    await expect(useBattleItem({ database: raced, }, {
+      battleId: battle.id,
+      actorId,
+      targetId: "orc-stale",
+      itemId: "Healing Draught",
+    },),).rejects.toThrow("no longer active (concurrent modification)",);
+
+    // The loser's inventory unit was NOT consumed.
+    const remaining = await listUsableBattleItems({ database: db, }, actorId,);
+    expect(remaining[0]?.quantity,).toBe(2,);
   });
 
   it("useBattleItem consumes the stock it finds inside the transaction (BUG-consumeinventoryunit-uses-stale-quantity-toctou)", async () => {
@@ -707,6 +764,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     // A concurrent consumer takes one unit after the battle action listed the
@@ -762,6 +820,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     const raced = db.withPlugin(interleaveAfterActorItemsRead(
@@ -804,6 +863,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     // The second `actor_items` SELECT is the re-read INSIDE the transaction. A
@@ -860,6 +920,7 @@ describe("battle item + social service", () => {
       battle.combatants,
       battle.log,
       BattleStatus.Active,
+      battle.updatedAt,
     );
 
     // Same race on the DELETE path (the stack holds the last unit): the

@@ -9,7 +9,7 @@
  * transitions and typewriter effects resolve instantly; the floating render
  * promise is flushed with a zero-delay tick before DOM assertions.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { createStorageStub, type FakeDom, type FakeEl, installVnFakeDom, makeEl, tick, } from "../../tests/vn-fake-dom";
 import {
   addScene,
@@ -25,6 +25,9 @@ import {
 } from "./controller";
 import { state, } from "./state";
 import type { VnMessage, } from "./types";
+
+// Serial: tests swap globalThis DOM/listeners + renderer singleton per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Global stubs ────────────────────────────────────────────────────────────
 

@@ -13,10 +13,18 @@ import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
+import type { RateLimiter, } from "../../middleware/rate-limit";
 import { forbiddenResponse, jsonError, notFoundResponse, requireUserId, } from "../../routes/http-utils";
 import { storyStateIsPaused, } from "../auto-gen/cascade-pause-watcher";
-import { gateConcurrency, resolveFlowPolicy, } from "../flow-control";
+import {
+  acquireConcurrency,
+  concurrencyRejection,
+  gateRequestRate,
+  rateLimitRejection,
+  resolveLimitsPolicy,
+} from "../flow-control";
 import { isGenerationHeld, } from "../global-hold";
+import { validatePromptArray, } from "./prompt-limits";
 import type { GenerateRequest, } from "./types";
 
 /** Inputs for {@link validateGenerateRequest}. */
@@ -26,6 +34,10 @@ interface ValidateOpts {
   userId?: string;
   userRole?: string | null;
   config?: Config;
+  /** Client IP for the per-IP request-rate fallback (per-user key wins). */
+  clientIp?: string;
+  /** Request-rate limiter override (tests); defaults to the cached production limiter. */
+  requestLimiter?: RateLimiter;
 }
 
 /**
@@ -44,6 +56,8 @@ export async function validateGenerateRequest({
   userId,
   userRole,
   config,
+  clientIp,
+  requestLimiter,
 }: ValidateOpts,): Promise<Response | null> {
   // ── Validate required fields ───────────────────────────
   // NOTE: `body as GenerateRequest` cast is unchecked for nested objects.
@@ -96,18 +110,23 @@ export async function validateGenerateRequest({
     return jsonError({ message: "Generation is paused by the operator - try again later", status: 409, },);
   }
 
-  // Flow regulation: concurrency caps (409 with the contended scope).
-  // Reject-fast — no queueing. Runs after auth (outsiders keep the 403)
-  // and before the idempotency guard so a regulated request creates no
-  // attempt row and no in-memory entry. Rate limiting is NOT here: the
-  // shared v1 governance guard caps generation at 20/min + burst 5 per
-  // user before this route runs, so a second limiter would double-consume
-  // the same request's budget.
-  const policy = resolveFlowPolicy(config,);
-  const contended = gateConcurrency(input.chatId, policy,);
+  // Flow regulation: tiered concurrency semaphore (per-user / per-chat /
+  // global) over the cancellation-tracker registry. Reject-fast by default
+  // (409 with the contended scope); `generation.limits.queueHold` switches a
+  // scope to a bounded hold. Runs after auth (outsiders keep the 403) and
+  // before the idempotency guard so a regulated request creates no attempt
+  // row and no in-memory entry. Legacy `generation.flowControl` caps still
+  // apply via the limits fallback.
+  const limits = resolveLimitsPolicy(config,);
+  const contended = await acquireConcurrency({ chatId: input.chatId, userId, policy: limits, },);
   if (contended !== null) {
-    const scope = contended === "global" ? "server is at capacity" : "chat is at capacity";
-    return jsonError({ message: `Generation ${scope} - try again later`, status: 409, },);
+    const cap = contended === "global"
+      ? limits.maxConcurrentGlobal
+      : contended === "chat"
+      ? limits.maxConcurrentPerChat
+      : limits.maxConcurrentPerUser;
+
+    return concurrencyRejection(contended, cap,);
   }
 
   // `chatId` authorization does NOT cover `actorId`: the caller picks which
@@ -128,9 +147,8 @@ export async function validateGenerateRequest({
     .executeTakeFirst();
 
   if (!participant) { return notFoundResponse("Actor is not a participant of this chat",); }
-  if (input.prompt !== undefined && !Array.isArray(input.prompt,)) {
-    return jsonError({ message: "prompt must be an array", status: 400, },);
-  }
+  const promptRejection = promptArrayRejection(input,);
+  if (promptRejection !== null) { return promptRejection; }
 
   if (input.provider !== undefined && typeof input.provider !== "string") {
     return jsonError({ message: "provider must be a string", status: 400, },);
@@ -147,6 +165,67 @@ export async function validateGenerateRequest({
   if (input.resourceId !== undefined && (typeof input.resourceId !== "string" || !input.resourceId)) {
     return jsonError({ message: "resourceId must be a non-empty string", status: 400, },);
   }
+
+  // The provisioned resource owns provider selection: callWithResource ignores
+  // input.provider, so an explicit pin is rejected instead of silently dropped.
+  if (input.resourceId !== undefined && input.provider !== undefined) {
+    return jsonError({ message: "provider cannot be combined with resourceId", status: 400, },);
+  }
+
+  // Request-rate budget (opt-in via generation.limits.requestRate, off by
+  // default). Runs LAST so consumed budget always corresponds to admitted
+  // requests — post-gate skips above never charge the bucket.
+  return generationRequestRateRejection({ userId, clientIp, limits, requestLimiter, },);
+}
+
+/**
+ * Size guard for an explicit prompt array.
+ *
+ * An explicit prompt bypasses the assembler token budget, so its size is
+ * capped here — the one boundary both dispatch paths share.
+ * @param input - The request as received.
+ * @returns the 400 response, or null when the prompt is within the caps
+ */
+function promptArrayRejection(input: GenerateRequest,): Response | null {
+  if (input.prompt === undefined) { return null; }
+
+  if (!Array.isArray(input.prompt,)) {
+    return jsonError({ message: "prompt must be an array", status: 400, },);
+  }
+
+  const promptError = validatePromptArray(input.prompt,);
+  if (promptError !== null) {
+    return jsonError({ message: promptError, status: 400, },);
+  }
+
+  return null;
+}
+
+/**
+ * Opt-in sliding-window request-rate check (null when disabled or admitted).
+ * @param userId - caller identity; wins over clientIp when present
+ * @param clientIp - fallback key for callers without identity
+ * @param limits - the resolved limits
+ * @param requestLimiter - test seam; defaults to the cached production limiter
+ * @returns the 429 response, or null when the request may proceed
+ */
+function generationRequestRateRejection(
+  { userId, clientIp, limits, requestLimiter, }: {
+    userId?: string;
+    clientIp?: string;
+    limits: ReturnType<typeof resolveLimitsPolicy>;
+    requestLimiter?: RateLimiter;
+  },
+): Response | null {
+  const rate = gateRequestRate({
+    userId,
+    clientIp,
+    windowMs: limits.requestRate.windowMs,
+    maxRequests: limits.requestRate.maxRequests,
+    limiter: requestLimiter,
+  },);
+
+  if (rate !== null && !rate.allowed) { return rateLimitRejection(rate,); }
 
   return null;
 }

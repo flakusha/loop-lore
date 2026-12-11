@@ -11,13 +11,16 @@
  * `./ui` is stubbed so the fire-and-forget toast import resolves without
  * pulling the real UI module.
  */
+import "./alpine/i18n.test-helper";
 import { afterEach, beforeEach, expect, mock, test, vi, } from "bun:test";
+import { t, } from "./alpine/i18n";
+import { renderTagsPanel, } from "./asset-preview-tags";
 
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import "./asset-preview";
 
 let calls: { url: string; opts: RequestInit }[] = [];
-let feHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let feHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 // Gated: bun's mock.module is process-global — unguarded, later files in a
 // shared-process `bun test src/` run resolve ./fe-fetch to the 404 stub
 // (BUG 9c8bea1 cross-file contamination). Canonical gates run --isolate.
@@ -32,6 +35,7 @@ if (ISOLATED) {
 
   mock.module("./ui", () => ({
     showToast: (_type: string, _message: string,) => {},
+    t,
   }),);
 }
 
@@ -415,6 +419,118 @@ describeOrSkip("renderAutocomplete", () => {
       expect(tagDom.ac.style.display,).toBe("flex",);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test("stale autocomplete response does not overwrite newer suggestions", async () => {
+    vi.useFakeTimers();
+    try {
+      serveTags([], [],);
+      await previewHost.openAssetPreview!("a1",);
+
+      const slow = Promise.withResolvers<Response>();
+      const fast = Promise.withResolvers<Response>();
+      feHandler = (url,) =>
+        url.includes("q=fantasy",)
+          ? fast.promise
+          : url.includes("q=fan",)
+          ? slow.promise
+          : new Response("{}", { status: 404, },);
+
+      tagDom.input.value = "fan";
+      tagDom.input.dispatch("input",);
+      vi.advanceTimersByTime(150,);
+      await flushMicrotasks();
+
+      tagDom.input.value = "fantasy";
+      tagDom.input.dispatch("input",);
+      vi.advanceTimersByTime(150,);
+      await flushMicrotasks();
+
+      fast.resolve(jsonResponse({ tags: ["fantasy",], },),);
+      await flushMicrotasks();
+      expect(tagDom.ac.innerHTML,).toContain('data-autocomplete-tag="fantasy"',);
+
+      slow.resolve(jsonResponse({ tags: ["fan",], },),);
+      await flushMicrotasks();
+      expect(tagDom.ac.innerHTML,).toContain('data-autocomplete-tag="fantasy"',);
+      expect(tagDom.ac.innerHTML,).not.toContain('data-autocomplete-tag="fan"',);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+},);
+
+// Runtime export-surface check for src/frontend/asset-preview-tags.ts: with
+// no panel host in the document the render is a no-op (no fetches fired).
+const docGlobal = globalThis as { document?: unknown };
+
+describeOrSkip("asset id path encoding", () => {
+  const RAW_ID = "a/b%c";
+  const ENCODED_ID = "a%2Fb%25c";
+
+  /** Serve every tag-panel endpoint at the encoded id, 200 for anything else. */
+  function serveEncoded(): void {
+    feHandler = (url, init,) => {
+      if (url === `/api/v1/assets/${ENCODED_ID}` && !init.method) { return jsonResponse({ ...ASSET, id: RAW_ID, },); }
+      if (url === `/api/v1/assets/${ENCODED_ID}/tags` && !init.method) {
+        return jsonResponse({ tags: [{ id: "t1", tag: "chip", scope: "user", source: "manual", },], },);
+      }
+
+      if (url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && !init.method) {
+        return jsonResponse({ propositions: [{ tag: "prop", provenance: "filename", },], },);
+      }
+
+      return jsonResponse({},);
+    };
+  }
+
+  test("every tag-panel URL encodes the asset id", async () => {
+    serveEncoded();
+    await previewHost.openAssetPreview!(RAW_ID,);
+
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && !c.opts.method),).toBe(true,);
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && !c.opts.method),
+    ).toBe(true,);
+
+    expect(calls.some((c,) => c.url.includes(RAW_ID,)),).toBe(false,);
+
+    tagDom.input.value = "newtag";
+    await tagDom.form.dispatch("submit",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && c.opts.method === "POST"),).toBe(true,);
+
+    await tagDom.removeBtn.dispatch("click",);
+    await flushMicrotasks();
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && c.opts.method === "DELETE"),).toBe(
+      true,
+    );
+
+    await tagDom.renameBtn.dispatch("click",);
+    await flushMicrotasks();
+    tagDom.renameInput.value = "renamed";
+    await tagDom.renameForm.dispatch("submit",);
+    await flushMicrotasks();
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags/rename` && c.opts.method === "POST"),
+    ).toBe(true,);
+
+    await tagDom.dismissBtn.dispatch("click",);
+    await flushMicrotasks();
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && c.opts.method === "DELETE"),
+    ).toBe(true,);
+  });
+},);
+
+describeOrSkip("renderTagsPanel (no host no-op)", () => {
+  test("resolves without fetching when the panel host is absent", async () => {
+    docGlobal.document = { querySelector: () => null, };
+    try {
+      await expect(renderTagsPanel("asset-1",),).resolves.toBeUndefined();
+    } finally {
+      delete docGlobal.document;
     }
   });
 },);

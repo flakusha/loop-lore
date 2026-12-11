@@ -10,10 +10,18 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import { Kysely, } from "kysely";
 import { createSqliteDialect, } from "../db/index";
-import { up as migrate, } from "../db/migrations/001_init";
+import { getMigrationFiles, } from "../db/migrate";
 import type { DB, } from "../db/schema";
 import { uid, } from "../utils";
+import { rejectedSettingsKeys, settingsKeysRejectedResponse, } from "../validation/schemas/settings";
 import { settingsRoutes, } from "./settings";
+
+/** Apply the consolidated 14-file baseline to the in-memory DB. */
+async function applyBaseline(database: Kysely<unknown>,): Promise<void> {
+  for (const migration of Object.values(await getMigrationFiles(),)) {
+    await migration.up(database,);
+  }
+}
 
 const TEST_USER_ID = uid();
 
@@ -41,7 +49,7 @@ describe("GET /api/settings", () => {
 
   beforeAll(async () => {
     db = createTestDb();
-    await migrate(db as unknown as Kysely<unknown>,);
+    await applyBaseline(db as unknown as Kysely<unknown>,);
     await db
       .insertInto("users",)
       .values({
@@ -111,7 +119,7 @@ describe("PATCH /api/settings", () => {
 
   beforeAll(async () => {
     db = createTestDb();
-    await migrate(db as unknown as Kysely<unknown>,);
+    await applyBaseline(db as unknown as Kysely<unknown>,);
     await db
       .insertInto("users",)
       .values({
@@ -311,6 +319,48 @@ describe("PATCH /api/settings", () => {
     expect(body.detailLevel,).toBe("Detailed",);
     expect(body.auto_rename_enabled,).toBe(true,);
   });
+
+  test("rejects values that violate the registry contract", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ fontSize: "big", temperature: 3, detailLevel: "Nope", },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = (await res.json()) as { code?: string; details?: { invalidKeys?: string[] } };
+    expect(body.code,).toBe("validation_error",);
+    expect(body.details?.invalidKeys?.sort(),).toEqual(["detailLevel", "fontSize", "temperature",],);
+  });
+
+  test("rejects a record value of the wrong type", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ backupTypes: { chat: "yes", }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("accepts registry-valid record values", async () => {
+    const app = createSettingsApp(db, TEST_USER_ID,);
+    const res = await app.handle(
+      new Request("http://localhost/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ backupTypes: { chat: false, }, workflowSelections: { sdxl: "base", }, },),
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+  });
 });
 
 describe("GET /api/settings/export", () => {
@@ -318,7 +368,7 @@ describe("GET /api/settings/export", () => {
 
   beforeAll(async () => {
     db = createTestDb();
-    await migrate(db as unknown as Kysely<unknown>,);
+    await applyBaseline(db as unknown as Kysely<unknown>,);
     await db
       .insertInto("users",)
       .values({
@@ -351,5 +401,37 @@ describe("GET /api/settings/export", () => {
 
     const res = await app.handle(new Request("http://localhost/api/settings/export",),);
     expect(res.status,).toBe(401,);
+  });
+});
+
+describe("settings key allowlist (RA-03)", () => {
+  test("rejectedSettingsKeys rejects only keys outside the closed allowlist", () => {
+    expect(rejectedSettingsKeys({
+      theme: "dark",
+      contentLocale: "en",
+      workflowSelections: {},
+      enterToSend: true,
+      autoScroll: false,
+      inlinePreview: true,
+    },),).toEqual([],);
+
+    expect(rejectedSettingsKeys({
+      theme: "dark",
+      admin: true,
+      plugin_state: "x",
+    },),).toEqual(["admin", "plugin_state",],);
+  });
+
+  test("settingsKeysRejectedResponse returns the shared 400 envelope", async () => {
+    const res = settingsKeysRejectedResponse(["admin",],);
+    expect(res.status,).toBe(400,);
+
+    const body = await res.json();
+    expect(body.error,).toBe("Unknown settings keys are not allowed",);
+    expect(body.code,).toBe("BAD_REQUEST",);
+    expect(body.details.rejectedKeys,).toEqual(["admin",],);
+    expect(body.details.allowedKeys,).toContain("theme",);
+    expect(body.details.allowedKeys,).toContain("inlinePreview",);
+    expect(body.meta.api_version,).toBe("1",);
   });
 });

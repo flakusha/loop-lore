@@ -8,7 +8,12 @@
  *
  * Source-level assertion - exercises the DOM walk via a minimal stub.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import "../alpine/i18n.test-helper";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+import { describeOrSkip, } from "../../test-utils/isolate-only";
+
+// Serial: tests swap globalThis fetch/htmx/DOM per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // Stub the DOM just enough for exportCharacter's traversal to work.
 type FakeEl = {
@@ -319,8 +324,12 @@ describe("characters.ts exportCharacter", () => {
 
 // ── behavioral edge cases ──────────────────────────────────
 
-describe("characters.ts page actions", () => {
+// ISOLATED-only: these async tests swap fetch/document/htmx/Alpine per test;
+// under a shared-process --concurrent run another file interleaves at await
+// points and swaps the same globals mid-test (passes alone and serially).
+describeOrSkip("characters.ts page actions", () => {
   let doc: FakeDoc;
+  let originalAlpine: unknown;
 
   beforeEach(async () => {
     captured = [];
@@ -348,6 +357,12 @@ describe("characters.ts page actions", () => {
       },
     };
 
+    // Production ensureModal() calls Alpine.initTree when Alpine exists;
+    // pin a complete stub so an Alpine shape leaked by an earlier file in
+    // a shared-process run (e.g. store-only) cannot break this suite.
+    originalAlpine = (globalThis as { Alpine?: unknown }).Alpine;
+    (globalThis as { Alpine?: unknown }).Alpine = { store: () => ({}), initTree: () => {}, };
+
     (globalThis as { fetch: unknown }).fetch = (url: string, opts?: FetchOpts,) => {
       fetchCalls.push({ url, opts, },);
       return fetchImpl(url, opts,);
@@ -357,6 +372,7 @@ describe("characters.ts page actions", () => {
   },);
 
   afterEach(() => {
+    (globalThis as { Alpine?: unknown }).Alpine = originalAlpine;
     (globalThis as { document: unknown }).document = realDoc;
     (globalThis as { fetch: unknown }).fetch = realFetch;
     (globalThis as { htmx: unknown }).htmx = realHtmx;
@@ -836,4 +852,4 @@ describe("characters.ts page actions", () => {
       expect(toasts(doc,),).toEqual([{ type: "error", message: "Failed to unlink asset", },],);
     });
   });
-});
+},);

@@ -19,6 +19,7 @@ export function deepMerge<T extends object,>(base: T, overrides: Partial<T> | Re
     if (value !== undefined) {
       const baseValue = (base as Record<string, unknown>)[key];
       const isObject = typeof value === "object" &&
+        value != null &&
         !Array.isArray(value,) &&
         typeof baseValue === "object" &&
         baseValue != null;
@@ -43,7 +44,7 @@ export function setByPath(object: Record<string, unknown>, path: string, value: 
   let current = object;
   for (let index = 0; index < parts.length - 1; index++) {
     const part = parts[index];
-    if (!Object.hasOwn(current, part!,) || typeof current[part!] !== "object") {
+    if (!Object.hasOwn(current, part!,) || typeof current[part!] !== "object" || current[part!] === null) {
       current[part!] = {};
     }
 
@@ -54,16 +55,50 @@ export function setByPath(object: Record<string, unknown>, path: string, value: 
 }
 
 /**
+ * Parse a numeric scalar, falling back on blank, non-finite or below-minimum
+ * values. Keeps malformed env input from reaching numeric config fields.
+ * @param value - raw env or config scalar
+ * @param fallback - value used when the scalar is unusable
+ * @param min - smallest accepted value (default: no lower bound)
+ */
+export function parseFiniteNumber(
+  value: string,
+  fallback: number,
+  min = Number.NEGATIVE_INFINITY,
+): number {
+  if (value.trim() === "") { return fallback; }
+  const parsed = Number(value,);
+  return Number.isFinite(parsed,) && parsed >= min ? parsed : fallback;
+}
+
+/**
  * @param value
  * @param targetType
  * @returns void
  */
 export function coerceValue(value: string, targetType: string,): unknown {
-  if (targetType === "number") { return Number(value,); }
+  if (targetType === "number") { return parseFiniteNumber(value, 0,); }
   if (targetType === "boolean") {
-    if (value === "true" || value === "1") { return true; }
-    if (value === "false" || value === "0") { return false; }
-    return value;
+    switch (value.trim().toLowerCase()) {
+      case "true":
+      case "1":
+      case "on":
+      case "yes": {
+        return true;
+      }
+
+      case "false":
+      case "0":
+      case "off":
+      case "no": {
+        return false;
+      }
+
+      default: {
+        // A boolean path must never receive a raw string: reject unknown literals.
+        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to boolean`,);
+      }
+    }
   }
 
   return value;
@@ -91,6 +126,7 @@ export function getTypeOfPath(object: Record<string, unknown>, configPath: strin
  * @throws {Error} If the file extension is unknown.
  * @returns {Record<string, unknown>}
  */
+// TODO(env): bun-only — Bun.YAML/Bun.TOML are the config parser resolution point; add node parsers here when a node target lands.
 export function parseFileContent(content: string, extension: string,): Record<string, unknown> {
   if (extension === "yaml" || extension === "yml") {
     return Bun.YAML.parse(content,) as Record<string, unknown>;

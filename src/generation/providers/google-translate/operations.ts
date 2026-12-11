@@ -8,6 +8,7 @@
 // catalog (`GET /language/translate/v2/languages`, anchored to English
 // names).
 
+import { safeResponseJson, } from "../../../utils";
 import type { ModelInfo, } from "../types";
 import { fetchRaw, handleErrorResponse, } from "./http";
 import type { GoogleLanguage, GoogleTranslateState, } from "./types";
@@ -28,7 +29,9 @@ export async function listModelsDispatch(state: GoogleTranslateState,): Promise<
     await handleErrorResponse(response,);
   }
 
-  const data = (await response.json()) as { data?: { languages?: GoogleLanguage[] } };
+  const parsed = await safeResponseJson(response,) as any;
+  if (parsed === null) { throw new Error("Malformed JSON response",); }
+  const data = parsed as { data?: { languages?: GoogleLanguage[] } };
   const languages = data.data?.languages;
   return Array.isArray(languages,)
     ? Array.from(languages, (l,) => ({ id: l.language, raw: l, }),)

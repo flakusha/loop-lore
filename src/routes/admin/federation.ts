@@ -13,9 +13,8 @@
  */
 
 import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
 import type { PeerProbeFetch, } from "../../federation/peer-health-probe";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { federationBudgetRoutes, } from "./federation-budgets";
 import { federationPeersRoutes, } from "./federation-peers";
 import type { AdminFederationRouteOpts, } from "./federation-types";
@@ -31,7 +30,7 @@ import { federationUsageRoutes, } from "./federation-usage";
  * @returns {Elysia}
  */
 export function federationAdminRoutes(
-  opts: { database: Db; config: Config; probeFetch?: PeerProbeFetch },
+  opts: ConfigHandlerOpts & { probeFetch?: PeerProbeFetch },
   prefix = "/api",
 ): Elysia {
   const routeOpts: AdminFederationRouteOpts = {

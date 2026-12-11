@@ -6,6 +6,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../../config/schema/config";
+import { type HonkboxProbeResult, parseHonkboxCapabilities, } from "../../integrations/honkbox/capabilities";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./engine";
 import { getAudioProvider, listAudioProviders, unregisterAudioProvider, } from "./types";
 
@@ -100,5 +101,71 @@ describe("generateAudio", () => {
     if (!outcome.ok) { return; }
     expect(outcome.mimeType,).toBe("audio/wav",);
     expect(outcome.buffer.length,).toBeGreaterThan(0,);
+  });
+});
+
+/** Config stub carrying the honkbox endpoint used by the audio engine. */
+function configWithHonkbox(audio: { baseUrl: string; workflow: string }[],): Config {
+  const config = configWithAudio(audio,);
+  const providers = config.generation.providers as { openaiCompatible: unknown[] };
+  providers.openaiCompatible = [
+    { name: "honkbox", baseUrl: "http://127.0.0.1:19301/v1", },
+  ];
+
+  return config;
+}
+
+/** Minimal probe from the shared parse helper. */
+function honkboxProbe(built: boolean,): HonkboxProbeResult {
+  const parsed = parseHonkboxCapabilities({
+    api_version: "1.0.0",
+    features: { audio_cpp: { built, stt_families: [], tts_families: [], }, },
+  },);
+
+  if (!parsed.ok) { throw new Error(parsed.error,); }
+  return { ok: true, capabilities: parsed.capabilities, supported: true, latencyMs: 0, };
+}
+
+function clearAudioProviders(): void {
+  for (const id of listAudioProviders()) { unregisterAudioProvider(id,); }
+}
+
+describe("honkbox audio registration", () => {
+  test("registers explicit tts:honkbox and stt:honkbox ids when audio.cpp is built", () => {
+    clearAudioProviders();
+    try {
+      registerAudioProviders(configWithHonkbox([],), honkboxProbe(true,),);
+      const ids = listAudioProviders();
+      expect(ids,).toContain("tts:honkbox",);
+      expect(ids,).toContain("stt:honkbox",);
+      expect(getAudioProvider("tts:honkbox",)?.id,).toBe("tts:honkbox",);
+      expect(getAudioProvider("stt:honkbox",)?.id,).toBe("stt:honkbox",);
+    } finally {
+      clearAudioProviders();
+    }
+  });
+
+  test("capability off leaves ambient resolution and explicit ids unchanged", () => {
+    clearAudioProviders();
+    try {
+      registerAudioProviders(
+        configWithHonkbox([{ baseUrl: "http://localhost:8188", workflow: "txt2audio", },],),
+        honkboxProbe(false,),
+      );
+
+      const ids = listAudioProviders();
+      expect(ids,).not.toContain("tts:honkbox",);
+      expect(ids,).not.toContain("stt:honkbox",);
+
+      const ambient = resolveAudioProvider({},);
+      expect(ambient.ok,).toBe(true,);
+      if (ambient.ok) { expect(ambient.provider.id,).toBe("comfyui:txt2audio",); }
+
+      const explicit = resolveAudioProvider({ provider: "tts:honkbox", },);
+      expect(explicit.ok,).toBe(false,);
+    } finally {
+      clearAudioProviders();
+      registerAudioProviders(undefined,);
+    }
   });
 });

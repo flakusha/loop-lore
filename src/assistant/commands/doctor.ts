@@ -21,7 +21,8 @@ import { type CommandResult, registerCommand, } from "./registry";
  */
 const NEXT_STEPS: Record<string, string> = {
   "env.pii": `Set the PII secret env vars to at least ${MIN_PII_SECRET_LENGTH} characters (openssl rand -base64 48).`,
-  "provider.health": "Connect at least one provider in the admin provider settings, then re-run /doctor.",
+  "provider.health":
+    "Connect at least one provider in the admin provider settings, or build and start a local provider (llama.cpp or honkbox) — see docs/guide/installation.md#build-scenarios — then re-run /doctor.",
   "smk": "Set SERVER_ENCRYPTION_KEY and restart so message encryption activates.",
   "model.roles": "Point the main model role at a configured provider and model.",
   "native": "Native module unavailable — the pure-JS fallback is active; no action required.",

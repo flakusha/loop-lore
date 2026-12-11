@@ -1,7 +1,8 @@
 import { describe, expect, it, } from "bun:test";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertActors, } from "../../../test-utils/insert-helpers";
-import { getActorPairs, rowToPair, } from "./pairs";
+import { getActorPairs, getPair, rowToPair, } from "./pairs";
+import { persistPairScore, } from "./persist";
 
 describe("rpg/intimacy/service/pairs (real logic)", () => {
   it("rowToPair transforms DB row to IntimacyPair", () => {
@@ -142,5 +143,63 @@ describe("rpg/intimacy/service/pairs (real logic)", () => {
     expect(pairs.length,).toBe(2,);
     expect(pairs[0]!.score,).toBe(80,);
     expect(pairs[1]!.score,).toBe(30,);
+  });
+
+  it("concurrent first-touch getPair calls with NULL world collapse to one row", async () => {
+    const { db, } = await createTestDb();
+    await insertActors(db, "A", { id: "racer-a", } as never,);
+    await insertActors(db, "B", { id: "racer-b", } as never,);
+
+    const [first, second,] = await Promise.all([
+      getPair(db, "racer-a", "racer-b",),
+      getPair(db, "racer-a", "racer-b",),
+    ],);
+
+    expect(first.id,).toBe(second.id,);
+    const rows = await db.selectFrom("character_intimacy",).select("id",)
+      .where("actor_id", "=", "racer-a",).execute();
+
+    expect(rows,).toHaveLength(1,);
+  });
+
+  it("a same-score write with divergent history fails the CAS instead of overwriting", async () => {
+    const { db, } = await createTestDb();
+    await insertActors(db, "A", { id: "racer-a2", } as never,);
+    await insertActors(db, "B", { id: "racer-b2", } as never,);
+    const pair = await getPair(db, "racer-a2", "racer-b2",);
+
+    const firstHistory = [
+      { actionId: "e1", actionName: "Gift", delta: 0, timestamp: "2026-01-01", },
+    ];
+
+    const won = await persistPairScore({
+      db,
+      pairId: pair.id,
+      score: 0,
+      history: firstHistory,
+      unlocked: [],
+      expected: { score: 0, history: [], unlocked: [], },
+    },);
+
+    expect(won,).toBe(true,);
+
+    // Stale snapshot: the score still matches (both actions clamped at the
+    // same bound), but the history diverged. A score-only CAS would succeed
+    // here and silently drop the first entry.
+    const staleOverwrite = await persistPairScore({
+      db,
+      pairId: pair.id,
+      score: 0,
+      history: [{ actionId: "e2", actionName: "Tease", delta: 0, timestamp: "2026-01-02", },],
+      unlocked: [],
+      expected: { score: 0, history: [], unlocked: [], },
+    },);
+
+    expect(staleOverwrite,).toBe(false,);
+
+    const stored = await db.selectFrom("character_intimacy",).selectAll()
+      .where("id", "=", pair.id,).executeTakeFirstOrThrow();
+
+    expect(JSON.parse(stored.action_history,)[0].actionId,).toBe("e1",);
   });
 });

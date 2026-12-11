@@ -27,6 +27,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, GenerationStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { registry, } from "../../plugins/registry";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertMessages, } from "../../test-utils/insert-helpers";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
@@ -74,6 +75,9 @@ beforeEach(async () => {
 afterEach(() => {
   activeGenerations.clear();
   chatToAttempt.clear();
+  // The tool-gate test registers a plugin in the shared registry; drop only
+  // that one so parallel suites keep their own registrations.
+  registry.unregister("tool-gate-stream-test",);
   sqlite.close();
 },);
 
@@ -454,6 +458,106 @@ test("client disconnect persists Cancelled with the AbortError detail", async ()
   expect(row!.cancel_source,).toBe(CancelSource.User,);
   expect(row!.cancel_reason_detail,).toBe("The operation was aborted",);
   expect(row!.cancel_reason_detail,).not.toBe("Generation failed",);
+
+  removeBuffer(chatId,);
+});
+
+test("streamToClient refuses a provider-named tool the role did not advertise", async () => {
+  // F1 gate (model tool execution gate): the streaming path must forward the
+  // advertised tool set into executeToolCalls, so a provider naming a tool
+  // outside `providerReq.tools` gets the "Tool not found" error result
+  // instead of execution — even when the registry knows the name.
+  const chatId = `chat-toolgate-${Date.now()}-${Math.random()}`;
+  const { attemptId, } = await startAttempt(chatId,);
+
+  // Seed the registry with the very tool the provider will name: the
+  // advertised set is empty, so only the gate can refuse it — on pre-gate
+  // code the handler would run and `invoked` would be true.
+  registry.unregister("tool-gate-stream-test",);
+  registry.register({
+    manifest: { name: "tool-gate-stream-test", version: "1.0.0", description: "", author: "t", },
+    origin: "local",
+    directory: "/tmp/tool-gate-stream-test",
+  },);
+
+  let invoked = false;
+  registry.addTools("tool-gate-stream-test", [{
+    name: "not-advertised",
+    description: "tool the role never advertised",
+    parameters: { type: "object", properties: {}, },
+    handler: async () => {
+      invoked = true;
+      return { content: "SHOULD NOT RUN", };
+    },
+  },],);
+
+  let calls = 0;
+  const provider: LLMProvider = {
+    capabilities: { streaming: true, },
+    complete: async () => {
+      throw new Error("unused",);
+    },
+    stream: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          content: "",
+          toolCalls: [{ id: "tc-1", function: { name: "not-advertised", arguments: "{}", }, },],
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+        };
+      }
+
+      return {
+        content: "done",
+        finishReason: "stop",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+      };
+    },
+    healthCheck: async () => ({ status: "ok" as const, }),
+    listModels: async () => [],
+  } as unknown as LLMProvider;
+
+  const response = streamToClient({
+    input: {
+      chatId,
+      actorId: "actor-ai-1",
+      parentMessageId: `msg-${chatId}`,
+      continuationNumber: 0,
+    } as unknown as Parameters<typeof streamToClient>[0]["input"],
+    database: db,
+    messages: [],
+    cfg: {} as Config,
+    userId,
+    attemptId,
+    modelId: "m",
+    providerName: "p",
+    providerReq: {
+      model: "m",
+      params: { stream: true, },
+      tools: [],
+      signal: new AbortController().signal,
+    } as unknown as ProviderRequest,
+    failoverList: [{ name: "p", provider, },],
+  },);
+
+  const reader = response.body!.getReader();
+  for (;;) {
+    const { done, } = await reader.read();
+    if (done) { break; }
+  }
+
+  // Tool round ran, then the loop continued to a text round.
+  expect(calls,).toBe(2,);
+
+  const rows = await db
+    .selectFrom("messages",)
+    .select(["content",],)
+    .where("chat_id", "=", chatId,)
+    .execute();
+
+  expect(rows.some((row,) => row.content.includes("Tool not found: not-advertised",)),).toBe(true,);
+  expect(invoked,).toBe(false,);
 
   removeBuffer(chatId,);
 });

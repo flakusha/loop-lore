@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { Elysia, t, } from "elysia";
+import { type Context, Elysia, t, } from "elysia";
 import { linkAsset, } from "../../assets/service/links";
 import { ActorType, AgentType, AssetLinkEntity, } from "../../db/enums";
+import type { TranslatorFn, } from "../../i18n/types";
 import { can, } from "../../users/permissions";
 import { jsonStringifyOr, uid, } from "../../utils";
 import {
@@ -11,7 +12,26 @@ import {
   ErrorResponse,
 } from "../../validation/schemas";
 import { forbiddenResponse, jsonCreated, requireUserId, } from "../http-utils";
+import type { AuthContext as CanonicalAuthContext, } from "../http-utils/handler-context";
 import type { HandlerOpts, } from "./types";
+import {
+  attachVoiceSample,
+  settingsWithVoiceDescription,
+  VOICE_DESCRIPTION_MAX_CHARS,
+  voiceAttachError,
+} from "./voice";
+
+/** Auth fields injected by the global derive; kept out of Elysia's inferred ctx. */
+interface AuthContext extends CanonicalAuthContext {
+  t?: TranslatorFn;
+}
+type Ctx = Context & AuthContext;
+
+/** Voice fields accepted alongside the base actor body. */
+const VoiceCreateBody = t.Object({
+  voiceDescription: t.Optional(t.String({ maxLength: VOICE_DESCRIPTION_MAX_CHARS, },),),
+  voiceSampleAssetId: t.Optional(t.Nullable(t.String(),),),
+},);
 
 /**
  * @param opts
@@ -28,11 +48,12 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
   return new Elysia({ name: "characters-create", },)
     .post(
       `${prefix}/actors`,
-      async (ctx: any,) => {
-        const userId = requireUserId(ctx,);
+      async (ctx,) => {
+        const c = ctx as unknown as Ctx;
+        const userId = requireUserId(c,);
         if (typeof userId !== "string") { return userId; }
-        if (!can(ctx.userRole, "character.create",)) {
-          return forbiddenResponse(ctx.t?.("errors.forbidden",) ?? "Forbidden",);
+        if (!can(c.userRole, "character.create",)) {
+          return forbiddenResponse(c.t?.("errors.forbidden",) ?? "Forbidden",);
         }
 
         const {
@@ -53,6 +74,10 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
         } = ctx.body;
 
         const assetId = (ctx.body as { assetId?: string | null }).assetId ?? null;
+        const { voiceDescription, voiceSampleAssetId, } = ctx.body as {
+          voiceDescription?: string;
+          voiceSampleAssetId?: string | null;
+        };
 
         // Spec mandatory set (description/personality/appearance + wardrobe) is
         // enforced at the import/validator layer (parser strict gate,
@@ -67,7 +92,8 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           }
         }
 
-        const settings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const baseSettings = parsedTags.length > 0 ? jsonStringifyOr({ tags: parsedTags, },) : "{}";
+        const settings = settingsWithVoiceDescription(baseSettings, voiceDescription,) ?? "{}";
         const id = uid();
         await database
           .insertInto("actors",)
@@ -104,14 +130,27 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
           },);
         }
 
+        if (voiceSampleAssetId) {
+          const attached = await attachVoiceSample({
+            database,
+            actorId: id,
+            assetId: voiceSampleAssetId,
+            userId,
+            userRole: c.userRole,
+          },);
+
+          if (!attached.ok) { return voiceAttachError(attached.reason,); }
+        }
+
         return jsonCreated({ id, },);
       },
       {
-        body: ActorCreateBody,
+        body: t.Intersect([ActorCreateBody, VoiceCreateBody,],),
         response: {
           201: t.Object({ id: t.String(), },),
           401: ErrorResponse,
           403: ErrorResponse,
+          422: ErrorResponse,
         },
         detail: {
           summary: "Create actor",

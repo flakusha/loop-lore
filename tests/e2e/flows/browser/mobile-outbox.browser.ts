@@ -45,6 +45,109 @@ const PHONE_VIEWPORTS = [
   { width: 360, height: 740, },
 ] as const;
 
+/** Minimum WCAG 2.5.5 target size in CSS px (both axes). */
+const MIN_TARGET_PX = 44;
+
+/**
+ * Interactive elements audited for target size. Mirrors the WCAG 2.5.5
+ * pointer-target set the phone shell can expose.
+ */
+const INTERACTIVE_SELECTOR = "a, button, input, select, textarea, [role='button'], [onclick]";
+
+interface TapTargetAudit {
+  checked: number;
+  /** Small targets that are deliberate, documented exceptions. */
+  exceptions: string[];
+  /** Small targets that violate the 44px rule. */
+  violations: string[];
+}
+
+/**
+ * Enable touch emulation on the page so Chromium reports
+ * `(hover: none) and (pointer: coarse)` and the coarse-pointer CSS in
+ * app.css actually applies. Without this the 44px rules are never exercised.
+ */
+async function enableCoarsePointer(page: Page,): Promise<void> {
+  const cdp = await page.context().newCDPSession(page,);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5, },);
+}
+
+/**
+ * Measure every visible interactive element in the chat shell and classify it
+ * as passing (>=44px both axes), an intentional exception, or a violation.
+ */
+async function auditTapTargets(page: Page,): Promise<TapTargetAudit> {
+  const coarse = await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)",).matches);
+  if (!coarse) { throw new Error("coarse-pointer emulation did not take effect",); }
+
+  return page.evaluate(
+    ({ selector, min, },) => {
+      const exceptions: string[] = [];
+      const violations: string[] = [];
+      let checked = 0;
+
+      const describe = (el: Element,) => {
+        const testid = el.getAttribute("data-testid",);
+        const type = el.getAttribute("type",);
+        const cls = String(el.className ?? "",).trim().split(/\s+/,).slice(0, 3,).join(".",);
+        const text = (el.textContent ?? "").trim().replace(/\s+/g, " ",).slice(0, 40,);
+        const owner = el.closest("[data-testid]",)?.getAttribute("data-testid",);
+        return `${el.tagName.toLowerCase()}${type ? `[type=${type}]` : ""}${cls ? `.${cls}` : ""}${
+          testid ? ` testid=${testid}` : ""
+        }${owner && owner !== testid ? ` in=${owner}` : ""}${text ? ` "${text}"` : ""}`;
+      };
+
+      // WCAG 2.5.5 inline exception: a link inside a sentence/block of text.
+      const isInlineProseLink = (el: Element,) => {
+        if (el.tagName !== "A") { return false; }
+        if (getComputedStyle(el,).display !== "inline") { return false; }
+        const parentText = (el.parentElement?.textContent ?? "").trim();
+        const linkText = (el.textContent ?? "").trim();
+        return parentText.length > linkText.length;
+      };
+
+      // A native checkbox/radio keeps its small intrinsic box; when its
+      // wrapping <label> is itself a >=44px target, the label is what the
+      // user taps (clicking anywhere in it toggles the control).
+      const labelTargetSize = (el: Element,) => {
+        if (el.tagName !== "INPUT") { return null; }
+        const type = el.getAttribute("type",);
+        if (type !== "checkbox" && type !== "radio") { return null; }
+        const label = el.closest("label",);
+        if (!label) { return null; }
+        const rect = label.getBoundingClientRect();
+        return rect.width >= min && rect.height >= min
+          ? `${Math.round(rect.width,)}x${Math.round(rect.height,)}`
+          : null;
+      };
+
+      for (const el of document.querySelectorAll(selector,)) {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el,);
+        const visible = rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" &&
+          style.display !== "none" && Number(style.opacity,) > 0;
+
+        if (!visible) { continue; }
+
+        checked += 1;
+        const size = `${Math.round(rect.width,)}x${Math.round(rect.height,)}`;
+        if (rect.width >= min && rect.height >= min) { continue; }
+        const labelSize = labelTargetSize(el,);
+        if (isInlineProseLink(el,)) {
+          exceptions.push(`${describe(el,)} [${size}] - inline prose link (WCAG 2.5.5 inline exception)`,);
+        } else if (labelSize) {
+          exceptions.push(`${describe(el,)} [${size}] - native control inside a ${labelSize} label target`,);
+        } else {
+          violations.push(`${describe(el,)} [${size}]`,);
+        }
+      }
+
+      return { checked, exceptions, violations, };
+    },
+    { selector: INTERACTIVE_SELECTOR, min: MIN_TARGET_PX, },
+  );
+}
+
 /**
  * Open the chat view at a phone viewport and select the seeded solo chat.
  * The viewport is set BEFORE navigation so every tier renders mobile-first.
@@ -103,13 +206,13 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     await ctx?.close();
   },);
 
-  // SKIPPED (2026-11-12): the ~1200px chat-header .actions row forced a
+  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix; was skipped 2026-11-12): the ~1200px chat-header .actions row forced a
   // ~900px horizontal page overflow at 375/360 — FIXED by wrapping the row at
   // ≤768px (app.css, theme-4 AC4 slice). A residual 5px overflow remains
   // (game-canvas/chat-container/input-area clip correctly; one element is
   // still 5px wider than the viewport — the failure dump above names it).
-  // Re-enable after the TASK-mobile-surface-audit-360px pass closes the gap.
-  test.skip("chat shell renders without horizontal overflow at 375px and 360px", async () => {
+  // Residual risk: the TASK-mobile-surface-audit-360px gap (5px) may still trip this.
+  test("chat shell renders without horizontal overflow at 375px and 360px", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
 
@@ -148,16 +251,15 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     }
   }, 60_000,);
 
-  // SKIPPED (2026-11-12, worktree theme4-pwa-caps): the offline FAILURE-path
-  // enqueue never fires in the browser. Instrumented runs with the classifier
-  // fix in place show the failure is UPSTREAM of it: the offline FAST path
-  // (`isOffline()` gate) runs `queueOfflineSend` → returns false with NO
-  // outbox write and no error (the local copy in chat-send.ts swallows the
-  // throw silently), so the row rolls back before the catch path is ever
-  // reached. Suspects: `buildBody()` (encryption/compress) or the enqueue
-  // throwing inside the silent catch. Next: surface that error, then re-run.
+  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix; was skipped 2026-11-12).
+  // Root cause of the earlier enqueue-never-fires failures (fixed in
+  // bootstrap.ts): the composer pre-send getters were plain-spread into
+  // chatState, freezing sendBlockedReason at its bootstrap-time
+  // "no_active_chat" snapshot and permanently disabling the send button —
+  // clicks never reached sendMessage, so no outbox write ever happened.
+  // mergeReactiveSource now preserves the getters as live properties.
   // Unit-level outbox behaviour (incl. the fixed classifier) is green.
-  test.skip("offline send queues under the banner and delivers on reconnect", async () => {
+  test("offline send queues under the banner and delivers on reconnect", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
 
@@ -173,6 +275,11 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     try {
       await openChatAtViewport(page, ctx.url, PHONE_VIEWPORTS[0]!,);
       await closeChatList(page,);
+
+      // The composer's send gate re-enables once chat participants load; wait
+      // for it while still ONLINE — going offline mid-load would cut the
+      // participants fetch and leave the gate stuck closed.
+      await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 
       // Connectivity drops: the persistent banner appears.
       await ctx.browser.setOffline(true,);
@@ -194,10 +301,12 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
 
       await page.fill("[data-testid='message-input']", sent,);
       const valueBefore = await page.inputValue("[data-testid='message-input']",);
+      // Playwright click: waits for the send gate (which re-enables once chat
+      // participants load) — a raw DOM click() silently no-ops on the
+      // transiently disabled button.
+      await page.click("[data-testid='send-button']", { timeout: 15_000, },);
       const immediate = await page.evaluate(() => {
         const scopes = document.querySelectorAll("[x-data='chatState()']",).length;
-        const btn = document.querySelector("[data-testid='send-button']",) as HTMLElement | null;
-        btn?.click();
         const data = (globalThis as unknown as { Alpine?: { $data?: (el: Element,) => { messages?: unknown[] } } })
           .Alpine
           ?.$data?.(
@@ -286,16 +395,19 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
 
       expect(row,).not.toBeNull();
     } finally {
+      // A failure above must not leave the shared browser context offline for
+      // the next test (setOffline is context-wide; pages share it).
+      await ctx.browser.setOffline(false,).catch(() => null);
       errors.assert();
       errors.detach();
       await page.close();
     }
   }, 60_000,);
 
-  // SKIPPED — same upstream fast-path failure as above (this test exercises
-  // the same enqueue path twice). The pending list + discard UI stays
-  // unit-covered in outbox-badge.test.ts.
-  test.skip("outbox badge pending list supports per-entry discard with confirm", async () => {
+  // Re-enabled 2026-11-18 (LANE-theme4-enqueue-fix) — same frozen send-gate
+  // root cause as above (this test exercises the same enqueue path twice).
+  // The pending list + discard UI stays unit-covered in outbox-badge.test.ts.
+  test("outbox badge pending list supports per-entry discard with confirm", async () => {
     const page = await ctx.openPage();
     const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
 
@@ -309,6 +421,10 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
     try {
       await openChatAtViewport(page, ctx.url, PHONE_VIEWPORTS[1]!,);
       await closeChatList(page,);
+
+      // Same gate-open wait as the reconnect test: go offline only once the
+      // composer is fully initialized (participants loaded).
+      await page.locator("[data-testid='send-button']:not([disabled])",).waitFor({ timeout: 15_000, },);
 
       await ctx.browser.setOffline(true,);
       await page.locator("[data-testid='offline-banner']",).waitFor({ state: "visible", timeout: 15_000, },);
@@ -345,11 +461,47 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
         .where("content", "in", ["discard-a", "discard-b",],)
         .executeTakeFirst();
 
-      expect(row,).toBeNull();
+      expect(row,).toBeUndefined();
     } finally {
+      // A failure above must not leave the shared browser context offline for
+      // the next test (setOffline is context-wide; pages share it).
+      await ctx.browser.setOffline(false,).catch(() => null);
       errors.assert();
       errors.detach();
       await page.close();
     }
   }, 60_000,);
+
+  // AC4 remaining leg: 44px coarse-pointer tap targets at a phone viewport.
+  // Each viewport is measured with touch emulation on, so the
+  // `(hover: none) and (pointer: coarse)` CSS in app.css actually applies.
+  test("chat shell meets 44px tap targets under a coarse pointer", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
+
+    try {
+      for (const viewport of PHONE_VIEWPORTS) {
+        await openChatAtViewport(page, ctx.url, viewport,);
+        await closeChatList(page,);
+        await enableCoarsePointer(page,);
+
+        const audit = await auditTapTargets(page,);
+        console.log(
+          `[tap-audit viewport=${viewport.width}] checked=${audit.checked} exceptions=${audit.exceptions.length} violations=${audit.violations.length}`,
+        );
+
+        for (const exception of audit.exceptions) { console.log(`[tap-audit exception] ${exception}`,); }
+        expect(
+          audit.violations,
+          `viewport ${viewport.width}x${viewport.height}: interactive elements below ${MIN_TARGET_PX}px on a coarse pointer`,
+        ).toEqual([],);
+
+        expect(audit.checked,).toBeGreaterThan(0,);
+      }
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 90_000,);
 });

@@ -18,14 +18,30 @@
  *
  * Never fail. Exit is always 0.
  *
- * Usage: bun run scripts/check/egui-release-warn.mjs [dist-subdir]
  * Prints `egui_present=true|false` on the last line for step-output use.
  */
 import { existsSync, } from "node:fs";
 import path from "node:path";
+import { argument, object, runScript, string, withDefault, } from "../../src/cli/parser";
 
 const projectRoot = path.resolve(import.meta.dirname, "..", "..",);
-const distDir = path.resolve(projectRoot, process.argv[2] ?? "dist",);
+// Keep "never fail" and the fixed last stdout line: help reaches the generated
+// help, junk flags are ignored, and at most one positional survives parsing.
+const argv = process.argv.slice(2,);
+const args = argv.includes("--help",)
+  ? ["--help",]
+  : argv.filter((arg,) => !arg.startsWith("-",)).slice(0, 1,);
+const { dist, } = runScript(
+  object({ dist: withDefault(argument(string(),), "dist",), },),
+  {
+    args,
+    programName: "egui-release-warn",
+    brief: "Report whether the egui WASM bundle made it into a release artifact.",
+    help: "option",
+    errorExitCode: 0,
+  },
+);
+const distDir = path.resolve(projectRoot, dist,);
 const bundle = path.join(distDir, "public", "egui", "app_bg.wasm",);
 const present = existsSync(bundle,);
 

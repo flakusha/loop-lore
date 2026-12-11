@@ -21,9 +21,11 @@
  *      `Record<string, unknown>` so prompt fragments and message bodies
  *      never ride along with audit metadata.
  *
- * The 500-char body cap on user-facing notifications is enforced inline in
- * `audit.ts` (per ticket), not here.
+ * The 500-char body cap on user-facing notifications lives on
+ * `buildUserNotificationBody` / `NOTIFICATION_BODY_MAX_CHARS`; `audit.ts`
+ * delegates here so there is one canned map and one cap.
  */
+import { toBufferSource, } from "@loop-lore/core/utils/buffer-source";
 import { resolveNsfwPiiSecret, } from "../config/load/pii-safety";
 import { jsonStringifyOr, } from "../utils";
 import { DOMAIN_INFO, domainKey, } from "../utils/hkdf";
@@ -45,6 +47,22 @@ export const NSFW_GATE_REASONS = [
   "explicit_content_detected",
   "user_override_disabled",
   "admin_emergency_block",
+  // Send/participant verdict reasons (normalised from `reason:underage:17`,
+  // `participant_blocked:<r>` etc. before the audit write).
+  "consent_required",
+  "consent_revoked",
+  "nsfw_disabled",
+  "age_gate_not_accepted",
+  "age_gate_not_passed",
+  "underage",
+  "user_not_found",
+  "auth_required",
+  "blocked",
+  "banned",
+  "participant_blocked",
+  "nsfw_denied",
+  "verdict_allowed",
+  "verdict_unavailable",
 ] as const;
 /** */
 export type NsfwGateReason = typeof NSFW_GATE_REASONS[number];
@@ -90,14 +108,6 @@ export function resetNsfwPiiSecretCache(): void {
   cachedSecret = null;
   hmacKeyPromise = null;
   keySecret = null;
-}
-
-/**
- * Workaround for Bun's Uint8Array generics vs Web Crypto BufferSource.
- * @param arr
- */
-function toBufferSource(arr: Uint8Array,): Uint8Array<ArrayBuffer> {
-  return arr as unknown as Uint8Array<ArrayBuffer>;
 }
 
 /**
@@ -206,8 +216,8 @@ export function applyNsfwMetadataRedaction(
 export const NSFW_USER_BODIES: Record<string, string> = {
   block: "You can no longer interact with NSFW content.",
   unblock: "Your NSFW access has been restored.",
-  ban: "You are banned from NSFW content.",
-  unban: "Your NSFW ban has been lifted.",
+  ban: "You are no longer permitted to interact with NSFW content.",
+  unban: "Your NSFW access has been restored.",
   shadow: "Some of your NSFW interactions have been limited.",
   unshadow: "Your NSFW access restrictions have been lifted.",
 };
@@ -233,6 +243,6 @@ export function buildUserNotificationBody(
   reasonOverride?: string,
 ): string {
   const canned = NSFW_USER_BODIES[actionType];
-  const body = reasonOverride?.trim() || canned || `Your NSFW access has been updated.`;
+  const body = reasonOverride?.trim() || canned || `A moderation action was applied to your account: ${actionType}.`;
   return body.length > NOTIFICATION_BODY_MAX_CHARS ? body.slice(0, NOTIFICATION_BODY_MAX_CHARS,) : body;
 }

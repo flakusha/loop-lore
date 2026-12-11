@@ -5,8 +5,9 @@
 // guard, error mapping, stop-reason mapping, and the shared retry policy in
 // front of fetchRaw.
 import { describe, expect, test, } from "bun:test";
+import { combineAbortSignals, } from "../http-shared";
 import { ProviderError, } from "../types";
-import { combineAbortSignals, fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReason, } from "./http";
+import { fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReason, } from "./http";
 import type { AnthropicState, } from "./types";
 
 const state: AnthropicState = {

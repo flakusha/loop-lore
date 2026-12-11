@@ -278,7 +278,7 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     const body = doc.querySelector("#preview-modal",)!.querySelector("[data-field='preview-body']",)!;
     expect(body.innerHTML,).toBe(
-      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#39;x" style="width:100%;display:block" />`,
+      `<img src="/api/v1/assets/a1/raw" alt="&amp;&lt;&gt;&quot;&#x27;x" style="width:100%;display:block" />`,
     );
   });
 
@@ -337,6 +337,19 @@ describeOrSkip("openAssetPreview", () => {
     await previewHost.openAssetPreview!("a1",);
     expect(previewHost.__previewAsset?.id,).toBe("a1",); // recorded before bailing
     expect(calls.map((c,) => c.url),).toEqual(["/api/v1/assets/a1",],); // no modal fetch
+  });
+
+  test("encodes asset id in URL paths", async () => {
+    const trickyId = "a/1?x y";
+    const encoded = "/api/v1/assets/a%2F1%3Fx%20y";
+    feHandler = (url,) => {
+      if (url === encoded) { return jsonResponse({ ...IMAGE, id: trickyId, },); }
+      if (url === `${encoded}/signed-url/raw`) { return jsonResponse({ url: "/signed/raw", },); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!(trickyId,);
+    expect(calls.map((c,) => c.url),).toEqual([encoded, `${encoded}/signed-url/raw`,],);
   });
 },);
 
@@ -432,5 +445,27 @@ describeOrSkip("deleteAssetPreview", () => {
     expect(doc.querySelector("#preview-modal",)!.classList.contains("open",),).toBe(false,);
     expect(previewHost.__previewAsset,).toBeNull();
     expect(htmxTriggers,).toEqual(["load",],);
+  });
+},);
+
+describeOrSkip("asset id path encoding", () => {
+  const RAW_ID = "a/b%c";
+  const ENCODED_ID = "a%2Fb%25c";
+
+  test("open and delete encode the asset id in the path segment", async () => {
+    feHandler = (url, init,) =>
+      url === `/api/v1/assets/${ENCODED_ID}` && !init.method
+        ? jsonResponse({ ...IMAGE, id: RAW_ID, },)
+        : jsonResponse({},);
+
+    await previewHost.openAssetPreview!(RAW_ID,);
+    expect(calls[0]!.url,).toBe(`/api/v1/assets/${ENCODED_ID}`,);
+    expect(doc.querySelector("#preview-modal",)!.classList.contains("open",),).toBe(true,);
+
+    previewHost.__previewAsset = { id: RAW_ID, };
+    expect(await previewHost.deleteAssetPreview!(),).toBe(true,);
+    const del = calls.at(-1,)!;
+    expect(del.opts.method,).toBe("DELETE",);
+    expect(del.url,).toBe(`/api/v1/assets/${ENCODED_ID}`,);
   });
 },);

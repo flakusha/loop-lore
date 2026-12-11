@@ -11,6 +11,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { PeerProbeFetch, } from "../../federation/peer-health-probe";
+import type { HostResolver, } from "../../utils/url-validation";
 
 /** Construction options for the federation admin surface. */
 export interface AdminFederationRouteOpts {
@@ -24,4 +25,7 @@ export interface AdminFederationRouteOpts {
   /** Test seam for the save-time health probe. Omitted in production, where the
    * probe uses the platform fetch. */
   readonly probeFetch?: PeerProbeFetch;
+  /** Test seam for the save-time SSRF origin check: the DNS resolver behind
+   * `validateFetchUrl`. Omitted in production, which resolves via node:dns. */
+  readonly validateResolve?: HostResolver;
 }

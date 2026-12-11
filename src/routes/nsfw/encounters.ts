@@ -5,7 +5,8 @@ import { Elysia, } from "elysia";
 import { EncounterService, } from "../../rpg/encounters/service";
 import { LocationNsfwService, } from "../../rpg/location-nsfw/service";
 import { NsfwEncounterCreateBody, } from "../../validation/schemas";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { internalError, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { requireWorldAccess, } from "../worlds/access";
 import {
   checkNsfwTargetAccess,
   log,
@@ -24,6 +25,24 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
   const encounterService = new EncounterService(database,);
   const locationNsfwService = new LocationNsfwService(database,);
+
+  // Party membership = the caller owns at least one participant actor.
+  // Contract: read/advance party checks are OWNERSHIP-ONLY (chatId is null), so
+  // a chat-membership-only party (accepted at create time via `chatId`) cannot
+  // read or advance the encounter — the encounter row stores no chat id, so
+  // there is nothing to check chat membership against. Widening that needs a
+  // persisted chat reference on the encounter row and is out of scope here.
+  async function ownsAnyParticipant(
+    participants: string[],
+    userId: string,
+    userRole: string | null,
+  ): Promise<boolean> {
+    for (const participant of participants) {
+      if (await checkNsfwTargetAccess(database, participant, userId, userRole, null,)) { return true; }
+    }
+
+    return false;
+  }
 
   return (
     new Elysia({ name: "nsfw-encounters", },)
@@ -76,8 +95,7 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
 
             return jsonResponse(encounter,);
           } catch (error) {
-            log().error("Failed to create encounter", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to create encounter", error,);
           }
         },
         { body: NsfwEncounterCreateBody, },
@@ -91,14 +109,19 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
             const encounter = await encounterService.getEncounter(ctx.params.id,);
+            // Missing and not-a-party are indistinguishable: an existence
+            // oracle would let a caller probe encounter ids (404 vs 403).
             if (!encounter) {
+              return jsonError("Encounter not found", 404,);
+            }
+
+            if (!(await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,))) {
               return jsonError("Encounter not found", 404,);
             }
 
             return jsonResponse(encounter,);
           } catch (error) {
-            log().error("Failed to get encounter", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to get encounter", error,);
           }
         },
       )
@@ -110,11 +133,22 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            const existing = await encounterService.getEncounter(ctx.params.id,);
+            // Missing and not-a-party are indistinguishable (no existence
+            // oracle), and a missing encounter must NOT reach advancePhase —
+            // it would synthesise a completed result for a row that is not there.
+            if (!existing) {
+              return jsonError("Encounter not found", 404,);
+            }
+
+            if (!(await ownsAnyParticipant(existing.participants, userId, ctx.userRole ?? null,))) {
+              return jsonError("Encounter not found", 404,);
+            }
+
             const result = await encounterService.advancePhase(ctx.params.id,);
             return jsonResponse(result,);
           } catch (error) {
-            log().error("Failed to advance encounter", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to advance encounter", error,);
           }
         },
       )
@@ -126,11 +160,23 @@ export function encounterRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await requireNsfwRouteAccess(database, config, userId,);
           if (!access.ok) { return nsfwAccessErrorResponse(access.reason,); }
           try {
+            // Read scope mirrors the sibling NSFW read routes: the world
+            // decides who may list its encounters at all.
+            const worldErr = await requireWorldAccess(database, ctx.params.worldId, userId, ctx.userRole ?? null,);
+            if (worldErr) { return worldErr; }
             const encounters = await encounterService.listEncounters(ctx.params.worldId,);
-            return jsonResponse(encounters,);
+            // World list is party-scoped: only encounters the caller is a
+            // party to (owns a participant) are visible.
+            const visible = [];
+            for (const encounter of encounters) {
+              if (await ownsAnyParticipant(encounter.participants, userId, ctx.userRole ?? null,)) {
+                visible.push(encounter,);
+              }
+            }
+
+            return jsonResponse(visible,);
           } catch (error) {
-            log().error("Failed to list encounters", error instanceof Error ? error : undefined,);
-            return jsonError("Internal server error", 500,);
+            return internalError(log(), "Failed to list encounters", error,);
           }
         },
       )

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 360
+// size-allow: 369
 // One Alpine scope for the offers surface: my-items loader, offer poll, five
 // mutations, history loader, confirm gating (mirrors inventory-trading.ts).
 
@@ -18,6 +18,7 @@
 // silently dropped server-side); the seller adds their items via counter.
 // The counterparty's inventory is never fetched — only their offered lines.
 // No push channel exists for offers, so the scope re-polls after mutations.
+import { safeResponseJson, } from "../../utils";
 import type { InventoryItem, } from "../inventory/inventory-grid.js";
 import {
   canAccept,
@@ -102,7 +103,7 @@ export interface InventoryOffersState {
 
 /** Surface a route error body: server `{ error }` first, legacy `{ message }` next. */
 async function routeError(res: Response, fallback: string,): Promise<string> {
-  return routeErrorMessage(await res.json().catch(() => ({})), fallback,);
+  return routeErrorMessage((await safeResponseJson(res,)) ?? ({}), fallback,);
 }
 
 /** Build a state with defaults; no auto-load so tests skip the side effect. */
@@ -176,9 +177,13 @@ export const stateFromOfferActors = (
         return;
       }
 
+      const parsedInstances = await safeResponseJson(instRes,) as any;
+      if (parsedInstances === null) { throw new Error("Malformed JSON response",); }
+      const parsedDefs = await safeResponseJson(defRes,) as any;
+      if (parsedDefs === null) { throw new Error("Malformed JSON response",); }
       this.myItems = enrichInstances(
-        ownedBy(await instRes.json(), actorId,),
-        rowsFromBody(await defRes.json(),),
+        ownedBy(parsedInstances, actorId,),
+        rowsFromBody(parsedDefs,),
       );
 
       this.draft = {
@@ -206,7 +211,9 @@ export const stateFromOfferActors = (
         return;
       }
 
-      this.offers = offersFromBody(await res.json(),);
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      this.offers = offersFromBody(parsed2,);
       if (this.selectedOfferId !== null && !this.offers.some((offer,) => offer.id === this.selectedOfferId)) {
         this.selectedOfferId = null;
         this.confirmingAcceptId = null;
@@ -235,7 +242,9 @@ export const stateFromOfferActors = (
         return;
       }
 
-      this.history = historyFromBody(await res.json(),);
+      const parsed = await safeResponseJson(res,) as any;
+      if (parsed === null) { throw new Error("Malformed JSON response",); }
+      this.history = historyFromBody(parsed,);
     } catch (error) {
       log.error("Failed to load trade history", error instanceof Error ? error : undefined, { actorId, },);
       this.historyError = t("status.tradeHistoryLoadFailed",);

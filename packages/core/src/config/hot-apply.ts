@@ -15,9 +15,9 @@
 // else is restart-required by default. `requiresRestart` is surfaced to the
 // admin API so the UI can flag edits that need a restart.
 
-import { REQUIRES_RESTART_KEYS, } from "@/admin/config-keys";
-import { getLogger, } from "@/logger";
-import { safeJsonStringify, } from "@/utils";
+import { REQUIRES_RESTART_KEYS, } from "../../../../src/admin/config-keys";
+import { getLogger, } from "../logger";
+import { safeJsonStringify, } from "../utils/safe-json";
 import { coerceValue, getTypeOfPath, setByPath, } from "./load/parse";
 import type { Config, } from "./schema/config";
 
@@ -73,6 +73,8 @@ export type ConfigChangeHandler = (change: ConfigChange,) => void;
 
 const handlers = new Set<ConfigChangeHandler>();
 let previous: Config | null = null;
+/** Admin writes layered over the file baseline (see applyConfigWrite). */
+const adminOverrides = new Map<string, unknown>();
 
 /**
  * @param value
@@ -121,11 +123,13 @@ function collectChangedPaths(prev: unknown, next: unknown, prefix: string, out: 
  */
 export function initConfigHotApply(config: Config,): void {
   previous = config;
+  adminOverrides.clear();
 }
 
 /** Drop the snapshot and every subscriber. Test/dev only. */
 export function resetConfigHotApply(): void {
   previous = null;
+  adminOverrides.clear();
   handlers.clear();
 }
 
@@ -153,6 +157,9 @@ export function applyConfigChange(domain: string, config: Config,): ConfigChange
   const changedPaths: string[] = [];
   if (previous) { collectChangedPaths(previous, config, "", changedPaths,); }
   previous = config;
+  // A file (re)load replaces the diff baseline, not the persisted admin
+  // overrides: they stay layered so the next write still carries them
+  // without waiting for a restart.
 
   return emitChange(domain, config, changedPaths,);
 }
@@ -199,9 +206,16 @@ function emitChange(domain: string, config: Config, changedPaths: string[],): Co
 export function applyConfigWrite(key: string, value: string,): boolean {
   if (previous === null || classifyConfigPath(key,) !== "hot") { return false; }
   const next = structuredClone(previous,);
+  // Replay earlier admin overrides: the file baseline stays untouched, but the
+  // emitted snapshot must carry every override made since the last reload.
+  for (const [overriddenKey, overriddenValue,] of adminOverrides) {
+    setByPath(next as unknown as Record<string, unknown>, overriddenKey, overriddenValue,);
+  }
+
   const targetType = getTypeOfPath(next as unknown as Record<string, unknown>, key,);
   const coerced = coerceValue(value, targetType,);
   setByPath(next as unknown as Record<string, unknown>, key, coerced,);
+  adminOverrides.set(key, coerced,);
   // The write is an admin override, not a file edit: emit it without touching
   // the file baseline. Otherwise the next config-file reload would diff the
   // file against the ADMIN value, see the NSFW path as changed, and push the

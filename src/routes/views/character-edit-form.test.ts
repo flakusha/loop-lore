@@ -28,6 +28,10 @@ const BASE: EditFormValues = {
   arcStage: "introduction",
   arcDescription: "",
   recentEntries: [],
+  voiceDescription: "",
+  voiceSampleAssetId: "",
+  voiceSampleMimeType: null,
+  voiceSampleFilename: null,
 };
 
 describe("views/character-edit-form", () => {
@@ -52,6 +56,14 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("keep it short",);
   });
 
+  test("renders voice upload and remove controls", () => {
+    const html = buildEditFormHtml(BASE,);
+    expect(html,).toContain('id="char-voice-id"',);
+    expect(html,).toContain('id="char-voice-remove"',);
+    expect(html,).toContain("clearVoiceSample",);
+    expect(html,).toContain('accept="audio/*"',);
+  });
+
   test("renders content rating selector with current rating selected", () => {
     const html = buildEditFormHtml(BASE,);
     expect(html,).toContain("edit-content-rating",);
@@ -74,7 +86,7 @@ describe("views/character-edit-form", () => {
     expect(html,).toContain("&lt;script&gt;alert(1)&lt;/script&gt;",);
     expect(html,).toContain("&lt;b&gt;bold&lt;/b&gt;",);
     // characterId inside an onclick string must not break out of the quote.
-    expect(html,).toContain("evil&#39;); alert(1); (&#39;",);
+    expect(html,).toContain("evil&#x27;); alert(1); (&#x27;",);
     expect(html,).not.toContain("evil'); alert(1); ('",);
   });
 
@@ -162,7 +174,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes characterId in panel data scope", () => {
     const html = buildEditFormHtml({ ...BASE, characterId: "evil'); alert(1); ('", },);
-    expect(html,).toContain("x-data=\"{ actorId: 'evil&#39;); alert(1); (&#39;' }\"",);
+    expect(html,).toContain("x-data=\"{ actorId: 'evil&#x27;); alert(1); (&#x27;' }\"",);
     expect(html,).not.toContain("x-data=\"{ actorId: 'evil'); alert(1); (' }\"",);
   });
 
@@ -177,7 +189,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes characterId inside rich-extension-editor section", () => {
     const html = buildEditFormHtml({ ...BASE, characterId: "evil'); alert(1); ('", },);
-    expect(html,).toContain("characterExtensionEditorFactory('evil&#39;); alert(1); (&#39;', undefined,)",);
+    expect(html,).toContain("characterExtensionEditorFactory('evil&#x27;); alert(1); (&#x27;', undefined,)",);
     expect(html,).not.toContain("characterExtensionEditorFactory('evil'); alert(1); ('', undefined,)",);
   });
 
@@ -193,7 +205,7 @@ describe("views/character-edit-form", () => {
 
   test("escapes arc description in growth section", () => {
     const html = buildEditFormHtml({ ...BASE, arcDescription: "a'); alert(1); ('", },);
-    expect(html,).toContain("a&#39;); alert(1); (&#39;",);
+    expect(html,).toContain("a&#x27;); alert(1); (&#x27;",);
     expect(html,).not.toContain("a'); alert(1); ('",);
   });
 });

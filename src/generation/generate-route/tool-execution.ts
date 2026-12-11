@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 251
 
 /**
  * Tool execution — gate plugin tools by agent role and run provider tool calls
@@ -29,10 +30,18 @@ import {
   MessageStatus,
   MessageVisibility,
 } from "../../db/enums";
+import {
+  createCtxCallTool,
+  CTX_CALL,
+  CTX_TOOLS,
+  type ExternalSpawn,
+  externalToolsEnabled,
+} from "../../harness/external-tools";
+import { TOOL_REGISTRY, } from "../../harness/tool-registry";
 import { getLogger, type Logger, } from "../../logger";
 import { registry, } from "../../plugins/registry";
 import { executePluginTool, } from "../../plugins/tool-executor";
-import type { ToolExecutionContext, } from "../../plugins/types";
+import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import {
   DANGEROUS_TAGS,
   ON_EVENT_DOUBLE,
@@ -42,9 +51,33 @@ import {
   stripUnsafeUrlAttributes,
 } from "../../regex/html-sanitize";
 import { indexMessageSearchTokens, } from "../../search";
-import { jsonStringifyOr, safeJsonParse, safeJsonStringify, } from "../../utils";
+import { jsonStringifyOr, safeJsonStringify, } from "../../utils";
 import type { GenerationMessage, } from "../types";
+import { healToolCallArguments, } from "./tool-args-heal";
 import { encryptStoredContent, } from "./tool-result-persist";
+
+import { rerouteCatalogTool, toolCatalogStamp, } from "../../harness/tool-catalog";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * Tool execution — gate plugin tools by agent role and run provider tool calls
+ * through the plugin registry.
+ *
+ * Extracted from generate-route.ts (pure refactor, no behavior change).
+ *
+ * BUG-generation-error-handling-gaps-detector-abort-void-promises:
+ * Tool outputs are sanitized before being re-injected into the assistant
+ * prompt so an attacker-controlled tool result cannot smuggle
+ * `<script>`/on-event HTML into the next LLM turn.
+ *
+ * BUG-tool-call-result-no-frontend-rendering:
+ * When `ctx.db` is supplied, each tool result is also persisted as a
+ * chat-visible `messages` row with `content_type = tool_result`, linked
+ * back to its tool call via `metadata.tool_call_id`. `parent_id` stays
+ * null — the assistant message does not exist yet at this point, so rows
+ * correlate through `metadata.tool_call_id` rather than the parent_id FK.
+ */
 
 /** Maximum rounds of tool calls in the generation loop. */
 export const MAX_TOOL_ROUNDS = 5;
@@ -80,9 +113,70 @@ export function sanitizeToolOutput(content: string,): string {
   );
 }
 
+/** Failure shapes eligible for the single vendored reroute seam. */
+const REROUTABLE_FAILURE_RE = /(not allowed|permission|denied|unsupported|invalid.*shape|unknown tool)/i;
+
+/** Options for the one native → lean-ctx retry (no per-call guards). */
+export interface NativeRerouteOptions {
+  /** Canonical native tool name the provider called. */
+  toolName: string;
+  /** Already-healed arguments of the failed native call. */
+  params: Record<string, unknown>;
+  /** The native failure, kept verbatim when the reroute is not eligible. */
+  nativeResult: ToolResult;
+  /** Advertised tool names; when absent the grant is unproven. */
+  allowedToolNames?: readonly string[];
+  /** Same per-request context/principal as the native call. */
+  ctx?: ToolExecutionContext;
+  /** Opt-in override for isolated tests; production reads the env flag. */
+  enabled?: boolean;
+  /** Explicit VENDOR command spawn seam (tests inject). */
+  spawn?: ExternalSpawn;
+  /** Child cwd (tests inject). */
+  cwd?: string;
+}
+
+/**
+ * Retry an eligible failed native call through the VENDOR-declared lean-ctx
+ * tool, with the SAME context and advertised-set gate. A failed retry never
+ * replaces the native failure: no silent fallback, no extra permission.
+ * @param options - native failure, args, principal context and reroute seams
+ * @returns the successful retry result, or the native result unchanged
+ */
+export async function rerouteNativeToolCall(options: NativeRerouteOptions,): Promise<ToolResult> {
+  const native = options.nativeResult;
+  if (!native.isError || !REROUTABLE_FAILURE_RE.test(native.content,)) { return native; }
+  const vendor = TOOL_REGISTRY.find((entry,) => entry.name === CTX_CALL)?.vendor;
+  if (vendor?.level !== "VENDOR" || !CTX_TOOLS.has(options.toolName,)) { return native; }
+  if (!(options.enabled ?? externalToolsEnabled())) { return native; }
+  if (!options.allowedToolNames?.includes(CTX_CALL,)) { return native; }
+
+  const retry = await executePluginTool(
+    createCtxCallTool({
+      ...(options.spawn ? { spawn: options.spawn, } : {}),
+      ...(options.cwd ? { cwd: options.cwd, } : {}),
+    },),
+    { tool: options.toolName, args: options.params, },
+    options.ctx,
+  );
+
+  if (retry.isError) { return native; }
+  log()?.warn("native tool call rerouted through lean-ctx", { tool: options.toolName, },);
+  return retry;
+}
+
 interface ToolCallItem {
   id: string;
   function: { name: string; arguments: string };
+}
+
+/**
+ * Execution context plus the tool names actually advertised to the provider.
+ * A provider response may name any registered tool; execution must still
+ * refuse names the actor's role did not offer.
+ */
+interface ToolCallExecutionContext extends ToolExecutionContext {
+  readonly allowedToolNames?: readonly string[];
 }
 
 /** Tool result plus the bubble metadata persisted to `messages.metadata`. */
@@ -117,6 +211,7 @@ async function persistToolResults(
       tool_call_id: result.tool_call_id ?? null,
       tool_name: result.toolName ?? null,
       tool_error: result.toolError ?? false,
+      ...toolCatalogStamp(),
     },);
 
     await ctx.db
@@ -129,6 +224,7 @@ async function persistToolResults(
         role: MessageRole.Assistant,
         content: storedContent,
         key_id: storedKeyId,
+        content_plaintext: result.content,
         content_type: MessageContentType.ToolResult,
         content_format: MessageContentFormat.Markdown,
         content_encoding: ContentEncoding.Identity,
@@ -138,13 +234,14 @@ async function persistToolResults(
       },)
       .execute();
 
-    // The row carries no plaintext mirror: index blind tokens for the token
-    // tier (no-op unless ENABLE_TOKEN_INDEXING=1; best-effort like the insert).
+    // The mirror above feeds FTS5; blind tokens are only a fallback for rows
+    // without one (no-op unless ENABLE_TOKEN_INDEXING=1).
     await indexMessageSearchTokens(ctx.db, {
       messageId: toolResultId,
       chatId: ctx.chatId,
       plaintext: result.content,
       keyId: storedKeyId,
+      plaintextMirror: result.content,
     },);
   }
 }
@@ -154,21 +251,38 @@ async function persistToolResults(
  * @param toolCalls - Tool call items from the provider response
  * @param ctx - Optional per-request execution context (db + actor + chat),
  *   forwarded to tool handlers; builtin tools (e.g. write_memory_note) require it.
+ *   `allowedToolNames`, when supplied, is the advertised tool set: no other
+ *   name may execute, even if the registry knows it.
  * @returns Tool-result messages to append to the conversation
  */
 export async function executeToolCalls(
   toolCalls: ToolCallItem[],
-  ctx?: ToolExecutionContext,
+  ctx?: ToolCallExecutionContext,
 ): Promise<GenerationMessage[]> {
-  const toolDefs = registry.getAllTools();
+  const allowed = ctx?.allowedToolNames;
+  const toolDefs = allowed === undefined
+    ? registry.getAllTools()
+    : registry.getAllTools().filter((d,) => allowed.includes(d.name,));
+
+  // One lookup per tool call; first registered definition wins for duplicate names.
+  const defsByName = new Map<string, ToolDefinition>();
+  for (const def of toolDefs) {
+    if (!defsByName.has(def.name,)) { defsByName.set(def.name, def,); }
+  }
+
   const results: PersistedToolResult[] = [];
 
   for (const tc of toolCalls) {
-    const def = toolDefs.find((d,) => d.name === tc.function.name);
+    const def = defsByName.get(rerouteCatalogTool(tc.function.name,),);
     if (!def) {
       results.push({
         role: "tool",
-        content: sanitizeToolOutput(jsonStringifyOr({ error: `Tool not found: ${tc.function.name}`, },),),
+        content: sanitizeToolOutput(jsonStringifyOr({
+          code: "unknown_tool",
+          error: `Tool not found: ${tc.function.name}`,
+          tool: tc.function.name,
+          tool_catalog: toolCatalogStamp(),
+        },),),
         tool_call_id: tc.id,
         toolName: tc.function.name,
         toolError: true,
@@ -177,16 +291,20 @@ export async function executeToolCalls(
       continue;
     }
 
-    const parsed = safeJsonParse<Record<string, unknown>>(tc.function.arguments,);
-    const valueIsObject = parsed.ok &&
-      parsed.value !== null &&
-      typeof parsed.value === "object" &&
-      !Array.isArray(parsed.value,);
+    // Lenient healing first: valid JSON is untouched; near-valid shapes
+    // (fences, trailing commas, single/smart quotes, raw newlines, unbalanced
+    // brackets) are repaired before the object contract is enforced. Anything
+    // still unparseable fails closed below.
+    const parsed = healToolCallArguments(tc.function.arguments,);
+    if (parsed.ok && parsed.healed) {
+      log()?.warn(
+        "healed near-valid JSON in tool-call arguments",
+        { tool: tc.function.name, healedLength: parsed.healedText.length, },
+      );
+    }
 
-    if (!valueIsObject) {
-      const detail = parsed.ok
-        ? `got ${parsed.value === null ? "null" : Array.isArray(parsed.value,) ? "array" : typeof parsed.value}`
-        : parsed.error.message;
+    if (!parsed.ok) {
+      const detail = parsed.error.message;
 
       results.push({
         role: "tool",
@@ -206,7 +324,15 @@ export async function executeToolCalls(
     // FEAT-049: route every tool (plugin and builtin) through the ToolExecutor
     // so the timeout + single failure contract is uniform. `executePluginTool`
     // never rejects: handler throws and timeouts come back as `isError`.
-    const toolResult = await executePluginTool(def, params, ctx,);
+    const nativeResult = await executePluginTool(def, params, ctx,);
+    const toolResult = await rerouteNativeToolCall({
+      toolName: tc.function.name,
+      params,
+      nativeResult,
+      ...(ctx?.allowedToolNames === undefined ? {} : { allowedToolNames: ctx.allowedToolNames, }),
+      ...(ctx === undefined ? {} : { ctx, }),
+    },);
+
     results.push({
       role: "tool",
       content: sanitizeToolOutput(toolResult.content,),

@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../../test-utils/isolate-only";
 import { INTIMACY_ACTION_CATALOG, type IntimacyPartnerOption, } from "../../nsfw/intimacy-types";
 import type { FakeEl, } from "../../tests/battle-fake-dom";
 import { clearFocusLog, installBattleDom, makeEl, } from "../../tests/battle-fake-dom";
 import { intimacyState, } from "./state";
+
+// Serial: tests share the module-level intimacy state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock ../htmx (must precede importing ./state — ISOLATED pattern;
 //    mock.module is process-global, never leaks into parallel files) ──

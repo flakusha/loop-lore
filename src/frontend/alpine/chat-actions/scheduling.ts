@@ -14,6 +14,7 @@
  * has no room for a datetime input; free-form scheduling lives in the
  * composer picker.
  */
+import { safeResponseJson, } from "../../../utils";
 import { toDate, } from "../../../utils/date";
 import { requireActiveChat, } from "../chat-guards";
 import type { ReminderState, } from "../chat-types/reminder-state";
@@ -53,6 +54,7 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
   _scheduled: [],
   _scheduling: false,
   _reminderFor: null,
+  _reminderOffsets: REMINDER_OFFSET_MINUTES,
   _reminders: [],
 
   /** @returns {void} */
@@ -130,7 +132,11 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/scheduled`,);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._scheduled = (body.data as ScheduledState["_scheduled"]) ?? [];
     } catch (error) {
       log.warn("loadScheduled failed", { error: String(error,), },);
@@ -189,7 +195,11 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
     try {
       const res = await apiFetch("/api/v1/reminders",);
       if (!res.ok) { return; }
-      const body = await res.json();
+      const body = await safeResponseJson(res,) as Record<string, any>;
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this._reminders = (body.data as ReminderState["_reminders"]) ?? [];
     } catch (error) {
       log.warn("loadReminders failed", { error: String(error,), },);

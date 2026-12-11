@@ -4,6 +4,7 @@ import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
 import { decryptMessageContent, getSmk, } from "../../crypto";
 import { initSmk, } from "../../crypto/smk";
+import { MessageContentType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -86,4 +87,18 @@ test("a command system message on a standard chat is sealed and round-trips", as
   }, getSmk()!,);
 
   expect(round,).toBe(text,);
+});
+
+test("untrusted command output is stored as a tool_result row", async () => {
+  const text = "/rtk untrusted tool output";
+  await insertCommandSystemMessage(db, config, chatId, actorId, text, true,);
+
+  const rows = await db
+    .selectFrom("messages",)
+    .select(["content_type",],)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", actorId,)
+    .execute();
+
+  expect(rows.filter((row,) => row.content_type === MessageContentType.ToolResult),).toHaveLength(1,);
 });

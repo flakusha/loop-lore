@@ -20,13 +20,18 @@ import {
   applyHarnessSettings,
   applySettings,
   buildProfileRows,
+  cancelHarnessProfileDelete,
   confirmHarnessAck,
+  confirmHarnessProfileDelete,
   declineHarnessAck,
   emptyHarnessSettingsState,
   type HarnessSettingsState as SettingsState,
   hasSubscriptionBacked,
   loadHarnessSettings,
   onHarnessToggle,
+  openHarnessProfileAdd,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
 } from "./admin-harness-settings";
 import { parseOr, } from "./validation";
 
@@ -73,15 +78,17 @@ const SETTINGS = {
     {
       name: "omp-main",
       flavor: "omp",
+      transport: "acp",
       usageClasses: ["api", "local",],
       subscriptionBacked: false,
       noteKey: "harness.tos.note.omp",
       tosGrayzoneAcknowledged: false,
-      availability: { available: false, reason: "loop-lore-no-such-binary not found on PATH", },
+      availability: { available: true, version: "omp 1.2.3", },
     },
     {
       name: "cc-sub",
       flavor: "claude-code",
+      transport: "acp",
       usageClasses: ["subscription-backed", "api",],
       subscriptionBacked: true,
       noteKey: "harness.tos.note.claude-code",
@@ -104,6 +111,7 @@ describe("loadHarnessSettings", () => {
     expect(state.loadingHarnessSettings,).toBe(false,);
     expect(state.harnessSettingsError,).toBe("",);
     expect(state.harnessSettingsEnabled,).toBe(false,);
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
     expect(state.harnessProfileRows,).toHaveLength(2,);
 
     const omp = state.harnessProfileRows[0];
@@ -147,6 +155,28 @@ describe("loadHarnessSettings", () => {
     expect(state.harnessProfileRows,).toEqual([],);
     expect(state.loadingHarnessSettings,).toBe(false,);
   });
+
+  test("surfaces the canonical repo-access verdict as read-only state", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+    expect(state.harnessSettingsEnabled,).toBe(false,);
+    expect(state.harnessProfileRows,).toHaveLength(2,);
+  });
+
+  test("a failed reload clears a stale repo-access verdict", async () => {
+    handler = async () => Response.json({ ...SETTINGS, repoAccessEnabled: true, },);
+    const state = emptyHarnessSettingsState();
+    await loadHarnessSettings(state,);
+    expect(state.harnessRepoAccessEnabled,).toBe(true,);
+
+    handler = async () => new Response("", { status: 403, },);
+    await loadHarnessSettings(state,);
+
+    expect(state.harnessRepoAccessEnabled,).toBe(false,);
+  });
 });
 
 describe("buildProfileRows", () => {
@@ -155,6 +185,15 @@ describe("buildProfileRows", () => {
     expect(rows[0]?.usageBadges.every((b,) => b.ungated),).toBe(true,);
     expect(rows[1]?.usageBadges.filter((b,) => b.value === "subscription-backed")[0]?.ungated,)
       .toBe(false,);
+  });
+
+  test("carries the canonical availability verdict onto each row", () => {
+    const rows = buildProfileRows(SETTINGS.profiles as never,);
+    expect(rows[0]?.availability,).toEqual({ available: true, version: "omp 1.2.3", },);
+    expect(rows[1]?.availability,).toEqual({
+      available: false,
+      reason: "loop-lore-no-such-binary not found on PATH",
+    },);
   });
 
   test("settings contract: schema constants and the settings URL stay aligned", () => {
@@ -310,5 +349,53 @@ describe("enable toggle + ToS modal", () => {
 
     expect(state.harnessSettingsError,).not.toBe("",);
     expect(state.harnessSettingsEnabled,).toBe(false,);
+  });
+});
+
+describe("profile CRUD form", () => {
+  test("adds a draft with redacted fields only", async () => {
+    const state = emptyHarnessSettingsState();
+    let seenBody = "";
+    handler = async (url, opts,) => {
+      expect(url,).toBe(`${SETTINGS_URL}/profiles`,);
+      expect(opts?.method,).toBe("POST",);
+      seenBody = String(opts?.body ?? "",);
+      return Response.json(SETTINGS,);
+    };
+
+    openHarnessProfileAdd(state,);
+    state.harnessProfileFormName = "draft";
+    state.harnessProfileFormFlavor = "omp";
+    state.harnessProfileFormModel = "provider/model";
+    await saveHarnessProfileForm(state,);
+
+    expect(seenBody,).toContain("provider/model",);
+    expect(seenBody,).not.toContain("command",);
+    expect(seenBody,).not.toContain("env",);
+    expect(state.harnessProfileFormOpen,).toBe(false,);
+    expect(calls,).toEqual([`${SETTINGS_URL}/profiles`,],);
+  });
+
+  test("delete sends nothing until the explicit confirmation", async () => {
+    const state = emptyHarnessSettingsState();
+    applySettings(state, SETTINGS as never,);
+    handler = async (url, opts,) => {
+      expect(url,).toBe(`${SETTINGS_URL}/profiles/omp-main`,);
+      expect(opts?.method,).toBe("DELETE",);
+      return Response.json(SETTINGS,);
+    };
+
+    requestHarnessProfileDelete(state, "omp-main",);
+    expect(state.harnessProfileDeleteName,).toBe("omp-main",);
+    expect(calls,).toEqual([],);
+
+    cancelHarnessProfileDelete(state,);
+    expect(state.harnessProfileDeleteName,).toBe("",);
+    expect(calls,).toEqual([],);
+
+    requestHarnessProfileDelete(state, "omp-main",);
+    await confirmHarnessProfileDelete(state,);
+    expect(calls,).toEqual([`${SETTINGS_URL}/profiles/omp-main`,],);
+    expect(state.harnessProfileDeleteName,).toBe("",);
   });
 });

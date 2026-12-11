@@ -46,7 +46,7 @@ Historical content is preserved verbatim in
 - **Status** — `.plan/tickets/index.json` (synced with git issues by
   `bun run plan:sync`; validated by `plan - validate`).
 - **Priority** — ticket `**Priority:**` frontmatter + epic `**Priority:**`;
-  the generated view is [`priority-matrix.md`](./priority-matrix.md)
+  the generated view is `priority-matrix.md`
   (`bun run plan:priority`, freshness `bun run plan:priority:check`, advisory
   `plan - priority` gate). It reads the ticket index through the same pinned
   giwt machinery as `plan:matrix`, so it cannot drift from the index format.

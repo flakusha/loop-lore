@@ -48,4 +48,14 @@ describe("content envelopes", () => {
     const envelope = await sealed({ hash: "0".repeat(64,), },);
     await expect(openEnvelope(envelope, CIPHER,),).rejects.toThrow("hash mismatch",);
   });
+
+  test("non-finite clock fails to open", async () => {
+    const envelope = await sealed({ clock: Number.POSITIVE_INFINITY, },);
+    await expect(openEnvelope(envelope, CIPHER,),).rejects.toThrow("invalid clock",);
+  });
+
+  test("non-finite size fails to open", async () => {
+    const envelope = await sealed({ size: Number.NaN, },);
+    await expect(openEnvelope(envelope, CIPHER,),).rejects.toThrow("invalid size",);
+  });
 });

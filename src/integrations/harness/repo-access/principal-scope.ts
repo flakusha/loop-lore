@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
+// The shared ref guard and the platform-separator tree/ checks add a few code
+// lines; splitting the security resolver is out of scope.
 
 /**
  * repo-access/principal-scope.ts — principal-aware scope-root resolution
@@ -28,6 +31,7 @@
  *    `<repoRoot>/tree/`, and an absent/escaping path denies.
  */
 import { realpath, } from "node:fs/promises";
+import { sep, sep as pathSep, } from "node:path";
 import { runGit, } from "../../../harness/run-context";
 import {
   assertParamsWithinScope,
@@ -55,6 +59,12 @@ export interface RepoAccessPrincipal {
    * every other kind.
    */
   readonly agentWorktree?: string;
+  /**
+   * The harness thread this principal is bound to (the thread's subject).
+   * Server-resolved, never caller-supplied: it rides the escalation audit
+   * row so a reviewer can attribute the request to the thread.
+   */
+  readonly threadId?: string | null;
 }
 
 /** Success: the resolved scope root plus what it was derived from. */
@@ -106,6 +116,22 @@ function detectRepoRoot(): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * Strict `tree/` confinement for an assigned agent worktree: `resolved` must
+ * sit under `<root>/tree/` using the platform separator (`realpath` yields
+ * `\` on Windows, so a literal `/` prefix denied every scope there).
+ * The separator is a parameter so the Windows shape is testable on Linux CI.
+ * NOTE: the turn-worktree site (`resolveTurnWorktreeRoot`) uses
+ * `isUnderCanonicalTreeDir`; keep both helpers — no literal-prefix site.
+ * @param root - canonical (realpath) repo root
+ * @param resolved - canonical assigned worktree path
+ * @param separator - path separator to use (defaults to the platform one)
+ * @returns true when `resolved` is strictly under `<root>/tree/`
+ */
+export function isUnderTreeDir(root: string, resolved: string, separator: string = pathSep,): boolean {
+  return resolved.startsWith(root + separator + "tree" + separator,);
 }
 
 /**
@@ -189,8 +215,7 @@ export async function resolveScopeRoot(
         };
       }
 
-      const treePrefix = `${realRepoRoot}/tree/`;
-      if (!resolved.startsWith(treePrefix,)) {
+      if (!isUnderTreeDir(realRepoRoot, resolved,)) {
         return {
           ok: false,
           code: "agent_worktree_invalid",
@@ -238,7 +263,206 @@ export async function assertParamsWithinPrincipalScope(
     toolName: input.toolName,
     params: input.params,
     root: resolution.root,
+    // The thread-bound subject rides the escalation audit line.
+    subject: input.principal.threadId ?? undefined,
   },);
 
   return resolution;
+}
+
+/**
+ * One turn's worktree selection. `worktreeRef` is a BARE branch/worktree id,
+ * never a filesystem path — the server resolves and confines it.
+ */
+export interface TurnWorktreeRootInput {
+  /** The server-resolved principal the turn is attributed to. */
+  principal: RepoAccessPrincipal;
+  /** Bare branch/worktree ref (single path segment). */
+  worktreeRef: string;
+  /** Canonical repo root; the server cwd by default. */
+  repoRoot?: string;
+}
+
+/** A resolved turn worktree, or a typed refusal (never a throw). */
+export type TurnWorktreeRootResolution =
+  | { ok: true; root: string; branch: string }
+  | {
+    ok: false;
+    code: "worktree_ref_invalid" | "worktree_not_found" | "worktree_denied" | "repo_root_unresolved";
+    message: string;
+  };
+
+/** Worktree list seam; the real lister shells out to git at the repo root. */
+type WorktreeLister = (repoRoot: string,) => string;
+
+/** Test-only replacements, keyed by the repo root they answer for. */
+const turnWorktreeListers = new Map<string, WorktreeLister>();
+
+/**
+ * Replace the `git worktree list` seam for one repo root. Test-only.
+ * @param lister - replacement lister, or null to remove this root's override
+ * @param repoRoot - the root the lister answers for (default process cwd)
+ */
+export function setTurnWorktreeListerForTests(
+  lister: WorktreeLister | null,
+  repoRoot: string = process.cwd(),
+): void {
+  if (lister === null) { turnWorktreeListers.delete(repoRoot,); }
+  else { turnWorktreeListers.set(repoRoot, lister,); }
+}
+
+/** Single-segment ref: no `/`, no `..`, no absolute or traversal form. */
+const TURN_WORKTREE_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
+/**
+ * Type guard for a single-segment worktree ref — the shared authority for
+ * grant writes and lookups, using the same pattern as the path resolver.
+ * @param ref - unknown caller input
+ * @returns true when ref is a usable bare worktree ref
+ */
+export const isTurnWorktreeRef = (ref: unknown,): ref is string =>
+  typeof ref === "string" && TURN_WORKTREE_REF_PATTERN.test(ref,);
+/** Typed refusal, the only failure shape this resolver returns. */
+function denyTurnWorktree(
+  code: Exclude<TurnWorktreeRootResolution, { ok: true }>["code"],
+  message: string,
+): TurnWorktreeRootResolution {
+  return { ok: false, code, message, };
+}
+
+/** Read one field (`worktree ` or `branch `) from a porcelain stanza. */
+function porcelainField(stanza: string, prefix: string,): string | undefined {
+  for (const line of stanza.split("\n",)) {
+    // A CRLF porcelain line must never leak its `\r` into the candidate path.
+    if (line.startsWith(prefix,)) { return line.slice(prefix.length,).replace(/\r$/, "",); }
+  }
+
+  return undefined;
+}
+
+/**
+ * True when a realpath'd worktree root sits strictly under the canonical
+ * `tree/` directory. Both sides are `realpath()` results, so the separator
+ * must be the PLATFORM one: a literal `/` prefix never matched a Windows
+ * `realpath` and denied every worktree there.
+ * @param canonicalRepoRoot - realpath of the repo root
+ * @param root - realpath of the candidate worktree
+ * @param separator - path separator; defaults to the platform's
+ * @returns true when the root is below `<canonicalRepoRoot>/tree/`
+ */
+export function isUnderCanonicalTreeDir(
+  canonicalRepoRoot: string,
+  root: string,
+  separator: string = sep,
+): boolean {
+  return root.startsWith(`${canonicalRepoRoot}${separator}tree${separator}`,);
+}
+
+/**
+ * Resolve a turn's worktree root from a bare ref, without ever trusting a
+ * caller-supplied path. `git worktree list --porcelain` at the canonical repo
+ * root supplies the candidate; `realpath` and strict `tree/` confinement
+ * reject symlinks and every path outside the giwt worktree convention.
+ * Authorization is per principal kind: an authenticated service may use any
+ * canonical worktree, while user/agent principals need an explicit assignment
+ * that matches the candidate. Unknown kinds fail closed. Refusals are VALUES.
+ * @param input - the server-resolved principal and the bare worktree ref
+ * @returns the resolved root plus canonical branch, or a typed refusal
+ */
+export async function resolveTurnWorktreeRoot(
+  input: TurnWorktreeRootInput,
+): Promise<TurnWorktreeRootResolution> {
+  const { principal, worktreeRef, } = input;
+  if (!TURN_WORKTREE_REF_PATTERN.test(worktreeRef,)) {
+    return denyTurnWorktree("worktree_ref_invalid", `worktree ref "${worktreeRef}" is not a single segment`,);
+  }
+
+  const repoRoot = input.repoRoot ?? process.cwd();
+  let canonicalRepoRoot: string;
+  let porcelain: string;
+  try {
+    canonicalRepoRoot = await realpath(repoRoot,);
+    const lister = turnWorktreeListers.get(repoRoot,);
+    porcelain = lister
+      ? lister(repoRoot,)
+      : runGit(["worktree", "list", "--porcelain",], repoRoot,);
+  } catch {
+    return denyTurnWorktree("repo_root_unresolved", `cannot list worktrees at repo root "${repoRoot}"`,);
+  }
+
+  let candidate: string | undefined;
+  let branch = worktreeRef;
+  for (const stanza of porcelain.split(/\n\s*\n/,)) {
+    const path = porcelainField(stanza, "worktree ",);
+    const ref = porcelainField(stanza, "branch ",);
+    const segments = path?.split("/",) ?? [];
+    const treeBasename = segments.length >= 2 &&
+      segments[segments.length - 2] === "tree" &&
+      segments[segments.length - 1] === worktreeRef;
+
+    if (ref === `refs/heads/${worktreeRef}` || treeBasename) {
+      candidate = path;
+      if (ref?.startsWith("refs/heads/",)) { branch = ref.slice("refs/heads/".length,); }
+      break;
+    }
+  }
+
+  if (candidate === undefined) {
+    return denyTurnWorktree("worktree_not_found", `no worktree matches ref "${worktreeRef}"`,);
+  }
+
+  let root: string;
+  try {
+    root = await realpath(candidate,);
+  } catch {
+    return denyTurnWorktree("worktree_not_found", `worktree "${worktreeRef}" cannot be resolved`,);
+  }
+
+  if (!isUnderCanonicalTreeDir(canonicalRepoRoot, root,)) {
+    return denyTurnWorktree("worktree_denied", `worktree "${worktreeRef}" is not under the canonical tree/ directory`,);
+  }
+
+  // ponytail: no shareability/ownership store exists yet (worktree-scope.ts:
+  // 217-221), so an assigned worktree is the only explicit user/agent scope
+  // and the service tier is trusted to keep within tree/. Upgrade path:
+  // consult the approvals store before admitting a cross-user worktree.
+  switch (principal.kind) {
+    case "internal-service":
+      break;
+    case "user":
+    case "user-worktree":
+    case "external-agent": {
+      const assigned = principal.agentWorktree;
+      if (assigned === undefined || assigned === "") {
+        return denyTurnWorktree(
+          "worktree_denied",
+          `principal kind "${principal.kind}" needs an explicit worktree scope`,
+        );
+      }
+
+      let assignedRoot: string;
+      try {
+        assignedRoot = await realpath(assigned,);
+      } catch {
+        return denyTurnWorktree("worktree_denied", "the assigned worktree cannot be resolved",);
+      }
+
+      if (assignedRoot !== root) {
+        return denyTurnWorktree(
+          "worktree_denied",
+          `worktree "${worktreeRef}" is not the principal's assigned worktree`,
+        );
+      }
+
+      break;
+    }
+
+    default:
+      return denyTurnWorktree(
+        "worktree_denied",
+        `unknown principal kind "${principal.kind}"; refusing worktree access`,
+      );
+  }
+
+  return { ok: true, root, branch, };
 }

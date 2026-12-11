@@ -63,8 +63,8 @@ export interface TurnSelectorOptions {
  * Excluded from AI turn selection — a user impersonating a character drives
  * that character's turns, not the LLM. Scope mirrors updateImpersonation()
  * (chat/service/participants.ts): chats sharing the same world AND
- * current_location_id; detached chats fall back to world level; world-less
- * chats to the chat itself.
+ * current_location_id AND timeline_id; detached chats fall back to world
+ * level (still timeline-scoped); world-less chats to the chat itself.
  * @param db
  * @param chatId
  * @returns Impersonated actor IDs in scope.
@@ -72,7 +72,7 @@ export interface TurnSelectorOptions {
 export async function fetchImpersonatedActorIds(db: Kysely<DB>, chatId: string,): Promise<Set<string>> {
   const chat = await db
     .selectFrom("chats",)
-    .select(["world_id", "current_location_id",],)
+    .select(["world_id", "current_location_id", "timeline_id",],)
     .where("id", "=", chatId,)
     .executeTakeFirst();
 
@@ -88,6 +88,13 @@ export async function fetchImpersonatedActorIds(db: Kysely<DB>, chatId: string,)
       impersonatedQuery = impersonatedQuery
         .where("chats.current_location_id", "=", chat.current_location_id,);
     }
+
+    // Timeline scope is unconditional (NOT NULL DEFAULT 'prime'), exactly
+    // as in updateImpersonation(): without it, impersonating a character
+    // in one timeline suppresses their AI turns in every other timeline
+    // of the same world+location.
+    impersonatedQuery = impersonatedQuery
+      .where("chats.timeline_id", "=", chat.timeline_id,);
   } else {
     impersonatedQuery = impersonatedQuery.where("chat_participants.chat_id", "=", chatId,);
   }

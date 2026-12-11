@@ -73,12 +73,21 @@ export async function ensureCharacterStats(
   const existing = await readStats(db, actorId,);
   if (existing) { return existing; }
 
-  await createCharacterStats({ database: db, }, {
-    actorId,
-    hp: ENSURED_STATS_DEFAULTS.hp,
-    maxHp: ENSURED_STATS_DEFAULTS.maxHp,
-    ac: ENSURED_STATS_DEFAULTS.ac,
-  },);
+  // A concurrent first-ever ensure wins the new uq_character_stats_actor
+  // key instead — re-read their row (same lost-race shape as getPair).
+  try {
+    await createCharacterStats({ database: db, }, {
+      actorId,
+      hp: ENSURED_STATS_DEFAULTS.hp,
+      maxHp: ENSURED_STATS_DEFAULTS.maxHp,
+      ac: ENSURED_STATS_DEFAULTS.ac,
+    },);
+  } catch (cause) {
+    const code = (cause as { code?: unknown } | null)?.code;
+    const message = cause instanceof Error ? cause.message : String(cause ?? "",);
+    const lostRace = code === "SQLITE_CONSTRAINT_UNIQUE" || /UNIQUE constraint failed/.test(message,);
+    if (!lostRace) { throw cause; }
+  }
 
   const created = await readStats(db, actorId,);
   if (!created) {
@@ -92,19 +101,26 @@ export async function ensureCharacterStats(
 }
 
 /**
- * Re-apply a recorded grant to a stale sheet and return the outcome parts.
- * Shared by the apply and replay paths so the benefit math (HP, ASI, drift,
- * decision staging) can never drift apart.
- * @param db Transaction-scoped handle.
- * @param stats Current sheet row (already ensured).
- * @param grant
- * @returns the HP and ASI gained, plus the sheet as it stands after the write
+ * Compare-and-swap attempts for one sheet write. Contention is
+ * microtask-brief (the loser just re-reads and recomputes), so a small
+ * fixed bound suffices.
  */
-export async function applySheetBenefits(
-  db: Kysely<DB>,
-  stats: StatsRow,
-  grant: LedgerGrant,
-): Promise<{ hpGained: number; asiGranted: number; stats: StatsRow }> {
+// ponytail: fixed bound, not backoff — CAS losers recompute from a fresh row in microseconds
+const MAX_SHEET_CAS_ATTEMPTS = 10;
+
+/**
+ * Pure sheet math for one grant: XP/level thresholds, level-up HP and the
+ * ASI budget. No writes — safe to re-run on a fresher row after a CAS miss.
+ * @param stats Sheet row the math runs against.
+ * @param grant
+ */
+export function computeSheetUpdate(stats: StatsRow, grant: LedgerGrant,): {
+  newLevel: number;
+  newXp: number;
+  persistedXpToNext: number;
+  hpGained: number;
+  asiGranted: number;
+} {
   const applied = awardXp(stats.level, stats.xp, grant.amount,);
   // Never decrease a persisted level, even if the stored level/xp pair was
   // inconsistent with the threshold table (defensive; the math is xp-driven).
@@ -121,47 +137,91 @@ export async function applySheetBenefits(
   }
 
   const nextXpToNext = xpToNextLevel(newLevel, applied.newXp,);
-  const persistedXpToNext = Number.isFinite(nextXpToNext,)
-    ? nextXpToNext
-    : XP_TO_NEXT_MAX_SENTINEL;
 
-  await updateCharacterStats({ database: db, }, stats.id, {
-    level: newLevel,
-    xp: applied.newXp,
-    xpToNext: persistedXpToNext,
-    maxHp: stats.max_hp + hpGained,
-    // The level-up HP is applied on top of current HP but never overflows
-    // the new maximum (a wounded character is healed by the roll, not past it).
-    hp: Math.min(stats.hp + hpGained, stats.max_hp + hpGained,),
-    pendingAsi: stats.pending_asi + asiGranted,
-  },);
-
-  // Organic drift: one activity-weighted ability point per level gained,
-  // applied after the HP bookkeeping (the roll above used the pre-drift
-  // CON modifier — drift never retroactively re-rolls earlier levels).
-  for (let i = 0; i < newLevel - stats.level; i++) {
-    await applyOrganicGrowth(db, grant.actorId,);
-  }
-
-  // Stage the level-up decision surface for the ASI budget: a chat question
-  // when the award carries a chat, and an immediate affinity spend for
-  // autonomous actors so a threshold never blocks an LLM turn.
-  if (asiGranted > 0) {
-    await stageLevelUpDecision(db, grant.actorId, grant.chatId,);
-    await autoResolveIfAutonomous(db, grant.actorId,);
-  }
-
-  // Level-up audit: one growth_log row per level gained. Best-effort —
-  // the audit helper swallows static-mode refusals and other failures so
-  // the award never throws for a logging write.
-  await auditLevelUp(db, grant.actorId, stats.level, newLevel,);
-
-  const after = await readStats(db, grant.actorId,);
   return {
+    newLevel,
+    newXp: applied.newXp,
+    persistedXpToNext: Number.isFinite(nextXpToNext,)
+      ? nextXpToNext
+      : XP_TO_NEXT_MAX_SENTINEL,
     hpGained,
     asiGranted,
-    stats: after ?? { ...stats, level: newLevel, xp: applied.newXp, },
   };
+}
+
+/**
+ * Re-apply a recorded grant to a stale sheet and return the outcome parts.
+ * Shared by the apply and replay paths so the benefit math (HP, ASI, drift,
+ * decision staging) can never drift apart.
+ * @param db Transaction-scoped handle.
+ * @param stats Current sheet row (already ensured).
+ * @param grant
+ * @returns the HP and ASI gained, plus the sheet as it stands after the write
+ */
+export async function applySheetBenefits(
+  db: Kysely<DB>,
+  stats: StatsRow,
+  grant: LedgerGrant,
+): Promise<{ hpGained: number; asiGranted: number; previousLevel: number; stats: StatsRow }> {
+  for (let attempt = 1; attempt <= MAX_SHEET_CAS_ATTEMPTS; attempt++) {
+    const base = attempt === 1 ? stats : await ensureCharacterStats(db, grant.actorId,);
+    const computed = computeSheetUpdate(base, grant,);
+
+    const written = await updateCharacterStats({ database: db, }, base.id, {
+      level: computed.newLevel,
+      xp: computed.newXp,
+      xpToNext: computed.persistedXpToNext,
+      maxHp: base.max_hp + computed.hpGained,
+      hp: Math.min(base.hp + computed.hpGained, base.max_hp + computed.hpGained,),
+      pendingAsi: base.pending_asi + computed.asiGranted,
+    }, {
+      xp: base.xp,
+      level: base.level,
+      hp: base.hp,
+      maxHp: base.max_hp,
+      pendingAsi: base.pending_asi,
+      xpToNext: base.xp_to_next,
+    },);
+
+    if (!written) {
+      continue;
+    }
+
+    // Organic drift: one activity-weighted ability point per level gained,
+    // applied after the HP bookkeeping (the roll above used the pre-drift
+    // CON modifier — drift never retroactively re-rolls earlier levels).
+    for (let i = 0; i < computed.newLevel - base.level; i++) {
+      await applyOrganicGrowth(db, grant.actorId,);
+    }
+
+    // Stage the level-up decision surface for the ASI budget: a chat question
+    // when the award carries a chat, and an immediate affinity spend for
+    // autonomous actors so a threshold never blocks an LLM turn.
+    if (computed.asiGranted > 0) {
+      await stageLevelUpDecision(db, grant.actorId, grant.chatId,);
+      await autoResolveIfAutonomous(db, grant.actorId,);
+    }
+
+    // Level-up audit: one growth_log row per level gained. Best-effort —
+    // the audit helper swallows static-mode refusals and other failures so
+    // the award never throws for a logging write.
+    await auditLevelUp(db, grant.actorId, base.level, computed.newLevel,);
+
+    const after = await readStats(db, grant.actorId,);
+    return {
+      hpGained: computed.hpGained,
+      asiGranted: computed.asiGranted,
+      // The winning base, not the entry snapshot: a CAS retry recomputes
+      // from a fresher row, so the entry level would mislabel the ascent.
+      previousLevel: base.level,
+      stats: after ?? { ...base, level: computed.newLevel, xp: computed.newXp, },
+    };
+  }
+
+  throw new LevelServiceError(
+    `character_stats for actor ${grant.actorId} changed under a concurrent award`,
+    "concurrent_update",
+  );
 }
 
 /**
@@ -173,7 +233,7 @@ export async function applySheetBenefits(
  */
 export async function applyGrant(db: Kysely<DB>, grant: LedgerGrant,): Promise<AwardXpResult> {
   const before = await ensureCharacterStats(db, grant.actorId,);
-  const { hpGained, asiGranted, stats, } = await applySheetBenefits(db, before, grant,);
+  const { hpGained, asiGranted, previousLevel, stats, } = await applySheetBenefits(db, before, grant,);
 
   const ledgerId = await logXp({ database: db, }, {
     actorId: grant.actorId,
@@ -188,7 +248,7 @@ export async function applyGrant(db: Kysely<DB>, grant: LedgerGrant,): Promise<A
     ledgerId,
     actorId: grant.actorId,
     stats,
-    previousLevel: before.level,
+    previousLevel,
     hpGained,
     asiGranted,
     deduped: false,

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Database, } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, mock, test, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, setDefaultTimeout, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import { mkdtempSync, rmSync, } from "node:fs";
 import { tmpdir, } from "node:os";
@@ -16,6 +16,9 @@ import { createTestDb, } from "../test-utils/create-test-db";
 import { insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, } from "../test-utils/isolate-only";
 import { main, runBackfill, } from "./backfill-users-encryption-secret";
+
+// Each case backfills a real on-disk DB and re-runs it as an idempotent no-op.
+setDefaultTimeout(30_000,);
 
 // Value-snapshot BEFORE any mock.module call: bun rewrites the namespace's live
 // bindings when a mock registers, so restoring with the bare namespace would

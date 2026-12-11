@@ -11,8 +11,11 @@
  * trimmed comma-separated keywords, the 8-phrase cap, one PUT per on-screen
  * row, and the success toast.
  */
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
+
+// Serial: tests share the module-level fetch log and the DOM stub — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 let fetchCalls: { url: string; opts?: RequestInit }[] = [];
 let toastCalls: { type: string; message: string }[] = [];
@@ -96,6 +99,7 @@ const unescapeHtml = (value: string,): string =>
     .replaceAll("&lt;", "<",)
     .replaceAll("&gt;", ">",)
     .replaceAll("&quot;", '"',)
+    .replaceAll("&#x27;", "'",)
     .replaceAll("&#39;", "'",)
     .replaceAll("&amp;", "&",);
 

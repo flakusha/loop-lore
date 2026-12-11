@@ -3,6 +3,9 @@
 
 // ── Chat location panel: change/transfer location, join chats at a location.
 // Drives existing endpoints only; no access-check logic modified.
+import { safeResponseJson, } from "../../utils";
+import { deriveLocationAmbience, NEUTRAL_AMBIENCE, } from "./chat/location-ambience";
+import { type LocationJoinableChat, normalizeJoinableChats, } from "./chat/location-joinable";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -16,12 +19,23 @@ export interface ChatLocationRow {
   id: string;
   name: string;
   description: string | null;
+  kind?: string | null;
+}
+
+/** A location-state row returned by the location explorer endpoint. */
+export interface ChatLocationStateRow {
+  location_id: string;
+  atmosphere: string | null;
+  weather: string | null;
+  time_of_day: string | null;
+  description_override: string | null;
 }
 
 const LOCATION_CHANGED_EVENT = "chat:location-changed";
 
 export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
   _locations: [] as ChatLocationRow[],
+  _locationStates: [] as ChatLocationStateRow[],
   _locationsLoading: false,
   _locationOpen: false,
   _selectedLocationId: "" as string,
@@ -30,12 +44,7 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
   _chatRecentLocationChanged: false,
   _locationBusy: false,
   _locationFlagTimer: null as ReturnType<typeof setTimeout> | null,
-  _locationJoinableChats: [] as {
-    chatId: string;
-    chatName: string;
-    participantCount: number;
-    lastActiveAt: string | null;
-  }[],
+  _locationJoinableChats: [] as LocationJoinableChat[],
 
   toggleLocationPanel() {
     this._locationOpen = !this._locationOpen;
@@ -64,25 +73,30 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
       const worldId = await this._locationWorldId();
       if (!worldId) {
         this._locations = [];
+        this._locationStates = [];
         return;
       }
 
       const res = await apiFetch(`/api/v1/worlds/${worldId}/location-explorer`,);
       if (res.ok) {
-        const body = await res.json();
-        const data = (body?.data ?? {}) as { locations?: ChatLocationRow[] };
+        const body = await safeResponseJson(res,) as any;
+        if (body === null) { throw new Error("Malformed JSON response",); }
+        const data = (body?.data ?? {}) as { locations?: ChatLocationRow[]; states?: ChatLocationStateRow[] };
         this._locations = data.locations ?? [];
+        this._locationStates = data.states ?? [];
         if (!this._selectedLocationId && this._locations.length > 0) {
           this._selectedLocationId = this._chatCurrentLocationId ?? (this._locations[0]?.id ?? "");
         }
       } else {
         this._locations = [];
+        this._locationStates = [];
       }
 
       await this.loadLocationJoinable();
     } catch (error) {
       log.warn("loadLocations failed", { error: String(error,), },);
       this._locations = [];
+      this._locationStates = [];
     } finally {
       this._locationsLoading = false;
     }
@@ -105,7 +119,8 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
       if (!res.ok) { return null; }
-      const chat = await res.json();
+      const chat = await safeResponseJson(res,) as any;
+      if (chat === null) { throw new Error("Malformed JSON response",); }
       this._chatWorldId = (chat?.world_id as string | null) ?? null;
       this._chatCurrentLocationId = (chat?.current_location_id as string | null) ?? null;
       return this._chatWorldId;
@@ -126,6 +141,21 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
   /** Shared <option> view-model for the location-options.html partial. */
   get optionItems() {
     return this._locations;
+  },
+
+  /** Derived ambience for the active chat location (neutral when unknown). */
+  get locationAmbience() {
+    const loc = this._locations.find((l,) => l.id === this._chatCurrentLocationId);
+    if (!loc) { return NEUTRAL_AMBIENCE; }
+    const state = this._locationStates.find((s,) => s.location_id === loc.id);
+    return deriveLocationAmbience({
+      name: loc.name,
+      kind: loc.kind ?? null,
+      atmosphere: state?.atmosphere ?? null,
+      weather: state?.weather ?? null,
+      timeOfDay: state?.time_of_day ?? null,
+      description: state?.description_override ?? loc.description ?? null,
+    },);
   },
 
   /** Change the chat's location in place (PUT). Ownership-gated server-side. */
@@ -213,19 +243,9 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = await res.json();
-      const data = Array.isArray(body,)
-        ? body
-        : (body as {
-          data?: { chatId: string; chatName: string; participantCount: number; lastActiveAt: string | null }[];
-        }).data ?? [];
-
-      this._locationJoinableChats = Array.from(data, (r,) => ({
-        chatId: r.chatId as string,
-        chatName: r.chatName as string,
-        participantCount: (r.participantCount as number) ?? 0,
-        lastActiveAt: (r.lastActiveAt as string | null) ?? null,
-      }),);
+      const body = await safeResponseJson(res,);
+      if (body === null) { throw new Error("Malformed JSON response",); }
+      this._locationJoinableChats = normalizeJoinableChats(body,);
     } catch (error) {
       log.warn("loadLocationJoinable failed", { error: String(error,), },);
       this._locationJoinableChats = [];

@@ -11,7 +11,6 @@
 import { t, } from "elysia";
 import { MapError, } from "../../worlds/maps";
 import { extractAuth, HttpStatus, jsonError, } from "../http-utils";
-import { requireWorldOwner, } from "./access";
 import type { HandleOpts, } from "./types";
 
 /** The map wire schemas both plugins reference. */
@@ -43,6 +42,13 @@ export const MapSchemas = {
   },),
 };
 
+export type WorldPermCheck = (
+  database: HandleOpts["database"],
+  worldId: string,
+  userId: string | null,
+  userRole: string | null,
+) => Promise<Response | null>;
+
 /**
  * Build an Elysia beforeHandle gate from one world-permission check.
  * @param database Kysely handle
@@ -51,7 +57,7 @@ export const MapSchemas = {
  */
 export function mapGate(
   database: HandleOpts["database"],
-  require: typeof requireWorldOwner,
+  require: WorldPermCheck,
 ): (ctx: any,) => Promise<any> {
   return async (ctx: any,) => {
     const { userId, userRole, } = extractAuth(ctx,);

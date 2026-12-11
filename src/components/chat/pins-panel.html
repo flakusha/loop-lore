@@ -13,7 +13,7 @@
   class="right-panel"
   :style="{ display: _pinsOpen ? 'flex' : 'none' }"
   x-cloak
-  :aria-label="t('Pinned Messages')"
+  :aria-label="t('chat.pinnedMessages')"
   data-testid="pins-panel"
 >
   <button class="btn-icon" @click="_pinsOpen = false" x-bind:aria-label="t('common.close')">&times;</button>

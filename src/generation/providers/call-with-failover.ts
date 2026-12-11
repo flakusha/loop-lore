@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // src/generation/providers/call-with-failover.ts — circuit-breaker failover
 //
 // Extracted from registry.ts (size gate). Tries providers in order, records
 // circuit-breaker outcomes, and preserves cancellation semantics.
-
 import { CancelReason, CancelSource, } from "../../db/enums";
 import { recordExecRun, } from "../../harness/exec-recorder";
+import {
+  classifyLimitHit,
+  emitLimitHit as emitLimitHitEvent,
+  limitHitResetAt,
+} from "../../integrations/harness/limit-hit-event";
 import { GenerationCancelledError, } from "../cancellation-actions/error";
+import { emitLimitHit, } from "../routing/limit-hit";
 import { toHarnessTaskType, } from "../routing/task-signal";
 import { circuitBreaker, } from "./circuit-breaker";
+import { RerouteBudgetExhaustedError, } from "./reroute-budget";
 import type { ChunkEvent, GenerateRequest, GenerateResponse, LLMProvider, } from "./types";
+import { ProviderRateLimitError, } from "./types";
 
 /**
  * Call a provider with circuit breaker failover.
@@ -40,16 +46,33 @@ export async function callWithFailover(
   const errors: string[] = [];
   const startedAt = Date.now();
   const harness = req.harness;
+  const budget = harness?.rerouteBudget;
   const toolNames = (req.tools ?? []).map((t,) => t.function.name);
+
+  // A chunk already delivered to the caller cannot be un-sent. Track emission
+  // so a mid-stream failure aborts the chain instead of appending a second,
+  // complete reply from a fallback (mirrors PeerWorkPartialOutputError).
+  let emitted = false;
+  // One metadata-only limit-hit event per call, even across failover attempts.
+  let limitHitEmitted = false;
+  const trackedHandler = handler === undefined
+    ? undefined
+    : (chunk: ChunkEvent,) => {
+      emitted = true;
+      handler(chunk,);
+    };
 
   // One log line per call, on every path. `name` is the provider that actually
   // served (or last failed) the request, not the first one tried.
   const logRun = (
-    name: string,
-    result: "ok" | "error" | "cancelled",
-    error: string | null,
-    usage?: GenerateResponse["usage"],
+    opts: {
+      name: string;
+      result: "ok" | "error" | "cancelled";
+      error: string | null;
+      usage?: GenerateResponse["usage"];
+    },
   ): void => {
+    const { name, result, error, usage, } = opts;
     if (harness === undefined) { return; }
     recordExecRun({
       taskType: harness.taskType === undefined
@@ -84,6 +107,23 @@ export async function callWithFailover(
       continue;
     }
 
+    if (budget !== undefined) {
+      const admission = budget.tryAttempt();
+      if (!admission.admitted) {
+        const stopped = new RerouteBudgetExhaustedError({
+          reason: admission.reason,
+          maxAttempts: budget.maxAttempts,
+          quotaOutcome: admission.quotaOutcome,
+          availableAtMs: admission.availableAtMs,
+        },);
+
+        logRun({ name, result: "error", error: stopped.message, },);
+        // A fresh quota report is as final as a spent cap: no other candidate
+        // gets admitted on this turn.
+        throw stopped;
+      }
+    }
+
     // Per-attempt credential: a BYO key resolved once for the primary must
     // never travel to another vendor's HTTP endpoint. Without a resolver the
     // request is dispatched verbatim (server keys are legitimately shared).
@@ -92,13 +132,15 @@ export async function callWithFailover(
       : { ...req, apiKey: await req.resolveApiKey(name,), };
 
     try {
-      const response = handler ? await prov.stream(attempt, handler,) : await prov.complete(attempt,);
+      const response = trackedHandler
+        ? await prov.stream(attempt, trackedHandler,)
+        : await prov.complete(attempt,);
 
       circuitBreaker.onSuccess(name,);
-      logRun(name, "ok", null, response.usage,);
+      logRun({ name, result: "ok", error: null, usage: response.usage, },);
       return response;
     } catch (error) {
-      const err = error as Error & { retryable?: boolean; retryAfter?: number };
+      const err = error as Error & { retryable?: boolean; retryAfter?: number; statusCode?: number };
       // A cancelled generation is not a provider failure: never count it
       // against the circuit breaker and never restart the request on a
       // fallback provider — a throw during an aborted stream must
@@ -107,7 +149,7 @@ export async function callWithFailover(
         // A user cancel is a real outcome worth a log line, but it is NOT a
         // provider failure — never count it against the circuit breaker and
         // never restart the request on a fallback provider.
-        logRun(name, "cancelled", err.message,);
+        logRun({ name, result: "cancelled", error: err.message, },);
         const reason: unknown = req.signal.reason;
         if (reason instanceof GenerationCancelledError) { throw reason; }
         throw new GenerationCancelledError(CancelReason.UserCancel, CancelSource.User, err.message, {
@@ -115,8 +157,43 @@ export async function callWithFailover(
         },);
       }
 
+      if (!limitHitEmitted && (err instanceof ProviderRateLimitError || err.statusCode === 429)) {
+        emitLimitHit({
+          reason: "rate_limited",
+          provider: name,
+          model: req.model,
+          task: req.harness?.taskType ?? "other",
+          ...(req.harness?.turnId === undefined ? {} : { turnId: req.harness.turnId, }),
+          resetAtMs: err.retryAfter === undefined ? null : Date.now() + err.retryAfter * 1000,
+        },);
+
+        limitHitEmitted = true;
+      }
+
       circuitBreaker.onFailure(name, err.retryAfter ? err.retryAfter * 1000 : undefined,);
-      errors.push(`${name}: ${err.message}`,);
+      const limitReason = classifyLimitHit(error,);
+      if (limitReason !== undefined && harness !== undefined) {
+        emitLimitHitEvent(harness.limitHitSink, {
+          reason: limitReason,
+          provider: name,
+          model: req.model,
+          task: harness.task ?? name,
+          turnId: harness.turnId,
+          resetAt: limitHitResetAt(error,),
+        },);
+      }
+
+      if (emitted) {
+        // The caller owns the partial output; a fallback would duplicate it.
+        logRun({ name, result: "error", error: err.message, },);
+        throw error;
+      }
+
+      errors.push(
+        limitReason === undefined
+          ? `${name}: ${err.message}`
+          : `${name}: ${err.message} [limit_hit=${limitReason}]`,
+      );
     }
   }
 
@@ -124,6 +201,6 @@ export async function callWithFailover(
   // Attribute the total failure to the last provider tried, or to the model's
   // own name when the list was empty — "one log line per call, on every path"
   // has to hold on the empty-list throw too, not just the exhausted one.
-  logRun(providers[providers.length - 1]?.name ?? req.model, "error", failure,);
+  logRun({ name: providers[providers.length - 1]?.name ?? req.model, result: "error", error: failure, },);
   throw new Error(failure,);
 }

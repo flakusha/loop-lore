@@ -2,15 +2,16 @@
  * Tests for crypto/key-rotation.ts — auto-rotation logic
  */
 
-import type { DB, } from "@/db/schema";
-import { createLogger, } from "@/logger";
 import { beforeAll, beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import type { DB, } from "../../../../src/db/schema";
+import { createLogger, } from "../logger";
 import {
   findExpiredKeys,
   runAutoRotation,
   startAutoRotationTimer,
 } from "./key-rotation";
+import { initSmk, } from "./smk";
 
 // ── Mocks ──────────────────────────────────────────────────
 
@@ -86,7 +87,8 @@ describe("findExpiredKeys", () => {
 
 describe("runAutoRotation", () => {
   test("returns early when encryption not enabled", async () => {
-    // SMK not initialized = encryption disabled
+    // Explicitly key-less: the preload otherwise loads the test SMK.
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
     const result = await runAutoRotation(mockDb, 30,);
     expect(result.checked,).toBe(0,);
     expect(result.rotated,).toBe(0,);

@@ -21,7 +21,7 @@ import {
 } from "../../assistant/quality/entity-creation";
 import { checkChatAccess, } from "../../chat/service";
 import { ChatIdParams, ErrorResponse, LoreEntrySchema, } from "../../validation/schemas";
-import { jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
+import { extractAuth, jsonCreated, jsonResponse, requireUserId, } from "../http-utils";
 import { requireWorldOwner, } from "../worlds/access";
 import { serviceErrorToResponse, } from "./helpers";
 import type { HandlerOpts, } from "./types";
@@ -50,7 +50,8 @@ export function createEntityConfirmRoutes(opts: HandlerOpts, prefix = "/api",) {
         const actorId = requireUserId(ctx,);
         if (typeof actorId !== "string") { return actorId; }
         const { id: chatId, } = ctx.params;
-        const access = await checkChatAccess(database, chatId, actorId, null,);
+        const { userRole, } = extractAuth(ctx,);
+        const access = await checkChatAccess(database, chatId, actorId, userRole,);
         if (!access.ok) { return serviceErrorToResponse(access.error,); }
 
         const body = ctx.body as {
@@ -64,7 +65,7 @@ export function createEntityConfirmRoutes(opts: HandlerOpts, prefix = "/api",) {
         // own it — otherwise a user could inject entities into a world they
         // do not control (IDOR write, BUG-create-entity-confirm-bypasses-world-ownership).
         if (typeof body.worldId === "string" && body.worldId.length > 0) {
-          const worldGuard = await requireWorldOwner(database, body.worldId, actorId, null,);
+          const worldGuard = await requireWorldOwner(database, body.worldId, actorId, userRole,);
           if (worldGuard) { return worldGuard; }
         }
 

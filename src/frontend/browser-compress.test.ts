@@ -18,6 +18,8 @@ import { describe, expect, test, } from "bun:test";
 import {
   browserDecodeContent,
   browserEncodeContent,
+  tryBrotliCompress,
+  tryGzipCompress,
   type WasmZstdModule,
 } from "./browser-compress";
 
@@ -110,6 +112,47 @@ describe("tryZstdDecompress capacity (regression: fixed 16x cap)", () => {
 });
 
 // ── identity / gzip / brotli ───────────────────────────────────
+
+describe("tryGzipCompress / tryBrotliCompress", () => {
+  // Highly repetitive payload — compresses well under any framing overhead.
+  const input = textEncoder.encode("ab".repeat(200,),);
+
+  /**
+   * @param format
+   * @param compressed
+   */
+  async function decompressWith(format: CompressionFormat, compressed: Uint8Array,): Promise<Uint8Array> {
+    const stream = new DecompressionStream(format,);
+    const blob = new Blob([compressed as Uint8Array<ArrayBuffer>,],);
+    const response = new Response(blob.stream().pipeThrough(stream,),);
+    return new Uint8Array(await response.arrayBuffer(),);
+  }
+
+  test("gzip compresses a repetitive payload and round-trips", async () => {
+    const compressed = await tryGzipCompress(input,);
+    if (compressed === null) {
+      // CompressionStream unavailable in this runtime — documented fallback.
+      expect(typeof CompressionStream,).toBe("undefined",);
+      return;
+    }
+
+    expect(compressed.length,).toBeLessThan(input.length,);
+    expect(await decompressWith("gzip", compressed,),).toEqual(input,);
+  });
+
+  test("brotli compresses a repetitive payload and round-trips", async () => {
+    const compressed = await tryBrotliCompress(input,);
+    if (compressed === null) {
+      // Brotli CompressionStream unsupported here — the helper must swallow
+      // that and report "unavailable" rather than throwing.
+      expect(() => new CompressionStream("brotli" as CompressionFormat,)).toThrow();
+      return;
+    }
+
+    expect(compressed.length,).toBeLessThan(input.length,);
+    expect(await decompressWith("brotli" as CompressionFormat, compressed,),).toEqual(input,);
+  });
+});
 
 describe("browserDecodeContent non-zstd paths", () => {
   test("identity returns stored string unchanged", async () => {

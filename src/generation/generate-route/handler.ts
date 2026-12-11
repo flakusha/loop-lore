@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 275
 
 /**
  * Generation Route — POST /api/generation/generate — handler orchestrator.
@@ -14,12 +15,20 @@
 
 import type { Kysely, } from "kysely";
 import type { CompressionMetadata, } from "../../assistant/prompt/types";
+import { resolveEffortOverride, } from "../../aux-pipeline/effort-classifier";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { HttpStatus, jsonError, jsonResponse, } from "../../routes/http-utils";
-import { hasInFlightGeneration, IdempotencyKeyConflictError, startGenerationTracking, } from "../cancellation-manager";
+import {
+  completeGeneration,
+  failGeneration,
+  hasInFlightGeneration,
+  IdempotencyKeyConflictError,
+  startGenerationTracking,
+} from "../cancellation-manager";
 import { applyChatFormat, } from "../generate-format";
+import { clampMaxTokens, MAX_OUTPUT_TOKENS_CEILING, } from "../max-tokens";
 import { harnessContext, } from "../providers/harness-context";
 import {
   buildFailoverList,
@@ -34,7 +43,7 @@ import type { GenerationMessage, } from "../types";
 import { buildPrompt, } from "./build-prompt";
 import { runNonStreaming, } from "./non-stream";
 import { buildProviderRequest, } from "./provider-request";
-import { resolveOptions, } from "./resolve-options";
+import { resolveGenerateTarget, resolveOptions, } from "./resolve-options";
 import { streamToClient, } from "./stream-to-client";
 import type { GenerateRequest, } from "./types";
 import { validateGenerateRequest, } from "./validate";
@@ -50,6 +59,8 @@ export interface HandleGenerateOpts {
   config?: Config;
   userId?: string;
   userRole?: string | null;
+  /** Client IP for the per-IP request-rate fallback (per-user key wins). */
+  clientIp?: string;
 }
 
 /**
@@ -68,12 +79,19 @@ export async function handleGenerate({
   config: _config,
   userId,
   userRole,
+  clientIp,
 }: HandleGenerateOpts,): Promise<Response> {
   const cfg = _config ?? loadConfig();
   const input = body as GenerateRequest;
 
-  const rejected = await validateGenerateRequest({ input, database, userId, userRole, config: cfg, },);
+  const rejected = await validateGenerateRequest({ input, database, userId, userRole, config: cfg, clientIp, },);
   if (rejected !== null) { return rejected; }
+
+  // Idempotency guard (DB pre-check) runs before BOTH dispatch paths; the
+  // in-memory TOCTOU backstop lives in startGenerationTracking.
+  if (await hasInFlightGeneration(database, input.idempotencyKey,)) {
+    return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+  }
 
   // ── Provisioned-resource path ───────────────────────
   // Quota is enforced pre-provider-call through the resource facade;
@@ -86,15 +104,71 @@ export async function handleGenerate({
     const model = input.modelId ?? cfg.generation.defaultModels[cfg.generation.defaultProvider] ??
       cfg.generation.defaultProvider;
 
+    // The normal path claims its slot after prompt assembly (with fully
+    // resolved options); the resource path has no provider resolution, so it
+    // claims here with the request fields the tracker actually consumes.
+    let attemptId: string;
+    try {
+      ({ attemptId, } = await startGenerationTracking({
+        options: {
+          chatId: input.chatId,
+          parentMessageId: input.parentMessageId,
+          actorId: input.actorId,
+          modelId: model,
+          provider: cfg.generation.defaultProvider,
+          prompt: input.prompt ?? [],
+          maxTokens: clampMaxTokens(input.maxTokens, MAX_OUTPUT_TOKENS_CEILING,),
+          stream: false,
+          idempotencyKey: input.idempotencyKey,
+          repetitionDetection: input.repetitionDetection,
+          policyDetection: input.policyDetection,
+          responseLimit: input.responseLimit,
+        },
+        db: database,
+      },));
+    } catch (err) {
+      if (err instanceof IdempotencyKeyConflictError) {
+        return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
+      }
+
+      throw err;
+    }
+
     try {
       const provisioned = await callWithResource(
         resourceId,
-        { model, messages: input.prompt ?? [], params: { maxTokens: input.maxTokens, }, },
+        {
+          model,
+          messages: input.prompt ?? [],
+          // Bounded at the trust boundary; the facade narrows it further to
+          // the model output ceiling once the provider is resolved.
+          params: { maxTokens: clampMaxTokens(input.maxTokens, MAX_OUTPUT_TOKENS_CEILING,), },
+        },
         { db: database, config: cfg, userId, quota: getQuotaEngine(), },
       );
 
+      await completeGeneration({
+        attemptId,
+        result: {
+          content: provisioned.content,
+          tokenUsage: provisioned.usage,
+          generationTimeMs: 0,
+          cancelled: false,
+          finishReason: provisioned.finishReason,
+        },
+        db: database,
+      },);
+
       return jsonResponse({ ok: true, content: provisioned.content, usage: provisioned.usage, },);
     } catch (error) {
+      // Release the in-memory slot and the attempt row on every failure path,
+      // including quota rejection and provider resolution errors.
+      await failGeneration({
+        attemptId,
+        error: error instanceof Error ? error : new Error(String(error,),),
+        db: database,
+      },);
+
       if (error instanceof QuotaExceededError) {
         return jsonError({ message: error.message, status: HttpStatus.TooManyRequests, },);
       }
@@ -107,12 +181,16 @@ export async function handleGenerate({
   }
 
   // ── Resolve provider + model ──────────────────────────
+  // Scenario autoroute: with no client-pinned provider/model, let the admin
+  // role chain choose the main target (DB override > config role > ranking >
+  // default). `generation.autorouteScenario` is the ranking switch.
+  const target = await resolveGenerateTarget({ input, cfg, database, },);
 
   let resolved: ResolvedProvider;
   try {
     resolved = await resolveProvider({
-      provider: input.provider,
-      model: input.modelId,
+      provider: target.provider,
+      model: target.model,
       userId,
       config: cfg,
       db: database,
@@ -183,11 +261,7 @@ export async function handleGenerate({
     systemPrompt,
   },);
 
-  // Idempotency guard (DB pre-check); the in-memory TOCTOU backstop lives in startGenerationTracking.
-  if (await hasInFlightGeneration(database, input.idempotencyKey,)) {
-    return jsonError({ message: "A generation with this idempotencyKey is already in flight", status: 409, },);
-  }
-
+  // In-memory TOCTOU backstop; the DB pre-check ran before either dispatch path.
   let attemptId: string, abortSignal: AbortSignal;
   try {
     ({ attemptId, abortSignal, } = await startGenerationTracking({ options: genOptions, db: database, },));
@@ -199,9 +273,24 @@ export async function handleGenerate({
     throw err;
   }
 
+  // ── Zero-shot effort classification (flag-gated, default off) ──
+  // With the flag off this resolves null without any decision call and the
+  // provider request is byte-identical to the ungated path.
+  const effortOverride = cfg.generation?.effortClassifier?.enabled === true
+    ? await resolveEffortOverride({ config: cfg, messages, maxTokens, requestedEffort: input.reasoningEffort, },)
+    : null;
+
   // ── Build provider request ────────────────────────────
   const providerReq = await buildProviderRequest({
-    input: { ...input, temperature, maxTokens, },
+    input: {
+      ...input,
+      temperature,
+      maxTokens,
+      ...(effortOverride === null ? {} : {
+        reasoningEffort: effortOverride.reasoningEffort,
+        reasoningBudget: effortOverride.reasoningBudget,
+      }),
+    },
     resolved,
     messages,
     database,

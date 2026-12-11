@@ -2,6 +2,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
 
 <!-- Chat View (swapped into #app-root by htmx) -->
+<!-- First-run welcome banner (dismissible, persisted in localStorage) -->
+<div
+  x-data="{ setupOk: true, dismissed: localStorage.getItem('ll-setup-banner-dismissed') === '1' }"
+  x-init="fetch('/api/v1/setup/state').then(r=>window.safeResponseJson(r)).then(d=>{ setupOk = d?.ok === true }).catch(()=>{ setupOk=true })"
+  x-show="!setupOk && !dismissed"
+  class="setup-banner"
+>
+  <p>First-run setup incomplete. <a href="/admin">Open provider wizard</a> or run <code>/doctor</code>.</p>
+  <button @click="dismissed=true; localStorage.setItem('ll-setup-banner-dismissed','1')">Dismiss</button>
+</div>
 <!-- Header: moved to #header-slot by htmx:after:init handler -->
 {{> chat/chat-header.html }}
 
@@ -28,7 +38,20 @@
       {{> chat/game-canvas.html }}
 
       <!-- Chat container (centered) — switches between VN and bubble layout -->
-      <div class="chat-container">
+      <div
+        class="chat-container"
+        :data-location-mood="locationAmbience.mood"
+        :style="{ '--ambience-accent': locationAmbience.accent, '--ambience-glow': locationAmbience.glow }"
+      >
+        <!-- Stored chat background: non-interactive backdrop behind bubbles / VN scene. -->
+        <div
+          class="chat-background-backdrop"
+          :style="backgroundImageUrl() ? { backgroundImage: 'url(' + backgroundImageUrl() + ')' } : {}"
+          :data-bg-type="backgroundType()"
+          aria-hidden="true"
+        >
+        </div>
+
         <!-- VN mode: scene renderer overlay -->
         <div
           x-show="_vnEnabled"
@@ -54,15 +77,129 @@
             ⏹ {{{ t("common.cancel") }}}
           </button>
         </div>
+        {{> generation/video-job-controls.html }}
         <!-- Bubble mode: standard message list -->
         <div x-show="!_vnEnabled">{{> chat/message-list.html }} {{> chat/character-info-panel.html }}</div>
       </div>
 
       <!-- Plugin mount point (FEAT-050): chat.composer components -->
       {{> chat/gallery-sidebar.html }} {{> chat/media-preview-modal.html }} {{> chat/rpg-questions.html }} {{>
-      chat/memory-panel.html }} {{plugin:chat.composer}} {{> chat/input-area.html }} {{> chat/mobile-composer.html }}
-      {{> chat/story-points-chip.html }} {{> chat/sections-panel.html }} {{> chat/background-panel.html }} {{>
-      chat/location-panel.html }}
+      chat/memory-panel.html }} {{plugin:chat.composer}} {{> chat/input-area.html }} {{> chat/init-image-attachment.html
+      }} {{> chat/mobile-composer.html }} {{> chat/story-points-chip.html }} {{> chat/sections-panel.html }} {{>
+      chat/background-panel.html }}
+
+      <!-- Opt-in in-chat inventory: reuses inventoryFactory state + the actor-items routes. -->
+      <section
+        class="panel"
+        data-testid="chat-inventory-panel"
+        x-data="chatInventoryFactory()"
+        x-cloak
+      >
+        <button
+          class="btn btn-secondary btn-sm"
+          @click="toggle()"
+          :aria-expanded="String(open)"
+          data-testid="chat-inventory-toggle"
+          x-text="t('worlds.inventoryTitle')"
+        >
+        </button>
+        <div class="form-row" x-show="open && !unavailable && participants.length > 1">
+          <label class="form-label" for="chat-inventory-actor">{{{ t("worlds.inventoryActor") }}}</label>
+          <select
+            id="chat-inventory-actor"
+            class="form-input"
+            x-model="actorId"
+            @change="selectActor(actorId)"
+            data-testid="chat-inventory-actor"
+          >
+            <template x-for="participant in participants" :key="participant.actorId">
+              <option :value="participant.actorId" x-text="participant.displayName"></option>
+            </template>
+          </select>
+        </div>
+        <div x-show="open && !unavailable && !accessDenied">
+          <div x-show="loading" class="muted" x-text="t('common.loading')"></div>
+          <div x-show="loadError" class="muted" role="alert" x-text="loadError"></div>
+          <h5 x-text="t('worlds.inventoryItemsLabel')"></h5>
+          <template x-for="item in visibleItems()" :key="item.id">
+            <div class="trade-offer-row" :data-item-id="item.id">
+              <span x-text="item.name + (item.quantity ? ' × ' + item.quantity : '')"></span>
+              <span class="tag" x-text="item.itemType"></span>
+              <button
+                class="btn btn-secondary btn-sm"
+                @click="select(item.id)"
+                :data-testid="'chat-inventory-select-' + item.id"
+                x-text="t('worlds.inventoryDetailsLabel')"
+              >
+              </button>
+            </div>
+          </template>
+          <div
+            x-show="!loading && visibleItems().length === 0"
+            class="muted"
+            x-text="t('worlds.inventoryEmpty')"
+          >
+          </div>
+          <template x-if="selectedItem()">
+            <div class="form-row" x-data="{ toActorId: '', qty: 1 }">
+              <button
+                class="btn btn-secondary btn-sm"
+                @click="equip(selectedItem().id)"
+                :disabled="busy"
+                x-text="t('worlds.inventoryEquip')"
+              >
+              </button>
+              <button
+                class="btn btn-secondary btn-sm"
+                @click="unequip(selectedItem().id)"
+                :disabled="busy"
+                x-text="t('worlds.inventoryUnequip')"
+              >
+              </button>
+              <button
+                class="btn btn-secondary btn-sm"
+                @click="drop(selectedItem().id)"
+                :disabled="busy"
+                x-text="t('worlds.inventoryDrop')"
+              >
+              </button>
+              <input
+                class="form-input"
+                x-model="toActorId"
+                :placeholder="t('worlds.inventoryTransferTo')"
+                data-testid="chat-inventory-transfer-to"
+              />
+              <input
+                class="form-input"
+                type="number"
+                min="1"
+                x-model.number="qty"
+                data-testid="chat-inventory-transfer-qty"
+              />
+              <button
+                class="btn btn-secondary btn-sm"
+                @click="transfer({ itemId: selectedItem().id, toActorId: toActorId, quantity: qty ?? 1 })"
+                :disabled="busy"
+                data-testid="chat-inventory-transfer"
+                x-text="t('worlds.inventoryTransfer')"
+              >
+              </button>
+            </div>
+          </template>
+          <div x-show="error" class="muted" role="alert" x-text="error"></div>
+          <h5 x-text="t('worlds.inventoryEquippedLabel')"></h5>
+          <template x-for="item in equipped" :key="item.id">
+            <span class="tag" :data-equipped-id="item.id" x-text="item.name"></span>
+          </template>
+          <button
+            class="btn btn-secondary btn-sm"
+            @click="load(); loadEquipped()"
+            data-testid="chat-inventory-reload"
+            x-text="t('worlds.tradeReload')"
+          >
+          </button>
+        </div>
+      </section> {{> chat/location-panel.html }}
 
       <!-- Party split / reunite execution modal (T8 group-chat viewer) -->
       {{> chat/party-split-panel.html }}

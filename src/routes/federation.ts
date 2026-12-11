@@ -18,19 +18,31 @@
  * No secrets, user identifiers, counts, or internal topology are exposed.
  */
 import { Elysia, } from "elysia";
+import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, } from "../config/schema";
 import { getGossipOrigins, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
-import { declaredWorkloadClasses, } from "../federation/peer-capabilities";
-import { createLocalPeerWorkExecutor, } from "../federation/peer-work-execute";
+import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
+import { type PeerWorkTransport, } from "../federation/peer-work-client";
+import { createLocalPeerWorkExecutor, type PeerWorkExecutor, } from "../federation/peer-work-execute";
+import { createRelayForwarder, } from "../federation/relay-forwarding";
 import { buildHostMetaXrd, HOST_META_PATH, WEBFINGER_PATH, } from "../federation/webfinger";
+import { getChildLogger, } from "../logger";
 import { type MeshRouteOpts, mountMeshApi, } from "./federation-mesh";
 import { mountPeerWorkApi, } from "./federation-peer-work";
+import { meshIntelEnabled, mountMeshIntelApi, } from "./honeypot-intel";
 import { HttpStatus, jsonResponse, } from "./http-utils";
 
 const NODEINFO_SCHEMA = "http://nodeinfo.diaspora.software/ns/schema/2.1";
+
+export interface FederationRouteOpts extends MeshRouteOpts {
+  /** Transport seam for relay forwards; production uses the peer client default. */
+  peerWorkTransport?: PeerWorkTransport;
+  /** Local executor seam for tests; production uses the normal provider chain. */
+  runWorkload?: PeerWorkExecutor;
+}
 
 /**
  * Stable instance identifier — derived from server config, not a secret.
@@ -44,14 +56,14 @@ function instanceId(config: Config,): string {
 /** Coarse health verdict from provider health — ok | degraded. */
 type CoarseState = "ok" | "degraded";
 function coarseState(): CoarseState {
-  return "ok";
+  return hasUnhealthyProviders() ? "degraded" : "ok";
 }
 
 /**
  * @param opts
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function federationRoutes(opts: MeshRouteOpts,): Elysia {
+export function federationRoutes(opts: FederationRouteOpts,): Elysia {
   const { config, } = opts;
   const app = new Elysia();
 
@@ -158,6 +170,7 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
       const identity = await computeBuildIdentity();
       return jsonResponse({
         instanceId: instanceId(config,),
+        nodeRole: config.federation?.nodeRole ?? "instance",
         software: {
           name: APP_NAME,
           version: APP_VERSION,
@@ -181,10 +194,31 @@ export function federationRoutes(opts: MeshRouteOpts,): Elysia {
   );
 
   mountMeshApi(app, opts,);
+  if (meshIntelEnabled()) { mountMeshIntelApi(app, opts,); }
+
+  // A relay participates in discovery, the registry and the workload wire,
+  // but never registers a local executor: its only outcome is a next hop.
+  const isRelay = isRelayNode(config,);
+  getChildLogger("federation/routes",)?.info("federation node role resolved", {
+    nodeRole: isRelay ? "relay" : "instance",
+    workload: isRelay ? "forward" : "execute",
+    capabilities: declaredWorkloadClasses(config,),
+  },);
+
   mountPeerWorkApi(app, {
     ...opts,
     encryptionKey: config.byoKey?.encryptionKey ?? "",
-    runWorkload: createLocalPeerWorkExecutor({ config, },),
+    ...(isRelay
+      ? {
+        relay: createRelayForwarder({
+          database: opts.database,
+          config,
+          publicOrigin: origin,
+          encryptionKey: config.byoKey?.encryptionKey ?? "",
+          ...(opts.peerWorkTransport === undefined ? {} : { transport: opts.peerWorkTransport, }),
+        },),
+      }
+      : { runWorkload: opts.runWorkload ?? createLocalPeerWorkExecutor({ config, },), }),
   },);
 
   return app;

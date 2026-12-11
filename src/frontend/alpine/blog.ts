@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../utils";
 import { type BlogComment, type BlogPost, type BlogSource, type BlogState, } from "./blog-types";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
@@ -39,7 +40,8 @@ export const blogStore: BlogState = {
     try {
       const res = await apiFetch("/api/v1/blog/posts",);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
-      const data: unknown = await res.json();
+      const data: unknown = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogPosts = Array.isArray(data,) ? (data as BlogPost[]) : ((data as { posts?: BlogPost[] }).posts ?? []);
       this.$dispatch("blog-posts-loaded", { posts: this._blogPosts, },);
     } catch (e) {
@@ -86,7 +88,8 @@ export const blogStore: BlogState = {
     try {
       const res = await apiFetch(`/api/v1/blog/posts/${id}`,);
       if (!res.ok) { throw new Error(t("errors.notFound",),); }
-      const data: unknown = await res.json();
+      const data: unknown = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogPost = Array.isArray(data,) ? null : ((data as { post?: BlogPost }).post ?? (data as BlogPost));
     } catch (e) {
       this._blogError = (e as Error).message;
@@ -111,7 +114,7 @@ export const blogStore: BlogState = {
       },);
 
       if (!res.ok) { throw new Error(t("errors.createFailed",),); }
-      const data: unknown = await res.json();
+      const data: unknown = await safeResponseJson(res,) as any;
       const post = data === null || data === undefined
         ? null
         : ((data as { post?: BlogPost }).post ?? (data as BlogPost));
@@ -142,7 +145,8 @@ export const blogStore: BlogState = {
       },);
 
       if (!res.ok) { throw new Error(t("errors.createFailed",),); }
-      const comment = await res.json();
+      const comment = await safeResponseJson(res,) as any;
+      if (comment === null) { throw new Error("Malformed JSON response",); }
       await this.listComments(postId,);
       this.$dispatch("blog-comment-created", { comment, },);
     } catch (e) {
@@ -159,7 +163,8 @@ export const blogStore: BlogState = {
     try {
       const res = await apiFetch(`/api/v1/blog/posts/${postId}/comments`,);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
-      const data: unknown = await res.json();
+      const data: unknown = await safeResponseJson(res,) as any;
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogComments = Array.isArray(data,)
         ? (data as BlogComment[])
         : ((data as { comments?: BlogComment[] }).comments ?? []);
@@ -210,7 +215,8 @@ export const blogStore: BlogState = {
     try {
       const res = await apiFetch(`/api/v1/blog/follow/${authorId}/status`,);
       if (!res.ok) { return this._blogFollowStatus[authorId] ?? false; }
-      const data = await res.json() as { following?: boolean };
+      const data = await safeResponseJson(res,) as { following?: boolean };
+      if (data === null) { throw new Error("Malformed JSON response",); }
       const following = data.following ?? false;
       this._blogFollowStatus[authorId] = following;
       return following;
@@ -228,7 +234,8 @@ export const blogStore: BlogState = {
     try {
       const res = await apiFetch(`/api/v1/blog/posts/${postId}/sources`,);
       if (!res.ok) { throw new Error(t("errors.loadFailed",),); }
-      const data = await res.json() as { sources?: BlogSource[] };
+      const data = await safeResponseJson(res,) as { sources?: BlogSource[] };
+      if (data === null) { throw new Error("Malformed JSON response",); }
       this._blogSources = data.sources ?? [];
     } catch (e) {
       this._blogError = (e as Error).message;

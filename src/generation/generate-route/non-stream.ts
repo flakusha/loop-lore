@@ -25,65 +25,23 @@
  *   return.)
  */
 
-import type { Kysely, } from "kysely";
-import type { CompressionMetadata, } from "../../assistant/prompt/types";
-import { authorCarriageIfEnabled, } from "../../chat/service/carriage-authoring";
-import type { Config, } from "../../config/schema";
 import { CancelReason, } from "../../db/enums";
-import type { DB, } from "../../db/schema";
-import type { ResourceManager, } from "../../llm";
 import { getLogger, } from "../../logger";
-import { extractAndStoreMemories, } from "../../memory";
 import { jsonError, jsonResponse, } from "../../routes/http-utils";
 import { isTelemetryEnabled, record, } from "../../telemetry/service";
 import { activeGenerations, failGeneration, } from "../cancellation-manager";
-import type { GenerateRequest as ProviderRequest, GenerateResponse, LLMProvider, } from "../providers/types";
+import { recoverXmlToolCalls, } from "../providers/xml-tool-call-fallback";
 import { scheduledCallWithFailover, } from "../scheduler";
-import type { GenerationMessage, } from "../types";
+import { createToolLoopState, } from "./loop-state";
 import { buildGenerationResult, storeGenerationResult, } from "./persist";
+import { backgroundFailureLogger, type GenerateRouteOpts, NO_COMPRESSION, runPostDeliverySideEffects, } from "./shared";
+import { buildToolCallAssistantMessage, } from "./stream-messages";
 import { executeToolCalls, MAX_TOOL_ROUNDS, } from "./tool-execution";
-import type { GenerateRequest, } from "./types";
 
-/** */
-export interface RunNonStreamingOpts {
-  input: GenerateRequest;
-  database: Kysely<DB>;
-  messages: GenerationMessage[];
-  cfg: Config;
-  userId?: string;
-  attemptId: string;
-  modelId: string;
-  providerName: string;
-  providerReq: ProviderRequest;
-  failoverList: { name: string; provider: LLMProvider }[];
-  /** Compression metadata from prompt assembly (TASK-ctx-metrics); zeroed when omitted (tests). */
-  compression?: CompressionMetadata;
-  /** Scheduler override (tests); production uses the process-wide manager. */
-  scheduler?: ResourceManager;
-}
-
-/** Zero compression baseline when the caller omits metadata (tests). */
-const NO_COMPRESSION: CompressionMetadata = {
-  droppedTokens: 0,
-  droppedSections: [],
-  compacted: false,
-  compactedTokens: 0,
-};
+/** Options for the non-streaming JSON delivery path. */
+export type RunNonStreamingOpts = GenerateRouteOpts;
 
 /**
- * @param root0
- * @param root0.input
- * @param root0.database
- * @param root0.messages
- * @param root0.cfg
- * @param root0.userId
- * @param root0.attemptId
- * @param root0.modelId
- * @param root0.providerName
- * @param root0.providerReq
- * @param root0.failoverList
- * @param root0.scheduler
- * @throws {Error}
  * @throws {Error}
  * @returns {Promise<Response>}
  */
@@ -104,10 +62,7 @@ export async function runNonStreaming({
   const log = getLogger().child({ module: "generate-route", },);
   try {
     const startedAt = Date.now();
-    let currentMessages = messages;
-    let finalResponse: GenerateResponse | null = null;
-
-    const allToolResults: GenerationMessage[] = [];
+    let { currentMessages, finalResponse, allToolResults, } = createToolLoopState(messages,);
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       // Scheduler id: stable per attempt+round (manager rejects live
       // duplicates; each tool round is a distinct dispatch).
@@ -121,28 +76,23 @@ export async function runNonStreaming({
         scheduler,
       },);
 
-      if (!response.toolCalls || response.toolCalls.length === 0) {
-        finalResponse = response;
+      // XML tool-call fallback
+      // (TASK-HARNESS-XML-TOOL-CALL-FALLBACK-PARSER-FOR-NON-OPENAI-FORMATS):
+      // recover calls only when the provider-native parse produced none;
+      // fails closed to the byte-identical response.
+      const effective = recoverXmlToolCalls(response,);
+      if (!effective.toolCalls || effective.toolCalls.length === 0) {
+        finalResponse = effective;
         break;
       }
 
-      currentMessages = [
-        ...currentMessages,
-        {
-          role: "assistant" as const,
-          content: response.content || "",
-          tool_calls: Array.from(response.toolCalls, (tc,) => ({
-            id: tc.id,
-            type: "function" as const,
-            function: { name: tc.function.name, arguments: tc.function.arguments, },
-          }),),
-        },
-      ];
+      currentMessages = [...currentMessages, buildToolCallAssistantMessage(effective.content, effective.toolCalls,),];
 
-      const toolResults = await executeToolCalls(response.toolCalls, {
+      const toolResults = await executeToolCalls(effective.toolCalls, {
         db: database,
         actorId: input.actorId,
         chatId: input.chatId,
+        allowedToolNames: Array.from(providerReq.tools ?? [], (t,) => t.function.name,),
       },);
 
       currentMessages = [...currentMessages, ...toolResults,];
@@ -213,36 +163,10 @@ export async function runNonStreaming({
           deliveryConfirmed: true,
           compression: { ...compression, },
         },
-      },).catch((error: unknown,) => {
-        log.error("Telemetry record failed", error instanceof Error ? error : undefined,);
-      },);
+      },).catch(backgroundFailureLogger(log, "Telemetry record failed",),);
     }
 
-    // BUG-generation-error-handling-gaps: explicit .catch on memory void.
-    void extractAndStoreMemories(database, {
-      actorId: input.actorId,
-      chatId: input.chatId,
-      messageId,
-      sourceMessageIds: [messageId,],
-      extractionKind: "single_response",
-      aiContent: result.content,
-      config: cfg,
-      userId,
-    },).catch((error: unknown,) => {
-      log.error("Memory extraction failed", error instanceof Error ? error : undefined,);
-    },);
-
-    // Hidden carriage authoring (epic-hidden-carriage-context): best-effort
-    // background estimate of the chat's episode-context TOML. Explicit
-    // .catch so a hook failure cannot surface as an unhandled rejection.
-    void authorCarriageIfEnabled(database, {
-      chatId: input.chatId,
-      aiContent: result.content,
-      config: cfg,
-      userId,
-    },).catch((error: unknown,) => {
-      log.error("Carriage authoring failed", error instanceof Error ? error : undefined,);
-    },);
+    runPostDeliverySideEffects({ database, input, messageId, cfg, userId, aiContent: result.content, log, },);
 
     return jsonResponse({
       ok: true,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 import type { ChatState, } from "../types";
@@ -83,7 +84,11 @@ export const chatUtilsInteraction: ChatUtilsInteraction = {
       } else {
         let errMsg: string | undefined;
         try {
-          const err = await res.json();
+          const err = await safeResponseJson(res,) as Record<string, any>;
+          if (err === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           errMsg = err?.message;
         } catch { /* non-JSON error body */ }
 

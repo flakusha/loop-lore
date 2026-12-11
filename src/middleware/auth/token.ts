@@ -6,12 +6,12 @@
  */
 import type { Kysely, } from "kysely";
 import { verifyJwt, } from "../../auth/jwt";
+import { authCookieName, readNamedCookie, } from "../../config/instance-cookie";
 import { loadConfig, } from "../../config/load";
 import type { AuthConfig, } from "../../config/schema/auth";
 import { UserStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, } from "../../logger/index";
-import { LL_TOKEN, } from "../../regex/cookies";
 import { parseExpiryMs, } from "../../utils/date";
 import { getOrCreateSoloUserForAuth, } from "./solo-user";
 
@@ -45,7 +45,9 @@ export function extractBearerToken(request: Request,): string | null {
 /**
  * Resolve the acting user id from a request.
  *
- * Looks up the `ll_token` cookie, hashes it to a session `secret_hash`, and
+ * Looks up the session token from the `Authorization: Bearer` header, then
+ * the `ll_token` cookie (the same precedence as `authenticate()`), hashes
+ * it to a session `secret_hash`, and
  * returns the session's `user_id`.
  *
  * Security: after resolving `session.user_id`, the user's row is queried to
@@ -58,7 +60,7 @@ export function extractBearerToken(request: Request,): string | null {
  * solo user on the export routes. See
  * BUG-resolveuseridfromrequest-missing-user-status-check.
  *
- * @param request - Incoming request (reads the Cookie header)
+ * @param request - Incoming request (reads Authorization, then the Cookie header)
  * @param database - Kysely database handle
  * @param demoUsername - Demo username used for the solo fallback
  * @param authConfig - Optional pre-loaded auth config (DI). When omitted,
@@ -73,9 +75,10 @@ export async function resolveUserIdFromRequest(
   demoUsername: string,
   authConfig?: AuthConfig,
 ): Promise<string | null> {
-  const cookieHeader = request.headers.get("Cookie",);
-  const match = cookieHeader ? LL_TOKEN.exec(cookieHeader,) : null;
-  const token = match?.[1] ?? null;
+  // Same precedence as `authenticate()`: bearer first, then the cookie.
+  const token = extractBearerToken(request,) ??
+    readNamedCookie(request.headers.get("Cookie",), authCookieName(),);
+
   const nowMs = Date.now();
 
   // Resolve userId from JWT (preferred) or legacy sha256(token) fallback,

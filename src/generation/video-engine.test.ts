@@ -19,7 +19,7 @@ import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-
 import { insertUsers, } from "../test-utils/insert-helpers";
 import type { UserApiKeyResolver, } from "./providers/types";
 import { ByoKeyDecryptError, userApiKeyResolver, } from "./providers/user-api-key";
-import { generateVideoWithFailover, } from "./video-engine";
+import { cancelActiveVideoPrompt, generateVideoWithFailover, } from "./video-engine";
 
 function provider(
   name: string,
@@ -88,6 +88,72 @@ function happyFetch(promptId: string, filename: string, onPrompt?: (init?: Reque
 }
 
 describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
+  test("timeout path interrupts the remote prompt (cancelExecution)", async () => {
+    let interrupts = 0;
+    const handler: FetchHandler = async (url,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-timeout", },); }
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      // History never completes — the render stalls past the deadline.
+      if (target.includes("/history",)) { return Response.json({},); }
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const slow = provider("slow-box", "txt2video", { generationTimeout: 80, },);
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([slow,], REQUEST, undefined, stubLoader,);
+      if (outcome.ok) { throw new Error("expected the stalled render to fail",); }
+      expect(outcome.status,).toBe(504,);
+    },);
+
+    expect(interrupts,).toBeGreaterThan(0,);
+  });
+
+  test("cancel during waitForFiles interrupts the remote prompt via the settle/loop cancel", async () => {
+    let interrupts = 0;
+    let cancelled = false;
+    const handler: FetchHandler = async (url, init,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) {
+        return Response.json({ prompt_id: "p-cancel", },);
+      }
+
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      if (target.includes("/history",)) {
+        // The flip happens once the render is in flight, mid-wait.
+        cancelled = true;
+        return completedHistory("p-cancel", "clip.mp4",);
+      }
+
+      if (target.includes("/view",)) { return new Response(MP4_BYTES,); }
+      void init;
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const box = provider("cancel-box",);
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([box,], REQUEST, undefined, stubLoader, {
+        jobId: "cancel-mid-wait",
+        isCancelled: () => cancelled,
+      },);
+
+      if (outcome.ok) { throw new Error("expected the cancelled render to fail",); }
+      expect(outcome.status,).toBe(409,);
+    },);
+
+    expect(interrupts,).toBe(1,);
+  });
+
   test("answers 501 when no video provider is configured", async () => {
     const outcome = await generateVideoWithFailover(undefined, REQUEST,);
 
@@ -120,6 +186,32 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
       expect(outcome.mimeType,).toBe("video/mp4",);
       expect(outcome.providerId,).toBe("comfyui:txt2video",);
       expect(outcome.buffer,).toEqual(Buffer.from(MP4_BYTES,),);
+    },);
+  });
+
+  test("passes video sampling pins to the workflow loader", async () => {
+    let loadedParams: Record<string, unknown> | undefined;
+    const capturingLoader = async (_name: string, params: Record<string, unknown>,) => {
+      loadedParams = params;
+      return LOADED_WORKFLOW;
+    };
+
+    await withMockFetch(happyFetch("p2", "out.mp4",), async () => {
+      const outcome = await generateVideoWithFailover(
+        [provider("v1",),],
+        { ...REQUEST, steps: 31, cfgScale: 6.5, sampler: "euler_a", scheduler: "karras", },
+        undefined,
+        capturingLoader,
+      );
+
+      expect(outcome.ok,).toBe(true,);
+    },);
+
+    expect(loadedParams,).toMatchObject({
+      steps: 31,
+      cfgScale: 6.5,
+      sampler: "euler_a",
+      scheduler: "karras",
     },);
   });
 
@@ -189,6 +281,47 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
       expect(outcome.error,).toContain("timed out",);
     },);
   });
+
+  test("threads persisted model pins into workflow variables", async () => {
+    let captured: { prompt: string; [key: string]: unknown } | undefined;
+    const pinLoader = async (
+      _name: string,
+      vars: { prompt: string; [key: string]: unknown },
+    ): Promise<typeof LOADED_WORKFLOW> => {
+      captured = vars;
+      return LOADED_WORKFLOW;
+    };
+
+    await withMockFetch(happyFetch("p1", "out.mp4",), async () => {
+      const outcome = await generateVideoWithFailover(
+        [provider("v1", "txt2video", { models: { clip: "config-clip.safetensors", }, },),],
+        {
+          ...REQUEST,
+          modelPins: {
+            v1: {
+              checkpoint: "pinned.ckpt",
+              diffusion: "h3.gguf",
+              clip: "user-clip.safetensors",
+              vae: "user-vae.safetensors",
+              clip_vision: "vision.safetensors",
+            },
+          },
+        },
+        undefined,
+        pinLoader,
+      );
+
+      expect(outcome.ok,).toBe(true,);
+    },);
+
+    expect(captured,).toMatchObject({
+      model: "pinned.ckpt",
+      diffusion: "h3.gguf",
+      clip: "user-clip.safetensors",
+      vae: "user-vae.safetensors",
+      clip_vision: "vision.safetensors",
+    },);
+  });
 });
 
 describe("generateVideoWithFailover — BYO keys", () => {
@@ -242,9 +375,15 @@ describe("generateVideoWithFailover — BYO keys", () => {
         const outcome = await generateVideoWithFailover([provider("v2",),], REQUEST, resolve, stubLoader,);
 
         expect(outcome.ok,).toBe(true,);
-        const headers = (inits[0]?.headers ?? {}) as Record<string, string>;
-        expect(headers.authorization,).toBe("Bearer sk-video-byo",);
+        const sentHeaders = new Headers(inits[0]?.headers,);
+        expect(sentHeaders.get("authorization",),).toBe("Bearer sk-video-byo",);
       },
     );
+  });
+});
+
+describe("cancelActiveVideoPrompt", () => {
+  test("ignores job ids with no in-flight remote prompt", async () => {
+    await cancelActiveVideoPrompt("no-such-job",);
   });
 });

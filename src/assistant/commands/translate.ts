@@ -42,10 +42,50 @@ const LANGUAGES: Record<string, string> = {
   ar: "Arabic",
 };
 
+/** Display-name lookup (french to fr) for the positional to-form. */
+const LANG_BY_NAME: Record<string, string> = Object.fromEntries(
+  Object.entries(LANGUAGES,).map(([code, name,],) => [name.toLowerCase(), code,]),
+);
+
 /** Deps shape for /translate — matches `runCreateGeneration`'s `complete` signature. */
 export interface TranslateDeps {
   complete?: (req: GenerateRequest,) => Promise<{ content: string }>;
   model?: string;
+}
+
+/**
+ * Positional `<text> to <lang>` parse. Scans for the LAST standalone `to`
+ * token and accepts it only when the following word is a language (catalog
+ * code or well-formed BCP-47), so plain prose containing ` to ` never
+ * hijacks the language slot.
+ * @param words positional words
+ * @returns parsed split, or null when no valid `… to <lang>` tail exists
+ */
+function parseTextToLang(
+  words: string[],
+): { text: string; targetLang: string } | null {
+  let toIndex = words.lastIndexOf("to",);
+  while (toIndex !== -1) {
+    if (toIndex + 1 >= words.length) { return null; }
+
+    const candidate = (words[toIndex + 1] ?? "").toLowerCase();
+    const isLang = candidate !== "" &&
+      (LANGUAGES[candidate] !== undefined || LANG_BY_NAME[candidate] !== undefined ||
+        isWellFormedBcp47(candidate,));
+
+    if (isLang) { break; }
+
+    // Prose ` to X ` — keep scanning left for an earlier ` to <lang> `.
+    toIndex = words.lastIndexOf("to", toIndex - 1,);
+  }
+
+  if (toIndex === -1) { return null; }
+
+  const candidate = (words[toIndex + 1] ?? "").toLowerCase();
+  const text = words.slice(0, toIndex,).join(" ",);
+  if (text === "") { return null; }
+
+  return { text, targetLang: LANG_BY_NAME[candidate] ?? normalizeBcp47Tag(candidate,) ?? candidate, };
 }
 
 /**
@@ -73,18 +113,20 @@ export async function runTranslate(
   let text: string;
   let targetLang: string;
 
+  const parsedToLang = parseTextToLang(words,);
+
   // Named override first: /translate --lang es Hola
   const namedLang = ctx.namedArgs?.lang ?? ctx.namedArgs?.to;
   if (typeof namedLang === "string" && namedLang !== "") {
     text = words.join(" ",);
     targetLang = namedLang.toLowerCase();
-  } else if (
-    // Parse: /translate <text> to <lang>
-    (words.indexOf("to",)) !== -1 && (words.indexOf("to",)) + 1 < words.length
-  ) {
-    const toIndex = words.indexOf("to",);
-    text = words.slice(0, toIndex,).join(" ",);
-    targetLang = (words[toIndex + 1] ?? "").toLowerCase();
+  } else if (parsedToLang !== null) {
+    // Parse: /translate <text> to <lang> — the LAST standalone `to` whose
+    // following token is a language, so prose that merely contains ` to `
+    // ("How to bake bread") cannot steal the language slot; anything else
+    // falls through to the `<lang> <text>` branches.
+    text = parsedToLang.text;
+    targetLang = parsedToLang.targetLang;
   } else if (LANGUAGES[(words[0] ?? "").toLowerCase()] || isWellFormedBcp47(words[0] ?? "",)) {
     // Parse: /translate <lang> <text> — catalog codes AND free-form BCP-47
     // tags (translation locales are not limited to the 10 catalog codes).

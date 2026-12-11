@@ -34,6 +34,7 @@ import {
   destroyTestDb,
   type TestDb,
 } from "../../test-utils/create-test-db";
+import { clearSmk, } from "../../test-utils/encryption";
 import {
   insertActors,
   insertChatParticipants,
@@ -42,6 +43,12 @@ import {
 } from "../../test-utils/insert-helpers";
 import { type CommandContext, getCommand, } from "./registry";
 import "./index"; // register all slash commands (self-registering)
+
+// Key-less suite: the preload tops an SMK up globally, so re-disable it here
+// (this hook is registered after the preload hook and wins).
+beforeEach(async () => {
+  await clearSmk();
+},);
 
 const WORLD_ID = "split-cmd-world";
 

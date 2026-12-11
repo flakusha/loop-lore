@@ -69,7 +69,7 @@ export function classifierVocabValidationError(tags: string[],): string {
     }
 
     if (seen.has(tag,)) {
-      return t("admin.classifierVocab.errorDuplicate",).replace("{tag}", tag,);
+      return t("admin.classifierVocab.errorDuplicate",).replace("{tag}", () => tag,);
     }
 
     seen.add(tag,);

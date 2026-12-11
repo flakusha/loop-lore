@@ -12,12 +12,15 @@ import type { Kysely, } from "kysely";
 import { createAsset, linkAsset, } from "../assets/service";
 import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
+import { AssetType, } from "../db/enums";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { forbiddenResponse, } from "../routes/http-utils";
 import { uid, } from "../utils";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
+import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
+import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
@@ -80,6 +83,7 @@ export async function handleAmbientGeneration(
     if (!access.ok) { return forbiddenResponse(); }
   }
 
+  const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
   const tags = (req.tags ?? []).filter((t,): t is string => typeof t === "string" && t.trim().length > 0);
   if (tags.length === 0 || tags.length > MAX_TAGS) {
     return Response.json(
@@ -104,6 +108,17 @@ export async function handleAmbientGeneration(
   // Idempotent: registers "local" plus any configured ComfyUI provider.
   registerAudioProviders(config,);
 
+  // Pre-provider quota gate: pay nothing for a track this instance cannot
+  // store. Off by default (no budget row -> one query, no effect).
+  const quotaRefusal = await refuseIfStorageFull({
+    database: db,
+    uploadDir: config.assets.uploadDir,
+    estimatedBytes: Math.ceil(durationSec * 32_000 * 2,) + 44,
+    assetType: AssetType.Audio,
+  },);
+
+  if (quotaRefusal) { return quotaRefusal; }
+
   let outcome;
   try {
     outcome = await generateAmbient({
@@ -126,6 +141,8 @@ export async function handleAmbientGeneration(
     );
   }
 
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
+
   const assetId = uid();
   const filename = `ambient-${assetId.slice(0, 8,)}.wav`;
   const { asset, } = await createAsset({
@@ -142,6 +159,8 @@ export async function handleAmbientGeneration(
     },
     uploadDir: config.assets.uploadDir,
   },);
+
+  if (discard.isDiscarded()) { return cancelledGenerationResponse(); }
 
   if (req.messageId) {
     await linkAsset({

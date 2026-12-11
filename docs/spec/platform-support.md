@@ -55,17 +55,10 @@ Partial Windows compatibility exists. Core runtime and database layers work; TUI
 
 #### ⚠️ Build Scripts
 
-- `scripts/build-frontend.sh` — Bash script requires Git Bash, WSL, or PowerShell Core
-- `package.json:42` — `killall chrome-headless-shell` is Unix-only
+- `scripts/build-frontend.mjs` — Bun/Node build script invoked by the `build:frontend` package script; not a Bash script, so no shell port is needed
+- `package.json:66` — `test:e2e:browser` prefixes the command with the Unix-only `E2E_SAFEGUARD=1` env assignment; `scripts/run-browser-tests.ts:66` already sets it for its spawned specs
 
-**Actions:**
-
-1. Create `scripts/build-frontend.ps1` for PowerShell users
-2. Replace `killall` with cross-platform process kill:
-
-```json
-"pretest:e2e:browser": "bun run src/scripts/kill-chrome.ts"
-```
+**Action:** set `E2E_SAFEGUARD` inside the TS runner instead of in the package.json command, so Windows can invoke it directly.
 
 #### ⚠️ Shell Commands in Scripts
 
@@ -128,7 +121,12 @@ curl -fsSL "https://bun.termux.party/" | bash
 
 ### Path Handling
 
-All path operations use `node:path` which handles separators correctly. No hardcoded `/` or `\` found.
+All path operations use `node:path` which handles separators correctly. The
+native scratch root is derived from `tmpdir()` (`scripts/native/shared.ts`
+`BUILD_SCRATCH_ROOT`), which is `/tmp/cargo` on Linux and the platform temp dir
+on Windows — not a hardcoded separator. If `CARGO_TARGET_DIR` is overridden, set
+it consistently at build AND runtime: the overlay and wasm-bindgen install roots
+are derived from that same value.
 
 ### Signal Handling
 
@@ -190,5 +188,5 @@ Both Bun and Deno support WASM. Consider:
 - `src/services/server-external-manager/` — Process handling: `lifecycle.ts` contains platform-conditional Windows signal logic; `start-sd.ts` / `start-llama.ts` spawn; `index.ts` re-exports `killAllSync`
 - `src/config/cert.ts` — TLS generation with platform hints
 - `src/services/external-server-utils.ts` — Binary discovery with `.exe` suffix
-- `scripts/build-frontend.sh` — Build script requiring shell port
+- `scripts/build-frontend.mjs` — Bun-based frontend build script (no shell port)
 - `package.json` — Scripts with Unix assumptions

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// hint: Logic changed on both sides. Requires understanding intent of each change.
 // ESLint flat config -- TypeScript + Unicorn + SonarJS + JSDoc
 // https://eslint.org/docs/latest/use/configure/configuration-files
 // https://typescript-eslint.io/getting-started/typed-linting
@@ -23,6 +22,36 @@ import { noExtensionlessRequireRule } from "./src/eslint-rules/no-extensionless-
 
 const projectRoot = import.meta.dirname;
 
+// parseInt/parseFloat bans (bare + Number. member forms), shared with the
+// test/e2e/scripts block below. Strict helpers reject trailing garbage by
+// design — sites that intentionally parse suffixed CSS (game-canvas) or hex
+// take a scoped exemption/disable instead.
+const parseNumberSelectors = [
+  {
+    selector: "CallExpression[callee.name='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of bare parseInt",
+  },
+  {
+    selector: "CallExpression[callee.name='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of bare parseFloat",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.name='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of Number.parseInt",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.name='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of Number.parseFloat",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.value='parseInt']",
+    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of Number.parseInt",
+  },
+  {
+    selector: "CallExpression[callee.type='MemberExpression'][callee.object.name='Number'][callee.property.value='parseFloat']",
+    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of Number.parseFloat",
+  },
+];
 // Custom AST selectors that ONLY ESLint supports (oxlint can't replicate these)
 const customRestrictedSyntax = [
   {
@@ -49,14 +78,7 @@ const customRestrictedSyntax = [
     selector: "CallExpression[callee.name='atob']",
     message: "Use fromBase64() from utils/base64 (or safeFromBase64 from utils/safe-buffer) instead of atob",
   },
-  {
-    selector: "CallExpression[callee.name='parseInt']",
-    message: "Use safeParseInt()/parseIntOr() from utils/parse-number instead of bare parseInt",
-  },
-  {
-    selector: "CallExpression[callee.name='parseFloat']",
-    message: "Use safeParseFloat()/parseFloatOr() from utils/parse-number instead of bare parseFloat",
-  },
+  ...parseNumberSelectors,
   {
     selector: "CallExpression[callee.object.name='Date'][callee.property.name='parse']",
     message: "Use parseExpiryMs() or toDate() from utils/date instead of bare Date.parse",
@@ -74,6 +96,43 @@ const customRestrictedSyntax = [
       "CallExpression:matches([callee.name='safeFromUint8Array'], [callee.name='mustFromUint8Array'])[arguments.0.type='CallExpression'][arguments.0.callee.object.name='Buffer'][arguments.0.callee.property.name='from'][arguments.0.arguments.0.type='Literal']",
     message:
       "safeFromUint8Array() does not decode. Buffer.from(<string literal>) must be encoded with safeFromString()/mustFromString() so the coercion is validated.",
+  },
+  {
+    // Only live XSS sink class in the tree: every current site is either
+    // escaped (escapeHtml), sanitized (DOMPurify + SANITIZE_CONFIG), a static
+    // literal, or a same-origin static partial behind a type gate — each
+    // takes an inline disable with reason. Tests/e2e stay exempt via their
+    // blanket `no-restricted-syntax: off` blocks below.
+    selector:
+      "AssignmentExpression[left.type='MemberExpression'][left.property.name=/^(innerHTML|outerHTML)$/]",
+    message:
+      "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
+  },
+  {
+    // Same sink class as the innerHTML/outerHTML assignment above, different
+    // spelling: Element.insertAdjacentHTML(position, html) parses `html` the
+    // same way. Only automated coverage for this call shape (the sibling
+    // check-frontend-innerhtml-xss script gate does not scan it). One known
+    // site (characters-journal-keyphrases renderRows, escaped) takes an
+    // inline disable with reason. Tests/e2e/scripts exempt as above.
+    selector:
+      "CallExpression[callee.property.name='insertAdjacentHTML']",
+    message:
+      "Use DOMPurify.sanitize() + SANITIZE_CONFIG (alpine/chat-utils/sanitize.ts) or sanitizeHtml(); sanitized sites take an inline disable with reason",
+  },
+  {
+    // Same sink class, third spelling: Alpine's `x-html` attribute IS
+    // innerHTML, and markup built inside a .ts template string / view builder
+    // never passes through the property selectors above. `.html` templates are
+    // gated by the blocking scripts/check-frontend-xhtml-allowlist.ts
+    // allowlist, which scans .html only - this covers the .ts side that gate
+    // leaves out. No .ts source emits the attribute today (zero hits); an
+    // audited site takes an inline disable with reason. Tests/e2e/scripts
+    // exempt as above.
+    selector:
+      "Literal[value=/\\bx-html\\s*=/], TemplateElement[value.raw=/\\bx-html\\s*=/]",
+    message:
+      "x-html is Alpine innerHTML: bind only audited renderers (renderMarkdown/DOMPurify - see the ALLOWLIST in scripts/check-frontend-xhtml-allowlist.ts); audited sites take an inline disable with reason",
   },
 ];
 const localPlugin = {
@@ -102,6 +161,14 @@ const tsPlugins = {
 // Minimal rules -- oxlint handles most; ESLint only for what oxlint can't do
 const tsRules = {
   "no-restricted-syntax": ["error", ...customRestrictedSyntax],
+  // parseInt/parseFloat must name a radix; numeric literals must survive a
+  // round-trip through a double.
+  "radix": "error",
+  "no-loss-of-precision": "error",
+  // No code execution from strings: eval, new Function, string setTimeout.
+  // Zero current hits in src/ — this keeps it at zero.
+  "no-eval": "error",
+  "no-implied-eval": "error",
   "import/no-cycle": ["error", { maxDepth: 1 }],
   // Safe JSON helpers are public API via the src/utils.ts barrel (AGENTS.md:
   // barrels are the public surface); ban direct utils/safe-json imports.
@@ -149,6 +216,7 @@ export default [
     ignores: [
       "dist/",
       "node_modules/",
+      "**/vendor/**",
       "data/",
       "**/.tmp/",
       ".hermes/",
@@ -369,56 +437,37 @@ export default [
       "local/options-object-params": "off",
     },
   },
-  // Util implementations: base64 wraps btoa/atob; safe-fetch wraps bare fetch;
-  // url-validation parses ports; date.ts wraps Date.parse / new Date.
+  // src/frontend/alpine/json.ts owns the frontend safe-JSON wrapper, so its own
+  // JSON.parse call is the implementation the rest of the tree is banned from.
   {
     files: [
-      "src/utils/safe-json.ts",
       "src/frontend/alpine/json.ts",
-      "src/utils/base64.ts",
-      "src/utils/safe-fetch/fetch.ts",
-      "src/utils/url-validation.ts",
-      "src/utils/date.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",
       "no-restricted-globals": "off",
-    },
-  },
-  // Deliberate bare fetch: these layers need the raw Response (SSE/retry
-  // stream handling, error-body introspection, arrayBuffer downloads) which
-  // safeFetch's Result union cannot express.
-  {
-    files: [
-      "src/generation/providers/anthropic/http.ts",
-      "src/generation/providers/deepl/http.ts",
-      "src/generation/providers/google-translate/http.ts",
-      "src/generation/providers/libretranslate/http.ts",
-      "src/generation/providers/ollama-native/http.ts",
-      "src/generation/providers/openai-compatible/http.ts",
-      "src/generation/lora/discovery-http.ts",
-      "src/generation/matting/providers.ts",
-      "src/generation/providers/comfyui.ts",
-      "src/generation/providers/comfyui-download.ts",
-      "src/generation/providers/comfyui-poll.ts",
-    ],
-    rules: {
-      "no-restricted-syntax": "off",
     },
   },
   // Specific source files with JSON.parse/stringify or fetch
   {
     files: [
-      "src/chat/music-links.ts",
       "src/utils.ts",
-      "src/scripts/version-bump.ts",
-      "src/routes/character-growth/index.ts",
-      "src/frontend/alpine/i18n.test-helper.ts",
-      "src/frontend/character-growth-editor.ts",
     ],
     rules: {
       "no-restricted-syntax": "off",
       "no-restricted-globals": "off",
+    },
+  },
+  // game-canvas border widths are unit-suffixed CSS ("2px"): Number.parseFloat
+  // is the correct parser there — the strict helpers reject trailing garbage
+  // by design. Only the parse-number selectors are off here; every other
+  // custom ban stays on.
+  {
+    files: [
+      "src/frontend/alpine/game-canvas/render.ts",
+    ],
+    rules: {
+      "no-restricted-syntax": ["error", ...customRestrictedSyntax.filter((s) => !parseNumberSelectors.includes(s),)],
     },
   },
   // Legitimate new Date(epochMs) — safe epoch math, not untrusted string input.
@@ -509,6 +558,17 @@ export default [
       "unicorn/no-lonely-if": "off",
       "unicorn/import-style": "off",
       "sonarjs/no-os-command-from-path": "off",
+    },
+  },
+  // parseInt/parseFloat (bare + Number. member forms) stay banned in tests,
+  // e2e and scripts; every other custom ban is off there (see the blocks
+  // above). scripts/**/*.test.ts is
+  // excluded because no config supplies those files a TypeScript parser yet.
+  {
+    files: ["src/**/*.test.ts", "tests/e2e/**/*.ts", "scripts/**/*.ts"],
+    ignores: ["scripts/**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...parseNumberSelectors],
     },
   },
 ];

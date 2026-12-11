@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 254
+// Cohesive harness settings store: file, effective view and persistence live together.
 
 /**
  * Harness admin settings store (TASK-harness-provider-tos-usage-class-matrix
@@ -26,27 +28,63 @@
 
 import type { Kysely, } from "kysely";
 import { getConfigValue, setConfig, } from "../../admin/config";
-import type { AcpProfileConfig, HarnessAcpConfig, } from "../../config/schema/harness";
+import { recordToolCallAudit, } from "../../assistant/guard/audit";
+import type { AcpProfileConfig, HarnessAcpConfig, HarnessTransport, } from "../../config/schema/harness";
 import { validateAcpProfiles, } from "../../config/sections/harness";
 import type { DB, } from "../../db/schema";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import {
+  assertNoCredentialMaterial,
+  freeTierAckAuditTags,
+  isBooleanRecord,
+  normalizeAcks,
+} from "./admin-settings-validation";
+import { freeTierAckKey, type FreeTierTosAck, } from "./free-tier-tos";
+import { type HarnessProfileOverride, parseStoredProfiles, } from "./profile-record";
+export {
+  assertNoCredentialMaterial,
+  CredentialInDbSettingsError,
+  FILE_COMMAND_REFUSAL_CODE,
+  fileCommandRequiredMessage,
+} from "./admin-settings-validation";
 
 /** system_config key holding the ACP master switch ("true"/"false"). */
 export const HARNESS_SETTINGS_ENABLED_KEY = "harness.acp.enabled";
 
 /**
  * system_config key holding the per-profile ToS greyzone acknowledgements
- * as a JSON object: `{ "<profile name>": true }`. Only `true` is meaningful;
- * anything else reads as "not acknowledged".
+ * as a JSON object: `{ "<profile name>": boolean }`. An explicit value
+ * wins: `false` revokes a file-level ack; absent keys fall back to it.
  */
 export const HARNESS_SETTINGS_ACKS_KEY = "harness.acp.tos_acknowledgements";
 
-/** One configured profile as the admin settings surface sees it. */
+/**
+ * system_config key holding free-tier ToS acknowledgements as a JSON object
+ * keyed by `version:flavor:model` (see `freeTierAckKey`).
+ */
+export const HARNESS_SETTINGS_FREE_TIER_ACKS_KEY = "harness.acp.free_tier_tos_acknowledgements";
+
+/** system_config key holding the redacted admin profile CRUD records as JSON. */
+export const HARNESS_SETTINGS_PROFILES_KEY = "harness.acp.profiles";
+
+// Refusal codes/messages and credential guards: see ./admin-settings-validation.ts.
+
+// TODO(operator, 2026-12-05): ACP profile credentials stay FILE-ONLY — they
+// ride the `command` argv. CRUD stores redacted fields only and refuses
+// credential-shaped patches; do not add a DB credential channel without an
+// operator secret-storage decision.
+/** One configured profile as the admin settings surface sees it. Redacted: no command, env or credential material. */
 export interface HarnessProfileSettingsView {
   name: string;
   /** The profile's `harness` flavor, defaulted to `"omp"` when omitted. */
   flavor: string;
+  /** Transport driving the profile; defaults to acp when omitted in file config. */
+  transport: HarnessTransport;
   tosGrayzoneAcknowledged: boolean;
+  /** Admin intent; a DB-only profile stays disabled until a file command exists. */
+  enabled: boolean;
+  /** True when the name has no file-backed argv — dispatch must refuse it. */
+  fileCommandRequired: boolean;
 }
 
 /** Effective harness admin settings (override layer wins over the file). */
@@ -55,21 +93,38 @@ export interface HarnessAdminSettingsView {
   profiles: HarnessProfileSettingsView[];
 }
 
+/** Override-layer fields a save may replace; absent fields stay untouched. */
+interface HarnessSettingsPatch {
+  enabled?: boolean;
+  acks?: Record<string, boolean>;
+  freeTierAcks?: Record<string, boolean>;
+  profiles?: HarnessProfileOverride[];
+}
+
 interface HarnessSettingsStoreState {
   seeded: boolean;
   file: HarnessAcpConfig;
   enabledOverride: boolean | null;
   acks: Record<string, boolean>;
+  freeTierAcks: Record<string, boolean>;
+  profiles: HarnessProfileOverride[];
 }
 
-/** Singleton store — mirrors NsfwRuntimeConfigStore (no module-level drift). */
-class HarnessAdminSettingsStore {
-  private state: HarnessSettingsStoreState = {
+/** Unseeded defaults shared by construction and reset. */
+function emptySettingsState(): HarnessSettingsStoreState {
+  return {
     seeded: false,
     file: { enabled: false, profiles: [], },
     enabledOverride: null,
     acks: {},
+    freeTierAcks: {},
+    profiles: [],
   };
+}
+
+/** Singleton store — mirrors NsfwRuntimeConfigStore (no module-level drift). */
+class HarnessAdminSettingsStore {
+  private state: HarnessSettingsStoreState = emptySettingsState();
 
   /** Seed the file layer (idempotent; later calls refresh the file view). */
   init(file: HarnessAcpConfig,): void {
@@ -78,22 +133,46 @@ class HarnessAdminSettingsStore {
   }
 
   /** Apply an admin save to the override layer. */
-  update(patch: { enabled?: boolean; acks?: Record<string, boolean> },): void {
+  update(patch: HarnessSettingsPatch,): void {
     if (patch.enabled !== undefined) { this.state.enabledOverride = patch.enabled; }
     if (patch.acks !== undefined) { this.state.acks = { ...patch.acks, }; }
+    if (patch.freeTierAcks !== undefined) { this.state.freeTierAcks = { ...patch.freeTierAcks, }; }
+    if (patch.profiles !== undefined) { this.state.profiles = [...patch.profiles,]; }
   }
 
   /** Effective view: override when present, else the file layer. */
   get(): HarnessAdminSettingsView {
-    return {
-      enabled: this.state.enabledOverride ?? this.state.file.enabled,
-      profiles: this.state.file.profiles.map((p,) => this.profileView(p,)),
-    };
+    const overrides = new Map(this.state.profiles.map((p,) => [p.name, p,]),);
+    const profiles: HarnessProfileSettingsView[] = [
+      ...this.state.file.profiles.map((p,) =>
+        this.profileView({ base: p, override: overrides.get(p.name,), fileBacked: this.hasFileCommand(p.name,), },)
+      ),
+      ...this.state.profiles
+        .filter((r,) => !this.state.file.profiles.some((p,) => p.name === r.name))
+        .map((r,) => this.profileView({ base: undefined, override: r, fileBacked: false, },)),
+    ];
+
+    return { enabled: this.state.enabledOverride ?? this.state.file.enabled, profiles, };
   }
 
   /** Raw file layer (config-shaped), for save paths that must re-validate the real profiles. */
   getFile(): HarnessAcpConfig {
     return this.state.file;
+  }
+
+  /** Free-tier acks keyed by `version:flavor:model`. */
+  getFreeTierAcks(): Readonly<Record<string, boolean>> {
+    return this.state.freeTierAcks;
+  }
+
+  /** Redacted CRUD records in insertion order (read-only snapshot). */
+  getProfiles(): readonly HarnessProfileOverride[] {
+    return this.state.profiles;
+  }
+
+  /** Whether a profile name carries a real file-backed argv. */
+  hasFileCommand(name: string,): boolean {
+    return this.state.file.profiles.some((p,) => p.name === name && p.command.length > 0);
   }
 
   /** Whether the file layer has been seeded (boot availability check). */
@@ -103,20 +182,24 @@ class HarnessAdminSettingsStore {
 
   /** Reset to unseeded defaults. Dev/test only. */
   reset(): void {
-    this.state = {
-      seeded: false,
-      file: { enabled: false, profiles: [], },
-      enabledOverride: null,
-      acks: {},
-    };
+    this.state = emptySettingsState();
   }
 
-  /** A profile is acknowledged when the file flag OR the override says so. */
-  private profileView(p: AcpProfileConfig,): HarnessProfileSettingsView {
+  /** An explicit override wins; otherwise the file flag decides. */
+  private profileView(input: {
+    base: AcpProfileConfig | undefined;
+    override: HarnessProfileOverride | undefined;
+    fileBacked: boolean;
+  },): HarnessProfileSettingsView {
+    const { base, override, fileBacked, } = input;
+    const name = base?.name ?? override?.name ?? "";
     return {
-      name: p.name,
-      flavor: p.harness ?? "omp",
-      tosGrayzoneAcknowledged: p.tosGrayzoneAcknowledged === true || this.state.acks[p.name] === true,
+      name,
+      flavor: override?.flavor ?? base?.harness ?? "omp",
+      transport: override?.transport ?? base?.transport ?? "acp",
+      tosGrayzoneAcknowledged: this.state.acks[name] ?? base?.tosGrayzoneAcknowledged ?? false,
+      enabled: fileBacked ? (override?.enabled ?? true) : (override?.enabled ?? false),
+      fileCommandRequired: !fileBacked,
     };
   }
 }
@@ -172,7 +255,7 @@ export function getHarnessAdminFileConfig(): HarnessAcpConfig {
  * @returns {Promise<void>}
  */
 export async function applyStoredHarnessSettings(db: Kysely<DB>,): Promise<void> {
-  const patch: { enabled?: boolean; acks?: Record<string, boolean> } = {};
+  const patch: HarnessSettingsPatch = {};
 
   const enabledRaw = await getConfigValue(db, HARNESS_SETTINGS_ENABLED_KEY,);
   if (enabledRaw === "true") { patch.enabled = true; }
@@ -184,7 +267,19 @@ export async function applyStoredHarnessSettings(db: Kysely<DB>,): Promise<void>
     if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.acks = parsed.value; }
   }
 
-  if (patch.enabled !== undefined || patch.acks !== undefined) {
+  const freeAcksRaw = await getConfigValue(db, HARNESS_SETTINGS_FREE_TIER_ACKS_KEY,);
+  if (freeAcksRaw !== undefined) {
+    const parsed = safeJsonParse<unknown>(freeAcksRaw,);
+    if (parsed.ok && isBooleanRecord(parsed.value,)) { patch.freeTierAcks = parsed.value; }
+  }
+
+  const profiles = await readStoredProfiles(db,);
+  if (profiles !== undefined) { patch.profiles = profiles; }
+
+  if (
+    patch.enabled !== undefined || patch.acks !== undefined || patch.freeTierAcks !== undefined ||
+    patch.profiles !== undefined
+  ) {
     harnessAdminSettings.update(patch,);
   }
 }
@@ -194,9 +289,37 @@ export function resetHarnessAdminSettings(): void {
   harnessAdminSettings.reset();
 }
 
+/**
+ * Read the stored CRUD records; a malformed row is ignored (defaults keep
+ * flowing, the same leniency as the other harness override rows).
+ * @param db - database handle
+ * @returns the records, or undefined when the row is absent or malformed.
+ */
+async function readStoredProfiles(db: Kysely<DB>,): Promise<HarnessProfileOverride[] | undefined> {
+  const raw = await getConfigValue(db, HARNESS_SETTINGS_PROFILES_KEY,);
+  if (raw === undefined) { return undefined; }
+  const parsed = safeJsonParse<unknown>(raw,);
+  return parsed.ok ? (parseStoredProfiles(parsed.value,) ?? undefined) : undefined;
+}
+
+/** Redacted CRUD records as stored (read-only snapshot). */
+export function getHarnessProfileOverrides(): readonly HarnessProfileOverride[] {
+  return harnessAdminSettings.getProfiles();
+}
+
+/** Whether a name exists only as a DB record with no file-backed argv. */
+export function isHarnessProfileDraft(name: string,): boolean {
+  return harnessAdminSettings.getProfiles().some((p,) => p.name === name) &&
+    !harnessAdminSettings.hasFileCommand(name,);
+}
+
 /** Description stamped onto the two harness system_config rows. */
 const ENABLED_DESCRIPTION = "Enable the ACP harness integration (admin harness panel)";
 const ACKS_DESCRIPTION = "Per-profile harness ToS greyzone acknowledgements (JSON object)";
+const FREE_TIER_ACKS_DESCRIPTION = "Free-tier ToS acknowledgements keyed by version:flavor:model (JSON object)";
+
+/** Audit tool name for free-tier acknowledgements (structured tags, no secrets). */
+export const FREE_TIER_TOS_AUDIT_TOOL = "harness.free-tier-tos-ack";
 
 /**
  * Persist an admin settings patch through the existing config save path
@@ -214,6 +337,7 @@ export async function saveHarnessAdminSettings(
   db: Kysely<DB>,
   patch: { enabled?: boolean; acknowledgements?: Record<string, unknown> },
 ): Promise<HarnessAdminSettingsView> {
+  assertNoCredentialMaterial(patch,);
   const file = getHarnessAdminFileConfig();
   const knownNames = new Set(file.profiles.map((p,) => p.name),);
 
@@ -260,25 +384,62 @@ export async function saveHarnessAdminSettings(
   return harnessAdminSettings.get();
 }
 
+/** Read the stored free-tier acks (composite key → boolean). */
+export function getFreeTierTosAcks(): Readonly<Record<string, boolean>> {
+  return harnessAdminSettings.getFreeTierAcks();
+}
+
 /**
- * @param acks - validated acknowledgement values
- * @returns the boolean view of the map (inputs are pre-narrowed by the route;
- * validateAcpProfiles has already rejected non-booleans via the merge).
+ * Resolve one structured ack by its flavor/model/version triple.
+ * @param input - the triple to look up
+ * @returns the ack, or null when no matching key is stored.
  */
-function normalizeAcks(acks: Record<string, unknown>,): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const [name, value,] of Object.entries(acks,)) {
-    if (typeof value === "boolean") { out[name] = value; }
+export function readFreeTierTosAck(input: {
+  flavor: string;
+  model: string;
+  version: number;
+},): FreeTierTosAck | null {
+  const key = freeTierAckKey(input,);
+  return harnessAdminSettings.getFreeTierAcks()[key] === true
+    ? { version: input.version, flavor: input.flavor, model: input.model, }
+    : null;
+}
+
+/**
+ * Persist one free-tier ToS acknowledgement and audit it. Only the ack's
+ * composite key changes; an explicit `false` revokes that one ack. The audit
+ * row carries the triple and the decision — no credentials or prompt text.
+ * @param db - database handle
+ * @param input - flavor/model/version and whether the admin acknowledged
+ * @returns {Promise<void>}
+ */
+export async function saveFreeTierTosAck(
+  db: Kysely<DB>,
+  input: { flavor: string; model: string; version: number; acknowledged: boolean },
+): Promise<void> {
+  const key = freeTierAckKey(input,);
+  const merged = { ...harnessAdminSettings.getFreeTierAcks(), [key]: input.acknowledged, };
+  const json = safeJsonStringify(merged,);
+  if (!json.ok) {
+    throw new Error("harness.free_tier_tos_acknowledgements: values are not JSON-serializable",);
   }
 
-  return out;
+  await setConfig(db, HARNESS_SETTINGS_FREE_TIER_ACKS_KEY, json.value, FREE_TIER_ACKS_DESCRIPTION,);
+  harnessAdminSettings.update({ freeTierAcks: merged, },);
+
+  await recordToolCallAudit(db, {
+    tool: FREE_TIER_TOS_AUDIT_TOOL,
+    chatId: "",
+    userId: "",
+    verdict: input.acknowledged ? "allowed" : "denied",
+    rationale: `free-tier ToS acknowledgement ${
+      input.acknowledged ? "recorded" : "revoked"
+    } for ${input.flavor}/${input.model} v${input.version}`,
+    escalationAttempt: false,
+    requiredRole: null,
+    tags: freeTierAckAuditTags(input,),
+    durationMs: 0,
+  },);
 }
 
-/**
- * @param value - parsed JSON value
- * @returns true when the value is a record whose values are all booleans.
- */
-function isBooleanRecord(value: unknown,): value is Record<string, boolean> {
-  if (typeof value !== "object" || value === null || Array.isArray(value,)) { return false; }
-  return Object.values(value,).every((v,) => typeof v === "boolean");
-}
+// Credential/ack guards live in ./admin-settings-validation.ts.

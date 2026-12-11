@@ -587,6 +587,15 @@ describe("resolveEntityGenerationPrompt", () => {
     const p = resolveEntityGenerationPrompt(config, "character", "a knight",);
     expect(p,).toBe("CUSTOM a knight",);
   });
+
+  it("does not expand $ pattern tokens from the description", () => {
+    const config = {
+      templates: { llm: { entityGeneration: { character: "MAKE {description} NOW", }, }, },
+    } as never;
+
+    const p = resolveEntityGenerationPrompt(config, "character", "$& $` $? danger",);
+    expect(p,).toBe("MAKE $& $` $? danger NOW",);
+  });
 });
 
 describe("entity token aliases", () => {

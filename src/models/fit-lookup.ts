@@ -17,6 +17,8 @@
 import type { Kysely, } from "kysely";
 import type { DB, } from "../db/schema";
 import { jsonParseOr, } from "../utils";
+import { parseExpiryMs, } from "../utils/date";
+import { detectSystem, hardwareFingerprint, } from "./llmfit-fit";
 import { latestRankings, } from "./rankings";
 
 /** Fit verdict attached to one provider-listed model (null when unknown). */
@@ -34,10 +36,27 @@ export interface ModelFit {
  */
 type FitRow = Awaited<ReturnType<typeof latestRankings>>[number];
 
-async function fitIndex(db: Kysely<DB>,): Promise<Map<string, FitRow>> {
+// ponytail: detect once per process; restart on hardware change.
+let detectedFingerprint: string | null = null;
+function currentFingerprint(): string | null {
+  if (detectedFingerprint) { return detectedFingerprint; }
+  const system = detectSystem();
+  detectedFingerprint = system ? hardwareFingerprint(system,) : null;
+  return detectedFingerprint;
+}
+
+async function fitIndex(db: Kysely<DB>, fingerprint?: string,): Promise<Map<string, FitRow>> {
   const rows = await latestRankings(db, { scope: "instance", metric: "fit_score", },);
+  const expected = fingerprint ?? currentFingerprint();
+  const now = Date.now();
   const index = new Map<string, FitRow>();
   for (const row of rows) {
+    if (expected === null || row.scope_key !== expected) { continue; }
+    if (row.expires_at !== null) {
+      const expiry = parseExpiryMs(row.expires_at,);
+      if (expiry === null || expiry <= now) { continue; }
+    }
+
     index.set(row.subject_key.toLowerCase(), row,);
   }
 
@@ -45,19 +64,37 @@ async function fitIndex(db: Kysely<DB>,): Promise<Map<string, FitRow>> {
 }
 
 /**
+ * True when an llmfit subject key and a provider model id name the same model.
+ * Empty strings never match: `"x".includes("")` is true, so a blank subject
+ * would otherwise verdict every model and a blank id would match every row.
+ * @param subject - lowercased subject key (`llmfit:<name>|ctx…`)
+ * @param needle - lowercased provider model id
+ */
+function subjectMatches(subject: string, needle: string,): boolean {
+  const leaf = subject.replace(/^llmfit:/, "",).split("|",)[0] ?? "";
+  if (leaf === "" || needle === "") { return false; }
+  return subject.includes(needle,) || needle.includes(leaf,);
+}
+
+/**
  * Attach fit verdicts to provider model ids.
  * @param db
  * @param modelIds - provider-listed model ids
+ * @param fingerprint - expected hardware fingerprint; detected when omitted
  * @returns map from model id to verdict (null when no cached verdict matches)
  */
-export async function fitForModels(db: Kysely<DB>, modelIds: string[],): Promise<Map<string, ModelFit | null>> {
-  const index = await fitIndex(db,);
+export async function fitForModels(
+  db: Kysely<DB>,
+  modelIds: string[],
+  fingerprint?: string,
+): Promise<Map<string, ModelFit | null>> {
+  const index = await fitIndex(db, fingerprint,);
   const out = new Map<string, ModelFit | null>();
   for (const id of modelIds) {
     const needle = id.toLowerCase();
     let hit: FitRow | null = null;
     for (const [subject, row,] of index) {
-      if (subject.includes(needle,) || needle.includes(subject.replace(/^llmfit:/, "",).split("|",)[0] ?? "",)) {
+      if (subjectMatches(subject, needle,)) {
         hit = row;
         break;
       }

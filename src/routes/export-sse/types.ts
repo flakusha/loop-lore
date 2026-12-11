@@ -7,6 +7,10 @@ import type { DB, } from "../../db/schema";
 /** */
 export interface HandlerOpts {
   database: Kysely<DB>;
+  /** Injectable export runner — defaults to the real jobs-module pipeline. */
+  processExport?: typeof import("./jobs").processExport;
+  /** Poll interval for the SSE progress loop — defaults to 100 ms. */
+  pollMs?: number;
 }
 
 /** */

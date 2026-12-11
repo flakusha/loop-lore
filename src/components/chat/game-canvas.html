@@ -29,6 +29,10 @@
     gap: 8px;
     margin-bottom: 6px;
   }
+  .game-canvas__refresh {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .game-canvas__detail {
     margin-top: 6px;
     font-size: 13px;
@@ -37,7 +41,13 @@
   </style>
 
   <div class="game-canvas__toolbar">
-    <button class="btn btn-sm btn-ghost" @click="refresh()" data-testid="game-canvas-refresh">Refresh</button>
+    <button
+      class="btn btn-sm btn-ghost game-canvas__refresh"
+      @click="refresh()"
+      data-testid="game-canvas-refresh"
+    >
+      {{{t("gameCanvas.refresh")}}}
+    </button>
     <span x-show="loading" x-cloak class="spinner"></span>
     <span x-show="error" x-cloak x-text="error" class="game-canvas__error" data-testid="game-canvas-error"></span>
   </div>
@@ -45,20 +55,36 @@
   <canvas
     x-ref="canvas"
     class="game-canvas__canvas"
+    tabindex="0"
+    role="application"
+    aria-label="Game state grid. Left or Right arrow moves between tokens; Enter or Space selects the current token."
     @click="onCanvasClick($event)"
+    @keydown="onCanvasKeydown($event)"
     data-testid="game-canvas-grid"
-  ></canvas>
+  >Game state grid with selectable tokens; arrow keys move between tokens and Enter selects.</canvas>
+
+  <!-- One polite live region carries token focus/selection and diff analysis. -->
+  <div
+    class="sr-only"
+    aria-live="polite"
+    aria-atomic="true"
+    data-testid="game-canvas-live"
+    x-text="announcement"
+  >
+  </div>
 
   <!-- Selected token detail (text bindings only — no HTML interpolation) -->
   <div class="game-canvas__detail" x-show="selected" x-cloak data-testid="game-canvas-detail">
     <strong x-text="selected?.name"></strong>
-    <span x-text="selected ? ' — ' + selected.kind + ' (' + selected.x + ', ' + selected.y + ')' : ''"></span>
+    <span
+      x-text="selected ? t('gameCanvas.kindCoords', { kind: selected.kind, x: selected.x, y: selected.y }) : ''"
+    ></span>
   </div>
 
   <!-- Diff analysis summary from the latest state -->
   <div class="game-canvas__detail" x-show="analysis" x-cloak data-testid="game-canvas-analysis">
     <span
-      x-text="analysis ? 'Moved: ' + analysis.movements.length + ' · Added: ' + analysis.added.length + ' · Removed: ' + analysis.removed.length : ''"
+      x-text="analysis ? t('gameCanvas.analysis', { moved: analysis.movements.length, added: analysis.added.length, removed: analysis.removed.length }) : ''"
     ></span>
   </div>
 </div>

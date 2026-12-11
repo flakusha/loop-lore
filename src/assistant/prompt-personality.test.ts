@@ -15,12 +15,15 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { ActorVisibility, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { insertActors, } from "../test-utils/insert-helpers";
+import { insertActors, insertUsers, } from "../test-utils/insert-helpers";
 import { PERSONALITY_CONFIG_KEY, } from "./personality/composer";
 import { withResolvedPersonality, } from "./prompt-personality";
 import type { AssembleChat, PromptParams, } from "./prompt/types";
+
+const VIEWER = "personality-viewer";
 
 function params(overrides?: Partial<PromptParams>,): PromptParams {
   return { actorId: "actor-1", chatId: "chat-1", modelId: "m", ...overrides, };
@@ -41,6 +44,8 @@ describe("withResolvedPersonality", () => {
 
   beforeAll(async () => {
     ({ db, } = await createTestDb());
+    await insertUsers(db, VIEWER, "Viewer", { id: VIEWER, },);
+    await insertUsers(db, "personality-other", "Other", { id: "personality-other", },);
   },);
 
   afterAll(async () => {
@@ -51,6 +56,8 @@ describe("withResolvedPersonality", () => {
     actorId = `actor-${crypto.randomUUID()}`;
     await insertActors(db, "The Archivist", {
       id: actorId,
+      owner_id: VIEWER,
+      visibility: ActorVisibility.Private,
       description: "Keeper of a flooded library.",
       personality: "Terse, archival.",
       scenario: "The reading room, after the flood.",
@@ -71,12 +78,30 @@ describe("withResolvedPersonality", () => {
   test("injects the character card when gm_config carries a character binding", async () => {
     const out = await withResolvedPersonality(
       db,
-      params(),
+      params({ userId: VIEWER, },),
       chat({ gm_config: gmConfig({ source: { kind: "character", actorId, }, },), },),
     );
 
     expect(out.assistantPersonality,).toContain("The Archivist",);
     expect(out.assistantPersonality,).toContain("Keeper of a flooded library.",);
+  });
+
+  test("does not inject a foreign private card", async () => {
+    const foreignId = `foreign-${crypto.randomUUID()}`;
+    await insertActors(db, "Foreign Voice", {
+      id: foreignId,
+      owner_id: "personality-other",
+      visibility: ActorVisibility.Private,
+      description: "Secret description.",
+    },);
+
+    const out = await withResolvedPersonality(
+      db,
+      params({ userId: VIEWER, },),
+      chat({ gm_config: gmConfig({ source: { kind: "character", actorId: foreignId, }, },), },),
+    );
+
+    expect(out.assistantPersonality,).toBeUndefined();
   });
 
   test("never overwrites an explicitly supplied block", async () => {

@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { ChatParticipant, ChatParticipantsState, GroupTurnOrder, } from "./chat-types/participants-state";
+import { safeResponseJson, } from "../../utils";
+import { filterActorsByKind, } from "../actor-kind";
+import type {
+  AvailableActor,
+  ChatParticipant,
+  ChatParticipantsState,
+  GroupTurnOrder,
+} from "./chat-types/participants-state";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -17,8 +24,10 @@ import type { ChatState, } from "./types";
  */
 export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatState> = {
   _participants: [] as ChatParticipant[],
-  _availableActors: [] as { id: string; display_name: string; actor_type: string }[],
+  _availableActors: [] as AvailableActor[],
   _participantQuery: "",
+  _participantKind: "all",
+  _memberKind: "all",
   _participantsBusy: false,
   _selectedAddActorId: null as string | null,
   _selectedAddRole: "member",
@@ -28,18 +37,22 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     return this.currentChat?.type === "group";
   },
 
-  get filteredAvailableActors(): { id: string; display_name: string; actor_type: string }[] {
+  get filteredAvailableActors(): AvailableActor[] {
     const memberIds = new Set<string>();
     for (const p of this._participants) { memberIds.add(p.actor_id,); }
     const q = (this._participantQuery || "").toLowerCase();
-    const out: { id: string; display_name: string; actor_type: string }[] = [];
+    const out: AvailableActor[] = [];
     for (const a of this._availableActors) {
       if (memberIds.has(a.id,)) { continue; }
       if (q && !(a.display_name || "").toLowerCase().includes(q,)) { continue; }
       out.push(a,);
     }
 
-    return out;
+    return filterActorsByKind(out, this._participantKind,);
+  },
+
+  get filteredParticipants(): ChatParticipant[] {
+    return filterActorsByKind(this._participants, this._memberKind,);
   },
 
   /**
@@ -50,7 +63,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
       if (!res.ok) { return; }
-      const participants = (await res.json()) as ChatParticipant[];
+      const participants = (await safeResponseJson(res,)) as ChatParticipant[];
+      if (participants === null) { throw new Error("Malformed JSON response",); }
       this._participants = participants;
       // Keep @mention autocomplete source in sync (subset shape).
       this._chatParticipants = Array.from(participants, (p: ChatParticipant,) => {
@@ -74,7 +88,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
     try {
       const res = await apiFetch(`/api/v1/chats/${this.activeChat}/turn-order`,);
       if (!res.ok) { return; }
-      const body = (await res.json()) as { turnOrder: GroupTurnOrder | null };
+      const body = (await safeResponseJson(res,)) as { turnOrder: GroupTurnOrder | null };
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._turnOrder = body.turnOrder;
     } catch {
       /* ignore */
@@ -90,7 +105,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
       const res = await apiFetch("/api/v1/actors",);
       if (!res.ok) { return; }
       // GET /api/v1/actors answers with a { data: [...] } envelope.
-      const body = (await res.json()) as { data?: { id: string; display_name: string; actor_type: string }[] };
+      const body = (await safeResponseJson(res,)) as { data?: AvailableActor[] };
+      if (body === null) { throw new Error("Malformed JSON response",); }
       this._availableActors = body.data ?? [];
     } catch {
       /* ignore */
@@ -120,7 +136,8 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
       } else {
         let errorMessage: string | undefined;
         try {
-          const body = (await res.json()) as { error?: string };
+          const body = (await safeResponseJson(res,)) as { error?: string };
+          if (body === null) { throw new Error("Malformed JSON response",); }
           errorMessage = body.error;
         } catch { /* non-JSON error body */ }
 

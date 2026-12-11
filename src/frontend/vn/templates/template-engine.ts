@@ -11,6 +11,7 @@
 // ── Types ──────────────────────────────────────────────────
 
 import { jsonParseOr, jsonStringifyOr, safeJsonStringify, } from "../../../utils";
+import { readLocal, writeLocal, } from "../../storage";
 
 /** */
 export interface VnTemplate {
@@ -172,7 +173,7 @@ const STORAGE_PREFIX = "vn-templates-";
  */
 export function getTemplatesForWorld(worldId: string,): VnTemplate[] {
   const key = `${STORAGE_PREFIX}${worldId}`;
-  const data = localStorage.getItem(key,);
+  const data = readLocal(key,);
   if (!data) { return []; }
 
   return jsonParseOr(data, [],);
@@ -199,7 +200,7 @@ export function saveTemplate(template: VnTemplate,): void {
   }
 
   const key = `${STORAGE_PREFIX}${template.worldId}`;
-  localStorage.setItem(key, jsonStringifyOr(templates,),);
+  writeLocal(key, jsonStringifyOr(templates,),);
 }
 
 /**
@@ -215,7 +216,7 @@ export function deleteTemplate(worldId: string, templateId: string,): void {
   }
 
   const key = `${STORAGE_PREFIX}${worldId}`;
-  localStorage.setItem(key, jsonStringifyOr(filtered,),);
+  writeLocal(key, jsonStringifyOr(filtered,),);
 }
 
 /**

@@ -306,4 +306,45 @@ describe("SeductionService", () => {
       expect(profile.fetishes,).toEqual(["silk",],);
     });
   });
+
+  describe("Seduction Skills — concurrency", () => {
+    test("concurrent awardXp calls both land — no lost update", async () => {
+      const db = await seedTestDb();
+      const service = new SeductionService(db,);
+
+      await service.getSkill("actor-1", "foreplay", "Kissing",);
+
+      const [first, second,] = await Promise.all([
+        service.awardXp("actor-1", "foreplay", "Kissing", 10,),
+        service.awardXp("actor-1", "foreplay", "Kissing", 10,),
+      ],);
+
+      expect(first.leveled,).toBe(false,);
+      expect(second.leveled,).toBe(false,);
+
+      // 10 + 10 = 20 < 55 (level-1 threshold): both grants banked, no level.
+      const skill = await service.getSkill("actor-1", "foreplay", "Kissing",);
+      expect(skill.xp,).toBe(20,);
+      expect(skill.level,).toBe(1,);
+    });
+
+    test("concurrent awardXp on a fresh skill both land — loser re-reads", async () => {
+      const db = await seedTestDb();
+      const service = new SeductionService(db,);
+
+      // No prior getSkill: both racers miss, one wins the unique key,
+      // the loser must re-read instead of throwing a raw constraint error.
+      const [first, second,] = await Promise.all([
+        service.awardXp("actor-1", "foreplay", "First Touch", 10,),
+        service.awardXp("actor-1", "foreplay", "First Touch", 10,),
+      ],);
+
+      expect(first.leveled,).toBe(false,);
+      expect(second.leveled,).toBe(false,);
+
+      const skill = await service.getSkill("actor-1", "foreplay", "First Touch",);
+      expect(skill.xp,).toBe(20,);
+      expect(skill.level,).toBe(1,);
+    });
+  });
 });

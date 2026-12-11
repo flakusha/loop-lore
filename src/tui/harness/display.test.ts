@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, it, } from "bun:test";
-import { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, truncateTask, } from "./display";
-import type { HarnessRunDetail, HarnessRunSummary, } from "./types";
+import { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatUsage, truncateTask, } from "./display";
+import type { HarnessProfileUsage, HarnessRunDetail, HarnessRunSummary, } from "./types";
 
 describe("formatDuration", () => {
   it("formats milliseconds under 1s", () => {
@@ -66,6 +66,7 @@ describe("formatRunLine", () => {
     gitSha: "abc123def456",
     pid: 12345,
     turnId: "turn-1",
+    instanceId: null,
     ...overrides,
   });
 
@@ -139,6 +140,7 @@ describe("formatRunDetail", () => {
     gitSha: null,
     pid: null,
     turnId: null,
+    instanceId: null,
     tools: ["read", "write", "bash", "grep", "edit",],
     pattern: "agent.edit",
     // "" is what the server actually sends for a run with no pattern detail:
@@ -265,5 +267,45 @@ describe("formatRunDetail", () => {
     const detail = makeDetail({ msg: "{bold}msg{/bold}", },);
     const out = formatRunDetail(detail,);
     expect(out,).toContain("{open}bold{close}msg{open}/bold{close}",);
+  });
+});
+
+describe("formatUsage", () => {
+  const usageRow = (overrides: Partial<HarnessProfileUsage> = {},): HarnessProfileUsage => ({
+    profile: "p1",
+    dispatchesInWindow: 1,
+    tokensInDay: 10,
+    quotaResetAt: null,
+    quotaSurface: "none",
+    breakerOpen: false,
+    breakerCooldownRemainingMs: 0,
+    breakerTrips: 0,
+    tokensPerDayCap: 100,
+    remainingTokensInDay: 90,
+    rpmCap: 10,
+    remainingDispatches: 9,
+    ...overrides,
+  });
+
+  it("renders the empty state with no rows", () => {
+    expect(formatUsage([],),).toBe("{gray-fg}Usage: no profiles{/gray-fg}",);
+  });
+
+  it("renders the empty state for undefined rows", () => {
+    expect(formatUsage(undefined,),).toBe("{gray-fg}Usage: no profiles{/gray-fg}",);
+  });
+
+  it("renders one line per profile with budget and breaker state", () => {
+    const out = formatUsage([
+      usageRow(),
+      usageRow({ profile: "p2", breakerOpen: true, remainingTokensInDay: null, },),
+    ],);
+
+    expect(out,).toContain("{bold}Usage{/bold}",);
+    expect(out,).toContain("p1",);
+    expect(out,).toContain("90/100 tokens left",);
+    expect(out,).toContain("breaker closed",);
+    expect(out,).toContain("p2",);
+    expect(out,).toContain("breaker open",);
   });
 });

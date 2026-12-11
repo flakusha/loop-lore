@@ -3,7 +3,7 @@
 
 # TASK: Isolate auth cookies per local instance so two dev servers do not clobber each other
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** high
 **Effort:** Medium
 **Epic:** (none — proposed epic never materialized)
@@ -49,3 +49,7 @@ If D1 later resolves toward a cookie-name config key, the shape changes: add the
 
 - Production multi-domain deployments (`TASK-sni-multi-certificate-serving-for-multiple-domains.md`)
 - The CSRF cookie Secure-flag hardening (`BUG-bug-csrf-cookie-secure-flag-hardcoded-true-breaks-over-plain.md`)
+
+## Resolution
+
+Named instances now use `ll_token_<slug>` (default keeps `ll_token`) for every auth read/write; CSRF tokens bind to `<slug>::<session>` while the cookie name stays discoverable. Single-instance behavior unchanged; documented in `docs/spec/xdg-state-storage.md`.

@@ -14,12 +14,17 @@
  * convention: registered up front under the ISOLATED guard, file runs under
  * --isolate in the gate.
  */
-import { afterAll, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { randomUUID, } from "node:crypto";
+import { existsSync, } from "node:fs";
+import { mkdir, mkdtemp, rm, } from "node:fs/promises";
+import { join, } from "node:path";
+import * as realDelete from "../assets/service/delete";
 import * as realPersist from "../assets/service/persist-generated";
 import * as realConfigLoad from "../config/load";
 import { createConfigSchema, } from "../config/schema-class";
-import { StorageBudgetScope, } from "../db/enums";
+import { CancelReason, CancelSource, GenerationStatus, StorageBudgetScope, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { StorageWriteRefusedError, } from "../federation/storage-quota";
 import * as realQuota from "../federation/storage-quota";
@@ -27,12 +32,31 @@ import { ErrorCode, } from "../routes/http-utils/status";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { insertActors, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import { cancelGeneration, } from "./cancellation-actions/cancel";
+import { activeGenerations, chatToAttempt, } from "./cancellation-tracker";
+import type { ActiveGeneration, } from "./cancellation-tracker/types";
+import { handleJobCancel, } from "./job-control";
 import * as realVideoEngine from "./video-engine";
 import type * as videoGenRoute from "./video-gen-route";
-import { __resetVideoJobsForTests, storeVideoJob, } from "./video-jobs";
+import { __resetVideoJobsForTests, getVideoJob, storeVideoJob, type VideoJob, } from "./video-jobs";
 
 /** Engine outcome the route test controls per case. */
 let engineOutcome: { ok: true } | { ok: false; error: string; status: number } = { ok: true, };
+/** Engine submissions observed by the stub; snapshot per test. */
+let engineCalls = 0;
+/** Invoked inside the engine stub to cancel the chat mid-render. */
+let engineCancel: (() => void) | null = null;
+/**
+ * Invoked inside the persist stub to cancel the chat mid-persist: the render
+ * settled, but the discard lands while the asset write is in flight.
+ */
+let persistCancel: (() => void) | null = null;
+/** Asset ids the delete stub removed (post-persist discard cleanup). */
+const deletedAssetIds: string[] = [];
+/** Asset id the persist stub writes for the job-control cancel regression. */
+let orphanAssetId: string | null = null;
+/** Upload dir override used by that regression (a real file is written there). */
+let videoUploadDir = join(".tmp", "video-route-upload",);
 /** Quota refusal to throw, or null for the pass-through path. */
 let quotaRefusal: StorageWriteRefusedError | null = null;
 /** Persisted asset the stub returns; null simulates a persistence miss. */
@@ -54,6 +78,16 @@ let videoProviders: Array<Record<string, unknown>> | null = [
   },
 ];
 
+/** Selection the mocked resolver returns; undefined = no stored selection. */
+let resolvedWorkflowForTests: string | undefined;
+/** Resolver calls, for precedence assertions. */
+const workflowResolverCalls: Array<Record<string, unknown>> = [];
+/** Provider snapshots handed to the engine, captured at dispatch time. */
+const videoEngineCalls: Array<Array<Record<string, unknown>>> = [];
+
+/** Request snapshots handed to the engine, captured at dispatch time. */
+const videoEngineRequests: Array<Record<string, unknown>> = [];
+
 // ── Register mocks BEFORE importing the module under test ──────────────────────
 //
 // Bun's mock.module is process-global for a whole `bun test` invocation and
@@ -70,14 +104,19 @@ if (ISOLATED) {
     ...realConfigLoad,
     loadConfig: () => ({
       ...structuredClone(createConfigSchema().defaults,),
-      assets: { uploadDir: "/tmp", },
+      assets: { uploadDir: videoUploadDir, },
       generation: { providers: { video: videoProviders, }, },
     }),
   }),);
 
   mock.module("./video-engine", () => ({
     ...realVideoEngine,
-    generateVideoWithFailover: async () => {
+    generateVideoWithFailover: async (providers: Array<Record<string, unknown>>, request: Record<string, unknown>,) => {
+      videoEngineCalls.push(providers.map((provider,) => ({ ...provider, })),);
+
+      videoEngineRequests.push({ ...request, },);
+      engineCancel?.();
+      engineCalls += 1;
       if (!engineOutcome.ok) { return engineOutcome; }
 
       return {
@@ -99,11 +138,46 @@ if (ISOLATED) {
   mock.module("../assets/service/persist-generated", () => ({
     ...realPersist,
     persistGeneratedImages: async (opts: {
+      database: Kysely<DB>;
+      ownerId: string;
+      uploadDir: string;
       links: Array<{ entityType: string; entityId: string; label: string }>;
       assetType?: string;
     },) => {
+      persistCancel?.();
       lastPersistOpts = { links: opts.links, assetType: opts.assetType, };
+      if (orphanAssetId) {
+        const storagePath = `${orphanAssetId}.mp4`;
+        await opts.database.insertInto("assets",).values({
+          id: orphanAssetId,
+          owner_id: opts.ownerId,
+          filename: storagePath,
+          mime_type: "video/mp4",
+          asset_type: "video",
+          size_bytes: 7,
+          storage_path: storagePath,
+        },).execute();
+
+        await Bun.write(join(opts.uploadDir, storagePath,), "clip",);
+        return [{ asset: { id: orphanAssetId, filename: storagePath, mime_type: "video/mp4", }, duplicate: false, },];
+      }
+
       return persistAsset ? [{ asset: persistAsset, duplicate: false, },] : [];
+    },
+  }),);
+
+  mock.module("../assets/service/delete", () => ({
+    ...realDelete,
+    deleteAsset: async (opts: { assetId: string; database: Kysely<DB>; uploadDir: string },) => {
+      // Mirror the production delete effect (row + file); the real service is
+      // mocked process-wide, so it cannot be called from this stub.
+      if (opts.assetId === orphanAssetId) {
+        await opts.database.deleteFrom("assets",).where("id", "=", opts.assetId,).execute();
+        await rm(join(opts.uploadDir, `${opts.assetId}.mp4`,), { force: true, },);
+      }
+
+      deletedAssetIds.push(opts.assetId,);
+      return true;
     },
   }),);
 }
@@ -117,9 +191,23 @@ let lastPersistOpts: {
 // Dynamic import: mocks must register before the SUT module evaluates.
 let handleVideoGeneration: typeof videoGenRoute.handleVideoGeneration;
 let handleVideoGenerationStatus: typeof videoGenRoute.handleVideoGenerationStatus;
+let startVideoRender: typeof videoGenRoute.startVideoRender;
 
 if (ISOLATED) {
-  ({ handleVideoGeneration, handleVideoGenerationStatus, } = await import("./video-gen-route"));
+  mock.module("./workflow-selection", () => ({
+    getWorkflowDefaults: () => ({
+      "image.generate": { supported: [], default: "", },
+      "image.edit": { supported: [], default: "", },
+      "video.generate": { supported: ["explicit-video-wf", "txt2video",], default: "txt2video", },
+      "audio.generate": { supported: [], default: "", },
+    }),
+    resolveWorkflowForUseCase: async (opts: Record<string, unknown>,) => {
+      workflowResolverCalls.push(opts,);
+      return resolvedWorkflowForTests;
+    },
+  }),);
+
+  ({ handleVideoGeneration, handleVideoGenerationStatus, startVideoRender, } = await import("./video-gen-route"));
 }
 
 /**
@@ -136,16 +224,24 @@ async function submitAndPoll(body: unknown, db: Kysely<DB>, userId: string,): Pr
 }> {
   const submit = await handleVideoGeneration(body, db, userId, "user",);
   const submitBody = (await submit.json()) as { data: { jobId: string; status: string } };
+  return {
+    submitStatus: submit.status,
+    jobId: submitBody.data.jobId,
+    terminal: await pollToTerminal(submitBody.data.jobId, db, userId,),
+  };
+}
+
+async function pollToTerminal(jobId: string, db: Kysely<DB>, userId: string,): Promise<Record<string, unknown>> {
   let terminal: Record<string, unknown> = {};
   for (let tick = 0; tick < 50; tick += 1) {
-    const poll = handleVideoGenerationStatus(submitBody.data.jobId, db, userId, "user",);
+    const poll = handleVideoGenerationStatus(jobId, db, userId, "user",);
     const payload = (await poll.json()) as { data: Record<string, unknown> };
     terminal = payload.data;
     if (terminal["status"] !== "pending") { break; }
     await new Promise((resolve,) => setTimeout(resolve, 10,));
   }
 
-  return { submitStatus: submit.status, jobId: submitBody.data.jobId, terminal, };
+  return terminal;
 }
 
 describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
@@ -168,9 +264,45 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     expect(res.status,).toBe(401,);
   });
 
-  test("400 when neither prompt nor template renders one", async () => {
-    const res = await handleVideoGeneration({}, db, "video-route-user", "user",);
+  test("400 when the prompt is missing or empty", async () => {
+    for (const prompt of [undefined, "",]) {
+      const res = await handleVideoGeneration({ prompt, }, db, "video-route-user", "user",);
+      expect(res.status,).toBe(400,);
+    }
+  });
+
+  test("400s a prompt of 2001 characters with the bound message", async () => {
+    const res = await handleVideoGeneration(
+      { prompt: "x".repeat(2_001,), },
+      db,
+      "video-route-user",
+      "user",
+    );
+
     expect(res.status,).toBe(400,);
+    const body = (await res.json()) as { error: string };
+    expect(body.error,).toBe("prompt must be 1..2000 characters",);
+  });
+
+  test("passes a 2000-character prompt past the bound", async () => {
+    const configured = videoProviders;
+    videoProviders = null;
+    try {
+      const res = await handleVideoGeneration(
+        { prompt: "x".repeat(2_000,), },
+        db,
+        "video-route-user",
+        "user",
+      );
+
+      // The no-provider gate sits after the prompt bound: reaching it proves
+      // the 2000-character body was accepted by the bound check.
+      expect(res.status,).toBe(501,);
+      const body = (await res.json()) as { error: string };
+      expect(body.error,).toContain("No video generation provider configured",);
+    } finally {
+      videoProviders = configured;
+    }
   });
 
   test("501 when no video provider is configured", async () => {
@@ -393,6 +525,62 @@ describeOrSkip("handleVideoGeneration — pre-engine gates", () => {
     expect(terminal["code"],).toBe(500,);
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
   });
+
+  test("invalid graph returns 400 without submitting to the engine", async () => {
+    const before = engineCalls;
+    const res = await handleVideoGeneration(
+      { prompt: "a clip", workflow: {}, },
+      db,
+      "video-route-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(engineCalls,).toBe(before,);
+  });
+
+  test("invalid LoRA config returns 400 without submitting to the engine", async () => {
+    const before = engineCalls;
+    const res = await handleVideoGeneration(
+      { prompt: "a clip", lora: { name: "", strength: 0.5, backend: "comfyui", }, },
+      db,
+      "video-route-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(engineCalls,).toBe(before,);
+  });
+
+  test("valid LoRA config is refused before the engine", async () => {
+    const before = engineCalls;
+    const res = await handleVideoGeneration(
+      {
+        prompt: "a clip",
+        workflow: {
+          "1": { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: "model.safetensors", }, },
+          "2": { class_type: "SaveImage", inputs: { images: ["1", 0,], }, },
+        },
+        lora: { name: "detail_lora", strength: 0.5, backend: "comfyui", },
+      },
+      db,
+      "video-route-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(400,);
+    expect(engineCalls,).toBe(before,);
+  });
+
+  beforeEach(() => {
+    __resetVideoJobsForTests();
+    engineOutcome = { ok: true, };
+    quotaRefusal = null;
+    persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
+    lastPersistOpts = null;
+    persistCancel = null;
+    deletedAssetIds.length = 0;
+  },);
 },);
 
 describeOrSkip("handleVideoGenerationStatus — async poll", () => {
@@ -414,6 +602,8 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
     quotaRefusal = null;
     persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
     lastPersistOpts = null;
+    persistCancel = null;
+    deletedAssetIds.length = 0;
   },);
 
   test("submit returns 202 + jobId immediately, poll reaches done", async () => {
@@ -427,6 +617,31 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
 
     const { terminal, } = await submitAndPoll({ prompt: "a clip", }, pollDb, "video-status-user",);
     expect(terminal["status"],).toBe("done",);
+  });
+
+  test("400s an out-of-window scheduledFor before storing a job", async () => {
+    const res = await handleVideoGeneration(
+      { prompt: "bad schedule", scheduledFor: "tomorrow", },
+      pollDb,
+      "video-status-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(400,);
+  });
+
+  test("deferred submit stores the job without dispatching the engine", async () => {
+    const res = await handleVideoGeneration(
+      { prompt: "later clip", scheduledFor: Date.now() + 60_000, },
+      pollDb,
+      "video-status-user",
+      "user",
+    );
+
+    expect(res.status,).toBe(202,);
+    const submitBody = (await res.json()) as { data: { jobId: string } };
+
+    expect(getVideoJob(submitBody.data.jobId,)?.deferred,).toBe(true,);
   });
 
   test("done poll returns id/url/filename/mimeType/provider", async () => {
@@ -490,6 +705,166 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
     expect(terminal["status"],).toBe("failed",);
     expect(terminal["code"],).toBe(502,);
     expect(terminal["error"],).toBe("boom",);
+  });
+
+  test("cancel mid-render fails the job with 499 and persists no clip", async () => {
+    await insertUsers(pollDb, "video-discard-user", "Discard User", { id: "video-discard-user", } as never,);
+    await insertChats(pollDb, "Discard Chat", "video-discard-user", { id: "discard-chat", } as never,);
+    const attemptId = randomUUID();
+    const previousGen = activeGenerations.get(attemptId,);
+    const previousChat = chatToAttempt.get("discard-chat",);
+    // Only the fields cancelGeneration touches are needed; the cast keeps this
+    // route test independent of the full ActiveGeneration fixture.
+    const active = {
+      attemptId,
+      chatId: "discard-chat",
+      status: GenerationStatus.Streaming,
+      abortController: new AbortController(),
+      repetitionDetector: { getBufferText: () => "", },
+      sideEffectJobs: undefined,
+      events: undefined,
+    } as unknown as ActiveGeneration;
+
+    try {
+      activeGenerations.set(attemptId, active,);
+      chatToAttempt.set("discard-chat", attemptId,);
+      engineCancel = () => {
+        cancelGeneration({
+          attemptId,
+          reason: CancelReason.UserCancel,
+          source: CancelSource.User,
+          detail: "stop",
+        },);
+      };
+
+      const { submitStatus, terminal, } = await submitAndPoll(
+        { prompt: "a cancelled clip", chatId: "discard-chat", },
+        pollDb,
+        "video-discard-user",
+      );
+
+      expect(submitStatus,).toBe(202,);
+      expect(terminal["status"],).toBe("failed",);
+      expect(terminal["code"],).toBe(499,);
+      expect(lastPersistOpts,).toBeNull();
+    } finally {
+      engineCancel = null;
+      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
+      else { activeGenerations.set(attemptId, previousGen,); }
+
+      if (previousChat === undefined) { chatToAttempt.delete("discard-chat",); }
+      else { chatToAttempt.set("discard-chat", previousChat,); }
+    }
+  });
+
+  test("cancel during persist deletes the orphaned asset and fails the job with 499", async () => {
+    await insertUsers(
+      pollDb,
+      "video-persist-cancel-user",
+      "Persist Cancel User",
+      { id: "video-persist-cancel-user", } as never,
+    );
+
+    await insertChats(
+      pollDb,
+      "Persist Cancel Chat",
+      "video-persist-cancel-user",
+      { id: "persist-cancel-chat", } as never,
+    );
+
+    const attemptId = randomUUID();
+    const previousGen = activeGenerations.get(attemptId,);
+    const previousChat = chatToAttempt.get("persist-cancel-chat",);
+    const active = {
+      attemptId,
+      chatId: "persist-cancel-chat",
+      status: GenerationStatus.Streaming,
+      abortController: new AbortController(),
+      repetitionDetector: { getBufferText: () => "", },
+      sideEffectJobs: undefined,
+      events: undefined,
+    } as unknown as ActiveGeneration;
+
+    try {
+      activeGenerations.set(attemptId, active,);
+      chatToAttempt.set("persist-cancel-chat", attemptId,);
+      // The engine settles fine; the user cancels while the asset write
+      // is in flight. The post-persist discard branch must remove the
+      // just-written asset instead of leaving a cancelled clip behind.
+      persistCancel = () => {
+        cancelGeneration({
+          attemptId,
+          reason: CancelReason.UserCancel,
+          source: CancelSource.User,
+          detail: "stop",
+        },);
+      };
+
+      const { submitStatus, terminal, } = await submitAndPoll(
+        { prompt: "a doomed clip", chatId: "persist-cancel-chat", },
+        pollDb,
+        "video-persist-cancel-user",
+      );
+
+      expect(submitStatus,).toBe(202,);
+      expect(terminal["status"],).toBe("failed",);
+      expect(terminal["code"],).toBe(499,);
+      // The render settled, so the write started before the cancel landed.
+      expect(lastPersistOpts,).not.toBeNull();
+      expect(deletedAssetIds,).toContain("video-asset-1",);
+    } finally {
+      persistCancel = null;
+      if (previousGen === undefined) { activeGenerations.delete(attemptId,); }
+      else { activeGenerations.set(attemptId, previousGen,); }
+
+      if (previousChat === undefined) { chatToAttempt.delete("persist-cancel-chat",); }
+      else { chatToAttempt.set("persist-cancel-chat", previousChat,); }
+    }
+  });
+
+  test("job-control cancel during persist leaves no asset row or file", async () => {
+    const userId = "video-job-control-user";
+    await insertUsers(pollDb, userId, "Job Control User", { id: userId, } as never,);
+    await mkdir(".tmp", { recursive: true, },);
+    const uploadDir = await mkdtemp(join(".tmp", "video-cancel-discard-",),);
+    const assetId = randomUUID();
+    orphanAssetId = assetId;
+    videoUploadDir = uploadDir;
+    let cancelResult: Promise<Response> | undefined;
+    try {
+      const submit = await handleVideoGeneration({ prompt: "a job-control cancelled clip", }, pollDb, userId, "user",);
+      expect(submit.status,).toBe(202,);
+      const submitBody = (await submit.json()) as { data: { jobId: string; status: string } };
+      expect(submitBody.data.status,).toBe("pending",);
+      // Cancel through the control endpoint, not the chat discard handle:
+      // the shipped orphan fix only reads the latter.
+      persistCancel = () => {
+        cancelResult = handleJobCancel(submitBody.data.jobId, userId,);
+      };
+
+      const terminal = await pollToTerminal(submitBody.data.jobId, pollDb, userId,);
+      expect(terminal["status"],).toBe("failed",);
+      expect(terminal["code"],).toBe(499,);
+      await cancelResult;
+      // The poll sees the cancelled job before the render cleanup await
+      // finishes; wait for the delete stub to record its completed delete.
+      for (let tick = 0; tick < 50 && !deletedAssetIds.includes(assetId,); tick += 1) {
+        await new Promise((resolve,) => setTimeout(resolve, 10,));
+      }
+
+      expect(lastPersistOpts,).not.toBeNull();
+      expect(deletedAssetIds,).toContain(assetId,);
+      expect(
+        await pollDb.selectFrom("assets",).select("id",).where("id", "=", assetId,).executeTakeFirst(),
+      ).toBeUndefined();
+
+      expect(existsSync(join(uploadDir, `${assetId}.mp4`,),),).toBe(false,);
+    } finally {
+      persistCancel = null;
+      orphanAssetId = null;
+      videoUploadDir = join(".tmp", "video-route-upload",);
+      await rm(uploadDir, { recursive: true, force: true, },);
+    }
   });
 
   test("202 does not wait for the render: submit returns while the job is pending", async () => {
@@ -558,5 +933,317 @@ describeOrSkip("handleVideoGenerationStatus — async poll", () => {
         generationTimeout: 5_000,
       },
     ];
+  });
+},);
+
+// ── Stored workflow selection (useCase: video.generate) ─────────────────────────
+
+describeOrSkip("handleVideoGeneration — workflow selection", () => {
+  let selectionDb: TestDb;
+  let selectionDbHandle: Kysely<DB>;
+  const configuredProviders = () => [
+    {
+      name: "video-test-provider",
+      baseUrl: "http://127.0.0.1:8188",
+      apiFamily: "comfyui",
+      workflow: "txt2video",
+      timeout: 1_000,
+      generationTimeout: 5_000,
+    },
+  ];
+
+  beforeAll(async () => {
+    selectionDb = await createTestDb();
+    selectionDbHandle = selectionDb.db;
+  },);
+
+  afterAll(() => destroyTestDb(selectionDb,));
+
+  beforeEach(() => {
+    engineOutcome = { ok: true, };
+    quotaRefusal = null;
+    videoProviders = configuredProviders();
+    resolvedWorkflowForTests = undefined;
+    workflowResolverCalls.length = 0;
+    videoEngineCalls.length = 0;
+
+    videoEngineRequests.length = 0;
+  },);
+
+  afterEach(() => {
+    resolvedWorkflowForTests = undefined;
+    videoProviders = configuredProviders();
+  },);
+
+  test("stored selection reaches the engine without mutating config", async () => {
+    resolvedWorkflowForTests = "stored-video-wf";
+
+    const { terminal, } = await submitAndPoll({ prompt: "a clip", }, selectionDbHandle, "video-route-user",);
+
+    expect(terminal["status"],).toBe("done",);
+    expect(workflowResolverCalls,).toHaveLength(1,);
+    expect(workflowResolverCalls[0],).toMatchObject({
+      userId: "video-route-user",
+      useCase: "video.generate",
+      fallback: "txt2video",
+    },);
+
+    expect(videoEngineCalls[0]?.[0]?.workflow,).toBe("stored-video-wf",);
+    expect(videoProviders?.[0]?.workflow,).toBe("txt2video",);
+  });
+
+  test("explicit body workflow wins and skips the resolver", async () => {
+    resolvedWorkflowForTests = "stored-video-wf";
+
+    const { terminal, } = await submitAndPoll(
+      { prompt: "a clip", workflow: "explicit-video-wf", },
+      selectionDbHandle,
+      "video-route-user",
+    );
+
+    expect(terminal["status"],).toBe("done",);
+    expect(workflowResolverCalls,).toHaveLength(0,);
+    expect(videoEngineCalls[0]?.[0]?.workflow,).toBe("explicit-video-wf",);
+    expect(videoProviders?.[0]?.workflow,).toBe("txt2video",);
+  });
+
+  test("sampling pins reach the engine request", async () => {
+    const { terminal, } = await submitAndPoll(
+      {
+        prompt: "a clip",
+        steps: 31,
+        cfgScale: 6.5,
+        sampler_name: "euler_a",
+        scheduler: "karras",
+      },
+      selectionDbHandle,
+      "video-route-user",
+    );
+
+    expect(terminal["status"],).toBe("done",);
+    expect(videoEngineRequests[0],).toMatchObject({
+      steps: 31,
+      cfgScale: 6.5,
+      sampler: "euler_a",
+      scheduler: "karras",
+    },);
+  });
+
+  test("overrides every configured provider on the per-request copy only", async () => {
+    resolvedWorkflowForTests = "stored-video-wf";
+    const storedVideoWf = "stored-video-wf";
+    videoProviders = [
+      {
+        name: "first",
+        baseUrl: "http://127.0.0.1:8188",
+        apiFamily: "comfyui",
+        workflow: "first-wf",
+        generationTimeout: 5_000,
+      },
+      {
+        name: "second",
+        baseUrl: "http://127.0.0.1:8189",
+        apiFamily: "comfyui",
+        workflow: "second-wf",
+        generationTimeout: 5_000,
+      },
+    ];
+
+    const { terminal, } = await submitAndPoll({ prompt: "a clip", }, selectionDbHandle, "video-route-user",);
+
+    expect(terminal["status"],).toBe("done",);
+    expect(videoEngineCalls[0]?.map((provider,) => provider.workflow),).toEqual([
+      storedVideoWf,
+      storedVideoWf,
+    ],);
+
+    expect(videoProviders?.map((provider,) => provider.workflow),).toEqual(["first-wf", "second-wf",],);
+  });
+
+  test("falls back to the configured workflow when no selection resolves", async () => {
+    const { terminal, } = await submitAndPoll({ prompt: "a clip", }, selectionDbHandle, "video-route-user",);
+
+    expect(terminal["status"],).toBe("done",);
+    expect(workflowResolverCalls,).toHaveLength(1,);
+    expect(videoEngineCalls[0]?.[0]?.workflow,).toBe("txt2video",);
+  });
+},);
+
+describeOrSkip("startVideoRender — deferred re-entry and dispatch gate", () => {
+  let seamDb: TestDb;
+  let seamHandle: Kysely<DB>;
+  let deps: Parameters<typeof startVideoRender>[1];
+
+  beforeAll(async () => {
+    seamDb = await createTestDb();
+    seamHandle = seamDb.db;
+    deps = {
+      generationTimeout: 5_000,
+      resolveApiKey: async () => undefined,
+      database: seamHandle,
+      uploadDir: "/tmp",
+      discard: { isDiscarded: () => false, },
+    };
+  },);
+
+  afterAll(async () => {
+    await destroyTestDb(seamDb,);
+  },);
+
+  beforeEach(() => {
+    engineCalls = 0;
+    videoEngineCalls.length = 0;
+    engineOutcome = { ok: true, };
+    quotaRefusal = null;
+    persistAsset = { id: "video-asset-1", filename: "clip.mp4", mime_type: "video/mp4", };
+    engineCancel = null;
+    deps.queueDecision = undefined;
+    __resetVideoJobsForTests();
+  },);
+
+  afterEach(() => {
+    __resetVideoJobsForTests();
+  },);
+
+  /** @param overrides @returns a fresh pending snapshot for the dispatch seam */
+  function renderJob(overrides: Partial<VideoJob> = {},): VideoJob {
+    return {
+      id: randomUUID(),
+      ownerId: "video-route-user",
+      status: "pending",
+      request: { prompt: "a clip", },
+      providers: [],
+      deadline: Date.now() + 60_000,
+      createdAt: Date.now(),
+      ...overrides,
+    };
+  }
+
+  test("ignores unknown and settled jobs", () => {
+    const missing = renderJob();
+    startVideoRender(missing, deps,);
+    expect(missing.started,).toBeUndefined();
+    expect(missing.resume,).toBeUndefined();
+
+    const settled = renderJob({ status: "failed", },);
+    storeVideoJob(settled,);
+    startVideoRender(settled, deps,);
+    expect(settled.resume,).toBeUndefined();
+    expect(engineCalls,).toBe(0,);
+  });
+
+  test("registers a re-entry closure for deferred jobs without starting them", () => {
+    const job = renderJob({ deferred: true, scheduledFor: Date.now() + 60_000, },);
+    storeVideoJob(job,);
+    startVideoRender(job, deps,);
+
+    expect(job.started,).toBeUndefined();
+    expect(typeof job.resume,).toBe("function",);
+    expect(engineCalls,).toBe(0,);
+
+    job.resume?.();
+    // The engine stub increments synchronously when the continuation dispatches.
+    expect(engineCalls,).toBe(1,);
+  });
+
+  test("starts a pending job once and ignores a second start", () => {
+    const job = renderJob();
+    storeVideoJob(job,);
+    startVideoRender(job, deps,);
+    const resume = job.resume;
+    startVideoRender(job, deps,);
+
+    expect(typeof resume,).toBe("function",);
+    expect(job.started,).toBe(true,);
+    expect(job.resume,).toBe(resume,);
+    expect(engineCalls,).toBe(1,);
+  });
+
+  test("a honkbox retry-after verdict fails the job 429 without dispatching", async () => {
+    deps.queueDecision = {
+      action: "deny",
+      reason: "retry-after",
+      waitMs: 0,
+      retryAfterMs: 5_000,
+    };
+
+    const job = renderJob({
+      providers: [{
+        name: "video-test-provider",
+        baseUrl: "http://127.0.0.1:8188",
+        apiFamily: "comfyui",
+        workflow: "txt2video",
+        localBox: "box-a",
+      },] as unknown as VideoJob["providers"],
+    },);
+
+    storeVideoJob(job,);
+    startVideoRender(job, deps,);
+
+    // Yield one macrotask so the async continuation settles; not a duration.
+    await Bun.sleep(0,);
+    const failed = getVideoJob(job.id,);
+    expect(failed?.status,).toBe("failed",);
+    expect(failed?.errorStatus,).toBe(429,);
+    expect(failed?.error,).toContain("retry-after",);
+    expect(engineCalls,).toBe(0,);
+  });
+
+  test("a live honkbox retry-after probe denies before dispatch", async () => {
+    let probes = 0;
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch(request,) {
+        if (new URL(request.url,).pathname !== "/v1/capabilities") {
+          return new Response("not found", { status: 404, },);
+        }
+
+        probes += 1;
+        return Response.json({
+          api_version: "v1",
+          queue: { gpu_slots: 1, queue_wait_secs: 30, retry_after_secs: 2, },
+        },);
+      },
+    },);
+
+    const previousBaseUrl = process.env.HONKBOX_BASE_URL;
+    const previousApiKey = process.env.HONKBOX_API_KEY;
+    process.env.HONKBOX_BASE_URL = `http://127.0.0.1:${String(server.port,)}/v1`;
+    process.env.HONKBOX_API_KEY = "video-route-queue-key";
+
+    try {
+      const job = renderJob({
+        providers: [{ localBox: "box-a", },] as unknown as VideoJob["providers"],
+      },);
+
+      storeVideoJob(job,);
+      startVideoRender(job, deps,);
+
+      let failed = getVideoJob(job.id,);
+      for (let tick = 0; tick < 50 && failed?.status === "pending"; tick += 1) {
+        await Bun.sleep(10,);
+        failed = getVideoJob(job.id,);
+      }
+
+      expect(probes,).toBe(1,);
+      expect(failed?.status,).toBe("failed",);
+      expect(failed?.errorStatus,).toBe(429,);
+      expect(failed?.error,).toContain("retry-after",);
+      expect(engineCalls,).toBe(0,);
+    } finally {
+      server.stop(true,);
+      if (previousBaseUrl === undefined) {
+        delete process.env.HONKBOX_BASE_URL;
+      } else {
+        process.env.HONKBOX_BASE_URL = previousBaseUrl;
+      }
+
+      if (previousApiKey === undefined) {
+        delete process.env.HONKBOX_API_KEY;
+      } else {
+        process.env.HONKBOX_API_KEY = previousApiKey;
+      }
+    }
   });
 },);

@@ -11,6 +11,7 @@
 import type { Kysely, } from "kysely";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
+import { clampMaxTokensToModelLimit, } from "./max-tokens";
 import { callWithFailover, } from "./providers/call-with-failover";
 import { buildFailoverList, resolveProvider, } from "./providers/registry";
 import type { GenerateRequest, GenerateResponse, } from "./providers/types";
@@ -103,7 +104,24 @@ export async function callWithResource(
   // Compose, not replace: the registry owns resolution order and failover;
   // the facade only guards quota before and accounts usage after.
   const callList = buildFailoverList(resolved.resolvedProviderName, opts.config,);
-  const response = await callWithFailover(callList, { ...req, apiKey: req.apiKey ?? resolved.resolvedApiKey, },);
+  // Do not pre-resolve one key for the whole chain: callWithFailover re-resolves
+  // per provider so a fallback never receives the primary's BYO secret, and
+  // allowUserApiKey:false is honoured on every hop.
+  // The resource provider/model is known here, so the requested budget is
+  // clamped to the model output ceiling before it reaches a provider.
+  const maxTokens = await clampMaxTokensToModelLimit({
+    requested: req.params.maxTokens,
+    db: opts.db,
+    provider: resolved.resolvedProviderName,
+    model: resolved.resolvedModel,
+  },);
+
+  const response = await callWithFailover(callList, {
+    ...req,
+    params: { ...req.params, maxTokens, },
+    resolveApiKey: resolved.resolveApiKey,
+  },);
+
   await quota.recordTokenUsage(record.id, response.usage?.totalTokens ?? 0,);
   if (opts.db) {
     await opts.db

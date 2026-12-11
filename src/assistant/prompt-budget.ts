@@ -10,9 +10,11 @@
  */
 
 import { ContextCompactor, } from "../generation/context-compactor";
+import { defaultTokenCount, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { PRIORITY, SECTION_LOSSLESSNESS, } from "./prompt/types";
 import type { Losslessness, PromptSectionReport, } from "./prompt/types";
+import { wrapSection, } from "./xml-utils";
 
 /**
  * Compact conversation history when prompt exceeds token budget.
@@ -76,6 +78,145 @@ export function applyBudgetDrops(
   }
 
   return { totalTokens: remaining, droppedTokens: 0, droppedSections, };
+}
+
+/** Marker prefixed to a partially trimmed history message. */
+const TRUNCATION_MARKER = "…[truncated]\n";
+/** Estimated tokens the bare marker costs. */
+const TRUNCATION_MARKER_TOKENS = defaultTokenCount(TRUNCATION_MARKER,);
+
+/** Grapheme segmenter when the runtime provides one (Bun does); else codepoints. */
+const GRAPHEME_SEGMENTER: Intl.Segmenter | undefined = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter(undefined, { granularity: "grapheme", },)
+  : undefined;
+
+/**
+ * Keep the newest `maxChars` UTF-16 units of `text` without splitting a
+ * grapheme cluster (ZWJ emoji, flags, combining marks) or a surrogate pair.
+ * A cluster cut by the boundary is dropped whole, so the result never
+ * exceeds `maxChars`. Falls back to surrogate-only handling when the
+ * runtime has no `Intl.Segmenter`.
+ * @param text
+ * @param maxChars
+ * @returns the tail of `text`
+ */
+function tailWithinChars(text: string, maxChars: number,): string {
+  if (maxChars <= 0) { return ""; }
+  if (text.length <= maxChars) { return text; }
+  let start = text.length - maxChars;
+  const code = text.charCodeAt(start,);
+  if (code >= 0xDC00 && code <= 0xDFFF) { start += 1; }
+  if (GRAPHEME_SEGMENTER) {
+    // Snap forward to the next grapheme boundary; if the cut is inside the
+    // last cluster there is no boundary left and the tail becomes empty.
+    let boundary = text.length;
+    for (const segment of GRAPHEME_SEGMENTER.segment(text,)) {
+      if (segment.index >= start) {
+        boundary = segment.index;
+        break;
+      }
+    }
+
+    start = boundary;
+  }
+
+  return text.slice(start,);
+}
+
+/**
+ * Trim one history message to at most `targetTokens` estimated tokens,
+ * keeping its newest content and prefixing the truncation marker. When the
+ * target cannot hold the marker plus any content, the bare marker is kept
+ * (the shortest representable truncation) rather than dropping the turn.
+ * @param content
+ * @param targetTokens
+ * @returns the trimmed content
+ */
+function truncateToTokens(content: string, targetTokens: number,): string {
+  const maxChars = Math.max(0, targetTokens * 4,);
+  if (maxChars <= TRUNCATION_MARKER.length) { return TRUNCATION_MARKER; }
+  return TRUNCATION_MARKER + tailWithinChars(content, maxChars - TRUNCATION_MARKER.length,);
+}
+
+/**
+ * Trim the OLDEST conversation-history messages until the prompt fits.
+ *
+ * Rank-0 sections are immune to {@link dropOverBudgetSections} by design, so
+ * a long chat history alone can still exceed the total budget. `sections` and
+ * `messages` are 1:1 lockstep and history arrives oldest-first, so walking
+ * forward drops the oldest turns first and keeps the most recent exchange.
+ *
+ * When dropping whole turns is still not enough (the newest surviving turn
+ * alone overflows), that boundary message is PARTIALLY trimmed instead of
+ * dropped: its oldest content is cut, its newest content kept, and the
+ * truncation marker prepended. The newest turn is therefore never fully
+ * dropped in favour of older text. Its section report is updated in lockstep
+ * (`chars`/`tokens`) so `sections[i]` still describes `messages[i]`.
+ *
+ * Truncation keeps the TAIL: the boundary turn is the oldest retained one, so
+ * its tail is the part contiguous with the newer kept turns, and when it is
+ * the newest turn the tail is the most recent context. The marker is prefixed
+ * because the omitted part is the older prefix. When the budget cannot even
+ * hold the marker, the bare marker is kept.
+ *
+ * This function only reclaims chat-history tokens, so it cannot make the
+ * prompt fit when rank-0 non-history sections alone already exceed the
+ * budget. The invariant after trimming is
+ * `totalTokens <= max(tokenBudget, nonHistoryTokens + markerTokens)`: history
+ * is either trimmed under budget or reduced to the bare marker, and any
+ * remaining excess is exactly what non-history content (plus the marker)
+ * costs beyond the budget.
+ * @param messages
+ * @param sections
+ * @param totalTokens
+ * @param tokenBudget
+ * @returns the remaining token total and the trimmed token count
+ */
+export function trimHistoryToBudget(
+  messages: GenerationMessage[],
+  sections: PromptSectionReport[],
+  totalTokens: number,
+  tokenBudget: number,
+): { totalTokens: number; droppedTokens: number } {
+  let remaining = totalTokens;
+  let droppedTokens = 0;
+  if (remaining <= tokenBudget) { return { totalTokens: remaining, droppedTokens, }; }
+
+  const history: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const section = sections[i];
+    if (section && !section.dropped && section.name === "chatHistory") { history.push(i,); }
+  }
+
+  // Drop oldest turns whole while a newer turn still remains.
+  let firstKept = 0;
+  while (remaining > tokenBudget && history.length - firstKept > 1) {
+    const section = sections[history[firstKept]!]!;
+    section.dropped = true;
+    remaining -= section.tokens;
+    droppedTokens += section.tokens;
+    firstKept++;
+  }
+
+  // The newest surviving turn is never dropped whole: split it instead.
+  if (remaining > tokenBudget && firstKept < history.length) {
+    const index = history[firstKept]!;
+    const section = sections[index]!;
+    const message = messages[index]!;
+    if (section.tokens > TRUNCATION_MARKER_TOKENS) {
+      const targetTokens = section.tokens - (remaining - tokenBudget);
+      const content = truncateToTokens(message.content, targetTokens,);
+      const tokens = defaultTokenCount(content,);
+      const reclaimed = section.tokens - tokens;
+      message.content = content;
+      section.chars = content.length;
+      section.tokens = tokens;
+      remaining -= reclaimed;
+      droppedTokens += reclaimed;
+    }
+  }
+
+  return { totalTokens: remaining, droppedTokens, };
 }
 
 /**
@@ -161,4 +302,37 @@ export function reorderPromptMessages(
   }
 
   return finalMessages;
+}
+
+/**
+ * Cap a prior-run recall prefix into a stable leading band.
+ *
+ * Summaries are newest first; the wrapper and the kept lines are byte-stable
+ * across turns, and older summaries collapse to one count line. Nothing here
+ * touches the generic chat-compaction path.
+ * @param prefix - wrapped prefix from `buildHarnessMemoryPrefix`
+ * @param tokenBudget - maximum tokens for the band
+ * @returns the capped prefix, or "" when there was none
+ */
+export function compactHarnessRecallPrefix(prefix: string, tokenBudget: number,): string {
+  if (!prefix) { return ""; }
+  const match = /^<prior-harness-runs>\s*([\s\S]*?)\s*<\/prior-harness-runs>$/.exec(prefix.trim(),);
+  if (!match) { return prefix; }
+
+  const lines = (match[1] ?? "").split("\n",).map((line,) => line.trim()).filter((line,) => line.length > 0);
+  const kept: string[] = [];
+  let tokens = defaultTokenCount("<prior-harness-runs></prior-harness-runs>",);
+  for (const line of lines) {
+    const cost = defaultTokenCount(line,);
+    if (kept.length > 0 && tokens + cost > tokenBudget) { break; }
+    kept.push(line,);
+    tokens += cost;
+  }
+
+  if (kept.length === lines.length) { return prefix; }
+  const omitted = lines.length - kept.length;
+  return wrapSection(
+    "prior-harness-runs",
+    `${kept.join("\n",)}\n- ${omitted} older run${omitted === 1 ? "" : "s"} omitted`,
+  );
 }

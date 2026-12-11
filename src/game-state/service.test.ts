@@ -6,9 +6,22 @@ import type { Kysely, } from "kysely";
 import { MessageRole, } from "../db/enums-core/messages";
 import type { DB, } from "../db/schema";
 import { createTestDb, type TestDb, } from "../test-utils/create-test-db";
-import { insertActors, insertChats, insertMessages, insertUsers, } from "../test-utils/insert-helpers";
+import {
+  insertActors,
+  insertChats,
+  insertGameStates,
+  insertLocations,
+  insertMessages,
+  insertUsers,
+  insertWorlds,
+} from "../test-utils/insert-helpers";
 import type { GameState, } from "./analyze";
 import { extractAndStore, getGameStateHistory, getLatestGameState, } from "./service";
+
+import { gameStateBlockSamples, resetCanvasCounters, } from "../observability/canvas-counters";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 function block(json: unknown,): string {
   return ["```game-state", JSON.stringify(json,), "```",].join("\n",);
@@ -33,6 +46,10 @@ describe("game-state service", () => {
     testDb = await createTestDb();
     database = testDb.db;
     const userId = await insertUsers(database, `game-state-user-${crypto.randomUUID()}`, "Game State User",);
+    const worldId = crypto.randomUUID();
+    await insertWorlds(database, userId, "game-state-world", { id: worldId, },);
+    await insertLocations(database, worldId, "loc-a", { id: "loc-a", },);
+    await insertLocations(database, worldId, "loc-b", { id: "loc-b", },);
     chatId = await insertChats(database, `game-state-chat-${crypto.randomUUID()}`, userId,);
     actorId = await insertActors(database, "Game State Narrator", {
       id: crypto.randomUUID(),
@@ -68,6 +85,30 @@ describe("game-state service", () => {
       expect(JSON.parse(row.state,),).toEqual(snapshot([entity("hero", 1, 2,),],),);
     });
 
+    it("stamps snapshots with the caller-provided location", async () => {
+      const userId = await insertUsers(database, `gs-stamp-${crypto.randomUUID()}`, "Stamp",);
+      const locatedChatId = await insertChats(database, `gs-stamp-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      const id = await extractAndStore({
+        database,
+        chatId: locatedChatId,
+        messageId: null,
+        content: block(snapshot([entity("hero", 1, 1,),],),),
+        locationId: "loc-a",
+      },);
+
+      expect(id,).not.toBeNull();
+      const row = await database
+        .selectFrom("game_states",)
+        .select("location_id",)
+        .where("id", "=", id as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.location_id,).toBe("loc-a",);
+    });
+
     it("returns null without inserting a row for malformed JSON", async () => {
       const content = "```game-state\n{not json```";
       const before = await getGameStateHistory({ database, chatId, },);
@@ -88,6 +129,34 @@ describe("game-state service", () => {
       expect(id,).toBeNull();
     });
 
+    it("counts stored and dropped blocks under allowlisted results", async () => {
+      resetCanvasCounters();
+      const dropped = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block({ grid: { width: 0, height: 5, }, entities: [], },),
+      },);
+
+      expect(dropped,).toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 0,], ["dropped", 1,],],);
+
+      const stored = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block(snapshot([entity("hero", 1, 2,),],),),
+      },);
+
+      expect(stored,).not.toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 1,], ["dropped", 1,],],);
+
+      const noBlock = await extractAndStore({ database, chatId, messageId, content: "plain narration", },);
+      expect(noBlock,).toBeNull();
+      expect(gameStateBlockSamples(),).toEqual([["stored", 1,], ["dropped", 1,],],);
+      resetCanvasCounters();
+    });
+
     it("returns null when the payload fails sanity checks", async () => {
       const badGrid = { grid: { width: 0, height: 5, }, entities: [], };
       expect(
@@ -100,10 +169,88 @@ describe("game-state service", () => {
       ).toBeNull();
     });
 
+    it("rejects entities that fail the shared schema at the trust boundary", async () => {
+      const before = await getGameStateHistory({ database, chatId, },);
+      const invalid = [
+        { grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },
+        { grid: { width: 10, height: 10, }, entities: [{ id: "x", name: "X", kind: "wizard", x: 1, y: 2, },], },
+        { grid: { width: 10, height: 10, }, entities: [], items: [{ id: "k", name: "Key", },], },
+      ];
+
+      for (const payload of invalid) {
+        const id = await extractAndStore({ database, chatId, messageId, content: block(payload,), },);
+        expect(id,).toBeNull();
+      }
+
+      const after = await getGameStateHistory({ database, chatId, },);
+      expect(after.length,).toBe(before.length,);
+    });
+
     it("returns null without throwing for valid JSON missing the grid", async () => {
       expect(
         await extractAndStore({ database, chatId, messageId, content: block({},), },),
       ).toBeNull();
+    });
+
+    it("returns null without throwing for top-level JSON null", async () => {
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(null,), },),
+      ).toBeNull();
+    });
+
+    it("returns null when an entity fails schema validation", async () => {
+      const before = await getGameStateHistory({ database, chatId, },);
+      const badKind = {
+        grid: { width: 10, height: 10, },
+        entities: [{ id: "hero", name: "entity-hero", kind: "dragon", x: 1, y: 1, },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badKind,), },),
+      ).toBeNull();
+
+      const badCoords = {
+        grid: { width: 10, height: 10, },
+        entities: [{ id: "hero", name: "entity-hero", kind: "npc", x: 1.5, y: 1, },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badCoords,), },),
+      ).toBeNull();
+
+      const after = await getGameStateHistory({ database, chatId, },);
+      expect(after.length,).toBe(before.length,);
+    });
+
+    it("returns null when an item fails schema validation", async () => {
+      const badItem = {
+        grid: { width: 10, height: 10, },
+        entities: [entity("hero", 1, 1,),],
+        items: [{ id: "key", },],
+      };
+
+      expect(
+        await extractAndStore({ database, chatId, messageId, content: block(badItem,), },),
+      ).toBeNull();
+    });
+
+    it("persists valid items alongside entities", async () => {
+      const item = { id: "key", name: "Brass key", x: 4, y: 1, };
+      const id = await extractAndStore({
+        database,
+        chatId,
+        messageId,
+        content: block({ ...snapshot([entity("hero", 1, 1,),],), items: [item,], },),
+      },);
+
+      expect(id,).not.toBeNull();
+      const row = await database
+        .selectFrom("game_states",)
+        .select("state",)
+        .where("id", "=", id as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(JSON.parse(row.state,),).toEqual({ ...snapshot([entity("hero", 1, 1,),],), items: [item,], },);
     });
   });
 
@@ -131,6 +278,95 @@ describe("game-state service", () => {
         added: ["hero",],
         removed: [],
       },);
+    });
+
+    it("ignores snapshots from a previous location but keeps history", async () => {
+      const userId = await insertUsers(database, `gs-loc-${crypto.randomUUID()}`, "Located",);
+      const locatedChatId = await insertChats(database, `gs-loc-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      const oldId = await insertGameStates(database, locatedChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 1, 1,),],),),
+        location_id: "loc-a",
+      },);
+
+      const before = await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-a", },);
+      expect(before?.state.entities,).toEqual([entity("hero", 1, 1,),],);
+
+      expect(await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-b", },),).toBeNull();
+      expect((await getGameStateHistory({ database, chatId: locatedChatId, },)).map((r,) => r.id),).toContain(oldId,);
+
+      await insertGameStates(database, locatedChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 9, 9,),],),),
+        location_id: "loc-b",
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: locatedChatId, locationId: "loc-b", },);
+      expect(latest?.state.entities,).toEqual([entity("hero", 9, 9,),],);
+      expect(latest?.analysis?.added,).toEqual(["hero",],);
+    });
+
+    it("serves legacy NULL-location snapshots, also when the chat has a location", async () => {
+      const userId = await insertUsers(database, `gs-null-${crypto.randomUUID()}`, "Null",);
+      const chatIdLegacy = await insertChats(database, `gs-null-${crypto.randomUUID()}`, userId,);
+      await insertGameStates(database, chatIdLegacy, {
+        state: JSON.stringify(snapshot([entity("hero", 4, 4,),],),),
+      },);
+
+      expect((await getLatestGameState({ database, chatId: chatIdLegacy, },))?.state.entities,)
+        .toEqual([entity("hero", 4, 4,),],);
+
+      // Legacy fallback: NULL-location rows stay reachable through a scoped
+      // lookup, even though the chat itself carries a location.
+      expect((await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },))?.state.entities,)
+        .toEqual([entity("hero", 4, 4,),],);
+    });
+
+    it("a location-scoped row wins over an equally recent legacy NULL-location row", async () => {
+      const userId = await insertUsers(database, `gs-mix-${crypto.randomUUID()}`, "Mixed",);
+      const mixedChatId = await insertChats(database, `gs-mix-${crypto.randomUUID()}`, userId, {
+        current_location_id: "loc-a",
+      },);
+
+      await insertGameStates(database, mixedChatId, {
+        state: JSON.stringify(snapshot([entity("legacy", 1, 1,),],),),
+      },);
+
+      await insertGameStates(database, mixedChatId, {
+        state: JSON.stringify(snapshot([entity("scoped", 2, 2,),],),),
+        location_id: "loc-a",
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: mixedChatId, locationId: "loc-a", },);
+      expect(latest?.state.entities,).toEqual([entity("scoped", 2, 2,),],);
+    });
+
+    it("degrades a legacy invalid row to null instead of a 5xx response", async () => {
+      const userId = await insertUsers(database, `gs-legacy-${crypto.randomUUID()}`, "Legacy",);
+      const legacyChatId = await insertChats(database, `gs-legacy-${crypto.randomUUID()}`, userId,);
+      await insertGameStates(database, legacyChatId, {
+        state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
+      },);
+
+      expect(await getLatestGameState({ database, chatId: legacyChatId, },),).toBeNull();
+    });
+
+    it("serves the latest state when only the previous row is corrupt", async () => {
+      const userId = await insertUsers(database, `gs-prev-${crypto.randomUUID()}`, "Prev",);
+      const prevChatId = await insertChats(database, `gs-prev-${crypto.randomUUID()}`, userId,);
+      await insertGameStates(database, prevChatId, {
+        state: JSON.stringify({ grid: { width: 10, height: 10, }, entities: [{ id: "x", },], },),
+      },);
+
+      await insertGameStates(database, prevChatId, {
+        state: JSON.stringify(snapshot([entity("hero", 3, 3,),],),),
+      },);
+
+      const latest = await getLatestGameState({ database, chatId: prevChatId, },);
+      expect(latest?.state.entities,).toEqual([entity("hero", 3, 3,),],);
+      // The corrupt predecessor is ignored, so the diff degrades to first-state.
+      expect(latest?.analysis,).toEqual({ movements: [], added: ["hero",], removed: [], },);
     });
 
     it("diffs the latest state against the previous row", async () => {
@@ -197,6 +433,53 @@ describe("game-state service", () => {
         expect(typeof row.createdAt,).toBe("string",);
         expect(row.messageId,).toBeNull();
       }
+    });
+  });
+
+  describe("location scoping", () => {
+    it("stores location_id and scopes the latest-row lookup by location", async () => {
+      const userId = await insertUsers(database, `gs-loc-${crypto.randomUUID()}`, "Loc",);
+      const locChatId = await insertChats(database, `gs-loc-${crypto.randomUUID()}`, userId,);
+
+      const chatWide = await extractAndStore({
+        database,
+        chatId: locChatId,
+        messageId: null,
+        content: block(snapshot([entity("hero", 0, 0,),],),),
+      },);
+
+      expect(chatWide,).not.toBeNull();
+
+      const scoped = await extractAndStore({
+        database,
+        chatId: locChatId,
+        messageId: null,
+        locationId: "loc-a",
+        content: block(snapshot([entity("hero", 9, 9,),],),),
+      },);
+
+      expect(scoped,).not.toBeNull();
+
+      const stored = await database
+        .selectFrom("game_states",)
+        .select("location_id",)
+        .where("id", "=", scoped as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(stored.location_id,).toBe("loc-a",);
+
+      // Unscoped lookup stays chat-wide: the newest row overall wins.
+      const latest = await getLatestGameState({ database, chatId: locChatId, },);
+      expect(JSON.parse(JSON.stringify(latest?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
+
+      // Scoped lookup sees only its own location rows.
+      const atA = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-a", },);
+      expect(JSON.parse(JSON.stringify(atA?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
+
+      // Rows from other locations never win the view; the legacy chat-wide
+      // row remains visible as the fallback.
+      const atB = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-b", },);
+      expect(atB?.state.entities,).toEqual([entity("hero", 0, 0,),],);
     });
   });
 });

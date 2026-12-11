@@ -109,6 +109,31 @@
           ></textarea>
         </div>
         <div class="form-group">
+          <label class="form-label" for="char-voice-desc">Voice Description</label>
+          <textarea
+            class="form-input form-textarea"
+            name="voiceDescription"
+            id="char-voice-desc"
+            rows="2"
+            maxlength="2000"
+            placeholder="Natural-language voice direction (optional)..."
+          ></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="create-voice-file">Voice Sample</label>
+          <input type="hidden" name="voiceSampleAssetId" id="create-voice-id" value="" />
+          <label class="btn btn-secondary" style="cursor: pointer"><span>Upload Audio</span>
+            <input
+              type="file"
+              accept="audio/*"
+              style="display: none"
+              id="create-voice-file"
+              x-on:change="window.uploadVoiceSample($event.target, 'create-voice-id')"
+            />
+          </label>
+          <p class="form-hint" id="create-voice-id-hint">Optional — upload an audio file, no pasted ID needed.</p>
+        </div>
+        <div class="form-group">
           <label class="form-label" for="char-tags">{{{ t("characters.tags") }}}</label>
           <input
             class="form-input"

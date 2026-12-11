@@ -178,6 +178,10 @@ export interface StoryStateComponent {
   turnDetailLoading: boolean;
   /** True once the chat-context-refresh listener is attached (init guard). */
   _storyRefreshBound?: boolean;
+  /** Listener installed by init(); removed in destroy(). */
+  _onRefresh?: () => void;
+  /** Identity token of the in-flight refresh; loaders drop stale writes. */
+  _refreshToken?: { chatId: string };
   /** Live story-state SSE subscription (null when offline/unsupported). */
   _storyStream: EventSource | null;
   /** World the open story-state subscription belongs to (null when offline). */
@@ -187,6 +191,8 @@ export interface StoryStateComponent {
   /** Close the story-state stream (chat switch / teardown). */
   disconnectStoryStream(): void;
   init(): Promise<void>;
+  /** Alpine teardown hook: removes the chat-context-refresh listener. */
+  destroy(): void;
   refresh(): Promise<void>;
   turnForMessage(messageId: string,): StoryTurnMeta | null;
   questProgressPct(quest: StoryQuest,): number;

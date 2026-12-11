@@ -188,3 +188,34 @@ describe("GET /api/chats/:id/encryption-key — tier gate", () => {
     expect([401, 404,],).toContain(res.status,);
   });
 });
+
+describe("GET /api/chats/:id/encryption-key — encryption disabled", () => {
+  test("returns 501 when no server master key is loaded", async () => {
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+    try {
+      await insertChat("chat-no-smk-001", "standard",);
+      const res = await callKeyEndpoint("chat-no-smk-001",);
+      expect(res.status,).toBe(501,);
+    } finally {
+      await initSmk({
+        serverEncryptionKey: VALID_HEX_KEY,
+        required: false,
+        compressThreshold: 128,
+        compressAlgorithm: "gzip",
+      },);
+    }
+  });
+});
+
+describe("GET /api/encryption/status", () => {
+  test("reports encryption and anonymous-mode state", async () => {
+    const res = await app.handle(
+      new Request("http://localhost/api/encryption/status", { method: "GET", },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { encryptionEnabled?: boolean; anonymousMode?: boolean };
+    expect(body.encryptionEnabled,).toBe(true,);
+    expect(typeof body.anonymousMode,).toBe("boolean",);
+  });
+});

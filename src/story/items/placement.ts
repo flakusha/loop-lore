@@ -4,6 +4,7 @@
 /** World-scoped item placement and location lookup. */
 import { ItemCategory, ItemRarity, ItemVisibility, StackableState, } from "../../db/enums";
 import { safeJsonStringify, uid, } from "../../utils";
+import { encodeProperties, } from "./instance-state";
 import type { DurabilityOverride, ItemState, } from "./types";
 import { ItemWorldMismatchError, UniqueItemAlreadyExistsError, } from "./types";
 
@@ -46,11 +47,6 @@ function durabilityValues(
   const requestedCurrent = override?.current ?? max;
   const current = Number.isFinite(requestedCurrent,) ? Math.min(Math.max(0, requestedCurrent,), max,) : max;
   return { current, max, };
-}
-
-function encodeProperties(properties: Record<string, unknown>,): string {
-  const result = safeJsonStringify(properties,);
-  return result.ok ? result.value : "{}";
 }
 
 /**

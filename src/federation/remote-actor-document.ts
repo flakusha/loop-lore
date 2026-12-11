@@ -10,7 +10,7 @@
  * document that does not carry an absolute `id`, a known actor `type`, and an
  * absolute `inbox` is rejected outright rather than partially trusted.
  */
-import { safeJsonParse, } from "../utils";
+import { isRecord, safeJsonParse, } from "../utils";
 
 /** Public key advertised by an actor document, if any. */
 export interface RemoteActorKey {
@@ -82,7 +82,7 @@ export function parseActorDocument(body: string,): RemoteActorDocument | null {
 /** Parse a JSON object body, returning null on any parse/shape failure. */
 export function parseJsonObject(body: string,): Record<string, unknown> | null {
   const parsed = safeJsonParse<unknown>(body,);
-  return parsed.ok && isObjectLike(parsed.value,) ? parsed.value : null;
+  return parsed.ok && isRecord(parsed.value,) ? parsed.value : null;
 }
 
 /** `outbox`/`followers` must be absolute http(s) URLs when present. */
@@ -98,7 +98,7 @@ function actorUrl(doc: Record<string, unknown>,): string | null {
   if (!Array.isArray(doc.url,)) { return null; }
   for (const entry of doc.url) {
     if (typeof entry === "string" && /^https?:\/\//i.test(entry,)) { return entry; }
-    if (isObjectLike(entry,)) {
+    if (isRecord(entry,)) {
       const href = stringField(entry, "href",);
       if (href && /^https?:\/\//i.test(href,)) { return href; }
     }
@@ -109,18 +109,13 @@ function actorUrl(doc: Record<string, unknown>,): string | null {
 
 /** Narrow the `publicKey` object, keeping PEM and JWK forms. */
 function parsePublicKey(value: unknown,): RemoteActorKey | null {
-  if (!isObjectLike(value,)) { return null; }
+  if (!isRecord(value,)) { return null; }
   return {
     id: stringField(value, "id",),
     owner: stringField(value, "owner",),
     pem: stringField(value, "publicKeyPem",),
-    jwk: isObjectLike(value.publicKeyJwk,) ? value.publicKeyJwk : null,
+    jwk: isRecord(value.publicKeyJwk,) ? value.publicKeyJwk : null,
   };
-}
-
-/** True for non-null, non-array objects. */
-export function isObjectLike(value: unknown,): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value,);
 }
 
 /** Read a non-empty string field. */

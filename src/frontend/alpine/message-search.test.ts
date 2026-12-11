@@ -9,7 +9,7 @@ import { messageSearch, } from "./message-search";
 // DOM-touching highlight/scroll helpers are stubbed per-context below, so no
 // document stubbing is needed and CSS.escape is never reached.
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -45,6 +45,7 @@ function searchCtx(overrides: Record<string, unknown> = {},): Record<string, unk
     _msgSearchIndex: 0,
     _msgSearchLoading: false,
     _msgSearchDebounce: null,
+    _msgSearchToken: 0,
     $refs: {},
     applyMessageSearchHighlights: mock(() => {},),
     applySearchMatchActive: mock(() => {},),
@@ -71,10 +72,10 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("maps results and totals on success", async () => {
-    mockFetch(200, { results: [{ messageId: "m1", }, { messageId: "m2", },], total: 2, },);
+    mockFetch(200, { messages: [{ messageId: "m1", }, { messageId: "m2", },], },);
     const ctx = searchCtx({ _msgSearchQuery: "hello", },);
     await messageSearch.runMessageSearch!.call(ctx,);
-    expect(fetchCalls[0]!.url,).toContain("/api/v1/messages/search?chatId=chat-1&q=hello&limit=50",);
+    expect(fetchCalls[0]!.url,).toContain("/api/v1/search?chatId=chat-1&q=hello&limit=50",);
     expect(ctx._msgSearchMatches,).toEqual(["m1", "m2",],);
     expect(ctx._msgSearchTotal,).toBe(2,);
     expect(ctx._msgSearchIndex,).toBe(0,);
@@ -84,7 +85,7 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("defaults the total to the match count", async () => {
-    mockFetch(200, { results: [{ messageId: "m1", },], },);
+    mockFetch(200, { messages: [{ messageId: "m1", },], },);
     const ctx = searchCtx({ _msgSearchQuery: "x", },);
     await messageSearch.runMessageSearch!.call(ctx,);
     expect(ctx._msgSearchTotal,).toBe(1,);
@@ -111,11 +112,46 @@ describeOrSkip("messageSearch.runMessageSearch", () => {
   });
 
   test("encodes chat ids and unicode queries", async () => {
-    mockFetch(200, { results: [], total: 0, },);
+    mockFetch(200, { messages: [], },);
     const ctx = searchCtx({ activeChat: "chat/1", _msgSearchQuery: "酒場", },);
     await messageSearch.runMessageSearch!.call(ctx,);
     expect(fetchCalls[0]!.url,).toContain(`chatId=${encodeURIComponent("chat/1",)}`,);
     expect(fetchCalls[0]!.url,).toContain(`q=${encodeURIComponent("酒場",)}`,);
+  });
+
+  // Regression: an older query's response landing after a newer one used to
+  // overwrite the matches with its stale result set.
+  test("drops a stale response when a newer query supersedes it", async () => {
+    const { promise: gate, resolve: open, } = Promise.withResolvers<void>();
+    fetchHandler = (url,) => {
+      if (url.includes("q=old",)) {
+        return gate.then(() => Response.json({ messages: [{ messageId: "stale", },], },));
+      }
+
+      return Promise.resolve(Response.json({ messages: [{ messageId: "fresh", },], },),);
+    };
+
+    const ctx = searchCtx({ _msgSearchQuery: "old", },);
+    const stale = messageSearch.runMessageSearch!.call(ctx,);
+    ctx._msgSearchQuery = "fresh";
+    await messageSearch.runMessageSearch!.call(ctx,);
+    open();
+    await stale;
+
+    expect(ctx._msgSearchMatches,).toEqual(["fresh",],);
+    expect(ctx._msgSearchLoading,).toBe(false,);
+  });
+
+  // Regression: a response for the chat the user already left must not
+  // highlight or scroll against the new chat's list.
+  test("drops a response after the active chat changed", async () => {
+    fetchHandler = () => Promise.resolve(Response.json({ messages: [{ messageId: "a", },], },),);
+    const ctx = searchCtx({ _msgSearchQuery: "x", },);
+    const pending = messageSearch.runMessageSearch!.call(ctx,);
+    ctx.activeChat = "chat-2";
+    await pending;
+    expect(ctx._msgSearchMatches,).toEqual([],);
+    expect(ctx._msgSearchLoading,).toBe(false,);
   });
 },);
 
@@ -296,6 +332,7 @@ function rawCtx(overrides: Record<string, unknown> = {},): Record<string, unknow
     _msgSearchIndex: 0,
     _msgSearchLoading: false,
     _msgSearchDebounce: null,
+    _msgSearchToken: 0,
     $refs: {},
     applyMessageSearchHighlights: mock(() => {},),
     applySearchMatchActive: mock(() => {},),
@@ -340,6 +377,27 @@ describeOrSkip("messageSearch highlight helpers (real implementations)", () => {
     const ctx = rawCtx({ _msgSearchMatches: [], $refs: { messageList: scope, }, },);
     messageSearch.applyMessageSearchHighlights!.call(ctx,);
     expect(stale.classes.has("search-match",),).toBe(false,);
+  });
+
+  // Regression: a non-empty search used to leave the previous query's
+  // .search-match classes on bubbles that no longer match.
+  test("applyMessageSearchHighlights clears previous marks before re-marking", () => {
+    const staleMark = fakeElement(["search-match",],);
+    const fresh = fakeElement();
+    const scope = fakeScope({
+      ".search-match": [staleMark,],
+      '[data-message-id="m2"]': [fresh,],
+    },);
+
+    const ctx = rawCtx({
+      _msgSearchMatches: ["m2",],
+      $refs: { messageList: scope, },
+      applySearchMatchActive: mock(() => {},),
+    },);
+
+    messageSearch.applyMessageSearchHighlights!.call(ctx,);
+    expect(staleMark.classes.has("search-match",),).toBe(false,);
+    expect(fresh.classes.has("search-match",),).toBe(true,);
   });
 
   test("applyMessageSearchHighlights falls back to document without $refs.messageList", () => {

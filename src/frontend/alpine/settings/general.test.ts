@@ -11,6 +11,7 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { describeOrSkip, } from "../../../test-utils/isolate-only";
 import { t, } from "../i18n";
 import { general, } from "./general";
 
@@ -28,6 +29,7 @@ interface Consent {
 interface Host {
   theme: string;
   locale: string;
+  contentLocale: string;
   enterToSend: boolean;
   autoScroll: boolean;
   inlinePreview: boolean;
@@ -126,6 +128,7 @@ function installDocument(): void {
     },
     body: {
       append: (el: unknown,) => void appendedElements.push(el,),
+      classList: { toggle: (_name: string, _on: boolean,) => {}, },
     },
   };
 }
@@ -134,6 +137,7 @@ function freshHost(): Host {
   const host: Host = {
     theme: "default",
     locale: "en",
+    contentLocale: "",
     enterToSend: true,
     autoScroll: true,
     inlinePreview: true,
@@ -238,7 +242,7 @@ afterEach(() => {
 
 describe("settings general init", () => {
   test("restores the six persisted preferences from localStorage", async () => {
-    storage.set("theme-reference", "no-icons",);
+    storage.set("theme-preference", "no-icons",);
     storage.set("locale", "fr",);
     storage.set("chat-enter-to-send", "0",);
     storage.set("chat-auto-scroll", "0",);
@@ -309,6 +313,33 @@ describe("settings general init", () => {
     expect(urls,).toContain("/api/v1/settings",);
     expect(host.pendingRestartLoads,).toBe(1,);
     expect(host.quotaStateLoads,).toBe(1,);
+  });
+
+  test("an account ignores device-local prefs in favour of server settings", async () => {
+    globalThis.__USER_ID = "user-1";
+    storage.set("theme-preference", "no-icons",);
+    storage.set("locale", "fr",);
+    storage.set("chat-enter-to-send", "0",);
+    handler = async (url: string,) => {
+      if (url === "/api/v1/settings") {
+        return Response.json({ theme: "dark", locale: "de", enterToSend: true, },);
+      }
+
+      return Response.json({},);
+    };
+
+    const host = freshHost();
+    host.loadLocales = async () => {};
+    host.loadProviders = async () => {};
+    host.loadNsfwConsent = async () => {};
+    host.loadPendingRestart = async () => {};
+    host.loadQuotaState = async () => {};
+
+    await host.init();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.locale,).toBe("de",);
+    expect(host.enterToSend,).toBe(true,);
   });
 });
 
@@ -413,6 +444,26 @@ describe("settings general loadSettings", () => {
 
     expect(host.loaded,).toBe(true,);
     expect(host.displayName,).toBe("",);
+  });
+
+  test("hydrates false and empty-string preferences from the account", async () => {
+    handler = async () =>
+      Response.json({
+        theme: "dark",
+        contentLocale: "",
+        enterToSend: false,
+        autoScroll: false,
+        inlinePreview: false,
+      },);
+
+    const host = freshHost();
+    await host.loadSettings();
+
+    expect(host.theme,).toBe("dark",);
+    expect(host.contentLocale,).toBe("",);
+    expect(host.enterToSend,).toBe(false,);
+    expect(host.autoScroll,).toBe(false,);
+    expect(host.inlinePreview,).toBe(false,);
   });
 });
 
@@ -600,7 +651,10 @@ describe("settings general onNsfwBlurChange", () => {
 
 // ── nsfwRestrictionText ──────────────────────────────────────────────
 
-describe("settings general nsfwRestrictionText", () => {
+// ISOLATED-only (nsfwRestrictionText + exportAllData): these tests depend on
+// the ambient locale catalog and swap fetch/document per test; a shared-
+// process --concurrent run interleaves other files and breaks both.
+describeOrSkip("settings general nsfwRestrictionText", () => {
   test("is empty without a consent state", () => {
     const host = freshHost();
     expect(host.nsfwRestrictionText(),).toBe("",);
@@ -675,7 +729,7 @@ describe("settings general nsfwRestrictionText", () => {
 
     expect(host.nsfwRestrictionText(),).toBe("None",);
   });
-});
+},);
 
 // ── saveGeneral ──────────────────────────────────────────────────────
 
@@ -695,6 +749,7 @@ describe("settings general saveGeneral", () => {
       birthDate: "1990-01-02",
       theme: "no-icons",
       locale: "de",
+      contentLocale: "",
     },);
   });
 });
@@ -719,7 +774,7 @@ describe("settings general onLocaleChange", () => {
 
 // ── exportAllData ────────────────────────────────────────────────────
 
-describe("settings general exportAllData", () => {
+describeOrSkip("settings general exportAllData", () => {
   test("downloads the export archive and confirms with a toast", async () => {
     handler = async () => new Response("zip-bytes", { status: 200, },);
 
@@ -753,7 +808,7 @@ describe("settings general exportAllData", () => {
 
     expect(toasts[0],).toEqual({ type: "error", message: "Export failed", },);
   });
-});
+},);
 
 // ── onConfirmDeleteInput ─────────────────────────────────────────────
 

@@ -15,7 +15,8 @@
 import type { Kysely, } from "kysely";
 import fs from "node:fs";
 import { resolveModelRole, } from "../../admin/model-roles";
-import { getHealthCache, } from "../../admin/provider-health";
+import { getHealthCache, hasLlmCapableModel, } from "../../admin/provider-health";
+import { resolveInstancePath, } from "../../config/instance-path";
 import {
   isDevEnv,
   MIN_PII_SECRET_LENGTH,
@@ -24,6 +25,7 @@ import {
   resolveTelemetryPiiSecret,
 } from "../../config/load/pii-safety";
 import type { Config, } from "../../config/schema";
+import { resolveInstanceDir, } from "../../config/state-dir";
 import { isEncryptionEnabled, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
 import { getNativeStatus, } from "../../native/loader";
@@ -69,15 +71,33 @@ function piiCheck(config: Config,): SetupCheck {
   return { id: "env.pii", ok: true, };
 }
 
-/** At least one registered provider is healthy (reads the health cache only). */
+/** At least one registered provider is healthy with an LLM-capable catalog. */
 function providerHealthCheck(): SetupCheck {
   const cache = getHealthCache();
   if (cache.length === 0) {
     return { id: "provider.health", ok: false, hint: "No provider configured — connect one to enable generation.", };
   }
 
-  if (cache.some((provider,) => provider.status === "healthy")) {
+  if (cache.some((provider,) => provider.status === "healthy" && hasLlmCapableModel(provider.models,))) {
     return { id: "provider.health", ok: true, };
+  }
+
+  // Reachable but chat-incapable: the catalog reports entries yet none of
+  // kind llm (e.g. an SD-only honkbox box). Name that specifically instead
+  // of the generic unreachable hint.
+  const sdOnly = cache
+    .filter((provider,) =>
+      provider.status === "healthy" && (provider.models?.length ?? 0) > 0 && !hasLlmCapableModel(provider.models,)
+    )
+    .map((provider,) => provider.name)
+    .join(", ",);
+
+  if (sdOnly.length > 0) {
+    return {
+      id: "provider.health",
+      ok: false,
+      hint: `Provider reachable but the catalog has no LLM-capable entry (kind llm) — ${sdOnly} cannot serve chat.`,
+    };
   }
 
   const failing = cache
@@ -92,15 +112,48 @@ function providerHealthCheck(): SetupCheck {
 function smkCheck(): SetupCheck {
   return isEncryptionEnabled()
     ? { id: "smk", ok: true, }
-    : { id: "smk", ok: false, hint: "Message encryption is disabled (no SERVER_ENCRYPTION_KEY).", };
+    : {
+      id: "smk",
+      ok: false,
+      hint: "SERVER_ENCRYPTION_KEY (encryption.serverEncryptionKey) is not set: new chats default to the standard " +
+        "tier and writes to them are refused until it is set.",
+    };
 }
 
-/** The `main` model role resolves to a provider AND a model. */
+/** The `main` model role resolves to a provider AND an LLM-capable model entry. */
 async function modelRoleCheck(config: Config, db?: Kysely<DB>,): Promise<SetupCheck> {
   const resolved = await resolveModelRole("main", config, db as Kysely<DB>,);
-  return resolved.provider && resolved.model
-    ? { id: "model.roles", ok: true, }
-    : { id: "model.roles", ok: false, hint: "Set the main model role to a provider and model.", };
+  if (!resolved.provider || !resolved.model) {
+    return { id: "model.roles", ok: false, hint: "Set the main model role to a provider and model.", };
+  }
+
+  // Chat readiness needs an LLM-capable catalog entry behind the role, not
+  // just a resolvable assignment: an SD-only honkbox catalog resolves to a
+  // model it cannot serve chat with.
+  const cached = getHealthCache().find((provider,) => provider.name === resolved.provider);
+  if (cached && (cached.models?.length ?? 0) > 0) {
+    if (!hasLlmCapableModel(cached.models,)) {
+      return {
+        id: "model.roles",
+        ok: false,
+        hint: `The ${resolved.provider} catalog has no LLM-capable entry (kind llm) — it cannot serve chat.`,
+      };
+    }
+
+    // A resolvable assignment onto an explicitly non-LLM entry (e.g. an SD
+    // checkpoint in a mixed catalog) is equally unchat-capable.
+    const assigned = cached.models?.find((m,) => m.id === resolved.model);
+    if (assigned && !hasLlmCapableModel([assigned,],)) {
+      return {
+        id: "model.roles",
+        ok: false,
+        hint:
+          `The ${resolved.provider} model "${resolved.model}" is not LLM-capable (kind llm) — it cannot serve chat.`,
+      };
+    }
+  }
+
+  return { id: "model.roles", ok: true, };
 }
 
 /** The precompiled native module is loaded (falls back to pure JS otherwise). */
@@ -117,7 +170,16 @@ function nativeCheck(): SetupCheck {
 /** TLS key + certificate files exist. Never generates them — this is a read. */
 function tlsCheck(config: Config,): SetupCheck {
   const tls = config.server?.tls;
-  const ok = !!tls && fs.existsSync(tls.key,) && fs.existsSync(tls.cert,);
+  let ok = false;
+  if (tls) {
+    // Match boot provisioning: re-anchor relative / `${DATA_DIR}` paths onto
+    // the runtime instance dir; absolute operator paths are used verbatim.
+    const instanceDir = resolveInstanceDir(process.env, config.server,);
+    const key = resolveInstancePath(tls.key, { instanceDir, },);
+    const cert = resolveInstancePath(tls.cert, { instanceDir, },);
+    ok = fs.existsSync(key,) && fs.existsSync(cert,);
+  }
+
   return ok
     ? { id: "tls", ok: true, }
     : { id: "tls", ok: false, hint: "TLS certificate files are missing.", };

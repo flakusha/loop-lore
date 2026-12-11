@@ -6,31 +6,18 @@
 // Watches configs/ directory for changes and reloads domain configs
 // without restarting the application.
 
-import { createLogger, } from "@/logger";
 import { type FSWatcher, watch, } from "node:fs";
+import { createLogger, } from "../logger";
+import { DOMAIN_CONFIG_EXTENSIONS, DOMAINS, } from "./load/constants";
 import { type Config, } from "./schema";
 
-const log = createLogger({ level: "info", },);
-
-// Domain config file patterns
-const DOMAIN_CONFIG_EXTENSIONS = [".yaml", ".yml", ".toml",];
-const DOMAINS = [
-  "server",
-  "database",
-  "assets",
-  "logging",
-  "tui",
-  "docs",
-  "auth",
-  "transport",
-  "messages",
-  "nsfw",
-  "generation",
-  "byokey",
-  "encryption",
-  "headers",
-  "web",
-] as const;
+// Lazy: createLogger() installs the process root logger, which must not happen
+// as an import side effect before the app configures logging.
+let log: ReturnType<typeof createLogger> | null = null;
+function logger(): ReturnType<typeof createLogger> {
+  log ??= createLogger({ level: "info", },);
+  return log;
+}
 
 type DomainReloadCallback = (domain: string, config: Config,) => void;
 
@@ -56,22 +43,22 @@ function watchDomainConfigs(configsDir: string, onReload: DomainReloadCallback,)
 
     if (!domain) { return; }
 
-    log.info(`Domain config changed: ${filename} (${domain})`,);
+    logger().info(`Domain config changed: ${filename} (${domain})`,);
 
     // Reload the domain config
     // Dynamic import to avoid circular dependencies
     void import("./load").then(({ loadConfig, },) => {
       const config = loadConfig();
       onReload(domain, config,);
-      log.info(`Reloaded domain config: ${domain}`,);
+      logger().info(`Reloaded domain config: ${domain}`,);
     },).catch((error,) => {
-      log.error(
+      logger().error(
         `Failed to reload domain config ${domain}: ${error instanceof Error ? error.message : String(error,)}`,
       );
     },);
   },);
 
-  log.info(`Watching domain configs in ${configsDir}`,);
+  logger().info(`Watching domain configs in ${configsDir}`,);
   return watcher;
 }
 
@@ -81,7 +68,7 @@ function watchDomainConfigs(configsDir: string, onReload: DomainReloadCallback,)
  */
 function stopWatchingDomainConfigs(watcher: FSWatcher,): void {
   watcher.close();
-  log.info("Stopped watching domain configs",);
+  logger().info("Stopped watching domain configs",);
 }
 
 export { stopWatchingDomainConfigs, watchDomainConfigs, };

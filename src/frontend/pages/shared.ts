@@ -4,6 +4,7 @@
 // ── Partials fetch helper ───────────────────────────────────
 // Partials routes require HX-Request header to prevent direct navigation
 
+import { safeResponseJson, } from "../../utils";
 import { log as rootLog, } from "../alpine/logger";
 import { feFetch, } from "../fe-fetch";
 import { escapeHtml, } from "../html-escape";
@@ -28,7 +29,6 @@ export async function fetchPartial(path: string,): Promise<string | null> {
 // Escapes `& < > " '` — safe for text nodes AND quoted attribute values.
 // Re-exported from the canonical helper so callers in this module tree and
 // the chat renderers share one implementation.
-export { escapeHtml, };
 
 /**
  * @param bytes
@@ -85,6 +85,7 @@ export function filterCards(opts: FilterCardsOptions,): void {
       if (opts.emptyStyle) { empty.style.cssText = opts.emptyStyle; }
       else { empty.style.padding = "var(--space-12)"; }
 
+      // eslint-disable-next-line no-restricted-syntax -- emptyIcon/emptyTitle escapeHtml-d; only static page-supplied copy otherwise
       empty.innerHTML = `<div class="icon">${escapeHtml(opts.emptyIcon,)}</div><div class="title">${
         escapeHtml(opts.emptyTitle,)
       }</div>`;
@@ -129,7 +130,11 @@ export function filterActors(actors: any[], q: string, limit = 20,): any[] {
  */
 export async function getErrorMessage(res: Response, fallback: string,): Promise<string> {
   try {
-    const e = await res.json();
+    const e = await safeResponseJson(res,) as Record<string, any>;
+    if (e === null) {
+      throw new Error("Malformed JSON response",);
+    }
+
     return e?.message || e?.error || fallback;
   } catch {
     return fallback;
@@ -181,7 +186,12 @@ globalThis.filterBar = function() {
         try {
           const res = await feFetch("/api/v1/tag-autocomplete",);
           if (!res.ok) { return; }
-          const { tags, } = (await res.json()) as { tags: string[] };
+          const body = await safeResponseJson(res,) as Record<string, any>;
+          if (body === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          const { tags, } = body as { tags: string[] };
           (this as unknown as { tagOptions: string[] }).tagOptions = tags;
         } catch {
           // Vocabulary stays empty; the facet still renders with "all".

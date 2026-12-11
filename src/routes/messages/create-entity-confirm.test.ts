@@ -21,9 +21,9 @@ import { createEntityConfirmRoutes, } from "./create-entity-confirm";
  * @param db
  * @param userId
  */
-function createApp(db: Kysely<DB>, userId: string | null,): Elysia {
+function createApp(db: Kysely<DB>, userId: string | null, userRole: string | null = "user",): Elysia {
   return new Elysia({ name: "test-create-entity-confirm", },)
-    .derive(() => ({ userId, }))
+    .derive(() => ({ userId, userRole, }))
     .use(createEntityConfirmRoutes({ database: db, config: {} as never, },),) as unknown as Elysia;
 }
 

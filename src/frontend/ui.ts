@@ -6,6 +6,7 @@
 /** Vanilla UI helpers — sidebar, toast, theme, modals on non-chat pages. */
 import { trapFocus, } from "./alpine/focus";
 import { eventCurrentTarget, eventTarget, } from "./dom";
+import { readLocal, writeLocal, } from "./storage";
 
 // ── Sidebar ──────────────────────────────────────────────────
 
@@ -80,6 +81,7 @@ export function showToast(type: string, message: string,): void {
   close.className = "close";
   close.type = "button";
   close.setAttribute("aria-label", "Dismiss notification",);
+  // eslint-disable-next-line no-restricted-syntax -- static entity literal, no data interpolation
   close.innerHTML = "&times;";
 
   const dismiss = (): void => {
@@ -188,11 +190,11 @@ export function applyTheme(themeId: string,): void {
   }
 
   document.body.classList.toggle("theme-no-icons", themeId === "no-icons",);
-  localStorage.setItem("theme-preference", themeId,);
+  writeLocal("theme-preference", themeId,);
 }
 
 export function getTheme(): string {
-  return localStorage.getItem("theme-preference",) || "default";
+  return readLocal("theme-preference",) || "default";
 }
 
 /**

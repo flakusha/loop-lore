@@ -9,6 +9,7 @@
  * Usage:
  *   bun run scripts/check-parallel.mjs [--fix] [--ci] [--report-ls] [--jobs N]
  *   bun run scripts/check-parallel.mjs [--diff-base <ref>] [--gates <csv>] [--skip-gates <csv>]
+ *   CHECK_DEFAULT_SKIP_GATES=<csv> default skip only with no CLI gate flag
  *
  * Concurrency cap (added to keep peak RSS sane across multiple worktrees):
  *   --jobs N    Override per-run concurrency cap (default: CHECK_JOBS env, or 4).
@@ -50,22 +51,65 @@
 
 // ── Imports ─────────────────────────────────────────────────────
 
-// The runner is split by concern under scripts/check/parallel/; this entry
-// only sequences GPG pre-flight, the check sweep, and reporting. Import order
-// is load-bearing: module init of config → context/gates/filter → runner
-// performs the flag parsing, gate-table build, filter application, and
-// concurrency-cap resolution exactly where the monolith did — before main().
-import { IS_REPORT_LS, } from "./check/parallel/config.mjs";
-import { ensureGpgWarm, gpgPrecheck, } from "./check/parallel/gpg.mjs";
-import { runNonBlockingChecks, } from "./check/parallel/nonblocking.mjs";
-import { cmdReportLs, } from "./check/parallel/report-ls.mjs";
-import { buildReport, reportResults, writeReport, } from "./check/parallel/report.mjs";
-import { runAllChecks, } from "./check/parallel/runner.mjs";
+// The entry owns argv: runScript parses every flag once, then the parsed
+// values are applied to config/context/runner before any gate module loads
+// (gates.mjs bakes the filtered table and diff-scoped commands at init).
+// Importing this file never parses argv or loads the gate table.
+import { flag, object, option, optional, runScript, string, withDefault, } from "../src/cli/parser";
+import { configureConfig, } from "./check/parallel/config.mjs";
+import { configureContext, FEATURE_PROFILES, } from "./check/parallel/context.mjs";
+import { parseGateFlags, } from "./check/parallel/gate-flags.mjs";
+
+// Populated after parsing, before main() runs.
+let checks,
+  ensureGpgWarm,
+  gpgPrecheck,
+  runNonBlockingChecks,
+  ensurePlanArtifacts,
+  cmdReportLs,
+  buildReport,
+  reportResults,
+  writeReport,
+  runAllChecks,
+  configureRunner;
+
+const parser = object({
+  ci: withDefault(flag("--ci",), false,),
+  fix: withDefault(flag("--fix",), false,),
+  reportLs: withDefault(flag("--report-ls",), false,),
+  diffBase: optional(option("--diff-base", string(),),),
+  gates: optional(option("--gates", string(),),),
+  skipGates: optional(option("--skip-gates", string(),),),
+  profile: optional(option("--profile", string(),),),
+  jobs: optional(option("--jobs", string(),),),
+},);
+
+// Optique reads the next token as an option's value even when it is another
+// flag, so `--jobs --report-ls` would swallow --report-ls and start the whole
+// sweep. Render a missing/flag-looking value as `--flag=`; the empty value
+// still registers the option, while parseGateFlags/profile validation keep
+// deciding what the value means. `--jobs` has no empty form, so drop the bare
+// flag and leave the following option for Optique to consume.
+const VALUE_FLAGS = ["--diff-base", "--gates", "--skip-gates", "--profile", "--jobs",];
+function normalizeArgv(argv,) {
+  const normalized = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (VALUE_FLAGS.includes(arg,) && (i + 1 >= argv.length || argv[i + 1].startsWith("--",))) {
+      if (arg !== "--jobs") {
+        normalized.push(`${arg}=`,);
+      }
+      continue;
+    }
+    normalized.push(arg,);
+  }
+  return normalized;
+}
 
 // ── Main ────────────────────────────────────────────────────────
 
-async function main() {
-  if (IS_REPORT_LS) {
+async function main(args,) {
+  if (args.reportLs) {
     cmdReportLs();
     return;
   }
@@ -76,6 +120,14 @@ async function main() {
   // downstream `git commit` against a cold cache never hangs on a
   // pinentry prompt the harness can't answer.
   await ensureGpgWarm();
+
+  // Plan-artifact prelude: a fresh worktree has none of the gitignored
+  // generated .plan/ artifacts, so the advisory freshness gates would report
+  // a guaranteed miss. If any selected gate reads them, generate them once
+  // before the sweep. Never fails the run (see plan-artifacts.mjs).
+  await ensurePlanArtifacts({
+    selectedGateNames: Object.keys(checks,),
+  },);
 
   const results = await runAllChecks();
   const failed = reportResults(results,);
@@ -111,26 +163,90 @@ async function main() {
   }
 }
 
-// CLI guard: `main()` runs only when this file is executed directly, so an
-// import (tests, tooling) never kicks off the gate suite as a side effect.
+// CLI guard: parsing and gate-module loading happen only when this file is
+// executed directly, so an import (tests, tooling) has no argv side effects.
 if (import.meta.main) {
-  main().catch((error,) => {
-    console.error("error: Check runner failed:", error.message,);
-    if (IS_REPORT_LS) { process.exit(1,); }
-    writeReport(buildReport({
-      exitCode: 1,
-      checks: [{
-        name: "check - runner",
-        command: "bun run scripts/check-parallel.mjs",
-        passed: false,
+  (async () => {
+    const args = runScript(parser, {
+      programName: "check",
+      brief: "Run loop-lore's checks in parallel; gate flags are parsed once here.",
+      help: "option",
+      errorExitCode: 2,
+      args: normalizeArgv(process.argv.slice(2,),),
+    },);
+
+    const fail = (msg,) => {
+      console.error(msg,);
+      process.exit(2,);
+    };
+    const profileFail = (detail,) => {
+      console.error(`error: ${detail}`,);
+      console.error(`valid profiles: ${FEATURE_PROFILES.join(", ",)}`,);
+      process.exit(2,);
+    };
+
+    // parseGateFlags keeps --gates/--skip-gates/CHECK_DEFAULT_SKIP_GATES
+    // semantics in one pure helper; the entry owns argv and feeds it in.
+    const gateFlags = parseGateFlags(process.argv, process.env, fail,);
+
+    let profile = "full";
+    if (args.profile !== undefined) {
+      if (gateFlags.gates) {
+        profileFail("--gates and --profile are mutually exclusive",);
+      }
+      const name = args.profile.trim();
+      if (name === "" || name.startsWith("--",)) {
+        profileFail("--profile requires a profile name",);
+      }
+      if (!FEATURE_PROFILES.includes(name,)) {
+        profileFail(`unknown profile ${JSON.stringify(name,)}`,);
+      }
+      profile = name;
+    }
+
+    configureConfig({
+      mode: args.ci ? "ci" : args.fix ? "fix" : "plain",
+      isReportLs: args.reportLs,
+    },);
+    configureContext({
+      diffBase: args.diffBase ?? null,
+      gatesFilter: gateFlags.gates,
+      skipGatesFilter: gateFlags.skipGates,
+      profile,
+    },);
+
+    // Load after configuration: gates.mjs applies the filter and bakes
+    // DIFF_BASE-derived commands at its own module init.
+    ({ checks, } = await import("./check/parallel/gates.mjs"));
+    ({ ensureGpgWarm, gpgPrecheck, } = await import("./check/parallel/gpg.mjs"));
+    ({ runNonBlockingChecks, } = await import("./check/parallel/nonblocking.mjs"));
+    ({ ensurePlanArtifacts, } = await import("./check/parallel/plan-artifacts.mjs"));
+    ({ cmdReportLs, } = await import("./check/parallel/report-ls.mjs"));
+    ({ buildReport, reportResults, writeReport, } = await import("./check/parallel/report.mjs"));
+    ({ runAllChecks, configureRunner, } = await import("./check/parallel/runner.mjs"));
+    configureRunner({ jobs: args.jobs, },);
+
+    await main(args,).catch((error,) => {
+      console.error("error: Check runner failed:", error.message,);
+      if (args.reportLs) { process.exit(1,); }
+      writeReport(buildReport({
         exitCode: 1,
-        durationMs: 0,
-        truncated: false,
-        output: error.message,
-      },],
-      nonBlocking: [],
-      gpgPrecheck: gpgPrecheck.state,
-    },),);
+        checks: [{
+          name: "check - runner",
+          command: "bun run scripts/check-parallel.mjs",
+          passed: false,
+          exitCode: 1,
+          durationMs: 0,
+          truncated: false,
+          output: error.message,
+        },],
+        nonBlocking: [],
+        gpgPrecheck: gpgPrecheck.state,
+      },),);
+      process.exit(1,);
+    },);
+  })().catch((error,) => {
+    console.error("error: Check runner failed:", error.message,);
     process.exit(1,);
   },);
 }

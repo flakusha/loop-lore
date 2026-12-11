@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 335
+// size-allow: 400
 // Single built-in job catalog for the cron scheduler.
 // src/cron/jobs.ts — Built-in job catalog for the cron scheduler.
 //
@@ -9,6 +9,7 @@
 // so loading the catalog never pulls heavy service graphs eagerly.
 
 import type { Config, } from "../config/schema";
+import { safeJsonStringify, } from "../utils";
 import { defineJob, } from "./registry";
 import type { CronJobDef, } from "./types";
 
@@ -35,12 +36,39 @@ function trustByOriginOf(config: Config,): Record<string, Config["federation"]["
 export function defaultJobs(): CronJobDef[] {
   return [
     defineJob({
+      name: "integrity.check",
+      schedule: "*/5 * * * *",
+      enabled: true,
+      run: async ({ logger, },) => {
+        const { runScheduledIntegrityCheck, } = await import("../integrity/scheduled-check");
+        return runScheduledIntegrityCheck(logger,);
+      },
+    },),
+    defineJob({
       name: "telemetry.retention",
       schedule: "0 3 * * *",
       enabled: true,
       run: async ({ database, },) => {
         const { runRetentionCleanup, } = await import("../telemetry/cleanup");
         await runRetentionCleanup(database,);
+      },
+    },),
+    defineJob({
+      name: "chat.unread-reconcile",
+      schedule: "10 4 * * *",
+      enabled: true,
+      run: async ({ database, },) => {
+        const { runUnreadReconcile, } = await import("../chat/service/unread-reconcile");
+        await runUnreadReconcile(database,);
+      },
+    },),
+    defineJob({
+      name: "logs.retention",
+      schedule: "30 3 * * *",
+      enabled: true,
+      run: async ({ database, },) => {
+        const { runLogRetentionCleanup, } = await import("../logger/retention");
+        await runLogRetentionCleanup(database,);
       },
     },),
     defineJob({
@@ -109,8 +137,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.gossip",
       schedule: "* * * * *",
       enabled: true,
-      run: async ({ config, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { getGossipService, publicOriginOf, } = await import("../federation/gossip");
         const trusted = config.federation.peers.map((peer,) => peer.origin);
         const trustByOrigin = trustByOriginOf(config,);
@@ -133,8 +161,8 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "@hourly",
       enabled: true,
       // Lazy like the gossip body above: keeps coordinator out of the import graph until the job fires.
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { runResyncPass, } = await import("../federation/coordinator");
         const { sweepExpiredReservations, } = await import("../federation/sharing");
 
@@ -148,8 +176,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.outbox-drain",
       schedule: "*/2 * * * *",
       enabled: true,
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { runMeshOutboxPass, } = await import("../federation/outbox");
 
         const summary = await runMeshOutboxPass(database, {
@@ -165,8 +193,8 @@ export function defaultJobs(): CronJobDef[] {
       name: "federation.storage-reconcile",
       schedule: "@hourly",
       enabled: true,
-      run: async ({ config, database, logger, },) => {
-        if (!config.federation.enabled) { return { skipped: "federation.disabled", }; }
+      run: async ({ config, database, features, logger, },) => {
+        if (!features.federation || !config.federation.enabled) { return { skipped: "federation.disabled", }; }
         const { reconcileStorageUsage, } = await import("../federation/storage-reconcile");
 
         const report = await reconcileStorageUsage({
@@ -237,6 +265,23 @@ export function defaultJobs(): CronJobDef[] {
           ],
         },).tickOnce();
 
+        // Retention cuts on the persisted tick cursor, not the wall clock:
+        // a replay's dedupe key still names the tick it originally ran on.
+        // Import-lazy like every job body here: a static import would pull
+        // the discovery graph into every cron catalog load.
+        const { pruneWorldEvents, } = await import("../rpg/world-discovery/events");
+        const { discoveryDb, } = await import("../rpg/world-discovery/types");
+        const cursor = await database
+          .selectFrom("world_simulation_state",)
+          .select("tick_count",)
+          .orderBy("tick_count", "desc",)
+          .executeTakeFirst();
+
+        const pruned = await pruneWorldEvents(discoveryDb(database,), cursor?.tick_count ?? 0,);
+        if (pruned > 0) {
+          logger.info("world event prune complete", { module: "cron", pruned, },);
+        }
+
         if (result.dueWorldIds.length > 0) {
           logger.info("autonomy world tick complete", { module: "cron", ...result, },);
         }
@@ -249,9 +294,12 @@ export function defaultJobs(): CronJobDef[] {
       schedule: "*/2 * * * *",
       enabled: true,
       run: async ({ database, logger, },) => {
-        const { TravelTickEngine, } = await import("../locations/travel-engine");
+        const { TravelTickEngine, nextTravelTickIndex, } = await import("../locations/travel-engine");
         const engine = new TravelTickEngine(database,);
-        const summary = await engine.tick({ elapsedSeconds: 120, },);
+        // Logical tick counter from the event log — never the wall clock:
+        // Date.now() keys collide across retries and restarts, and a
+        // reused dedupe_key silently drops arrival events.
+        const summary = await engine.tick({ elapsedSeconds: 120, tickIndex: await nextTravelTickIndex(database,), },);
         logger.info("travel tick complete", { module: "cron", ...summary, },);
         return summary;
       },
@@ -309,6 +357,9 @@ export function defaultJobs(): CronJobDef[] {
       run: async ({ database, logger, },) => {
         const { gradeModelsFromReactions, } = await import("../models/reaction-grade");
         const graded = await gradeModelsFromReactions(database,);
+        // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
+        const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
+        await refreshHarnessGradingScores(database,);
         logger.info("reaction grading complete", { module: "cron", graded, },);
         return { graded, };
       },
@@ -322,8 +373,62 @@ export function defaultJobs(): CronJobDef[] {
       run: async ({ database, logger, },) => {
         const { importAllBoards, } = await import("../models/boards-registry");
         const written = await importAllBoards(database,);
+        // Lazy: jobs catalog stays import-lazy to avoid boot cycles.
+        const { refreshHarnessGradingScores, } = await import("../integrations/harness/runtime");
+        await refreshHarnessGradingScores(database,);
         logger.info("global boards import complete", { module: "cron", written, },);
         return { written, };
+      },
+    },),
+    defineJob({
+      name: "models.shadow-grade",
+      // Hourly cadence matches the other grading jobs. Default-off: the
+      // grading kill-switch AND this job override must both opt in.
+      schedule: "0 * * * *",
+      enabled: false,
+      run: async ({ database, logger, },) => {
+        const { runShadowGradingFromAttempts, } = await import("../models/grading-shadow");
+        const { created, stats, } = await runShadowGradingFromAttempts(database, {
+          rubricVersion: "cron-shadow-v1",
+        },);
+
+        logger.info("shadow grading complete", {
+          module: "cron",
+          created,
+          observations: stats.observations,
+          skipped: stats.skipped,
+          groups: stats.groups,
+          characteristics: stats.characteristics,
+        },);
+
+        return { created, stats, };
+      },
+    },),
+    defineJob({
+      name: "rsi.failure-cluster-mining",
+      schedule: "0 4 * * 0",
+      enabled: true,
+      // Lazy like every other catalog job: keeps report/watchdog graphs out of boot.
+      // Fire-and-forget — never throw into the scheduler.
+      run: async ({ database, logger, },) => {
+        try {
+          const { listPersistentFailureClusters, } = await import("../harness/reports");
+          const { groupFailureClusters, } = await import("../server/watchdog/cluster-miner");
+          const { resolveInstanceSlug, } = await import("../config/state-dir");
+          const rows = await listPersistentFailureClusters(database, {
+            instanceId: resolveInstanceSlug(process.env,),
+          },);
+
+          const clusters = groupFailureClusters(rows,);
+          const reportPath = `.tmp/rsi/failure-clusters-${new Date().toISOString().slice(0, 10,)}.json`;
+          const serialized = safeJsonStringify(clusters, 2,);
+          if (!serialized.ok) { throw serialized.error; }
+          await Bun.write(reportPath, serialized.value,);
+          logger.info("failure cluster mining complete", { module: "cron", count: clusters.length, reportPath, },);
+          return { count: clusters.length, reportPath, };
+        } catch (error) {
+          logger.warn("failure cluster mining failed", { module: "cron", error: String(error,), },);
+        }
       },
     },),
   ];

@@ -25,7 +25,7 @@ import type { DB, } from "../db/schema";
 import { defaultTokenCount, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { getLogger, } from "../logger";
-import { applyBudgetDrops, reorderPromptMessages, } from "./prompt-budget";
+import { applyBudgetDrops, reorderPromptMessages, trimHistoryToBudget, } from "./prompt-budget";
 import { withResolvedOutfit, } from "./prompt-outfit";
 import { withResolvedPersonality, } from "./prompt-personality";
 import { loadUserPromptPreferences, } from "./prompt-user-preferences";
@@ -33,6 +33,7 @@ import { parseJsonOr, } from "./prompt-utils";
 import { createAssemblyGate, } from "./prompt/carriage-isolation";
 import { PROMPT_SECTIONS, } from "./prompt/registry";
 import { isCarriageEnabled, } from "./prompt/sections/carriage";
+import { cacheBandForSection, } from "./prompt/types";
 import type {
   AssembleActor,
   AssembleChat,
@@ -81,7 +82,7 @@ export class PromptAssembler {
       for (const msg of built) {
         const tokens = defaultTokenCount(msg.content,);
         sections.push({ name: section.name, chars: msg.content.length, tokens, dropped: false, },);
-        messages.push(msg,);
+        messages.push({ ...msg, cacheBand: cacheBandForSection(section.name,), },);
         if (systemPrompt === undefined && section.name === "system") { systemPrompt = msg.content; }
       }
     }
@@ -90,13 +91,17 @@ export class PromptAssembler {
     for (const s of sections) { if (!s.dropped) { totalTokens += s.tokens; } }
 
     const drops = applyBudgetDrops(sections, ctx.tokenBudget, totalTokens,);
+    // Rank-0 sections are immune to the drop pass, so a long chat history can
+    // still exceed the budget; trim its oldest turns before reporting.
+    const trimmed = trimHistoryToBudget(messages, sections, drops.totalTokens, ctx.tokenBudget,);
     const compression: CompressionMetadata = {
       ...drops,
+      droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
       compacted: false,
       compactedTokens: 0,
     };
 
-    totalTokens = drops.totalTokens;
+    totalTokens = trimmed.totalTokens;
 
     const finalMessages = reorderPromptMessages(messages, sections,);
 
@@ -149,6 +154,7 @@ export class PromptAssembler {
           "actor_type",
           "display_name",
           "system_prompt",
+          "import_spec",
           "description",
           "personality",
           "appearance",

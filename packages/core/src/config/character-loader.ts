@@ -7,10 +7,11 @@
 // Supports single-character and multi-character files (YAML/TOML).
 // Merges all found characters by name (user wins on conflict).
 
-import type { ContentRating, } from "@/characters/spec";
-import { findMainRepoRoot, } from "@/utils/git-worktree";
 import fs from "node:fs";
 import path from "node:path";
+import type { ContentRating, } from "../../../../src/characters/spec";
+import { findMainRepoRoot, } from "../utils/git-worktree";
+import type { CharacterLoadoutTemplate, CharacterOutfitTemplate, } from "./sections/characters/types";
 import type { CharacterTemplateConfig, } from "./sections/templates";
 
 // ── Types ─────────────────────────────────────────────────────
@@ -38,27 +39,11 @@ interface CharacterFileData {
   // ── Wardrobe / Outfits (epic-wardrobe-avatar-variants.md) ──
   // Optional. Existing emotion-only character files keep working without these.
   default_outfit?: string;
-  outfits?: CharacterOutfit[];
-  loadouts?: CharacterLoadout[];
+  outfits?: CharacterOutfitTemplate[];
+  loadouts?: CharacterLoadoutTemplate[];
 
   /** Multi-character file: array of character definitions */
   templates?: CharacterFileData[];
-}
-
-/** Wardrobe outfit descriptor — mirrors CharacterOutfitTemplate in sections/characters/types.ts */
-interface CharacterOutfit {
-  id: string;
-  name: string;
-  descriptor: string;
-  tags?: string[];
-}
-
-/** Loadout bridge entry — mirrors CharacterLoadoutTemplate in sections/characters/types.ts */
-interface CharacterLoadout {
-  name: string;
-  slot: string;
-  item_match: string;
-  outfit: string;
 }
 
 // ── File Discovery ────────────────────────────────────────────
@@ -111,6 +96,7 @@ function findCharacterFiles(cwd: string,): string[] {
  * @param filePath
  * @returns void
  */
+// TODO(env): bun-only — Bun.TOML/Bun.YAML parse character files; add one node parser resolution when a node target lands.
 function parseCharacterFile(filePath: string,): CharacterFileData {
   const content = fs.readFileSync(filePath, "utf8",);
   const ext = path.extname(filePath,).slice(1,).toLowerCase();
@@ -221,4 +207,4 @@ export function loadCharacterFiles(cwd?: string,): CharacterTemplateConfig["temp
 export {
   findCharacterFiles,
 };
-export { findMainRepoRoot, } from "@/utils/git-worktree";
+export { findMainRepoRoot, } from "../utils/git-worktree";

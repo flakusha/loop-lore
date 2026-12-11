@@ -20,6 +20,7 @@
  */
 import type { Kysely, } from "kysely";
 import { getConfigValue, } from "../../../admin/config";
+import { estimateTokens, } from "../../../chat/token-utils";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../../db/enums";
 import type { DB, } from "../../../db/schema";
 import { getLogger, } from "../../../logger";
@@ -32,6 +33,8 @@ import {
 } from "../../../memory/keyphrase-recall";
 import type { MemoryEntry, } from "../../../memory/types";
 import { resolveMessageContent, } from "../../../routes/messages/helpers";
+import { parseIntOr, } from "../../../utils/parse-number";
+import type { AssemblyInjectables, InjectableEntry, } from "../carriage-isolation";
 
 const ENABLE_FLAG_KEY = "memory_keyphrase_recall";
 const LIMIT_KEY = "memory_keyphrase_recall_limit";
@@ -47,6 +50,13 @@ export interface KeyphraseRecallCtx {
   chat: { id: string };
   actor: { id: string };
   params: { userId?: string };
+  /** Turn number recorded on injection audit rows for cooldown tracking. */
+  turnNumber?: number;
+}
+
+/** Prompt context carrying the per-assembly dedup gate. */
+export interface KeyphraseSubmitCtx extends KeyphraseRecallCtx {
+  injectables?: Pick<AssemblyInjectables, "submit">;
 }
 
 /**
@@ -55,8 +65,8 @@ export interface KeyphraseRecallCtx {
  */
 function parseLimit(raw: string | undefined,): number {
   if (raw === undefined) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
-  const n = Number.parseInt(raw, 10,);
-  if (!Number.isFinite(n,) || n < 0) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
+  const n = parseIntOr(raw, DEFAULT_MAX_KEYPHRASE_RECALLS,);
+  if (n < 0) { return DEFAULT_MAX_KEYPHRASE_RECALLS; }
   return Math.min(n, MAX_LIMIT,);
 }
 
@@ -124,6 +134,36 @@ export async function collectKeyphraseHits(
 }
 
 /**
+ * Fit forced hits into the same token budget as the rest of the section.
+ * Ordered by importance then id so a tight budget drops the least useful
+ * hits deterministically instead of overflowing the section.
+ * @param hits - keyphrase matches to force
+ * @param pinnedTokens - tokens already committed by pinned memories
+ * @param maxTokens - section token budget
+ * @returns hits that fit
+ */
+export function fitKeyphraseHitsToBudget(
+  hits: readonly MemoryEntry[],
+  pinnedTokens: number,
+  maxTokens: number,
+): MemoryEntry[] {
+  const kept: MemoryEntry[] = [];
+  let used = pinnedTokens;
+  const ordered = [...hits,].sort(
+    (a, b,) => b.importance - a.importance || a.id.localeCompare(b.id,),
+  );
+
+  for (const hit of ordered) {
+    const tokens = estimateTokens(hit.content,);
+    if (used + tokens > maxTokens) { continue; }
+    used += tokens;
+    kept.push(hit,);
+  }
+
+  return kept;
+}
+
+/**
  * Merge keyphrase hits into the injected set: forced entries bypass the
  * probabilistic filter (bounded by the per-message limit), start their
  * cooldown, and are recorded in the memory audit log with
@@ -167,6 +207,7 @@ export async function applyKeyphraseRecalls(
       action: "inject",
       details: {
         chatId: ctx.chat.id,
+        turnNumber: ctx.turnNumber ?? null,
         keyphrase: true,
         keyphraseIds: group.map((entry,) => entry.id),
       },
@@ -174,4 +215,39 @@ export async function applyKeyphraseRecalls(
   );
 
   return [...selected, ...forced,];
+}
+
+/**
+ * Submit selected and forced entries through the assembly dedup gate before
+ * starting cooldowns or writing keyphrase audit rows: a forced hit dropped
+ * by cross-system dedup must leave no recall trace.
+ * @param ctx
+ * @param selected - entries the normal injection pipeline selected
+ * @param hits - matches from {@link collectKeyphraseHits}
+ * @param now - injectable clock for tests
+ * @returns injected survivors (selected first, then surviving forced hits)
+ */
+export async function submitKeyphraseRecalls(
+  ctx: KeyphraseSubmitCtx,
+  selected: readonly MemoryEntry[],
+  hits: readonly MemoryEntry[],
+  now: number = Date.now(),
+): Promise<MemoryEntry[]> {
+  const forced = hits.filter((entry,) => !selected.some((m,) => m.id === entry.id));
+  const candidates: InjectableEntry[] = [...selected, ...forced,].map((m,) => ({
+    system: "memory",
+    id: m.id,
+    content: m.content,
+    visibility: "player" as const,
+  }));
+
+  const kept = ctx.injectables ? ctx.injectables.submit(candidates,) : candidates;
+  const keptIds = new Set(kept.map((entry,) => entry.id),);
+
+  return applyKeyphraseRecalls(
+    ctx,
+    selected.filter((m,) => keptIds.has(m.id,)),
+    forced.filter((m,) => keptIds.has(m.id,)),
+    now,
+  );
 }

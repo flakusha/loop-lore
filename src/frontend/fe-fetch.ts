@@ -21,7 +21,8 @@
  * safe JSON, and error handling — unifying frontend and backend fetch behavior.
  */
 
-import { type FetchFailure, safeFetch, } from "../utils";
+import { type FetchFailure, safeFetch, safeJsonStringify, } from "../utils";
+import { browserRandomUUIDv7, } from "./browser-uuid";
 
 const API_BASE = "";
 
@@ -106,16 +107,18 @@ export function getThrownErrorMessage(error: unknown, fallback: string,): string
  */
 export async function feFetch(
   url: string,
-  options: RequestInit & { idempotencyKey?: string | true; stream?: boolean } = {},
+  options: RequestInit & { idempotencyKey?: string | true; stream?: boolean; allowNon2xx?: boolean } = {},
 ): Promise<Response> {
   const csrf = getCsrfToken();
+
+  const throwOnError = options.allowNon2xx !== true;
 
   // When the caller asks for an idempotency key (or supplies its own), mint
   // a fresh UUID per logical request and surface it as the Idempotency-Key
   // header. The server uses it to coalesce re-fired requests.
   const headers = new Headers(options.headers ?? {},);
   if (options.idempotencyKey === true) {
-    headers.set("Idempotency-Key", crypto.randomUUID(),);
+    headers.set("Idempotency-Key", browserRandomUUIDv7(),);
   } else if (typeof options.idempotencyKey === "string" && options.idempotencyKey !== "") {
     headers.set("Idempotency-Key", options.idempotencyKey,);
   }
@@ -135,7 +138,7 @@ export async function feFetch(
     credentials: options.credentials,
     mode: options.mode,
     cache: options.cache,
-    redirect: options.redirect,
+    redirect: options.redirect ?? "follow",
     referrerPolicy: options.referrerPolicy,
     integrity: options.integrity,
     keepalive: options.keepalive,
@@ -155,6 +158,26 @@ export async function feFetch(
   if (!result.ok) {
     if (result.status === 401) {
       throw new Error("Unauthorized",);
+    }
+
+    if (!throwOnError) {
+      const failure = result.error as FetchFailure;
+      const status = result.status ?? 0;
+      const nullBody = [204, 205, 304,].includes(status,);
+      let bodyInit: BodyInit | null = null;
+      if (!nullBody && failure?.body !== undefined) {
+        if (typeof failure.body === "string") {
+          bodyInit = failure.body;
+        } else {
+          const stringified = safeJsonStringify(failure.body,);
+          bodyInit = stringified.ok ? stringified.value : null;
+        }
+      }
+
+      return new Response(bodyInit, {
+        status,
+        headers: result.headers ?? new Headers(),
+      },);
     }
 
     // Attach the HTTP status so callers can distinguish expected states

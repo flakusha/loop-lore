@@ -8,6 +8,7 @@
 
 import type { AuxTaskName, } from "../../aux-pipeline/types";
 import type { GenerationMessage, } from "../gen-types-options";
+import type { TokenUsage, } from "../gen-types-results";
 import type { HarnessCallContext, } from "./harness-context";
 
 // ── Capabilities ──────────────────────────────────────────
@@ -106,6 +107,12 @@ export interface GenerateRequest {
     dynatempRange?: number;
     dynatempExponent?: number;
     reasoningBudget?: number;
+    /** llama.cpp thinking-level knob (per-request `reasoning_effort`) */
+    reasoningEffort?: string;
+    /** llama-server chat-template kwargs passthrough (`chat_template_kwargs`) */
+    chatTemplateKwargs?: Record<string, unknown>;
+    /** llama-server thinking-tag extraction (`reasoning_format`, e.g. `deepseek`) */
+    reasoningFormat?: string;
     /** Reuse cached prompt prefix (llama-server `cache_prompt`) */
     cachePrompt?: boolean;
     /** GBNF grammar for constrained generation (llama-server `grammar`) */
@@ -139,11 +146,7 @@ export interface GenerateResponse {
   thinking?: string;
   toolCalls?: ToolCall[];
   finishReason: "stop" | "length" | "error" | "cancelled";
-  usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  };
+  usage: TokenUsage;
 }
 
 /** */
@@ -152,7 +155,7 @@ export interface ChunkEvent {
   content?: string;
   toolCall?: ToolCall;
   finishReason?: string;
-  usage?: { promptTokens: number; completionTokens: number; totalTokens: number };
+  usage?: TokenUsage;
 }
 
 /** Stream handler called per chunk */
@@ -239,6 +242,8 @@ export interface ModelInfo {
   thinking?: boolean;
   /** Modalities supported (e.g. "text", "image", "audio") */
   modalities?: string[];
+  /** Input/output content kinds reported by honkbox-style model entries */
+  modality?: { input?: string[]; output?: string[] };
   /** Whether tool/function calling is supported */
   toolCalling?: boolean;
   /** Parameter size if reported or parseable from id (e.g. "8B", "70B") */

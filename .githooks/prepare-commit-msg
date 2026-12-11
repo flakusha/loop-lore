@@ -5,6 +5,11 @@
 COMMIT_MSG_FILE="$1"
 COMMIT_SOURCE="$2"
 
+# Opt-out for WIP stacks (CI is the backstop).
+if [[ "${SKIP_HOOKS:-${LOOP_LORE_SKIP_HOOKS:-}}" == "1" ]]; then
+  exit 0
+fi
+
 # Audit every commit message that carries one, whatever built it. The old guard
 # skipped every source except `-m`/`-F`, so an interactive commit (empty $2), a
 # template, a merge and a squash were never audited — fabricated trailers sailed
@@ -24,9 +29,18 @@ fi
 
 # Run commitlint. git builds the merge, squash and template messages itself and
 # none of them carry a subject the type(scope): subject rule can read, so they
-# are exempt here — but not from the trailer audit above.
-if [ -z "$COMMIT_SOURCE" ] || [ "$COMMIT_SOURCE" = "template" ] ||
+# are exempt here — but not from the trailer audit above. An editor-written
+# message (empty COMMIT_SOURCE) is NOT exempt: it is the hand-written case this
+# check exists for.
+if [ "$COMMIT_SOURCE" = "template" ] ||
   [ "$COMMIT_SOURCE" = "merge" ] || [ "$COMMIT_SOURCE" = "squash" ]; then
+  exit 0
+fi
+
+# WIP / fixup / squash / revert subjects are always allowed locally;
+# the blocking format gate lives in CI (commit:lint).
+SUBJECT="$(head -1 "$COMMIT_MSG_FILE" 2>/dev/null || true)"
+if echo "$SUBJECT" | grep -qE "^(WIP|wip)(:| )" || echo "$SUBJECT" | grep -qE "^(fixup!|squash!|Revert )"; then
   exit 0
 fi
 
@@ -34,12 +48,10 @@ if command -v bun &> /dev/null; then
   if bun run src/scripts/commit-check.ts < "$COMMIT_MSG_FILE" 2>/dev/null; then
     exit 0
   else
-    echo "Invalid commit message format. Expected: type(scope): subject" >&2
+    echo "Warning: commit message does not match type(scope): subject (non-blocking locally; CI enforces)." >&2
     echo "Types: feat, fix, refactor, chore, test, docs, style, perf, build, ci, revert" >&2
     echo "Example: feat(core): add SSE streaming endpoint" >&2
-    echo "" >&2
-    echo "Fix your commit message and commit again." >&2
-    exit 1
+    exit 0
   fi
 fi
 

@@ -11,6 +11,7 @@
  * chatMessages object at call time, so `this` still resolves to the full
  * ChatState.
  */
+import { safeResponseJson, } from "../../utils";
 import type { ChatState, MovementEvent, } from "./types";
 
 /** Max chips kept for the message-list header strip (route default is 20). */
@@ -33,7 +34,11 @@ export const npcMovementMethods: Partial<ChatState> & ThisType<ChatState> = {
     try {
       const res = await apiFetch(`/api/v1/npc-movement/recent/${this.activeChat}`,);
       if (!res.ok) { return; }
-      const events = (await res.json()) as MovementEvent[];
+      const events = (await safeResponseJson(res,)) as MovementEvent[];
+      if (events === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.movementEvents = Array.isArray(events,) ? events.slice(-NPC_MOVEMENT_MAX,) : [];
     } catch {
       // non-critical

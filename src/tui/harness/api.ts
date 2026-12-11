@@ -1,206 +1,62 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { Static, } from "@sinclair/typebox";
-import type {
-  HarnessPendingPermission,
-  HarnessPermissionDecisionResponse,
-  HarnessPermissionsView,
-} from "../../frontend/alpine/admin-harness-schema";
-import { jsonParseOr, safeFetch as _realFetch, } from "../../utils";
-import { API_BASE, } from "../chat";
-import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
-
-export { API_BASE, } from "../chat";
-
 /**
- * The permission wire shapes are derived from the server's schemas (the same
- * module the routes and the web surface use), so the TUI cannot drift from
- * the API: no field name is restated here.
- */
-export type PendingPermission = HarnessPendingPermission;
-export type PendingPermissionsResponse = HarnessPermissionsView;
-export type PermissionDecisionResponse = Static<typeof HarnessPermissionDecisionResponse>;
-
-/** The two decisions the queue accepts (one-shot allow / one-shot reject). */
-export type PermissionDecision = "approve" | "deny";
-
-/**
- * Discriminated result for harness API calls. Named `HarnessFetchResult` so it
- * does not collide with the server's run-result union re-exported by ./types.
- */
-export type HarnessFetchResult<T,> =
-  | { ok: true; data: T }
-  | { ok: false; error: string; status?: number };
-let _fetch = _realFetch;
-
-export function setFetch(fn: typeof _realFetch,): void {
-  _fetch = fn;
-}
-
-/** The raw result of a harness API call, before the public shape is derived. */
-type RawFetchResult<T,> = { ok: boolean; data?: T; error?: Error; serverMessage?: string; status?: number };
-
-function buildResult<T,>(result: RawFetchResult<T>,): HarnessFetchResult<T> {
-  if (!result.ok) {
-    if (result.status === 403) {
-      return { ok: false, error: "admin only", status: 403, };
-    }
-
-    // The harness runtime may not be composed at all (ACP integration
-    // disabled); the server's message wins when it sent one.
-    if (result.status === 503) {
-      return { ok: false, error: result.serverMessage ?? "harness runtime not composed", status: 503, };
-    }
-
-    // The server's message says WHY (the ask is gone, the harness refused the
-    // decision); the transport error and then the status are the fallbacks.
-    return {
-      ok: false,
-      error: result.serverMessage ?? result.error?.message ?? `HTTP ${result.status}`,
-      status: result.status,
-    };
-  }
-
-  return { ok: true, data: result.data as T, };
-}
-
-async function doFetch<T,>(
-  url: string,
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<T>> {
-  const result = await _fetch<T>(url, {
-    method: "GET",
-    auth: sessionToken ? { sessionToken, } : undefined,
-    handle401: false,
-  },);
-
-  return buildResult(result,);
-}
-
-/**
- * Load recent harness runs.
- * @param limit - max number of runs to return
- * @param sessionToken - admin session token
- * @returns the fetch result carrying up to `limit` run summaries
- */
-export async function loadRuns(
-  limit: number,
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<{ items: HarnessRunSummary[] }>> {
-  const url = `${API_BASE}/api/v1/harness/runs?limit=${encodeURIComponent(String(limit,),)}`;
-  return doFetch(url, sessionToken,);
-}
-
-/**
- * Load full detail for a single run.
- * @param runId
- * @param sessionToken - admin session token
- * @returns the fetch result carrying that run's full detail
- */
-export async function loadRunDetail(
-  runId: string,
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<HarnessRunDetail>> {
-  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}`;
-  return doFetch(url, sessionToken,);
-}
-
-/**
- * Load harness stats summary.
- * @param sessionToken - admin session token
- * @returns the fetch result carrying the aggregate stats summary
- */
-export async function loadStats(
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<HarnessStats>> {
-  const url = `${API_BASE}/api/v1/harness/stats`;
-  return doFetch(url, sessionToken,);
-}
-
-/**
- * Load the pending permission queue (oldest ask first).
- * @param sessionToken - admin session token
- * @returns the fetch result carrying the parked asks
- */
-export async function loadPendingPermissions(
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<PendingPermissionsResponse>> {
-  const url = `${API_BASE}/api/v1/harness/permissions`;
-  return doFetch(url, sessionToken,);
-}
-
-/**
- * Decide one parked permission ask.
+ * Harness TUI HTTP boundary (barrel).
  *
- * The decision POST reads the error body itself: `safeFetch` drops the body of
- * a non-2xx response, and the server's message is what tells the operator
- * whether the ask is gone or the harness refused the decision — the same
- * reason `chat-create-api.ts` posts with a raw fetch.
- * @param id - the queue-assigned ask id
- * @param decision - `approve` (allow_once) or `deny` (reject_once)
- * @param sessionToken - admin session token
- * @returns the fetch result carrying the decision acknowledgement
+ * The injectable seam lives in ./api-fetch, the wire types in ./api-types
+ * and the route functions in ./api-endpoints; this module only re-exports
+ * the public surface so existing `./api` importers keep working.
  */
-export async function decidePermission(
-  id: string,
-  decision: PermissionDecision,
-  sessionToken: string | undefined,
-): Promise<HarnessFetchResult<PermissionDecisionResponse>> {
-  const url = `${API_BASE}/api/v1/harness/permissions/${encodeURIComponent(id,)}/${decision}`;
-  return buildResult(await postDecision(url, sessionToken,),);
-}
-
-/**
- * Post the decision and keep the server's message.
- * @param url - the decision endpoint
- * @param sessionToken - admin session token
- * @returns the raw fetch result: the body on success, the message on failure
- */
-async function postDecision(
-  url: string,
-  sessionToken: string | undefined,
-): Promise<RawFetchResult<PermissionDecisionResponse>> {
-  let response: Response;
-  let text: string;
-  try {
-    // eslint-disable-next-line no-restricted-syntax -- raw Response: safeFetch drops the error body for non-2xx.
-    response = await fetch(url, {
-      method: "POST",
-      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}`, } : {},
-      signal: AbortSignal.timeout(30000,),
-    },);
-
-    text = await response.text();
-  } catch (error: unknown) {
-    return { ok: false, error: error instanceof Error ? error : new Error(String(error,),), };
-  }
-
-  if (!response.ok) {
-    // The error body carries the server's message (src/routes/http-utils/errors.ts:57).
-    const message = bodyObject(text,)?.["error"];
-    const serverMessage = typeof message === "string" ? message : undefined;
-    return {
-      ok: false,
-      error: new Error(serverMessage ?? `HTTP ${response.status}`,),
-      serverMessage,
-      status: response.status,
-    };
-  }
-
-  const body = bodyObject(text,);
-  return { ok: true, data: (body as PermissionDecisionResponse | null) ?? { ok: true, }, status: response.status, };
-}
-
-/**
- * The response body as an object, when it is one.
- * @param text - the raw response body
- * @returns the body, or null when it is not a JSON object (a literal `null`,
- *   a bare scalar, or a body that is not JSON at all).
- */
-function bodyObject(text: string,): Record<string, unknown> | null {
-  const parsed = jsonParseOr<unknown>(text, null,);
-  if (typeof parsed !== "object" || parsed === null) { return null; }
-
-  return parsed as Record<string, unknown>;
-}
+export { API_BASE, } from "../chat";
+export {
+  cancelQueueTurn,
+  decideEscalation,
+  decidePermission,
+  enqueueQueueTurn,
+  enqueueTurns,
+  saveSettings,
+} from "./api-actions";
+export {
+  loadEscalations,
+  loadLedger,
+  loadModels,
+  loadPendingPermissions,
+  loadQueue,
+  loadRunDetail,
+  loadRunFiles,
+  loadRuns,
+  loadSandboxFiles,
+  loadSettings,
+  loadStats,
+  loadUsage,
+} from "./api-endpoints";
+export { buildResult, doFetch, postAction, setFetch, } from "./api-fetch";
+export type { HarnessFetchResult, } from "./api-fetch";
+export type {
+  DiscoveredModel,
+  Escalation,
+  EscalationDecisionResponse,
+  EscalationsResponse,
+  EscalationsView,
+  HarnessSettingsPatch,
+  LedgerRow,
+  LedgerView,
+  ModelsView,
+  PendingEscalation,
+  PendingPermission,
+  PendingPermissionsResponse,
+  PermissionDecision,
+  PermissionDecisionResponse,
+  QueueCancelResponse,
+  QueuedTurn,
+  QueueEnqueuePayload,
+  QueueEnqueueResponse,
+  QueueTurnInput,
+  QueueView,
+  SandboxEntry,
+  SandboxFiles,
+  SandboxFilesView,
+  SettingsProfile,
+  SettingsView,
+} from "./api-types";

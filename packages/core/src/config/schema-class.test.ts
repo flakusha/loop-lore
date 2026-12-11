@@ -5,7 +5,7 @@
  * defaults sanity checks.
  */
 
-import { createConfigSchema, envMap, jsonSchema, validate, } from "@/config/schema-class";
+import { createConfigSchema, envMap, jsonSchema, validate, } from "./schema-class";
 
 import { describe, expect, test, } from "bun:test";
 
@@ -48,6 +48,7 @@ describe("ConfigSchema", () => {
     const map = envMap();
     expect(map.TLS_KEY,).toBe("server.tls.key",);
     expect(map.SERVER_PUBLIC_ORIGIN,).toBe("server.publicOrigin",);
+    expect(map.SERVER_HTTPS_PORT,).toBe("server.httpsPort",);
     expect(map.TRANSPORT_COMPRESSION_ENABLED,).toBe("transport.compression.enabled",);
     expect(map.TRANSPORT_MAX_FRAME_SIZE,).toBe("transport.limits.maxFrameSize",);
   });
@@ -91,13 +92,40 @@ describe("ConfigSchema", () => {
     },).toThrow("db.type",);
   });
 
-  test("validate throws for missing postgres url", () => {
+  test("validate accepts a known autoroute scenario and rejects an unknown one", () => {
+    const cfg = structuredClone(createConfigSchema().defaults,);
+    cfg.generation.autorouteScenario = "chat";
+    expect(() => {
+      validate(cfg,);
+    },).not.toThrow();
+
+    (cfg.generation as unknown as Record<string, unknown>).autorouteScenario = "poetry";
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("autorouteScenario",);
+  });
+
+  test("validate rejects a short BYOK master secret but allows an unset one", () => {
+    const cfg = structuredClone(createConfigSchema().defaults,);
+    cfg.byoKey.enabled = true;
+    cfg.byoKey.encryptionKey = "short";
+    expect(() => {
+      validate(cfg,);
+    },).toThrow("byoKey.encryptionKey",);
+
+    cfg.byoKey.encryptionKey = undefined;
+    expect(() => {
+      validate(cfg,);
+    },).not.toThrow();
+  });
+
+  test("validate accepts postgres without a url (the runtime is always SQLite)", () => {
     const cfg = structuredClone(createConfigSchema().defaults,);
     cfg.db.type = "postgres";
     cfg.db.url = undefined;
     expect(() => {
       validate(cfg,);
-    },).toThrow("db.url",);
+    },).not.toThrow();
   });
 
   test("validate throws for invalid port", () => {
@@ -253,6 +281,22 @@ describe("ConfigSchema", () => {
     expect(required,).toContain("server",);
     expect(required,).toContain("db",);
     expect(required,).toContain("auth",);
+  });
+
+  test("jsonSchema documents every autoStart section the loader accepts", () => {
+    const schema = jsonSchema() as Record<string, unknown>;
+    const props = schema.properties as Record<string, Record<string, unknown>>;
+    const generation = props.generation!.properties as Record<string, Record<string, unknown>>;
+    const autoStart = generation.autoStart!.properties as Record<string, unknown>;
+    expect(Object.keys(autoStart,).sort(),).toEqual(
+      ["comfyui", "honkbox", "llamaCpp", "llamaSwap", "sdCpp",],
+    );
+    // Spot-check the previously omitted entries describe real knobs.
+    const comfyui = autoStart.comfyui as { required: string[] };
+    expect(comfyui.required,).toEqual(["enabled", "binary", "args",],);
+    const llamaSwap = autoStart.llamaSwap as { required: string[] };
+    expect(llamaSwap.required,).toEqual(["enabled", "configPath",],);
+    expect(autoStart.honkbox,).toBeTruthy();
   });
 
   test("jsonSchema server port has min/max constraints", () => {

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import type { MessagePoll, } from "../../../chat/service/polls";
+import type { VnCastEntry, } from "../../../chat/vn-cast-projection";
 import type { ToolCall, } from "../../../generation/providers/types";
+
+export type { MessagePoll, };
 
 /** */
 export interface MessageAttachment {
@@ -37,20 +41,6 @@ export interface LinkPreviewState {
   loadLinkPreview(url: string,): Promise<void>;
 }
 
-/** Viewer-scoped poll snapshot as returned by the poll API. */
-export interface MessagePoll {
-  id: string;
-  messageId: string;
-  question: string;
-  options: string[];
-  multi: boolean;
-  closed: boolean;
-  closesAt: string | null;
-  createdBy: string;
-  tallies: { optionIdx: number; count: number }[];
-  viewerOptionIdxs: number[];
-}
-
 /** */
 export interface Message {
   id: string;
@@ -80,6 +70,8 @@ export interface Message {
   emotion?: string;
   /** Server-resolved, outfit-aware avatar asset (message read path). */
   avatar_asset_id?: string;
+  /** Server-projected VN cast; absent leaves the client's single-speaker fallback. */
+  cast?: VnCastEntry[];
   reactions?: { emoji: string; count: number; userReacted: boolean }[];
   /** Poll attached to this message (loaded separately from the poll API). */
   poll?: MessagePoll;

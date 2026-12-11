@@ -13,7 +13,6 @@
  */
 import { Elysia, } from "elysia";
 import { checkChatAccess, } from "../chat/service";
-import type { Config, } from "../config/schema";
 import {
   deriveChatKeyForChat,
   getChatEncryptionLevel,
@@ -21,11 +20,11 @@ import {
   isAnonymousModeEnabled,
   isEncryptionEnabled,
 } from "../crypto";
-import type { Db, } from "../db";
 import { getLogger, type Logger, } from "../logger";
 import { notFound, } from "../validation/middleware";
 import { SuccessResponse, } from "../validation/schemas";
 import { extractAuth, HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
@@ -39,7 +38,7 @@ function log(): Logger {
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function messageEncryptionRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function messageEncryptionRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return new Elysia()
     .get(`${prefix}/chats/:id/encryption-key`, async (req,) => {
       const userId = requireUserId(req,);

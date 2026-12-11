@@ -10,6 +10,7 @@
 //   PUT    /api/v1/actors/:actorId/traits/:traitName
 //   DELETE /api/v1/actors/:actorId/traits/:traitName
 // Pairs with `src/components/character/traits-panel.html`.
+import { safeResponseJson, } from "../../utils";
 import { TRAIT_CATEGORIES, } from "./actor-traits-types";
 import type {
   ActorTraitsState,
@@ -83,7 +84,11 @@ export const actorTraits: ActorTraitsState = {
         return;
       }
 
-      const body = (await res.json()) as PermanentTrait[];
+      const body = (await safeResponseJson(res,)) as PermanentTrait[];
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
       this.traits = Array.isArray(body,) ? body : [];
     } catch (error) {
       log.error("Failed to load traits", error instanceof Error ? error : undefined, {},);
@@ -150,7 +155,7 @@ export const actorTraits: ActorTraitsState = {
       },);
 
       if (!res.ok) {
-        const body = await res.json().catch(() => ({} as Record<string, unknown>)) as {
+        const body = (await safeResponseJson(res,) ?? ({} as Record<string, unknown>)) as {
           message?: string;
         };
 

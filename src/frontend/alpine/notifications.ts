@@ -9,18 +9,14 @@
 // SSE connection is repaired by the next poll, a missed poll is covered
 // by the next SSE event. Unseen counts drive sidebar/chat-list badges
 // and a toast when a message lands in a chat the user isn't viewing.
-import { ActivitySnapshot, } from "../../validation/schemas/responses";
+import { safeResponseJson, } from "../../utils";
+import { type ActivityEntry, ActivitySnapshot, } from "../../validation/schemas/responses";
+import { t, } from "./i18n";
 import { jsonParseOr, } from "./json";
 import { log as rootLog, } from "./logger";
 import { parseOr, } from "./validation";
 
 const log = rootLog.child({ module: "notifications", },);
-
-interface ActivityEntry {
-  unseenCount: number;
-  lastMessageCreatedAt: string | null;
-  chatName: string;
-}
 
 interface ManagerState {
   unseen: Record<string, number>;
@@ -157,7 +153,7 @@ export class NotificationsManager {
     try {
       const res = await apiFetch("/api/v1/chats/activity",);
       if (!res.ok) { return; }
-      const data = parseOr(ActivitySnapshot, await res.json(), { chats: {}, },);
+      const data = parseOr(ActivitySnapshot, await safeResponseJson(res,), { chats: {}, },);
       this.applySnapshot(data.chats,);
     } catch (error) {
       log.warn("Activity poll failed", { error: String(error,), },);
@@ -177,7 +173,7 @@ export class NotificationsManager {
 
       // Toast only on a genuine increase in a chat not currently open.
       if (next > prev && chatId !== this.state.activeChatId) {
-        showToast("info", `New message in ${entry.chatName ?? "a chat"}`,);
+        showToast("info", t("toasts.newMessage", { name: entry.chatName ?? t("chats.untitledChat",), },),);
       }
     }
   }

@@ -7,6 +7,7 @@
  * the server demotes the previous default and moves `updated_at` in the same
  * transaction the operator just triggered.
  */
+import { safeResponseJson, } from "../../../utils";
 import { safeJsonStringify, } from "../json";
 import { parseOr, } from "../validation";
 import { WorkflowListResponseSchema, } from "./schema";
@@ -39,7 +40,7 @@ export const workflowListState: Partial<AdminWorkflows> & ThisType<AdminWorkflow
       if (res.ok) {
         // A schema mismatch falls back to the empty list, which would read as
         // "the library is empty" rather than "the contract moved". Say so.
-        const data = parseOr(WorkflowListResponseSchema, await res.json(), EMPTY_LIST, () => {
+        const data = parseOr(WorkflowListResponseSchema, await safeResponseJson(res,), EMPTY_LIST, () => {
           showToast("error", "Unexpected workflow list shape — see the console for the mismatch",);
         },);
 

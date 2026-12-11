@@ -21,12 +21,14 @@
  */
 import { Elysia, t, } from "elysia";
 import type { Db, } from "../../db";
+import { getChildLogger, } from "../../logger";
 import { TradeService, } from "../../services/trade";
-import { safeJsonStringify, } from "../../utils";
+import { asError, } from "../../utils";
 import { ErrorResponse, Id, } from "../../validation/schemas";
 import { resolveActorAccess, } from "../actor-access";
 import { badRequestResponse, jsonError, jsonResponse, notFoundResponse, } from "../http-utils";
 import { requireUserId, } from "../http-utils/responses";
+import { requireWorldAccess, } from "../worlds/access";
 import { tradeHistoryRoutes, } from "./history";
 import { npcTradeRoutes, } from "./npc";
 import { tradeOfferRoutes, } from "./offers";
@@ -55,15 +57,32 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
 
         if (code === "VALIDATION") {
           set.status = 400;
-          const result = safeJsonStringify(error,);
-          const serialized = result.ok ? result.value : "Validation error";
-          const errorText = error instanceof Error ? error.message : (typeof error === "string" ? error : serialized);
-          return jsonError({ message: errorText, status: 400, },);
+          // Schema detail is for operators, not the caller: log it and answer
+          // with a stable message so request internals never reach the wire.
+          const detail = error instanceof Error ? error.message : String(error,);
+          getChildLogger("trade-routes",)?.warn("trade request validation failed", { detail, },);
+          return jsonError({ message: "Invalid request", status: 400, },);
         }
+
+        // Any other throw (service/DB fault): log the detail server-side and
+        // answer with the generic 500 envelope — raw error text (SQL, paths)
+        // must never reach the wire, even when this plugin is mounted
+        // without the app-global handler (mirrors taggedErrorBoundary).
+        getChildLogger("trade-routes",)?.error("trade route failed", asError(error,),);
+        set.status = 500;
+        return jsonError({ message: "Internal server error", status: 500, },);
       },)
       .get(`${prefix}/worlds/:worldId/trade/balance`, async (ctx: any,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireWorldAccess(
+          database,
+          ctx.params.worldId,
+          userId,
+          ctx.userRole as string | null,
+        );
+
+        if (worldErr) { return worldErr; }
         const actorId = ctx.query.actorId as string | undefined;
         if (!actorId) { return badRequestResponse("actorId query param required",); }
         const denied = await resolveActorAccess(database, actorId, userId,);
@@ -89,6 +108,14 @@ export function tradeRoutes({ database, }: { database: Db }, prefix = "/api",): 
       .post(`${prefix}/worlds/:worldId/trade/execute`, async (ctx: any,) => {
         const userId = requireUserId(ctx,);
         if (typeof userId !== "string") { return userId; }
+        const worldErr = await requireWorldAccess(
+          database,
+          ctx.params.worldId,
+          userId,
+          ctx.userRole as string | null,
+        );
+
+        if (worldErr) { return worldErr; }
         const body = ctx.body as {
           buyerActorId: string;
           sellerActorId: string;

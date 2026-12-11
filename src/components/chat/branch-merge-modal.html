@@ -20,6 +20,10 @@
     activate: true,
     mergeId: null,
 
+    errorMessage(body, status) {
+      return (typeof body?.error === 'string' ? body.error : body?.error?.message) || `HTTP ${status}`;
+    },
+
     init() {
       this.$watch('$store.ui.mergeModalOpen', (open) => {
         if (open) {
@@ -96,11 +100,15 @@
           body: JSON.stringify({ mode: this.mode, sourceTips: this.sources }),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
-        const body = await res.json();
+        const body = await window.safeResponseJson(res);
+        if (!body) {
+          this.error = 'Invalid response body';
+          return;
+        }
         this.mergeId = body.data?.mergeId;
         if (!this.mergeId) {
           this.error = 'No mergeId returned';
@@ -126,11 +134,15 @@
           body: JSON.stringify(regenerate ? { regenerate: true } : {}),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
-        const body = await res.json();
+        const body = await window.safeResponseJson(res);
+        if (!body) {
+          this.error = 'Invalid response body';
+          return;
+        }
         this.preview = body.data;
         if (this.preview?.kind === 'llm' && this.preview.draft) {
           this.draftEdits = this.preview.draft.map(m => ({ role: m.role, content: m.content }));
@@ -171,8 +183,8 @@
           body: JSON.stringify(body),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;
@@ -195,8 +207,8 @@
           body: JSON.stringify(prompt ? { prompt } : {}),
         });
         if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          this.error = body.error?.message || `HTTP ${res.status}`;
+          const body = await window.safeResponseJson(res) ?? {};
+          this.error = this.errorMessage(body, res.status);
           return;
         }
         this.$store.ui.mergeModalOpen = false;

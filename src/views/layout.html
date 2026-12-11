@@ -7,13 +7,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>loop-lore</title>
+    <script type="application/ld+json" nonce="{{cspNonce}}">{{schemaOrgJsonLd}}</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- PWA app surface (TASK-pwa-cached-shell slice 1): manifest + theme color.
-         Manifest ships WITHOUT icons on purpose: the repo has no raster app
-         icons (img/icons are UI glyphs; favicon.svg is the only brand mark) and
-         SVG-only installability is not dependable (Chromium issue 40706719).
-         Ship proper 192px/512px PNGs before relying on the install prompt. -->
+         Raster 192px/512px app icons are generated from favicon.svg
+         (src/public/img/app-icon-*.png) so Chromium offers the install prompt;
+         iOS ignores manifest icons, hence the apple-touch-icon link. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/img/app-icon-180.png" />
     <meta name="theme-color" content="#151820" />
 
     <!-- Core resets - always loaded -->
@@ -88,7 +89,7 @@
       class="terminal-panel-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="{{{t("common.terminalTitle")}}}"
+      aria-label='{{{t("common.terminalTitle")}}}'
       data-testid="terminal-panel"
     >
       <div class="terminal-panel">
@@ -99,7 +100,7 @@
             type="button"
             class="btn-icon"
             x-on:click="closePanel()"
-            aria-label="{{{t("common.closeTerminal")}}}"
+            aria-label='{{{t("common.closeTerminal")}}}'
             data-testid="terminal-panel-close"
           >&times;</button>
         </header>
@@ -114,12 +115,12 @@
     <aside class="sidebar" id="layout-sidebar" data-testid="sidebar" aria-label="Main navigation">
       <div class="sidebar-header">
         <span class="logo">loop-lore</span>
-        <button class="btn-icon" x-on:click="window.closeSidebar()" title="{{{t("navigation.closeSidebar")}}}" aria-label="{{{t("navigation.closeSidebar")}}}">
+        <button class="btn-icon" x-on:click="window.closeSidebar()" title='{{{t("navigation.closeSidebar")}}}' aria-label='{{{t("navigation.closeSidebar")}}}'>
           &times;
         </button>
       </div>
 
-      <nav class="sidebar-nav" aria-label="{{{t("accessibility.navigation")}}}">
+      <nav class="sidebar-nav" aria-label='{{{t("accessibility.navigation")}}}'>
         <a
           class="nav-item"
           href="/views/search"
@@ -266,7 +267,7 @@
           <img
             class="avatar"
             src="/img/characters/default-avatar.svg"
-            alt="{{{t("accessibility.userAvatar")}}}"
+            alt='{{{t("accessibility.userAvatar")}}}'
             style="background: var(--bg-tertiary)"
             data-avatar="user"
           />
@@ -277,8 +278,8 @@
           <button
             class="btn-icon"
             x-on:click="logout()"
-            title="{{{t("navigation.logout")}}}"
-            aria-label="{{{t("navigation.logout")}}}"
+            title='{{{t("navigation.logout")}}}'
+            aria-label='{{{t("navigation.logout")}}}'
             data-testid="nav-logout"
           >
             ⏻
@@ -290,8 +291,8 @@
             hx-swap="innerHTML"
             hx-push-url="true"
             x-on:click="window.closeSidebar()"
-            title="{{{t("navigation.settings")}}}"
-            aria-label="{{{t("navigation.settings")}}}"
+            title='{{{t("navigation.settings")}}}'
+            aria-label='{{{t("navigation.settings")}}}'
             data-testid="nav-settings"
           >
             ⚙
@@ -306,8 +307,8 @@
               x-show="navEnabled"
               x-cloak
               x-on:click="toggle()"
-              title="{{{t("frontend.keynav.help.toggle")}}}"
-              aria-label="{{{t("frontend.keynav.help.toggle")}}}"
+              title='{{{t("frontend.keynav.help.toggle")}}}'
+              aria-label='{{{t("frontend.keynav.help.toggle")}}}'
               aria-haspopup="dialog"
               data-testid="keynav-help-button"
             >
@@ -319,7 +320,7 @@
               x-cloak
               role="dialog"
               aria-modal="true"
-              aria-label="{{{t("frontend.keynav.help.title")}}}"
+              aria-label='{{{t("frontend.keynav.help.title")}}}'
               aria-labelledby="keynav-help-title"
               x-on:click.self="close()"
               x-on:keydown.escape.window="close()"
@@ -332,7 +333,7 @@
                     type="button"
                     class="keynav-help-close"
                     x-on:click="close()"
-                    aria-label="{{{t("frontend.keynav.help.close")}}}"
+                    aria-label='{{{t("frontend.keynav.help.close")}}}'
                   >&#x2715;</button>
                 </header>
                 <table class="keynav-help-table" aria-labelledby="keynav-help-title">

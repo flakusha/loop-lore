@@ -29,6 +29,8 @@ interface ProfileLedger {
   dispatches: number[];
   /** `[timestamp, tokens]` pairs (for the tokensPerDay window). */
   tokens: Array<[number, number,]>;
+  /** Externally reported exhaustion with no known reset — blocks until a reset is known. */
+  quotaExhausted: boolean;
   /** Externally reported quota reset (epoch ms), or null. */
   quotaResetAt: number | null;
 }
@@ -92,6 +94,7 @@ export class UsageLedger {
     const entry = this.entry(profile,);
     for (const r of reports) {
       if (r.status !== "exhausted") { continue; }
+      entry.quotaExhausted = true;
       const resetMs = r.resetsAt !== null ? parseExpiryMs(r.resetsAt,) : null;
       // Keep the furthest reset — the strictest known blocker wins.
       if (entry.quotaResetAt === null || (resetMs !== null && resetMs > entry.quotaResetAt)) {
@@ -110,12 +113,13 @@ export class UsageLedger {
     const now = this.clock();
     const entry = this.entry(profile,);
     this.prune(entry, now,);
-    if (entry.quotaResetAt !== null) {
-      if (now < entry.quotaResetAt) {
+    if (entry.quotaExhausted) {
+      if (entry.quotaResetAt !== null && now >= entry.quotaResetAt) {
+        entry.quotaExhausted = false;
+        entry.quotaResetAt = null;
+      } else {
         return { allowed: false, reason: "quota", retryAtMs: entry.quotaResetAt, };
       }
-
-      entry.quotaResetAt = null;
     }
 
     if (limits?.rpm !== undefined && entry.dispatches.length >= limits.rpm) {
@@ -174,7 +178,7 @@ export class UsageLedger {
   private entry(profile: string,): ProfileLedger {
     let e = this.profiles.get(profile,);
     if (!e) {
-      e = { dispatches: [], tokens: [], quotaResetAt: null, };
+      e = { dispatches: [], tokens: [], quotaExhausted: false, quotaResetAt: null, };
       this.profiles.set(profile, e,);
     }
 

@@ -15,14 +15,16 @@
  * Responses are JSON.
  */
 
-import { Elysia, } from "elysia";
+import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
+import { getConfigValue, setConfig, } from "../admin/config";
+import { validateEditableConfigValue, } from "../admin/config-keys";
 import type { AgeGateConfig, } from "../config/schema";
 import { AgeGateSection, } from "../config/sections/age-gate";
-import { AgeGateMode, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { can, } from "../users/permissions";
+import { toNumberOr, } from "../utils/parse-number";
 import * as AgeGateService from "./service";
 
 import { jsonError, jsonResponse, } from "../routes/http-utils";
@@ -37,30 +39,40 @@ import { jsonError, jsonResponse, } from "../routes/http-utils";
 class AgeGateConfigStore {
   // Seed from the config-section defaults — the single place the default-off
   // (`enabled: false`) is defined (BUG-two-gates-age-gate-keys).
-  private config: AgeGateConfig = new AgeGateSection();
+  private file: AgeGateConfig = new AgeGateSection();
+  private override: Partial<AgeGateConfig> = {};
 
   /**
    * Initialize the store with config.
    * @param config - Age-gate configuration.
    */
   init(config: AgeGateConfig,): void {
-    this.config = { ...config, };
+    this.file = { ...config, };
+    this.override = {};
   }
 
   /**
-   * Get the current config.
+   * Get the current config, with admin overrides winning over the file layer.
    * @returns Current configuration.
    */
   get(): AgeGateConfig {
-    return { ...this.config, };
+    return { ...this.file, ...this.override, };
   }
 
   /**
-   * Update the config partially.
-   * @param partial - Partial config to merge.
+   * Admin override, persisted in `system_config` and re-applied at startup.
+   * @param partial - Partial config to merge into the override layer.
    */
   update(partial: Partial<AgeGateConfig>,): void {
-    this.config = { ...this.config, ...partial, };
+    this.override = { ...this.override, ...partial, };
+  }
+
+  /**
+   * Config-file value: never touches an admin override.
+   * @param partial - Partial config to merge into the file layer.
+   */
+  updateFile(partial: Partial<AgeGateConfig>,): void {
+    this.file = { ...this.file, ...partial, };
   }
 }
 
@@ -72,6 +84,66 @@ export const ageGateConfig = new AgeGateConfigStore();
  */
 export function initAgeGate(config: AgeGateConfig,): void {
   ageGateConfig.init(config,);
+}
+
+/**
+ * Apply a partial update to the live runtime age-gate config (admin path).
+ * @param partial - Age-gate fields to override.
+ * @returns void
+ */
+export function updateRuntimeAgeGateConfig(partial: Partial<AgeGateConfig>,): void {
+  ageGateConfig.update(partial,);
+}
+
+/**
+ * Apply a config-file update without touching persisted admin overrides.
+ * @param partial - Age-gate fields from the file layer.
+ * @returns void
+ */
+export function updateRuntimeAgeGateFileConfig(partial: Partial<AgeGateConfig>,): void {
+  ageGateConfig.updateFile(partial,);
+}
+
+const AGE_GATE_ENABLED_KEY = "ageGate.enabled";
+const AGE_GATE_MIN_AGE_KEY = "ageGate.minimumAge";
+const AGE_GATE_MODE_KEY = "ageGate.mode";
+
+/**
+ * Overlay persisted admin overrides onto the runtime store. Mirrors
+ * applyStoredNsfwConfig: called after the DB is available so a toggle saved
+ * through the admin API survives a restart (RA-13).
+ * @param db
+ * @returns {Promise<void>}
+ */
+export async function applyStoredAgeGateConfig(db: Kysely<DB>,): Promise<void> {
+  const patch: Partial<AgeGateConfig> = {};
+
+  const enabledRaw = await getConfigValue(db, AGE_GATE_ENABLED_KEY,);
+  if (enabledRaw === "true") { patch.enabled = true; }
+  else if (enabledRaw === "false") { patch.enabled = false; }
+
+  const minAgeRaw = await getConfigValue(db, AGE_GATE_MIN_AGE_KEY,);
+  if (minAgeRaw !== undefined) {
+    if (validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, minAgeRaw,) === null) {
+      patch.minimumAge = toNumberOr(minAgeRaw, Number.NaN,);
+    } else {
+      getLogger().warn(`Ignoring invalid ageGate.minimumAge=${minAgeRaw} from system_config`,);
+    }
+  }
+
+  const modeRaw = await getConfigValue(db, AGE_GATE_MODE_KEY,);
+  if (modeRaw !== undefined) {
+    if (AgeGateService.isSupportedAgeGateMode(modeRaw as AgeGateConfig["mode"],)) {
+      patch.mode = modeRaw as AgeGateConfig["mode"];
+    } else {
+      // Verification has no distinct path; never silently self-declare.
+      getLogger().warn(
+        `Ignoring unsupported ageGate.mode=${modeRaw} from system_config: verification is not implemented`,
+      );
+    }
+  }
+
+  if (Object.keys(patch,).length > 0) { ageGateConfig.update(patch,); }
 }
 
 /**
@@ -204,7 +276,11 @@ export function handleAdminGetConfig(userRole: string | null | undefined,): Resp
  * @param body - Request body with config updates.
  * @returns JSON response with updated config.
  */
-export function handleAdminUpdateConfig(userRole: string | null | undefined, body: unknown,): Response {
+export async function handleAdminUpdateConfig(
+  database: Kysely<DB>,
+  userRole: string | null | undefined,
+  body: unknown,
+): Promise<Response> {
   if (!can(userRole, "admin.settings",)) {
     return jsonError("Forbidden", 403,);
   }
@@ -222,20 +298,36 @@ export function handleAdminUpdateConfig(userRole: string | null | undefined, bod
   }
 
   if (typeof input.minimumAge === "number") {
-    if (input.minimumAge < 1 || input.minimumAge > 150) {
-      return jsonError("minimumAge must be between 1 and 150", 400,);
-    }
+    const invalid = validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, input.minimumAge,);
+    if (invalid !== null) { return jsonError(invalid, 400,); }
 
     updated.minimumAge = input.minimumAge;
   }
 
   if (typeof input.mode === "string") {
-    const validModes = [AgeGateMode.None, AgeGateMode.SelfDeclaration, AgeGateMode.Verification,] as const;
-    if (!validModes.includes(input.mode as (typeof validModes)[number],)) {
-      return jsonError(`mode must be one of: ${validModes.join(", ",)}`, 400,);
+    const supportedModes: readonly string[] = AgeGateService.SUPPORTED_AGE_GATE_MODES;
+    if (!supportedModes.includes(input.mode,)) {
+      return jsonError(
+        `mode must be one of: ${supportedModes.join(", ",)}; verification mode is not supported`,
+        400,
+      );
     }
 
     updated.mode = input.mode as AgeGateConfig["mode"];
+  }
+
+  // Persist the override beside the runtime update — the NSFW twin survives
+  // restarts because it writes system_config; this gate must do the same.
+  if (typeof input.enabled === "boolean") {
+    await setConfig(database, AGE_GATE_ENABLED_KEY, String(input.enabled,), "Age gate enabled",);
+  }
+
+  if (typeof input.minimumAge === "number") {
+    await setConfig(database, AGE_GATE_MIN_AGE_KEY, String(updated.minimumAge,), "Age gate minimum age",);
+  }
+
+  if (typeof input.mode === "string") {
+    await setConfig(database, AGE_GATE_MODE_KEY, updated.mode, "Age gate mode",);
   }
 
   ageGateConfig.update(updated,);
@@ -255,7 +347,11 @@ export function ageGateRoutes({ database, }: { database: Kysely<DB> }, prefix = 
     .post(
       `${prefix}/age-gate/accept`,
       (ctx,) => handleAccept({ database, userId: (ctx as any).userId, body: ctx.body, },),
+      { body: t.Object({ birthDate: t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$", },), },), },
     )
     .get(`${prefix}/admin/age-gate`, (ctx,) => handleAdminGetConfig((ctx as any).userRole,),)
-    .put(`${prefix}/admin/age-gate`, (ctx,) => handleAdminUpdateConfig((ctx as any).userRole, ctx.body,),);
+    .put(
+      `${prefix}/admin/age-gate`,
+      async (ctx,) => handleAdminUpdateConfig(database, (ctx as any).userRole, ctx.body,),
+    );
 }

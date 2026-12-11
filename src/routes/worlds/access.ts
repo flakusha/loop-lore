@@ -4,7 +4,7 @@
 import type { Kysely, } from "kysely";
 import { WorldVisibility, } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
-import { can, } from "../../users/permissions";
+import { can, type Permission, } from "../../users/permissions";
 import { forbidden, notFound, } from "../../validation/middleware";
 
 /** Options for {@link requireWorldAccess}. */
@@ -73,12 +73,17 @@ export async function requireWorldAccess(
 }
 
 /**
- * Check the caller OWNS the world (or is admin/solo) — for MUTATIONS.
+ * Check the caller may mutate the world (owner or admin/any-cap) — for MUTATIONS.
  * Read access (public/member) is governed by requireWorldAccess.
+ *
+ * Enforces the matrix+ownership rule: allow when can(role, caps.any) OR
+ * (can(role, caps.own) AND world.owner_id === userId). Defaults to edit caps
+ * because most world mutations are edits; pass delete caps for world deletion.
  * @param database
  * @param worldId
  * @param userId
  * @param userRole
+ * @param caps - own/any capability pair for this mutation (defaults to world edit)
  * @returns error Response if denied, null if OK.
  */
 export async function requireWorldOwner(
@@ -86,6 +91,7 @@ export async function requireWorldOwner(
   worldId: string,
   userId: string | null,
   userRole: string | null,
+  caps: { own: Permission; any: Permission } = { own: "world.edit_own", any: "world.edit_any", },
 ): Promise<Response | null> {
   const world = await database
     .selectFrom("worlds",)
@@ -94,6 +100,11 @@ export async function requireWorldOwner(
     .executeTakeFirst();
 
   if (!world) { return notFound("World not found",); }
-  if (can(userRole, "admin.world",) || world.owner_id === userId) { return null; }
+  const isOwner = world.owner_id === userId;
+  const allowed = isOwner
+    ? (can(userRole, caps.own,) || can(userRole, caps.any,))
+    : can(userRole, caps.any,);
+
+  if (allowed) { return null; }
   return forbidden("Forbidden",);
 }

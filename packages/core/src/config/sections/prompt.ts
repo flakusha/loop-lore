@@ -18,6 +18,31 @@ export const PROMPT_BUDGET_BOUNDS = {
 /** Historical hardcoded cap — kept as the default so behavior is unchanged until configured. */
 export const PROMPT_TOKEN_CAP_DEFAULT = 1024;
 
+/** 0 keeps the auto behavior: follow the registered model window (32K fallback). */
+export const RECOMMENDED_CONTEXT_AUTO = 0;
+
+/** Bounds for an explicit operator-set desired context window. */
+export const RECOMMENDED_CONTEXT_BOUNDS = {
+  min: 1024,
+  max: 2_000_000,
+} as const;
+
+/**
+ * Clamp an explicit desired context window; non-positive/non-finite means auto.
+ * @param value - configured token count (0/unset keeps auto behavior)
+ * @returns 0 for auto, otherwise an integer inside the bounds
+ */
+export function clampRecommendedContextTokens(value: number | undefined | null,): number {
+  if (typeof value !== "number" || !Number.isFinite(value,) || value <= 0) {
+    return RECOMMENDED_CONTEXT_AUTO;
+  }
+
+  return Math.min(
+    RECOMMENDED_CONTEXT_BOUNDS.max,
+    Math.max(RECOMMENDED_CONTEXT_BOUNDS.min, Math.floor(value,),),
+  );
+}
+
 /**
  * Clamp a token budget into {@link PROMPT_BUDGET_BOUNDS}; non-finite values
  * fall back to the historical default.
@@ -75,12 +100,14 @@ export function effectivePromptBudget(
 export const PROMPT_DEFAULTS = {
   loreTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
   memoryTokenBudget: PROMPT_TOKEN_CAP_DEFAULT,
+  recommendedContextTokens: RECOMMENDED_CONTEXT_AUTO,
 };
 
 /** */
 export class PromptSection {
   loreTokenBudget = PROMPT_DEFAULTS.loreTokenBudget;
   memoryTokenBudget = PROMPT_DEFAULTS.memoryTokenBudget;
+  recommendedContextTokens = PROMPT_DEFAULTS.recommendedContextTokens;
 
   /**
    * @param overrides - partial overrides; each budget is clamped into bounds
@@ -89,6 +116,7 @@ export class PromptSection {
     Object.assign(this, overrides,);
     this.loreTokenBudget = clampPromptBudget(this.loreTokenBudget,);
     this.memoryTokenBudget = clampPromptBudget(this.memoryTokenBudget,);
+    this.recommendedContextTokens = clampRecommendedContextTokens(this.recommendedContextTokens,);
   }
 }
 
@@ -111,6 +139,13 @@ export const promptMeta = {
       description: `Token budget for injected memories (${PROMPT_BUDGET_BOUNDS.min}-${PROMPT_BUDGET_BOUNDS.max}); ` +
         "pinned memories are never dropped",
     },
+    recommendedContextTokens: {
+      type: "integer",
+      default: PROMPT_DEFAULTS.recommendedContextTokens,
+      description: `Desired chat context window in tokens (0 = follow the registered model window; ` +
+        `${RECOMMENDED_CONTEXT_BOUNDS.min}-${RECOMMENDED_CONTEXT_BOUNDS.max} caps it explicitly; ` +
+        "32K fallback when the model window is unknown)",
+    },
   },
-  required: ["loreTokenBudget", "memoryTokenBudget",] as const,
+  required: ["loreTokenBudget", "memoryTokenBudget", "recommendedContextTokens",] as const,
 };

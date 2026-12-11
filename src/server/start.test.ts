@@ -9,8 +9,14 @@
 // free port. The server is verified with a real HTTP request.
 
 import { serve, } from "bun";
+import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { Kysely, } from "kysely";
+import * as realCrypto from "../crypto";
+import type { DB, } from "../db/schema";
+import { getJobJournal, setJobJournal, } from "../services/job-journal";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import type { RestartContext, } from "./restart-recovery";
 
 // ── Mutable config ───────────────────────────────────────────
 
@@ -31,6 +37,23 @@ const processOnCalls: [string, (...args: unknown[]) => void,][] = [];
 // Gate for the plugin loader: a test can hold `loadAllPlugins` open to observe
 // the boot window (traffic must stay gated until the plugins are loaded).
 let pluginGate: Promise<void> | undefined;
+let tlsProvisionFailure: Error | null = null;
+
+// Per-test owned seams for the boot capability assertion (set/restored in the test).
+let bootDb: Kysely<DB> | undefined;
+let bootScanProvider = "boot-scan-test-provider";
+let bootScanCalls: (Kysely<DB> | undefined)[] = [];
+let bootRegisteredProviders: string[] = [];
+let bootStoredProvider: string | undefined;
+let bootWarnings: { message: string; meta: Record<string, unknown> }[] = [];
+// Contexts the mocked recovery registry received during boot (per-test reset).
+let recoveryContexts: RestartContext[] = [];
+
+// Real seams captured BEFORE the module mocks below replace their specifiers.
+const { createSqliteDialect, } = await import("../db/index");
+const { runMigrations: realRunMigrations, getMigrationFiles: realGetMigrationFiles, } = await import("../db/migrate");
+const { upsertModelCapabilities, } = await import("../admin/model-capabilities");
+const { createLogger, } = await import("../logger");
 
 // ── Module mocks (everything except "bun") ──────────────────
 
@@ -39,7 +62,9 @@ if (ISOLATED) {
     trace: () => {},
     debug: () => {},
     info: () => {},
-    warn: () => {},
+    warn: (message: string | Record<string, unknown>, meta?: Record<string, unknown>,) => {
+      bootWarnings.push({ message: String(message,), meta: meta ?? {}, },);
+    },
     error: () => {},
     fatal: () => {},
     child: () => fakeLogger,
@@ -50,7 +75,11 @@ if (ISOLATED) {
 
   const fakeDb = {};
   const fakeApp = {};
-  const fakeHandler = () => new Response("ok",);
+  const fakeHandler = (request: Request,) =>
+    new URL(request.url,).pathname === "/health/ready"
+      ? new Response("booting", { status: 503, },)
+      : new Response("ok",);
+
   // `config/hot-apply-consumers` reaches this module too and calls
   // `ageGateConfig.update()` when an `ageGate.*` hot path changes, so the
   // stub has to expose the store as well as `initAgeGate` — a mock that only
@@ -58,17 +87,37 @@ if (ISOLATED) {
   mock.module("../age-gate/controller", () => ({
     ageGateConfig: { update: () => {}, },
     initAgeGate: () => {},
+    // start() calls this on boot; importers link it under --isolate too.
+    applyStoredAgeGateConfig: async () => {},
+    updateRuntimeAgeGateConfig: () => {},
+    updateRuntimeAgeGateFileConfig: () => {},
   }),);
 
-  mock.module("../config/cert", () => ({ ensureTlsCerts: () => null, }),);
+  mock.module("../config/cert", () => ({
+    ensureTlsCerts: () => {
+      if (tlsProvisionFailure) {
+        throw tlsProvisionFailure;
+      }
+
+      return null;
+    },
+  }),);
+
   mock.module("../config/load", () => ({ loadConfig: () => currentConfig, }),);
   mock.module("../cron", () => ({ getScheduler: () => ({ stop: () => {}, }), }),);
+  // Spread the real barrel: mock.module persists for the whole serial run,
+  // and a single-export object leaves every other importer of the barrel
+  // unlinked (SyntaxError: export not found).
   mock.module(
     "../crypto",
     () => ({
+      ...realCrypto,
       initAnonymousMode: () => {},
       initSmk: async () => {},
       encryptMessageContent: async () => {
+        throw new Error("not stubbed",);
+      },
+      decryptMessageContent: async () => {
         throw new Error("not stubbed",);
       },
       getSmk: () => null,
@@ -76,13 +125,31 @@ if (ISOLATED) {
     }),
   );
 
-  mock.module("../db/index", () => ({ getDatabase: () => fakeDb, getSqliteDatabase: () => null, }),);
-  mock.module("../db/migrate", () => ({ runDataMigrations: async () => {}, runMigrations: async () => {}, }),);
+  mock.module("../db/index", () => ({
+    getDatabase: () => bootDb ?? fakeDb,
+    getSqliteDatabase: () => null,
+    createSqliteDialect,
+  }),);
+
+  // Real migrations for the owned boot DB: the scan must not run before
+  // model_capabilities exists. Other tests keep the fixed fake DB stub.
+  mock.module("../db/migrate", () => ({
+    getMigrationFiles: realGetMigrationFiles,
+    runDataMigrations: async () => {},
+    runMigrations: async (db: Kysely<DB>,) => {
+      if (db === bootDb) { await realRunMigrations(db,); }
+    },
+  }),);
+
   mock.module("../db/seed", () => ({ seedDefaultActors: async () => {}, }),);
-  mock.module(
-    "../characters/services/emotion-avatar-service/restart-reconcile",
-    () => ({ reconcileInterruptedJobs: async () => ({ cached: 0, interrupted: 0, }), }),
-  );
+  recoveryContexts = [];
+  mock.module("./restart-recovery", () => ({
+    createBootReconcilers: () => [],
+    runRestartRecovery: async (context: RestartContext,) => {
+      recoveryContexts.push(context,);
+      return {};
+    },
+  }),);
 
   mock.module("../elysia-app", () => ({ createApp: () => fakeApp, }),);
   mock.module("../generation", () => ({ initializeProviders: () => {}, }),);
@@ -113,8 +180,20 @@ if (ISOLATED) {
     // isolation-gate imports these too — a partial mock breaks module
     // linking for every importer; keep them on the file-config fallback.
     isHarnessAdminSettingsSeeded: () => false,
+    isHarnessProfileDraft: () => false,
     getHarnessAdminSettings: () => ({ enabled: false, profiles: [], }),
     getHarnessAdminFileConfig: () => ({ enabled: false, profiles: [], }),
+    // Free-tier ToS ack surface (landed after this suite): importers link it
+    // under --isolate, so the mock has to expose it too.
+    getFreeTierTosAcks: () => ({}),
+    readFreeTierTosAck: () => null,
+    saveFreeTierTosAck: async () => {},
+    // Re-exported from admin-settings-validation: dispatch, the isolation gate
+    // and profile CRUD import these names through the store module.
+    FILE_COMMAND_REFUSAL_CODE: "file_command_required",
+    fileCommandRequiredMessage: (name: string,) => `harness.acp.profiles["${name}"]: file_command_required`,
+    CredentialInDbSettingsError: class extends Error {},
+    assertNoCredentialMaterial: () => {},
   }),);
 
   mock.module("../plugins", () => ({
@@ -122,6 +201,14 @@ if (ISOLATED) {
       if (pluginGate) { await pluginGate; }
     },
     unloadAllPlugins: async () => {},
+  }),);
+
+  // Design B stdio shim: the listener graph (serve → MCP/ACP mains → facade
+  // registry) is the slice's own surface with its own suite — a stub here
+  // keeps this boot suite on the HTTP path it owns.
+  mock.module("../integrations/inbound/stdio-proxy-listener", () => ({
+    getActiveStdioProxyListener: () => undefined,
+    maybeStartStdioProxyListener: async () => undefined,
   }),);
 
   mock.module("../seeding", () => ({
@@ -142,7 +229,18 @@ if (ISOLATED) {
 
   mock.module("./boot-seed", () => ({ seedDynamicContent: async () => {}, }),);
   mock.module("./handler", () => ({ createRequestHandler: () => fakeHandler, handleApiRequest: fakeHandler, }),);
-  mock.module("./init-asset-compression", () => ({ initAssetCompression: async () => {}, }),);
+  mock.module("./init-asset-compression", () => ({
+    frontendBundlePresent: () => true,
+    initAssetCompression: async () => {},
+  }),);
+
+  mock.module("../integrity/boot", () => ({
+    checkBootIntegrityGate: () => null,
+    clearBootSentinel: () => {},
+    markBootRunning: () => {},
+    runBootIntegrityGate: () => null,
+  }),);
+
   mock.module("./init-background-services", () => ({
     initBackgroundServices: async () => ({ stop: () => {}, }),
   }),);
@@ -155,7 +253,40 @@ if (ISOLATED) {
     backendToConfig: () => ({}),
   }),);
 
-  mock.module("../admin/provider-health", () => ({ scanAllProviders: async () => [], }),);
+  // Provider discovery is stubbed; the capability write is the real upsert so
+  // a missing db argument (old boot wiring) leaves no rows and fails the test.
+  mock.module("../admin/provider-health", () => ({
+    getHealthCache: () => [],
+    hasLlmCapableModel: () => false,
+    scanAllProviders: async (db?: Kysely<DB>,) => {
+      bootScanCalls.push(db,);
+      if (db === bootDb && db) {
+        await upsertModelCapabilities(db, bootScanProvider, [
+          { id: "boot-scan-model", contextWindow: 4096, toolCalling: true, },
+        ],);
+      }
+
+      // The rescan runs after the (now skipped) materialize step; report
+      // anything the materialize seam registered so the aggregated boot
+      // warning has to name it. Boot no longer materializes, so this branch
+      // stays empty and no unreachable warning fires for stored providers.
+      if (bootScanCalls.length === 2 && bootRegisteredProviders.length > 0) {
+        return bootRegisteredProviders.map((name,) => ({
+          name,
+          label: name,
+          status: "unreachable" as const,
+          models: [],
+          lastChecked: new Date().toISOString(),
+        }));
+      }
+
+      return [];
+    },
+    // The provider registry imports this alongside scanAllProviders; a
+    // partial mock breaks module linking for every importer under --isolate.
+    getUnhealthyProviders: () => [],
+  }),);
+
   // Only seedDefaults is CALLED here (dynamic import in start()), but the
   // graph statically links getConfigValue too — a mock without it breaks
   // module linking for every importer under --isolate.
@@ -164,11 +295,16 @@ if (ISOLATED) {
     () => ({ seedDefaults: async () => {}, getConfigValue: async () => undefined, setConfig: async () => true, }),
   );
 
-  // The boot path materializes stored provider instances. The store drags in
-  // the provider registry and the crypto barrel behind it, so it is mocked
-  // like the sibling dynamic imports below — the real module has its own suite.
+  // The boot path no longer materializes stored provider instances
+  // (warn-and-skip). The store drags in the provider registry and the crypto
+  // barrel behind it, so it stays mocked like the sibling dynamic imports —
+  // the real module has its own suite. The seam below only records what a
+  // materialize call WOULD register, which boot never triggers now.
   mock.module("../generation/providers/server-provider-store", () => ({
-    materializeServerProviders: async () => [],
+    materializeServerProviders: async () => {
+      if (bootStoredProvider) { bootRegisteredProviders.push(bootStoredProvider,); }
+      return [];
+    },
   }),);
 
   mock.module("../logger/transports/db", () => ({ DBTransport: class {}, }),);
@@ -225,6 +361,7 @@ beforeEach(() => {
 
 afterEach(() => {
   process.on = originalOn;
+  tlsProvisionFailure = null;
 },);
 
 // ── Tests ────────────────────────────────────────────────────
@@ -236,6 +373,54 @@ describeOrSkip("start", () => {
     await start();
     const res = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
     expect(await res.text(),).toBe("ok",);
+  });
+
+  test("wires the durable job journal for the process", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    try {
+      await start();
+      expect(typeof getJobJournal()!.put,).toBe("function",);
+      expect(typeof getJobJournal()!.flush,).toBe("function",);
+    } finally {
+      setJobJournal(undefined,);
+    }
+  });
+
+  test("shutdown flushes the durable job journal before process exit", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    await start();
+
+    const order: string[] = [];
+    setJobJournal({
+      put: () => {},
+      release: () => {},
+      flush: async () => {
+        order.push("flush",);
+      },
+    },);
+
+    const exitCodes: number[] = [];
+    const originalExit = process.exit;
+    const stubExit = (code?: number,): void => {
+      order.push("exit",);
+      exitCodes.push(code ?? 0,);
+    };
+
+    process.exit = stubExit as unknown as typeof process.exit;
+
+    try {
+      const terminate = processOnCalls.find(([event,],) => event === "SIGTERM");
+      expect(terminate,).toBeDefined();
+      terminate?.[1]();
+      await waitFor(() => exitCodes.length > 0);
+      expect(order,).toEqual(["flush", "exit",],);
+      expect(exitCodes.at(-1,),).toBe(0,);
+    } finally {
+      process.exit = originalExit;
+      setJobJournal(undefined,);
+    }
   });
 
   test("registers graceful-shutdown process handlers", async () => {
@@ -250,9 +435,35 @@ describeOrSkip("start", () => {
     expect(events,).toContain("unhandledRejection",);
   });
 
+  test("LOOP_LORE_WATCHDOG=1 skips crash handlers but keeps signal exits", async () => {
+    const previous = process.env.LOOP_LORE_WATCHDOG;
+    process.env.LOOP_LORE_WATCHDOG = "1";
+    try {
+      const port = findFreePort();
+      currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+      await start();
+      const events = processOnCalls.map(([event,],) => event);
+      expect(events,).toContain("SIGTERM",);
+      expect(events,).toContain("SIGINT",);
+      expect(events,).not.toContain("uncaughtException",);
+      expect(events,).not.toContain("unhandledRejection",);
+    } finally {
+      if (previous === undefined) {
+        delete process.env.LOOP_LORE_WATCHDOG;
+      } else {
+        process.env.LOOP_LORE_WATCHDOG = previous;
+      }
+    }
+  });
+
   test("gates traffic with 503 until the plugins are loaded", async () => {
     const port = findFreePort();
-    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    currentConfig = {
+      ...currentConfig,
+      server: { port, host: "127.0.0.1", tls: undefined, },
+      observability: { ...(currentConfig.observability ?? {}), health: { liveness: false, readiness: true, }, },
+    };
+
     let release: () => void = () => {};
     pluginGate = new Promise<void>((resolve,) => {
       release = resolve;
@@ -263,6 +474,13 @@ describeOrSkip("start", () => {
       // The listener is up but the boot work is not done → traffic is refused.
       const booting = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
       expect(booting.status,).toBe(503,);
+      expect(await booting.text(),).toBe("Server is starting",);
+
+      // The readiness probe bypasses the gate and reaches the probe handler
+      // while boot is still running (a 503 with the probe's own body).
+      const probe = await fetchWithRetry(`http://127.0.0.1:${port}/health/ready`,);
+      expect(probe.status,).toBe(503,);
+      expect(await probe.text(),).toBe("booting",);
 
       release();
       pluginGate = undefined;
@@ -292,6 +510,31 @@ describeOrSkip("start", () => {
     await expect(start(),).rejects.toThrow(/TLS certificates could not be provisioned/,);
   });
 
+  test("propagates the classified OpenSSL error and opens no listener", async () => {
+    const port = findFreePort();
+    const message =
+      "TLS certificate generation failed. OpenSSL is not installed (tried: openssl). Install OpenSSL or configure certs manually.";
+
+    tlsProvisionFailure = new Error(message,);
+    currentConfig = {
+      ...currentConfig,
+      server: {
+        port,
+        host: "127.0.0.1",
+        tls: { key: "/tmp/loop-lore-test/key.pem", cert: "/tmp/loop-lore-test/cert.pem", },
+      },
+    };
+
+    try {
+      await expect(start(),).rejects.toThrow(message,);
+      // A successful bind proves start() left no plaintext listener behind.
+      const probe = serve({ port, fetch: () => new Response("",), },);
+      probe.stop(true,);
+    } finally {
+      tlsProvisionFailure = null;
+    }
+  });
+
   test("exits non-zero on a crash-path shutdown and zero on a signal shutdown", async () => {
     const port = findFreePort();
     currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
@@ -319,6 +562,87 @@ describeOrSkip("start", () => {
       expect(exitCodes.at(-1,),).toBe(0,);
     } finally {
       process.exit = originalExit;
+    }
+  });
+
+  test("boot scan persists capability rows through the server database", async () => {
+    // Owned: in-memory DB destroyed in finally; unique provider id; port 0
+    // listener; module-level config/db seams restored in finally. No fixed
+    // ports, paths, or global fetch stubs; process.on is restored by afterEach.
+    const sqlite = new Database(":memory:",);
+    const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
+    const provider = `boot-scan-${crypto.randomUUID()}`;
+    const previousConfig = currentConfig;
+    // Real migrations and the real upsert log through the real logger singleton.
+    try {
+      createLogger({ level: "error", },);
+    } catch { /* already initialized */ }
+
+    bootDb = db;
+    bootScanProvider = provider;
+    recoveryContexts.length = 0;
+    currentConfig = { ...previousConfig, server: { port: 0, host: "127.0.0.1", tls: undefined, }, };
+    try {
+      await start();
+      const rows = await db.selectFrom("model_capabilities",)
+        .where("provider_id", "=", provider,)
+        .selectAll()
+        .execute();
+
+      expect(rows.length,).toBe(1,);
+      expect(rows[0]!.model_id,).toBe("boot-scan-model",);
+      // Recovery ran once, awaited, with the boot database, before the first
+      // request was answered (the listener answers 503 until boot completes).
+      expect(recoveryContexts.length,).toBe(1,);
+      expect(recoveryContexts[0]?.database,).toBe(db,);
+    } finally {
+      bootDb = undefined;
+      bootScanProvider = "boot-scan-test-provider";
+      currentConfig = previousConfig;
+      await db.destroy();
+      sqlite.close();
+    }
+  });
+
+  test("boot rescan skips stored providers instead of registering them", async () => {
+    // Owned: in-memory DB destroyed in finally; unique provider id; ephemeral
+    // port; config/db/warning seams restored in finally. No mock.module or
+    // blanket clears; process.on is restored by afterEach.
+    // Boot no longer materializes stored providers (warn-and-skip): the
+    // materialize seam never runs, so the rescan cannot observe them.
+    const sqlite = new Database(":memory:",);
+    const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
+    const storedProvider = `stored-scan-${crypto.randomUUID()}`;
+    const previousConfig = currentConfig;
+    try {
+      createLogger({ level: "error", },);
+    } catch { /* already initialized */ }
+
+    bootDb = db;
+    bootStoredProvider = storedProvider;
+    bootScanCalls = [];
+    bootRegisteredProviders = [];
+    bootWarnings = [];
+    currentConfig = { ...previousConfig, server: { port: 0, host: "127.0.0.1", tls: undefined, }, };
+    try {
+      await start();
+
+      expect(bootScanCalls.length,).toBe(2,);
+      expect(bootScanCalls[0],).toBe(db,);
+      expect(bootScanCalls[1],).toBe(db,);
+      expect(bootRegisteredProviders,).toEqual([],);
+
+      const warnings = bootWarnings.filter((w,) => w.message === "providers unreachable on startup");
+      expect(warnings.length,).toBe(0,);
+    } finally {
+      bootDb = undefined;
+      bootStoredProvider = undefined;
+      bootScanCalls = [];
+      bootRegisteredProviders = [];
+      bootWarnings = [];
+      currentConfig = previousConfig;
+      await db.destroy();
+      sqlite.close();
     }
   });
 },);

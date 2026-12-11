@@ -17,7 +17,7 @@
 // the plugin loader, and resolving it drags the whole backend into the frontend
 // tsc project (ES2026 target, no `@/` paths).
 import type { BundleCharacterRequirements, } from "../../plugins/types";
-import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { safeJsonParse, safeJsonStringify, safeResponseJson, } from "../../utils";
 import { autoResize as autoResizeImpl, } from "./auto-resize";
 import { apiFetch, } from "./htmx";
 import { jsonBody, } from "./json";
@@ -162,7 +162,9 @@ const seed: CharacterExtensionEditorState = {
         return;
       }
 
-      const body = (await res.json()) as { data?: { settings?: string } };
+      const parsed2 = await safeResponseJson(res,) as any;
+      if (parsed2 === null) { throw new Error("Malformed JSON response",); }
+      const body = parsed2 as { data?: { settings?: string } };
       // The server exposes canonical extensions through `settings` (the
       // UI/persona JSON blob); it may be undefined for new actors.
       const raw = body.data?.settings ?? "{}";

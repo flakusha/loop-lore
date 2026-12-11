@@ -15,6 +15,7 @@
  * clears it too).
  */
 
+import { safeResponseJson, } from "../../utils";
 import { t, } from "../alpine/i18n";
 
 /** Raw NSFW location config as returned by GET /api/v1/nsfw/location/:id. */
@@ -60,7 +61,12 @@ export async function fetchLocationConfig(
     if (res.status === 403) { return { status: "denied", }; }
     if (!res.ok) { return { status: "failed", }; }
     try {
-      return { status: "ok", data: (await res.json()) as NsfwLocationConfigRow, };
+      const data = await safeResponseJson(res,);
+      if (data === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      return { status: "ok", data: data as NsfwLocationConfigRow, };
     } catch {
       return { status: "failed", };
     }

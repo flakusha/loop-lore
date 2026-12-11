@@ -18,11 +18,18 @@
 import { describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, } from "../../test-utils/insert-helpers";
 import { readRoutes, } from "./read";
 import type { HandlerOpts, } from "./types";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 const OWNER_ID = "11111111-1111-4111-8111-111111111111";
 const STRANGER_ID = "22222222-2222-4222-8222-222222222222";
@@ -36,7 +43,7 @@ function mount(db: Kysely<DB>, userId: string | null, userRole: string | null,):
   // parameter type, which the derive-app type cannot express.
   return new Elysia()
     .derive(() => ({ userId, userRole, }))
-    .use(readRoutes({ database: db, } as HandlerOpts,),) as unknown as Elysia;
+    .use(readRoutes({ database: db, config: makeConfig(), } as HandlerOpts,),) as unknown as Elysia;
 }
 
 /** GET the actor by id and return the raw response for status assertions. */

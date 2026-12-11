@@ -44,6 +44,7 @@ describe("world mutation commands", () => {
     chatId: "chat-1",
     db,
     userId: ownerId,
+    userRole: "user",
     ...overrides,
   });
 

@@ -15,11 +15,15 @@ import { insertUsers, } from "../test-utils/insert-helpers";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import { telemetryRoutes, } from "./telemetry";
 
+// Mutable so one file can cover both disabled flags independently.
+let eventsEnabled = false;
+let frontendEnabled = false;
+
 if (ISOLATED) {
   mock.module("../telemetry/service", () => ({
     record: async () => {},
-    isTelemetryEnabled: () => false,
-    isFrontendTelemetryEnabled: () => false,
+    isTelemetryEnabled: () => eventsEnabled,
+    isFrontendTelemetryEnabled: () => frontendEnabled,
     getRetentionDays: () => 90,
   }),);
 }
@@ -46,6 +50,26 @@ describeOrSkip("telemetry routes — disabled", () => {
   },);
 
   afterAll(() => sqlite.close());
+
+  test("POST /telemetry/event drops when the event sink is disabled", async () => {
+    frontendEnabled = true;
+    eventsEnabled = false;
+    try {
+      const res = await makeApp(db, "user1", "user",).handle(
+        new Request("http://localhost/api/telemetry/event", {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ type: "frontend.page_view", data: { path: "/", }, },),
+        },),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as { ok?: boolean; dropped?: string };
+      expect(body.dropped,).toBe("telemetry disabled",);
+    } finally {
+      frontendEnabled = false;
+    }
+  });
 
   test("POST /telemetry/event drops when frontend telemetry disabled", async () => {
     const res = await makeApp(db, "user1", "user",).handle(

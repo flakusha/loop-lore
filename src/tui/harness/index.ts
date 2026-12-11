@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 260
+// size-allow: 680
 /**
  * TUI Harness View (pi-tui)
  *
@@ -11,18 +11,43 @@
  * business logic.
  *
  * A "Pending requests" block sits above the runs when the harness parked
- * permission asks: `a` approves the highlighted ask, `d` denies it, Tab moves
- * the Up/Down cursor between the two lists.
+ * permission asks (`a` approve / `d` deny); a "Turn queue" block lists queued
+ * harness turns (`n` enqueues one, `x` cancels a queued one). Tab cycles the Up/Down cursor
+ * through runs, pending asks, the turn queue, escalations, read-only models,
+ * the read-only admin settings view, the raw usage ledger and the selected
+ * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
+import { LOCAL_SERVER_STARTING, } from "../local-server";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
-import { type Component, type Focusable, matchesKey, truncateToWidth, } from "../pi";
-import { loadRunDetail, loadRuns, loadStats, type PendingPermission, type PermissionDecision, } from "./api";
-import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
-import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending";
+import { type Component, type Focusable, matchesKey, PiInput, truncateToWidth, } from "../pi";
+import {
+  type DiscoveredModel,
+  enqueueQueueTurn,
+  type LedgerRow,
+  loadRunDetail,
+  loadRuns,
+  loadStats,
+  loadUsage,
+  type PendingEscalation,
+  type PendingPermission,
+  type PermissionDecision,
+  type QueuedTurn,
+  type QueueEnqueuePayload,
+  type SandboxFilesView,
+  type SettingsView,
+} from "./api";
+import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+import { PendingEscalations, } from "./escalations";
+import { FILES_KEY, HarnessFiles, } from "./harness-files";
+import { HarnessLedger, } from "./harness-ledger";
+import { HarnessModels, } from "./harness-models";
+import { HarnessSettings, } from "./harness-settings";
+import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
+import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
 
 /** Build a {@link HarnessView} (kept for the shell's import shape). */
@@ -30,13 +55,33 @@ export function createHarnessView(options: HarnessViewOptions = {},): HarnessVie
   return new HarnessView(options,);
 }
 
-export { decidePermission, loadPendingPermissions, loadRunDetail, loadRuns, loadStats, } from "./api";
+export {
+  cancelQueueTurn,
+  decideEscalation,
+  decidePermission,
+  loadEscalations,
+  loadLedger,
+  loadModels,
+  loadPendingPermissions,
+  loadQueue,
+  loadRunDetail,
+  loadRuns,
+  loadSandboxFiles,
+  loadSettings,
+  loadStats,
+  loadUsage,
+} from "./api";
 export { formatPendingPermission, } from "./display";
-export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, } from "./display";
-export { APPROVE_KEY, DENY_KEY, } from "./pending";
+export { formatDuration, formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
+export { FILES_KEY, } from "./harness-files";
+export { APPROVE_KEY, DENY_KEY, } from "./pending-requests";
+export { CANCEL_KEY, ENQUEUE_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
+/** The canonical required fields, asked for in this order by the enqueue prompt. */
+const ENQUEUE_FIELDS = ["profile", "chatId", "actorId", "prompt",] as const;
+type EnqueueField = typeof ENQUEUE_FIELDS[number];
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -46,6 +91,8 @@ export interface HarnessViewOptions {
   onRequestRender?: () => void;
   /** Terminal row count source (the shell passes `tui.terminal.rows`). */
   getViewportRows?: () => number;
+  /** Resolves when the bounded local-server boot settles. */
+  whenServerReady?: () => Promise<unknown>;
 }
 
 /** */
@@ -55,17 +102,49 @@ export class HarnessView implements Component, Focusable {
   private rows: string[] = [];
   /** Detail rows (already ANSI-converted, multi-line block). */
   private detailLines: string[] = [];
+  /** Unified usage rows, rendered below the run detail. */
+  private usageLines: string[] = [];
   /** Rendered in place of the list when loading failed. */
   private failure: string | null = null;
   private runs: HarnessRunSummary[] = [];
   /** The parked permission asks, with the operator's approve/deny keys. */
   private readonly pending: PendingPermissions;
-  /** True while Up/Down drive the pending list instead of the runs. */
-  private pendingFocus = false;
+  /** Queued harness turns; only `queued` ones can be cancelled. */
+  private readonly queue: TurnQueue;
+  /** Which canonical field the inline enqueue prompt is collecting, when open. */
+  private enqueueField: number | null = null;
+  /** Raw typed values; the route owns all validation and authorization. */
+  private enqueueDraft: Record<EnqueueField, string> = {
+    profile: "",
+    chatId: "",
+    actorId: "",
+    prompt: "",
+  };
+  /** Last enqueue refusal, rendered beside the queue block. */
+  private enqueueError: string | null = null;
+  /** True while an enqueue POST is in flight. */
+  private submitting = false;
+  /** The shell's existing single-line input, reused without a new UI system. */
+  private readonly enqueueInput = new PiInput();
+  /** Pending repo-access root-change requests. */
+  private readonly escalations: PendingEscalations;
+  /** Read-only harness model discovery rows. */
+  private readonly models: HarnessModels;
+  /** Read-only harness admin settings view. */
+  private readonly settings: HarnessSettings;
+  /** Raw usage ledger rows, in insertion order. */
+  private readonly ledger: HarnessLedger;
+  /** Read-only one-level sandbox listing of the selected run. */
+  private readonly files: HarnessFiles;
+  /** Which list owns the Up/Down cursor. */
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" | "files" = "runs";
   private visibleFlag = false;
+  /** Bumped by every refresh so an older load cannot paint over a newer one. */
+  private refreshSeq = 0;
   private readonly menu: MenuList;
   private readonly requestRender: () => void;
   private readonly getViewportRows: () => number;
+  private readonly whenServerReady: () => Promise<unknown>;
 
   /**
    * @param options - bearer token and repaint hooks
@@ -77,7 +156,14 @@ export class HarnessView implements Component, Focusable {
     });
 
     this.getViewportRows = options.getViewportRows ?? ((): number => 24);
+    this.whenServerReady = options.whenServerReady ?? (async (): Promise<void> => undefined);
     this.pending = new PendingPermissions();
+    this.queue = new TurnQueue();
+    this.escalations = new PendingEscalations();
+    this.models = new HarnessModels();
+    this.settings = new HarnessSettings();
+    this.ledger = new HarnessLedger();
+    this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
       rows: () => this.rows,
       onSelect: (index,) => {
@@ -85,6 +171,85 @@ export class HarnessView implements Component, Focusable {
       },
       vi: true,
     },);
+  }
+
+  /** @param token - token written at login or cleared at logout */
+  setSessionToken(token: string | undefined,): void {
+    this.sessionToken = token;
+  }
+
+  /** @returns whether the inline enqueue prompt owns the keyboard */
+  isEnqueuePromptOpen(): boolean {
+    return this.enqueueField !== null;
+  }
+
+  /**
+   * Keep Esc/`q` inside the prompt instead of letting the shell close the
+   * overlay; function keys still belong to the shell.
+   * @param _data - raw key data (only the open state matters)
+   * @returns true while the enqueue prompt is collecting a field
+   */
+  capturesInput(_data: string,): boolean {
+    return this.visibleFlag && this.enqueueField !== null;
+  }
+
+  /** Open the prompt on the first canonical field; one POST per completed form. */
+  private startEnqueue(): void {
+    if (this.submitting || this.enqueueField !== null) { return; }
+    this.enqueueDraft = { profile: "", chatId: "", actorId: "", prompt: "", };
+    this.enqueueError = null;
+    this.enqueueField = 0;
+    this.enqueueInput.setValue("",);
+    this.enqueueInput.prompt = `${ENQUEUE_FIELDS[0]}: `;
+  }
+
+  /** Commit one field, then ask for the next or POST the finished body. */
+  private commitEnqueueField(): void {
+    if (this.enqueueField === null) { return; }
+    const field = ENQUEUE_FIELDS[this.enqueueField];
+    if (field === undefined) { return; }
+    this.enqueueDraft[field] = this.enqueueInput.getValue();
+    const next = this.enqueueField + 1;
+    if (next < ENQUEUE_FIELDS.length) {
+      this.enqueueField = next;
+      this.enqueueInput.setValue("",);
+      this.enqueueInput.prompt = `${ENQUEUE_FIELDS[next]}: `;
+      return;
+    }
+
+    this.enqueueField = null;
+    void this.enqueueQueued();
+  }
+
+  /** Drop the prompt; a POST already in flight still finishes on its own. */
+  private cancelEnqueue(): void {
+    this.enqueueField = null;
+    this.enqueueInput.setValue("",);
+  }
+
+  /**
+   * POST the typed fields as the canonical enqueue body and reload the queue.
+   * @throws never — a refusal lands on the queue message
+   */
+  private async enqueueQueued(): Promise<void> {
+    if (this.submitting) { return; }
+    this.submitting = true;
+    const { profile, chatId, actorId, prompt, } = this.enqueueDraft;
+    const payload: QueueEnqueuePayload = { turns: [{ profile, prompt, chatId, actorId, },], };
+
+    try {
+      const result = await enqueueQueueTurn(payload, this.sessionToken,);
+      if (!result.ok) {
+        this.enqueueError = result.error;
+        return;
+      }
+
+      this.enqueueError = null;
+      await this.queue.load(this.sessionToken,);
+    } finally {
+      this.submitting = false;
+      this.requestRender();
+    }
   }
 
   /** @param width */
@@ -96,11 +261,65 @@ export class HarnessView implements Component, Focusable {
 
     const body: string[] = [];
     const inner = Math.max(0, width - 2,);
-    body.push(...this.pending.render(inner, this.pendingFocus,),);
+    body.push(...this.pending.render(inner, this.focus === "pending",),);
 
     const pendingError = this.failure ? null : this.pending.loadError();
     if (pendingError !== null) {
       body.push(`{red-fg}Pending requests unavailable: ${escapeMarkup(pendingError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.queue.render(inner, this.focus === "queue",),);
+
+    const queueError = this.failure ? null : this.queue.loadError();
+    if (queueError !== null) {
+      body.push(`{red-fg}Turn queue unavailable: ${escapeMarkup(queueError,)}{/red-fg}`,);
+    }
+
+    if (this.focus === "queue" && !this.queue.hasItems() && this.enqueueField === null) {
+      body.push(`{gray-fg}[${ENQUEUE_KEY}] enqueue a turn{/gray-fg}`,);
+    }
+
+    if (this.enqueueField !== null) {
+      body.push("", ...this.enqueueInput.render(Math.max(1, inner - 2,),),);
+    }
+
+    if (this.enqueueError !== null) {
+      body.push(`{red-fg}Enqueue failed: ${escapeMarkup(this.enqueueError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.escalations.render(inner, this.focus === "escalations",),);
+
+    const escalationError = this.failure ? null : this.escalations.loadError();
+    if (escalationError !== null) {
+      body.push(`{red-fg}Escalations unavailable: ${escapeMarkup(escalationError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.models.render(inner, this.focus === "models",),);
+
+    const modelsError = this.failure ? null : this.models.loadError();
+    if (modelsError !== null) {
+      body.push(`{red-fg}Models unavailable: ${escapeMarkup(modelsError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.settings.render(inner, this.focus === "settings",),);
+
+    const settingsError = this.failure ? null : this.settings.loadError();
+    if (settingsError !== null) {
+      body.push(`{red-fg}Settings unavailable: ${escapeMarkup(settingsError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.ledger.render(inner, this.focus === "ledger",),);
+
+    const ledgerError = this.failure ? null : this.ledger.loadError();
+    if (ledgerError !== null) {
+      body.push(`{red-fg}Ledger unavailable: ${escapeMarkup(ledgerError,)}{/red-fg}`,);
+    }
+
+    body.push(...this.files.render(inner, this.focus === "files",),);
+
+    const filesError = this.failure ? null : this.files.loadError();
+    if (filesError !== null) {
+      body.push(`{red-fg}Sandbox files unavailable: ${escapeMarkup(filesError,)}{/red-fg}`,);
     }
 
     if (this.failure) {
@@ -110,10 +329,14 @@ export class HarnessView implements Component, Focusable {
     } else {
       // The run list is a plain menu block; an inner frame would force ANSI
       // rows through a second border pass and invite width drift.
-      body.push(`{bold}Runs${this.pendingFocus ? "" : " ←"}{/bold}`, ...this.menu.render(inner,),);
+      body.push(`{bold}Runs${this.focus === "runs" ? " ←" : ""}{/bold}`, ...this.menu.render(inner,),);
     }
 
     for (const line of this.detailLines) {
+      body.push(truncateToWidth(line, inner,),);
+    }
+
+    for (const line of this.usageLines) {
       body.push(truncateToWidth(line, inner,),);
     }
 
@@ -126,19 +349,87 @@ export class HarnessView implements Component, Focusable {
   handleInput(data: string,): void {
     if (!this.visibleFlag) { return; }
 
-    if (data === APPROVE_KEY || data === DENY_KEY) {
-      void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
-      return;
-    }
+    if (this.enqueueField !== null) {
+      if (matchesKey(data, "escape",)) { this.cancelEnqueue(); }
+      else if (matchesKey(data, "enter",)) {
+        this.commitEnqueueField();
+      } else {
+        this.enqueueInput.handleInput(data,);
+      }
 
-    if (data === "\t" || matchesKey(data, "tab",)) {
-      this.pendingFocus = !this.pendingFocus;
       this.requestRender();
       return;
     }
 
-    if (this.pendingFocus && this.pending.hasItems()) {
-      this.pending.handleInput(data,);
+    if (data === "\t" || matchesKey(data, "tab",)) {
+      this.focus = this.focus === "runs" ? "pending" : this.focus === "pending"
+        ? "queue"
+        : this.focus === "queue"
+        ? "escalations"
+        : this.focus === "escalations"
+        ? "models"
+        : this.focus === "models"
+        ? "settings"
+        : this.focus === "settings"
+        ? "ledger"
+        : this.focus === "ledger"
+        ? "files"
+        : "runs";
+
+      this.requestRender();
+      return;
+    }
+
+    if (this.focus === "pending") {
+      if (this.pending.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decidePending(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
+
+        this.pending.handleInput(data,);
+      }
+    } else if (this.focus === "queue") {
+      if (data === ENQUEUE_KEY) { this.startEnqueue(); }
+      else if (this.queue.hasItems()) {
+        if (data === CANCEL_KEY) {
+          void this.cancelQueued();
+          return;
+        }
+
+        this.queue.handleInput(data,);
+      }
+    } else if (this.focus === "escalations") {
+      if (this.escalations.hasItems()) {
+        if (data === APPROVE_KEY || data === DENY_KEY) {
+          void this.decideEscalation(data === APPROVE_KEY ? "approve" : "deny",);
+          return;
+        }
+
+        this.escalations.handleInput(data,);
+      }
+    } else if (this.focus === "models") {
+      if (this.models.hasItems()) {
+        this.models.handleInput(data,);
+      }
+    } else if (this.focus === "settings") {
+      this.settings.handleInput(data,);
+    } else if (this.focus === "ledger") {
+      if (this.ledger.hasItems()) {
+        this.ledger.handleInput(data,);
+      }
+    } else if (this.focus === "files") {
+      if (this.files.hasView()) {
+        this.files.handleInput(data,);
+      }
+    } else if (this.focus === "runs") {
+      const run = this.runs[this.menu.getCursor()];
+      if (data === FILES_KEY && run !== undefined) {
+        void this.files.load(this.sessionToken, run.runId, "",);
+        this.focus = "files";
+      } else {
+        this.menu.handleInput(data,);
+      }
     } else {
       this.menu.handleInput(data,);
     }
@@ -187,8 +478,36 @@ export class HarnessView implements Component, Focusable {
 
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
+    this.failure = LOCAL_SERVER_STARTING;
+    this.requestRender();
+    await this.whenServerReady();
+    const seq = ++this.refreshSeq;
+    if (!this.visibleFlag) { return; }
+
     await this.pending.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.queue.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.escalations.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.models.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.settings.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.ledger.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    const usage = await loadUsage(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+    this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
+
     const result = await loadRuns(RUN_LIMIT, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
       this.runs = [];
       this.rows = [];
@@ -205,9 +524,10 @@ export class HarnessView implements Component, Focusable {
     this.renderList();
 
     if (this.runs.length > 0) {
-      void this.showDetail(0,);
+      void this.showDetail(0, seq,);
     } else {
       const stats = await loadStats(this.sessionToken,);
+      if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
       if (stats.ok && stats.data) {
         this.detailLines = tagsToAnsi(formatStats(stats.data,),).split("\n",);
         this.requestRender();
@@ -223,6 +543,36 @@ export class HarnessView implements Component, Focusable {
   /** @returns the parked permission asks, oldest first */
   getPending(): readonly PendingPermission[] {
     return this.pending.getItems();
+  }
+
+  /** @returns the listed harness turns, newest first */
+  getQueue(): readonly QueuedTurn[] {
+    return this.queue.getItems();
+  }
+
+  /** @returns the pending repo-access requests, oldest first */
+  getEscalations(): readonly PendingEscalation[] {
+    return this.escalations.getItems();
+  }
+
+  /** @returns the discovered harness models, profiles in preference order */
+  getModels(): readonly DiscoveredModel[] {
+    return this.models.getItems();
+  }
+
+  /** @returns the read-only settings view, or null when unavailable */
+  getSettings(): SettingsView | null {
+    return this.settings.getView();
+  }
+
+  /** @returns the raw ledger rows, in insertion order */
+  getLedger(): readonly LedgerRow[] {
+    return this.ledger.getItems();
+  }
+
+  /** @returns the selected run's current sandbox listing, or null */
+  getFilesView(): SandboxFilesView | null {
+    return this.files.getView();
   }
 
   /** @returns the highlighted row index */
@@ -242,6 +592,27 @@ export class HarnessView implements Component, Focusable {
     this.requestRender();
   }
 
+  /**
+   * Cancel the highlighted queued turn, then re-render.
+   * @throws never — a refusal lands on the queue block's message
+   */
+  private async cancelQueued(): Promise<void> {
+    await this.queue.cancel(this.sessionToken,);
+    this.requestRender();
+  }
+
+  /**
+   * Approve or deny the highlighted escalation, then re-render.
+   * @param decision - `approve` or `deny`
+   * @throws never — a refusal lands on the escalation block's message
+   */
+  private async decideEscalation(decision: PermissionDecision,): Promise<void> {
+    if (!this.escalations.hasItems()) { return; }
+
+    await this.escalations.decide(decision, this.sessionToken,);
+    this.requestRender();
+  }
+
   private renderList(): void {
     if (this.runs.length === 0) {
       this.rows = [];
@@ -254,9 +625,11 @@ export class HarnessView implements Component, Focusable {
   /**
    * Load one run's detail into the bottom pane.
    * @param index - run row to load
+   * @param seq - refresh generation this detail belongs to
    * @throws never — failures land on the detail pane
    */
-  private async showDetail(index: number,): Promise<void> {
+  private async showDetail(index: number, seq = this.refreshSeq,): Promise<void> {
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (this.runs.length === 0) {
       this.detailLines = [];
       this.requestRender();
@@ -267,8 +640,9 @@ export class HarnessView implements Component, Focusable {
     if (!run) { return; }
 
     const result = await loadRunDetail(run.runId, this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     if (!result.ok) {
-      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${result.error}{/red-fg}`,),];
+      this.detailLines = [tagsToAnsi(`{red-fg}Failed to load detail: ${escapeMarkup(result.error,)}{/red-fg}`,),];
       this.requestRender();
       return;
     }

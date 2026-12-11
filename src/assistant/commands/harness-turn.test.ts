@@ -37,6 +37,7 @@ function acpConfig(): HarnessAcpConfig {
     profiles: [{
       name: "omp",
       command: ["omp",],
+      fs: false,
       tiers: { fast: { model: "zai/flash", capabilities: ["tools",], }, },
       tosGrayzoneAcknowledged: true,
     },],
@@ -164,6 +165,8 @@ describe("/harness", () => {
     const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
     initHarnessRuntime(acpConfig(), factory,);
 
+    await fixture.db.updateTable("users",).set({ role: "user", },).where("id", "=", userId,).execute();
+
     const result = await getCommand("harness",)?.(
       ["omp", "hello",],
       { ...context(), userRole: "user", },
@@ -173,5 +176,57 @@ describe("/harness", () => {
     expect(result?.systemMessage,).toContain("role_denied",);
     const rows = await fixture.db.selectFrom("messages",).selectAll().where("chat_id", "=", chatId,).execute();
     expect(rows,).toHaveLength(0,);
+  });
+
+  it("passes a configured model override and priority into dispatch", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--model", "zai/flash", "--priority", "2", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("zai/flash",);
+    expect(logs.get("omp",)?.setModels,).toEqual(["zai/flash",],);
+  });
+
+  it("refuses an unconfigured model without dispatching", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--model", "zai/ghost", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("model_not_allowed",);
+    expect(logs.get("omp",)?.prompts ?? [],).toEqual([],);
+  });
+
+  it("passes a requested effort level into dispatch", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--effort", "high", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.handled,).toBe(true,);
+    expect(logs.get("omp",)?.efforts,).toEqual(["high",],);
+  });
+
+  it("refuses an unknown effort level without dispatching", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--effort", "extreme", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("invalid_effort",);
+    expect(logs.get("omp",)?.prompts ?? [],).toEqual([],);
   });
 });

@@ -2,10 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
-import type { Config, } from "../../config/schema";
-import type { Db, } from "../../db";
 import { ErrorResponse, SuccessResponse, } from "../../validation/schemas";
 import { HttpStatus, jsonError, jsonPaginated, parsePaginationParams, } from "../http-utils";
+import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { checkOwnership, entityDb, entityPaths, readEntityAuth, readEntityParams, } from "./context";
 import { applyResponseTransforms, } from "./helpers";
 import type { EntityConfig, } from "./types";
@@ -18,7 +17,7 @@ import type { EntityConfig, } from "./types";
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function listRoutes(config: EntityConfig, opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function listRoutes(config: EntityConfig, opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   const { basePath, parentParam, } = entityPaths(config, prefix,);
 
   return new Elysia({ name: `${config.entityPath}-list`, },)
@@ -45,18 +44,21 @@ export function listRoutes(config: EntityConfig, opts: { database: Db; config: C
       if (pagination instanceof Response) { return pagination; }
       const { page, pageSize, offset, } = pagination;
 
-      const countQuery = db
+      let countQuery = db
         .selectFrom(config.tableName,)
         .select(db.fn.countAll().as("total",),)
         .where(config.parentFk, "=", parentId,);
 
-      const listQuery = db.selectFrom(config.tableName,).selectAll().where(config.parentFk, "=", parentId,);
+      let listQuery = db.selectFrom(config.tableName,).selectAll().where(config.parentFk, "=", parentId,);
 
       if (config.filterField) {
         const filterValue = searchParams.get(config.filterField.param,);
+        // Kysely builders are immutable — `where()` returns a NEW builder, so
+        // discarding the result left the filter off both queries and the list
+        // answered with every row of the parent while claiming to be filtered.
         if (filterValue) {
-          countQuery.where(config.filterField.column, "=", filterValue,);
-          listQuery.where(config.filterField.column, "=", filterValue,);
+          countQuery = countQuery.where(config.filterField.column, "=", filterValue,);
+          listQuery = listQuery.where(config.filterField.column, "=", filterValue,);
         }
       }
 

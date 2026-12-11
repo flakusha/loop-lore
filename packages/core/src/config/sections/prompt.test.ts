@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { createConfigSchema, envMap, jsonSchema, validate, } from "@/config/schema-class";
+import { describe, expect, test, } from "bun:test";
+import { createConfigSchema, envMap, jsonSchema, validate, } from "../schema-class";
 import {
   clampPromptBudget,
   clampPromptRatio,
+  clampRecommendedContextTokens,
   effectivePromptBudget,
   PROMPT_BUDGET_BOUNDS,
   PROMPT_DEFAULTS,
@@ -13,8 +15,9 @@ import {
   PROMPT_TOKEN_CAP_DEFAULT,
   promptMeta,
   PromptSection,
-} from "@/config/sections/prompt";
-import { describe, expect, test, } from "bun:test";
+  RECOMMENDED_CONTEXT_AUTO,
+  RECOMMENDED_CONTEXT_BOUNDS,
+} from "./prompt";
 
 describe("PromptSection", () => {
   test("defaults keep the historical 1024-token caps", () => {
@@ -41,6 +44,22 @@ describe("PromptSection", () => {
     expect(clampPromptBudget(null,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(Number.NaN,),).toBe(PROMPT_TOKEN_CAP_DEFAULT,);
     expect(clampPromptBudget(256.9,),).toBe(256,);
+  });
+});
+
+describe("recommendedContextTokens", () => {
+  test("defaults to auto so the registered model window wins", () => {
+    expect(PROMPT_DEFAULTS.recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(new PromptSection().recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+  });
+
+  test("clamps explicit desired windows and treats 0/non-finite as auto", () => {
+    expect(clampRecommendedContextTokens(4096,),).toBe(4096,);
+    expect(clampRecommendedContextTokens(10,),).toBe(RECOMMENDED_CONTEXT_BOUNDS.min,);
+    expect(clampRecommendedContextTokens(RECOMMENDED_CONTEXT_BOUNDS.max + 1,),).toBe(RECOMMENDED_CONTEXT_BOUNDS.max,);
+    expect(clampRecommendedContextTokens(0,),).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(clampRecommendedContextTokens(Number.NaN,),).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(clampRecommendedContextTokens(256.9,),).toBe(1024,);
   });
 });
 
@@ -98,9 +117,11 @@ describe("prompt config integration", () => {
     const config = createConfigSchema().defaults;
     expect(() => validate(config,)).not.toThrow();
     expect(config.prompt.loreTokenBudget,).toBe(1024,);
+    expect(config.prompt.recommendedContextTokens,).toBe(RECOMMENDED_CONTEXT_AUTO,);
 
     expect(envMap().PROMPT_LORETOKENBUDGET,).toBe("prompt.loreTokenBudget",);
     expect(envMap().PROMPT_MEMORYTOKENBUDGET,).toBe("prompt.memoryTokenBudget",);
+    expect(envMap().PROMPT_RECOMMENDEDCONTEXTTOKENS,).toBe("prompt.recommendedContextTokens",);
 
     const schema = jsonSchema();
     expect(schema.properties,).toHaveProperty("prompt",);
@@ -115,11 +136,20 @@ describe("prompt config integration", () => {
     const brokenMemory = structuredClone(config,) as typeof config;
     brokenMemory.prompt.memoryTokenBudget = PROMPT_BUDGET_BOUNDS.max + 1;
     expect(() => validate(brokenMemory,)).toThrow(/prompt\.memoryTokenBudget/,);
+
+    const brokenWindow = structuredClone(config,) as typeof config;
+    brokenWindow.prompt.recommendedContextTokens = RECOMMENDED_CONTEXT_BOUNDS.min - 1;
+    expect(() => validate(brokenWindow,)).toThrow(/prompt\.recommendedContextTokens/,);
+
+    const hugeWindow = structuredClone(config,) as typeof config;
+    hugeWindow.prompt.recommendedContextTokens = RECOMMENDED_CONTEXT_BOUNDS.max + 1;
+    expect(() => validate(hugeWindow,)).toThrow(/prompt\.recommendedContextTokens/,);
   });
 
-  test("promptMeta documents both budgets", () => {
+  test("promptMeta documents the context window key", () => {
     expect(promptMeta.properties.loreTokenBudget.default,).toBe(1024,);
     expect(promptMeta.properties.memoryTokenBudget.default,).toBe(1024,);
-    expect(promptMeta.required,).toEqual(["loreTokenBudget", "memoryTokenBudget",],);
+    expect(promptMeta.properties.recommendedContextTokens.default,).toBe(RECOMMENDED_CONTEXT_AUTO,);
+    expect(promptMeta.required,).toEqual(["loreTokenBudget", "memoryTokenBudget", "recommendedContextTokens",],);
   });
 });

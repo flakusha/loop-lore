@@ -5,24 +5,24 @@
  * Omni-search — shared route options + validation schemas.
  */
 import { t, } from "elysia";
-import type { Kysely, } from "kysely";
-import type { DB, } from "../../db/schema";
+export type { HandlerOpts, } from "../http-utils/handler-context";
 
 /** */
-export interface HandlerOpts {
-  database: Kysely<DB>;
-}
 
 export const OmniSearchQuery = t.Object({
-  /** Raw query fanned out to every surface (required, like asset-search). */
+  /** Raw query fanned out to every surface (required). */
   q: t.String({ minLength: 1, maxLength: 200, },),
   /** Per-surface cap. */
   limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50, default: 10, },),),
+  /** Scope message hits to one chat (in-chat search). */
+  chatId: t.Optional(t.String({ format: "uuid", },),),
 },);
 
 export const OmniChatHit = t.Object({
   chatId: t.String(),
   chatName: t.String(),
+  characterName: t.String(),
+  characterAvatar: t.Union([t.String(), t.Null(),],),
 },);
 
 export const OmniMessageHit = t.Object({

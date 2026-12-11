@@ -3,15 +3,16 @@
 
 import type { Config, } from "../config/schema/config";
 import type { Db, } from "../db/index";
-import { OpenAiCompatibleProvider, registerProvider, } from "../generation";
-import { circuitBreaker, } from "../generation/providers/circuit-breaker";
 import type { Logger, } from "../logger/types";
 import { setRegexTelemetryEnabled, } from "../regex/telemetry";
 import { flushRegexTelemetry, } from "../regex/telemetry-flush";
 import type { ServerExternalManager, } from "../services/server-external-manager";
 import { loadTelemetryConfig, } from "../telemetry/config";
+import { initAutoStartServers, type InitJob, } from "./init-auto-start";
 
 /** Handle for the background services started by {@link initBackgroundServices}. */
+export type { InitJob, };
+
 export interface BackgroundServicesHandle {
   /** Clear background timers so no flush writes land after teardown. */
   stop(): void;
@@ -35,7 +36,7 @@ export async function initBackgroundServices(
   logger: Logger,
   serverManager: ServerExternalManager,
 ): Promise<BackgroundServicesHandle> {
-  const initJobs: { name: string; promise: Promise<void> }[] = [];
+  const initJobs: InitJob[] = [];
 
   // Seed character templates from config (idempotent)
   if (config.characters.enabled) {
@@ -100,84 +101,9 @@ export async function initBackgroundServices(
     },);
   }
 
-  // Auto-start external AI servers (llama.cpp, sd.cpp) in background
-  const autoStart = config.generation.autoStart;
-  if (autoStart) {
-    const llamaCppCfg = autoStart?.llamaCpp;
-    if (llamaCppCfg?.enabled) {
-      logger.info("auto-starting llama.cpp", { module: "server", port: llamaCppCfg.port, },);
-      initJobs.push({
-        name: "llama.cpp",
-        promise: (async () => {
-          const instance = await serverManager.startLlamaCpp(llamaCppCfg,);
-          if (instance) {
-            const name = llamaCppCfg.alias || "llama";
-            registerProvider(
-              name,
-              new OpenAiCompatibleProvider({
-                name,
-                label: "Auto-started llama.cpp",
-                baseUrl: `http://127.0.0.1:${instance.port}/v1`,
-                model: name,
-                timeout: 30_000,
-                retries: 3,
-                allowUserApiKey: false,
-                models: {},
-              },),
-            );
-
-            circuitBreaker.register(name,);
-
-            if (!config.generation.defaultProvider) {
-              config.generation.defaultProvider = name;
-            }
-
-            config.generation.defaultModels[name] ??= name;
-          }
-        })(),
-      },);
-    }
-
-    const llamaSwapCfg = autoStart?.llamaSwap;
-    if (llamaSwapCfg?.enabled) {
-      logger.info("auto-starting llama-swap", {
-        module: "server",
-        configPath: llamaSwapCfg.configPath,
-      },);
-
-      initJobs.push({
-        name: "llama-swap",
-        promise: (async () => {
-          const instance = await serverManager.startLlamaSwap({
-            configPath: llamaSwapCfg.configPath,
-            listenPort: llamaSwapCfg.listenPort,
-          },);
-
-          if (instance) {
-            logger.info(`llama-swap ready → http://127.0.0.1:${instance.port}`,);
-          } else {
-            logger.warn("llama-swap auto-start failed or skipped", { module: "server", },);
-          }
-        })(),
-      },);
-    }
-
-    const sdCppCfg = autoStart?.sdCpp;
-    if (sdCppCfg?.enabled) {
-      logger.info("auto-starting sd-cpp", { module: "server", port: sdCppCfg.port, },);
-      initJobs.push({
-        name: "sd.cpp",
-        promise: (async () => {
-          const instance = await serverManager.startSdCpp(sdCppCfg,);
-          if (!instance) {
-            logger.warn("sd-cpp auto-start failed or skipped", { module: "server", },);
-          }
-        })(),
-      },);
-    }
-  } else {
-    logger.debug("autoStart not configured — skipping external server launch", { module: "server", },);
-  }
+  // Auto-start external AI servers (llama.cpp, llama-swap, sd.cpp,
+  // honkbox, comfyui) in background — extracted to ./init-auto-start.
+  await initAutoStartServers(database, config, logger, serverManager, initJobs,);
 
   // Opt-in regex precision counters (TELEMETRY_REGEX_PRECISION=1)
   let flushTimer: ReturnType<typeof setInterval> | undefined;

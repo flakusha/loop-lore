@@ -4,13 +4,14 @@
 // ── In-chat message search — highlight + keyboard navigation ──
 //
 // Adds a search toggle to the chat header (🔍). When opened, a search bar
-// queries the FTS-backed GET /api/v1/messages/search endpoint (scoped to the
+// queries the FTS-backed GET /api/v1/search endpoint (scoped to the
 // active chat), highlights matched message bubbles, shows an "N / M matches"
 // counter, and supports Enter/Shift+Enter plus ↑/↓ navigation. Escape closes
 // the bar and clears highlights.
 //
 // Message bubbles carry `data-message-id` (see components/chat/message-list.html);
 // highlights are applied by toggling CSS classes on those elements.
+import { safeResponseJson, } from "../../utils";
 import { callChatStateAction, } from "./chat-state-global";
 import { apiFetch, } from "./htmx";
 import { log as rootLog, } from "./logger";
@@ -33,6 +34,8 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
   _msgSearchIndex: 0,
   _msgSearchLoading: false,
   _msgSearchDebounce: null as ReturnType<typeof setTimeout> | null,
+  /** Bumped per request; a stale response is dropped before it writes state. */
+  _msgSearchToken: 0,
 
   /**
    * @returns {void}
@@ -80,25 +83,32 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     }
 
     this._msgSearchLoading = true;
+    const token = ++this._msgSearchToken;
     try {
-      const url = `/api/v1/messages/search?chatId=${encodeURIComponent(chatId,)}&q=${
+      const url = `/api/v1/search?chatId=${encodeURIComponent(chatId,)}&q=${
         encodeURIComponent(q,)
       }&limit=${SEARCH_LIMIT}`;
 
       const res = await apiFetch(url,);
+      // A newer query (or a chat switch) supersedes this response.
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
       if (!res.ok) {
         this._msgSearchMatches = [];
         this._msgSearchTotal = 0;
         return;
       }
 
-      const body = (await res.json()) as {
-        results?: { messageId: string }[];
-        total?: number;
+      const body = (await safeResponseJson(res,)) as {
+        messages?: { messageId: string }[];
       };
 
-      this._msgSearchMatches = Array.from(body.results ?? [], (r,) => r.messageId,);
-      this._msgSearchTotal = body.total ?? this._msgSearchMatches.length;
+      if (token !== this._msgSearchToken || this.activeChat !== chatId) { return; }
+      if (body === null) {
+        throw new Error("Malformed JSON response",);
+      }
+
+      this._msgSearchMatches = Array.from(body.messages ?? [], (r,) => r.messageId,);
+      this._msgSearchTotal = this._msgSearchMatches.length;
       this._msgSearchIndex = 0;
       this.applyMessageSearchHighlights();
       this.scrollToSearchMatch(0,);
@@ -120,6 +130,10 @@ export const messageSearch: Partial<ChatState> & ThisType<ChatState> = {
     scope.querySelectorAll<HTMLElement>(".search-match-active",).forEach((el,) =>
       el.classList.remove("search-match-active",)
     );
+
+    // Clear the previous query's marks first, or bubbles that no longer match
+    // keep their .search-match class and the counter undercounts highlights.
+    scope.querySelectorAll<HTMLElement>(".search-match",).forEach((el,) => el.classList.remove("search-match",));
 
     const matches = this._msgSearchMatches;
     if (matches.length > 0) {

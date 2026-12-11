@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, mock, test, } from "bun:test";
 import { DEFAULT_MAX_SIZE, DEFAULT_TIMEOUT, } from "./constants";
-import { safeFetch, } from "./fetch";
+import { errorDetail, readTextCapped, safeFetch, } from "./fetch";
 
 const originalFetch = globalThis.fetch;
 
@@ -181,6 +181,31 @@ describe("safeFetch — size limits", () => {
       const result = await safeFetch("https://example.com/api", { maxSize: 100, parseJson: false, },);
       expect(result.ok,).toBe(true,);
     },);
+  });
+
+  test("rejects a chunked oversized body without fully buffering it", async () => {
+    // Four 100-byte chunks stream in; the cap is 150 bytes. A body that was
+    // buffered in full would pull all four chunks; the incremental cap must
+    // cancel the stream after the second.
+    let pulled = 0;
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        pulled++;
+        controller.enqueue(encoder.encode("y".repeat(100,),),);
+        if (pulled >= 4) { controller.close(); }
+      },
+    },);
+
+    await withMockFetch(
+      mock(() => new Response(stream, { status: 200, headers: { "Content-Type": "application/json", }, },)),
+      async () => {
+        const result = await safeFetch("https://example.com/big", { maxSize: 150, },);
+        expect(result.ok,).toBe(false,);
+        if (!result.ok) { expect(result.error.message,).toContain("Response body too large",); }
+        expect(pulled,).toBeLessThan(4,);
+      },
+    );
   });
 });
 
@@ -441,5 +466,133 @@ describe("safeFetch — defaults", () => {
   test("uses default timeout and maxSize constants", () => {
     expect(DEFAULT_TIMEOUT,).toBe(30_000,);
     expect(DEFAULT_MAX_SIZE,).toBe(10_485_760,);
+  });
+});
+
+describe("safeFetch — fetchImpl seam", () => {
+  test("routes through the injected impl instead of the global fetch", async () => {
+    let globalCalls = 0;
+    let capturedUrl: FetchUrl | undefined;
+    const stub = (async (url: string | URL | Request, init?: RequestInit,) => {
+      capturedUrl = url as FetchUrl;
+      expect("fetchImpl" in (init ?? {}),).toBe(false,);
+      return Response.json({ hello: "seam", },);
+    }) as typeof fetch;
+    await withMockFetch(
+      mock(() => {
+        globalCalls++;
+        return Response.json({},);
+      },),
+      async () => {
+        const result = await safeFetch<{ hello: string }>("https://example.com/seam", {
+          fetchImpl: stub,
+        },);
+        expect(result.ok,).toBe(true,);
+        if (result.ok) { expect(result.data,).toEqual({ hello: "seam", },); }
+      },
+    );
+    expect(globalCalls,).toBe(0,);
+    expect(capturedUrl,).toBe("https://example.com/seam",);
+  });
+
+  test("maps impl rejections to error results", async () => {
+    const failing = (async (_url: string | URL | Request, _init?: RequestInit,): Promise<Response> => {
+      throw new Error("pool down",);
+    }) as typeof fetch;
+    const result = await safeFetch("https://example.com/seam", {
+      fetchImpl: failing,
+    },);
+    expect(result.ok,).toBe(false,);
+    if (!result.ok) { expect(result.error.message,).toBe("pool down",); }
+  });
+
+  test("captures error bodies in stream mode when asked", async () => {
+    await withMockFetch(
+      mock(() => Response.json({ error: "busy", }, { status: 503, },)),
+      async () => {
+        const result = await safeFetch<Response>("https://example.com/stream", {
+          stream: true,
+          includeErrorBody: true,
+        },);
+        expect(result.ok,).toBe(false,);
+        if (!result.ok) {
+          expect(result.status,).toBe(503,);
+          const body: unknown = "body" in result.error ? result.error.body : undefined;
+          expect(body,).toEqual({ error: "busy", },);
+        }
+      },
+    );
+  });
+});
+
+describe("readTextCapped", () => {
+  test("reads a body under the cap", async () => {
+    expect(await readTextCapped(new Response("hello",), 10,),).toBe("hello",);
+  });
+
+  test("returns null and cancels once the body exceeds the cap", async () => {
+    expect(await readTextCapped(new Response("hello",), 3,),).toBeNull();
+  });
+});
+
+describe("errorDetail — rejection body rendering", () => {
+  test("returns string bodies verbatim, stringifies objects, falls back without one", () => {
+    expect(errorDetail(Object.assign(new Error("down",), { body: "busy", },), "unknown",),).toBe("busy",);
+    expect(
+      errorDetail(Object.assign(new Error("down",), { body: { error: "busy", }, },), "unknown",),
+    ).toBe(`{"error":"busy"}`,);
+    expect(errorDetail(new Error("down",), "unknown",),).toBe("unknown",);
+  });
+});
+
+describe("safeFetch - redirect policy", () => {
+  type CapturedInit = RequestInit | undefined;
+
+  /** Stub that answers like a runtime: "manual" surfaces the 3xx, "follow" lands on the target. */
+  function redirectAwareFetch(calls: CapturedInit[],): typeof fetch {
+    return mock((url: FetchUrl, init?: RequestInit,) => {
+      calls.push(init,);
+      if (init?.redirect === "manual") {
+        return new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest", }, },);
+      }
+
+      if (init?.redirect === "error") { throw new TypeError("unexpected redirect",); }
+      return new Response(`final: ${String(url,)}`, { status: 200, },);
+    },) as unknown as typeof fetch;
+  }
+
+  test("untrusted default does not follow a redirect", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://attacker.example/redirect", { parseJson: false, },);
+      expect(calls[0]?.redirect,).toBe("manual",);
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) { expect(result.status,).toBe(302,); }
+    },);
+  });
+
+  test("an explicit opt-in still follows", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://trusted.example/redirect", {
+        parseJson: false,
+        redirect: "follow",
+      },);
+      expect(calls[0]?.redirect,).toBe("follow",);
+      expect(result.ok,).toBe(true,);
+      if (result.ok) { expect(result.data,).toBe("final: https://trusted.example/redirect",); }
+    },);
+  });
+
+  test("an explicit error policy is forwarded", async () => {
+    const calls: CapturedInit[] = [];
+    await withMockFetch(redirectAwareFetch(calls,), async () => {
+      const result = await safeFetch<string>("https://trusted.example/redirect", {
+        parseJson: false,
+        redirect: "error",
+      },);
+      expect(calls[0]?.redirect,).toBe("error",);
+      expect(result.ok,).toBe(false,);
+    },);
   });
 });

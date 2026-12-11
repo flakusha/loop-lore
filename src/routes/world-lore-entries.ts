@@ -9,10 +9,10 @@
  */
 
 import type { Elysia, } from "elysia";
-import type { Config, } from "../config/schema";
 import type { Db, } from "../db";
 import { can, } from "../users/permissions";
 import { createEntityRoutes, } from "./entity-routes";
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 import {
   rarityValue,
   revealConditionValue,
@@ -71,7 +71,7 @@ async function worldOwnershipCheck({
  * @param prefix
  * @returns {Elysia<"", { decorator: {}; store: {}; derive: {}; resolve: {}; }, { typebox: {}; error: {}; }, { schema: {}; standaloneSchema: {}; macro: {}; macroFn: {}; parser: {}; response: {}; }, {}, { derive: {}; resolve: {}; schema: {}; standaloneSchema: {}; response: {}; }, { ...; }>}
  */
-export function worldLoreEntriesRoutes(opts: { database: Db; config: Config }, prefix = "/api",): Elysia {
+export function worldLoreEntriesRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia {
   return createEntityRoutes(
     {
       parentPrefix: "worlds",

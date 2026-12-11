@@ -87,6 +87,8 @@ export interface RandomEventOpts {
   currentLocation?: RandomEventLocation;
   /** World time for {weather} derivation */
   worldTime?: RandomEventWorldTime;
+  /** Seeded draw source; defaults to Math.random. Inject deriveTickRng for replay. */
+  rng?: () => number;
 }
 
 // ── Event Generation ────────────────────────────────────────
@@ -107,6 +109,7 @@ export function generateRandomEvent(opts: RandomEventOpts,): RandomEvent | undef
     participants,
     currentLocation,
     worldTime,
+    rng = Math.random,
   } = opts;
 
   // Filter eligible events (minMessages and cooldown checks)
@@ -122,7 +125,7 @@ export function generateRandomEvent(opts: RandomEventOpts,): RandomEvent | undef
   // Weighted random selection
   let totalWeight = 0;
   for (const event of eligible) { totalWeight += event.weight; }
-  let roll = Math.random() * totalWeight;
+  let roll = rng() * totalWeight;
 
   let selected = eligible[0]!;
   for (const event of eligible) {
@@ -134,7 +137,7 @@ export function generateRandomEvent(opts: RandomEventOpts,): RandomEvent | undef
   }
 
   // Resolve template placeholders
-  const content = resolveTemplate(selected.template, { participants, currentLocation, worldTime, },);
+  const content = resolveTemplate(selected.template, rng, { participants, currentLocation, worldTime, },);
 
   return {
     id: uid(),
@@ -160,22 +163,26 @@ interface ResolveOpts {
  * @param opts - Optional substitution context.
  * @returns string
  */
-function resolveTemplate(template: string, opts: ResolveOpts = {},): string {
+function resolveTemplate(
+  template: string,
+  rng: () => number,
+  opts: ResolveOpts = {},
+): string {
   const { participants = [], currentLocation, worldTime, } = opts;
   const aiParticipants = participants.filter((participant,) => participant.role === "ai");
   return template
     .replace("{weather}", () => {
       if (worldTime) {
-        return PERIOD_WEATHER[worldTime.period] ?? pickRandom(WEATHER_OPTIONS,);
+        return PERIOD_WEATHER[worldTime.period] ?? pickRandom(WEATHER_OPTIONS, rng,);
       }
 
-      return pickRandom(WEATHER_OPTIONS,);
+      return pickRandom(WEATHER_OPTIONS, rng,);
     },)
-    .replace("{sound}", () => pickRandom(SOUND_OPTIONS,),)
-    .replace("{scent}", () => pickRandom(SCENT_OPTIONS,),)
+    .replace("{sound}", () => pickRandom(SOUND_OPTIONS, rng,),)
+    .replace("{scent}", () => pickRandom(SCENT_OPTIONS, rng,),)
     .replace("{npc}", () => {
-      if (aiParticipants.length > 0) { return pickRandom(aiParticipants,).displayName; }
-      return pickRandom(NPC_OPTIONS,);
+      if (aiParticipants.length > 0) { return pickRandom(aiParticipants, rng,).displayName; }
+      return pickRandom(NPC_OPTIONS, rng,);
     },)
     .replace("{location}", () => {
       return currentLocation ? currentLocation.name : "the area";
@@ -186,10 +193,11 @@ function resolveTemplate(template: string, opts: ResolveOpts = {},): string {
 /**
  * Pick a random element from a readonly array.
  * @param arr - Non-empty array of candidates.
+ * @param rng - Seeded draw source.
  * @returns void
  */
-function pickRandom<T,>(arr: readonly T[],): T {
-  return arr[Math.floor(Math.random() * arr.length,)]!;
+function pickRandom<T,>(arr: readonly T[], rng: () => number,): T {
+  return arr[Math.floor(rng() * arr.length,)]!;
 }
 
 /**

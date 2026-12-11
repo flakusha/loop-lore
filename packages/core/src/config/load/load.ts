@@ -3,21 +3,23 @@
 
 // src/config/load/load.ts — Config load pipeline
 
-import { findMainRepoRoot, } from "@/utils/git-worktree";
 import fs from "node:fs";
 import path from "node:path";
+import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { createConfigSchema, validate, } from "../schema-class";
 import { findExpansionFile, runTemplateExpansion, validateExpansionConfigErrors, } from "../template-expansion";
 import { loadTemplateConfig, } from "../templates-loader";
 import { DEFAULT_CONFIG_FILES, ENV_MAP, LOCAL_CONFIG_FILES, } from "./constants";
+import { warnUnsupportedDbType, } from "./db-warnings";
 import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
-import { ensureFirstBootPiiSecrets, } from "./first-boot";
+import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
 import { findConfigFile, firstExisting, } from "./fs";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
+import { applyConfigUpgrade, upgradePromotedConfig, } from "./upgrade-config";
 
 /**
  * @param config
@@ -27,12 +29,19 @@ export function validateConfig(config: Config,): void {
   validate(config,);
 }
 
+/** Read-only options for {@link loadConfig}. */
+export interface LoadConfigOptions {
+  /** Skip first-boot secret promotion and promotion-file upgrades. Default false. */
+  skipFirstBootPromotion?: boolean;
+}
+
 /**
- * @param cwd
+ * @param cwd - project root to search for config files
+ * @param options - read-only callers can suppress promotion writes
  * @returns void
  * @throws {Error} If any config file (default/main/local/env) fails to parse or validation fails.
  */
-export function loadConfig(cwd?: string,): Config {
+export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
   const mainRoot = findMainRepoRoot(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
@@ -153,10 +162,29 @@ export function loadConfig(cwd?: string,): Config {
     );
   }
 
+  // The unsupported-db-type warning fires BEFORE validation: the runtime is
+  // always SQLite, so the operator must see that even when a later check
+  // aborts the boot.
+  warnUnsupportedDbType(config.db?.type,);
   validateConfig(config,);
   validateDatabaseSafety(config,);
   validateAuthSafety(config,);
-  config = ensureFirstBootPiiSecrets(directory, config,);
+  // Read-only callers (token lookup) must not create or rewrite local secrets.
+  if (!options.skipFirstBootPromotion) {
+    const firstBootDir = resolveFirstBootInstanceDir({ host: config.server.host, port: config.server.port, },);
+    config = ensureFirstBootPiiSecrets(directory, config, firstBootDir,);
+    const upgraded = upgradePromotedConfig({ directory: firstBootDir, inMemoryConfig: config, },);
+    if (upgraded.addedKeys.length > 0) {
+      config = applyConfigUpgrade({ config, upgraded, },);
+    }
+
+    // Promotion/upgrade merged values in AFTER the validation above; re-check
+    // the merged result so a bad promoted value cannot reach the runtime.
+    validateConfig(config,);
+    validateDatabaseSafety(config,);
+    validateAuthSafety(config,);
+  }
+
   validatePiiSafety(config,);
   return config;
 }

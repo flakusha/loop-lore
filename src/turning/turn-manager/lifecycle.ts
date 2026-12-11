@@ -19,20 +19,30 @@ export async function requestRegeneration(
 ): Promise<boolean> {
   if (!host.state) { throw new Error("TurnManager not initialized",); }
 
-  const currentAttempt = host.state.pendingRegeneration?.attempt ?? 0;
-  if (currentAttempt >= host.maxRegenerations) { return false; }
-
-  const nextAttempt = currentAttempt + 1;
   // `persistState` re-reads the committed row and REPLACES `host.state` with
   // a fresh object before running the mutation, so the state is only ever
   // changed through the mutation that gets persisted. A pre-mutation here
   // was dead code — and, when the write could not land, it left the
   // in-memory state claiming a regeneration that no row carried.
+  //
+  // The cap check must live INSIDE the mutation, recomputed from the fresh
+  // committed state on every CAS retry: closing over a pre-read attempt
+  // let two concurrent calls both pass the cap and both be granted.
+  // `granted` is rewritten by each mutation run, so it reflects the run
+  // whose write actually landed.
+  let granted = false;
   await persistState(host, (state,) => {
-    state.pendingRegeneration = { turnId, attempt: nextAttempt, reason, };
+    const currentAttempt = state.pendingRegeneration?.attempt ?? 0;
+    if (currentAttempt >= host.maxRegenerations) {
+      granted = false;
+      return;
+    }
+
+    granted = true;
+    state.pendingRegeneration = { turnId, attempt: currentAttempt + 1, reason, };
   },);
 
-  return true;
+  return granted;
 }
 
 /**
@@ -42,7 +52,6 @@ export async function requestRegeneration(
  */
 export async function clearRegeneration(host: TurnManagerHost,): Promise<void> {
   if (!host.state) { return; }
-  host.state.pendingRegeneration = null;
   await persistState(host, (state,) => {
     state.pendingRegeneration = null;
   },);
@@ -56,7 +65,6 @@ export async function clearRegeneration(host: TurnManagerHost,): Promise<void> {
  */
 export async function pause(host: TurnManagerHost,): Promise<void> {
   if (!host.state) { throw new Error("TurnManager not initialized",); }
-  host.state.isPaused = true;
   await persistState(host, (state,) => {
     state.isPaused = true;
   },);
@@ -70,7 +78,6 @@ export async function pause(host: TurnManagerHost,): Promise<void> {
  */
 export async function resume(host: TurnManagerHost,): Promise<void> {
   if (!host.state) { throw new Error("TurnManager not initialized",); }
-  host.state.isPaused = false;
   await persistState(host, (state,) => {
     state.isPaused = false;
   },);
@@ -84,8 +91,6 @@ export async function resume(host: TurnManagerHost,): Promise<void> {
  */
 export async function resetTurnCounter(host: TurnManagerHost,): Promise<void> {
   if (!host.state) { throw new Error("TurnManager not initialized",); }
-  host.state.currentTurn = 0;
-  host.state.currentActorId = null;
   await persistState(host, (state,) => {
     state.currentTurn = 0;
     state.currentActorId = null;

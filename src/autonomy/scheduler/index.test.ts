@@ -32,6 +32,8 @@ import {
 import { uid, } from "../../utils";
 import { toDate, } from "../../utils/date";
 import { AutonomyScheduler, } from "./index";
+import { SimulationStore, } from "./store";
+import { type TickDeps, tickWorld, } from "./tick";
 
 let db: Kysely<DB>;
 
@@ -379,5 +381,44 @@ describe("AutonomyScheduler — error isolation", () => {
     const healthyState = await sched.stateFor(healthy.worldId,);
     expect(healthyState.tick_count,).toBe(1,);
     expect(healthyState.last_error,).toBeNull();
+  });
+});
+
+describe("tickWorld — concurrent pass claim", () => {
+  test("two overlapping ticks dispatch a world once", async () => {
+    const { worldId, } = await makeWorld("claim",);
+    await setDue(worldId, T0 - 1_000,);
+    const store = new SimulationStore(db,);
+    const state = await store.load(worldId,);
+
+    let dispatches = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve,) => {
+      release = resolve;
+    },);
+
+    const deps: TickDeps = {
+      db,
+      store,
+      rngOverride: RNG_FIRES,
+      governor: undefined,
+      dispatchTargets: [{
+        name: "gate",
+        run: async () => {
+          dispatches += 1;
+          await gate;
+          return { dispatched: 1, };
+        },
+      },],
+    };
+
+    const first = tickWorld(deps, { worldId, state, }, T0,);
+    const second = await tickWorld(deps, { worldId, state, }, T0,);
+    expect(second.outcome,).toEqual({ skipped: "in_flight", },);
+
+    release();
+    const firstResult = await first;
+    expect(firstResult.outcome,).toEqual({ dispatched: 1, },);
+    expect(dispatches,).toBe(1,);
   });
 });

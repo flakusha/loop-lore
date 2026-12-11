@@ -20,8 +20,10 @@ import type { Database, } from "bun:sqlite";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import { encryptAtRest, getChatEncryptionLevel, getSmk, initSmk, SmkMissingError, } from "../../crypto";
 import { MessageRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import { TOOL_CATALOG_HASH, TOOL_CATALOG_VERSION, } from "../../harness/tool-catalog";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -97,6 +99,28 @@ describe("storeMessage", () => {
     await insertChats(db, "Chat", userId, { id: chatId, },);
   }
 
+  test("a standard-tier chat refuses a plaintext write when the SMK is missing: no row", async () => {
+    await initSmk({ required: false, compressThreshold: 1, compressAlgorithm: "gzip", },);
+    const userId = await insertUsers(db, "u-sealed", "User", { id: "user-sealed", },);
+    await insertActors(db, "Actor", { id: "actor-sealed", user_id: userId, },);
+    await insertChats(db, "Sealed", userId, { id: "chat-sealed", encryption_level: "standard", },);
+    const countRows = async (): Promise<number> =>
+      (await db.selectFrom("messages",).select("id",).where("chat_id", "=", "chat-sealed",).execute()).length;
+
+    expect(await countRows(),).toBe(0,);
+    await expect(
+      storeMessage(
+        makeOpts(db, {
+          d: { ...makeDeps(), getSmk, getChatEncryptionLevel, encryptAtRest, } as unknown as GenDeps,
+          chatId: "chat-sealed",
+          actorId: "actor-sealed",
+        },),
+      ),
+    ).rejects.toBeInstanceOf(SmkMissingError,);
+
+    expect(await countRows(),).toBe(0,);
+  });
+
   test("happy path without parent persists message with null swipe index", async () => {
     await seedChat("chat-1",);
 
@@ -131,12 +155,17 @@ describe("storeMessage", () => {
     // ... and the quality blob lands under `metadata.quality`.
     const metadata = JSON.parse(row.metadata ?? "{}",) as {
       quality?: { repetitionRate?: number; finishReason?: string };
+      tool_catalog?: { tool_catalog_hash?: string; tool_catalog_version?: string };
     };
 
     expect(metadata,).toEqual({
       quality: {
         repetitionRate: repetitionRate(content,),
         finishReason: "stop",
+      },
+      tool_catalog: {
+        tool_catalog_hash: TOOL_CATALOG_HASH,
+        tool_catalog_version: TOOL_CATALOG_VERSION,
       },
     },);
   });
@@ -307,5 +336,53 @@ describe("storeMessage", () => {
     } finally {
       sqlite.run("DROP TRIGGER npc_movement_fail",);
     }
+  });
+
+  test("profanity_filter governs stored assistant text", async () => {
+    await seedChat("chat-policy",);
+    const raw = "you are fuck amazing";
+    await db.insertInto("system_config",).values({
+      key: "profanity_filter",
+      value: "false",
+      description: "test",
+    },).execute();
+
+    const off = await storeMessage(
+      makeOpts(db, {
+        chatId: "chat-policy",
+        actorId: "actor-chat-policy",
+        content: raw,
+      },),
+    );
+
+    const offRow = await db
+      .selectFrom("messages",)
+      .select("content_plaintext",)
+      .where("id", "=", off.messageId,)
+      .executeTakeFirstOrThrow();
+
+    expect(offRow.content_plaintext,).toBe(raw,);
+
+    await db
+      .updateTable("system_config",)
+      .set({ value: "true", },)
+      .where("key", "=", "profanity_filter",)
+      .execute();
+
+    const on = await storeMessage(
+      makeOpts(db, {
+        chatId: "chat-policy",
+        actorId: "actor-chat-policy",
+        content: raw,
+      },),
+    );
+
+    const onRow = await db
+      .selectFrom("messages",)
+      .select("content_plaintext",)
+      .where("id", "=", on.messageId,)
+      .executeTakeFirstOrThrow();
+
+    expect(onRow.content_plaintext,).toMatch(/^you are \*+ amazing$/,);
   });
 });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
 
 /**
  * Harness tab state (admin.html) — agent-harness run history + telemetry.
@@ -12,6 +13,7 @@
  * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
  * template binds pre-formatted values and markup does no formatting.
  */
+import { escapeHtml, } from "../html-escape";
 import {
   harnessFailure,
   harnessTabLoadError,
@@ -29,6 +31,7 @@ import {
 } from "./admin-harness-files";
 import { harnessModels, MODELS_URL, } from "./admin-harness-models";
 import { harnessPermissions, } from "./admin-harness-permissions";
+import { harnessReports, } from "./admin-harness-reports";
 import {
   buildGapRows,
   buildModelRows,
@@ -44,21 +47,130 @@ import {
   type HarnessRunSummary,
   type HarnessStatCard,
 } from "./admin-harness-rows";
-import { HarnessRunsResponse, HarnessStatsSchema, } from "./admin-harness-schema";
+import {
+  HarnessRunsResponse,
+  HarnessStatsSchema,
+} from "./admin-harness-schema";
 import {
   applyHarnessSettings,
+  cancelHarnessProfileDelete,
+  closeHarnessProfileForm,
   confirmHarnessAck,
+  confirmHarnessProfileDelete,
   declineHarnessAck,
   type HarnessProfileRow,
   loadHarnessSettings,
   onHarnessToggle,
+  openHarnessProfileAdd,
+  openHarnessProfileEdit,
+  requestHarnessProfileDelete,
+  saveHarnessProfileForm,
 } from "./admin-harness-settings";
+import { harnessUsage, } from "./admin-harness-usage";
 import { t, } from "./i18n";
 import { parseOr, } from "./validation";
+
+import { safeResponseJson, } from "../../utils";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ */
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 410
+/**
+ * Harness tab state (admin.html) — agent-harness run history + telemetry.
+ *
+ * `/api/v1/harness/stats`. All are admin-authenticated, so a 403 is a real
+ * outcome to render rather than an error to swallow — `harnessError` carries
+ * a translated message and the tab shows it instead of an empty table.
+ *
+ * State + fetch only; the row shaping lives in `./admin-harness-rows` so the
+ * template binds pre-formatted values and markup does no formatting.
+ */
 
 const STATS_URL = "/api/v1/harness/stats";
 /** Page size requested from `/runs`; the endpoint applies its own cap. */
 const RUNS_LIMIT = 50;
+
+/** Aggregate run row consumed by the Harness grading panel. */
+interface HarnessGradingRunRow {
+  kind: string;
+  status: string;
+  rubricVersion: string;
+  windowStart: string;
+  windowEnd: string;
+  startedAt: string;
+  finishedAt: string;
+  stats: {
+    observations: number | null;
+    skipped: number | null;
+    groups: number | null;
+    characteristics: number | null;
+  };
+}
+
+/** Rendered cell: missing values are "unknown", never zero. */
+function gradingCell(value: string | number | null,): string {
+  return escapeHtml(value === null || value === "" ? "unknown" : String(value,),);
+}
+
+/**
+ * Escape-safe grading-run markup for the existing Harness tab.
+ * @param opts - current aggregate run state
+ * @returns HTML using the repo's admin stat-card/admin-table classes
+ */
+export function renderHarnessGradingPanel(opts: {
+  runs: HarnessGradingRunRow[];
+  truncated: boolean;
+},): string {
+  const completed = opts.runs.filter((r,) => r.status === "completed").length;
+  const observations = opts.runs.reduce((sum, r,) => sum + (r.stats.observations ?? 0), 0,);
+  const cards = `
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    gradingCell(completed,)
+  }</div><div class="admin-stat-label">Completed runs</div></div>
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    gradingCell(opts.runs.length,)
+  }</div><div class="admin-stat-label">Runs in window</div></div>
+    <div class="admin-stat-card"><div class="admin-stat-value">${
+    gradingCell(observations,)
+  }</div><div class="admin-stat-label">Observations</div></div>`;
+
+  const table = opts.runs.length === 0
+    ? '<div class="empty-state">No shadow grading runs recorded</div>'
+    : `<table class="admin-table" data-testid="harness-grading-runs">
+        <thead><tr><th>Started</th><th>Kind</th><th>Status</th><th>Rubric</th><th>Window</th><th>Characteristics</th></tr></thead>
+        <tbody>${
+      opts.runs.slice(0, 20,).map((r,) =>
+        `<tr><td>${gradingCell(r.startedAt,)}</td><td>${gradingCell(r.kind,)}</td>` +
+        `<td>${gradingCell(r.status,)}</td><td>${gradingCell(r.rubricVersion,)}</td>` +
+        `<td>${gradingCell(r.windowStart,)} – ${gradingCell(r.windowEnd,)}</td>` +
+        `<td>${gradingCell(r.stats.characteristics,)}</td></tr>`
+      ).join("",)
+    }</tbody></table>`;
+
+  const partial = opts.truncated ? '<p style="font-size: 12px">(partial: scan cap reached)</p>' : "";
+  return `<div style="padding: var(--space-6)">
+    <h3 style="font-size: 16px; font-weight: 600">Shadow grading runs</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-4)">${cards}</div>
+    ${partial}${table}
+  </div>`;
+}
 
 export const adminHarness = {
   harnessRunRows: [] as HarnessRunRow[],
@@ -79,6 +191,8 @@ export const adminHarness = {
   harnessFilesRoot: "",
   harnessFilesPath: "",
   harnessFileRows: [] as SandboxFileRow[],
+  harnessGradingRuns: [] as HarnessGradingRunRow[],
+  harnessGradingTruncated: false,
 
   // Pending permission asks (state owned by ./admin-harness-permissions).
   ...harnessPermissions,
@@ -89,14 +203,30 @@ export const adminHarness = {
   // Discovered models slice (state owned by ./admin-harness-models).
   ...harnessModels,
 
+  // Usage ledger + breaker slice (state owned by ./admin-harness-usage).
+  ...harnessUsage,
+
+  // Tooling failure reports slice (state owned by ./admin-harness-reports).
+  ...harnessReports,
+
   // Settings/profiles slice (state owned by ./admin-harness-settings).
   harnessSettingsEnabled: false,
+  harnessRepoAccessEnabled: false,
   harnessProfileRows: [] as HarnessProfileRow[],
   loadingHarnessSettings: false,
   harnessSettingsError: "",
   harnessToggleIntent: false,
   harnessAckModalOpen: false,
   savingHarnessSettings: false,
+  // Profile CRUD form state (owned by ./admin-harness-settings).
+  harnessProfileFormOpen: false,
+  harnessProfileEditingName: "",
+  harnessProfileFormName: "",
+  harnessProfileFormFlavor: "omp",
+  harnessProfileFormModel: "",
+  harnessProfileFormError: "",
+  harnessProfileDeleteName: "",
+  harnessProfileCrudBusy: false,
 
   /** Enable/disable intent; opens the ToS modal for subscription-backed setups. */
   async toggleHarness(): Promise<void> {
@@ -111,6 +241,41 @@ export const adminHarness = {
   /** Modal decline — nothing is sent; flag stays unset, toggle stays off. */
   declineHarnessAck(): void {
     declineHarnessAck(this,);
+  },
+
+  /** Open the redacted add form. */
+  openHarnessProfileAdd(): void {
+    openHarnessProfileAdd(this,);
+  },
+
+  /** Open the redacted edit form for one row. */
+  openHarnessProfileEdit(name: string,): void {
+    openHarnessProfileEdit(this, name,);
+  },
+
+  /** Close the add/edit form without sending anything. */
+  closeHarnessProfileForm(): void {
+    closeHarnessProfileForm(this,);
+  },
+
+  /** Save the current add/edit form. */
+  async saveHarnessProfileForm(): Promise<void> {
+    await saveHarnessProfileForm(this,);
+  },
+
+  /** Ask for explicit confirmation before deleting one profile. */
+  requestHarnessProfileDelete(name: string,): void {
+    requestHarnessProfileDelete(this, name,);
+  },
+
+  /** Dismiss the delete confirmation. */
+  cancelHarnessProfileDelete(): void {
+    cancelHarnessProfileDelete(this,);
+  },
+
+  /** Delete the confirmed profile. */
+  async confirmHarnessProfileDelete(): Promise<void> {
+    await confirmHarnessProfileDelete(this,);
   },
 
   /** Escape hatch for tests/direct patches. */
@@ -134,6 +299,7 @@ export const adminHarness = {
         apiFetch(STATS_URL, JSON_HEADERS,),
         apiFetch(MODELS_URL, JSON_HEADERS,),
         loadHarnessSettings(this,),
+        this.loadHarnessReports(),
         this.refreshHarnessPermissions(),
         this.refreshHarnessEscalations(),
       ],);
@@ -149,6 +315,9 @@ export const adminHarness = {
       }
 
       if (models !== null) { this.harnessModelsError = models; }
+
+      await this.loadHarnessUsage();
+      await this.loadHarnessGrading();
     } finally {
       this.loadingHarness = false;
     }
@@ -159,6 +328,38 @@ export const adminHarness = {
    * @param res - Response from `/api/v1/harness/runs`
    * @returns {Promise<void>}
    */
+  /**
+   * Load grading-run aggregates for the Harness tab. Optional cut: a failure
+   * leaves the panel empty without blanking the rest of the tab.
+   * @returns {Promise<void>}
+   */
+  async loadHarnessGrading() {
+    this.harnessGradingRuns = [];
+    this.harnessGradingTruncated = false;
+    try {
+      const res = await apiFetch("/api/v1/admin/grading/runs?limit=50", JSON_HEADERS,);
+      if (res.ok) {
+        const body = await res.json() as {
+          rows?: HarnessGradingRunRow[];
+          truncated?: boolean;
+        };
+
+        this.harnessGradingRuns = Array.isArray(body?.rows,) ? body.rows : [];
+        this.harnessGradingTruncated = body?.truncated === true;
+      }
+    } catch {
+      // Malformed body or offline — leave the optional panel empty.
+    }
+  },
+
+  /** @returns {string} escaped markup for the Harness grading panel */
+  harnessGradingMarkup(): string {
+    return renderHarnessGradingPanel({
+      runs: this.harnessGradingRuns,
+      truncated: this.harnessGradingTruncated,
+    },);
+  },
+
   async applyRuns(res: Response,) {
     const failure = await harnessFailure(res, "harness.errorLoadRuns",);
     if (failure !== null) {
@@ -167,9 +368,14 @@ export const adminHarness = {
       return;
     }
 
-    const data = parseOr(HarnessRunsResponse, await res.json(), { items: [] as HarnessRunSummary[], }, () => {
-      showToast("error", t("harness.errorShape",),);
-    },);
+    const data = parseOr(
+      HarnessRunsResponse,
+      await safeResponseJson(res,),
+      { items: [] as HarnessRunSummary[], },
+      () => {
+        showToast("error", t("harness.errorShape",),);
+      },
+    );
 
     this.harnessRunRows = buildRunRows(data.items,);
   },
@@ -186,7 +392,7 @@ export const adminHarness = {
       return;
     }
 
-    const data = parseOr(HarnessStatsSchema, await res.json(), EMPTY_STATS, () => {
+    const data = parseOr(HarnessStatsSchema, await safeResponseJson(res,), EMPTY_STATS, () => {
       showToast("error", t("harness.errorShape",),);
     },);
 

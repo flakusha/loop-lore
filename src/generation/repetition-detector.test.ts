@@ -1,5 +1,5 @@
 import { describe, expect, test, } from "bun:test";
-import { analyzeRepetition, detectTheatricalLoop, } from "./repetition-detector";
+import { analyzeRepetition, detectTheatricalLoop, StreamingRepetitionDetector, } from "./repetition-detector";
 import { DEFAULT_REPETITION_DETECTION, } from "./types";
 
 // Low thresholds so repetition is easy to trigger in fixtures.
@@ -53,5 +53,19 @@ describe("detectTheatricalLoop", () => {
     const prose = "The clock struck midnight as the raven flew across the silver moon.";
     const result = detectTheatricalLoop(prose,);
     expect(result.detected,).toBe(false,);
+  });
+});
+
+describe("StreamingRepetitionDetector", () => {
+  test("detects a repeated tail after a long varied prefix without dropping the full buffer", () => {
+    const detector = new StreamingRepetitionDetector(DEFAULT_REPETITION_DETECTION,);
+    const prefix = Array.from({ length: 400, }, (_, i,) => `token-${i}-`,).join("",);
+    const repeated = "aa ".repeat(100,);
+
+    detector.addChunk(prefix,);
+    const analysis = detector.addChunk(repeated,);
+
+    expect(analysis?.detected,).toBe(true,);
+    expect(detector.getBufferText(),).toBe(prefix + repeated,);
   });
 });

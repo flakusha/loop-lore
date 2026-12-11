@@ -192,7 +192,7 @@ export async function createBrowserTest(
       fetch: (req,) => app.fetch(req,),
     },);
 
-    const url = `http://localhost:${bunServer.port}`;
+    const url = `http://127.0.0.1:${bunServer.port}`;
 
     browser = await chromium.launch({ headless: true, },);
 

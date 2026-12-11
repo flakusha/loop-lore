@@ -11,10 +11,12 @@
  * re-define these globals elsewhere.
  */
 
-import { safeFetch, } from "../utils";
+import { safeFetch, safeResponseJson, } from "../utils";
+import { formatSize, } from "../utils/format-size";
 import { mountPreviewAnchorEditor, } from "./asset-preview-anchor";
 import { renderTagsPanel, } from "./asset-preview-tags";
 import { feFetch, } from "./fe-fetch";
+import { escapeHtml, } from "./html-escape";
 import { previewEscapeState, } from "./preview-escape";
 
 /** Module-singleton Escape/focus state; host document bound per open. */
@@ -33,39 +35,6 @@ declare global {
 }
 
 /**
- * @param bytes - size in bytes
- * @returns human-readable size string
- */
-function formatSize(bytes: number,): string {
-  if (bytes < 1024) { return `${bytes} B`; }
-  if (bytes < 1_048_576) { return `${(bytes / 1024).toFixed(1,)} KB`; }
-  return `${(bytes / 1_048_576).toFixed(1,)} MB`;
-}
-
-/**
- * @param s - raw string
- * @returns HTML-escaped string
- */
-function escapeHtml(s: string,): string {
-  return s.replace(/[&<>"']/g, (c,) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
-  },);
-}
-
-/**
  * Lazily mount the preview modal into `#modal-container`.
  * @returns the modal element, or null when unavailable
  */
@@ -74,9 +43,12 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
   if (existing) { return existing; }
   const container = document.querySelector("#modal-container",);
   if (!container) { return null; }
-  const result = await safeFetch<string>("/partials/gallery/preview-modal", { parseJson: false, },);
+  const result = await safeFetch<string>("/partials/gallery/preview-modal", { parseJson: false, redirect: "follow", },);
   if (!result.ok) { return null; }
-  container.innerHTML = result.data as string;
+  // Same-origin static partial (src/partials/gallery/preview-modal.html): the chat SANITIZE_CONFIG allowlist would strip the modal controls, so a type gate (not a sanitizer) is the correct guard here — no `as` cast.
+  if (typeof result.data !== "string") { return null; }
+  // eslint-disable-next-line no-restricted-syntax -- allowlisted: same-origin static partial (partials/gallery/preview-modal.html); SANITIZE_CONFIG would strip modal controls, so the typeof type-gate above (not a sanitizer) is the guard
+  container.innerHTML = result.data;
   if (globalThis.Alpine) {
     (globalThis.Alpine as { initTree(el: HTMLElement,): void }).initTree(container as HTMLElement,);
   }
@@ -93,9 +65,14 @@ async function ensurePreviewModal(): Promise<HTMLElement | null> {
  */
 async function requestSignedUrl(assetId: string, action: string,): Promise<string | null> {
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/signed-url/${action}`, { method: "POST", },);
+    const res = await feFetch(
+      `/api/v1/assets/${encodeURIComponent(assetId,)}/signed-url/${encodeURIComponent(action,)}`,
+      { method: "POST", },
+    );
+
     if (!res.ok) { return null; }
-    const data = await res.json();
+    const data = await safeResponseJson(res,) as any;
+    if (data === null) { throw new Error("Malformed JSON response",); }
     return typeof data?.url === "string" ? `${location.origin}${data.url}` : null;
   } catch {
     return null;
@@ -110,13 +87,14 @@ async function renderPreviewBody(
   body: HTMLElement,
   a: PreviewAsset,
 ): Promise<void> {
-  let mediaSrc = `/api/v1/assets/${a.id}/raw`;
+  let mediaSrc = `/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
   if (a.asset_type && ["image", "audio", "video",].includes(a.asset_type,)) {
     mediaSrc = (await requestSignedUrl(a.id, "raw",)) ?? mediaSrc;
   }
 
   switch (a.asset_type) {
     case "image": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc and filename escapeHtml-d; only static img markup otherwise
       body.innerHTML = `<img src="${escapeHtml(mediaSrc,)}" alt="${
         escapeHtml(a.filename ?? "",)
       }" style="width:100%;display:block" />`;
@@ -126,6 +104,7 @@ async function renderPreviewBody(
     }
 
     case "audio": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc escapeHtml-d; only static audio markup otherwise
       body.innerHTML = `<audio controls style="width:100%;padding:var(--space-6)"><source src="${
         escapeHtml(mediaSrc,)
       }" /></audio>`;
@@ -134,6 +113,7 @@ async function renderPreviewBody(
     }
 
     case "video": {
+      // eslint-disable-next-line no-restricted-syntax -- mediaSrc escapeHtml-d; only static video markup otherwise
       body.innerHTML = `<video controls style="width:100%;display:block"><source src="${
         escapeHtml(mediaSrc,)
       }" /></video>`;
@@ -142,6 +122,7 @@ async function renderPreviewBody(
     }
 
     default: {
+      // eslint-disable-next-line no-restricted-syntax -- static literal, no interpolation
       body.innerHTML =
         `<div style="padding:var(--space-6);text-align:center"><div class="file-icon" style="font-size:48px">📄</div></div>`;
     }
@@ -154,9 +135,11 @@ async function renderPreviewBody(
  */
 export async function openAssetPreview(id: string,): Promise<void> {
   try {
-    const res = await feFetch(`/api/v1/assets/${id}`,);
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(id,)}`,);
     if (!res.ok) { return; }
-    const a = (await res.json()) as PreviewAsset;
+    const parsed = await safeResponseJson(res,) as any;
+    if (parsed === null) { throw new Error("Malformed JSON response",); }
+    const a = parsed as PreviewAsset;
     globalThis.__previewAsset = a;
     const modal = await ensurePreviewModal();
     if (!modal) { return; }
@@ -180,13 +163,15 @@ export async function copyAssetUrl(): Promise<void> {
   const a = globalThis.__previewAsset;
   if (!a?.id) { return; }
   try {
-    const url = (await requestSignedUrl(a.id, "raw",)) ?? `${location.origin}/api/v1/assets/${a.id}/raw`;
+    const url = (await requestSignedUrl(a.id, "raw",)) ??
+      `${location.origin}/api/v1/assets/${encodeURIComponent(a.id,)}/raw`;
+
     await navigator.clipboard.writeText(url,);
-    const { showToast, } = await import("./ui");
-    showToast("success", "URL copied",);
+    const { showToast, t, } = await import("./ui");
+    showToast("success", t("toasts.urlCopied",),);
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to copy",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedCopy",),);
   }
 }
 
@@ -199,7 +184,7 @@ export async function downloadAsset(): Promise<void> {
   try {
     // Prefer a signed `download` URL (server forces Content-Disposition:
     // attachment). Falls back to the direct endpoint for existing sessions.
-    const url = (await requestSignedUrl(a.id, "download",)) ?? `/api/v1/assets/${a.id}/download`;
+    const url = (await requestSignedUrl(a.id, "download",)) ?? `/api/v1/assets/${encodeURIComponent(a.id,)}/download`;
     const el = document.createElement("a",);
     el.href = url;
     el.download = a.filename || "asset";
@@ -210,8 +195,8 @@ export async function downloadAsset(): Promise<void> {
     el.click();
     el.remove();
   } catch {
-    const { showToast, } = await import("./ui");
-    showToast("error", "Failed to download",);
+    const { showToast, t, } = await import("./ui");
+    showToast("error", t("toasts.failedDownload",),);
   }
 }
 
@@ -221,13 +206,13 @@ export async function downloadAsset(): Promise<void> {
 export async function deleteAssetPreview(): Promise<boolean> {
   const a = globalThis.__previewAsset;
   if (!a?.id || !confirm("Delete this asset?",)) { return false; }
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${a.id}`, { method: "DELETE", },);
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(a.id,)}`, { method: "DELETE", },);
     if (res.ok) {
       document.querySelector("#preview-modal",)?.classList.remove("open",);
       globalThis.__previewAsset = null;
-      showToast("success", "Asset deleted",);
+      showToast("success", t("toasts.assetDeleted",),);
       const grid = document.querySelector("#asset-grid",);
       if (grid) {
         (globalThis.htmx as { trigger(el: HTMLElement, evt: string,): void }).trigger(grid as HTMLElement, "load",);
@@ -236,7 +221,7 @@ export async function deleteAssetPreview(): Promise<boolean> {
       return true;
     }
   } catch {
-    showToast("error", "Failed to delete",);
+    showToast("error", t("toasts.failedDelete",),);
   }
 
   return false;

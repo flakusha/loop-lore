@@ -12,6 +12,8 @@
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import type { Config, } from "../../config/schema";
+import { NsfwSection, } from "../../config/sections";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertUsers, } from "../../test-utils/insert-helpers";
@@ -19,6 +21,11 @@ import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 
 import * as realLinks from "../../assets/service/links";
 import { createRoutes, } from "./create";
+
+/** NSFW fixture matching src/routes/nsfw/*.test.ts. */
+function makeConfig(): Config {
+  return { nsfw: new NsfwSection({},), } as unknown as Config;
+}
 
 interface LinkAssetCall {
   database: unknown;
@@ -49,7 +56,7 @@ if (ISOLATED) {
 function makeApp(db: Kysely<DB>, userId: string,): Elysia {
   const app = new Elysia({ name: "test-create", },);
   app.derive(() => ({ userId, userRole: "user", }));
-  return app.use(createRoutes({ database: db, }, "/api",),) as unknown as Elysia;
+  return app.use(createRoutes({ database: db, config: makeConfig(), }, "/api",),) as unknown as Elysia;
 }
 
 // The `mock.module` above only registers under ISOLATED, so these assertions
@@ -167,7 +174,10 @@ describeOrSkip("createRoutes avatar asset linking", () => {
 
     const denied = new Elysia({ name: "test-create-denied", },);
     denied.derive(() => ({ userId: USER, userRole: "viewer", }));
-    const deniedApp = denied.use(createRoutes({ database: testEnv.db, }, "/api",),) as unknown as Elysia;
+    const deniedApp = denied.use(
+      createRoutes({ database: testEnv.db, config: makeConfig(), }, "/api",),
+    ) as unknown as Elysia;
+
     const res = await deniedApp.handle(
       new Request("http://test/api/actors", {
         method: "POST",

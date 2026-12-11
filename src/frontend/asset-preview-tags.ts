@@ -10,8 +10,9 @@
  * Split from `asset-preview.ts` to keep the preview bundle under the file-size
  * gate; `renderTagsPanel` is the entry point called from `openAssetPreview`.
  */
-import { jsonStringifyOr, } from "../utils";
+import { jsonStringifyOr, safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
+import { escapeHtml, } from "./html-escape";
 
 interface PreviewTag {
   id: string;
@@ -25,25 +26,6 @@ interface TagProposition {
   provenance: "alt_text" | "filename";
 }
 
-function escapeHtml(s: string,): string {
-  return s.replace(/[&<>"']/g, (c,) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
-  },);
-}
-
 /**
  * Render the tag chips, input, and proposition feed into the preview modal.
  * @param assetId
@@ -52,17 +34,22 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   const panel = document.querySelector<HTMLElement>("[data-field='tags-panel']",);
   if (!panel) { return; }
 
-  const tagsRes = await feFetch(`/api/v1/assets/${assetId}/tags`,).catch(() => null);
-  const propRes = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`,).catch(() => null);
+  const tagsRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,).catch(() => null);
+  const propRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,).catch(() => null);
 
+  const tagsPayload = tagsRes?.ok ? await safeResponseJson(tagsRes,) : undefined;
+  if (tagsRes?.ok && tagsPayload === null) { throw new Error("Malformed JSON response",); }
   const tags: PreviewTag[] = tagsRes?.ok
-    ? ((await tagsRes.json()).tags as PreviewTag[] | undefined) ?? []
+    ? ((tagsPayload as any).tags as PreviewTag[] | undefined) ?? []
     : [];
 
+  const propositionsPayload = propRes?.ok ? await safeResponseJson(propRes,) : undefined;
+  if (propRes?.ok && propositionsPayload === null) { throw new Error("Malformed JSON response",); }
   const propositions: TagProposition[] = propRes?.ok
-    ? ((await propRes.json()).propositions as TagProposition[] | undefined) ?? []
+    ? ((propositionsPayload as any).propositions as TagProposition[] | undefined) ?? []
     : [];
 
+  // eslint-disable-next-line no-restricted-syntax -- every tag/scope/provenance interpolation escapeHtml-d; rest is static form markup
   panel.innerHTML = `<div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);">
     <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2)">${
     tags.map((tag,): string =>
@@ -103,6 +90,10 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   const input = panel.querySelector<HTMLInputElement>("[data-tag-input]",)!;
   const ac = panel.querySelector<HTMLElement>("[data-autocomplete]",)!;
 
+  // Monotonic request id (omniSearch idiom): a slow earlier autocomplete
+  // must never overwrite suggestions for the query the user has now.
+  const autocomplete = { seq: 0, };
+
   form.addEventListener("submit", async (e,) => {
     e.preventDefault();
     const value = input.value.trim();
@@ -135,7 +126,8 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   let debounce: ReturnType<typeof setTimeout> | undefined;
   input.addEventListener("input", () => {
     clearTimeout(debounce,);
-    debounce = setTimeout(() => void renderAutocomplete(input.value, ac,), 120,);
+    const seq = ++autocomplete.seq;
+    debounce = setTimeout(() => void renderAutocomplete(input.value, ac, seq, autocomplete,), 120,);
   },);
 }
 
@@ -148,6 +140,7 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
  */
 function showRenameEditor(assetId: string, oldTag: string, slot: HTMLElement,): void {
   slot.style.display = "flex";
+  // eslint-disable-next-line no-restricted-syntax -- oldTag escapeHtml-d inside the value attribute; rest is static form markup
   slot.innerHTML = `<form data-rename-form style="display:flex;gap:var(--space-2);width:100%">
       <input type="text" name="newTag" data-rename-input value="${
     escapeHtml(oldTag,)
@@ -165,18 +158,29 @@ function showRenameEditor(assetId: string, oldTag: string, slot: HTMLElement,): 
   },);
 }
 
-async function renderAutocomplete(query: string, container: HTMLElement,): Promise<void> {
+async function renderAutocomplete(
+  query: string,
+  container: HTMLElement,
+  seq: number,
+  request: { seq: number },
+): Promise<void> {
   const q = query.trim();
   if (q === "") {
     container.style.display = "none";
+    // eslint-disable-next-line no-restricted-syntax -- static empty-string clear, no HTML parsed
     container.innerHTML = "";
     return;
   }
 
   try {
     const res = await feFetch(`/api/v1/tag-autocomplete?q=${encodeURIComponent(q,)}`,);
+    if (seq !== request.seq) { return; }
     if (!res.ok) { return; }
-    const { tags, } = (await res.json()) as { tags: string[] };
+    const parsedJson3: unknown = await safeResponseJson(res,);
+    if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
+    const { tags, } = parsedJson3 as { tags: string[] };
+    if (seq !== request.seq) { return; }
+    // eslint-disable-next-line no-restricted-syntax -- every tag interpolation escapeHtml-d (label and data attribute)
     container.innerHTML = tags
       .slice(0, 8,)
       .map((t,) =>
@@ -194,14 +198,15 @@ async function renderAutocomplete(query: string, container: HTMLElement,): Promi
       },);
     },);
   } catch {
+    if (seq !== request.seq) { return; }
     container.style.display = "none";
   }
 }
 
 async function submitTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, scope, },),
@@ -210,14 +215,14 @@ async function submitTag(assetId: string, tag: string, scope: "user" | "global",
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to add tag",);
+    showToast("error", t("toasts.failedAddTag",),);
   }
 }
 
 async function removeTag(assetId: string, tag: string, scope: "user" | "global",): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, scope, },),
@@ -226,7 +231,7 @@ async function removeTag(assetId: string, tag: string, scope: "user" | "global",
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to remove tag",);
+    showToast("error", t("toasts.failedRemoveTag",),);
   }
 }
 
@@ -238,9 +243,9 @@ async function removeTag(assetId: string, tag: string, scope: "user" | "global",
  * @param newTag
  */
 async function renameTag(assetId: string, oldTag: string, newTag: string,): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tags/rename`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags/rename`, {
       method: "POST",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ oldTag, newTag, scope: "user", },),
@@ -249,14 +254,14 @@ async function renameTag(assetId: string, oldTag: string, newTag: string,): Prom
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to rename tag",);
+    showToast("error", t("toasts.failedRenameTag",),);
   }
 }
 
 async function dismissTag(assetId: string, tag: string,): Promise<void> {
-  const { showToast, } = await import("./ui");
+  const { showToast, t, } = await import("./ui");
   try {
-    const res = await feFetch(`/api/v1/assets/${assetId}/tag-propositions`, {
+    const res = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json", },
       body: jsonStringifyOr({ tag, },),
@@ -265,6 +270,6 @@ async function dismissTag(assetId: string, tag: string,): Promise<void> {
     if (!res.ok) { throw new Error("failed",); }
     await renderTagsPanel(assetId,);
   } catch {
-    showToast("error", "Failed to dismiss",);
+    showToast("error", t("toasts.failedDismiss",),);
   }
 }

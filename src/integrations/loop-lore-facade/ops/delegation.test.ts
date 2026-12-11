@@ -23,7 +23,7 @@ import { createLogger, } from "../../../logger";
 import { principalKind, } from "../../../middleware/principal-kind";
 import { createRequestContext, } from "../../../middleware/types";
 import { createTestDb, type TestDb, } from "../../../test-utils/create-test-db";
-import { insertActors, insertChats, insertUsers, } from "../../../test-utils/insert-helpers";
+import { insertActors, insertChatParticipants, insertChats, insertUsers, } from "../../../test-utils/insert-helpers";
 import { createFacadeRegistry, runFacadeOp, } from "../registry";
 import { facadeContextFromRequestContext, } from "../types";
 import { DEFAULT_DELEGATION_CAPS, DelegateTaskBody, type DelegationCaps, registerDelegateTaskOps, } from "./delegation";
@@ -31,6 +31,8 @@ import { DEFAULT_DELEGATION_CAPS, DelegateTaskBody, type DelegationCaps, registe
 const ALICE = "deleg-alice";
 const BOB = "deleg-bob";
 const CHAT = "deleg-chat-1";
+const BOB_CHAT = "deleg-chat-bob";
+const SHARED_CHAT = "deleg-chat-shared";
 const ACTOR_A = "deleg-actor-a";
 const ACTOR_B = "deleg-actor-b";
 
@@ -47,6 +49,10 @@ beforeAll(async () => {
   await insertUsers(db, ALICE, "Deleg Alice", { id: ALICE, },);
   await insertUsers(db, BOB, "Deleg Bob", { id: BOB, },);
   await insertChats(db, "deleg-chat", ALICE, { id: CHAT, },);
+  await insertChats(db, "deleg-bob-chat", BOB, { id: BOB_CHAT, },);
+  await insertChats(db, "deleg-shared-chat", ALICE, { id: SHARED_CHAT, },);
+  await insertActors(db, "Bob Persona", { id: BOB, user_id: BOB, owner_id: BOB, },);
+  await insertChatParticipants(db, SHARED_CHAT, BOB,);
   await insertActors(db, "Alice Actor", { id: ACTOR_A, owner_id: ALICE, },);
   await insertActors(db, "Bob Actor", { id: ACTOR_B, owner_id: BOB, },);
 },);
@@ -88,6 +94,15 @@ async function spawnAs(
   return { status: result.status, json: result.json as any, };
 }
 
+async function queuedCountFor(prompt: string,): Promise<number> {
+  const rows = await db.selectFrom("harness_queue_turns",)
+    .select("id",)
+    .where("prompt", "=", prompt,)
+    .execute();
+
+  return rows.length;
+}
+
 describe("delegate_task spawn", () => {
   test("the published body schema is one object (MCP tools/list requires type: object)", async () => {
     expect(Value.Check(DelegateTaskBody, spawnBody(),),).toBe(true,);
@@ -109,12 +124,43 @@ describe("delegate_task spawn", () => {
 
   test("clamps budgets to the ceiling instead of rejecting", async () => {
     const caps: DelegationCaps = { ...DEFAULT_DELEGATION_CAPS, maxStepsCeiling: 100, maxTimeoutMsCeiling: 60_000, };
-    const { status, json, } = await spawnAs(ALICE, { maxSteps: 10_000, timeoutMs: 9_999_999, }, caps,);
+    const { status, json, } = await spawnAs(ALICE, {
+      maxSteps: 10_000,
+      timeoutMs: 9_999_999,
+      prompt: "clamped budget",
+    }, caps,);
+
     expect(status,).toBe(201,);
+    expect(await queuedCountFor("clamped budget",),).toBe(1,);
     expect(json.maxSteps,).toBe(100,);
     expect(json.timeoutMs,).toBe(60_000,);
     expect(json.budgetClamped,).toBe(true,);
     expect(json.depth,).toBe(1,);
+  });
+
+  test("carries a bare worktree ref into the queued row (never a path)", async () => {
+    const { status, json, } = await spawnAs(ALICE, {
+      prompt: "deleg-worktree-carry",
+      worktreeRef: "feature-x",
+    },);
+
+    expect(status,).toBe(201,);
+    expect(Value.Check(DelegateTaskBody, spawnBody({ worktreeRef: "feature-x", },),),).toBe(true,);
+    expect(Value.Check(DelegateTaskBody, spawnBody({ worktreeRef: "/etc/passwd", },),),).toBe(true,);
+
+    const row = await db.selectFrom("harness_queue_turns",)
+      .select(["id", "worktree_ref",],)
+      .where("id", "=", (json as { delegationId: string }).delegationId,)
+      .executeTakeFirst();
+
+    expect(row?.worktree_ref,).toBe("feature-x",);
+
+    // The cap of 5 is shared with the other tests in this file; release the
+    // child so the later list/cancel cases still see headroom.
+    await runFacadeOp(buildRegistry(), ctxFor(ALICE,), "delegate_task", {
+      action: "cancel",
+      delegationId: (json as { delegationId: string }).delegationId,
+    },);
   });
 
   test("answers 403 while the master switch is off", async () => {
@@ -147,10 +193,39 @@ describe("delegate_task spawn", () => {
 
   test("answers 429 past the active-children cap", async () => {
     const caps: DelegationCaps = { ...DEFAULT_DELEGATION_CAPS, maxActiveChildren: 1, };
-    const first = await spawnAs(BOB, { actorId: ACTOR_B, }, caps,);
+    const first = await spawnAs(BOB, { actorId: ACTOR_B, chatId: BOB_CHAT, }, caps,);
     expect(first.status,).toBe(201,);
-    const second = await spawnAs(BOB, { actorId: ACTOR_B, }, caps,);
+    const second = await spawnAs(BOB, { actorId: ACTOR_B, chatId: BOB_CHAT, }, caps,);
     expect(second.status,).toBe(429,);
+  });
+
+  test("accepts a chat where the caller is a participant", async () => {
+    const { status, } = await spawnAs(BOB, {
+      actorId: ACTOR_B,
+      chatId: SHARED_CHAT,
+      prompt: "participant chat",
+    },);
+
+    expect(status,).toBe(201,);
+    expect(await queuedCountFor("participant chat",),).toBe(1,);
+  });
+
+  test("refuses a foreign chat without enqueueing", async () => {
+    const { status, json, } = await spawnAs(BOB, { actorId: ACTOR_B, prompt: "foreign chat", },);
+    expect(status,).toBe(404,);
+    expect(json.message,).toBe("chat not found",);
+    expect(await queuedCountFor("foreign chat",),).toBe(0,);
+  });
+
+  test("refuses an unknown chat without enqueueing", async () => {
+    const { status, json, } = await spawnAs(ALICE, {
+      chatId: "deleg-chat-missing",
+      prompt: "missing chat",
+    },);
+
+    expect(status,).toBe(404,);
+    expect(json.message,).toBe("chat not found",);
+    expect(await queuedCountFor("missing chat",),).toBe(0,);
   });
 });
 

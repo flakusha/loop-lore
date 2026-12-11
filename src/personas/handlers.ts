@@ -7,10 +7,48 @@
 import { ErrorCode, HttpStatus, jsonCreated, jsonError, jsonNoContent, jsonResponse, } from "../routes/http-utils";
 
 import type { Kysely, } from "kysely";
+import { canAccessAsset, getAsset, } from "../assets/service";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import type { RequestContext, } from "../middleware/types";
 import { PersonasService, } from "./service";
+
+/**
+ * Validate a caller-supplied avatar asset id before it reaches a persona write.
+ * Unknown ids answer 400; ids the caller cannot access answer 403, so an FK
+ * failure never escapes as a 500 and a foreign private asset is never linked.
+ * @param database - Kysely DB handle
+ * @param avatarAssetId - untrusted body field
+ * @param context - request context (userId, userRole)
+ * @returns an error Response when invalid, undefined when safe to write
+ */
+async function validateAvatarAsset(
+  database: Kysely<DB>,
+  avatarAssetId: unknown,
+  context: RequestContext,
+): Promise<Response | undefined> {
+  if (avatarAssetId === undefined || avatarAssetId === null) { return undefined; }
+  if (typeof avatarAssetId !== "string") {
+    return jsonError({ message: "avatarAssetId must be a string", status: HttpStatus.BadRequest, },);
+  }
+
+  if (!(await getAsset(database, avatarAssetId,))) {
+    return jsonError({
+      message: "avatarAssetId does not reference an existing asset",
+      status: HttpStatus.BadRequest,
+    },);
+  }
+
+  if (!(await canAccessAsset(database, avatarAssetId, context.userId, context.userRole ?? null,))) {
+    return jsonError({
+      message: "Avatar asset is not accessible",
+      status: HttpStatus.Forbidden,
+      code: ErrorCode.Forbidden,
+    },);
+  }
+
+  return undefined;
+}
 
 interface ListPersonasOpts {
   database: Kysely<DB>;
@@ -80,6 +118,9 @@ export async function handleCreatePersona({ database, body, context, }: CreatePe
   if (!name || typeof name !== "string") {
     return jsonError({ message: "name is required", status: HttpStatus.BadRequest, },);
   }
+
+  const invalidAvatar = await validateAvatarAsset(database, body.avatarAssetId, context,);
+  if (invalidAvatar) { return invalidAvatar; }
 
   const service = new PersonasService(database,);
   const personaId = await service.create({
@@ -158,6 +199,9 @@ export async function handleUpdatePersona({
       },);
     }
   }
+
+  const invalidAvatar = await validateAvatarAsset(database, body.avatarAssetId, context,);
+  if (invalidAvatar) { return invalidAvatar; }
 
   const service = new PersonasService(database,);
   try {

@@ -150,8 +150,8 @@ describe("reservation lifecycle", () => {
       sizeBytes: 12,
     },);
 
-    await advanceReservation(db, id, "pushed",);
-    await advanceReservation(db, id, "confirmed",);
+    await advanceReservation(db, { id, next: "pushed", },);
+    await advanceReservation(db, { id, next: "confirmed", },);
     const row = await db
       .selectFrom("mesh_reservations",)
       .select(["state",],)
@@ -170,7 +170,7 @@ describe("reservation lifecycle", () => {
       sizeBytes: 1,
     },);
 
-    await expect(advanceReservation(db, id, "confirmed",),).rejects.toThrow(
+    await expect(advanceReservation(db, { id, next: "confirmed", },),).rejects.toThrow(
       "illegal reservation transition",
     );
   });
@@ -227,6 +227,43 @@ describe("delivery", () => {
       .executeTakeFirstOrThrow();
 
     expect(row.state,).toBe("confirmed",);
+  });
+
+  test("an envelope that differs from its reservation is rejected", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    await upsertPeer(db, { origin: "https://c.example", state: "trusted", },);
+    const mismatches = [
+      { senderOrigin: "https://c.example", hash: null, extraBytes: 0, },
+      { senderOrigin: "https://b.example", hash: "f".repeat(64,), extraBytes: 0, },
+      { senderOrigin: "https://b.example", hash: null, extraBytes: 1, },
+    ];
+
+    for (const [index, input,] of mismatches.entries()) {
+      const envelope = await sealed({
+        id: `mismatch-${index}`,
+        origin: "https://b.example",
+        clock: 5,
+      },);
+
+      const reservationId = await createInboundReservation(db, {
+        senderOrigin: input.senderOrigin,
+        contentHash: input.hash ?? envelope.hash,
+        sizeBytes: envelope.size + input.extraBytes,
+      },);
+
+      await expect(
+        receiveDelivery(db, envelope, cipher, { reservationId, },),
+      ).rejects.toThrow("reservation mismatch",);
+
+      const row = await db
+        .selectFrom("mesh_reservations",)
+        .select(["state",],)
+        .where("id", "=", reservationId,)
+        .executeTakeFirstOrThrow();
+
+      expect(row.state,).toBe("reserved",);
+    }
   });
 
   test("lower clock is stale; tampered hash throws", async () => {
@@ -383,6 +420,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-1",
       content: "fan payload",
+      kind: "blob",
       clock: 7,
     },);
 
@@ -413,6 +451,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-2",
       content: "fallback payload",
+      kind: "blob",
       clock: 8,
     },);
 
@@ -442,6 +481,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-3",
       content: "partial payload",
+      kind: "blob",
       clock: 9,
     },);
 
@@ -466,7 +506,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       { mode: "none", peers: [], },
       encryption,
-      { id: "fan-4", content: "nowhere", clock: 10, },
+      { id: "fan-4", content: "nowhere", kind: "blob", clock: 10, },
     );
 
     expect(result,).toEqual({ targets: [], stored: [], stale: [], failed: [], skipped: [], },);
@@ -493,7 +533,7 @@ describe("sender fan-out", () => {
       "https://a.example",
       POLICY,
       encryption,
-      { id: "fan-5", content: "eleven bytes!", clock: 11, },
+      { id: "fan-5", content: "eleven bytes!", kind: "blob", clock: 11, },
     );
 
     expect(result.skipped,).toHaveLength(1,);
@@ -517,6 +557,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-retry",
       content: "retry me",
+      kind: "blob",
       clock: 12,
     },);
 
@@ -556,6 +597,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-noconsent",
       content: "secret",
+      kind: "chat",
       chatId: "chat-noconsent",
       clock: 13,
     },);
@@ -597,6 +639,7 @@ describe("sender fan-out", () => {
     const result = await fanOutContent(db, post, "https://a.example", POLICY, encryption, {
       id: "fan-toctou",
       content: "secret",
+      kind: "chat",
       chatId: "chat-toctou",
       clock: 14,
     },);

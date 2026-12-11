@@ -297,6 +297,10 @@ export function loadTestConfig(
   // JWT secret is required by all login handlers (demo-login, login, register).
   // Use a deterministic test secret so JWT verify works in authenticate().
   config.auth.jwtSecret ||= "e2e-test-jwt-secret";
+  // New chats default to the `standard` tier, whose writes fail closed
+  // without an SMK; give the e2e server a throwaway key by default. A spec
+  // that wants the key-less path overrides `encryption.serverEncryptionKey`.
+  config.encryption.serverEncryptionKey ||= "0123456789abcdef".repeat(4,);
   enforceE2eSafeguard(config,);
 
   if (overrides) {
@@ -370,6 +374,7 @@ export async function createTestServer(
   const testRunId = `loop-lore-e2e-${crypto.randomUUID()}`;
   // TS-25/26/27: Bun.Server has `port: number` and `stop(): Promise<void>`.
   let bunServer: Bun.Server<undefined> | null = null;
+  const previousNoProxy = process.env.NO_PROXY;
   try {
     await runMigrations(db,);
 
@@ -388,7 +393,8 @@ export async function createTestServer(
     const logger = createLogger({ level: "error", },);
     setGlobalLogger(logger,);
     initAgeGate(config.ageGate,);
-    // Reset SMK from any prior unit tests — test config has no encryption key
+    // Reset SMK from any prior unit tests to the key this server configured
+    // (the loadTestConfig throwaway default, unless a spec overrode it).
     await initSmk(config.encryption,);
 
     // Initialize providers from config (real or mock)
@@ -439,20 +445,28 @@ export async function createTestServer(
       mockProvider,
       context: { chatId: SEED_DEFAULT_CHAT_ID, },
       close: async () => {
-        // Stop accepting requests first, then wait for the async store's
-        // fire-and-forget queue to drain BEFORE the globals below are
-        // cleared. The browser harness already did this in its async
-        // cleanup(); this makes both harnesses quiesce the same way.
-        // BUG-browser-teardown-destroys-the-db-before-flushing-the-async-s,
-        // BUG-test-harness-close-cannot-await-the-store-flush-it-starts.
-        await bunServer?.stop();
-        await flushActiveStore();
-        setTestDatabase(null,);
-        resetSoloUserCache();
-        resetLoginRateLimiter();
-        const testDir = resolve(tmpdir(), testRunId,);
-        if (existsSync(testDir,)) {
-          rmSync(testDir, { recursive: true, force: true, },);
+        try {
+          // Stop accepting requests first, then wait for the async store's
+          // fire-and-forget queue to drain BEFORE the globals below are
+          // cleared. The browser harness already did this in its async
+          // cleanup(); this makes both harnesses quiesce the same way.
+          // BUG-browser-teardown-destroys-the-db-before-flushing-the-async-s,
+          // BUG-test-harness-close-cannot-await-the-store-flush-it-starts.
+          await bunServer?.stop();
+          await flushActiveStore();
+          setTestDatabase(null,);
+          resetSoloUserCache();
+          resetLoginRateLimiter();
+          const testDir = resolve(tmpdir(), testRunId,);
+          if (existsSync(testDir,)) {
+            rmSync(testDir, { recursive: true, force: true, },);
+          }
+        } finally {
+          if (previousNoProxy === undefined) {
+            delete process.env.NO_PROXY;
+          } else {
+            process.env.NO_PROXY = previousNoProxy;
+          }
         }
       },
     };
@@ -460,10 +474,19 @@ export async function createTestServer(
     // Clear the module-global override and any partial upload dir if setup
     // throws mid-way — prevents leaking into sibling test files under
     // non-isolated runners (BUG-settestdatabase-global-leak-on-test-throw).
-    void bunServer?.stop();
+    await bunServer?.stop().catch(() => {},);
+    await flushActiveStore().catch(() => {},);
     setTestDatabase(null,);
+    resetSoloUserCache();
+    resetLoginRateLimiter();
     const testDir = resolve(tmpdir(), testRunId,);
     if (existsSync(testDir,)) { rmSync(testDir, { recursive: true, force: true, },); }
+    if (previousNoProxy === undefined) {
+      delete process.env.NO_PROXY;
+    } else {
+      process.env.NO_PROXY = previousNoProxy;
+    }
+
     throw err;
   }
 }

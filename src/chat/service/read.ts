@@ -5,9 +5,10 @@
  * Message read operations: access check, listing, variants.
  */
 import type { Kysely, } from "kysely";
-import { ChatVisibility, } from "../../db/enums";
+import { ChatVisibility, MessageVisibility, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
+import { getModerationBlock, } from "./access";
 import { walkMessagePath, } from "./branch-helpers";
 import { isChatOwner, } from "./owners-core";
 import type {
@@ -58,11 +59,35 @@ export async function getMessageWithAccess(
   }
 
   // Public-chat branch mirrors checkChatAccess: guests (null userId, guest
-  // role via `chat.join`) and authed strangers may read single messages.
+  // role via `chat.join`) and authed strangers may read single messages —
+  // but only VISIBLE ones. Moderator-hidden rows are private to the
+  // privileged branches above (BUG-moderator-hidden-message).
   if (
     chat.visibility === ChatVisibility.Public &&
-    (userId !== null || can(userRole, "chat.join",))
+    (userId !== null || can(userRole, "chat.join",)) &&
+    message.visibility === MessageVisibility.Visible
   ) {
+    // Banned/blocked participants must not get public-branch access.
+    if (userId !== null) {
+      const participant = await database
+        .selectFrom("chat_participants",)
+        .select("actor_id",)
+        .where("chat_id", "=", message.chat_id,)
+        .where("actor_id", "=", userId,)
+        .executeTakeFirst();
+
+      if (participant) {
+        const block = await getModerationBlock(database, message.chat_id, userId,);
+        if (block === "ban") {
+          return { code: "forbidden", message: "User is banned", };
+        }
+
+        if (block === "block") {
+          return { code: "forbidden", message: "User is blocked", };
+        }
+      }
+    }
+
     return message;
   }
 

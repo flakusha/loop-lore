@@ -11,6 +11,8 @@ export interface ChatMessageSearchState {
   _msgSearchIndex: number;
   _msgSearchLoading: boolean;
   _msgSearchDebounce: ReturnType<typeof setTimeout> | null;
+  /** Bumped per request; a stale response is dropped before it writes state. */
+  _msgSearchToken: number;
   toggleMessageSearch(): void;
   onMessageSearchInput(): void;
   runMessageSearch(): Promise<void>;

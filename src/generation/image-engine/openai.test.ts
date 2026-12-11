@@ -62,6 +62,21 @@ describe("generateOpenAI", () => {
     }
   });
 
+  it("returns a 502 failure when the response has no data array", async () => {
+    stubFetchJson({},);
+    const outcome = await generateOpenAI(CONFIG, {
+      prompt: "a castle",
+      n: 1,
+      outputFormat: "png",
+    },);
+
+    expect(outcome.ok,).toBe(false,);
+    if (!outcome.ok) {
+      expect(outcome.status,).toBe(502,);
+      expect(outcome.error,).toContain("expected data array",);
+    }
+  });
+
   it("decodes base64 images and reports image/png for the default format", async () => {
     stubFetchJson({ data: [{ b64_json: B64, },], },);
     const outcome = await generateOpenAI(CONFIG, {
@@ -116,5 +131,51 @@ describe("generateOpenAI", () => {
     expect(parsed.prompt,).toBe("a castle",);
     expect(parsed.negative_prompt,).toBe("blurry",);
     expect(parsed.output_format,).toBe("png",);
+  });
+
+  it("falls back to png when the output format is not supported", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, { prompt: "a castle", n: 1, outputFormat: "tiff", },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.output_format,).toBe("png",);
+  });
+
+  it("maps the jpg spelling to jpeg", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, { prompt: "a castle", n: 1, outputFormat: "jpg", },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.output_format,).toBe("jpeg",);
+  });
+
+  it("builds the size from the numeric dimensions when they are present", async () => {
+    let captured: string | undefined;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit,) => {
+      captured = typeof init?.body === "string" ? init.body : "";
+      return new Response(JSON.stringify({ data: [], },), { status: 200, },);
+    }) as typeof fetch;
+
+    await generateOpenAI(CONFIG, {
+      prompt: "a castle",
+      n: 1,
+      outputFormat: "png",
+      size: "1024x1024",
+      width: 512,
+      height: 768,
+    },);
+
+    const parsed = JSON.parse(captured ?? "{}",) as Record<string, unknown>;
+    expect(parsed.size,).toBe("512x768",);
   });
 });

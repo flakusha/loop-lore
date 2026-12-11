@@ -46,14 +46,11 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 /** */
 function log(): Logger {
   return getLogger().child({ module: "invites", },);
-}
-
-interface HandlerOpts {
-  database: Kysely<DB>;
 }
 
 /**

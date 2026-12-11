@@ -134,6 +134,9 @@ export class PeerTable {
    * @returns `true` if accepted (seq > lastSeq), `false` if stale/replayed.
    */
   recordHeartbeat(origin: string, seq: number,): boolean {
+    // Finite guard: NaN <= lastSeq is false (would poison lastSeq forever)
+    // and Infinity would block every future beat.
+    if (!Number.isFinite(seq,)) { return false; }
     this.discoverPeer(origin,);
     const peer = this.peers.get(origin,);
     if (!peer) { return false; }

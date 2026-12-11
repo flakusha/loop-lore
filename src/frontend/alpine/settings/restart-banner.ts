@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+import { safeResponseJson, } from "../../../utils";
 import { log as rootLog, } from "../logger";
 import type { SettingsState, } from "./types";
 
@@ -25,7 +26,8 @@ export function restartBanner(): Partial<SettingsState> & ThisType<SettingsState
         },);
 
         if (!res.ok) { return; }
-        const rows = await res.json() as { key: string; requires_restart?: boolean }[];
+        const rows = (await safeResponseJson(res,)) as ({ key: string; requires_restart?: boolean }[]) | null;
+        if (rows === null) { throw new Error("Malformed JSON response",); }
         this.pendingRestartKeys = rows
           .filter((r,) => r.requires_restart === true)
           .map((r,) => r.key);

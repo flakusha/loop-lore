@@ -12,17 +12,26 @@
 import { Value, } from "@sinclair/typebox/value";
 import { describe, expect, it, } from "bun:test";
 import {
+  decodeHarnessAdminSignals,
   HarnessAvailabilitySchema,
   HarnessEscalationDecisionResponse,
   HarnessEscalationsResponse,
+  HarnessLedgerResponse,
+  HarnessLedgerRowSchema,
   HarnessPendingEscalationSchema,
   HarnessPendingPermissionSchema,
   HarnessPermissionDecisionResponse,
   HarnessPermissionsResponse,
   HarnessQueueCancelResponse,
   HarnessQueuedTurnSchema,
+  HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessReportRowSchema,
+  HarnessReportsNullable,
+  HarnessReportsResponse,
+  HarnessUsageResponse,
+  HarnessUsageRowSchema,
 } from "./admin-harness-schema";
 
 /** A well-formed parked ask, as produced by the permission queue. */
@@ -167,9 +176,141 @@ describe("admin harness turn-queue schemas", () => {
     expect(Value.Check(HarnessQueueEnqueueResponse, { turnIds: [], },),).toBe(false,);
   });
 
+  it("HarnessQueueEnqueueRequest accepts turns with the four required fields", () => {
+    const turn = { profile: "omp", prompt: "go", chatId: "c1", actorId: "a1", };
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [turn,], },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [turn,], batchId: "b1", },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [], },),).toBe(true,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [{ ...turn, prompt: "", },], },),).toBe(false,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, { turns: [{ profile: "omp", },], },),).toBe(false,);
+    expect(Value.Check(HarnessQueueEnqueueRequest, {},),).toBe(false,);
+  });
+
   it("HarnessQueueCancelResponse accepts only { ok: boolean }", () => {
     expect(Value.Check(HarnessQueueCancelResponse, { ok: true, },),).toBe(true,);
     expect(Value.Check(HarnessQueueCancelResponse, { ok: false, },),).toBe(true,);
     expect(Value.Check(HarnessQueueCancelResponse, { ok: "yes", },),).toBe(false,);
+  });
+});
+
+/** A well-formed ledger row, as emitted by `GET /api/v1/harness/ledger`. */
+const ledgerRow = {
+  profile: "opencode",
+  dispatchesInWindow: 7,
+  tokensInDay: 12_345,
+  quotaResetAt: 1_760_000_000,
+};
+
+/** A well-formed `/harness/usage` row, including the breaker snapshot. */
+const usageRow = {
+  profile: "omp",
+  breakerOpen: true,
+  breakerTrips: 2,
+  breakerCooldownRemainingMs: 1_500,
+};
+
+describe("admin harness ledger schema + admin signals", () => {
+  it("HarnessLedgerRowSchema accepts numeric and null quota resets", () => {
+    expect(Value.Check(HarnessLedgerRowSchema, ledgerRow,),).toBe(true,);
+    expect(Value.Check(HarnessLedgerRowSchema, { ...ledgerRow, quotaResetAt: null, },),).toBe(true,);
+  });
+
+  it("HarnessLedgerRowSchema rejects mistyped or missing counters", () => {
+    expect(Value.Check(HarnessLedgerRowSchema, { ...ledgerRow, tokensInDay: "12345", },),).toBe(false,);
+    expect(Value.Check(HarnessLedgerRowSchema, { ...ledgerRow, quotaResetAt: "soon", },),).toBe(false,);
+    const { dispatchesInWindow, ...withoutCounter } = ledgerRow;
+    expect(Value.Check(HarnessLedgerRowSchema, withoutCounter,),).toBe(false,);
+  });
+
+  it("HarnessLedgerResponse wraps the ledger rows and rejects malformed bodies", () => {
+    expect(Value.Check(HarnessLedgerResponse, { items: [ledgerRow,], },),).toBe(true,);
+    expect(Value.Check(HarnessLedgerResponse, { items: [], },),).toBe(true,);
+    expect(Value.Check(HarnessLedgerResponse, { items: [ledgerRow, 3,], },),).toBe(false,);
+    expect(Value.Check(HarnessLedgerResponse, {},),).toBe(false,);
+  });
+
+  it("HarnessUsageRowSchema accepts breaker state and rejects wrong shapes", () => {
+    expect(Value.Check(HarnessUsageRowSchema, usageRow,),).toBe(true,);
+    expect(Value.Check(HarnessUsageRowSchema, { ...usageRow, breakerOpen: "yes", },),).toBe(false,);
+    const { breakerTrips, ...withoutTrips } = usageRow;
+    expect(Value.Check(HarnessUsageRowSchema, withoutTrips,),).toBe(false,);
+  });
+
+  it("HarnessUsageResponse wraps decoded usage rows and rejects malformed bodies", () => {
+    expect(Value.Check(HarnessUsageResponse, { items: [usageRow,], },),).toBe(true,);
+    expect(Value.Check(HarnessUsageResponse, { items: [], },),).toBe(true,);
+    expect(Value.Check(HarnessUsageResponse, { items: [{ ...usageRow, breakerOpen: null, },], },),).toBe(false,);
+    expect(Value.Check(HarnessUsageResponse, {},),).toBe(false,);
+  });
+
+  it("decodeHarnessAdminSignals keeps only admin sample lines, dropping metadata and public families", () => {
+    const exposition = [
+      "# HELP loop_lore_harness_dispatch_total Harness dispatches",
+      "# TYPE loop_lore_harness_dispatch_total counter",
+      'loop_lore_harness_dispatch_total{profile="opencode"} 7',
+      'loop_lore_harness_profile_dispatch_total{profile="opencode",task="chat"} 5',
+      'loop_lore_harness_profile_quota_reset_epoch_seconds{profile="opencode"} 1760000000',
+      'loop_lore_harness_profile_info{profile="opencode",version="1.0"} 1',
+      'loop_lore_harness_profile_available{profile="opencode"} 1',
+      'loop_lore_harness_requests_total{route="ledger"} 42',
+      "loop_lore_harness_dispatch_total 3",
+      "",
+    ].join("\n",);
+
+    expect(decodeHarnessAdminSignals(exposition,),).toEqual([
+      'loop_lore_harness_dispatch_total{profile="opencode"} 7',
+      'loop_lore_harness_profile_dispatch_total{profile="opencode",task="chat"} 5',
+      'loop_lore_harness_profile_quota_reset_epoch_seconds{profile="opencode"} 1760000000',
+      'loop_lore_harness_profile_info{profile="opencode",version="1.0"} 1',
+      'loop_lore_harness_profile_available{profile="opencode"} 1',
+    ],);
+  });
+
+  it("decodeHarnessAdminSignals returns no signals for empty or metadata-only scrapes", () => {
+    expect(decodeHarnessAdminSignals("",),).toEqual([],);
+    const metadata = "# HELP loop_lore_harness_dispatch_total x\n# TYPE loop_lore_harness_dispatch_total counter";
+    expect(decodeHarnessAdminSignals(metadata,),).toEqual([],);
+  });
+});
+
+/** A well-formed tooling report row, as served by `GET /api/v1/harness/reports`. */
+const reportRow = {
+  id: "rpt-1",
+  ts: "2026-12-07T00:00:00.000Z",
+  source: "harness",
+  category: "spawn",
+  tool: "omp",
+  attempt: 1,
+  max_attempts: 3,
+  detail: "binary missing",
+  duration_ms: 12,
+  profile: "omp-main",
+  branch: "dev",
+  git_sha: "abc123",
+  instance_id: "local",
+  dedupe_key: "spawn:omp",
+  count: 2,
+  last_seen: "2026-12-07T00:00:01.000Z",
+};
+
+describe("admin harness tooling report schemas", () => {
+  it("HarnessReportRowSchema accepts a wire row and rejects mistyped columns", () => {
+    expect(Value.Check(HarnessReportRowSchema, reportRow,),).toBe(true,);
+    expect(Value.Check(HarnessReportRowSchema, { ...reportRow, attempt: "1", },),).toBe(false,);
+    const { id, ...withoutId } = reportRow;
+    expect(Value.Check(HarnessReportRowSchema, withoutId,),).toBe(false,);
+  });
+
+  it("HarnessReportsResponse wraps report rows and rejects malformed bodies", () => {
+    expect(Value.Check(HarnessReportsResponse, { items: [reportRow,], total: 1, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsResponse, { items: [], total: 0, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsResponse, { items: [reportRow, 3,], total: 2, },),).toBe(false,);
+    expect(Value.Check(HarnessReportsResponse, { items: [], },),).toBe(false,);
+  });
+
+  it("HarnessReportsNullable accepts a list or null for parseOr fallback", () => {
+    expect(Value.Check(HarnessReportsNullable, { items: [reportRow,], total: 1, },),).toBe(true,);
+    expect(Value.Check(HarnessReportsNullable, null,),).toBe(true,);
+    expect(Value.Check(HarnessReportsNullable, {},),).toBe(false,);
   });
 });

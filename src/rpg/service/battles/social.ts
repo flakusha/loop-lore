@@ -166,6 +166,7 @@ export async function performSocialAction(
     battle.combatants,
     [...battle.log, action,],
     BattleStatus.Active,
+    battle.updatedAt,
   );
 
   log().debug("Battle social action", {

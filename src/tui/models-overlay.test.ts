@@ -37,30 +37,32 @@ function ok<T,>(data: T,): Promise<FetchResult<T>> {
 }
 
 function route(): void {
-  setFetch(<T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
-    calls.push({ url, options: options ?? {}, },);
-    if (url.endsWith("/admin/model-roles",)) {
-      return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
-    }
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/admin/model-roles",)) {
+        return ok({ roles: ROLES, overrides: {}, validRoles: ["main", "aux",], } as T,);
+      }
 
-    if (url.endsWith("/rescan",)) {
-      return ok({ providers: PROVIDERS, } as T,);
-    }
+      if (url.endsWith("/rescan",)) {
+        return ok({ providers: PROVIDERS, } as T,);
+      }
 
-    if (url.endsWith("/admin/providers",)) {
-      return ok({ providers: PROVIDERS, } as T,);
-    }
+      if (url.endsWith("/admin/providers",)) {
+        return ok({ providers: PROVIDERS, } as T,);
+      }
 
-    if (url.includes("/models",)) {
-      return ok({ name: "openai", label: "OpenAI", models: [{ id: "gpt-x", }, { id: "mini", },], } as T,);
-    }
+      if (url.includes("/models",)) {
+        return ok({ name: "openai", label: "OpenAI", models: [{ id: "gpt-x", }, { id: "mini", },], } as T,);
+      }
 
-    if (url.endsWith("/test-connection",)) {
-      return ok({ ok: true, status: "reachable", latencyMs: 12, } as T,);
-    }
+      if (url.endsWith("/test-connection",)) {
+        return ok({ ok: true, status: "reachable", latencyMs: 12, } as T,);
+      }
 
-    return ok(true as T,);
-  },);
+      return ok(true as T,);
+    },
+  );
 }
 
 afterEach(() => {
@@ -171,9 +173,42 @@ describe("ModelsOverlay", () => {
     expect(stripRows(overlay.render(70,),).join("\n",),).toContain("press p on a provider row",);
   });
 
+  it("keeps the level's key hints after a status message", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("p",); // wrong level: status message, not a footer replacement
+    await tick();
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("press p on a provider row",);
+    expect(rows,).toContain("c: clear override",);
+  });
+
+  it("keeps the level hints after a successful write", async () => {
+    route();
+    const overlay = build();
+    overlay.show();
+    await tick(2,);
+
+    overlay.handleInput("c",);
+    await tick(2,);
+    const rows = stripRows(overlay.render(70,),).join("\n",);
+    expect(rows,).toContain("main override cleared",);
+    expect(rows,).toContain("c: clear override",);
+    expect(rows,).toContain("Esc: close",);
+  });
+
   it("a failed load renders the error in place of the rows", async () => {
-    setFetch(<T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
-      Promise.resolve({ ok: false, error: new Error("admin only",), status: 403, headers: new Headers(), },)
+    setFetch(
+      <T,>(_url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> =>
+        Promise.resolve({
+          ok: false,
+          error: new Error("admin only",),
+          status: 403,
+          headers: new Headers(),
+        },),
     );
 
     const overlay = build();

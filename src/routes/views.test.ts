@@ -1,12 +1,13 @@
 /**
  * Tests for view serving routes - redirect and layout wrapping behavior.
  */
-import { beforeAll, describe, expect, test, } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import { createLogger, } from "../logger";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertChats, insertUsers, } from "../test-utils/insert-helpers";
 import { applyI18n, viewRoutes, } from "./views";
+import { resetLayoutConfigCache, } from "./views/layout";
 
 beforeAll(() => {
   // The layout-wrapped views call wrapWithLayout → editorBootstrap →
@@ -81,6 +82,19 @@ describe("partials redirect without HX-Request", () => {
     expect(res.status,).toBe(302,);
     expect(res.headers.get("Location",),).toBe("/views/",);
   });
+
+  test("/partials/characters/create-modal carries an inline voice upload", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const res = await app.handle(
+      new Request("http://localhost/partials/characters/create-modal", { headers: { "HX-Request": "true", }, },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).toContain('name="voiceSampleAssetId"',);
+    expect(body,).toContain('type="file"',);
+    expect(body,).toContain('accept="audio/*"',);
+  });
 });
 
 describe("serveStaticPartial worldId escaping", () => {
@@ -97,6 +111,21 @@ describe("serveStaticPartial worldId escaping", () => {
     const body = await res.text();
     expect(body,).not.toContain(malicious,);
     expect(body,).toContain("&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;",);
+  });
+
+  test("escapes every occurrence of worldId, not only the first", async () => {
+    const app = viewRoutes({ database: mockDb, },);
+    const payload = "<x-one> and <x-two>";
+    const res = await app.handle(
+      new Request(`http://localhost/partials/worlds/edit-modal?worldId=${encodeURIComponent(payload,)}`, {
+        headers: { "HX-Request": "true", },
+      },),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = await res.text();
+    expect(body,).not.toContain("<x-one>",);
+    expect(body,).not.toContain("<x-two>",);
   });
 });
 
@@ -144,6 +173,53 @@ describe("views serve with layout wrapping", () => {
     expect(res.status,).toBe(200,);
     const body = await res.text();
     expect(body,).toContain("<!doctype html>",);
+  });
+});
+
+describe("/views/login demo-login affordance", () => {
+  const env = process.env;
+  const authRequiredBefore = env.AUTH_REQUIRED;
+  const jwtSecretBefore = env.AUTH_JWT_SECRET;
+
+  afterEach(() => {
+    if (authRequiredBefore === undefined) { delete env.AUTH_REQUIRED; }
+    else { env.AUTH_REQUIRED = authRequiredBefore; }
+
+    if (jwtSecretBefore === undefined) { delete env.AUTH_JWT_SECRET; }
+    else { env.AUTH_JWT_SECRET = jwtSecretBefore; }
+
+    resetLayoutConfigCache();
+  },);
+
+  async function renderLogin(authRequired: boolean,): Promise<string> {
+    if (authRequired) {
+      env.AUTH_REQUIRED = "true";
+      env.AUTH_JWT_SECRET = "p3-demo-login-test-secret-0123456789abcdef";
+    } else {
+      delete env.AUTH_REQUIRED;
+    }
+
+    resetLayoutConfigCache();
+    const res = await viewRoutes({ database: mockDb, },).handle(
+      new Request("http://localhost/views/login",),
+    );
+
+    expect(res.status,).toBe(200,);
+    return await res.text();
+  }
+
+  test("omits demo-login when auth.required is true", async () => {
+    const body = await renderLogin(true,);
+    expect(body,).not.toContain('data-testid="demo-login"',);
+    expect(body,).not.toContain('hx-post="/api/v1/demo-login"',);
+    expect(body,).not.toContain("{{demoLoginLink}}",);
+  });
+
+  test("renders demo-login when auth.required is false", async () => {
+    const body = await renderLogin(false,);
+    expect(body,).toContain('data-testid="demo-login"',);
+    expect(body,).toContain('hx-post="/api/v1/demo-login"',);
+    expect(body,).not.toContain("{{demoLoginLink}}",);
   });
 });
 
@@ -226,6 +302,18 @@ describe("applyI18n", () => {
     const t = (key: string,) => key;
     const input = '<button title="{{{ t("common.save") }}}">{{{ t("common.cancel") }}}</button>';
     expect(applyI18n(input, t,),).toBe('<button title="common.save">common.cancel</button>',);
+  });
+
+  test("substitutes both inner quote styles and leaves fallback forms intact", () => {
+    const t = (key: string,) => `T:${key}`;
+    const input = `<span aria-label="{{{t('accessibility.toggleSidebar')}}}">` +
+      `{{{ t( 'settings.sessions' ) }}}` +
+      `{{{t("settings.sessions") || "Sessions"}}}</span>`;
+
+    expect(applyI18n(input, t,),).toBe(
+      `<span aria-label="T:accessibility.toggleSidebar">T:settings.sessions` +
+        `{{{t("settings.sessions") || "Sessions"}}}</span>`,
+    );
   });
 
   test("passes through content without template expressions unchanged", () => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 270
 import { Elysia, } from "elysia";
 import {
   applyDurabilityDamage,
@@ -8,19 +9,14 @@ import {
   canEquipItem,
   type CombatStats,
   type EquipmentItem,
-  generateLoot,
-  type LootTableEntry,
   repairItem,
   toEquipmentItem,
 } from "../../battle";
-import { ItemsService, } from "../../story/items";
 import { jsonParseOr, } from "../../utils";
 import { SuccessResponse, } from "../../validation/schemas";
-import { resolveActorAccess, } from "../actor-access";
-import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { HttpStatus, } from "../http-utils/status";
-import { assertWorldOwner, } from "../rpg/crafting-station-instances";
+import { internalError, jsonError, jsonResponse, } from "../http-utils";
 import { log, } from "./log";
+import { lootWritebackRoutes, } from "./loot-writeback";
 import type { HandlerOpts, } from "./types";
 
 /**
@@ -39,8 +35,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const modifiers = calculateEquipmentModifiers(body.items,);
           return jsonResponse(modifiers,);
         } catch (error) {
-          log().error("Failed to calculate equipment modifiers", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate equipment modifiers", error,);
         }
       },
       {
@@ -91,8 +86,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           return jsonResponse(calculateEquipmentModifiers(equipment,),);
         } catch (error) {
-          log().error("Failed to calculate modifiers from item IDs", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to calculate modifiers from item IDs", error,);
         }
       },
       {
@@ -117,8 +111,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = canEquipItem(body.item, body.characterLevel, body.characterStats,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to check equip eligibility", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to check equip eligibility", error,);
         }
       },
       {
@@ -138,8 +131,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const updated = applyDurabilityDamage(body.item, body.damage,);
           return jsonResponse(updated,);
         } catch (error) {
-          log().error("Failed to apply durability damage", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to apply durability damage", error,);
         }
       },
       {
@@ -164,8 +156,7 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
           const result = repairItem(body.item, body.repairAmount, body.goldCost,);
           return jsonResponse(result,);
         } catch (error) {
-          log().error("Failed to repair item", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
+          return internalError(log(), "Failed to repair item", error,);
         }
       },
       {
@@ -177,85 +168,5 @@ export function equipmentRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
       },
     )
-    .post(
-      `${prefix}/battle/equipment/loot`,
-      async (ctx: any,) => {
-        try {
-          const body = ctx.body as {
-            lootTable: LootTableEntry[];
-            monsterLevel: number;
-            worldId: string;
-            actorId?: string;
-            locationId?: string;
-          };
-
-          const { lootTable, monsterLevel, worldId, actorId, locationId, } = body;
-          const loot = generateLoot(lootTable, monsterLevel,);
-          // Persistence path requires authentication and ownership proofs.
-          // The non-persistence branch (no worldId, or no destination) needs
-          // no guard — no row is written and the response is just the rolled
-          // drops. BUG-battle-equipment-loot-no-auth-guard.
-          if (!worldId || (!actorId && !locationId)) {
-            return jsonResponse(loot,);
-          }
-
-          const userId = requireUserId(ctx,);
-          if (typeof userId !== "string") { return userId; }
-          const deny = await assertWorldOwner(database, userId, worldId,);
-          if (deny) { return deny; }
-          if (actorId) {
-            const denyActor = await resolveActorAccess(database, actorId, userId,);
-            if (denyActor) { return denyActor; }
-          } else if (locationId) {
-            const location = await database.selectFrom("locations",)
-              .select("world_id",)
-              .where("id", "=", locationId,)
-              .executeTakeFirst();
-
-            if (!location) {
-              return jsonError("Location not found", HttpStatus.NotFound,);
-            }
-
-            if (location.world_id !== worldId) {
-              return jsonError("Location does not belong to world", HttpStatus.BadRequest,);
-            }
-            // worldId was already verified to be owned by the caller via
-            // `assertWorldOwner`; the location's world_id match enforces
-            // that the caller cannot drop loot into a foreign world by
-            // mismatching the two ids.
-          }
-
-          // Persist drops that reference real item definitions.
-          const items = new ItemsService(database,);
-          const worldItemIds: string[] = [];
-          for (const drop of loot) {
-            const id = actorId
-              ? await items.giveToNpc(drop.itemId, actorId, worldId, drop.quantity,)
-              : await items.placeInLocation(drop.itemId, locationId!, worldId, drop.quantity,);
-
-            worldItemIds.push(id,);
-          }
-
-          return jsonResponse({ loot, worldItemIds, },);
-        } catch (error) {
-          log().error("Failed to generate loot", error instanceof Error ? error : undefined,);
-          return jsonError("Internal server error", 500,);
-        }
-      },
-      {
-        response: {
-          200: SuccessResponse,
-          400: SuccessResponse,
-          401: SuccessResponse,
-          403: SuccessResponse,
-          404: SuccessResponse,
-        },
-        detail: {
-          summary: "Generate loot from table",
-          description:
-            "Roll loot drops based on monster level and loot table; persists instances when worldId + destination given.",
-          tags: ["Battle",],
-        },
-      },
-    );
+    .use(lootWritebackRoutes(opts, prefix,),);
 }

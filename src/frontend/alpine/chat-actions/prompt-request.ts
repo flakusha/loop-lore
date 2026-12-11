@@ -7,6 +7,7 @@
  * affordance. All three previously spelled the same fetch + error-body
  * parse + `data.data.content` unwrap inline.
  */
+import { safeResponseJson, } from "../../../utils";
 import { jsonBody, } from "../json";
 
 /** Fields accepted by the unified prompt endpoint. */
@@ -50,7 +51,7 @@ export async function requestPrompt(
   );
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: undefined, })) as { message?: string };
+    const error = ((await safeResponseJson(res,)) ?? ({ message: undefined, })) as { message?: string };
     return {
       ok: false,
       status: res.status,
@@ -59,7 +60,8 @@ export async function requestPrompt(
     };
   }
 
-  const payload = await res.json() as { data?: unknown };
+  const payload = (await safeResponseJson(res,)) as ({ data?: unknown }) | null;
+  if (payload === null) { throw new Error("Malformed JSON response",); }
   return { ok: true, data: payload?.data, };
 }
 

@@ -40,4 +40,12 @@ describe("escapeMarkup", () => {
     expect(escapeMarkup("{{{",),).toBe("{open}{open}{open}",);
     expect(escapeMarkup("{open}",),).toBe("{open}open{close}",);
   });
+
+  test("strips CSI/OSC and other control bytes except newline and tab", () => {
+    // The ESC and BEL control bytes are stripped; printable text stays.
+    expect(escapeMarkup("\u001b]0;x\u0007title",),).toBe("]0;xtitle",);
+    expect(escapeMarkup("\u001b[2Jclear",),).toBe("[2Jclear",);
+    expect(escapeMarkup("a\u001bb\u009bc",),).toBe("abc",);
+    expect(escapeMarkup("line1\n\tline2",),).toBe("line1\n\tline2",);
+  });
 });

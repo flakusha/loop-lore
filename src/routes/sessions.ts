@@ -14,21 +14,27 @@
  */
 
 import { Elysia, t, } from "elysia";
-import type { Db, } from "../db";
 import { getLogger, } from "../logger";
 import type { Logger, } from "../logger/types";
 import { can, } from "../users/permissions";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, } from "../validation/schemas";
-import { HttpStatus, jsonError, jsonNoContent, jsonResponse, parsePagination, requireUserId, } from "./http-utils";
+import {
+  HttpStatus,
+  internalError,
+  jsonError,
+  jsonNoContent,
+  jsonResponse,
+  parsePagination,
+  requireUserId,
+} from "./http-utils";
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 function log(): Logger {
   return getLogger().child({ module: "sessions", },);
 }
 
-interface HandleOpts {
-  database: Db;
-}
+type HandleOpts = HandlerOpts;
 
 /**
  * Safe session response — strips secret_hash, shows current flag
@@ -105,17 +111,21 @@ export function sessionsRoutes(opts: HandleOpts, prefix = "/api",): Elysia {
             .select(database.fn.count("id",).as("count",),)
             .where("user_id", "=", userId,);
 
-        const [rowsRes, countRes,] = await Promise.allSettled([
-          filteredQuery
+        let rows: Awaited<ReturnType<typeof filteredQuery.execute>>;
+        let countResult: { count?: number | string | bigint } | undefined;
+        try {
+          rows = await filteredQuery
             .orderBy("created_at", "desc",)
             .limit(pageSize,)
             .offset((page - 1) * pageSize,)
-            .execute(),
-          countQuery.executeTakeFirst(),
-        ],);
+            .execute();
 
-        const rows = rowsRes.status === "fulfilled" ? rowsRes.value : [];
-        const countResult = countRes.status === "fulfilled" ? countRes.value : undefined;
+          countResult = await countQuery.executeTakeFirst();
+        } catch (error) {
+          // A failed query is a server error, not an empty page: swallow it here
+          // and answer 500 so callers can tell "no sessions" from "query broke".
+          return internalError(log(), "Failed to list sessions", error,);
+        }
 
         const total = Number(countResult?.count ?? 0,);
         const sessions = Array.from(rows, (s,) => sanitizeSession(s, sessionId,),);

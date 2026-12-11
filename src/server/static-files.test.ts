@@ -12,7 +12,7 @@
 
 import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -162,11 +162,23 @@ describeOrSkip("handleDocsRequest", () => {
     expect(await res?.text(),).toContain("Guide Body",);
   });
 
-  // BUG (reported, not fixed): handleDocsRequest extracts the section via
-  // url.pathname.slice(5), which leaves a leading slash, so the section is
-  // always "index" for any /docs/ path. docs.public = ["guide"] therefore
-  // 404s /docs/guide/ even though "guide" is public. The public-check tests
-  // below use the root path /docs/ where the section legitimately is "index".
+  test("serves a whitelisted section page when docs.public matches", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/page.html", "<html>Guide Page</html>",);
+    const [url, request,] = docsRequest("/docs/guide/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(200,);
+    expect(await res?.text(),).toContain("Guide Page",);
+  });
+
+  test("404s a section outside docs.public", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "other/page.html", "<html>Other</html>",);
+    const [url, request,] = docsRequest("/docs/other/page",);
+    const res = handleDocsRequest(url, request, { public: ["guide",], },);
+    expect(res?.status,).toBe(404,);
+  });
+
   test("serves the root index when 'index' is in docs.public", async () => {
     const fx = getFixtures();
     writeFixture(fx.docs, "index.html", "<html>Docs Root</html>",);
@@ -174,6 +186,22 @@ describeOrSkip("handleDocsRequest", () => {
     const res = handleDocsRequest(url, request, { public: ["index",], },);
     expect(res?.status,).toBe(200,);
     expect(await res?.text(),).toContain("Docs Root",);
+  });
+
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
+  });
+
+  test("404s a slash-less existing subdirectory instead of throwing", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>guide</html>",);
+    const [url, request,] = docsRequest("/docs/guide",);
+    const res = handleDocsRequest(url, request, {},);
+    expect(res?.status,).toBe(404,);
   });
 
   test("serves the docs root index for /docs/", async () => {
@@ -206,6 +234,30 @@ describeOrSkip("handleDocsRequest", () => {
     // the dot segments (defense-in-depth path).
     const url = { pathname: "/docs/../../secret.txt", } as URL;
     const res = handleDocsRequest(url, new Request("http://localhost/docs/../../secret.txt",), {},);
+    expect(res?.status,).toBe(404,);
+  });
+
+  test("blocks ENCODED traversal outside the docs root (pathname stays percent-encoded)", () => {
+    for (
+      const pathname of [
+        "/docs/%2e%2e%2fsecret.txt",
+        "/docs/..%2fsecret.txt",
+        "/docs/%2e%2e/secret.txt",
+        "/docs/guide/%2e%2e%2f%2e%2e%2fsecret.txt",
+        "/docs/..%5csecret.txt",
+      ]
+    ) {
+      const url = { pathname, } as URL;
+      const res = handleDocsRequest(url, new Request(`http://localhost${pathname}`,), {},);
+      expect(res?.status, `encoded pathname ${pathname}`,).toBe(404,);
+    }
+  });
+
+  test("encoded dot-dot segments never alias an in-root document", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    const url = { pathname: "/docs/%2e%2e%2fguide%2findex.html", } as URL;
+    const res = handleDocsRequest(url, new Request("http://localhost/docs/%2e%2e%2fguide%2findex.html",), {},);
     expect(res?.status,).toBe(404,);
   });
 
@@ -253,6 +305,20 @@ describeOrSkip("handleDocsRequest", () => {
     expect(res?.headers.get("content-encoding",),).toBe("br",);
     expect(res?.headers.get("vary",),).toBe("Accept-Encoding",);
     expect(await res?.text(),).toBe("br-bytes",);
+  });
+
+  test("keeps Vary: Accept-Encoding when a refused request serves identity", () => {
+    const fx = getFixtures();
+    writeFixture(fx.docs, "guide/index.html", "<html>Guide</html>",);
+    writeFixture(fx.docs, "guide/index.html.br", "br-bytes",);
+    const res = handleDocsRequest(
+      ...docsRequest("/docs/guide/", { headers: { "accept-encoding": "br;q=0", }, },),
+      {},
+    );
+
+    expect(res?.status,).toBe(200,);
+    expect(res?.headers.get("content-encoding",),).toBeNull();
+    expect(res?.headers.get("vary",),).toBe("Accept-Encoding",);
   });
 
   test("sets immutable cache control for hashed assets and max-age otherwise", () => {
@@ -504,6 +570,34 @@ describeOrSkip("resolvePublicFilePath", () => {
     const fx = getFixtures();
     writeFixture(fx.public, "alpine-init-3c4f5a2b.js", "hashed",);
     expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, "alpine-init-3c4f5a2b.js",),);
+  });
+
+  test("picks the newest hashed sibling regardless of readdirSync order", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "old",);
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "new",);
+    // Give the entry readdirSync lists first the older mtime: the previous
+    // first-match implementation would then serve the stale bundle.
+    const variants = readdirSync(fx.public,).filter((entry,) => entry.startsWith("alpine-init-",));
+    expect(variants.length,).toBe(2,);
+    for (const [index, entry,] of variants.entries()) {
+      const stamp = new Date(index === 0 ? 1_000_000 : 2_000_000,);
+      utimesSync(join(fx.public, entry,), stamp, stamp,);
+    }
+
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(join(fx.public, variants[1] ?? "",),);
+  });
+
+  test("breaks equal-mtime ties by filename", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, "alpine-init-bbbbbbbb.js", "b",);
+    writeFixture(fx.public, "alpine-init-aaaaaaaa.js", "a",);
+    const stamp = new Date(1_500_000,);
+    utimesSync(join(fx.public, "alpine-init-bbbbbbbb.js",), stamp, stamp,);
+    utimesSync(join(fx.public, "alpine-init-aaaaaaaa.js",), stamp, stamp,);
+    expect(resolvePublicFilePath(fx.public, "/alpine-init.js",),).toBe(
+      join(fx.public, "alpine-init-aaaaaaaa.js",),
+    );
   });
 
   test("returns null when nothing resolves", () => {

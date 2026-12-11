@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 300
+
 /**
  * URL Validation — SSRF protection for provider endpoints.
  *
@@ -97,6 +99,16 @@ export function validateProviderUrl(
     if (allowed.startsWith("*.",) && hostname.endsWith(allowed.slice(1,),)) {
       return { ok: true, url: urlString, local: false, };
     }
+  }
+
+  // Cloud-metadata endpoints are never a legitimate provider target.
+  if (isMetadataTarget(hostname,)) {
+    return {
+      ok: false,
+      url: urlString,
+      error: `Metadata endpoint ${hostname} is not allowed`,
+      local: true,
+    };
   }
 
   // Check if it's an IP address
@@ -330,11 +342,17 @@ export async function validateFetchUrl(
     local,
   });
 
-  // A literal address needs no resolution.
+  // A literal address needs no resolution. Metadata endpoints that look
+  // public (100.100.100.200) are blocked by name, not by range.
   if (isIP(hostname,)) {
-    return isLocalIPv4(hostname,) || isLocalIPv6(hostname,)
+    return isLocalIPv4(hostname,) || isLocalIPv6(hostname,) || isMetadataTarget(hostname,)
       ? reject(`Address ${hostname} is private or restricted`, true,)
       : { ok: true, url: urlString, local: false, };
+  }
+
+  // Known metadata hostnames are refused before they are trusted to resolve.
+  if (isMetadataTarget(hostname,)) {
+    return reject(`Host ${hostname} is a metadata endpoint`, false,);
   }
 
   const resolve = options.resolve ?? defaultResolve;
@@ -350,7 +368,7 @@ export async function validateFetchUrl(
 
   for (const address of addresses) {
     const bare = address.replace(/^\[|\]$/g, "",);
-    if (isIP(bare,) && (isLocalIPv4(bare,) || isLocalIPv6(bare,))) {
+    if (isIP(bare,) && (isLocalIPv4(bare,) || isLocalIPv6(bare,) || isMetadataTarget(bare,))) {
       return reject(`Host resolves to the private address ${bare}`, true,);
     }
   }

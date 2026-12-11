@@ -136,6 +136,8 @@ interface AlgorithmFactory {
 - `TASK-fix-crypto-isolation.md` — ✅ Done (was misdiagnosed)
 - `TASK-non-standard-browser-crypto-research.md` — ⬜ Research: JS/WASM crypto beyond WebCrypto
 
+
+Default-tier flip (2026-12-10): new chats default to `standard` (`DEFAULT_ENCRYPTION_LEVEL`); a missing SMK fails closed with `SmkMissingError` (HTTP 503) plus a startup warning naming `SERVER_ENCRYPTION_KEY`; existing `none` rows keep working and are counted by the `encryption.none-tier` startup check (no migration, no mass re-encryption in this change).
 - `TASK-crypto-algorithm-tests.md` — ⬜ Not started
 
 ## Related Epics (Extended)

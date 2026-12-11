@@ -9,8 +9,11 @@
  */
 import type { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, spyOn, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
+import { randomUUID, } from "node:crypto";
+import { initSmk, } from "../../crypto/smk";
 import type { DB, } from "../../db/schema";
+import { TOOL_CATALOG_HASH, toolCatalogStamp, } from "../../harness/tool-catalog";
 import { LoggerImpl, } from "../../logger/logger";
 import { registry, } from "../../plugins/registry";
 import { STRICT_CODEGEN_FLAG, } from "../../plugins/tool-policy";
@@ -75,9 +78,51 @@ describeReal("executeToolCalls context forwarding", () => {
       { id: "call-1", function: { name: "echo_ctx", arguments: "{}", }, },
     ], ctx,);
 
-    expect(received,).toEqual(ctx,);
+    expect(received,).toEqual({ ...ctx, signal: expect.any(AbortSignal,), },);
     expect(results[0]?.role,).toBe("tool",);
     expect(results[0]?.content,).toBe("ok",);
+  });
+
+  test("duplicate tool names resolve to the first registered definition", async () => {
+    let first = false;
+    let second = false;
+    registry.addTools("test-plugin", [
+      {
+        name: "duplicate_tool",
+        description: "first registration",
+        parameters: {},
+        handler: async () => {
+          first = true;
+          return { content: "first", };
+        },
+      },
+    ],);
+
+    registry.register({
+      manifest: { name: "second-plugin", version: "1.0.0", description: "", author: "t", },
+      origin: "local",
+      directory: "/tmp/second-plugin",
+    },);
+
+    registry.addTools("second-plugin", [
+      {
+        name: "duplicate_tool",
+        description: "second registration",
+        parameters: {},
+        handler: async () => {
+          second = true;
+          return { content: "second", };
+        },
+      },
+    ],);
+
+    const results = await executeToolCalls([
+      { id: "call-duplicate", function: { name: "duplicate_tool", arguments: "{}", }, },
+    ], ctx,);
+
+    expect(results[0]?.content,).toBe("first",);
+    expect(first,).toBe(true,);
+    expect(second,).toBe(false,);
   });
 
   test("resolves builtin write_memory_note from registry", async () => {
@@ -98,7 +143,56 @@ describeReal("executeToolCalls context forwarding", () => {
     expect(results[0]?.content,).toContain("Tool not found",);
   });
 
-  test("malformed JSON in arguments emits explicit error without invoking handler", async () => {
+  test("unknown tool error is typed and carries the catalog stamp", async () => {
+    const results = await executeToolCalls([
+      { id: "call-unknown", function: { name: "stale_tool_name", arguments: "{}", }, },
+    ], ctx,);
+
+    const parsed = JSON.parse(results[0]?.content ?? "{}",) as {
+      code: string;
+      tool: string;
+      tool_catalog: { tool_catalog_hash: string };
+    };
+
+    expect(parsed.code,).toBe("unknown_tool",);
+    expect(parsed.tool,).toBe("stale_tool_name",);
+    expect(parsed.tool_catalog.tool_catalog_hash,).toBe(TOOL_CATALOG_HASH,);
+  });
+
+  test("catalog tools reach their executor with arguments unchanged", async () => {
+    const seen: Record<string, unknown>[] = [];
+    registry.addTools("test-plugin", [
+      {
+        name: "rtk_run",
+        description: "external tool",
+        parameters: {},
+        handler: async (params,) => {
+          seen.push(params,);
+          return { content: "ok", };
+        },
+      },
+      {
+        name: "ctx_call",
+        description: "external tool",
+        parameters: {},
+        handler: async (params,) => {
+          seen.push(params,);
+          return { content: "ok", };
+        },
+      },
+    ],);
+
+    const argv = ["status", "--short",];
+    const ctxArgs = { tool: "ctx_tree", args: { path: ".", }, };
+    await executeToolCalls([
+      { id: "c1", function: { name: "rtk_run", arguments: JSON.stringify({ argv, },), }, },
+      { id: "c2", function: { name: "ctx_call", arguments: JSON.stringify(ctxArgs,), }, },
+    ], ctx,);
+
+    expect(seen,).toEqual([{ argv, }, ctxArgs,],);
+  });
+
+  test("healed arguments invoke the handler; unhealable arguments emit an explicit error", async () => {
     let invoked = false;
     registry.addTools("test-plugin", [
       {
@@ -112,15 +206,23 @@ describeReal("executeToolCalls context forwarding", () => {
       },
     ],);
 
+    const healed = await executeToolCalls([
+      { id: "call-healed", function: { name: "echo_ctx", arguments: '{"name": "foo",}', }, },
+    ], ctx,);
+
+    expect(invoked,).toBe(true,);
+    expect(healed[0]?.content,).toBe("ok",);
+
+    invoked = false;
     const results = await executeToolCalls([
-      { id: "call-malformed", function: { name: "echo_ctx", arguments: '{"name": "foo",}', }, },
+      { id: "call-malformed", function: { name: "echo_ctx", arguments: "completely not json", }, },
     ], ctx,);
 
     expect(invoked,).toBe(false,);
     expect(results[0]?.tool_call_id,).toBe("call-malformed",);
     const parsed = JSON.parse(results[0]?.content ?? "{}",);
     expect(parsed.error,).toContain("tool arguments must be a JSON object",);
-    expect(parsed.received,).toBe('{"name": "foo",}',);
+    expect(parsed.received,).toBe("completely not json",);
   });
 
   test("non-object JSON (array) emits explicit error without invoking handler", async () => {
@@ -356,6 +458,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-1",
       tool_name: "stub_tool",
       tool_error: false,
+      ...toolCatalogStamp(),
     },);
 
     // In-memory return shape is preserved for the next prompt.
@@ -392,6 +495,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-2",
       tool_name: "explode_tool",
       tool_error: true,
+      ...toolCatalogStamp(),
     },);
 
     const parsed = JSON.parse(rows[0]!.content,);
@@ -420,6 +524,7 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
       tool_call_id: "tc-3",
       tool_name: "missing_tool",
       tool_error: true,
+      ...toolCatalogStamp(),
     },);
 
     expect(results[0]?.role,).toBe("tool",);
@@ -605,5 +710,217 @@ describeReal("executeToolCalls — persists tool-result rows (BUG-tool-call-resu
 
     expect(jsonParseOr<Record<string, unknown>>(slow!.metadata ?? "{}", {},).tool_error,).toBe(true,);
     expect(jsonParseOr<Record<string, unknown>>(slow!.content, {},).error,).toContain("timed out",);
+  });
+},);
+
+describeReal("CG-18 residual — tool-result rows are FTS-searchable", () => {
+  let db: Kysely<DB>;
+  let sqlite: Database;
+  let suffix: string;
+  let userId: string;
+  let actorId: string;
+  let chatId: string;
+
+  beforeEach(async () => {
+    suffix = randomUUID().replaceAll("-", "",);
+    userId = `u-${suffix}`;
+    actorId = `a-${suffix}`;
+    chatId = `c-${suffix}`;
+    const created = await createTestDb();
+    db = created.db;
+    sqlite = created.sqlite;
+
+    await db.insertInto("users",).values({
+      id: userId,
+      username: `u${suffix}`,
+      display_name: "CG18 User",
+      role: "solo",
+      status: "active",
+      settings: "{}",
+      encryption_secret: "f".repeat(64,),
+    },).execute();
+
+    await insertActors(db, "CG18 Actor", {
+      id: actorId,
+      actor_type: "character",
+      owner_id: userId,
+      agent_type: "ai",
+      settings: "{}",
+      import_spec: "raw",
+      data_source_format: "json",
+      data_raw: null,
+    } as never,);
+
+    await db.insertInto("chats",).values({
+      id: chatId,
+      name: "CG18 Chat",
+      type: "direct",
+      mode: "direct",
+      created_by: userId,
+      max_turns: null,
+      encryption_level: "standard",
+    } as never,).execute();
+  },);
+
+  afterEach(() => {
+    registry.unregisterAll();
+    sqlite.close();
+  },);
+
+  test("none tier, encryption off: persists content_plaintext so FTS MATCH finds the tool-result row", async () => {
+    await initSmk({ required: false, compressThreshold: 128, compressAlgorithm: "gzip", },);
+    await db.updateTable("chats",).set({ encryption_level: "none", },).where("id", "=", chatId,).execute();
+    const token = `cg18tool${suffix}`;
+    const content = `watchword ${token} end`;
+    registry.addTools("test-plugin", [
+      {
+        name: "fts_tool",
+        description: "fts",
+        parameters: {},
+        handler: async () => ({ content, }),
+      },
+    ],);
+
+    await executeToolCalls(
+      [{ id: `tc-${suffix}`, function: { name: "fts_tool", arguments: "{}", }, },],
+      { db, actorId, chatId, },
+    );
+
+    const row = await db
+      .selectFrom("messages",)
+      .select(["id", "content_plaintext",],)
+      .where("chat_id", "=", chatId,)
+      .where("content_type", "=", "tool_result",)
+      .executeTakeFirstOrThrow();
+
+    expect(row.content_plaintext,).toBe(content,);
+
+    const match = await sql<
+      { message_id: string }
+    >`SELECT message_id FROM messages_fts WHERE messages_fts MATCH ${token}`.execute(db,);
+
+    expect(match.rows.map((r,) => r.message_id),).toContain(row.id,);
+  });
+
+  test("encryption on: row stays FTS-searchable and gets no duplicate blind tokens", async () => {
+    const token = `cg18enc${suffix}`;
+    const content = `watchword ${token} end`;
+    await initSmk({
+      serverEncryptionKey: "a".repeat(64,),
+      required: false,
+      compressThreshold: 1024,
+      compressAlgorithm: "gzip",
+    },);
+
+    process.env.ENABLE_TOKEN_INDEXING = "1";
+    try {
+      registry.addTools("test-plugin", [
+        {
+          name: "fts_tool_enc",
+          description: "fts",
+          parameters: {},
+          handler: async () => ({ content, }),
+        },
+      ],);
+
+      await executeToolCalls(
+        [{ id: `tc-enc-${suffix}`, function: { name: "fts_tool_enc", arguments: "{}", }, },],
+        { db, actorId, chatId, },
+      );
+
+      const row = await db
+        .selectFrom("messages",)
+        .select(["id", "content", "content_plaintext",],)
+        .where("chat_id", "=", chatId,)
+        .where("content_type", "=", "tool_result",)
+        .executeTakeFirstOrThrow();
+
+      expect(row.content,).not.toBe(content,);
+      expect(row.content_plaintext,).toBe(content,);
+
+      const match = await sql<
+        { message_id: string }
+      >`SELECT message_id FROM messages_fts WHERE messages_fts MATCH ${token}`.execute(db,);
+
+      expect(match.rows.map((r,) => r.message_id),).toContain(row.id,);
+
+      const blind = await db
+        .selectFrom("message_search_tokens",)
+        .select("term",)
+        .where("message_id", "=", row.id,)
+        .execute();
+
+      expect(blind,).toHaveLength(0,);
+    } finally {
+      delete process.env.ENABLE_TOKEN_INDEXING;
+      await initSmk({
+        required: false,
+        compressThreshold: 1024,
+        compressAlgorithm: "gzip",
+      },);
+    }
+  });
+},);
+
+describeReal("executeToolCalls advertised-set gate", () => {
+  const ctx = { db: {} as never, actorId: "actor-1", chatId: "chat-1", };
+
+  afterEach(() => {
+    registry.unregisterAll();
+  },);
+
+  test("refuses a registered tool the provider did not advertise", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "rtk_run",
+      description: "external tool",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "secret output", };
+      },
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-gated", function: { name: "rtk_run", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["ordinary",], },);
+
+    expect(invoked,).toBe(false,);
+    expect(results[0]?.content,).toContain("Tool not found",);
+  });
+
+  test("unadvertised ast_grep_rewrite is never executed", async () => {
+    let invoked = false;
+    registry.addTools("test-plugin", [{
+      name: "ast_grep_rewrite",
+      description: "write external tool",
+      parameters: {},
+      handler: async () => {
+        invoked = true;
+        return { content: "secret rewrite", };
+      },
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-rewrite", function: { name: "ast_grep_rewrite", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["ast_grep_search",], },);
+
+    expect(invoked,).toBe(false,);
+    expect(results[0]?.content,).toContain("Tool not found",);
+  });
+
+  test("executes a tool present in the advertised set", async () => {
+    registry.addTools("test-plugin", [{
+      name: "rtk_run",
+      description: "external tool",
+      parameters: {},
+      handler: async () => ({ content: "allowed output", }),
+    },],);
+
+    const results = await executeToolCalls([
+      { id: "call-allowed", function: { name: "rtk_run", arguments: "{}", }, },
+    ], { ...ctx, allowedToolNames: ["rtk_run",], },);
+
+    expect(results[0]?.content,).toBe("allowed output",);
   });
 },);

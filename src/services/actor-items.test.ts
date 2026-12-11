@@ -6,9 +6,10 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
-import { EquipState, } from "../db/enums";
+import { EquipState, ItemCategory, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
+import { useConsumableOutsideBattle, } from "../rpg/service/battles/items";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { insertActorItems, insertActors, insertUsers, } from "../test-utils/insert-helpers";
 import { uid, } from "../utils";
@@ -95,6 +96,26 @@ describe("ActorItemsService", () => {
     },);
   });
 
+  test("equip rejects a different category mapping to the same slot", async () => {
+    await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
+      .where("equipped", "=", EquipState.Equipped,).execute();
+
+    await insertActorItems(db, actorId, "Tinker Kit", "tool", { weight: 2, },);
+    await insertActorItems(db, actorId, "Brass Charm", "misc", { weight: 1, },);
+    const rows = await db.selectFrom("actor_items",)
+      .where("name", "in", ["Tinker Kit", "Brass Charm",],).selectAll().execute();
+
+    const tool = rows.find((r,) => r.item_type === "tool")!;
+    const misc = rows.find((r,) => r.item_type === "misc")!;
+
+    await svc().equip(actorId, tool.id,);
+    // Both categories map to the "accessory" slot — the conflict must fire
+    // even though the item_type values differ.
+    await expect(svc().equip(actorId, misc.id,),).rejects.toMatchObject({
+      tag: "actor-item-slot-conflict",
+    },);
+  });
+
   test("equip throws for unknown item", async () => {
     await expect(svc().equip(actorId, "missing",),).rejects.toMatchObject({
       tag: "actor-item-not-found",
@@ -118,6 +139,11 @@ describe("ActorItemsService", () => {
   });
 
   test("getEquipped returns only equipped items", async () => {
+    // Reset equipped state — earlier tests equip accessory-slot items and
+    // the accessory slot is one-per-slot across categories now.
+    await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
+      .where("equipped", "=", EquipState.Equipped,).execute();
+
     await insertActorItems(db, actorId, "Leeks", "consumable", { weight: 1, },);
     const items = await db.selectFrom("actor_items",).where("name", "=", "Leeks",).selectAll().execute();
     const item = items[items.length - 1]!;
@@ -255,5 +281,41 @@ describe("ActorItemsService", () => {
     expect(ENCUMBRANCE.Light,).toBe("light",);
     expect(ENCUMBRANCE.Medium,).toBe("medium",);
     expect(ENCUMBRANCE.Overloaded,).toBe("overloaded",);
+  });
+
+  test("outside-battle use applies the shared heal effect and CAS-consumes stock", async () => {
+    await db.insertInto("character_stats",).values({
+      actor_id: actorId,
+      hp: 5,
+      max_hp: 10,
+      ac: 10,
+    } as never,).execute();
+
+    const healMeta = JSON.stringify({
+      effects: [{ kind: "on_use", action: "heal", payload: { amount: 7, }, },],
+    },);
+
+    const itemId = await insertActorItems(db, actorId, "Field Patch", ItemCategory.Consumable, {
+      quantity: 2,
+      metadata: healMeta,
+    },);
+
+    const first = await useConsumableOutsideBattle({ database: db, }, { actorId, itemId, },);
+    expect(first,).toMatchObject({ ok: true, itemId, healed: 5, hp: 10, quantity: 1, },);
+    const stats = await db.selectFrom("character_stats",).select("hp",).where("actor_id", "=", actorId,)
+      .executeTakeFirst();
+
+    expect(stats?.hp,).toBe(10,);
+
+    const foreign = await useConsumableOutsideBattle({ database: db, }, { actorId: uid(), itemId, },);
+    expect(foreign,).toEqual({ ok: false, reason: "unusable", },);
+
+    const second = await useConsumableOutsideBattle({ database: db, }, { actorId, itemId, },);
+    expect(second,).toMatchObject({ ok: true, healed: 0, quantity: 0, },);
+    const row = await db.selectFrom("actor_items",).select("quantity",).where("id", "=", itemId,).executeTakeFirst();
+    expect(row,).toBeUndefined();
+
+    const third = await useConsumableOutsideBattle({ database: db, }, { actorId, itemId, },);
+    expect(third,).toEqual({ ok: false, reason: "unusable", },);
   });
 });

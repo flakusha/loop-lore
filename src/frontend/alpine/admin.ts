@@ -3,11 +3,13 @@
 
 // ── Admin Page component (admin.html) — orchestrator ──────────
 
+import { safeResponseJson, } from "../../utils";
 import { adminAnalytics, } from "./admin-analytics";
 import { adminApprovals, } from "./admin-approvals";
 import { adminAudit, } from "./admin-audit";
 import { adminChats, } from "./admin-chats";
 import { adminClassifierVocab, } from "./admin-classifier-vocab";
+import { adminCron, } from "./admin-cron";
 import { adminFederation, } from "./admin-federation";
 import { adminHarness, } from "./admin-harness";
 import { adminKnowledgeGraph, } from "./admin-knowledge-graph";
@@ -77,6 +79,7 @@ adminGlobals.adminPage = function() {
     ...adminReview,
     ...adminApprovals,
     ...adminSystem,
+    ...adminCron,
     ...adminClassifierVocab,
     ...adminTemplates,
     ...adminWorkflows,
@@ -156,6 +159,12 @@ adminGlobals.adminPage = function() {
           break;
         }
 
+        case "localModels": {
+          this.loadSdCppDiscovery();
+          this.loadComfyDiscovery();
+          break;
+        }
+
         case "lora": {
           this.loadLora();
           break;
@@ -179,6 +188,7 @@ adminGlobals.adminPage = function() {
 
         case "plugins": {
           this.loadPlugins();
+          this.loadDiscover();
           break;
         }
 
@@ -186,6 +196,7 @@ adminGlobals.adminPage = function() {
           this.loadSystemConfig();
           this.loadNsfwConfig();
           this.loadClassifierVocab();
+          this.loadCronJobs();
           break;
         }
 
@@ -249,9 +260,29 @@ adminGlobals.adminPage = function() {
           throw new Error("admin overview load failed",);
         }
 
-        if (statsRes.value.ok) { this.stats = await statsRes.value.json(); }
+        if (statsRes.value.ok) {
+          const stats = await safeResponseJson(statsRes.value,) as Record<string, any>;
+          if (stats === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
+          this.stats = stats as {
+            users: number;
+            chats: number;
+            messages: number;
+            characters: number;
+            assets: number;
+            worlds: number;
+            deltas: { users: number; chats: number; worlds: number; assets: number };
+          };
+        }
+
         if (auditRes.value.ok) {
-          const d = await auditRes.value.json();
+          const d = await safeResponseJson(auditRes.value,) as Record<string, any>;
+          if (d === null) {
+            throw new Error("Malformed JSON response",);
+          }
+
           this.recentEntries = (d.data || []).slice(0, 20,);
         }
       } catch {

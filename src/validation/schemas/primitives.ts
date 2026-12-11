@@ -94,16 +94,27 @@ export const NullableChatRenderingOverrideSchema = t.Union([ChatRenderingOverrid
 export const TagProvenanceSchema = t.UnionEnum(["alt_text", "filename",],);
 export type TagProvenance = Static<typeof TagProvenanceSchema>;
 
+// GM config caps shared by more than one member so the envelopes cannot
+// drift: turnPriority and actorModels are both keyed by chat participant,
+// and llmConfig and the per-actor actorModels carry the same model/provider.
+const MAX_GM_PARTICIPANTS = 200;
+const MAX_GM_MODEL = 256;
+const MAX_GM_PROVIDER = 128;
+
 /** Chat-level GM configuration — stored as JSON in `chats.gm_config` */
 /** Per-participant turn priority for GM-guided story guidance. */
 export const GmTurnPrioritySchema = t.UnionEnum(["high", "medium", "low",],);
 
 /** Narrative guidance a human Game Master applies to a story chat. */
 export const GmGuidanceSchema = t.Object({
-  constraints: t.Array(t.String(),),
-  targetCharacter: t.Optional(t.String(),),
-  sceneDescription: t.Optional(t.String(),),
-  turnPriority: t.Record(t.String(), GmTurnPrioritySchema,),
+  constraints: t.Array(t.String({ maxLength: 500, },), { maxItems: 100, },),
+  targetCharacter: t.Optional(t.String({ maxLength: 256, },),),
+  sceneDescription: t.Optional(t.String({ maxLength: 5000, },),),
+  turnPriority: t.Record(
+    t.String({ maxLength: 256, },),
+    GmTurnPrioritySchema,
+    { maxProperties: MAX_GM_PARTICIPANTS, },
+  ),
 },);
 
 export const GmConfigSchema = t.Object({
@@ -111,26 +122,37 @@ export const GmConfigSchema = t.Object({
   renderingOverride: t.Optional(NullableChatRenderingOverrideSchema,),
   storyMode: t.Optional(t.Boolean(),),
   gmGuidance: t.Optional(GmGuidanceSchema,),
+  validation: t.Optional(t.Object({ harness: t.String({ maxLength: 2000, }), },),),
   type: t.Optional(t.UnionEnum(["llm", "human", "hybrid",],),),
-  humanGM: t.Optional(t.Object({ actorId: t.String(), notifications: t.Boolean(), },),),
+  humanGM: t.Optional(t.Object({ actorId: t.String({ maxLength: 256, },), notifications: t.Boolean(), },),),
   escalationThreshold: t.Optional(t.Number({ minimum: 0, maximum: 1, },),),
   llmConfig: t.Optional(
     t.Object({
-      model: t.String(),
-      provider: t.String(),
-      systemPrompt: t.String(),
-      temperature: t.Number(),
-      maxTokens: t.Number(),
+      model: t.String({ maxLength: MAX_GM_MODEL, },),
+      provider: t.String({ maxLength: MAX_GM_PROVIDER, },),
+      systemPrompt: t.String({ maxLength: 20_000, },),
+      // Provider-agnostic sampling range, matching the UI boundary check
+      // (clampAssistantTemperature in frontend/alpine/chat-settings/gm-config-tuning.ts).
+      temperature: t.Number({ minimum: 0, maximum: 2, },),
+      maxTokens: t.Integer({ minimum: 1, maximum: 1_000_000, },),
     },),
   ),
   actorModels: t.Optional(
-    t.Record(t.String(), t.Object({ model: t.String(), provider: t.String(), },),),
+    t.Record(
+      t.String(),
+      t.Object({
+        model: t.String({ maxLength: MAX_GM_MODEL, },),
+        provider: t.String({ maxLength: MAX_GM_PROVIDER, },),
+      },),
+      { maxProperties: MAX_GM_PARTICIPANTS, },
+    ),
   ),
   // ── VN presentation keys (mutable once a chat is online) ──
   visualNovel: t.Optional(t.Boolean(),),
   vnLayout: t.Optional(t.UnionEnum(["overlay", "below", "split",],),),
   vnTypewriter: t.Optional(t.Boolean(),),
-  vnTypewriterSpeed: t.Optional(t.Number(),),
+  // ms per char; the settings-modal slider range (chat-settings-modal/_vn.html).
+  vnTypewriterSpeed: t.Optional(t.Number({ minimum: 10, maximum: 120, },),),
   vnTransition: t.Optional(t.UnionEnum(["fade", "cut", "dissolve", "slide", "wipe",],),),
   vnAutoAdvance: t.Optional(t.Boolean(),),
   vnChoicesEnabled: t.Optional(t.Boolean(),),
@@ -144,7 +166,7 @@ export const GmConfigSchema = t.Object({
   outputStyle: t.Optional(t.Union([
     t.Object({
       preset: t.Optional(OutputStylePresetSchema,),
-      customInstruction: t.Optional(t.String(),),
+      customInstruction: t.Optional(t.String({ maxLength: 5000, },),),
       intensity: t.Optional(t.Number({ minimum: 0, maximum: 1, },),),
     },),
     t.Null(),

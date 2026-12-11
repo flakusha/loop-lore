@@ -3,7 +3,7 @@
 
 # TASK: claude-code ACP adapter
 
-**Status:** Done (landed in worktree feat-acp-harness-adapters; commit recorded below)
+**Status:** Done
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
@@ -80,3 +80,7 @@ assumed.
 
 
 git issue: 44122d6
+
+## Notes
+
+- Status note (migrated from the **Status:** line): landed in worktree feat-acp-harness-adapters; commit recorded below

@@ -23,20 +23,20 @@
  */
 import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db";
-import { createLogger, getLogger, } from "../../logger";
+import { getChildLogger, type Logger, } from "../../logger";
 // Import from the queries module (not the barrel) to avoid a circular
 // import: barrel -> mutations.ts -> actor-story-points-cache.
 import { getStoryPointBalance, } from "./story-points/queries";
 
-// Lazy logger init - the module body must not throw when the global logger
-// has not been initialized yet (e.g. a direct module import in tests).
-try {
-  getLogger();
-} catch {
-  createLogger({ level: "error", },);
+/**
+ * The module logger (null before logger init). The child is memoized per
+ * module name and shares the root's queue and transports, so every call
+ * writes into the root's file (JSONL) and DB transports.
+ * @returns the child logger, or null when no root logger exists yet
+ */
+function log(): Logger | null {
+  return getChildLogger("agency/actor-story-points-cache",);
 }
-
-const log = getLogger().child({ module: "agency/actor-story-points-cache", },);
 
 /**
  * Refresh the denormalized `actor.properties.storyPoints` cache for an
@@ -62,13 +62,13 @@ export async function refreshActorStoryPointsCache(
       // intentional side effect: surface the cached value in dev logs
       // when the operator opts in.
 
-      log.trace("story_points_cache.refresh", { actorId, balance: bal.balance, },);
+      log()?.trace("story_points_cache.refresh", { actorId, balance: bal.balance, },);
     }
   } catch (error) {
     // Best-effort: the canonical store (actor_story_points) is already
     // committed, so a failed denormalization must not fail the caller.
     // Logged rather than silently dropped - the JSDoc above promises this.
     // BUG-story-points-mutations-double-swallow-cache-refresh-failures.
-    log.warn("story_points_cache.refresh_failed", { actorId, worldId: worldId ?? null, error: String(error,), },);
+    log()?.warn("story_points_cache.refresh_failed", { actorId, worldId: worldId ?? null, error: String(error,), },);
   }
 }

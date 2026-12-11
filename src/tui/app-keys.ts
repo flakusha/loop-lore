@@ -12,12 +12,17 @@
  */
 
 import { getLogger, } from "../logger";
+import type { AdminStatusOverlay, } from "./admin-status-overlay";
 import type { AssetView, } from "./asset-view";
 import type { ChatWidget, } from "./chat";
 import type { ChatPicker, } from "./chat-picker";
 import type { HarnessView, } from "./harness";
+import { tuiT, } from "./i18n";
+import type { LoginOverlay, } from "./login-overlay";
 import type { ModelsOverlay, } from "./models-overlay";
 import { matchesKey, type TUI, } from "./pi";
+import type { SettingsOverlay, } from "./settings-overlay";
+import type { UserKeysOverlay, } from "./user-keys-overlay";
 
 /** The slice of `TUIApp` the bindings need. */
 export interface KeyBindingHost {
@@ -27,6 +32,10 @@ export interface KeyBindingHost {
   chatPicker: ChatPicker;
   harness: HarnessView;
   models: ModelsOverlay;
+  settings: SettingsOverlay;
+  admin: AdminStatusOverlay;
+  login: LoginOverlay;
+  userKeys: UserKeysOverlay;
   /** True while a text field is reading (chat input or picker prompt): `q`
    *  is ordinary text there and must not quit. */
   isTyping(): boolean;
@@ -49,7 +58,7 @@ export interface FullScreenOverlay {
  * @returns the unsubscribe for tests
  */
 export function bindGlobalKeys(host: KeyBindingHost,): () => void {
-  const { chat, chatPicker, models, harness, assets, tui, } = host;
+  const { chat, chatPicker, models, harness, assets, tui, settings, admin, login, userKeys, } = host;
 
   /**
    * Close every full-screen overlay except `keep`.
@@ -59,19 +68,24 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
    * take the keyboard.
    */
   const closeOtherOverlays = (keep: FullScreenOverlay,): void => {
-    for (const overlay of [chatPicker, harness, models,]) {
+    for (const overlay of [chatPicker, harness, models, settings, admin, login, userKeys,]) {
       if (overlay !== keep) { overlay.dismiss(); }
     }
   };
 
-  const overlayOpen = (): boolean => chatPicker.isVisible() || harness.isVisible() || models.isVisible();
+  const overlayOpen = (): boolean =>
+    chatPicker.isVisible() || harness.isVisible() || models.isVisible() ||
+    settings.isVisible() || admin.isVisible() || login.isVisible() || userKeys.isVisible();
 
   // An open overlay swallows the key: Esc/q/Ctrl+C closes it rather than
   // killing the process. With nothing open, the key quits as before. Every
   // overlay has a `dismiss()` so this chain cannot drift out of sync with the
   // toggles. `q` is exempt while a text field is typing (see isTyping).
   const quitOrDismiss = (): void => {
-    if (chatPicker.dismiss() || models.dismiss() || harness.dismiss()) {
+    if (
+      login.dismiss() || userKeys.dismiss() || settings.dismiss() || admin.dismiss() ||
+      chatPicker.dismiss() || models.dismiss() || harness.dismiss()
+    ) {
       chat.focusInput();
       return;
     }
@@ -90,8 +104,13 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
-    // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F4 is
-    // reserved by TASK-harness-topic-tui-surface, F5 is refresh.
+    // ? - print the full key map once; it is a help key, never a quit key.
+    if (data === "?" && !host.isTyping()) {
+      host.updateStatus(tuiT("tui.helpMap",),);
+      return { consume: true, };
+    }
+
+    // F1 - toggle the chat picker. F2/F3 are the asset/harness toggles, F5 is refresh.
     if (matchesKey(data, "f1",)) {
       if (chatPicker.isVisible()) {
         chatPicker.hide();
@@ -106,8 +125,9 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
 
     // F2 - toggle asset sidebar
     if (matchesKey(data, "f2",)) {
+      if (overlayOpen()) { return undefined; }
       assets.toggle();
-      host.updateStatus(assets.isVisible() ? "Assets: visible" : "Assets: hidden",);
+      host.updateStatus(tuiT(assets.isVisible() ? "tui.assetsVisible" : "tui.assetsHidden",),);
       return { consume: true, };
     }
 
@@ -122,12 +142,11 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
         void harness.refresh();
       }
 
-      host.updateStatus(harness.isVisible() ? "Harness: visible" : "Harness: hidden",);
+      host.updateStatus(tuiT(harness.isVisible() ? "tui.harnessVisible" : "tui.harnessHidden",),);
       return { consume: true, };
     }
 
-    // F6 - toggle the models overlay. F4 stays reserved by
-    // TASK-harness-topic-tui-surface; F6 is the next free key in this block.
+    // F6 - toggle the models overlay; F5 is refresh, so F6 is the next free key.
     if (matchesKey(data, "f6",)) {
       if (models.isVisible()) {
         models.hide();
@@ -140,8 +159,34 @@ export function bindGlobalKeys(host: KeyBindingHost,): () => void {
       return { consume: true, };
     }
 
+    // F7 - toggle settings; F8 - toggle the read-only admin dashboard.
+    if (matchesKey(data, "f7",)) {
+      if (settings.isVisible()) {
+        settings.hide();
+        chat.focusInput();
+      } else {
+        closeOtherOverlays(settings,);
+        settings.show();
+      }
+
+      return { consume: true, };
+    }
+
+    if (matchesKey(data, "f8",)) {
+      if (admin.isVisible()) {
+        admin.hide();
+        chat.focusInput();
+      } else {
+        closeOtherOverlays(admin,);
+        admin.show();
+      }
+
+      return { consume: true, };
+    }
+
     // F5 - refresh current chat messages + provider health
     if (matchesKey(data, "f5",)) {
+      if (overlayOpen()) { return undefined; }
       // Health is a second, independent thing F5 refreshes; a chat with no id
       // still gets fresh provider state.
       host.refreshProviderHealth();

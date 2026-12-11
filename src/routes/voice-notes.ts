@@ -12,18 +12,11 @@
  * in the message bubble (`media-voice`).
  */
 import { Elysia, t, } from "elysia";
-import type { Kysely, } from "kysely";
 import { handleUpload, } from "../assets/controller";
 import { checkChatAccess, } from "../chat/service";
-import type { Config, } from "../config/schema";
-import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { HttpStatus, jsonError, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-  config: Config;
-}
+import type { ConfigHandlerOpts, } from "./http-utils/handler-context";
 
 /** MediaRecorder outputs (ogg/webm/mp4) plus common interchange mimes. */
 const VOICE_MIME_ALLOWLIST = new Set([
@@ -46,7 +39,7 @@ const tChatIdParams = t.Object({ id: t.String(), },);
  * @param opts
  * @param prefix
  */
-export function voiceNoteRoutes(opts: HandlerOpts, prefix = "/api",) {
+export function voiceNoteRoutes(opts: ConfigHandlerOpts, prefix = "/api",) {
   const { database, config, } = opts;
 
   return new Elysia({ name: "voice-notes", },).post(

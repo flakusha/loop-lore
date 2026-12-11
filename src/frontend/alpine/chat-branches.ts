@@ -10,6 +10,8 @@
  * branch action treats "did not throw" as success and funnels failures into
  * one `show-toast` error dispatch.
  */
+import { safeResponseJson, } from "../../utils";
+import { uiStore, } from "./chat-branch-merge-helpers";
 import { awaitChatStateAction, callChatStateAction, } from "./chat-state-global";
 import type { ChatBranchesState, ChatBranchRow, } from "./chat-types/branches-state";
 import { apiFetch, } from "./htmx";
@@ -20,19 +22,6 @@ import type { ChatState, } from "./types";
 /** Envelope the branch routes wrap payloads in: `{ data: … }`. */
 interface BranchEnvelope<T,> {
   data?: T;
-}
-
-/**
- * `$store.ui` when Alpine is initialized; null during tests/SSR.
- * @returns the ui store or null
- */
-function uiStore(): Record<string, unknown> | null {
-  if (typeof Alpine === "undefined") { return null; }
-  try {
-    return Alpine.store("ui",) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 /** i18n keys for the failure / success toast of one branch mutation. */
@@ -86,7 +75,8 @@ export const chatBranches: Partial<ChatBranchesState> & ThisType<ChatState> = {
       // ponytail: hard ceiling at MAX_PAGE_SIZE (100) branches/chat; add cursor
       // paging to the panel when a chat actually exceeds that.
       const res = await apiFetch(`/api/v1/chats/${chatId}/branches?limit=100`,);
-      const body = await res.json() as BranchEnvelope<{ branches?: ChatBranchRow[] }>;
+      const body = (await safeResponseJson(res,)) as (BranchEnvelope<{ branches?: ChatBranchRow[] }>) | null;
+      if (body === null) { throw new Error("Malformed JSON response",); }
       // Stale-response guard: the user switched chats while this fetch was in flight.
       if (this.activeChat !== chatId) { return; }
       const store = uiStore();

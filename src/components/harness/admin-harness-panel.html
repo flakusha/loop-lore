@@ -264,6 +264,18 @@
       {{{t("harness.settingsDescription")}}}
     </p>
     <div
+      style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-secondary); margin-bottom: var(--space-3)"
+      data-testid="harness-repo-access-status"
+    >
+      <span x-text="t('harness.repoAccess.status')"></span>
+      <span
+        :style="harnessRepoAccessEnabled ? 'color:#28a745' : 'color:#8897a2'"
+        x-text="harnessRepoAccessEnabled ? t('harness.statusEnabled') : t('harness.statusDisabled')"
+        data-testid="harness-repo-access-state"
+      ></span>
+      <span x-text="t('harness.repoAccess.approvals')"></span>
+    </div>
+    <div
       x-show="harnessSettingsError !== ''"
       class="empty-state"
       style="padding: var(--space-6)"
@@ -294,6 +306,8 @@
           <th>{{{t("harness.column.usageClass")}}}</th>
           <th>{{{t("harness.column.tosNote")}}}</th>
           <th>{{{t("harness.column.ack")}}}</th>
+          <th>{{{t("harness.column.availability")}}}</th>
+          <th>{{{t("common.edit")}}} / {{{t("common.delete")}}}</th>
         </tr>
       </thead>
       <tbody>
@@ -325,6 +339,37 @@
                 :data-testid="row.acknowledged ? 'harness-profile-ack-yes' : 'harness-profile-ack-no'"
               ></span>
             </td>
+            <td
+              style="font-size: 11px"
+              :style="row.availability.available ? 'color:#28a745' : 'color:#a4700a'"
+              x-text="row.availability.available ? t('harness.availability.available') + (row.availability.version ? ' · ' + row.availability.version : '') : t('harness.availability.unavailable') + ': ' + row.availability.reason"
+              :data-testid="row.availability.available ? 'harness-profile-available' : 'harness-profile-unavailable'"
+            >
+            </td>
+            <td>
+              <span
+                x-show="row.fileCommandRequired"
+                style="font-size: 11px; color: var(--color-danger); margin-right: var(--space-2)"
+                x-text="t('harness.statusDisabled') + ' (file_command_required)'"
+                :data-testid="'harness-profile-draft'"
+              ></span>
+              <button
+                class="btn btn-secondary btn-xs"
+                :disabled="harnessProfileCrudBusy"
+                @click="openHarnessProfileEdit(row.name)"
+                :data-testid="'harness-profile-edit-' + row.name"
+              >
+                {{{t("common.edit")}}}
+              </button>
+              <button
+                class="btn btn-secondary btn-xs"
+                :disabled="harnessProfileCrudBusy"
+                @click="requestHarnessProfileDelete(row.name)"
+                :data-testid="'harness-profile-delete-' + row.name"
+              >
+                {{{t("common.delete")}}}
+              </button>
+            </td>
           </tr>
         </template>
       </tbody>
@@ -336,6 +381,105 @@
     >
       {{{t("harness.ungatedNote")}}}
     </p>
+    <!--
+      Admin profile CRUD: add/edit/delete redacted fields only. The form has
+      no command, env or credential input — those stay in the file config.
+    -->
+    <div style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); flex-wrap: wrap">
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessProfileCrudBusy"
+        @click="openHarnessProfileAdd()"
+        data-testid="harness-profile-add"
+      >
+        {{{t("common.add")}}}
+      </button>
+      <span
+        x-show="harnessProfileFormError !== ''"
+        style="font-size: 11px; color: var(--color-danger)"
+        x-text="harnessProfileFormError"
+        data-testid="harness-profile-form-error"
+      ></span>
+    </div>
+    <div
+      x-show="harnessProfileFormOpen"
+      style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); flex-wrap: wrap"
+      data-testid="harness-profile-form"
+    >
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 180px"
+        type="text"
+        x-model="harnessProfileFormName"
+        :disabled="harnessProfileEditingName !== ''"
+        :placeholder="t('harness.column.profile')"
+        aria-label="Profile name"
+        data-testid="harness-profile-form-name"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 140px"
+        type="text"
+        x-model="harnessProfileFormFlavor"
+        :placeholder="t('harness.column.flavor')"
+        aria-label="Harness flavor"
+        data-testid="harness-profile-form-flavor"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 200px"
+        type="text"
+        x-model="harnessProfileFormModel"
+        placeholder="provider/id"
+        aria-label="Model (provider/id)"
+        data-testid="harness-profile-form-model"
+      />
+      <button
+        class="btn btn-primary btn-sm"
+        :disabled="harnessProfileCrudBusy"
+        @click="saveHarnessProfileForm()"
+        data-testid="harness-profile-form-save"
+      >
+        {{{t("common.save")}}}
+      </button>
+      <button
+        class="btn btn-secondary btn-sm"
+        @click="closeHarnessProfileForm()"
+        data-testid="harness-profile-form-cancel"
+      >
+        {{{t("common.cancel")}}}
+      </button>
+    </div>
+    <div
+      x-show="harnessProfileDeleteName !== ''"
+      style="position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; z-index: 1000"
+      role="dialog"
+      aria-modal="true"
+      data-testid="harness-profile-delete-modal"
+    >
+      <div style="background: var(--bg-primary, #1b1f27); border: 1px solid var(--border-default); border-radius: 8px; padding: var(--space-5); max-width: 420px; width: 90%">
+        <p style="font-size: 13px; margin: 0 0 var(--space-4)">
+          {{{t("common.delete")}}}: <span x-text="harnessProfileDeleteName"></span>?
+        </p>
+        <div style="display: flex; justify-content: flex-end; gap: var(--space-2)">
+          <button
+            class="btn btn-secondary btn-sm"
+            @click="cancelHarnessProfileDelete()"
+            data-testid="harness-profile-delete-cancel"
+          >
+            {{{t("common.cancel")}}}
+          </button>
+          <button
+            class="btn btn-primary btn-sm"
+            :disabled="harnessProfileCrudBusy"
+            @click="confirmHarnessProfileDelete()"
+            data-testid="harness-profile-delete-confirm"
+          >
+            {{{t("common.delete")}}}
+          </button>
+        </div>
+      </div>
+    </div>
     <div style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3)">
       <button
         class="btn btn-secondary btn-sm"
@@ -399,6 +543,150 @@
     </div>
   </div>
 
+  <!--
+    Tooling failure reports — read-only list from GET /api/v1/harness/reports.
+    Instance-scoped store, rendered inline in the Harness tab (no new tab).
+  -->
+  <div style="margin-bottom: var(--space-6)" data-testid="harness-reports-section">
+    <h3 style="font-size: 14px; font-weight: 600; margin: 0 0 var(--space-3)">{{{t("harness.reports.title")}}}</h3>
+    <div
+      style="display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3)"
+      data-testid="harness-reports-filters"
+    >
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 150px"
+        type="search"
+        x-model="harnessReportsSource"
+        @change="refreshHarnessReports()"
+        placeholder='{{{t("harness.reports.colSource")}}}'
+        aria-label='{{{t("harness.reports.colSource")}}}'
+        data-testid="harness-reports-filter-source"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 150px"
+        type="search"
+        x-model="harnessReportsCategory"
+        @change="refreshHarnessReports()"
+        placeholder='{{{t("harness.reports.filterCategory")}}}'
+        aria-label='{{{t("harness.reports.filterCategory")}}}'
+        data-testid="harness-reports-filter-category"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 150px"
+        type="search"
+        x-model="harnessReportsTool"
+        @change="refreshHarnessReports()"
+        placeholder='{{{t("harness.reports.colTool")}}}'
+        aria-label='{{{t("harness.reports.colTool")}}}'
+        data-testid="harness-reports-filter-tool"
+      />
+      <input
+        class="form-input"
+        style="font-size: 12px; width: 180px"
+        type="search"
+        x-model="harnessReportsDedupeKey"
+        @change="refreshHarnessReports()"
+        placeholder='{{{t("harness.reports.filterDedupe")}}}'
+        aria-label='{{{t("harness.reports.filterDedupe")}}}'
+        data-testid="harness-reports-filter-dedupe"
+      />
+    </div>
+    <div
+      x-show="harnessReportsError !== ''"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-reports-error"
+    >
+      <div class="icon">⚠️</div>
+      <div class="title">{{{t("harness.reports.loadFailed")}}}</div>
+      <div class="description" x-text="harnessReportsError"></div>
+    </div>
+    <div
+      x-show="harnessReportsError === '' && harnessReportRows.length === 0 && !loadingHarnessReports"
+      class="empty-state"
+      style="padding: var(--space-6)"
+      data-testid="harness-reports-empty"
+    >
+      <div class="icon">📄</div>
+      <div class="title">{{{t("harness.reports.empty")}}}</div>
+    </div>
+    <table
+      x-show="harnessReportsError === '' && harnessReportRows.length > 0"
+      class="admin-table"
+      style="min-width: 900px"
+      data-testid="harness-reports-list"
+    >
+      <thead>
+        <tr>
+          <th>{{{t("harness.reports.colWhen")}}}</th>
+          <th>{{{t("harness.reports.colSource")}}}</th>
+          <th>{{{t("harness.reports.colTool")}}}</th>
+          <th>{{{t("harness.reports.colProfile")}}}</th>
+          <th>{{{t("harness.reports.colAttempt")}}}</th>
+          <th>{{{t("harness.reports.colDuration")}}}</th>
+          <th>{{{t("harness.reports.colCount")}}}</th>
+          <th>{{{t("harness.reports.colDetail")}}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <template x-for="row in harnessReportRows" :key="row.id">
+          <tr data-testid="harness-report-row">
+            <td
+              :title="row.last_seen ? row.last_seen : row.ts"
+              x-text="row.ts"
+            >
+            </td>
+            <td x-text="row.source + '/' + row.category"></td>
+            <td x-text="row.tool"></td>
+            <td
+              :title="row.branch ? row.branch + '@' + (row.git_sha ?? '') + ' · ' + row.instance_id : row.instance_id"
+              x-text="row.profile ?? '—'"
+            >
+            </td>
+            <td x-text="(row.attempt ?? '—') + '/' + (row.max_attempts ?? '—')"></td>
+            <td x-text="(row.duration_ms ?? '—') + ' ms'"></td>
+            <td
+              :title="row.dedupe_key ?? ''"
+              x-text="row.count"
+            >
+            </td>
+            <td x-text="row.detail"></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <div
+      x-show="harnessReportsError === '' && harnessReportsTotal > 0"
+      style="display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3)"
+      data-testid="harness-reports-paging"
+    >
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessReportsOffset === 0 || loadingHarnessReports"
+        @click="prevHarnessReports()"
+        data-testid="harness-reports-prev"
+      >
+        {{{t("harness.reports.prev")}}}
+      </button>
+      <span
+        style="font-size: 11px; color: var(--text-secondary)"
+        x-text="t('harness.reports.range') + ' ' + (harnessReportsOffset + 1) + '–' + Math.min(harnessReportsOffset + harnessReportsPageSize, harnessReportsTotal) + ' / ' + harnessReportsTotal"
+        data-testid="harness-reports-range"
+      ></span>
+      <button
+        class="btn btn-secondary btn-sm"
+        :disabled="harnessReportsOffset + harnessReportsPageSize >= harnessReportsTotal || loadingHarnessReports"
+        @click="nextHarnessReports()"
+        data-testid="harness-reports-next"
+      >
+        {{{t("harness.reports.next")}}}
+      </button>
+    </div>
+  </div>
+
   <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); flex-wrap: wrap; gap: var(--space-2)">
     <h3 style="font-size: 16px; font-weight: 600">{{{t("harness.title")}}}</h3>
     <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap">
@@ -457,6 +745,64 @@
         <div class="admin-stat-value" x-text="card.value"></div>
         <div class="admin-stat-label" x-text="card.label"></div>
       </div>
+    </template>
+  </div>
+
+  <!-- Per-profile usage ledger + admin-only metrics signal (already-served endpoints) -->
+  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Usage ledger</h3>
+  <table x-show="harnessLedgerRows.length > 0" class="admin-table" data-testid="harness-ledger-table">
+    <thead>
+      <tr>
+        <th>Profile</th>
+        <th>Dispatches / 60s</th>
+        <th>Tokens / 24h</th>
+        <th>Quota reset</th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="row in harnessLedgerRows" :key="row.profile">
+        <tr data-testid="harness-ledger-row">
+          <td x-text="row.profile"></td>
+          <td x-text="row.dispatchesInWindow"></td>
+          <td x-text="row.tokensInDay"></td>
+          <td x-text="row.quotaResetAt === null ? '—' : new Date(row.quotaResetAt).toLocaleString()"></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Usage budget &amp; breaker state</h3>
+  <table x-show="harnessUsageRows.length > 0" class="admin-table" data-testid="harness-usage-table">
+    <thead>
+      <tr>
+        <th>Profile</th>
+        <th>Breaker</th>
+        <th>Trips</th>
+        <th>Cooldown (ms)</th>
+        <th>Tokens left / cap</th>
+        <th>RPM left / cap</th>
+      </tr>
+    </thead>
+    <tbody>
+      <template x-for="row in harnessUsageRows" :key="row.profile">
+        <tr data-testid="harness-usage-row">
+          <td x-text="row.profile"></td>
+          <td x-text="row.breakerOpen ? 'open' : 'closed'"></td>
+          <td x-text="row.breakerTrips"></td>
+          <td x-text="row.breakerCooldownRemainingMs"></td>
+          <td x-text="row.remainingTokensInDay == null ? 'unlimited' : row.remainingTokensInDay + ' / ' + (row.tokensPerDayCap ?? '—')">
+          </td>
+          <td x-text="row.remainingDispatches == null ? 'unlimited' : row.remainingDispatches + ' / ' + (row.rpmCap ?? '—')">
+          </td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <div x-show="harnessAdminSignals.length > 0" data-testid="harness-admin-signals">
+    <h3 style="font-size: 14px; font-weight: 600; margin-bottom: var(--space-3)">Admin metrics signal</h3>
+    <template x-for="signal in harnessAdminSignals" :key="signal">
+      <div x-text="signal"></div>
     </template>
   </div>
 

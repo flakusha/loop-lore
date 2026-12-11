@@ -14,5 +14,6 @@ export {
   parseIntOr,
   safeParseFloat,
   safeParseInt,
+  toNumberOr,
 } from "../../utils/parse-number";
 export type { NumberResult, } from "../../utils/parse-number";

@@ -69,14 +69,11 @@ Before merge/rebase, the CLI:
 2. **Verifies source/target branch exists** — exits with error if not found
 3. **Checks for uncommitted changes** — warns and exits if dirty
 
-If dirty, stash first:
-
-```bash
-cd tree/<branch>
-git stash
-# ... then run merge/rebase
-git stash pop
-```
+If dirty, stop and report. Do not stash/reset/commit on the dev checkout or
+bypass giwt. In the owning worktree, prefer finishing/committing the intended
+changes via `giwt commit-wt` (GPG-signed) before merge/rebase; if you must
+preserve unrelated local work, ask the operator first and use a clearly named,
+recoverable stash only inside that worktree.
 
 ---
 
@@ -87,9 +84,11 @@ git stash pop
 ```bash
 # CLI exits with instructions:
 cd tree/<branch>
-# Resolve conflicts in files, then:
-git add .
-git commit  # or git merge --continue
+# Resolve conflicts in files, then stage only resolved files:
+git add <resolved-files>
+# Complete the merge with a GPG-signed commit (preferred: giwt commit-wt from repo root/worktree flow).
+# If you must finish the in-progress merge commit manually, keep GPG signing enabled
+# (use the repo/agent signing config; never --no-gpg-sign/commit.gpgsign=false).
 ```
 
 ### On rebase conflict
@@ -97,11 +96,11 @@ git commit  # or git merge --continue
 ```bash
 # CLI exits with instructions:
 cd tree/<branch>
-# Resolve conflicts in files, then:
-git add .
-git rebase --continue
+# Resolve conflicts in files, then stage only resolved files:
+git add <resolved-files>
+git rebase --continue   # keeps commit signing as configured; do not bypass GPG
 
-# Or abort:
+# Abort only with explicit operator direction / when the rebase is the wrong fix:
 git rebase --abort
 ```
 
@@ -132,17 +131,10 @@ Both should confirm: Good signature from agent key.
 
 ### Manual Merge Commit (Conflict Resolution)
 
-When resolving merge conflicts, sign the commit manually:
-
-```bash
-cd tree/<branch>
-GIT_COMMITTER_NAME="<AGENT_GPG_NAME>" \
-GIT_COMMITTER_EMAIL="<AGENT_GPG_EMAIL>" \
-git -c user.signingkey=<AGENT_GPG_KEY_ID> \
-    -c commit.gpgsign=true \
-    commit -S \
-    --author="<user name> <<user email>>"
-```
+Prefer `giwt commit-wt` / giwt-managed flow so GPG signing and worktree policy
+stay consistent. If a manual in-progress merge commit is unavoidable, keep GPG
+signing enabled and use the configured agent key/identity; never disable signing
+and never use raw force/push. Ask the operator if signing/pinentry fails.
 
 ---
 
@@ -181,5 +173,5 @@ giwt finalize feature-xyz
 
 - **NEVER force-push** after rebase on shared branches
 - **Always verify** signature after merge commits: `git log --show-signature -1`
-- **On conflict** — resolve manually, never `git add .` blindly
-- **Check dirty state** before merge/rebase — stash if needed
+- **On conflict** — resolve manually, never `git add .` blindly; stage only resolved files
+- **Check dirty state** before merge/rebase — stop/report; do not bypass giwt or GPG policy

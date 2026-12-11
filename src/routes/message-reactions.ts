@@ -15,10 +15,7 @@ import { uid, } from "../utils";
 import { notFound, } from "../validation/middleware";
 import { ErrorResponse, SuccessResponse, } from "../validation/schemas";
 import { badRequestResponse, extractAuth, jsonResponse, requireUserId, } from "./http-utils";
-
-interface HandlerOpts {
-  database: Kysely<DB>;
-}
+import type { HandlerOpts, } from "./http-utils/handler-context";
 
 const MAX_REACTIONS_PER_MESSAGE = 8;
 const QUICK_EMOJIS = [
