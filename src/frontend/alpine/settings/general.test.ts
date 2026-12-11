@@ -11,6 +11,7 @@
  */
 import "../i18n.test-helper";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { describeOrSkip, } from "../../../test-utils/isolate-only";
 import { t, } from "../i18n";
 import { general, } from "./general";
 
@@ -650,7 +651,10 @@ describe("settings general onNsfwBlurChange", () => {
 
 // ── nsfwRestrictionText ──────────────────────────────────────────────
 
-describe("settings general nsfwRestrictionText", () => {
+// ISOLATED-only (nsfwRestrictionText + exportAllData): these tests depend on
+// the ambient locale catalog and swap fetch/document per test; a shared-
+// process --concurrent run interleaves other files and breaks both.
+describeOrSkip("settings general nsfwRestrictionText", () => {
   test("is empty without a consent state", () => {
     const host = freshHost();
     expect(host.nsfwRestrictionText(),).toBe("",);
@@ -725,7 +729,7 @@ describe("settings general nsfwRestrictionText", () => {
 
     expect(host.nsfwRestrictionText(),).toBe("None",);
   });
-});
+},);
 
 // ── saveGeneral ──────────────────────────────────────────────────────
 
@@ -770,7 +774,7 @@ describe("settings general onLocaleChange", () => {
 
 // ── exportAllData ────────────────────────────────────────────────────
 
-describe("settings general exportAllData", () => {
+describeOrSkip("settings general exportAllData", () => {
   test("downloads the export archive and confirms with a toast", async () => {
     handler = async () => new Response("zip-bytes", { status: 200, },);
 
@@ -804,7 +808,7 @@ describe("settings general exportAllData", () => {
 
     expect(toasts[0],).toEqual({ type: "error", message: "Export failed", },);
   });
-});
+},);
 
 // ── onConfirmDeleteInput ─────────────────────────────────────────────
 

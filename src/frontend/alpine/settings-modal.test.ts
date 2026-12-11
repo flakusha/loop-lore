@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:t
 const test = bunTest.serial;
 
 type Globals = {
+  __THEMES?: { id: string }[];
   apiFetch?: (url: string, init?: RequestInit,) => Promise<Response>;
   localStorage?: { getItem(key: string,): string | null; setItem(key: string, value: string,): void };
   settingsModal?: () => {
@@ -28,11 +29,16 @@ type Globals = {
 const globals = globalThis as Globals;
 const originalFetch = globals.apiFetch;
 const originalStorage = globals.localStorage;
+const originalThemes = globals.__THEMES;
 let calls: Array<{ url: string; init?: RequestInit }>;
 
 let modalFactory: NonNullable<Globals["settingsModal"]> | undefined;
 
 beforeEach(async () => {
+  // applyTheme() is a no-op without a theme registry (the isolated-run
+  // precondition); pin it empty so themes leaked by an earlier file in a
+  // shared-process run cannot turn save() into a document touch.
+  globals.__THEMES = undefined;
   calls = [];
   globals.localStorage = { getItem: () => null, setItem: () => {}, };
   if (modalFactory) {
@@ -63,6 +69,7 @@ beforeEach(async () => {
 afterEach(() => {
   globals.apiFetch = originalFetch;
   globals.localStorage = originalStorage;
+  globals.__THEMES = originalThemes;
 },);
 
 describe("settingsModal ComfyUI model selector", () => {

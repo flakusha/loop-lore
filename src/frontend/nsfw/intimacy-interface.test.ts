@@ -46,11 +46,19 @@ function render(
   ) as unknown as FakeEl;
 }
 
+const localeHost = globalThis as unknown as { __localeStrings?: unknown };
+let savedLocaleStrings: unknown;
+
 beforeEach(() => {
+  savedLocaleStrings = localeHost.__localeStrings;
+  // These suites assert the no-catalog fallback (raw keys); a shared-process
+  // run may carry a loaded catalog from an earlier file, so pin it empty.
+  localeHost.__localeStrings = {};
   installBattleDom();
 },);
 
 afterEach(() => {
+  localeHost.__localeStrings = savedLocaleStrings;
   clearFocusLog();
 },);
 

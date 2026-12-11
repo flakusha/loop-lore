@@ -7,23 +7,28 @@
 import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
+import { ISOLATED, } from "../../../test-utils/isolate-only";
 import type { GameStateBody, } from "./draw";
 import type { GameCanvasComponent, } from "./index";
 
-// Serial: tests swap globalThis document/timers/mocks per test — --concurrent interleaving breaks them.
-const test = bunTest.serial;
+// Serial + ISOLATED-only: tests swap globalThis document/timers/mocks per
+// test, and the mock.module doubles below are process-global — outside
+// per-file isolation this suite skips instead of poisoning later files.
+const test = bunTest.skipIf(!ISOLATED,).serial;
 
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown, ..._rest: unknown[]) => {},);
 const drawSceneMock = mock((..._args: unknown[]) => {},);
 const toastMock = mock((_message: string, _type?: string,) => {},);
 
-mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
-mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: toastMock, }),);
-mock.module("./draw", () => ({
-  drawPlaceholder: drawPlaceholderMock,
-  drawScene: drawSceneMock,
-}),);
+if (ISOLATED) {
+  mock.module("../htmx", () => ({ apiFetch: apiFetchMock, }),);
+  mock.module("../story-state/derived", () => ({ activeChatId: () => "chat-1", toast: toastMock, }),);
+  mock.module("./draw", () => ({
+    drawPlaceholder: drawPlaceholderMock,
+    drawScene: drawSceneMock,
+  }),);
+}
 
 // A static import would evaluate the module before these mock.module registrations.
 const { destroyGameCanvasRoots, GAME_CANVAS_ROOT_SELECTOR, } = await import("./index");

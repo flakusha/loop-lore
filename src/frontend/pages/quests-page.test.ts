@@ -10,8 +10,12 @@
  * No shared DOM, timers, or network. Order-independent.
  */
 import "../alpine/i18n.test-helper";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+import { describeOrSkip, } from "../../test-utils/isolate-only";
 import type { QuestRow, } from "./quests-parts";
+
+// Serial: tests swap globalThis fetch/location/document per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── minimal fake DOM (querySelector registry + createElement) ──
 
@@ -248,7 +252,10 @@ describe("questsPage — expandQuest", () => {
 
 // ── fetch-backed flows ───────────────────────────────────────
 
-describe("questsPage — loading", () => {
+// ISOLATED-only (loading + write actions): async tests swap fetch/toast per
+// test; a shared-process --concurrent run interleaves another file at await
+// points and swaps the same globals mid-test (passes alone and serially).
+describeOrSkip("questsPage — loading", () => {
   test("loadQuests populates quests, total, and world name, then clears loading", async () => {
     await loadModule();
     const p = page();
@@ -319,11 +326,11 @@ describe("questsPage — loading", () => {
     const questFetches = fetchCalls.filter((c,) => c.url.includes("/quests",));
     expect(questFetches.at(-1,)?.url,).toBe("/api/v1/worlds/w1/quests?page=3&pageSize=20",);
   });
-});
+},);
 
 // ── write actions ──────────────────────────────────────────
 
-describe("questsPage — write actions", () => {
+describeOrSkip("questsPage — write actions", () => {
   test("createQuest posts a trimmed body, toasts, resets the form and reloads", async () => {
     await loadModule();
     const p = page();
@@ -472,4 +479,4 @@ describe("questsPage — write actions", () => {
     await expect(p.loadWorlds(),).resolves.toBeUndefined();
     expect(p.worldOptions,).toEqual([],);
   });
-});
+},);
