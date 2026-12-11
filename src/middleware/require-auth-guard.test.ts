@@ -283,6 +283,29 @@ describe("isIntegrationAgentPath", () => {
     expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/discord",),).toBe(false,);
     expect(isIntegrationAgentPath("/api/integrations/webhooks/telegram",),).toBe(false,);
   });
+
+  test("a trailing slash authorizes exactly like the slashless form", () => {
+    expect(isIntegrationAgentPath("/api/v1/capabilities/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/capabilities/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/chat.send/",),).toBe(true,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/",),).toBe(true,);
+  });
+
+  test("a trailing slash never widens the token-principal surface", () => {
+    expect(isIntegrationAgentPath("/api/v1/capabilities/admin/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/capabilitiesx/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/capabilities//",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/chats/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/admin/integration-tokens/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations-webhooks/x/",),).toBe(false,);
+  });
+
+  test("webhook receivers stay excluded in BOTH slash forms", () => {
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/discord/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks/",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/v1/integrations/webhooks",),).toBe(false,);
+    expect(isIntegrationAgentPath("/api/integrations/webhooks/",),).toBe(false,);
+  });
 });
 
 describe("requireAuthGuard - external-agent surface confinement", () => {
@@ -346,5 +369,43 @@ describe("requireAuthGuard - external-agent surface confinement", () => {
     expect(out,).not.toBeUndefined();
     if (out === undefined) { throw new Error("expected a 401 response",); }
     expect(out.status,).toBe(401,);
+  });
+
+  test("a trailing slash neither widens nor narrows the token surface", () => {
+    expect(guardRes("GET", "/api/v1/capabilities/", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    expect(guardRes("POST", "/api/v1/integrations/chat.send/", ISSUER, null, "external-agent",).allowed,).toBe(true,);
+    expect(guardRes("POST", "/api/v1/integrations/webhooks/discord/", ISSUER, null, "external-agent",).status,).toBe(
+      401,
+    );
+
+    expect(guardRes("POST", "/api/v1/integrations/webhooks/", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("POST", "/api/v1/integrations/webhooks", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("GET", "/api/v1/chats/", ISSUER, null, "external-agent",).status,).toBe(401,);
+    expect(guardRes("GET", "/api/v1/admin/integration-tokens/", ISSUER, null, "external-agent",).status,).toBe(401,);
+  });
+});
+
+describe("trailing-slash behaviour of the matchers left untouched", () => {
+  test("non-API GETs already authorize both slash forms", () => {
+    // `isNonApiGet` ends in the `!pathname.startsWith("/api")` catch-all, so
+    // `/chat/` already authorizes like `/chat` without any normalization.
+    expect(isAllowlisted("GET", "/chat", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/chat/", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/register/", null,),).toBe(true,);
+  });
+
+  test("the /api/views prefix is deliberately NOT normalized", () => {
+    // Normalizing the request pathname would flip the bare `/api/views/` from
+    // allowed to denied; the prefix matcher keeps its slash separator.
+    expect(isAllowlisted("GET", "/api/views/chat.html", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/views/", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/views", null,),).toBe(false,);
+  });
+
+  test("guest read shapes already tolerate a trailing slash", () => {
+    // `isGuestReadPath` drops empty segments, so the shape match is already
+    // slash-insensitive; no normalization is needed or applied.
+    expect(isGuestReadRequest("GET", "/api/v1/chats/",),).toBe(true,);
+    expect(isGuestReadRequest("GET", "/api/v1/worlds/abc/messages/",),).toBe(false,);
   });
 });
