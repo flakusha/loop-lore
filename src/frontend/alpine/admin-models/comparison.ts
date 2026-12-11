@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { safeResponseJson, } from "../../../utils";
+import { toNumberOr, } from "../../utils/parse-number";
 import { apiFetch, } from "../htmx";
 import { jsonBody, } from "../json";
 
@@ -40,6 +41,18 @@ interface ComparisonState {
   runComparison(): Promise<void>;
   loadComparisonHistory(): Promise<void>;
   rateComparison(resultIndex: number,): Promise<void>;
+}
+
+/**
+ * Optional numeric input: a value that is not a finite number is omitted so the
+ * server default applies, instead of sending `null` and failing validation for
+ * the whole comparison batch.
+ * @param raw - raw numeric field
+ * @returns the parsed number, or undefined when the input is not numeric
+ */
+function optionalNumber(raw: string,): number | undefined {
+  const parsed = toNumberOr(raw, Number.NaN,);
+  return Number.isFinite(parsed,) ? parsed : undefined;
 }
 
 export const comparisonState: ComparisonState = {
@@ -82,9 +95,9 @@ export const comparisonState: ComparisonState = {
       const models = this.comparisonModels.filter((m,) => m.provider && m.model).map((m,) => ({
         provider: m.provider,
         model: m.model,
-        temperature: m.temperature ? Number(m.temperature,) : undefined,
-        topP: m.topP ? Number(m.topP,) : undefined,
-        maxTokens: m.maxTokens ? Number(m.maxTokens,) : undefined,
+        temperature: m.temperature ? optionalNumber(m.temperature,) : undefined,
+        topP: m.topP ? optionalNumber(m.topP,) : undefined,
+        maxTokens: m.maxTokens ? optionalNumber(m.maxTokens,) : undefined,
       }));
 
       const res = await apiFetch("/api/v1/generation/compare", {

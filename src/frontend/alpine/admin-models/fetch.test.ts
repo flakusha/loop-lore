@@ -224,6 +224,20 @@ describe("roleState fetch", () => {
     },);
   });
 
+  test("saveModelRole refuses a non-numeric tuning value instead of clearing the override", async () => {
+    mockFetch(200, {},);
+    const ctx = {
+      ...roleState,
+      modelRoleList: [{ role: "chat", provider: "p1", model: "m1", },],
+      roleTuning: { chat: { temperature: "abc", maxTokens: "100", }, },
+      loadModelRoles: async () => {},
+    };
+
+    await roleState.saveModelRole!.call(ctx, "chat",);
+    expect(calls,).toHaveLength(0,);
+    expect(toasts[0]?.type,).toBe("error",);
+  });
+
   test("clearModelRole reloads on success", async () => {
     mockFetch(200, {},);
     let reloaded = 0;

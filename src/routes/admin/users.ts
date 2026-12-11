@@ -49,16 +49,14 @@ export async function wouldRemoveLastAdmin(
 
   if (!target || target.role !== "admin" || nextRole === "admin") { return false; }
 
-  const remaining = await database
-    .selectFrom("users",)
+  const remaining = await database.selectFrom("users",)
     .select(database.fn.count("id",).as("count",),)
-    .where("role", "=", "admin",)
-    .where("id", "!=", id,)
-    .executeTakeFirst();
+    .where("role", "=", "admin",).where("id", "!=", id,).executeTakeFirst();
 
-  // A missing row or an unparseable aggregate must not fail open: both mean
-  // "no other admins", so the last-admin guard refuses the mutation.
-  const remainingAdmins = remaining ? toNumberOr(remaining.count, Number.NaN,) : 0;
+  if (!remaining) { return true; }
+  // A count that is not a number is unknown, not "no other admins": an unknown
+  // count must refuse the mutation instead of permitting the last admin to go.
+  const remainingAdmins = toNumberOr(remaining.count, Number.NaN,);
   return !Number.isFinite(remainingAdmins,) || remainingAdmins === 0;
 }
 

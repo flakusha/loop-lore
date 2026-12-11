@@ -158,4 +158,26 @@ describe("aux telemetry route", () => {
     expect(body.events,).toEqual([],);
     expect(body.aggregates.length,).toBeGreaterThan(0,);
   });
+
+  test("reports non-finite metrics as zero instead of a non-numeric value", async () => {
+    await db.db
+      .insertInto("telemetry_events",)
+      .values({
+        id: crypto.randomUUID(),
+        event_type: "aux.call",
+        source: "server",
+        session_id: null,
+        user_id: null,
+        chat_id: null,
+        event_data: '{"task":"narrate","latencyMs":1e999,"promptTokens":1e999,"completionTokens":1e999}',
+        created_at: new Date().toISOString(),
+      },)
+      .execute();
+
+    const res = await app.handle(new Request("http://localhost/admin/telemetry/aux",),);
+    const body = await res.json();
+    expect(body.events[0].latencyMs,).toBe(0,);
+    expect(body.events[0].promptTokens,).toBe(0,);
+    expect(body.events[0].completionTokens,).toBe(0,);
+  });
 });

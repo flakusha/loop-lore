@@ -155,7 +155,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       if (typeof userId !== "string") { return userId; }
 
       const aggregateOnly = ctx.query?.aggregate_only === true || ctx.query?.aggregate_only === "true";
-      const parsedLimit = toNumberOr(ctx.query?.limit, Number.NaN,);
+      const parsedLimit = toNumberOr(ctx.query?.limit, DEFAULT_LIMIT,);
       const limit = Math.min(
         Math.max(parsedLimit || DEFAULT_LIMIT, 1,),
         MAX_LIMIT,
@@ -167,7 +167,7 @@ export function auxTelemetryRoutes(opts: AdminRouteOpts, prefix = "/api",) {
       let sinceMsParsed: number | null = null;
       if (sinceParam) {
         if (/^\d+$/.test(sinceParam,)) {
-          const n = Number(sinceParam,);
+          const n = toNumberOr(sinceParam, Number.NaN,);
           sinceMsParsed = Number.isFinite(n,) ? n : null;
         } else {
           const parsedT = parseExpiryMs(sinceParam,);
