@@ -20,11 +20,13 @@ import {
   setFetch,
   type SettingsView,
 } from "./api";
+import { setTailFetch, } from "./harness-tail";
 import { createHarnessView, HarnessView, } from "./index";
 import type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const realFetch = safeFetch;
 const originalFetch = globalThis.fetch;
+setTailFetch(async () => new Response("", { status: 200, },));
 
 const RUN_BASE = {
   ts: "2026-01-01T00:00:00.000Z",
@@ -196,6 +198,7 @@ function route(
   reports: import("./api-types").ReportRow[] = [],
   fileCalls: string[] = [],
 ): void {
+  setTailFetch(async () => new Response("", { status: 200, },));
   setFetch(
     <T,>(url: string, _options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
       if (url.includes("/runs?",)) { return ok({ items: runs, } as T,); }
@@ -220,6 +223,7 @@ function route(
 
 afterEach(() => {
   setFetch(realFetch,);
+  setTailFetch(async () => new Response("", { status: 200, },));
   globalThis.fetch = originalFetch;
 },);
 

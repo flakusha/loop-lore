@@ -47,6 +47,7 @@ import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
 import { HarnessReports, } from "./harness-reports";
 import { HarnessSettings, } from "./harness-settings";
+import { HarnessTail, } from "./harness-tail";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
 import type { HarnessRunSummary, } from "./types";
@@ -171,11 +172,22 @@ export class HarnessView implements Component, Focusable {
   private readonly ledger: HarnessLedger;
   /** Read-only tooling failure reports. */
   private readonly reports: HarnessReports;
+  /** Read-only live SSE tail. */
+  private readonly tail: HarnessTail;
   /** Read-only one-level sandbox listing of the selected run. */
   private readonly files: HarnessFiles;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" | "reports" | "files" =
-    "runs";
+  private focus:
+    | "runs"
+    | "pending"
+    | "queue"
+    | "escalations"
+    | "models"
+    | "settings"
+    | "ledger"
+    | "reports"
+    | "tail"
+    | "files" = "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -202,6 +214,7 @@ export class HarnessView implements Component, Focusable {
     this.settings = new HarnessSettings();
     this.ledger = new HarnessLedger();
     this.reports = new HarnessReports();
+    this.tail = new HarnessTail(() => this.requestRender());
     this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
       rows: () => this.rows,
@@ -386,6 +399,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Reports unavailable: ${escapeMarkup(reportsError,)}{/red-fg}`,);
     }
 
+    body.push(...this.tail.render(inner, this.focus === "tail",),);
+
+    const tailError = this.failure ? null : this.tail.loadError();
+    if (tailError !== null) {
+      body.push(`{red-fg}Tail unavailable: ${escapeMarkup(tailError,)}{/red-fg}`,);
+    }
+
     body.push(...this.files.render(inner, this.focus === "files",),);
 
     const filesError = this.failure ? null : this.files.loadError();
@@ -446,6 +466,8 @@ export class HarnessView implements Component, Focusable {
         : this.focus === "ledger"
         ? "reports"
         : this.focus === "reports"
+        ? "tail"
+        : this.focus === "tail"
         ? "files"
         : "runs";
 
@@ -495,6 +517,10 @@ export class HarnessView implements Component, Focusable {
       if (this.reports.hasItems()) {
         this.reports.handleInput(data,);
       }
+    } else if (this.focus === "tail") {
+      if (this.tail.hasItems()) {
+        this.tail.handleInput(data,);
+      }
     } else if (this.focus === "files") {
       if (this.files.hasView()) {
         this.files.handleInput(data,);
@@ -523,6 +549,7 @@ export class HarnessView implements Component, Focusable {
   /** Hide the overlay. */
   hide(): void {
     this.visibleFlag = false;
+    this.tail.stop();
     this.requestRender();
   }
 
@@ -556,10 +583,14 @@ export class HarnessView implements Component, Focusable {
   /** Reload the run list (and the first run's detail, or the stats line). */
   async refresh(): Promise<void> {
     this.failure = LOCAL_SERVER_STARTING;
+    this.tail.stop();
     this.requestRender();
     await this.whenServerReady();
     const seq = ++this.refreshSeq;
-    if (!this.visibleFlag) { return; }
+    if (!this.visibleFlag) {
+      this.tail.stop();
+      return;
+    }
 
     await this.pending.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
@@ -581,6 +612,12 @@ export class HarnessView implements Component, Focusable {
 
     await this.reports.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
+    await this.tail.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) {
+      this.tail.stop();
+      return;
+    }
 
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
@@ -653,6 +690,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the loaded tooling report rows */
   getReports(): readonly import("./api").ReportRow[] {
     return this.reports.getItems();
+  }
+
+  /** @returns buffered SSE tail lines */
+  getTail(): readonly string[] {
+    return this.tail.getItems();
   }
 
   /** @returns the selected run's current sandbox listing, or null */
