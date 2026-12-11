@@ -40277,6 +40277,25 @@
     "title": "DB Reinit & Backup Retention Policy",
     "type": "TASK"
   },
+  "TASK-DB-SLICING-SHARDING-SCOPING": {
+    "hash": "pending",
+    "extid": "TASK-DB-SLICING-SHARDING-SCOPING",
+    "type": "TASK",
+    "title": "DB slicing / sharding scoping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-db-growth-tiered-storage",
+    "project": "",
+    "tags": [
+      "database",
+      "sqlite",
+      "sharding",
+      "scoping",
+      "architecture"
+    ],
+    "source": ".plan/tickets/TASK-db-slicing-sharding-scoping.md",
+    "status": "open"
+  },
   "TASK-DBRT-VALIDATION-GAPS": {
     "epic": "epic-core-testing-frameworks",
     "extid": "TASK-DBRT-VALIDATION-GAPS",
