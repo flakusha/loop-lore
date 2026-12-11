@@ -12,7 +12,7 @@
 
 import { applyCargoTargetDir, } from "../../cargo-target-dir.mjs";
 import { DEFAULT_GATE_TIMEOUT_MS, runGateWithTimeout, } from "../gate-timeout.mjs";
-import { MAX_OUTPUT_CHARS, PROJECT_ROOT, RUN_ID, TEST_POOL, } from "./config.mjs";
+import { MAX_OUTPUT_CHARS, PROJECT_ROOT, TEST_POOL, } from "./config.mjs";
 import { noopReason, } from "./context.mjs";
 import { ADVISORY_GATES, checks, TEST_CHUNK_GATE_NAMES, } from "./gates.mjs";
 
@@ -283,12 +283,13 @@ async function runPool(entries, slots,) {
 }
 
 export async function runAllChecks() {
-  // One cargo target dir per driver run: gate children (the Rust clippy/fmt/
-  // test gates and any build stage they invoke) inherit this through the
-  // environment, so a concurrent finalize in another worktree compiles into
-  // its own directory instead of serializing on the shared target lock.
+  // One cargo target dir per WORKTREE (hash of PROJECT_ROOT), not per run:
+  // gate children (the Rust clippy/fmt/test gates and any build stage they
+  // invoke) inherit this through the environment, so a concurrent finalize in
+  // another worktree compiles into its own directory instead of serializing
+  // on the shared target lock, while re-runs of this worktree stay warm.
   // Explicit CARGO_TARGET_DIR wins; see scripts/cargo-target-dir.mjs.
-  applyCargoTargetDir(RUN_ID,);
+  applyCargoTargetDir(PROJECT_ROOT,);
   const allEntries = Object.entries(checks,);
   const lightEntries = allEntries.filter(([name,],) => !TEST_POOL_NAMES.has(name,) && !SOLO_GATE_SET.has(name,));
   const testEntries = allEntries.filter(([name,],) => TEST_POOL_NAMES.has(name,));

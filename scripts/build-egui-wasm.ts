@@ -294,9 +294,11 @@ function writeBrotliVariant(): void {
 
 async function main(): Promise<void> {
   console.log("=== build:egui ===",);
-  // Per-driver cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
-  // concurrent check/finalize driver off this build's target lock.
-  applyCargoTargetDir();
+  // Per-worktree cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
+  // concurrent check/finalize driver in another worktree off this build's
+  // target lock while re-runs in this worktree stay warm. REPO_ROOT keys the
+  // same directory the check runner derives, so both share one warm dir.
+  applyCargoTargetDir(REPO_ROOT,);
   if (!existsSync(join(CRATE_DIR, "Cargo.toml",),)) {
     degrade(`${CRATE_DIR}/Cargo.toml missing`,);
   }

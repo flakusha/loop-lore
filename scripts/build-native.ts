@@ -42,6 +42,7 @@ import { copyFileSync, existsSync, mkdirSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import { jsonParseOr, } from "../src/utils/safe-json";
 import { applyCargoTargetDir, } from "./cargo-target-dir.mjs";
+import { REPO_ROOT, } from "./native/shared";
 import { ensureWasmToolchain, } from "./native/toolchain";
 
 /** Crate dir relative to this script (scripts/ → native/loop-lore-native/). */
@@ -202,9 +203,11 @@ function buildWasm(): boolean {
 
 function main(): void {
   console.log("=== build:native ===",);
-  // Per-driver cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
-  // concurrent check/finalize driver off this build's target lock.
-  applyCargoTargetDir();
+  // Per-worktree cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
+  // concurrent check/finalize driver in another worktree off this build's
+  // target lock while re-runs in this worktree stay warm. REPO_ROOT keys the
+  // same directory the check runner derives, so both share one warm dir.
+  applyCargoTargetDir(REPO_ROOT,);
   const cdylibOk = buildNativeCdylib();
   const wasmOk = buildWasm();
   if (!cdylibOk || !wasmOk) {
