@@ -81,6 +81,38 @@ export function applyBudgetDrops(
 }
 
 /**
+ * Trim the OLDEST conversation-history messages until the prompt fits.
+ *
+ * Rank-0 sections are immune to {@link dropOverBudgetSections} by design, so
+ * a long chat history alone can still exceed the total budget. `sections` and
+ * `messages` are 1:1 lockstep and history arrives oldest-first, so walking
+ * forward drops the oldest turns first and keeps the most recent exchange.
+ * @param messages
+ * @param sections
+ * @param totalTokens
+ * @param tokenBudget
+ * @returns the remaining token total and the trimmed token count
+ */
+export function trimHistoryToBudget(
+  messages: GenerationMessage[],
+  sections: PromptSectionReport[],
+  totalTokens: number,
+  tokenBudget: number,
+): { totalTokens: number; droppedTokens: number } {
+  let remaining = totalTokens;
+  let droppedTokens = 0;
+  for (let i = 0; i < messages.length && remaining > tokenBudget; i++) {
+    const section = sections[i];
+    if (!section || section.dropped || section.name !== "chatHistory") { continue; }
+    section.dropped = true;
+    remaining -= section.tokens;
+    droppedTokens += section.tokens;
+  }
+
+  return { totalTokens: remaining, droppedTokens, };
+}
+
+/**
  * Drop sections until the assembled prompt fits the budget.
  *
  * Lossy-tier sections drop FIRST, then lossless ones — within each tier,
