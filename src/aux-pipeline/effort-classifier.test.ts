@@ -13,6 +13,7 @@ import {
   lastUserTurnText,
   resolveEffortOverride,
 } from "./effort-classifier";
+import { WIRE_EFFORT_LEVELS, } from "./effort-levels";
 
 /** Build a valid decision response for the effort questions. */
 function stubResponse(opts: {
@@ -232,5 +233,11 @@ describe("lastUserTurnText", () => {
     expect(lastUserTurnText([{ role: "system", content: "sys", },],),).toBeNull();
     const long = "x".repeat(3000,);
     expect(lastUserTurnText([{ role: "user", content: long, },],)?.length,).toBe(2000,);
+  });
+});
+
+describe("WIRE_EFFORT_LEVELS", () => {
+  test("exposes the llama.cpp wire vocabulary in order", () => {
+    expect([...WIRE_EFFORT_LEVELS,],).toEqual(["none", "low", "medium", "high",],);
   });
 });
