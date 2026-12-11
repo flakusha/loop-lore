@@ -25,7 +25,7 @@ import type { DB, } from "../db/schema";
 import { defaultTokenCount, } from "../generation/context-window-config";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import { getLogger, } from "../logger";
-import { applyBudgetDrops, reorderPromptMessages, } from "./prompt-budget";
+import { applyBudgetDrops, reorderPromptMessages, trimHistoryToBudget, } from "./prompt-budget";
 import { withResolvedOutfit, } from "./prompt-outfit";
 import { withResolvedPersonality, } from "./prompt-personality";
 import { loadUserPromptPreferences, } from "./prompt-user-preferences";
@@ -91,13 +91,17 @@ export class PromptAssembler {
     for (const s of sections) { if (!s.dropped) { totalTokens += s.tokens; } }
 
     const drops = applyBudgetDrops(sections, ctx.tokenBudget, totalTokens,);
+    // Rank-0 sections are immune to the drop pass, so a long chat history can
+    // still exceed the budget; trim its oldest turns before reporting.
+    const trimmed = trimHistoryToBudget(messages, sections, drops.totalTokens, ctx.tokenBudget,);
     const compression: CompressionMetadata = {
       ...drops,
+      droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
       compacted: false,
       compactedTokens: 0,
     };
 
-    totalTokens = drops.totalTokens;
+    totalTokens = trimmed.totalTokens;
 
     const finalMessages = reorderPromptMessages(messages, sections,);
 
