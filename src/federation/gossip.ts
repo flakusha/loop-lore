@@ -15,6 +15,7 @@
 // - Promotion of a `pending` peer to `trusted` requires an explicit config
 //   entry today; signature-based promotion is future work (actor-key infra).
 
+import { getAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, ServerConfig, } from "../config/schema";
 import { getLogger, type Logger, } from "../logger";
 import { type PeerEntry, PeerTable, } from "../transport/peer-table";
@@ -234,13 +235,24 @@ export class GossipService {
 }
 
 /**
- * Public origin of this instance (proxy-aware).
+ * Public origin of this instance (proxy-aware). An explicitly configured
+ * `server.publicOrigin` always wins. Otherwise the ports the server actually
+ * bound (see `setAdvertisedBind`) are preferred over the configured
+ * defaults, so ephemeral binds advertise their real port: HTTPS uses the
+ * HTTPS listener port (`server.httpsPort` when configured), never the HTTP
+ * port. Without runtime bind info the config values are the last resort.
  * @param server
  * @returns {string}
  */
 export function publicOriginOf(server: ServerConfig,): string {
-  return server.publicOrigin ??
-    `${server.tls?.cert ? "https" : "http"}://${server.host}:${server.port}`;
+  if (server.publicOrigin !== undefined) { return server.publicOrigin; }
+  const bind = getAdvertisedBind();
+  const httpsPort = bind?.httpsPort ??
+    (server.httpsPort !== undefined && server.httpsPort !== 0 ? server.httpsPort : server.port);
+
+  return server.tls?.cert
+    ? `https://${server.host}:${httpsPort}`
+    : `http://${server.host}:${bind?.httpPort ?? server.port}`;
 }
 
 let singleton: GossipService | null = null;

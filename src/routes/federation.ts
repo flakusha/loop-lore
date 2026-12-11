@@ -22,7 +22,7 @@ import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, } from "../config/schema";
-import { getGossipOrigins, } from "../federation/gossip";
+import { getGossipOrigins, publicOriginOf, } from "../federation/gossip";
 import { resolveLocalActor, } from "../federation/local-webfinger";
 import { declaredWorkloadClasses, isRelayNode, } from "../federation/peer-capabilities";
 import { type PeerWorkTransport, } from "../federation/peer-work-client";
@@ -71,8 +71,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
     return app;
   }
 
-  const origin = config.server.publicOrigin ??
-    `${config.server.tls?.cert ? "https" : "http"}://${config.server.host}:${config.server.port}`;
+  const origin = publicOriginOf(config.server,);
 
   // RFC 6415 host-meta pointer. WebFinger itself lives at a fixed RFC 7033
   // path, so this document is a hint for legacy resolvers — it lists no

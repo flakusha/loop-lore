@@ -6,7 +6,8 @@
  *
  * Clock and fetch are injected — no real timers, no network.
  */
-import { beforeAll, describe, expect, test, } from "bun:test";
+import { afterEach, beforeAll, describe, expect, test, } from "bun:test";
+import { resetAdvertisedBindForTests, setAdvertisedBind, } from "../config/advertised-bind";
 import type { FederationPeerTrustConfig, } from "../config/schema";
 import { createLogger, } from "../logger";
 import {
@@ -69,19 +70,38 @@ function stubFetch(
 }
 
 describe("publicOriginOf", () => {
+  afterEach(() => {
+    resetAdvertisedBindForTests();
+  },);
+
   test("explicit publicOrigin wins", () => {
     const server = { host: "localhost", port: 3000, publicOrigin: "https://lore.example.com", };
     expect(publicOriginOf(server,),).toBe("https://lore.example.com",);
   });
 
-  test("https heuristic when a cert is configured", () => {
-    const server = { host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, };
-    expect(publicOriginOf(server,),).toBe("https://localhost:3000",);
+  test("https uses httpsPort when configured", () => {
+    const server = { host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, };
+    expect(publicOriginOf(server,),).toBe("https://localhost:3443",);
   });
 
   test("http fallback otherwise", () => {
     const server = { host: "localhost", port: 3000, };
     expect(publicOriginOf(server,),).toBe("http://localhost:3000",);
+  });
+
+  test("advertised bind ports win over the configured defaults", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(publicOriginOf({ host: "localhost", port: 3000, },),).toBe("http://localhost:41000",);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, httpsPort: 3443, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
+  });
+
+  test("advertised bind feeds the https port when httpsPort is unset", () => {
+    setAdvertisedBind({ httpPort: 41000, httpsPort: 41001, },);
+    expect(
+      publicOriginOf({ host: "localhost", port: 3000, tls: { key: "k", cert: "c", }, },),
+    ).toBe("https://localhost:41001",);
   });
 });
 

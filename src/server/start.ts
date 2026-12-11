@@ -6,6 +6,7 @@ import { serve, } from "bun";
 import { join, } from "node:path";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
 import { initAssistantQuota, } from "../assistant/quota/engine";
+import { setAdvertisedBind, } from "../config/advertised-bind";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
@@ -424,6 +425,10 @@ export async function start() {
   }
 
   serverLogger.info(`Docs  → http://${bindAddress}:${httpServer.port}/docs/`,);
+
+  // Publish the ports actually bound so origin derivation advertises the
+  // real listeners (ephemeral binds included) instead of configured defaults.
+  setAdvertisedBind({ httpPort: httpServer.port, httpsPort: httpsServer?.port, },);
 
   // Admin — seed system config defaults + wire DB log transport
   const { seedDefaults, } = await import("../admin/config");
