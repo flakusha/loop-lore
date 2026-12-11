@@ -43,6 +43,7 @@ import { join, } from "node:path";
 import { brotliCompressSync, constants, } from "node:zlib";
 import { EGUI_BUNDLE_DIR, EGUI_STAMP_FILE, writeEguiStamp, } from "../src/build/egui-artifact";
 import { jsonParseOr, } from "../src/utils/safe-json";
+import { applyCargoTargetDir, } from "./cargo-target-dir.mjs";
 import { pinnedWasmBindgenVersion, REPO_ROOT, WASM_TARGET, } from "./native/shared";
 import { ensureWasmToolchain, type WasmToolchain, } from "./native/toolchain";
 
@@ -293,6 +294,9 @@ function writeBrotliVariant(): void {
 
 async function main(): Promise<void> {
   console.log("=== build:egui ===",);
+  // Per-driver cargo target dir (explicit CARGO_TARGET_DIR wins): keeps a
+  // concurrent check/finalize driver off this build's target lock.
+  applyCargoTargetDir();
   if (!existsSync(join(CRATE_DIR, "Cargo.toml",),)) {
     degrade(`${CRATE_DIR}/Cargo.toml missing`,);
   }

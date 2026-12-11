@@ -74,6 +74,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Changed
 
+- **Cargo builds use a per-driver target directory** — the parallel check runner and the native/egui build stages now derive a default `CARGO_TARGET_DIR` of `<tmpdir>/cargo-<run-id>` (the check runner passes its `RUN_ID`; standalone callers fall back to the pid), so two concurrent check/finalize drivers no longer serialize on the shared target-dir lock while the rustc wasm overlay and wasm-bindgen installs stay shared. An explicitly exported `CARGO_TARGET_DIR` still wins untouched.
 - **The check runner generates missing plan artifacts before the sweep** — a fresh worktree has none of the gitignored generated `.plan/` artifacts, so the runner now runs `bun run plan:artifacts` once before the gates whenever a selected gate reads them, making the advisory plan-freshness gates report real staleness instead of a guaranteed miss.
 - **Server-rendered templates escape through `Bun.escapeHTML`** — the canonical server helper (`src/routes/views/escape-html.ts`) and the attribute variants in the character edit form, the auth error pages and the chat export now delegate to the runtime escaper, which encodes the apostrophe (`&#x27;`) in addition to `& < > "`; the duplicate per-file escape tables are deleted, and the dual-context Alpine attribute escaper stays hand-rolled because `Bun.escapeHTML` does not cover the backslash/newline handling its JS-string half needs.
 - **Lore entries compete for the prompt budget by relevance** — when the admitted lore exceeds `prompt.loreTokenBudget` (default 1024), entries of equal priority are now ranked by the number of selective keys they matched in the conversation before insertion order decides, so the most conversation-relevant lore survives the cap instead of the earliest-defined row; output is unchanged while everything fits.
@@ -219,6 +220,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **The fallback identity resolver honours bearer tokens and CSRF is decided once per request** — `resolveUserIdFromRequest` (the export and export-stream fallback when the global auth derive did not resolve a user) read only the `ll_token` cookie, so a presented `Authorization: Bearer` token was ignored and, on an instance that does not require auth, the request was silently attributed to the solo identity; it now takes the bearer first and the cookie second, like the main auth path. The CSRF plugin also computes its decision once per request instead of separately in the before and after hooks.
 - **World-state and chat/GM config bodies are bounded at the edge** — the NPC-state PUT now accepts `knowledge`/`relationships`/`schedule` only as a JSON object of at most 256 properties (it previously took any JSON value), the location-state PUT accepts `npcsPresent`/`itemsAvailable`/`hazards` only as a list of at most 200 strings of 255 characters, and a world-state snapshot's `turnId`/`messageId` must be UUIDs like the rows they reference — a non-matching value is a 422 before anything is written. In the GM config, the per-actor `actorModels` record takes the same 256/128-character model and provider caps as `llmConfig` (at most 200 actors, like `turnPriority`), `humanGM.actorId` is capped at 256 characters and `vnTypewriterSpeed` must sit in the settings slider's 10–120 ms-per-character range; in the chat update body, quick-reply buttons are capped at 200 rows of a 255-character label and a 5000-character command, and `autonomyConfig` at 256 properties.
 - **Assistant-to-character impersonation** — an assistant participant can now play a character the same way a user can: `/impersonate <character>` (and `/impersonate off`) issued by an assistant sets or clears the impersonation on the assistant's own participant row through the shared participants service, guarded by the same chat-manager rule as the user leg (the driving principal must be a chat owner or admin), the character must be a participant of the chat, and the one-holder-per-world/location/timeline guard applies across both legs; the impersonate route accepts a typed `assistantActorId` for the assistant leg and leaves the user-persona leg unchanged.
+
 
 ## [1.0.0] - 2026-11-18
 
@@ -403,6 +405,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
+
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.
@@ -438,6 +441,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - Lint debt resolved across `src` (156 files), eslint config + example configs shipped.
 
 - In-range dependency bumps (kysely, smol-toml, js-yaml, alpine, eslint, unicorn, typescript-eslint, etc.).
+
 
 ### Fixed
 
@@ -593,6 +597,7 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Image-edit input images reach ComfyUI as uploaded bytes** — the ComfyUI image-edit provider now uploads every `image`-typed parameter (`input_image`, `mask_image`, `control_image`) before the workflow is built and substitutes the name ComfyUI stored the bytes under, so a `LoadImage` node no longer names a file the server never uploaded. The parameter carries the ASSET ID of an image the caller owns: the provider checks the owner, decrypts with the chat key when the asset is encrypted, and reads the bytes through the asset row — a path on the server is never opened. The run body is validated against one shared TypeBox schema (`src/validation/schemas/image-edit.ts`): the route declares it as its `body:` — so the served OpenAPI document carries the contract — and `handleRun` applies the same validator, which covers the chain-run executor that calls the handler directly.
 
+
 ### Removed
 
 - **Dead `src/actors/` layer** — deleted the directory: 11 files with zero importers, surfaced by the widened knip scan, including a third parallel actor-items implementation (`src/actors/actor-items.ts`) alongside `src/services/actor-items.ts` and `src/services/actor-items/`.
@@ -676,3 +681,4 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 - **The `/caption` command no longer trusts an unchecked response-body cast** — the caption route response is parsed with the shared safe JSON helper and narrowed before `error`/`data` are read, so a non-JSON body, a JSON array, or an unexpected object shape fails as a malformed response instead of being read as an empty caption list.
 - **Translation target no longer hijacked by prose containing `to`** — the positional `/translate <text> to <lang>` parse scans BACKWARDS over every `to` until one whose following word is a language (catalog code, display name like `French`, or well-formed BCP-47), so later prose `to X` no longer blanks the whole parse, and otherwise falls through to the `<lang> <text>` forms; the per-locale service paths (`message-translations`, auto-translate) now pass the target locale as a named arg instead of a positional, so `"Welcome to the village"` can no longer translate to `the` and cache the garbage row.
 - **PNG card import caps text-chunk inflation and reads iTXt per spec** — compressed `zTXt`/`iTXt` payload is inflated under a 32 MiB per-chunk and 128 MiB per-file cap (clear error past either, mirroring the CHARX import limits), so a tiny highly-compressible upload can no longer expand into gigabytes of heap; the `iTXt` reader now parses compression method and compression flag in the spec order after the null-terminated keyword, treats method 0 + flag 1 as zlib-compressed, and starts the language-tag scan at the correct offset, so spec-compliant compressed iTXt cards import instead of decoding to latin1 garbage.
+

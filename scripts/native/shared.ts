@@ -42,12 +42,16 @@ export function pinnedWasmBindgenVersion(): string | null {
 export const DIST_BASE = "https://static.rust-lang.org/dist";
 
 /**
- * Shared build-scratch root: the cargo `CARGO_TARGET_DIR` default, from the
- * platform temp dir (`tmpdir()`, `/tmp/cargo` on Linux — the operator shared
- * scratch). Build outputs never live under the repo `.tmp/` — that tree is
- * the check-runner/report cache, and a repo-local overlay would re-download
- * once per worktree. `CARGO_TARGET_DIR` overrides the default; set it
- * consistently at build and runtime.
+ * Shared build-scratch root for the rustc wasm std overlay and the
+ * wasm-bindgen CLI install, under the platform temp dir (`tmpdir()`,
+ * `<tmpdir>/cargo` on Linux — the operator shared scratch). These are
+ * install-once, read-mostly assets deliberately SHARED across drivers so a
+ * concurrent check/finalize run never re-downloads the toolchain. It is NOT
+ * the cargo compile target dir any more: cargo builds resolve their
+ * `CARGO_TARGET_DIR` per driver via `scripts/cargo-target-dir.mjs`
+ * (`applyCargoTargetDir`), so parallel drivers stop contending on the shared
+ * target-dir lock while installs stay shared. `CARGO_TARGET_DIR` overrides
+ * the whole root; set it consistently at build and runtime.
  */
 export const BUILD_SCRATCH_ROOT = process.env.CARGO_TARGET_DIR ?? join(tmpdir(), "cargo",);
 
