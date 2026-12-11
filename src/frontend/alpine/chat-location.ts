@@ -5,6 +5,7 @@
 // Drives existing endpoints only; no access-check logic modified.
 import { safeResponseJson, } from "../../utils";
 import { deriveLocationAmbience, NEUTRAL_AMBIENCE, } from "./chat/location-ambience";
+import { type LocationJoinableChat, normalizeJoinableChats, } from "./chat/location-joinable";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, } from "./json";
@@ -43,12 +44,7 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
   _chatRecentLocationChanged: false,
   _locationBusy: false,
   _locationFlagTimer: null as ReturnType<typeof setTimeout> | null,
-  _locationJoinableChats: [] as {
-    chatId: string;
-    chatName: string;
-    participantCount: number;
-    lastActiveAt: string | null;
-  }[],
+  _locationJoinableChats: [] as LocationJoinableChat[],
 
   toggleLocationPanel() {
     this._locationOpen = !this._locationOpen;
@@ -247,20 +243,9 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
         return;
       }
 
-      const body = await safeResponseJson(res,) as any;
+      const body = await safeResponseJson(res,);
       if (body === null) { throw new Error("Malformed JSON response",); }
-      const data = Array.isArray(body,)
-        ? body
-        : (body as {
-          data?: { chatId: string; chatName: string; participantCount: number; lastActiveAt: string | null }[];
-        }).data ?? [];
-
-      this._locationJoinableChats = Array.from(data, (r,) => ({
-        chatId: r.chatId as string,
-        chatName: r.chatName as string,
-        participantCount: (r.participantCount as number) ?? 0,
-        lastActiveAt: (r.lastActiveAt as string | null) ?? null,
-      }),);
+      this._locationJoinableChats = normalizeJoinableChats(body,);
     } catch (error) {
       log.warn("loadLocationJoinable failed", { error: String(error,), },);
       this._locationJoinableChats = [];
