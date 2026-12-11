@@ -91,6 +91,33 @@ describe("federation.nodeRole", () => {
     expect(readPeerWorkErrorCode(await work.json(),),).toBe(PeerWorkErrorCode.RelayNoNextHop,);
   });
 
+  test("relay refuses mesh content envelopes: registry-only forwarder", async () => {
+    fixture = await createTestDb();
+    const body = JSON.stringify({
+      senderOrigin: "https://peer.example",
+      contentHash: "hash-1",
+      sizeBytes: 12,
+    },);
+
+    const request = () =>
+      new Request("http://localhost/api/mesh-reserve", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body,
+      },);
+
+    const relay = federationRoutes({ config: config("relay",), database: fixture.db as Db, },);
+    const refused = await relay.handle(request(),);
+    expect(refused.status,).toBe(403,);
+    expect(await refused.json(),).toMatchObject({ code: "FORBIDDEN", },);
+    expect(
+      await fixture.db.selectFrom("mesh_reservations",).selectAll().execute(),
+    ).toHaveLength(0,);
+
+    const instance = federationRoutes({ config: config("instance",), database: fixture.db as Db, },);
+    expect((await instance.handle(request(),)).status,).not.toBe(403,);
+  });
+
   test("default instance role still advertises its declared classes", async () => {
     fixture = await createTestDb();
     const app = federationRoutes({ config: config("instance",), database: fixture.db as Db, },);
