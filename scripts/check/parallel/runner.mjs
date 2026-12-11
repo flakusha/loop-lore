@@ -11,6 +11,7 @@
  */
 
 import { applyCargoTargetDir, } from "../../cargo-target-dir.mjs";
+import { freeSpaceWarning, } from "../free-space.mjs";
 import { DEFAULT_GATE_TIMEOUT_MS, runGateWithTimeout, } from "../gate-timeout.mjs";
 import { MAX_OUTPUT_CHARS, PROJECT_ROOT, TEST_POOL, } from "./config.mjs";
 import { noopReason, } from "./context.mjs";
@@ -282,7 +283,7 @@ async function runPool(entries, slots,) {
   return results;
 }
 
-export async function runAllChecks() {
+export async function runAllChecks(notes = [],) {
   // One cargo target dir per WORKTREE (hash of PROJECT_ROOT), not per run:
   // gate children (the Rust clippy/fmt/test gates and any build stage they
   // invoke) inherit this through the environment, so a concurrent finalize in
@@ -290,6 +291,10 @@ export async function runAllChecks() {
   // on the shared target lock, while re-runs of this worktree stay warm.
   // Explicit CARGO_TARGET_DIR wins; see scripts/cargo-target-dir.mjs.
   applyCargoTargetDir(PROJECT_ROOT,);
+  // Advisory (never gating): when the filesystem holding this worktree's
+  // cargo target dir is low on space, say so once near the banner and record
+  // the note in the report's nonBlocking channel. Nothing is ever deleted.
+  const freeSpaceNote = freeSpaceWarning(process.env.CARGO_TARGET_DIR,);
   const allEntries = Object.entries(checks,);
   const lightEntries = allEntries.filter(([name,],) => !TEST_POOL_NAMES.has(name,) && !SOLO_GATE_SET.has(name,));
   const testEntries = allEntries.filter(([name,],) => TEST_POOL_NAMES.has(name,));
@@ -303,6 +308,10 @@ export async function runAllChecks() {
   console.log(
     `Running ${total} checks: light pool concurrency=${JOBS}, test pool concurrency=${TEST_POOL}, then ${soloEntries.length} solo gate(s) (override: --jobs N / CHECK_JOBS=N, CHECK_TEST_POOL=N)...\n`,
   );
+  if (freeSpaceNote !== undefined) {
+    console.warn(freeSpaceNote.message,);
+    notes.push(freeSpaceNote,);
+  }
   const lightResults = await runPool(lightEntries, JOBS,);
   const testResults = await runPool(testEntries, TEST_POOL,);
   const soloResults = [];

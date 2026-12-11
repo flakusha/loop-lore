@@ -129,10 +129,12 @@ async function main(args,) {
     selectedGateNames: Object.keys(checks,),
   },);
 
-  const results = await runAllChecks();
+  // The free-space advisory (pushed inside runAllChecks, right after the
+  // cargo target dir is resolved) and the post-sweep notes share one channel.
+  const nonBlocking = [];
+  const results = await runAllChecks(nonBlocking,);
   const failed = reportResults(results,);
 
-  const nonBlocking = [];
   await runNonBlockingChecks(nonBlocking,);
 
   writeReport(buildReport({

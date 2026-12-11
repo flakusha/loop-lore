@@ -41,7 +41,8 @@ import { spawnSync, } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, statSync, } from "node:fs";
 import { join, } from "node:path";
 import { jsonParseOr, } from "../src/utils/safe-json";
-import { applyCargoTargetDir, } from "./cargo-target-dir.mjs";
+import { applyCargoTargetDir, cargoTargetDir, } from "./cargo-target-dir.mjs";
+import { freeSpaceWarning, } from "./check/free-space.mjs";
 import { REPO_ROOT, } from "./native/shared";
 import { ensureWasmToolchain, } from "./native/toolchain";
 
@@ -208,6 +209,9 @@ function main(): void {
   // target lock while re-runs in this worktree stay warm. REPO_ROOT keys the
   // same directory the check runner derives, so both share one warm dir.
   applyCargoTargetDir(REPO_ROOT,);
+  // Advisory only — never gates the build; see scripts/check/free-space.mjs.
+  const freeSpaceNote = freeSpaceWarning(cargoTargetDir(REPO_ROOT,),);
+  if (freeSpaceNote !== undefined) { console.warn(freeSpaceNote.message,); }
   const cdylibOk = buildNativeCdylib();
   const wasmOk = buildWasm();
   if (!cdylibOk || !wasmOk) {
