@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Tests for admin users routes (list/get/update role/delete).
  */
@@ -8,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
+import type { Db, } from "../../db";
 import type { DB, } from "../../db/schema";
 import { REDACTED_MARKER, } from "../../integrations/secrets";
 import { createTestDb, type TestDb, } from "../../test-utils/create-test-db";
@@ -291,5 +291,35 @@ describe("admin users last-admin guard atomicity", () => {
     } finally {
       tdb.sqlite.close();
     }
+  });
+});
+
+describe("admin users last-admin guard count parsing", () => {
+  /**
+   * @param count - the aggregate count the stubbed query reports
+   * @returns a database stub whose remaining-admin aggregate is `count`
+   */
+  function stubAdminCountDb(count: unknown,): Db {
+    let call = 0;
+    const builder = (result: unknown,) => {
+      const chain: Record<string, unknown> = {};
+      chain.select = () => chain;
+      chain.where = () => chain;
+      chain.executeTakeFirst = async () => result;
+      return chain;
+    };
+
+    return {
+      fn: { count: () => ({ as: () => ({ count: true, }), }), },
+      selectFrom: () => {
+        call += 1;
+        return builder(call === 1 ? { role: "admin", } : { count, },);
+      },
+    } as unknown as Db;
+  }
+
+  test("refuses the demotion when the remaining-admin count is not numeric", async () => {
+    expect(await wouldRemoveLastAdmin(stubAdminCountDb("not-a-number",), "target",),).toBe(true,);
+    expect(await wouldRemoveLastAdmin(stubAdminCountDb(Number.NaN,), "target",),).toBe(true,);
   });
 });
