@@ -141,6 +141,25 @@ const LEDGER_ROW: LedgerRow = {
   quotaResetAt: Date.parse("2026-01-01T00:00:00.000Z",),
 };
 
+const REPORT = {
+  id: "r-1",
+  ts: "2026-12-11T12:00:00Z",
+  source: "exec_provider",
+  category: "tool_failure",
+  tool: "git",
+  attempt: 1,
+  max_attempts: 3,
+  detail: "command failed",
+  duration_ms: 120,
+  profile: "omp-main",
+  branch: "dev",
+  git_sha: "abc123",
+  instance_id: "inst-1",
+  dedupe_key: "k1",
+  count: 1,
+  last_seen: "2026-12-11T12:00:01Z",
+};
+
 /** One sandbox row, enough to make the read-only pane observable. */
 const FILES: SandboxFilesView = {
   root: "tree/harness-tui-1207/.harness/r-1",
@@ -174,6 +193,7 @@ function route(
   settings: SettingsView = SETTINGS,
   ledger: LedgerRow[] = [LEDGER_ROW,],
   files: SandboxFilesView = FILES,
+  reports: import("./api-types").ReportRow[] = [],
   fileCalls: string[] = [],
 ): void {
   setFetch(
@@ -185,6 +205,7 @@ function route(
       if (url.includes("/models",)) { return ok({ items: models, } as T,); }
       if (url.includes("/settings",)) { return ok(settings as T,); }
       if (url.includes("/ledger",)) { return ok({ items: ledger, } as T,); }
+      if (url.includes("/reports",)) { return ok({ items: reports, total: reports.length, } as T,); }
       if (url.includes("/files",)) {
         fileCalls.push(url,);
         return ok(files as T,);
@@ -532,6 +553,37 @@ describe("HarnessView", () => {
     expect(view.getSettings(),).toEqual(SETTINGS,);
   });
 
+  it("renders the reports pane and Tab reaches it (read-only)", async () => {
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, [REPORT as never,],);
+    const posts: string[] = [];
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => {
+      posts.push(`${init?.method ?? "GET"} ${new URL(String(input,),).pathname}`,);
+      return new Response('{"ok":true}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    expect(view.getReports(),).toHaveLength(1,);
+    for (let i = 0; i < 7; i++) { view.handleInput("\t",); }
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("Reports ←",);
+    expect(rows,).toContain("exec_provider/tool_failure",);
+    expect(rows,).toContain("git",);
+
+    for (const key of ["a", "d", "x", "e", "n", "\r",]) {
+      view.handleInput(key,);
+    }
+
+    await tick();
+    expect(posts,).toEqual([],);
+  });
+
   it("Tab reaches the raw ledger pane; no key posts a write", async () => {
     route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,],);
     const posts: string[] = [];
@@ -566,7 +618,7 @@ describe("HarnessView", () => {
 
   it("f opens the highlighted run's sandbox on demand; no auto-load or posts", async () => {
     const fileCalls: string[] = [];
-    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, fileCalls,);
+    route(RUNS, [], [], [], [], SETTINGS, [LEDGER_ROW,], FILES, [], fileCalls,);
     const posts: string[] = [];
     globalThis.fetch = (async (
       input: string | URL | Request,
@@ -606,7 +658,7 @@ describe("HarnessView", () => {
 
   it("f in another pane never opens the sandbox or changes focus", async () => {
     const fileCalls: string[] = [];
-    route(RUNS, [ASK,], undefined, undefined, undefined, SETTINGS, [LEDGER_ROW,], FILES, fileCalls,);
+    route(RUNS, [ASK,], undefined, undefined, undefined, SETTINGS, [LEDGER_ROW,], FILES, [], fileCalls,);
     const view = build();
     view.show();
     await view.refresh();
@@ -656,9 +708,9 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("n",);
     expect(view.isEnqueuePromptOpen(),).toBe(true,);
-    expect(stripRows(view.render(80,),).join("\n",),).toContain("profile:",);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("profile (required):",);
 
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "", "", "",],);
     await tick(2,);
 
     expect(posts,).toEqual([{
@@ -689,7 +741,7 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room", "", "", "", "",],);
     await tick(2,);
 
     expect(posts,).toEqual(["POST",],);
@@ -715,7 +767,7 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first", "", "", "", "",],);
     await inFlight;
 
     view.handleInput("n",);
@@ -724,6 +776,120 @@ describe("HarnessView", () => {
     release();
     await tick(2,);
     expect(posts,).toBe(1,);
+  });
+
+  it("includes optional enqueue fields and omits empty ones", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: { path: string; body: unknown }[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      posts.push({
+        path: new URL(String(input,),).pathname,
+        body: JSON.parse(String(init?.body ?? "{}",),),
+      },);
+
+      return new Response('{"batchId":"b-3","turnIds":["t-3"]}', {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "gpt-5", "high", "7", "wt-1",],);
+    await tick(2,);
+
+    expect(posts,).toEqual([{
+      path: "/api/v1/harness/queue",
+      body: {
+        turns: [{
+          profile: "omp-main",
+          prompt: "do the thing",
+          chatId: "chat-9",
+          actorId: "actor-9",
+          model: "gpt-5",
+          effort: "high",
+          priority: 7,
+          worktreeRef: "wt-1",
+        },],
+      },
+    },],);
+
+    expect(view.isEnqueuePromptOpen(),).toBe(false,);
+  });
+
+  it("rejects invalid effort and re-asks the same field", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: unknown[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit,) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"batchId":"b-4","turnIds":["t-4"]}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "gpt-5",],);
+    for (const ch of "ultra") { view.handleInput(ch,); }
+    view.handleInput("\r",);
+    await tick(2,);
+
+    expect(posts,).toEqual([],);
+    expect(view.isEnqueuePromptOpen(),).toBe(true,);
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("effort must be one of: low, medium, high",);
+    expect(rows,).toContain("effort (optional: low|medium|high):",);
+
+    // recover with a valid value, then finish remaining optional fields
+    for (const ch of "low") { view.handleInput(ch,); }
+    view.handleInput("\r",);
+    submitEnqueue(view, ["", "",],);
+    await tick(2,);
+
+    expect(posts,).toEqual(["POST",],);
+    expect(view.isEnqueuePromptOpen(),).toBe(false,);
+  });
+
+  it("rejects invalid priority and re-asks the same field", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: unknown[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit,) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"batchId":"b-5","turnIds":["t-5"]}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "high",],);
+    for (const ch of "nope") { view.handleInput(ch,); }
+    view.handleInput("\r",);
+    await tick(2,);
+
+    expect(posts,).toEqual([],);
+    expect(view.isEnqueuePromptOpen(),).toBe(true,);
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("priority must be a safe integer",);
+    expect(rows,).toContain("priority (optional: integer):",);
+
+    for (const ch of "3") { view.handleInput(ch,); }
+    view.handleInput("\r",);
+    submitEnqueue(view, ["",],);
+    await tick(2,);
+
+    expect(posts,).toEqual(["POST",],);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 680
+// size-allow: 760
 /**
  * TUI Harness View (pi-tui)
  *
@@ -45,6 +45,7 @@ import { PendingEscalations, } from "./escalations";
 import { FILES_KEY, HarnessFiles, } from "./harness-files";
 import { HarnessLedger, } from "./harness-ledger";
 import { HarnessModels, } from "./harness-models";
+import { HarnessReports, } from "./harness-reports";
 import { HarnessSettings, } from "./harness-settings";
 import { APPROVE_KEY, DENY_KEY, PendingPermissions, } from "./pending-requests";
 import { CANCEL_KEY, ENQUEUE_KEY, TurnQueue, } from "./turn-queue";
@@ -64,6 +65,7 @@ export {
   loadModels,
   loadPendingPermissions,
   loadQueue,
+  loadReports,
   loadRunDetail,
   loadRuns,
   loadSandboxFiles,
@@ -79,9 +81,47 @@ export { CANCEL_KEY, ENQUEUE_KEY, } from "./turn-queue";
 export type { HarnessRunDetail, HarnessRunSummary, HarnessStats, } from "./types";
 
 const RUN_LIMIT = 25;
-/** The canonical required fields, asked for in this order by the enqueue prompt. */
-const ENQUEUE_FIELDS = ["profile", "chatId", "actorId", "prompt",] as const;
+/** Required fields first, then optional fields (empty = omitted). */
+const ENQUEUE_FIELDS = [
+  "profile",
+  "chatId",
+  "actorId",
+  "prompt",
+  "model",
+  "effort",
+  "priority",
+  "worktreeRef",
+] as const;
+
 type EnqueueField = typeof ENQUEUE_FIELDS[number];
+const ENQUEUE_REQUIRED: Record<EnqueueField, boolean> = {
+  profile: true,
+  chatId: true,
+  actorId: true,
+  prompt: true,
+  model: false,
+  effort: false,
+  priority: false,
+  worktreeRef: false,
+};
+
+const ENQUEUE_EFFORTS: Record<string, true> = { low: true, medium: true, high: true, };
+
+function enqueuePromptLabel(field: EnqueueField,): string {
+  const hint = ENQUEUE_REQUIRED[field]
+    ? "required"
+    : field === "effort"
+    ? "optional: low|medium|high"
+    : field === "priority"
+    ? "optional: integer"
+    : "optional";
+
+  return `${field} (${hint}): `;
+}
+
+function emptyEnqueueDraft(): Record<EnqueueField, string> {
+  return { profile: "", chatId: "", actorId: "", prompt: "", model: "", effort: "", priority: "", worktreeRef: "", };
+}
 
 /** Construction options for {@link HarnessView}. */
 export interface HarnessViewOptions {
@@ -114,12 +154,7 @@ export class HarnessView implements Component, Focusable {
   /** Which canonical field the inline enqueue prompt is collecting, when open. */
   private enqueueField: number | null = null;
   /** Raw typed values; the route owns all validation and authorization. */
-  private enqueueDraft: Record<EnqueueField, string> = {
-    profile: "",
-    chatId: "",
-    actorId: "",
-    prompt: "",
-  };
+  private enqueueDraft: Record<EnqueueField, string> = emptyEnqueueDraft();
   /** Last enqueue refusal, rendered beside the queue block. */
   private enqueueError: string | null = null;
   /** True while an enqueue POST is in flight. */
@@ -134,10 +169,13 @@ export class HarnessView implements Component, Focusable {
   private readonly settings: HarnessSettings;
   /** Raw usage ledger rows, in insertion order. */
   private readonly ledger: HarnessLedger;
+  /** Read-only tooling failure reports. */
+  private readonly reports: HarnessReports;
   /** Read-only one-level sandbox listing of the selected run. */
   private readonly files: HarnessFiles;
   /** Which list owns the Up/Down cursor. */
-  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" | "files" = "runs";
+  private focus: "runs" | "pending" | "queue" | "escalations" | "models" | "settings" | "ledger" | "reports" | "files" =
+    "runs";
   private visibleFlag = false;
   /** Bumped by every refresh so an older load cannot paint over a newer one. */
   private refreshSeq = 0;
@@ -163,6 +201,7 @@ export class HarnessView implements Component, Focusable {
     this.models = new HarnessModels();
     this.settings = new HarnessSettings();
     this.ledger = new HarnessLedger();
+    this.reports = new HarnessReports();
     this.files = new HarnessFiles(() => this.requestRender());
     this.menu = new MenuList({
       rows: () => this.rows,
@@ -196,11 +235,11 @@ export class HarnessView implements Component, Focusable {
   /** Open the prompt on the first canonical field; one POST per completed form. */
   private startEnqueue(): void {
     if (this.submitting || this.enqueueField !== null) { return; }
-    this.enqueueDraft = { profile: "", chatId: "", actorId: "", prompt: "", };
+    this.enqueueDraft = emptyEnqueueDraft();
     this.enqueueError = null;
     this.enqueueField = 0;
     this.enqueueInput.setValue("",);
-    this.enqueueInput.prompt = `${ENQUEUE_FIELDS[0]}: `;
+    this.enqueueInput.prompt = enqueuePromptLabel(ENQUEUE_FIELDS[0]!,);
   }
 
   /** Commit one field, then ask for the next or POST the finished body. */
@@ -208,12 +247,32 @@ export class HarnessView implements Component, Focusable {
     if (this.enqueueField === null) { return; }
     const field = ENQUEUE_FIELDS[this.enqueueField];
     if (field === undefined) { return; }
-    this.enqueueDraft[field] = this.enqueueInput.getValue();
+    const value = this.enqueueInput.getValue();
+    if (field === "effort" && value !== "" && !ENQUEUE_EFFORTS[value]) {
+      this.enqueueError = "effort must be one of: low, medium, high (or empty)";
+      this.enqueueInput.setValue("",);
+      return;
+    }
+
+    if (field === "priority" && value !== "" && !/^-?\d+$/.test(value,)) {
+      this.enqueueError = "priority must be a safe integer (or empty)";
+      this.enqueueInput.setValue("",);
+      return;
+    }
+
+    if (field === "priority" && value !== "" && !Number.isSafeInteger(Number(value,),)) {
+      this.enqueueError = "priority must be a safe integer (or empty)";
+      this.enqueueInput.setValue("",);
+      return;
+    }
+
+    this.enqueueDraft[field] = value;
+    this.enqueueError = null;
     const next = this.enqueueField + 1;
     if (next < ENQUEUE_FIELDS.length) {
       this.enqueueField = next;
       this.enqueueInput.setValue("",);
-      this.enqueueInput.prompt = `${ENQUEUE_FIELDS[next]}: `;
+      this.enqueueInput.prompt = enqueuePromptLabel(ENQUEUE_FIELDS[next]!,);
       return;
     }
 
@@ -234,8 +293,13 @@ export class HarnessView implements Component, Focusable {
   private async enqueueQueued(): Promise<void> {
     if (this.submitting) { return; }
     this.submitting = true;
-    const { profile, chatId, actorId, prompt, } = this.enqueueDraft;
-    const payload: QueueEnqueuePayload = { turns: [{ profile, prompt, chatId, actorId, },], };
+    const { profile, chatId, actorId, prompt, model, effort, priority, worktreeRef, } = this.enqueueDraft;
+    const turn: QueueEnqueuePayload["turns"][number] = { profile, prompt, chatId, actorId, };
+    if (model !== "") { turn.model = model; }
+    if (effort === "low" || effort === "medium" || effort === "high") { turn.effort = effort; }
+    if (priority !== "") { turn.priority = Number(priority,); }
+    if (worktreeRef !== "") { turn.worktreeRef = worktreeRef; }
+    const payload: QueueEnqueuePayload = { turns: [turn,], };
 
     try {
       const result = await enqueueQueueTurn(payload, this.sessionToken,);
@@ -315,6 +379,13 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Ledger unavailable: ${escapeMarkup(ledgerError,)}{/red-fg}`,);
     }
 
+    body.push(...this.reports.render(inner, this.focus === "reports",),);
+
+    const reportsError = this.failure ? null : this.reports.loadError();
+    if (reportsError !== null) {
+      body.push(`{red-fg}Reports unavailable: ${escapeMarkup(reportsError,)}{/red-fg}`,);
+    }
+
     body.push(...this.files.render(inner, this.focus === "files",),);
 
     const filesError = this.failure ? null : this.files.loadError();
@@ -373,6 +444,8 @@ export class HarnessView implements Component, Focusable {
         : this.focus === "settings"
         ? "ledger"
         : this.focus === "ledger"
+        ? "reports"
+        : this.focus === "reports"
         ? "files"
         : "runs";
 
@@ -417,6 +490,10 @@ export class HarnessView implements Component, Focusable {
     } else if (this.focus === "ledger") {
       if (this.ledger.hasItems()) {
         this.ledger.handleInput(data,);
+      }
+    } else if (this.focus === "reports") {
+      if (this.reports.hasItems()) {
+        this.reports.handleInput(data,);
       }
     } else if (this.focus === "files") {
       if (this.files.hasView()) {
@@ -502,6 +579,9 @@ export class HarnessView implements Component, Focusable {
     await this.ledger.load(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
 
+    await this.reports.load(this.sessionToken,);
+    if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
+
     const usage = await loadUsage(this.sessionToken,);
     if (!this.visibleFlag || seq !== this.refreshSeq) { return; }
     this.usageLines = usage.ok ? tagsToAnsi(formatUsage(usage.data.items ?? [],),).split("\n",) : [];
@@ -568,6 +648,11 @@ export class HarnessView implements Component, Focusable {
   /** @returns the raw ledger rows, in insertion order */
   getLedger(): readonly LedgerRow[] {
     return this.ledger.getItems();
+  }
+
+  /** @returns the loaded tooling report rows */
+  getReports(): readonly import("./api").ReportRow[] {
+    return this.reports.getItems();
   }
 
   /** @returns the selected run's current sandbox listing, or null */

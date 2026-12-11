@@ -22,6 +22,8 @@ import type {
   HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessReportRowSchema,
+  HarnessReportsResponse,
   HarnessSandboxFilesSchema,
   HarnessSettingsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
@@ -79,6 +81,10 @@ export type SettingsProfile = SettingsView["profiles"][number];
 /** Ledger wire shapes, derived from the canonical admin schema. */
 export type LedgerRow = Static<typeof HarnessLedgerRowSchema>;
 export type LedgerView = Static<typeof HarnessLedgerResponse>;
+
+/** Tooling report wire shapes, derived from the canonical admin schema. */
+export type ReportRow = Static<typeof HarnessReportRowSchema>;
+export type ReportsView = Static<typeof HarnessReportsResponse>;
 
 /** Sandbox file wire shapes, derived from the canonical admin schema. */
 export type SandboxFilesView = Static<typeof HarnessSandboxFilesSchema>;

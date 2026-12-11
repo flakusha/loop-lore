@@ -13,6 +13,7 @@ import type {
   ModelsView,
   PendingPermissionsResponse,
   QueueView,
+  ReportsView,
   SandboxFilesView,
   SettingsView,
 } from "./api-types";
@@ -68,6 +69,17 @@ export async function loadLedger(
   sessionToken: string | undefined,
 ): Promise<HarnessFetchResult<LedgerView>> {
   return doFetch(`${API_BASE}/api/v1/harness/ledger`, sessionToken,);
+}
+
+/**
+ * Load tooling failure reports (read-only, newest first on the server).
+ * @param sessionToken - admin session token
+ * @returns the fetch result carrying the report rows
+ */
+export async function loadReports(
+  sessionToken: string | undefined,
+): Promise<HarnessFetchResult<ReportsView>> {
+  return doFetch(`${API_BASE}/api/v1/harness/reports?limit=50`, sessionToken,);
 }
 
 /**
