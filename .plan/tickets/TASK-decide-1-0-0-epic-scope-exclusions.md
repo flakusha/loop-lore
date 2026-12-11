@@ -6,6 +6,7 @@
 **Status:** Done
 **Scope:** Record bounded local multi-instance scope and gallery OUT recommendation
 **Priority:** high
+**Status Note (2026-12-11):** the operator folded the gallery enhancement family into the 1.0.0 release scope, superseding the "Gallery backlog: OUT of 1.0.0" ruling recorded below. The gallery tickets are re-scoped in their own files (see `FIXED-fold-gallery-1211.md`); the other two rulings in this ticket stand.
 **Effort:** Small
 
 **Summary:**
