@@ -45,6 +45,109 @@ const PHONE_VIEWPORTS = [
   { width: 360, height: 740, },
 ] as const;
 
+/** Minimum WCAG 2.5.5 target size in CSS px (both axes). */
+const MIN_TARGET_PX = 44;
+
+/**
+ * Interactive elements audited for target size. Mirrors the WCAG 2.5.5
+ * pointer-target set the phone shell can expose.
+ */
+const INTERACTIVE_SELECTOR = "a, button, input, select, textarea, [role='button'], [onclick]";
+
+interface TapTargetAudit {
+  checked: number;
+  /** Small targets that are deliberate, documented exceptions. */
+  exceptions: string[];
+  /** Small targets that violate the 44px rule. */
+  violations: string[];
+}
+
+/**
+ * Enable touch emulation on the page so Chromium reports
+ * `(hover: none) and (pointer: coarse)` and the coarse-pointer CSS in
+ * app.css actually applies. Without this the 44px rules are never exercised.
+ */
+async function enableCoarsePointer(page: Page,): Promise<void> {
+  const cdp = await page.context().newCDPSession(page,);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5, },);
+}
+
+/**
+ * Measure every visible interactive element in the chat shell and classify it
+ * as passing (>=44px both axes), an intentional exception, or a violation.
+ */
+async function auditTapTargets(page: Page,): Promise<TapTargetAudit> {
+  const coarse = await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)",).matches);
+  if (!coarse) { throw new Error("coarse-pointer emulation did not take effect",); }
+
+  return page.evaluate(
+    ({ selector, min, },) => {
+      const exceptions: string[] = [];
+      const violations: string[] = [];
+      let checked = 0;
+
+      const describe = (el: Element,) => {
+        const testid = el.getAttribute("data-testid",);
+        const type = el.getAttribute("type",);
+        const cls = String(el.className ?? "",).trim().split(/\s+/,).slice(0, 3,).join(".",);
+        const text = (el.textContent ?? "").trim().replace(/\s+/g, " ",).slice(0, 40,);
+        const owner = el.closest("[data-testid]",)?.getAttribute("data-testid",);
+        return `${el.tagName.toLowerCase()}${type ? `[type=${type}]` : ""}${cls ? `.${cls}` : ""}${
+          testid ? ` testid=${testid}` : ""
+        }${owner && owner !== testid ? ` in=${owner}` : ""}${text ? ` "${text}"` : ""}`;
+      };
+
+      // WCAG 2.5.5 inline exception: a link inside a sentence/block of text.
+      const isInlineProseLink = (el: Element,) => {
+        if (el.tagName !== "A") { return false; }
+        if (getComputedStyle(el,).display !== "inline") { return false; }
+        const parentText = (el.parentElement?.textContent ?? "").trim();
+        const linkText = (el.textContent ?? "").trim();
+        return parentText.length > linkText.length;
+      };
+
+      // A native checkbox/radio keeps its small intrinsic box; when its
+      // wrapping <label> is itself a >=44px target, the label is what the
+      // user taps (clicking anywhere in it toggles the control).
+      const labelTargetSize = (el: Element,) => {
+        if (el.tagName !== "INPUT") { return null; }
+        const type = el.getAttribute("type",);
+        if (type !== "checkbox" && type !== "radio") { return null; }
+        const label = el.closest("label",);
+        if (!label) { return null; }
+        const rect = label.getBoundingClientRect();
+        return rect.width >= min && rect.height >= min
+          ? `${Math.round(rect.width,)}x${Math.round(rect.height,)}`
+          : null;
+      };
+
+      for (const el of document.querySelectorAll(selector,)) {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el,);
+        const visible = rect.width > 0 && rect.height > 0 && style.visibility !== "hidden" &&
+          style.display !== "none" && Number(style.opacity,) > 0;
+
+        if (!visible) { continue; }
+
+        checked += 1;
+        const size = `${Math.round(rect.width,)}x${Math.round(rect.height,)}`;
+        if (rect.width >= min && rect.height >= min) { continue; }
+        const labelSize = labelTargetSize(el,);
+        if (isInlineProseLink(el,)) {
+          exceptions.push(`${describe(el,)} [${size}] - inline prose link (WCAG 2.5.5 inline exception)`,);
+        } else if (labelSize) {
+          exceptions.push(`${describe(el,)} [${size}] - native control inside a ${labelSize} label target`,);
+        } else {
+          violations.push(`${describe(el,)} [${size}]`,);
+        }
+      }
+
+      return { checked, exceptions, violations, };
+    },
+    { selector: INTERACTIVE_SELECTOR, min: MIN_TARGET_PX, },
+  );
+}
+
 /**
  * Open the chat view at a phone viewport and select the seeded solo chat.
  * The viewport is set BEFORE navigation so every tier renders mobile-first.
@@ -368,4 +471,37 @@ describe("Phone viewport shell + offline outbox badge (theme-4 AC4)", () => {
       await page.close();
     }
   }, 60_000,);
+
+  // AC4 remaining leg: 44px coarse-pointer tap targets at a phone viewport.
+  // Each viewport is measured with touch emulation on, so the
+  // `(hover: none) and (pointer: coarse)` CSS in app.css actually applies.
+  test("chat shell meets 44px tap targets under a coarse pointer", async () => {
+    const page = await ctx.openPage();
+    const errors = trackPageErrors(page, { allowlist: SPEC_ALLOWLIST, },);
+
+    try {
+      for (const viewport of PHONE_VIEWPORTS) {
+        await openChatAtViewport(page, ctx.url, viewport,);
+        await closeChatList(page,);
+        await enableCoarsePointer(page,);
+
+        const audit = await auditTapTargets(page,);
+        console.log(
+          `[tap-audit viewport=${viewport.width}] checked=${audit.checked} exceptions=${audit.exceptions.length} violations=${audit.violations.length}`,
+        );
+
+        for (const exception of audit.exceptions) { console.log(`[tap-audit exception] ${exception}`,); }
+        expect(
+          audit.violations,
+          `viewport ${viewport.width}x${viewport.height}: interactive elements below ${MIN_TARGET_PX}px on a coarse pointer`,
+        ).toEqual([],);
+
+        expect(audit.checked,).toBeGreaterThan(0,);
+      }
+    } finally {
+      errors.assert();
+      errors.detach();
+      await page.close();
+    }
+  }, 90_000,);
 });

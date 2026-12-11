@@ -116,12 +116,24 @@ targets at a phone viewport (the browser spec asserts overflow only) and an
 assembly-level long-context budget measurement (current coverage is per-section
 budget math only).
 
+**Implementation note (2026-12-11, worktree pwa-tap-targets-1211):** the 44px
+coarse-pointer leg is now browser-asserted, not just CSS-present. The spec
+enables touch emulation through CDP (so `(hover: none) and (pointer: coarse)`
+matches), collects every visible `a, button, input, select, textarea,
+[role=button], [onclick]` in the chat shell at 375x667 and 360x740, and
+requires >=44x44 on both axes. Two exception classes are documented inline:
+inline prose links (WCAG 2.5.5 inline exception) and a native checkbox whose
+wrapping label is itself a 44x44 target. Fixed in the app.css coarse-pointer
+block: icon buttons and the hamburger were 44px tall but 12-36px wide, native
+controls without a component class (setup-banner dismiss, file input, context
+meter) and the skip link were 17-41px tall.
+
 **Acceptance Criteria:**
 
 - [x] AC4 — PWA shell shipped: manifest + service-worker offline fallback (`src/public/manifest.webmanifest`, `src/public/offline.html`, `src/frontend/pwa/sw.ts`, `src/frontend/pwa/sw-strategy.ts`, `src/frontend/pwa/register.ts`), unit-covered by `sw-strategy.test.ts` / `register.test.ts`.
 - [x] AC4 — queued sends survive offline→online and deliver in order: fresh isolated browser run of `tests/e2e/flows/browser/mobile-outbox.browser.ts` passes 3/3 (offline enqueue → reconnect drain → delivery).
 - [x] AC4 — <800px tiers: the chat shell renders with no horizontal overflow at 375px and 360px (same fresh run).
-- [ ] AC4 — 44px coarse-pointer tap targets verified on a phone viewport — unchecked: the browser spec asserts overflow only; the coarse-pointer 44px rules in `src/public/css/app.css` are not asserted at a phone viewport.
+- [x] AC4 — 44px coarse-pointer tap targets verified on a phone viewport: `tests/e2e/flows/browser/mobile-outbox.browser.ts` audits every visible interactive element at 375x667 and 360x740 under touch emulation (`(hover: none) and (pointer: coarse)`) and requires >=44x44 on both axes, with only documented WCAG 2.5.5 inline-prose and label-wrapped native-control exceptions; the coarse-pointer gaps for icon buttons, native controls, the context meter and the skip link were fixed in `src/public/css/app.css`.
 - [x] AC5 — the hardcoded 1024-token caps are replaced by a config budget plus a per-world context-share ratio (`src/assistant/prompt/budgets.ts` / `resolveSectionBudget`, `worlds.prompt_budget_ratio`), covered by `budgets.test.ts` plus the config-honored fixtures in `lore.test.ts` / `memories.test.ts`.
 - [ ] AC5 — prompt assembly stays within budget on a measured long-context fixture — unchecked: no assembly-level long-context measurement exists; current coverage is per-section budget math only.
 - [x] Tests passing — scoped suites green: browser spec 3 pass / 0 fail, unit suites 75 pass / 0 fail (6 files).

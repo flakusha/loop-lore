@@ -2776,6 +2776,26 @@ html {
   .battle-combatant {
     min-height: 44px;
   }
+  /* WCAG 2.5.5: icon-only and compact controls must also be 44px wide. */
+  .btn,
+  .btn-icon,
+  .hamburger,
+  .notification-bell__btn,
+  .skip-to-content {
+    min-width: 44px;
+  }
+  /* Native controls without a component class (setup banner dismiss, file
+     inputs, meters) still need a 44px tap target on touch. */
+  button,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select,
+  textarea {
+    min-height: 44px;
+  }
+  .notification-bell__btn,
+  .skip-to-content {
+    min-height: 44px;
+  }
   .nav-item {
     align-items: center;
   }
