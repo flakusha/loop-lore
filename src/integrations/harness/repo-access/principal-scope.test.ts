@@ -18,14 +18,13 @@ import {
   assertParamsWithinPrincipalScope,
   isTurnWorktreeRef,
   isUnderCanonicalTreeDir,
+  isUnderTreeDir,
   type RepoAccessPrincipal,
   resolveScopeRoot,
   resolveTurnWorktreeRoot,
   setRepoScopeRootDetectorForTests,
   setTurnWorktreeListerForTests,
-  isUnderTreeDir,
 } from "./principal-scope";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -86,6 +85,7 @@ describe("isUnderTreeDir — separator-parameterised tree/ confinement", () => {
     expect(isUnderTreeDir("/repo", "/repo", "/",),).toBe(false,);
   });
 });
+
 describe("resolveScopeRoot — per-kind matrix", () => {
   it("internal-service resolves the repo worktree root", async () => {
     const r = await resolveScopeRoot(internal,);

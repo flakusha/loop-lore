@@ -133,6 +133,7 @@ function detectRepoRoot(): string {
 export function isUnderTreeDir(root: string, resolved: string, separator: string = pathSep,): boolean {
   return resolved.startsWith(root + separator + "tree" + separator,);
 }
+
 /**
  * Resolve the scope root for one server-resolved principal (see the module
  * doc for the per-kind table). Denies are VALUES — never throws.
