@@ -254,4 +254,52 @@ describe("prompt assembly budget on a measured long-context fixture", () => {
     expect(assembled.messages.some((m,) => m.content.startsWith("turn-119",)),).toBe(true,);
     expect(assembled.messages.some((m,) => m.content.startsWith("turn-000",)),).toBe(false,);
   });
+
+  test("an oversized newest message is partially trimmed, not dropped", async () => {
+    const oversizedWorld = await insertWorlds(db, userId, "Oversized World",);
+    const oversizedChat = await insertChats(db, "Oversized chat", userId, {
+      world_id: oversizedWorld,
+      mode: "story",
+    } as never,);
+
+    await insertChatParticipants(db, oversizedChat, actorId,);
+
+    const base = Date.UTC(2026, 1, 1,);
+    await insertMessages(db, oversizedChat, actorId, MessageRole.User, "OLDEST turn", {
+      status: MessageStatus.Confirmed,
+      visibility: MessageVisibility.Visible,
+      created_at: new Date(base,).toISOString(),
+    },);
+
+    await insertMessages(db, oversizedChat, actorId, MessageRole.Assistant, `NEWEST ${"n".repeat(20_000,)}`, {
+      status: MessageStatus.Confirmed,
+      visibility: MessageVisibility.Visible,
+      created_at: new Date(base + 60_000,).toISOString(),
+    },);
+
+    const budget = 2_000;
+    const assembled = await withZeroRandom(() =>
+      new PromptAssembler(db,).assemble({
+        actorId,
+        chatId: oversizedChat,
+        modelId: "mock",
+        tokenBudget: budget,
+        config,
+      },)
+    );
+
+    expect(assembled.tokenCount,).toBeLessThanOrEqual(budget,);
+    expect(assembled.messages.some((m,) => m.content.startsWith("OLDEST",)),).toBe(false,);
+
+    const marked = assembled.messages.filter((m,) => m.content.startsWith("…[truncated]",));
+    expect(marked.length,).toBe(1,);
+    expect(marked[0]!.content.length,).toBeGreaterThan("…[truncated]\n".length,);
+    expect(marked[0]!.content.endsWith("n",),).toBe(true,);
+
+    const newestSection = assembled.sections.filter((s,) => s.name === "chatHistory").at(-1,);
+    expect(newestSection?.dropped,).toBe(false,);
+
+    const emitted = assembled.sections.filter((s,) => !s.dropped).reduce((sum, s,) => sum + s.tokens, 0,);
+    expect(emitted,).toBe(assembled.tokenCount,);
+  });
 });

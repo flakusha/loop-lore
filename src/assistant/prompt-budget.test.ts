@@ -9,6 +9,7 @@
  * kept sections. `compactPromptHistory` is local (extractive summary, no LLM).
  */
 import { describe, expect, test, } from "bun:test";
+import { estimateTokens, } from "../chat/token-utils";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import {
   applyBudgetDrops,
@@ -16,6 +17,7 @@ import {
   compactPromptHistory,
   dropOverBudgetSections,
   reorderPromptMessages,
+  trimHistoryToBudget,
 } from "./prompt-budget";
 import { SECTION_LOSSLESSNESS, } from "./prompt/types";
 import type { PromptSectionReport, } from "./prompt/types";
@@ -187,5 +189,129 @@ describe("compactHarnessRecallPrefix", () => {
     const capped = compactHarnessRecallPrefix(prefix, 0,);
     expect(capped.startsWith("<prior-harness-runs>",),).toBe(true,);
     expect(capped,).toContain("2 older runs omitted",);
+  });
+});
+
+// Partial trimming: an oversized boundary message is split, never dropped
+// whole, and the newest turn is never sacrificed for older text.
+describe("trimHistoryToBudget", () => {
+  const MARKER = "…[truncated]\n";
+
+  type Entry = { message: GenerationMessage; section: PromptSectionReport };
+
+  function history(content: string, role: GenerationMessage["role"] = "user",): Entry {
+    return {
+      message: msg(role, content,),
+      section: { name: "chatHistory", chars: content.length, tokens: estimateTokens(content,), dropped: false, },
+    };
+  }
+
+  function lockstep(
+    entries: Entry[],
+    extra: PromptSectionReport[] = [],
+  ): { messages: GenerationMessage[]; sections: PromptSectionReport[]; total: number } {
+    const messages = [...extra.map(() => msg("system", "extra",)), ...entries.map((e,) => e.message),];
+    const sections = [...extra, ...entries.map((e,) => e.section),];
+    const total = sections.reduce((sum, s,) => sum + (s.dropped ? 0 : s.tokens), 0,);
+    return { messages, sections, total, };
+  }
+
+  test("a generous budget leaves messages and sections byte-identical", () => {
+    const { messages, sections, total, } = lockstep([history("hello",), history("hi there", "assistant",),], [
+      section("system", 10,),
+    ],);
+
+    const before = structuredClone({ messages, sections, },);
+
+    const res = trimHistoryToBudget(messages, sections, total, 10_000,);
+
+    expect(res,).toEqual({ totalTokens: total, droppedTokens: 0, },);
+    expect(messages,).toEqual(before.messages,);
+    expect(sections,).toEqual(before.sections,);
+  });
+
+  test("drops whole oldest turns first, leaving newer turns untouched", () => {
+    const b = history("b".repeat(400,),);
+    const c = history("c".repeat(400,), "assistant",);
+    const { messages, sections, total, } = lockstep([history("a".repeat(400,),), b, c,],);
+
+    const res = trimHistoryToBudget(messages, sections, total, 250,);
+
+    expect(sections[0]?.dropped,).toBe(true,);
+    expect(sections[1]?.dropped,).toBe(false,);
+    expect(sections[2]?.dropped,).toBe(false,);
+    expect(messages[1]?.content,).toBe(b.message.content,);
+    expect(messages[2]?.content,).toBe(c.message.content,);
+    expect(res.totalTokens,).toBe(200,);
+  });
+
+  test("partially trims an oversized newest turn instead of dropping it", () => {
+    const newest = history(`NEWEST-${"n".repeat(1_996,)}`, "assistant",);
+    const original = newest.message.content;
+    const { messages, sections, total, } = lockstep([newest,],);
+
+    const res = trimHistoryToBudget(messages, sections, total, 100,);
+
+    expect(sections[0]?.dropped,).toBe(false,);
+    const content = messages[0]!.content;
+    expect(content.startsWith(MARKER,),).toBe(true,);
+    expect(content.length,).toBeGreaterThan(MARKER.length,);
+    expect(original.endsWith(content.slice(MARKER.length,),),).toBe(true,);
+    expect(sections[0]!.tokens,).toBe(estimateTokens(content,),);
+    expect(sections[0]!.chars,).toBe(content.length,);
+    expect(res.totalTokens,).toBeLessThanOrEqual(100,);
+  });
+
+  test("keeps only the marker when the budget holds just the marker", () => {
+    const markerTokens = estimateTokens(MARKER,);
+    const { messages, sections, total, } = lockstep([history("x".repeat(4_000,),),],);
+
+    const res = trimHistoryToBudget(messages, sections, total, markerTokens,);
+
+    expect(messages[0]!.content.startsWith(MARKER,),).toBe(true,);
+    expect(sections[0]!.tokens,).toBeLessThanOrEqual(markerTokens,);
+    expect(res.totalTokens,).toBeLessThanOrEqual(markerTokens,);
+  });
+
+  test("never splits a surrogate pair when trimming", () => {
+    const { messages, sections, total, } = lockstep([history("🙂".repeat(100,),),],);
+
+    trimHistoryToBudget(messages, sections, total, 10,);
+
+    const content = messages[0]!.content;
+    const lone = /(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF]))|(?:(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/;
+    expect(lone.test(content,),).toBe(false,);
+    expect(content.startsWith(MARKER,),).toBe(true,);
+  });
+
+  test("never resurrects an already-dropped section", () => {
+    const dropped = history("a".repeat(400,),);
+    dropped.section.dropped = true;
+    const { messages, sections, total, } = lockstep([
+      dropped,
+      history("b".repeat(400,),),
+      history("c".repeat(400,), "assistant",),
+    ],);
+
+    const res = trimHistoryToBudget(messages, sections, total, 50,);
+
+    expect(sections[0]?.dropped,).toBe(true,);
+    expect(messages[0]?.content,).toBe(dropped.message.content,);
+    expect(sections[1]?.dropped,).toBe(true,);
+    expect(sections[2]?.dropped,).toBe(false,);
+    expect(messages[2]!.content.startsWith(MARKER,),).toBe(true,);
+    expect(res.totalTokens,).toBeLessThanOrEqual(50,);
+    const emitted = sections.filter((s,) => !s.dropped).reduce((sum, s,) => sum + s.tokens, 0,);
+    expect(res.totalTokens,).toBe(emitted,);
+  });
+
+  test("never touches non-chatHistory sections", () => {
+    const system = section("system", 300,);
+    const { messages, sections, total, } = lockstep([history("n".repeat(4_000,),),], [system,],);
+
+    trimHistoryToBudget(messages, sections, total, 100,);
+
+    expect(sections[0],).toEqual(system,);
+    expect(sections[0]?.dropped,).toBe(false,);
   });
 });
