@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// hint: Logic changed on both sides. Requires understanding intent of each change.
 // ESLint flat config -- TypeScript + Unicorn + SonarJS + JSDoc
 // https://eslint.org/docs/latest/use/configure/configuration-files
 // https://typescript-eslint.io/getting-started/typed-linting

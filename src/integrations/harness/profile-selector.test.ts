@@ -1240,7 +1240,6 @@ function withFreeCost(provider: string, cost: number,): void {
   } as unknown as LLMProvider,);
 }
 
-// hint: Structural and logic conflict. Both design and behavior differ.
 /** Narrow the selector to its fact builder for free-truth assertions. */
 async function factFor(
   selector: ProfileSelector,

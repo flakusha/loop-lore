@@ -73,7 +73,6 @@ globalThis.saveCharacterEdit = async function(characterId: string,) {
     // Empty hidden input means "keep the current sample"; a non-empty id is
     // attached by the update route after the optimistic-locked write.
     voiceSampleAssetId: editField("char-voice-id",) || null,
-    // hint: Logic changed on both sides. Requires understanding intent of each change.
     // Explicit removal flag; undefined drops out of the JSON so untouched
     // forms keep the current sample.
     removeVoiceSample: editField("char-voice-remove",) === "1" || undefined,

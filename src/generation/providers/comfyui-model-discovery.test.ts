@@ -55,7 +55,6 @@ describe("assertComfyUIModelName", () => {
 });
 
 describe("discoverComfyUIModels", () => {
-  // hint: Logic changed on both sides. Requires understanding intent of each change.
   test("unions stock role folders and skips unavailable folders", async () => {
     const client: ComfyUIModelClient = {
       async listModelFolders() {

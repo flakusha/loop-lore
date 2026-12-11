@@ -70,7 +70,6 @@ describe("ProfileSelector budget prognosis", () => {
   });
 
   it("admits no candidate when the declared prognosis does not fit", async () => {
-    // hint: Logic changed on both sides. Requires understanding intent of each change.
     // Only the free fast model is advertised; a turn that does not tolerate
     // delay has no option left (rule 6).
     const p = cfg("p", "p/good", "p/free",);
