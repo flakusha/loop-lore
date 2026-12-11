@@ -71,7 +71,10 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
     return app;
   }
 
-  const origin = publicOriginOf(config.server,);
+  // Resolved per request: the advertised bind is stored only after the
+  // listeners open, which happens after federationRoutes is mounted, so a
+  // boot-time capture would freeze the configured (possibly ephemeral) port.
+  const originOf = () => publicOriginOf(config.server,);
 
   // RFC 6415 host-meta pointer. WebFinger itself lives at a fixed RFC 7033
   // path, so this document is a hint for legacy resolvers — it lists no
@@ -79,7 +82,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
   app.get(
     HOST_META_PATH,
     () =>
-      new Response(buildHostMetaXrd(origin,), {
+      new Response(buildHostMetaXrd(originOf(),), {
         headers: { "content-type": "application/xrd+xml; charset=utf-8", },
       },),
     {
@@ -102,7 +105,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
         return jsonResponse({ error: "resource query parameter is required", }, HttpStatus.BadRequest,);
       }
 
-      const match = await resolveLocalActor({ database: opts.database, origin, resource, },);
+      const match = await resolveLocalActor({ database: opts.database, origin: originOf(), resource, },);
       if (!match) { return new Response(null, { status: HttpStatus.NotFound, },); }
       return Response.json(match.jrd, {
         headers: { "content-type": "application/jrd+json; charset=utf-8", },
@@ -124,7 +127,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
         links: [
           {
             rel: NODEINFO_SCHEMA,
-            href: `${origin}/nodeinfo/2.1`,
+            href: `${originOf()}/nodeinfo/2.1`,
           },
         ],
       },);
@@ -212,7 +215,7 @@ export function federationRoutes(opts: FederationRouteOpts,): Elysia {
         relay: createRelayForwarder({
           database: opts.database,
           config,
-          publicOrigin: origin,
+          publicOrigin: originOf,
           encryptionKey: config.byoKey?.encryptionKey ?? "",
           ...(opts.peerWorkTransport === undefined ? {} : { transport: opts.peerWorkTransport, }),
         },),

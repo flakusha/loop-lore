@@ -8,8 +8,9 @@
  * disabled, all federation routes return 404. When enabled, NodeInfo 2.1,
  * well-known discovery, and instance-state are served with no secret leakage.
  */
-import { describe, expect, test, } from "bun:test";
+import { afterEach, describe, expect, test, } from "bun:test";
 import { getHealthCache, } from "../admin/provider-health";
+import { resetAdvertisedBindForTests, setAdvertisedBind, } from "../config/advertised-bind";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, FederationConfig, } from "../config/schema";
 import { initSmk, } from "../crypto/smk";
@@ -103,6 +104,28 @@ describe("federationRoutes — NodeInfo 2.1", () => {
     const body = (await res.json()) as { links: { rel: string; href: string }[] };
     expect(body.links[0]?.href,).toBe("https://lore.example.com/nodeinfo/2.1",);
   });
+
+  test("advertised bind port wins when publicOrigin is unset", async () => {
+    setAdvertisedBind({ httpPort: 41234, },);
+    const app = await appFor(configWith({ enabled: true, },),);
+    const res = await app.handle(new Request("http://localhost/.well-known/nodeinfo",),);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { links: { rel: string; href: string }[] };
+    expect(body.links[0]?.href,).toBe("http://localhost:41234/nodeinfo/2.1",);
+  });
+
+  test("a bind stored after route construction is still picked up", async () => {
+    const app = await appFor(configWith({ enabled: true, },),);
+    setAdvertisedBind({ httpPort: 41235, },);
+    const res = await app.handle(new Request("http://localhost/.well-known/nodeinfo",),);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { links: { rel: string; href: string }[] };
+    expect(body.links[0]?.href,).toBe("http://localhost:41235/nodeinfo/2.1",);
+  });
+
+  afterEach(() => {
+    resetAdvertisedBindForTests();
+  },);
 
   test("/nodeinfo/2.1 returns valid NodeInfo 2.1 document", async () => {
     const app = await appFor(FED_ENABLED,);

@@ -86,16 +86,18 @@ export async function selectRelayNextHop(options: {
 export function createRelayForwarder(options: {
   database: Kysely<DB>;
   config: Config;
-  publicOrigin: string;
+  /** Lazily resolved self origin — the advertised bind may open after this
+   *  forwarder is constructed, so it must not be captured at boot time. */
+  publicOrigin: () => string;
   encryptionKey: string;
   transport?: PeerWorkTransport;
 },): RelayForwarder {
-  const selfOrigin = canonicalOrigin(options.publicOrigin,) ?? options.publicOrigin;
   const logger = getChildLogger("federation/relay-forwarding",);
 
   return {
     async forward(input: RelayForwardInput,): Promise<RelayForwardResult> {
       const { request, upstreamOrigin, path, ttl, } = input;
+      const selfOrigin = canonicalOrigin(options.publicOrigin(),) ?? options.publicOrigin();
       if (!isPeerWorkloadClass(request.workloadClass,)) {
         return { ok: false, errorCode: Codes.InvalidRequest, message: "invalid peer workload request", status: 400, };
       }

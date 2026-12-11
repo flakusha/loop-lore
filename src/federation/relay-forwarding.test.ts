@@ -402,7 +402,7 @@ describe("relay forwarder unit surface", () => {
     const forwarder = createRelayForwarder({
       database: fixture.db,
       config: config(ORIGIN, "relay",),
-      publicOrigin: ORIGIN,
+      publicOrigin: () => ORIGIN,
       encryptionKey: KEY,
     },);
 
