@@ -16,6 +16,7 @@ import {
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
 } from "../../frontend/alpine/admin-harness-schema";
+import { type HarnessEffortLevel, } from "../../integrations/harness/adapter-types";
 import { isConfiguredHarnessModel, } from "../../integrations/harness/model-config";
 import { getHarnessTurnQueue, HarnessQueueError, } from "../../integrations/harness/queue";
 import { MAX_QUEUE_LIMIT, } from "../../integrations/harness/queue-store";
@@ -66,6 +67,7 @@ export function harnessQueueRoutes(prefix = "/api/v1",) {
               actorId: string;
               turnKey?: string;
               model?: string;
+              effort?: HarnessEffortLevel;
               priority?: number;
               deadline?: string;
               worktreeRef?: string;

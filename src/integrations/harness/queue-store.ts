@@ -21,6 +21,7 @@
 import { type Generated, type Kysely, sql, } from "kysely";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, type HarnessQueueTurns, } from "../../db/schema";
+import { type HarnessEffortLevel, } from "./adapter-types";
 
 /** Why the queue refused an operation. Machine-readable, never a thrown string. */
 export type HarnessQueueCode = "harness_disabled" | "empty_batch" | "duplicate_turn_key";
@@ -74,6 +75,8 @@ export interface InsertQueuedTurn {
   turnKey?: string;
   /** Explicit provider/id model override, persisted for the dispatch. */
   requestedModel?: string | null;
+  /** Reasoning-effort level, persisted for the dispatch; null = the harness default. */
+  effort?: HarnessEffortLevel | null;
   /** Higher values claim first; 0 keeps plain FIFO. */
   priority?: number;
   /** Absolute admission deadline (ISO 8601); null never expires. */
@@ -106,6 +109,7 @@ export async function insertQueuedTurns(
         requested_role: turn.requestedRole,
         turn_key: turn.turnKey ?? null,
         requested_model: turn.requestedModel ?? null,
+        effort: turn.effort ?? null,
         priority: turn.priority ?? 0,
         deadline_at: turn.deadlineAt ?? null,
         worktree_ref: turn.worktreeRef ?? null,

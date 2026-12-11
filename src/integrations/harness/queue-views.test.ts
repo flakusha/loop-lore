@@ -25,6 +25,7 @@ const baseRow: QueuedTurnRow = {
   turn_key: null,
   owner_slug: null,
   worktree_ref: null,
+  effort: null,
   attempts: 0,
   result_message_id: null,
   error_code: null,

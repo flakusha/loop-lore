@@ -406,6 +406,19 @@ export const HarnessQueueResponse = Type.Object({
 },);
 
 /**
+ * Reasoning-effort levels a queued harness turn may request. Mirrors
+ * `HarnessEffortLevel` (`WireEffortLevel`); the runtime union is spelled out
+ * here because the type erases and this file must not import the
+ * server-side classifier.
+ */
+const HarnessEffortLevelSchema = Type.Union([
+  Type.Literal("none",),
+  Type.Literal("low",),
+  Type.Literal("medium",),
+  Type.Literal("high",),
+],);
+
+/**
  * `POST /api/v1/harness/queue` create body, shared by the route and the TUI.
  * Emptiness stays a service refusal (`empty_batch`), not a schema minimum.
  */
@@ -417,6 +430,7 @@ export const HarnessQueueEnqueueRequest = Type.Object({
     actorId: Type.String({ minLength: 1, },),
     turnKey: Type.Optional(Type.String({ minLength: 1, },),),
     model: Type.Optional(Type.String({ minLength: 1, },),),
+    effort: Type.Optional(HarnessEffortLevelSchema,),
     priority: Type.Optional(Type.Number(),),
     deadline: Type.Optional(Type.String({ format: "date-time", },),),
     worktreeRef: Type.Optional(Type.String(),),
