@@ -69,6 +69,20 @@ Resolved items 4–7 are recorded in the decision log below; only operator-owned
 
 Related: .tmp/research/release-1.0.0-roadmap.md
 
+## Folded post-1.0.0 items into 1.0.0 (2026-12-11)
+
+Operator directive 2026-12-11: the items previously ruled post-1.0.0 are now FOLDED INTO the 1.0.0 release scope. This supersedes the "post-1.0.0" rulings recorded in the 2026-11-19 decision log (Gemini Decision 1 adapter, relay/swarm node mode, gallery backlog) and the Desirable-list rows for db slicing/sharding, gaming mechanics, 2d/3d content, 2d/3d canvas, wasm egui, rpg rules and nsfw. Scope below is recorded by ticket slug; each lane owned its own file.
+
+| item | ticket slug | landed on dev | state |
+| ---- | ----------- | -------------- | ----- |
+| 4.1 Gemini Decision 1 remote adapter | `FEAT-gemini-decision-1-remote-adapter.md` (issue d6a9162) | `a21ff8dbd` | filed; build still blocked on the credential + transport lane (no implementation) |
+| 4.2 relay/swarm residual | `FEAT-relay-swarm-node-mode.md` (issue f308ebc) | `7b72cf8d5` + `f1ca03c80` / `54ec95c36` / `7bf875ab4` | relay content-plane 403 guard + test landed on dev; residual ACs re-scoped |
+| 4.3 gallery family | `TASK-gallery-download-review.md`, `TASK-gallery-fuzzy-search-pagination.md`, `TASK-gallery-editor-structured-ui.md`, `TASK-gallery-review-approval-queue.md`, `TASK-gallery-generation-linkage-wiring.md`, `TASK-gallery-set-and-3d-surface.md`, `TASK-gallery-review-minors-sweep-*` | `51be11b29` | re-scoped to 1.0.0; no new tickets |
+| 4.4 DB slicing/sharding | `TASK-db-slicing-sharding-scoping.md` (issue 3a738c8) | `6cadeb437` | scoping ticket filed; strategy A recommended, strategy C out of 1.0.0 |
+| 4.5 remainder subitems | `TASK-wasm-egui-scoping.md` (issue 4697fa5), `TASK-2d-3d-content-and-canvas-scoping.md` (issue 1c6e074), `TASK-rpg-rules-scoping.md` (issue d088a37), `TASK-nsfw-tail-scoping.md` (issue 87c1954) | `7c4b7ebb3` | four scoping tickets filed; RenPy stays Done and was not refiled |
+
+Ticket-index state: `bun run plan:sync` reports the index in sync after these landings. The six plan-only tickets that carried no git issue were given one by `giwt sync --fix --import` (`d6a9162`, `1c6e074`, `3a738c8`, `87c1954`, `d088a37`, `4697fa5`). `.plan/tickets/index.json` itself is regenerated post-merge on dev because giwt defers index writes in linked worktrees.
+
 ## Operator-approved scope (2026-11-11)
 
 Required (32, grouped) — verbatim at .tmp/intercom/RELEASE-1.0.0.md:

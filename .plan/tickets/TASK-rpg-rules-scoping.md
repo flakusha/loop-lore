@@ -28,9 +28,12 @@ Current state on dev (verified read-only at the worktree base):
 "Done" for 1.0.0 means:
 
 1. One named ruleset is shipped as the 1.0.0 default ("D&D 5e-lite"): stat allocation with the shipped modifier rule, a d20 roll with the shipped difficulty/reroll semantics, and a skill check per world.
+
 2. A world opts in via the existing flags (`rpg_enabled` + per-mechanic flags); a world with `rpg_enabled = 0` gets no rule prompts and no dice — the current behavior.
 3. Rule enforcement in chat stays manual-trigger only (`/battle`, `/attack`, explicit check commands). The classifier auto-trigger is explicitly out of 1.0.0 (the `TODO(D1-C)` in `src/rpg/service/world-gate.ts:185` stays open).
 4. The ruleset is data-driven from one module, so a second ruleset is a data addition, not a code fork.
+
+git issue: d088a37
 
 Explicit non-goals:
 

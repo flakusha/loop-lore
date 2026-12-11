@@ -28,6 +28,9 @@ Current state on dev (verified read-only at the worktree base):
 
 "Done" for 1.0.0 means:
 
+
+git issue: 1c6e074
+
 1. **2D canvas (in scope, mostly shipped):** the chat's world game canvas stays the 1.0.0 exploration surface — zone click-to-move, entity rendering, write-back — and its shipped behavior is documented in the 1.0.0 release notes. No new 2D rendering feature is added.
 2. **3D content pipeline (out of scope for 1.0.0):** reconstruction/generation pipelines (TRELLIS.2, Pixal3D, Hunyuan3D, photogrammetry) stay deferred. 1.0.0 does not generate 3D content.
 3. **3D display (in scope, minimal):** a 3D asset that a user uploads or that arrives from the Blender/honkbox path is displayable as a progressive enhancement — device-tier gated, poster-first, `<model-viewer>`-style lazy mount — with the 2D poster as the fallback. That is exactly phase A of the 3D epic (`epic-3d-generation.md:147-149`) plus the tier gate (`TASK-device-tier-detector-for-3d-progressive-enhancement-gate.md`, Not Started).
