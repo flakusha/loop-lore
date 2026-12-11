@@ -10,7 +10,9 @@
  */
 
 import { $, } from "bun";
+import { readFileSync, writeFileSync, } from "node:fs";
 import path from "node:path";
+import { deriveSwCacheVersion, PRECACHE_URLS, SW_CACHE_VERSION, } from "../src/frontend/pwa/sw-strategy.ts";
 
 const REPO_ROOT = import.meta.dir + "/..";
 const DIST = process.env.LOOP_LORE_ASSET_OUTPUT_DIR
@@ -85,9 +87,24 @@ async function buildBundles() {
   // Service worker (TASK-pwa-cached-shell slice 1). IIFE wrapper; deliberately
   // UNHASHED — the /sw.js registration URL must be stable for the worker's
   // scope, and Cache-Control on the non-hashed 60s TTL is fine for update
-  // checks. Content versioning lives in SW_CACHE_VERSION inside
-  // pwa/sw-strategy.ts (activate purges older loop-lore-shell-* caches).
+  // checks. The cache version is derived from the precached file contents
+  // and stamped into sw.js below (activate purges older loop-lore-shell-* caches).
   await $`bun build --target browser --minify --format=iife --outdir ${DIST} ${frontend}/pwa/sw.ts`;
+
+  // Stamp the derived SW_CACHE_VERSION into the emitted worker. src/public
+  // is canonical here — compressAssets has not copied assets into DIST yet —
+  // and a missing precache file or placeholder must fail the build loudly.
+  const swVersion = deriveSwCacheVersion(
+    PRECACHE_URLS.flatMap((url,) => [url, readFileSync(path.join(SRC_PUBLIC, url,), "utf8",),]),
+  );
+  const swPath = path.join(DIST, "sw.js",);
+  const swSource = readFileSync(swPath, "utf8",);
+  const stampedSource = swSource.replaceAll(SW_CACHE_VERSION, swVersion,);
+  if (stampedSource === swSource) {
+    throw new Error(`SW_CACHE_VERSION placeholder not found in ${swPath}`,);
+  }
+  writeFileSync(swPath, stampedSource,);
+  console.log(`Service worker cache version stamped: ${swVersion}`,);
 
   console.log("JS bundles built",);
 }

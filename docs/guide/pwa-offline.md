@@ -79,9 +79,12 @@ The worker skips waiting and claims open clients on activate, and activation
 purges every `loop-lore-shell-*` cache whose version differs from the current
 one. To force a refresh:
 
-1. Bump `SW_CACHE_VERSION` in `src/frontend/pwa/sw-strategy.ts` (for example
-   `"v2"` to `"v3"`) whenever `PRECACHE_URLS` or the shell semantics change,
-   then rebuild the frontend and reload.
+1. There is no version to bump: `SW_CACHE_VERSION` is derived at frontend
+   build time from the precached file contents (`deriveSwCacheVersion` in
+   `src/frontend/pwa/sw-strategy.ts`, stamped into `sw.js` by
+   `scripts/build-frontend.mjs`). Change any precached file or
+   `PRECACHE_URLS`, rebuild the frontend, and reload — activation purges
+   the old cache.
 2. Or, in the browser: DevTools → Application → Service Workers →
    **Unregister**, then Application → Cache Storage → delete the
    `loop-lore-shell-*` entries, and reload. "Update on reload" in the same
@@ -114,5 +117,6 @@ responds; the cache is not stale, the network was just slow.
 
 ### A deploy does not show up
 
-The old shell is still cached. Bump `SW_CACHE_VERSION`, or unregister the
-worker in DevTools as above.
+The old shell is still cached. Rebuild the frontend (the cache version is
+derived from the precached contents, so a shell change yields a new one),
+or unregister the worker in DevTools as above.

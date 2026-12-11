@@ -12,8 +12,8 @@
  * immediately.
  *
  * Built unhashed to dist/public/sw.js by scripts/build-frontend.mjs — the
- * registration URL must be stable; content versioning lives in
- * SW_CACHE_VERSION (bump it when the precache list or shell semantics change).
+ * registration URL must be stable; SW_CACHE_VERSION is derived from the
+ * precached file contents at build time (see deriveSwCacheVersion).
  */
 import { OUTBOX_DRAIN_MESSAGE, } from "./outbox-store";
 import {

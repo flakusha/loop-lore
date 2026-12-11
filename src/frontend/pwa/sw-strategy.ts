@@ -15,8 +15,36 @@
  * prefixes).
  */
 
-/** Cache name version — bump when PRECACHE_URLS or shell semantics change. */
-export const SW_CACHE_VERSION = "v2";
+/**
+ * Derive the cache version from precached content: FNV-1a over the inputs,
+ * rendered as `v<8 hex>`. Stable for identical input; any content change
+ * yields a different version, so activate purges the old cache.
+ * @param contents - precache URLs and their file contents, in order
+ * @returns derived cache version, e.g. `v1a2b3c4d`
+ */
+export function deriveSwCacheVersion(contents: readonly string[],): string {
+  let hash = 0x811c9dc5;
+  for (const content of contents) {
+    for (let i = 0; i < content.length; i += 1) {
+      hash ^= content.charCodeAt(i,);
+      hash = Math.imul(hash, 0x01000193,);
+    }
+
+    // Separator: ["ab", "c"] and ["a", "bc"] must not hash identically.
+    hash ^= 0xff;
+    hash = Math.imul(hash, 0x01000193,);
+  }
+
+  return `v${(hash >>> 0).toString(16,).padStart(8, "0",)}`;
+}
+
+/**
+ * Cache name version. Placeholder in source; scripts/build-frontend.mjs
+ * replaces it in the emitted sw.js with deriveSwCacheVersion over the
+ * PRECACHE_URLS file contents, so the version changes exactly when the
+ * precached shell changes — never bump by hand.
+ */
+export const SW_CACHE_VERSION = "v00000000";
 
 /** All SW-owned caches carry this prefix; activate purges other versions. */
 export const CACHE_NAME_PREFIX = "loop-lore-shell";

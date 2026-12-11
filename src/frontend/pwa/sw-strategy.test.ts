@@ -6,6 +6,7 @@ import {
   CACHE_NAME_PREFIX,
   cacheName,
   classifyRequest,
+  deriveSwCacheVersion,
   isShellAssetPath,
   PRECACHE_URLS,
   RUNTIME_CACHE_PREFIXES,
@@ -132,7 +133,25 @@ describe("precache manifest hygiene", () => {
 
   test("cache name embeds the version constant for versioned purge", () => {
     expect(cacheName(),).toBe(`${CACHE_NAME_PREFIX}-${SW_CACHE_VERSION}`,);
-    expect(SW_CACHE_VERSION,).toMatch(/^v\d+$/,);
+    expect(SW_CACHE_VERSION,).toMatch(/^v[0-9a-f]{8}$/,);
+  });
+});
+
+describe("deriveSwCacheVersion", () => {
+  test("stable for identical input and well-formed", () => {
+    const version = deriveSwCacheVersion(["/css/app.css", "body{}",],);
+    expect(version,).toMatch(/^v[0-9a-f]{8}$/,);
+    expect(deriveSwCacheVersion(["/css/app.css", "body{}",],),).toBe(version,);
+  });
+
+  test("changes when any precached content changes", () => {
+    const base = deriveSwCacheVersion(["/css/app.css", "body{}",],);
+    expect(deriveSwCacheVersion(["/css/app.css", "body{color:red}",],),).not.toBe(base,);
+    expect(deriveSwCacheVersion(["/css/other.css", "body{}",],),).not.toBe(base,);
+  });
+
+  test("input boundaries matter", () => {
+    expect(deriveSwCacheVersion(["ab", "c",],),).not.toBe(deriveSwCacheVersion(["a", "bc",],),);
   });
 });
 
