@@ -84,7 +84,7 @@ Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current fed
 - [x] Default `instance` boot path is byte-identical; residual tests pass
   - Evidence: `federationRoutes` still mounts `createLocalPeerWorkExecutor` for the default role; `relay-forwarding.test.ts` "the default instance path still executes locally" and 84/84 tests across 6 affected files pass; `dprint check` and eslint clean on changed files.
 - [x] A relay node stores no mesh content envelopes (registry-only forwarder, operator decision 2026-12-06)
-  - Evidence: `src/routes/federation-mesh.ts` refuses `/api/mesh-reserve` and `/api/mesh-deliver` with 403 `FORBIDDEN` when `isRelayNode(config)`; the instance path is unchanged. Test: `src/routes/federation-node-role.test.ts` "relay refuses mesh content envelopes: registry-only forwarder" asserts 403 on a relay, no `mesh_reservations` row, and a non-403 answer for the default instance role. Runbook: `docs/ops/bare-metal-deploy.md:335`.
+  - Evidence: `src/routes/federation-mesh.ts:88` and `:201` refuse `/api/mesh-reserve` and `/api/mesh-deliver` with 403 `FORBIDDEN` when `isRelayNode(config)`; the instance path is unchanged (`src/routes/federation.ts:196` still mounts the content plane for every federated node). Test: `src/routes/federation-node-role.test.ts` "relay refuses mesh content envelopes: registry-only forwarder" asserts 403 on a relay, no `mesh_reservations` row, and a non-403 answer for the default instance role. Runbook: `docs/ops/bare-metal-deploy.md:335`.
 
 ## Resolution
 
