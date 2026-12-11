@@ -10,7 +10,7 @@
  * between tests, so the file is order-independent and parallel-safe.
  */
 import { afterEach, beforeEach, expect, test, } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, } from "node:fs";
 import { join, resolve, } from "node:path";
 import {
   __resetBlenderLocks,
@@ -369,6 +369,8 @@ test.skipIf(!HAS_PYTHON,)(
     const hasattrOut = hasattrRun.stdout.toString().trim().split("\n",);
     expect(hasattrOut[0],).toBe("True True",);
     // The fake must be the imported module, not a real `bpy` install.
-    expect(hasattrOut[1],).toBe(resolve(fakeDir, "bpy.py",),);
+    // Python reports the symlink-resolved `__file__` (the worktree `.tmp`
+    // root can be a symlink), so compare realpaths, not the logical path.
+    expect(realpathSync(hasattrOut[1]!,),).toBe(realpathSync(resolve(fakeDir, "bpy.py",),),);
   },
 );
