@@ -11,6 +11,7 @@
  * up as "unexpected shape" instead of an untyped cast.
  */
 import { type Static, Type, } from "@sinclair/typebox";
+import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
 
 /**
  * One row of `GET /api/v1/harness/runs`.
@@ -337,6 +338,13 @@ export type HarnessModelsView = Static<typeof HarnessModelsResponse>;
 
 // ── Turn queue (TASK-harness-multi-agent-turn-queue) ──────────────────
 
+/**
+ * Reasoning-effort levels a queued harness turn may request or report. The
+ * union is built from the shared wire vocabulary (`HarnessEffortLevel` is
+ * `WireEffortLevel`), so a new level lands in one place.
+ */
+const HarnessEffortLevelSchema = Type.Union(WIRE_EFFORT_LEVELS.map((level,) => Type.Literal(level,)),);
+
 /** The common fields every queue-turn state carries. */
 const HarnessQueueTurnBaseFields = {
   id: Type.String({},),
@@ -346,6 +354,8 @@ const HarnessQueueTurnBaseFields = {
   chatId: Type.String({},),
   actorId: Type.String({},),
   createdAt: Type.String({},),
+  /** Requested reasoning-effort level; absent = the harness's own default. */
+  effort: Type.Optional(HarnessEffortLevelSchema,),
 } as const;
 
 /**
@@ -404,19 +414,6 @@ export const HarnessQueueResponse = Type.Object({
   items: Type.Array(HarnessQueuedTurnSchema,),
   occupancy: Type.Optional(HarnessQueueOccupancySchema,),
 },);
-
-/**
- * Reasoning-effort levels a queued harness turn may request. Mirrors
- * `HarnessEffortLevel` (`WireEffortLevel`); the runtime union is spelled out
- * here because the type erases and this file must not import the
- * server-side classifier.
- */
-const HarnessEffortLevelSchema = Type.Union([
-  Type.Literal("none",),
-  Type.Literal("low",),
-  Type.Literal("medium",),
-  Type.Literal("high",),
-],);
 
 /**
  * `POST /api/v1/harness/queue` create body, shared by the route and the TUI.

@@ -18,7 +18,7 @@
  * reports.
  */
 
-import type { WireEffortLevel, } from "../../aux-pipeline/effort-classifier";
+import type { WireEffortLevel, } from "../../aux-pipeline/effort-levels";
 import type { HarnessFlavor, McpServerConfig, } from "../../config/schema/harness";
 import { type HarnessAvailableCommand, } from "./acp-session-update";
 import type { McpOverAcpOptions, } from "./mcp-over-acp";
