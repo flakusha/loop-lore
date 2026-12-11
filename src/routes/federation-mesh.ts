@@ -20,6 +20,7 @@ import {
 import { createMeshEncryption, } from "../federation/encryption";
 import { type ContentEnvelope, } from "../federation/envelope";
 import { verifyMeshReserveProof, } from "../federation/mesh-proof";
+import { isRelayNode, } from "../federation/peer-capabilities";
 import { canonicalOrigin, } from "../federation/peer-fetch";
 import { getOrCreateInboundKey, } from "../federation/peer-keys";
 import {
@@ -82,6 +83,16 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
   app.post(
     "/api/mesh-reserve",
     async ({ body, },) => {
+      // Operator decision (2026-12-06): a relay is a registry-only forwarder.
+      // It keeps peer rows and never stores mesh content envelopes.
+      if (isRelayNode(config,)) {
+        return jsonError({
+          message: "relay nodes do not store mesh content envelopes",
+          status: HttpStatus.Forbidden,
+          code: ErrorCode.Forbidden,
+        },);
+      }
+
       const secret = config.federation.meshPsk;
       if (!secret) {
         return jsonError({
@@ -185,6 +196,16 @@ export function mountMeshApi(app: Elysia, opts: MeshRouteOpts,): void {
   app.post(
     "/api/mesh-deliver",
     async ({ body, },) => {
+      // Operator decision (2026-12-06): a relay is a registry-only forwarder.
+      // It keeps peer rows and never stores mesh content envelopes.
+      if (isRelayNode(config,)) {
+        return jsonError({
+          message: "relay nodes do not store mesh content envelopes",
+          status: HttpStatus.Forbidden,
+          code: ErrorCode.Forbidden,
+        },);
+      }
+
       const secret = config.federation.meshPsk;
       if (!secret) {
         return jsonError({
