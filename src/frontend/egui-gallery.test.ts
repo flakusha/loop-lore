@@ -12,9 +12,12 @@
  * global bridge functions; afterEach restores the globals captured at module
  * load.
  */
-import { afterEach, expect, test, } from "bun:test";
+import { afterEach, expect, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type { EguiGallerySink, } from "./egui-gallery";
+
+// Serial: tests share the module-level fetch log and the document stub — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 const { mock, } = await import("bun:test");
 

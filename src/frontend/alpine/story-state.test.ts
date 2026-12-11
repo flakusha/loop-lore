@@ -1,7 +1,10 @@
-import { afterEach, expect, mock, test, } from "bun:test";
+import { afterEach, expect, mock, test as bunTest, } from "bun:test";
 import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import "./story-state";
 import type { StoryStateComponent, } from "./story-state";
+
+// Serial: tests share the module-level subscription state — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Mock apiFetch (must override the real one set by htmx.ts at import) ──
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
