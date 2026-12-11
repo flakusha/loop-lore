@@ -10,7 +10,9 @@
 // call). The isolation gate, the ToS dispatch guard and the permission queue
 // all sit inside the dispatch - this command never reaches around them.
 
+import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
 import { ChatParticipantRole, } from "../../db/enums";
+import { type HarnessEffortLevel, } from "../../integrations/harness/adapter-types";
 import { getHarnessAdminFileConfig, } from "../../integrations/harness/admin-settings";
 import {
   dispatchHarnessTurn,
@@ -31,10 +33,15 @@ function usage(): string {
   const known = profiles.length > 0 ? profiles.join(", ",) : "none configured";
   return [
     "**Usage:** `/harness <profile> <prompt>`",
-    "**Options:** `--model <provider/id> --priority <number>` before the profile.",
+    "**Options:** `--model <provider/id> --priority <number> --effort <none|low|medium|high>` before the profile.",
     "",
     `Runs one turn on an external ACP harness and answers in this chat. Configured profiles: ${known}.`,
   ].join("\n",);
+}
+
+/** Narrow a raw flag value to the shared wire effort vocabulary. */
+function isEffortLevel(value: string,): value is HarnessEffortLevel {
+  return (WIRE_EFFORT_LEVELS as readonly string[]).includes(value,);
 }
 
 /**
@@ -52,12 +59,25 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
     };
   }
 
-  const options: { model?: string; priority?: number } = {};
+  const options: { model?: string; priority?: number; effort?: HarnessEffortLevel } = {};
   let words = args;
-  while (words.length >= 2 && (words[0] === "--model" || words[0] === "--priority")) {
+  while (
+    words.length >= 2 && (words[0] === "--model" || words[0] === "--priority" || words[0] === "--effort")
+  ) {
     const [flag, value, ...tail] = words;
     if (value === undefined) { break; }
-    if (flag === "--priority") {
+    if (flag === "--effort") {
+      if (!isEffortLevel(value,)) {
+        return {
+          handled: true,
+          systemMessage: `**Harness dispatch refused** (invalid_effort): "${value}" is not one of ${
+            WIRE_EFFORT_LEVELS.join(", ",)
+          }`,
+        };
+      }
+
+      options.effort = value;
+    } else if (flag === "--priority") {
       const priority = toNumberOr(value, Number.NaN,);
       if (!Number.isFinite(priority,)) {
         return {
@@ -106,6 +126,7 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
       actorId: ctx.currentCharacter?.id ?? ctx.userId,
       ...(options.model !== undefined ? { model: options.model, } : {}),
       ...(options.priority !== undefined ? { priority: options.priority, } : {}),
+      ...(options.effort !== undefined ? { effort: options.effort, } : {}),
     };
 
     const outcome = await dispatchHarnessTurn(dispatchOptions,);

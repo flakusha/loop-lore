@@ -27,6 +27,7 @@ import {
   type DecisionResponse,
 } from "./decision-client";
 import { findDecisionBaseUrl, } from "./decision-registry";
+import { type WireEffortLevel, } from "./effort-levels";
 
 /** Reasoning-effort level the classifier can select. */
 export type EffortLevel = "off" | "low" | "medium" | "high";
@@ -55,9 +56,6 @@ export interface EffortClassification {
   readonly reasoningEffort: EffortLevel;
   readonly budgetBand: BudgetBand | null;
 }
-
-/** Wire vocabulary for the override: llama.cpp per-request `reasoning_effort` level names. */
-export type WireEffortLevel = "none" | "low" | "medium" | "high";
 
 /**
  * Translate a classifier level to the wire vocabulary: classifier "off"

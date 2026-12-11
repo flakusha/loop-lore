@@ -11,6 +11,7 @@
  * code-line budget; the service in `queue.ts` is the only caller.
  */
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
+import { type HarnessEffortLevel, } from "./adapter-types";
 import { type QueuedTurnRow, } from "./queue-store";
 
 /** The fields every queue-turn view carries, whatever its state. */
@@ -29,6 +30,8 @@ export interface HarnessQueueTurnBase {
   actorId: string;
   /** Enqueue timestamp. */
   createdAt: string;
+  /** Requested reasoning-effort level; absent = the harness's own default. */
+  effort?: HarnessEffortLevel;
 }
 
 /** One queued turn's state — discriminated by `status`, one shape per state. */
@@ -67,6 +70,7 @@ export function rowToView(row: QueuedTurnRow,): HarnessQueueTurnView {
     chatId: row.chat_id,
     actorId: row.actor_id,
     createdAt: row.created_at,
+    ...(row.effort === null ? {} : { effort: row.effort as HarnessEffortLevel, }),
   };
 
   switch (row.status) {

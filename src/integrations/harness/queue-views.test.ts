@@ -54,6 +54,16 @@ describe("rowToView", () => {
     expect(rowToView(baseRow,),).toEqual({ ...baseView, status: "queued", },);
   });
 
+  it("carries the requested effort through, and omits it for a row without one", () => {
+    expect(rowToView({ ...baseRow, effort: "high", },),).toEqual({
+      ...baseView,
+      effort: "high",
+      status: "queued",
+    },);
+
+    expect(rowToView(baseRow,),).not.toHaveProperty("effort",);
+  });
+
   it("maps a running row, falling startedAt back to createdAt", () => {
     const running: QueuedTurnRow = {
       ...baseRow,

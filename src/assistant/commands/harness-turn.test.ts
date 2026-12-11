@@ -203,4 +203,30 @@ describe("/harness", () => {
     expect(result?.systemMessage,).toContain("model_not_allowed",);
     expect(logs.get("omp",)?.prompts ?? [],).toEqual([],);
   });
+
+  it("passes a requested effort level into dispatch", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "ok", }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--effort", "high", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.handled,).toBe(true,);
+    expect(logs.get("omp",)?.efforts,).toEqual(["high",],);
+  });
+
+  it("refuses an unknown effort level without dispatching", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    initHarnessRuntime(acpConfig(), factory,);
+
+    const result = await getCommand("harness",)?.(
+      ["--effort", "extreme", "omp", "go",],
+      context(),
+    );
+
+    expect(result?.systemMessage,).toContain("invalid_effort",);
+    expect(logs.get("omp",)?.prompts ?? [],).toEqual([],);
+  });
 });
