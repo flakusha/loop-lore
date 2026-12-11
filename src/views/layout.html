@@ -10,11 +10,11 @@
     <script type="application/ld+json" nonce="{{cspNonce}}">{{schemaOrgJsonLd}}</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- PWA app surface (TASK-pwa-cached-shell slice 1): manifest + theme color.
-         Manifest ships WITHOUT icons on purpose: the repo has no raster app
-         icons (img/icons are UI glyphs; favicon.svg is the only brand mark) and
-         SVG-only installability is not dependable (Chromium issue 40706719).
-         Ship proper 192px/512px PNGs before relying on the install prompt. -->
+         Raster 192px/512px app icons are generated from favicon.svg
+         (src/public/img/app-icon-*.png) so Chromium offers the install prompt;
+         iOS ignores manifest icons, hence the apple-touch-icon link. -->
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/img/app-icon-180.png" />
     <meta name="theme-color" content="#151820" />
 
     <!-- Core resets - always loaded -->
