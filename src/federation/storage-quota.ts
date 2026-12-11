@@ -28,6 +28,7 @@ import { ErrorCode, HttpStatus, } from "../routes/http-utils/status";
 import { runEvictionSweep, } from "./storage-eviction";
 import type { StorageBudget, StorageUsage, } from "./storage-usage";
 import { readStorageBudget, readStorageUsage, } from "./storage-usage";
+import { resolveUploadRoot, } from "./upload-root";
 
 /** Lazy: a bare import must not throw when no root logger exists yet. */
 const getLog = () => getChildLogger("federation/storage-quota",);
@@ -130,10 +131,11 @@ export async function assertStorageWriteAllowed(opts: {
   incomingBytes: number;
   assetType: AssetType;
 },): Promise<void> {
+  const uploadDir = resolveUploadRoot(opts.uploadDir,);
   const budgets = await budgetsForAssetType(opts.database, opts.assetType,);
   if (budgets.length === 0) { return; }
 
-  if (!(await storageRootReachable(opts.uploadDir,))) {
+  if (!(await storageRootReachable(uploadDir,))) {
     throw new StorageWriteRefusedError(
       "storage is unavailable: the asset directory is not reachable",
       {
@@ -146,7 +148,7 @@ export async function assertStorageWriteAllowed(opts: {
   }
 
   for (const budget of budgets) {
-    await enforceBudget({ ...opts, budget, },);
+    await enforceBudget({ ...opts, uploadDir, budget, },);
   }
 }
 

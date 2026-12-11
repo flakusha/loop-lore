@@ -7,11 +7,16 @@
  * invocations), eviction ordering, and refusal when nothing is evictable.
  */
 
-import { describe, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { ASSETS_DEFAULTS, } from "../config/sections/assets";
+import {
+  resetEffectiveServerBindForTests,
+  setEffectiveServerBind,
+} from "../config/state-dir";
 import { AssetLinkEntity, AssetType, StorageBudgetScope, StorageEvictionPolicy, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { createTestDb, } from "../test-utils/create-test-db";
@@ -186,6 +191,75 @@ describe("soft limit", () => {
     } finally {
       cleanup();
     }
+  });
+});
+
+describe("instance-anchored upload root", () => {
+  const ENV_STATE = "LOOP_LORE_STATE_DIR";
+  let savedState: string | undefined;
+  let stateRoot = "";
+
+  beforeEach(() => {
+    savedState = process.env[ENV_STATE];
+    stateRoot = mkdtempSync(join(tmpdir(), "loop-lore-quota-instance-",),);
+    process.env[ENV_STATE] = stateRoot;
+  },);
+
+  afterEach(() => {
+    resetEffectiveServerBindForTests();
+    if (savedState === undefined) { delete process.env[ENV_STATE]; }
+    else { process.env[ENV_STATE] = savedState; }
+
+    rmSync(stateRoot, { recursive: true, force: true, },);
+  },);
+
+  test("the shipped default probes the runtime instance dir, not the frozen DATA_DIR", async () => {
+    setEffectiveServerBind({ port: 4390, },);
+    const instanceUploads = join(stateRoot, "port-4390", "uploads",);
+    mkdirSync(instanceUploads, { recursive: true, },);
+
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", "Owner", { id: OWNER, },);
+    await insertInstanceStorageBudgets(db, {
+      asset_class: StorageBudgetScope.Image,
+      hard_limit_bytes: 10_000_000,
+    },);
+
+    // ASSETS_DEFAULTS.uploadDir is frozen at `${DATA_DIR}/uploads`, which does
+    // not exist; only the re-anchored instance dir does. Reaching it proves the
+    // gate probes the anchored root.
+    const refusal = await refusalFrom(() =>
+      assertStorageWriteAllowed({
+        database: db,
+        uploadDir: ASSETS_DEFAULTS.uploadDir,
+        incomingBytes: 10,
+        assetType: AssetType.Image,
+      },)
+    );
+
+    expect(refusal,).toBeNull();
+  });
+
+  test("an explicitly configured unreachable root is still refused", async () => {
+    setEffectiveServerBind({ port: 4391, },);
+
+    const { db, } = await createTestDb();
+    await insertUsers(db, "owner", "Owner", { id: OWNER, },);
+    await insertInstanceStorageBudgets(db, {
+      asset_class: StorageBudgetScope.Image,
+      hard_limit_bytes: 10_000_000,
+    },);
+
+    const refusal = await refusalFrom(() =>
+      assertStorageWriteAllowed({
+        database: db,
+        uploadDir: join(stateRoot, "no-such-root", "assets",),
+        incomingBytes: 10,
+        assetType: AssetType.Image,
+      },)
+    );
+
+    expect(refusal?.errorCode,).toBe("federation.storage_unavailable",);
   });
 });
 
