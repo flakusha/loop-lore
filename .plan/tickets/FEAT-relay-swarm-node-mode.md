@@ -7,6 +7,7 @@
 **Priority:** low
 **Effort:** Large
 **Epic:** epic-federation-offload-quotas.md
+**Caveats:** TOCTOU: peer advertisement is a point-in-time claim; re-check eligibility at dispatch. Security: a relay must not trust self-reported origin or capabilities; shared token remains mandatory. Authorization: workload trust is default-false and content trust ≠ workload trust. Parallelism: gossip polls mutate the in-memory peer table; bound and dedupe as today. Lock/unlock lifecycle: n/a. Partial failure: a relay with no eligible peer must fail closed, not silently run locally. Rollback: config flag defaults to `full`; forward migration only. Stale state: config/DB trust drift is the main hazard and must be resolved explicitly. Data races: peer table updates are already bounded; keep one writer. Idempotency: resync passes must be repeatable. Observability: log the node role and route decisions; no user-facing message changes.
 
 **Status Note:**
 
@@ -58,8 +59,6 @@ Add an opt-in federation node mode in which a loop-lore instance advertises itse
 **Context:**
 
 Filed from the 2026-11-18 release audit as Desirable/post-1.0.0. The current federation surface already advertises instance metadata, persists peers and supports token-gated peer-work dispatch, but every peer runs its own executor; this ticket records the operator-approved direction to separate routing from execution without pulling it into 1.0.0.
-
-**Caveats:** TOCTOU: peer advertisement is a point-in-time claim; re-check eligibility at dispatch. Security: a relay must not trust self-reported origin or capabilities; shared token remains mandatory. Authorization: workload trust is default-false and content trust ≠ workload trust. Parallelism: gossip polls mutate the in-memory peer table; bound and dedupe as today. Lock/unlock lifecycle: n/a. Partial failure: a relay with no eligible peer must fail closed, not silently run locally. Rollback: config flag defaults to `full`; forward migration only. Stale state: config/DB trust drift is the main hazard and must be resolved explicitly. Data races: peer table updates are already bounded; keep one writer. Idempotency: resync passes must be repeatable. Observability: log the node role and route decisions; no user-facing message changes.
 
 **Acceptance Criteria:**
 
