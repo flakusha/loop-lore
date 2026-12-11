@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-414 of 1107 operations have no `summary`/`description` in the spec; those rows render as `—`.
+414 of 1105 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -360,12 +360,8 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | PUT | /api/v1/assets/preferences | — |
 | POST | /api/v1/auth/email/verify | Verify account email |
 | POST | /api/v1/auth/email/verify/request | Request account verification code |
-| GET | /api/v1/auth/factors | List MFA factors |
 | POST | /api/v1/auth/factors | Enroll MFA factor |
 | POST | /api/v1/auth/factors/challenge | Issue MFA challenge |
-| POST | /api/v1/auth/factors/totp/confirm | Confirm TOTP enrollment |
-| POST | /api/v1/auth/factors/totp/enroll | Enroll TOTP factor |
-| POST | /api/v1/auth/factors/totp/verify | Verify TOTP factor |
 | POST | /api/v1/auth/factors/verify | Verify MFA factor |
 | POST | /api/v1/auth/login | Login |
 | POST | /api/v1/auth/logout | Logout |
@@ -937,6 +933,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/settings/backups/hashes | — |
 | GET | /api/v1/settings/export | Export settings |
 | GET | /api/v1/setup/state | Setup state |
+| GET | /api/v1/system/info | System info |
 | GET | /api/v1/tag-autocomplete | Tag autocomplete vocabulary |
 | GET | /api/v1/tasks | List offload tasks (reserved) |
 | GET | /api/v1/tasks/{id} | Get an offload task (reserved) |
@@ -1175,5 +1172,6 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | --- | --- | --- |
 | GET | /api/admin/build-id | Build identity (admin) |
 | GET | /api/health | Health check |
+| GET | /api/system/info | System info |
 
 <!-- api-reference:generated:end -->
