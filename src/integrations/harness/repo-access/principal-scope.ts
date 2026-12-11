@@ -1,5 +1,6 @@
-// size-allow: 253
-// The shared ref guard adds one code line; splitting the security resolver is out of scope.
+// size-allow: 271
+// The shared ref guard and the platform-separator tree prefix add 18 code lines;
+// splitting the security resolver is out of scope.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
@@ -30,6 +31,7 @@
  *    `<repoRoot>/tree/`, and an absent/escaping path denies.
  */
 import { realpath, } from "node:fs/promises";
+import { sep, } from "node:path";
 import { runGit, } from "../../../harness/run-context";
 import {
   assertParamsWithinScope,
@@ -316,10 +318,29 @@ function denyTurnWorktree(
 /** Read one field (`worktree ` or `branch `) from a porcelain stanza. */
 function porcelainField(stanza: string, prefix: string,): string | undefined {
   for (const line of stanza.split("\n",)) {
-    if (line.startsWith(prefix,)) { return line.slice(prefix.length,); }
+    // A CRLF porcelain line must never leak its `\r` into the candidate path.
+    if (line.startsWith(prefix,)) { return line.slice(prefix.length,).replace(/\r$/, "",); }
   }
 
   return undefined;
+}
+
+/**
+ * True when a realpath'd worktree root sits strictly under the canonical
+ * `tree/` directory. Both sides are `realpath()` results, so the separator
+ * must be the PLATFORM one: a literal `/` prefix never matched a Windows
+ * `realpath` and denied every worktree there.
+ * @param canonicalRepoRoot - realpath of the repo root
+ * @param root - realpath of the candidate worktree
+ * @param separator - path separator; defaults to the platform's
+ * @returns true when the root is below `<canonicalRepoRoot>/tree/`
+ */
+export function isUnderCanonicalTreeDir(
+  canonicalRepoRoot: string,
+  root: string,
+  separator: string = sep,
+): boolean {
+  return root.startsWith(`${canonicalRepoRoot}${separator}tree${separator}`,);
 }
 
 /**
@@ -382,8 +403,7 @@ export async function resolveTurnWorktreeRoot(
     return denyTurnWorktree("worktree_not_found", `worktree "${worktreeRef}" cannot be resolved`,);
   }
 
-  const treePrefix = `${canonicalRepoRoot}/tree/`;
-  if (!root.startsWith(treePrefix,)) {
+  if (!isUnderCanonicalTreeDir(canonicalRepoRoot, root,)) {
     return denyTurnWorktree("worktree_denied", `worktree "${worktreeRef}" is not under the canonical tree/ directory`,);
   }
 

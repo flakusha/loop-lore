@@ -231,3 +231,34 @@ describe("fs bridge hardened open (openat2)", () => {
     expect(readFileSync(join(outside, "v.txt",), "utf8",),).toBe("s3cret",);
   });
 });
+
+describe("fs bridge non-text refusal", () => {
+  /** A latin1 byte is not valid UTF-8; a NUL byte never appears in text. */
+  const nonText: Array<[string, Buffer,]> = [
+    ["latin1 byte", Buffer.from([0x61, 0x0d, 0x0a, 0xe9, 0x0d, 0x0a,],),],
+    ["NUL byte", Buffer.from([0x61, 0x00, 0x62,],),],
+  ];
+
+  for (const [label, bytes,] of nonText) {
+    it(`refuses a ${label} through the hardened and the legacy path`, async () => {
+      const root = sandbox();
+      writeFileSync(join(root, "blob.bin",), bytes,);
+
+      setBeneathAvailableForTests(true,);
+      await expect(readSandboxedText(root, "blob.bin",),).rejects.toThrow(/is not UTF-8 text/,);
+      setBeneathAvailableForTests(false,);
+      await expect(readSandboxedText(root, "blob.bin",),).rejects.toThrow(/is not UTF-8 text/,);
+    });
+  }
+
+  it("still serves a BOM + CRLF UTF-8 file unchanged", async () => {
+    const root = sandbox();
+    const text = "\uFEFFone\r\ntwo\r\n";
+    writeFileSync(join(root, "crlf.txt",), text, "utf8",);
+
+    setBeneathAvailableForTests(true,);
+    await expect(readSandboxedText(root, "crlf.txt",),).resolves.toBe(text,);
+    setBeneathAvailableForTests(false,);
+    await expect(readSandboxedText(root, "crlf.txt",),).resolves.toBe(text,);
+  });
+});
