@@ -19,7 +19,7 @@
 
 import { existsSync, readdirSync, statfsSync, } from "node:fs";
 import { tmpdir, } from "node:os";
-import { dirname, join, } from "node:path";
+import { dirname, join, resolve, } from "node:path";
 
 export const GIB = 2 ** 30;
 const MIN_FLOOR_BYTES = 10 * GIB;
@@ -80,32 +80,40 @@ export function cargoTargetDirNames(dir = tmpdir(),) {
 
 /**
  * Build the warning message. Pure: no filesystem access, all inputs given.
- * States the checked path, filesystem type and total/free bytes, the floor,
- * that cargo targets live under the tmpdir (RAM-backed on this class of
- * host), and the cleanup hint with names, count and the literal command.
+ * States the checked path, total/free bytes, the floor, that cargo targets
+ * live under the tmpdir (RAM-backed on this class of host), and a cleanup
+ * hint. The listing names dirs only and EXCLUDES the in-use dir; the hint is
+ * a per-directory form ("one at a time"), never a ready-to-run blanket rm —
+ * a blanket command would sweep the active target dir and other projects'
+ * shared dirs if run verbatim.
  * @param {object} facts - measured filesystem and inventory facts
- * @param {string} facts.path - the path that was checked
- * @param {number} facts.fsType - statfs filesystem type identifier
+ * @param {string} facts.path - the path that was checked (the in-use dir)
+ * @param {number} [facts.fsType] - statfs filesystem type identifier
  * @param {number} facts.totalBytes - filesystem total size
  * @param {number} facts.freeBytes - filesystem free bytes
  * @param {number} facts.floorBytes - the floor that was applied
  * @param {string[]} [facts.cargoDirs] - existing `cargo-*` dir names
  * @param {string} [facts.cargoRoot] - dir the cargo targets live under
+ * @param {string} [facts.excludePath] - in-use dir excluded from the listing
  * @returns {string} the warning message
  */
 export function buildFreeSpaceMessage(
-  { path, fsType, totalBytes, freeBytes, floorBytes, cargoDirs, cargoRoot, },
+  { path, fsType, totalBytes, freeBytes, floorBytes, cargoDirs, cargoRoot, excludePath, },
 ) {
   const root = cargoRoot ?? tmpdir();
-  const names = cargoDirs ?? [];
-  const listing = names.length > 0 ? names.join(" ",) : "(none)";
-  const rmTargets = names.length > 0 ? names.map((n,) => join(root, n,)).join(" ",) : "(none)";
+  const excluded = excludePath !== undefined ? resolve(root, excludePath,) : undefined;
+  const names = (cargoDirs ?? []).filter((n,) => {
+    const joined = join(root, n,);
+    return excluded === undefined || joined !== excluded;
+  },);
+  const listing = names.length > 0 ? names.join(", ",) : "(none)";
+  const typeSuffix = fsType === undefined ? "" : ` (statfs type 0x${fsType.toString(16,)})`;
   return [
-    `Low free space: "${path}" sits on a filesystem (type 0x${fsType.toString(16,)}) with ${
-      humanGiB(freeBytes,)
-    } free of ${humanGiB(totalBytes,)}, below the ${humanGiB(floorBytes,)} floor.`,
+    `Low free space (advisory): ${humanGiB(freeBytes,)} free of ${humanGiB(totalBytes,)} on ${path}, floor ${
+      humanGiB(floorBytes,)
+    }${typeSuffix}.`,
     `Cargo target directories live under the tmpdir (${root}) — on this class of host that volume is RAM-backed (zram), so large target dirs consume memory.`,
-    `Found ${names.length} existing cargo target dir(s): ${listing}. Remove stale ones with: rm -rf ${rmTargets}`,
+    `In use: ${path}. Existing cargo target dirs under ${root} (${names.length}): ${listing}. Delete only ones you know are stale, one at a time: rm -rf ${root}/<name>`,
   ].join(" ",);
 }
 
@@ -172,6 +180,7 @@ export function freeSpaceWarning(dir, { floorBytes, } = {},) {
       floorBytes: floor,
       cargoDirs: cargoTargetDirNames(),
       cargoRoot: tmpdir(),
+      excludePath: dir,
     },),
   };
 }

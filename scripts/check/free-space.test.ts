@@ -60,27 +60,47 @@ describe("buildFreeSpaceMessage", () => {
     totalBytes: 85 * GIB,
     freeBytes: 3 * GIB,
     floorBytes: 8.5 * GIB,
-    cargoDirs: ["cargo-aaa", "cargo-bbb",],
+    cargoDirs: ["cargo-aaa", "cargo-abc123", "cargo-bbb",],
     cargoRoot: "/tmp",
+    excludePath: "/tmp/cargo-abc123",
   };
 
-  test("below floor -> message names path, free, floor and cleanup hint", () => {
+  test("below floor -> message leads with advisory summary, free, floor, hint", () => {
     const message = buildFreeSpaceMessage(facts,);
-    expect(message,).toContain("/tmp/cargo-abc123",);
-    expect(message,).toContain("3.0 GiB",);
-    expect(message,).toContain("8.5 GiB",);
-    expect(message,).toContain("85.0 GiB",);
-    expect(message,).toContain("cargo-aaa",);
-    expect(message,).toContain("cargo-bbb",);
-    expect(message,).toContain("2 existing cargo target dir(s)",);
-    expect(message,).toContain("rm -rf /tmp/cargo-aaa /tmp/cargo-bbb",);
+    expect(message,).toContain(
+      `Low free space (advisory): 3.0 GiB free of 85.0 GiB on /tmp/cargo-abc123, floor 8.5 GiB`,
+    );
+    expect(message,).toContain("statfs type 0x2fc12fc1",);
     expect(message,).toContain("RAM-backed",);
+  });
+
+  test("listing excludes the in-use dir and never prints a blanket rm command", () => {
+    const message = buildFreeSpaceMessage(facts,);
+    expect(message,).toContain(
+      "Existing cargo target dirs under /tmp (2): cargo-aaa, cargo-bbb",
+    );
+    expect(message,).toContain("In use: /tmp/cargo-abc123",);
+    // Exactly twice: the summary line and the "In use:" line — never in the listing.
+    expect(message.split("cargo-abc123",).length - 1,).toBe(2,);
+    // No ready-to-run multi-target rm; only the per-directory "<name>" form.
+    expect(message,).toContain("one at a time: rm -rf /tmp/<name>",);
+    expect(message,).not.toContain("rm -rf /tmp/cargo-aaa",);
+    expect(message,).not.toContain("rm -rf /tmp/cargo-aaa /tmp/cargo-bbb",);
+  });
+
+  test("excludePath compares joined paths, so same-named dirs under other roots survive", () => {
+    const message = buildFreeSpaceMessage({
+      ...facts,
+      cargoRoot: "/mnt/big",
+      cargoDirs: ["cargo-abc123", "cargo-other",],
+    },);
+    expect(message,).toContain("(2): cargo-abc123, cargo-other",);
   });
 
   test("no existing dirs -> cleanup hint degrades to (none)", () => {
     const message = buildFreeSpaceMessage({ ...facts, cargoDirs: [], },);
-    expect(message,).toContain("0 existing cargo target dir(s)",);
-    expect(message,).toContain("(none)",);
+    expect(message,).toContain("(0): (none)",);
+    expect(message,).toContain("one at a time",);
   });
 });
 
