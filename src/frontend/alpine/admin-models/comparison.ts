@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-import { apiFetch, } from "../htmx";
-import { jsonBody, } from "../json";
+
 import { safeResponseJson, } from "../../../utils";
 import { toNumberOr, } from "../../utils/parse-number";
+import { apiFetch, } from "../htmx";
+import { jsonBody, } from "../json";
 
 interface ComparisonModel {
   provider: string;
@@ -55,13 +56,28 @@ function optionalNumber(raw: string,): number | undefined {
 }
 
 export const comparisonState: ComparisonState = {
+  comparisonPrompt: "",
+  comparisonModels: [
+    { provider: "", model: "", temperature: "", topP: "", maxTokens: "", },
+    { provider: "", model: "", temperature: "", topP: "", maxTokens: "", },
+  ] as { provider: string; model: string; temperature: string; topP: string; maxTokens: string }[],
+  comparisonResults: [] as ComparisonResult[],
+  comparisonHistory: [] as {
+    id: string;
+    prompt: string;
+    results: unknown;
+    ratings: Record<string, unknown>;
+    createdAt: string;
+  }[],
+  comparisonRatings: {} as Record<string, { rating: number; notes: string }>,
+  loadingComparisons: false,
+
   /**
    * @returns {void}
    */
   addComparisonModel() {
     this.comparisonModels.push({ provider: "", model: "", temperature: "", topP: "", maxTokens: "", },);
   },
-
   /**
    * @param {number} index
    * @returns {void}
@@ -69,7 +85,6 @@ export const comparisonState: ComparisonState = {
   removeComparisonModel(index: number,) {
     if (this.comparisonModels.length > 1) { this.comparisonModels.splice(index, 1,); }
   },
-
   /**
    * @returns {Promise<void>}
    */
@@ -108,7 +123,6 @@ export const comparisonState: ComparisonState = {
       this.loadingComparisons = false;
     }
   },
-
   /**
    * @returns {Promise<void>}
    */
@@ -123,7 +137,6 @@ export const comparisonState: ComparisonState = {
       this.comparisonHistory = body.comparisons;
     }
   },
-
   /**
    * @param {number} resultIndex
    * @returns {Promise<void>}
