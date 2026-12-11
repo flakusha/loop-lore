@@ -284,6 +284,65 @@ describe("trimHistoryToBudget", () => {
     expect(content.startsWith(MARKER,),).toBe(true,);
   });
 
+  // The runtime may lack Intl.Segmenter; the codepoint fallback cannot keep
+  // clusters whole, so these assert cluster safety only when it exists.
+  const graphemeTest = typeof Intl.Segmenter === "function" ? test : test.skip;
+
+  function graphemeBoundaries(text: string,): Set<number> {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme", },);
+    const boundaries = new Set<number>();
+    for (const segment of segmenter.segment(text,)) { boundaries.add(segment.index,); }
+    boundaries.add(text.length,);
+    return boundaries;
+  }
+
+  function expectWholeGraphemeTail(original: string, content: string,): void {
+    expect(content.startsWith(MARKER,),).toBe(true,);
+    const tail = content.slice(MARKER.length,);
+    expect(original.endsWith(tail,),).toBe(true,);
+    expect(graphemeBoundaries(original,).has(original.length - tail.length,),).toBe(true,);
+  }
+
+  graphemeTest("never splits a ZWJ family emoji", () => {
+    const original = "👨‍👩‍👧‍👦".repeat(100,);
+    const { messages, sections, total, } = lockstep([history(original,),],);
+
+    trimHistoryToBudget(messages, sections, total, 100,);
+
+    expectWholeGraphemeTail(original, messages[0]!.content,);
+  },);
+
+  graphemeTest("never splits a flag emoji", () => {
+    const original = "🇩🇪".repeat(100,);
+    const { messages, sections, total, } = lockstep([history(original,),],);
+
+    trimHistoryToBudget(messages, sections, total, 50,);
+
+    expectWholeGraphemeTail(original, messages[0]!.content,);
+  },);
+
+  graphemeTest("never leaves a combining accent without its base", () => {
+    const original = "e\u0301".repeat(100,);
+    const { messages, sections, total, } = lockstep([history(original,),],);
+
+    trimHistoryToBudget(messages, sections, total, 30,);
+
+    expectWholeGraphemeTail(original, messages[0]!.content,);
+  },);
+
+  // Documents the over-budget residual: rank-0 non-history sections are
+  // immune, so the invariant is max(budget, nonHistory + marker), not budget.
+  test("can exceed the budget when non-history alone does", () => {
+    const system = section("system", 300,);
+    const { messages, sections, total, } = lockstep([history("x".repeat(4_000,),),], [system,],);
+
+    const res = trimHistoryToBudget(messages, sections, total, 100,);
+
+    expect(res.totalTokens,).toBe(300 + estimateTokens(MARKER,),);
+    expect(res.totalTokens,).toBeGreaterThan(100,);
+    expect(sections[0],).toEqual(system,);
+  });
+
   test("never resurrects an already-dropped section", () => {
     const dropped = history("a".repeat(400,),);
     dropped.section.dropped = true;
