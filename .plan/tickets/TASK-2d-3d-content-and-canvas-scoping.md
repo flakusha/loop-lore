@@ -10,6 +10,7 @@
 **Tags:** 2d, 3d, canvas, asset-type, 1-0-0, scoping
 **Epic:** epic-3d-generation.md
 **Caveats:** Security: 3D assets are user-owned uploads and must keep the same ownership/encryption parity as image assets. Authorization: 3D asset serving must reuse the existing permission-scoped asset routes, never a new unauthenticated path. Parallelism: 3D asset ingestion shares the asset service with images — no second upload pipeline. Partial failure: a failed 3D rendition (thumbnail/poster) degrades to the poster, never to a broken asset row. Rollback: the `model3d` asset type is additive; removing it is a migration, so the slice must land behind a format-detected type, not a flag day. Stale state: renditions are cached; a rendition regeneration must invalidate the cached poster. Observability: rendition failures surface in the existing asset-service logs.
+git issue: 1c6e074
 
 **Summary:**
 
@@ -27,9 +28,6 @@ Current state on dev (verified read-only at the worktree base):
 - The umbrella chat-3D ticket is `Not Started` and has no owning epic: `TASK-3d-view-modes.md` (`**Epic:** (none — proposed epic never materialized)`).
 
 "Done" for 1.0.0 means:
-
-
-git issue: 1c6e074
 
 1. **2D canvas (in scope, mostly shipped):** the chat's world game canvas stays the 1.0.0 exploration surface — zone click-to-move, entity rendering, write-back — and its shipped behavior is documented in the 1.0.0 release notes. No new 2D rendering feature is added.
 2. **3D content pipeline (out of scope for 1.0.0):** reconstruction/generation pipelines (TRELLIS.2, Pixal3D, Hunyuan3D, photogrammetry) stay deferred. 1.0.0 does not generate 3D content.
