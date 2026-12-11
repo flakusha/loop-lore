@@ -348,6 +348,60 @@ describe("harnessQueueRoutes", () => {
     });
   });
 
+  describe("effort input", () => {
+    const turn = { profile: "omp", prompt: "effort", chatId: CHAT_ID, actorId: ACTOR_ID, };
+
+    it("accepts a valid effort, persists it and hands it to dispatch", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch,);
+
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", { turns: [{ ...turn, effort: "high", },], },);
+      expect(res.status,).toBe(200,);
+
+      await stub.waitForCall();
+      expect(stub.calls[0]?.effort,).toBe("high",);
+      const row = await fixture.db
+        .selectFrom("harness_queue_turns",)
+        .select("effort",)
+        .executeTakeFirst();
+
+      expect(row?.effort,).toBe("high",);
+
+      stub.settle("effort", "m1",);
+      await flush();
+    });
+
+    it("rejects an unknown effort at the schema boundary", async () => {
+      composeQueue(stubDispatch().dispatch,);
+
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", {
+        turns: [{ ...turn, effort: "extreme", },],
+      },);
+
+      expect(res.status,).toBe(422,);
+    });
+
+    it("leaves effort unset when omitted", async () => {
+      const stub = stubDispatch();
+      composeQueue(stub.dispatch,);
+
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", bodyWith("plain",),);
+      expect(res.status,).toBe(200,);
+
+      await stub.waitForCall();
+      expect(stub.calls[0]?.effort,).toBeUndefined();
+      const row = await fixture.db
+        .selectFrom("harness_queue_turns",)
+        .select("effort",)
+        .executeTakeFirst();
+
+      expect(row?.effort,).toBeNull();
+
+      stub.settle("plain", "m1",);
+      await flush();
+    });
+  });
+
   describe("cancel", () => {
     it("404s an unknown turn, cancels a running child with no live session, 200s a queued one", async () => {
       const stub = stubDispatch();

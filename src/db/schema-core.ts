@@ -380,6 +380,7 @@ export interface HarnessQueueTurns {
   priority: Generated<number>;
   deadline_at: string | null;
   worktree_ref: string | null;
+  effort: string | null;
 }
 
 // ── auth_factors ────────────────────────────────────────────

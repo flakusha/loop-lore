@@ -794,6 +794,7 @@ export const SCHEMA = new SchemaManifest()
     priority: col("integer", { notNull: true, hasDefault: true, },),
     deadline_at: col("text",),
     worktree_ref: col("text",),
+    effort: col("text",),
   },)
   .table("harness_runs", {
     id: col("text", { primaryKey: true, },),
