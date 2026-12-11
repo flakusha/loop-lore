@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 340
+// size-allow: 430
+// Steer/stop handlers + shared helpers (findOwnedChild/outstandingChildren) grew the cohesive op.
 
 // src/integrations/loop-lore-facade/ops/delegation.ts — the `delegate_task`
 // facade op (TASK-harness-subagent-delegation, slice 1).
@@ -9,7 +10,8 @@
 // list/cancel outstanding children. Layering: the op NEVER runs a turn
 // itself — spawn enqueues one row in `harness_queue_turns` (the SAME store
 // the harness queue pump drains), list reads that store scoped to the calling
-// principal, and cancel flips queued → cancelled via `cancelQueuedTurn`.
+// principal, steer enqueues a follow-up row, and cancel/stop flips
+// queued → cancelled / running → hard-stopped.
 // Results/lineage ride the existing exec-log; nothing here needs a dashboard.
 //
 // Slice-1 honesty notes (in the help text, not just docs):
@@ -21,9 +23,16 @@
 //   enforcement arrives in slice 2; today the ceiling bounds admission and
 //   the queue's attempts/status lifecycle bounds retries. No parallel store,
 //   no migration.
-// - Kill-switch: `cancel` moves a `queued` row to `cancelled`. A `running`
-//   turn has a live harness process behind it and no interrupt seam
-//   (queue-store says so too) — cancel answers 409 instead of lying.
+// - Kill-switch / hard stop (two-command model): `cancel` (alias `stop`)
+//   moves a `queued` row to `cancelled` and hard-stops a `running` row via
+//   `cancelRunningTurn` (status-only; reason rides in `error_message`). The
+//   row verdict is authoritative — an in-flight dispatch cannot overwrite
+//   it — but the facade holds no adapter handle, so the live step is not
+//   signalled; partial output survives only in the exec-log audit trail.
+// - `steer` queues ONE follow-up row for the child (chained via
+//   `:from:<childId>`), consumed at the next turn boundary by the same pump;
+//   it never interrupts the turn in flight. Terminal child → 409; hard
+//   stop cascade-cancels queued follow-ups.
 
 import { type Static, } from "@sinclair/typebox";
 import { Value, } from "@sinclair/typebox/value";
@@ -38,9 +47,12 @@ import { recordExecRun, } from "../../../harness/exec-recorder";
 import { checkPromptInjection, } from "../../../validation/prompt-injection";
 import {
   cancelQueuedTurn,
+  cancelRunningTurn,
   getQueuedTurn,
   insertQueuedTurns,
   listQueuedTurns,
+  MAX_QUEUE_LIMIT,
+  type QueuedTurnRow,
 } from "../../harness/queue-store";
 import { type FacadeRegistry, } from "../registry";
 import type { FacadeContext, FacadeOp, FacadeResult, } from "../types";
@@ -123,9 +135,17 @@ const DelegateListBody = t.Object({
   limit: t.Optional(t.Number(),),
 },);
 
+/** `cancel` (queued kill-switch) and `stop` (explicit hard stop) share one handler. */
 const DelegateCancelBody = t.Object({
-  action: t.Literal("cancel",),
+  action: t.Union([t.Literal("cancel",), t.Literal("stop",),],),
   delegationId: t.String({ minLength: 1, },),
+},);
+
+const DelegateSteerBody = t.Object({
+  action: t.Literal("steer",),
+  delegationId: t.String({ minLength: 1, },),
+  instruction: t.Optional(t.String({ minLength: 1, },),),
+  prompt: t.Optional(t.String({ minLength: 1, },),),
 },);
 
 /**
@@ -142,7 +162,13 @@ const DelegateCancelBody = t.Object({
  * object-shaped carrier.
  */
 export const DelegateTaskBody = t.Object({
-  action: t.Union([t.Literal("spawn",), t.Literal("list",), t.Literal("cancel",),],),
+  action: t.Union([
+    t.Literal("spawn",),
+    t.Literal("list",),
+    t.Literal("cancel",),
+    t.Literal("steer",),
+    t.Literal("stop",),
+  ],),
   profile: t.Optional(t.String({ minLength: 1, },),),
   prompt: t.Optional(t.String({ minLength: 1, },),),
   chatId: t.Optional(t.String({ minLength: 1, },),),
@@ -153,7 +179,38 @@ export const DelegateTaskBody = t.Object({
   worktreeRef: t.Optional(t.String({ minLength: 1, },),),
   limit: t.Optional(t.Number(),),
   delegationId: t.Optional(t.String({ minLength: 1, },),),
+  instruction: t.Optional(t.String({ minLength: 1, },),),
 },);
+
+/** Prompt-injection gate shared by spawn/steer; false when moderation hooks are off. */
+async function injectionBlocked(
+  deps: DelegationFacadeDeps,
+  userId: string,
+  chatId: string,
+  text: string,
+): Promise<boolean> {
+  if (deps.config.hooks?.enableModerationHooks === false) { return false; }
+  const injection = await checkPromptInjection(text, {
+    config: deps.config,
+    db: deps.database,
+    userId,
+    chatId,
+  },);
+
+  return injection.verdict === "blocked";
+}
+
+/** Outstanding delegation children (queued + running) for one principal. */
+async function outstandingChildren(
+  deps: DelegationFacadeDeps,
+  userId: string,
+  caps: DelegationCaps,
+): Promise<QueuedTurnRow[]> {
+  const rows = await listQueuedTurns(deps.database, { limit: caps.maxListLimit, },);
+  return rows.filter((row,) =>
+    row.requested_by === userId && isDelegationRow(row.turn_key,) && isOutstanding(row.status,)
+  );
+}
 
 /**
  * Handle `spawn`: validate, clamp, depth-check, enqueue one queue row.
@@ -192,21 +249,12 @@ async function handleSpawn(opts: {
     };
   }
 
-  if (deps.config.hooks?.enableModerationHooks !== false) {
-    const injection = await checkPromptInjection(body.prompt, {
-      config: deps.config,
-      db: deps.database,
-      userId,
-      chatId: body.chatId,
-    },);
-
-    if (injection.verdict === "blocked") {
-      return {
-        ok: false,
-        status: 403,
-        json: { error: "injection_detected", message: "Delegation prompt rejected: prompt injection detected.", },
-      };
-    }
+  if (await injectionBlocked(deps, userId, body.chatId, body.prompt,)) {
+    return {
+      ok: false,
+      status: 403,
+      json: { error: "injection_detected", message: "Delegation prompt rejected: prompt injection detected.", },
+    };
   }
 
   if (!(await callerOwnsActor({ database: deps.database, actorId: body.actorId, userId, },))) {
@@ -221,11 +269,7 @@ async function handleSpawn(opts: {
     return notFoundResult("chat not found",);
   }
 
-  const outstanding = (await listQueuedTurns(deps.database, { limit: caps.maxListLimit, },))
-    .filter((row,) =>
-      row.requested_by === userId && isDelegationRow(row.turn_key,) &&
-      isOutstanding(row.status,)
-    );
+  const outstanding = await outstandingChildren(deps, userId, caps,);
 
   if (outstanding.length >= caps.maxActiveChildren) {
     return {
@@ -322,9 +366,45 @@ async function handleList(opts: {
   };
 }
 
+/** The owned delegation row, or null — handlers collapse null to 404. */
+async function findOwnedChild(
+  deps: DelegationFacadeDeps,
+  userId: string,
+  delegationId: string,
+): Promise<QueuedTurnRow | null> {
+  const row = await getQueuedTurn(deps.database, delegationId,);
+  return row && row.requested_by === userId && isDelegationRow(row.turn_key,) ? row : null;
+}
+
 /**
- * Handle `cancel`: flip a queued child to cancelled (the kill-switch). A
- * running turn has no interrupt seam — cancel answers 409, never pretends.
+ * Drop queued steer follow-ups chained from a just-stopped child: a steer
+ * racing a hard stop must be dropped, not replayed (DECISION race rule).
+ * Scan shares the list ceiling convention.
+ */
+async function dropSteerFollowUps(
+  deps: DelegationFacadeDeps,
+  userId: string,
+  parentId: string,
+): Promise<void> {
+  const suffix = `:from:${parentId}`;
+  const rows = await listQueuedTurns(deps.database, { limit: MAX_QUEUE_LIMIT, },);
+  for (const row of rows) {
+    if (
+      row.requested_by === userId && row.status === "queued" &&
+      (row.turn_key ?? "").endsWith(suffix,)
+    ) {
+      await cancelQueuedTurn(deps.database, row.id, new Date().toISOString(),);
+    }
+  }
+}
+
+/**
+ * Handle `cancel`/`stop` (two-command model, Option C): queued cancelled via
+ * `cancelQueuedTurn`; running hard-stopped via `cancelRunningTurn`
+ * (status-only, reason in `error_message` — the error-code vocabulary is
+ * closed). The row verdict is authoritative: the in-flight dispatch terminal
+ * write is conditional on `running`, so it cannot resurrect the child;
+ * partial output survives only in the exec-log audit trail.
  * @param opts - the calling principal, the parsed body and deps
  * @returns the cancellation outcome
  */
@@ -334,43 +414,146 @@ async function handleCancel(opts: {
   deps: DelegationFacadeDeps;
 },): Promise<FacadeResult> {
   const { userId, body, deps, } = opts;
-  const row = await getQueuedTurn(deps.database, body.delegationId,);
-  // 404 when another principal's child (or a non-delegation row): existence
-  // must not leak across principals — the shared facade rule.
-  if (!row || row.requested_by !== userId || !isDelegationRow(row.turn_key,)) {
-    return notFoundResult("delegation not found",);
-  }
+  // 404 when another principal owns the child (or a non-delegation row):
+  // existence must not leak across principals — the shared facade rule.
+  const row = await findOwnedChild(deps, userId, body.delegationId,);
+  if (!row) { return notFoundResult("delegation not found",); }
 
-  if (row.status !== "queued") {
+  const now = new Date().toISOString();
+  let moved: number;
+  let hardStop = false;
+  if (row.status === "queued") {
+    moved = await cancelQueuedTurn(deps.database, row.id, now,);
+  } else if (row.status === "running") {
+    hardStop = true;
+    moved = await cancelRunningTurn(deps.database, {
+      id: row.id,
+      now,
+      reason: `hard stop by caller via delegate_task ${body.action}`,
+    },);
+  } else {
     return {
       ok: false,
       status: 409,
-      json: row.status === "running"
-        ? { error: "running_no_interrupt_seam", message: "turn is already running and cannot be interrupted", }
-        : { error: "already_finished", message: `turn already ${row.status}`, },
+      json: { error: "already_finished", message: `turn already ${row.status}`, },
     };
   }
 
-  const moved = await cancelQueuedTurn(deps.database, row.id, new Date().toISOString(),);
   if (moved === 0) {
     return {
       ok: false,
       status: 409,
-      json: { error: "already_finished", message: "turn left the queued state before cancel landed", },
+      json: { error: "already_finished", message: "turn left the outstanding state before cancel landed", },
     };
   }
 
+  await dropSteerFollowUps(deps, userId, row.id,);
   recordExecRun({
     taskType: "harness",
     model: "delegation",
     runMs: 0,
     result: "cancelled",
-    task: "delegate_task cancel",
+    task: `delegate_task ${body.action}`,
     profile: row.profile,
-    msg: `child ${row.turn_key ?? row.id} by ${userId}`,
+    msg: `child ${row.turn_key ?? row.id} by ${userId}${hardStop ? " (hard stop, was running)" : ""}`,
   },);
 
-  return { ok: true, status: 200, json: { delegationId: row.id, status: "cancelled", }, };
+  return {
+    ok: true,
+    status: 200,
+    json: { delegationId: row.id, status: "cancelled", hardStop, },
+  };
+}
+
+/**
+ * Handle `steer`: queue a follow-up instruction for the child, consumed at
+ * the next turn boundary — never mid-turn. The follow-up is ONE new queue
+ * row (same profile/chat/actor/principal, chained via `:from:<childId>`)
+ * that the existing pump runs after the child finishes, inheriting the
+ * per-profile serialization. A terminal child drops the steer (409); a
+ * hard stop cascade-cancels queued follow-ups (see `dropSteerFollowUps`).
+ * @param opts - the calling principal, the parsed body, deps and caps
+ * @returns the follow-up delegation record
+ */
+async function handleSteer(opts: {
+  userId: string;
+  userRole: string | null;
+  body: Static<typeof DelegateSteerBody>;
+  deps: DelegationFacadeDeps;
+  caps: DelegationCaps;
+},): Promise<FacadeResult> {
+  const { userId, userRole, body, deps, caps, } = opts;
+  const instruction = (body.instruction ?? body.prompt ?? "").trim();
+  if (!instruction) {
+    return {
+      ok: false,
+      status: 400,
+      json: { error: "steer_instruction_required", message: "steer requires a non-empty instruction", },
+    };
+  }
+
+  const row = await findOwnedChild(deps, userId, body.delegationId,);
+  if (!row) { return notFoundResult("delegation not found",); }
+  if (!isOutstanding(row.status,)) {
+    return {
+      ok: false,
+      status: 409,
+      json: { error: "already_finished", message: `turn already ${row.status}; steer dropped`, },
+    };
+  }
+
+  if (await injectionBlocked(deps, userId, row.chat_id, instruction,)) {
+    return {
+      ok: false,
+      status: 403,
+      json: { error: "injection_detected", message: "Steer instruction rejected: prompt injection detected.", },
+    };
+  }
+
+  if ((await outstandingChildren(deps, userId, caps,)).length >= caps.maxActiveChildren) {
+    return {
+      ok: false,
+      status: 429,
+      json: { error: "too_many_children", message: "active delegation cap reached", },
+    };
+  }
+
+  const id = randomUUID();
+  await insertQueuedTurns(deps.database, [{
+    id,
+    batchId: `${DELEGATE_BATCH_PREFIX}${id}`,
+    profile: row.profile,
+    prompt:
+      `Steer follow-up for delegation ${row.id} — apply at this turn boundary at the latest, without restarting work already done: ${instruction}`,
+    chatId: row.chat_id,
+    actorId: row.actor_id,
+    requestedBy: userId,
+    requestedRole: row.requested_role ?? userRole,
+    turnKey: `${DELEGATE_TURN_KEY_PREFIX}${id}:from:${row.id}`,
+    worktreeRef: row.worktree_ref ?? undefined,
+    createdAt: new Date().toISOString(),
+  },],);
+
+  recordExecRun({
+    taskType: "harness",
+    model: "delegation",
+    runMs: 0,
+    result: "ok",
+    task: "delegate_task steer",
+    profile: row.profile,
+    msg: `steer for child ${row.turn_key ?? row.id} by ${userId} -> follow-up ${id}`,
+  },);
+
+  return {
+    ok: true,
+    status: 201,
+    json: {
+      delegationId: row.id,
+      followUpDelegationId: id,
+      status: "queued",
+      consumedAt: "next_turn_boundary",
+    },
+  };
 }
 
 /**
@@ -388,11 +571,13 @@ export function registerDelegateTaskOps(
   const op: FacadeOp = {
     name: "delegate_task",
     domain: "delegation",
-    summary: "Spawn a bounded child harness turn; list or cancel outstanding children",
+    summary: "Spawn a bounded child harness turn; list, steer, or cancel/stop outstanding children",
     description: "spawn enqueues one depth-1 child turn (budgets clamped to the ceiling, " +
       "children cannot delegate further); list shows the caller's outstanding children; " +
-      "cancel flips a queued child to cancelled. A running turn has no interrupt seam " +
-      "and cancel answers 409. Children are invisible across principals.",
+      "steer queues a follow-up instruction consumed at the next turn boundary (never " +
+      "mid-turn); cancel/stop flips a queued child to cancelled and hard-stops a running " +
+      "child (row verdict authoritative, reason kept in the audit trail). " +
+      "Children are invisible across principals.",
     scope: "chat-write",
     ratePolicy: chatPolicy,
     bodySchema: DelegateTaskBody,
@@ -412,8 +597,12 @@ export function registerDelegateTaskOps(
           if (!Value.Check(DelegateListBody, parsed,)) { return badBodyResult("delegate_task",); }
           return handleList({ userId, body: parsed as Static<typeof DelegateListBody>, deps, caps, },);
         case "cancel":
+        case "stop":
           if (!Value.Check(DelegateCancelBody, parsed,)) { return badBodyResult("delegate_task",); }
           return handleCancel({ userId, body: parsed as Static<typeof DelegateCancelBody>, deps, },);
+        case "steer":
+          if (!Value.Check(DelegateSteerBody, parsed,)) { return badBodyResult("delegate_task",); }
+          return handleSteer({ userId, userRole, body: parsed as Static<typeof DelegateSteerBody>, deps, caps, },);
       }
     },
   };

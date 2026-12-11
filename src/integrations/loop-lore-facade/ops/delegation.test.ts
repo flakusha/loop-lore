@@ -8,7 +8,7 @@
 //  - spawn validates (400 on a bad body / unknown action) and clamps budgets
 //  - depth-2 spawn is rejected (a child may not delegate further)
 //  - list shows the caller's child; cancel stops it
-//  - a running turn cannot be cancelled (409, no interrupt seam)
+//  - a running turn is hard-stopped by cancel/stop (Option C); steer queues a follow-up row
 //  - principal A's child is invisible to principal B (404/empty, never 403)
 //
 // Resource contract (parallel-safe): one :memory: SQLite per file via
@@ -106,7 +106,7 @@ async function queuedCountFor(prompt: string,): Promise<number> {
 describe("delegate_task spawn", () => {
   test("the published body schema is one object (MCP tools/list requires type: object)", async () => {
     expect(Value.Check(DelegateTaskBody, spawnBody(),),).toBe(true,);
-    expect(Value.Check(DelegateTaskBody, { action: "steer", },),).toBe(false,);
+    expect(Value.Check(DelegateTaskBody, { action: "steer", },),).toBe(true,);
   });
 
   test("rejects a body missing the prompt with 400", async () => {
@@ -116,7 +116,7 @@ describe("delegate_task spawn", () => {
     expect(result.status,).toBe(400,);
   });
 
-  test("rejects an unknown action with 400", async () => {
+  test("rejects a steer missing delegationId with 400 (strict per-action schema)", async () => {
     const result = await runFacadeOp(buildRegistry(), ctxFor(ALICE,), "delegate_task", { action: "steer", },);
     expect(result.ok,).toBe(false,);
     expect(result.status,).toBe(400,);
@@ -254,7 +254,7 @@ describe("delegate_task list/cancel", () => {
     expect(rows.map((row,) => row.delegationId),).not.toContain(id,);
   });
 
-  test("cancel answers 409 for a running turn (no interrupt seam)", async () => {
+  test("cancel hard-stops a running child (two-command model)", async () => {
     const spawned = await spawnAs(ALICE, { prompt: "already running", },);
     const id = (spawned.json as any).delegationId as string;
     await db.updateTable("harness_queue_turns",).set({ status: "running", },).where("id", "=", id,).execute();
@@ -263,9 +263,16 @@ describe("delegate_task list/cancel", () => {
       delegationId: id,
     },);
 
-    expect(cancelled.ok,).toBe(false,);
-    expect(cancelled.status,).toBe(409,);
-    expect((cancelled.json as any).error,).toBe("running_no_interrupt_seam",);
+    expect(cancelled.ok,).toBe(true,);
+    expect(cancelled.status,).toBe(200,);
+    expect((cancelled.json as any).status,).toBe("cancelled",);
+    expect((cancelled.json as any).hardStop,).toBe(true,);
+    const row = await db.selectFrom("harness_queue_turns",)
+      .select("status",)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("cancelled",);
   });
 
   test("principal B sees nothing of principal A's child", async () => {
@@ -282,5 +289,80 @@ describe("delegate_task list/cancel", () => {
 
     expect(cancelled.ok,).toBe(false,);
     expect(cancelled.status,).toBe(404,);
+  });
+});
+
+describe("delegate_task steer/stop", () => {
+  async function spawnBob(prompt: string,): Promise<string> {
+    const spawned = await spawnAs(BOB, { actorId: ACTOR_B, chatId: BOB_CHAT, prompt, },);
+    expect(spawned.status,).toBe(201,);
+    return (spawned.json as any).delegationId as string;
+  }
+
+  async function opAs(
+    userId: string,
+    body: Record<string, unknown>,
+  ): Promise<{ ok: boolean; status: number; json: any }> {
+    const result = await runFacadeOp(buildRegistry(), ctxFor(userId,), "delegate_task", body,);
+    return { ok: result.ok, status: result.status, json: result.json as any, };
+  }
+
+  async function rowOf(id: string,): Promise<{ status: string; prompt: string; turn_key: string | null } | undefined> {
+    return await db.selectFrom("harness_queue_turns",)
+      .select(["status", "prompt", "turn_key",],)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+  }
+
+  test("steer on a queued child queues a follow-up row and leaves the child untouched", async () => {
+    const id = await spawnBob("steer queued target",);
+    const steered = await opAs(BOB, { action: "steer", delegationId: id, instruction: "prefer the blue path", },);
+    expect(steered.ok,).toBe(true,);
+    expect(steered.status,).toBe(201,);
+    expect(steered.json.consumedAt,).toBe("next_turn_boundary",);
+    const followUpId = steered.json.followUpDelegationId as string;
+    const follow = await rowOf(followUpId,);
+    expect(follow?.status,).toBe("queued",);
+    expect(follow?.turn_key,).toBe(`delegate:${followUpId}:from:${id}`,);
+    expect(follow?.prompt,).toContain("prefer the blue path",);
+    const original = await rowOf(id,);
+    expect(original?.status,).toBe("queued",);
+    expect(original?.prompt,).toBe("steer queued target",);
+    await opAs(BOB, { action: "cancel", delegationId: followUpId, },);
+    await opAs(BOB, { action: "cancel", delegationId: id, },);
+  });
+
+  test("steer on a running child does not interrupt it; stop hard-stops it and drops the steer", async () => {
+    const id = await spawnBob("steer running target",);
+    await db.updateTable("harness_queue_turns",).set({ status: "running", },).where("id", "=", id,).execute();
+    const steered = await opAs(BOB, { action: "steer", delegationId: id, prompt: "use the prompt alias", },);
+    expect(steered.status,).toBe(201,);
+    expect((await rowOf(id,))?.status,).toBe("running",);
+    const stopped = await opAs(BOB, { action: "stop", delegationId: id, },);
+    expect(stopped.ok,).toBe(true,);
+    expect(stopped.json.status,).toBe("cancelled",);
+    expect(stopped.json.hardStop,).toBe(true,);
+    expect((await rowOf(id,))?.status,).toBe("cancelled",);
+    expect((await rowOf(steered.json.followUpDelegationId,))?.status,).toBe("cancelled",);
+  });
+
+  test("steer without an instruction answers 400; finished child answers 409", async () => {
+    const id = await spawnBob("steer terminal target",);
+    const missing = await opAs(BOB, { action: "steer", delegationId: id, },);
+    expect(missing.status,).toBe(400,);
+    expect(missing.json.error,).toBe("steer_instruction_required",);
+    await opAs(BOB, { action: "cancel", delegationId: id, },);
+    const late = await opAs(BOB, { action: "steer", delegationId: id, instruction: "too late", },);
+    expect(late.status,).toBe(409,);
+    expect(late.json.error,).toBe("already_finished",);
+  });
+
+  test("principal B cannot steer a child of principal A (404)", async () => {
+    const spawned = await spawnAs(ALICE, { prompt: "alice steer target", },);
+    const id = (spawned.json as any).delegationId as string;
+    const steered = await opAs(BOB, { action: "steer", delegationId: id, instruction: "snoop", },);
+    expect(steered.ok,).toBe(false,);
+    expect(steered.status,).toBe(404,);
+    await opAs(ALICE, { action: "cancel", delegationId: id, },);
   });
 });
