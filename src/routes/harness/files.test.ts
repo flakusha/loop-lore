@@ -173,6 +173,23 @@ describe("harnessRunFiles (unit)", () => {
     expect(out.entries.map((e,) => e.name),).toEqual(["inner.txt",],);
   });
 
+  it("retries a Windows-style input as separators only when no literal path exists", async () => {
+    const root = join(sandboxRoot, "tree", BRANCH,);
+    mkdirSync(join(root, "win", "dir",), { recursive: true, },);
+    writeFileSync(join(root, "win", "dir", "leaf.txt",), "y",);
+    // A real directory whose NAME contains a backslash: the literal lookup
+    // must win over the separator retry.
+    mkdirSync(join(root, "we\\ird",), { recursive: true, },);
+    writeFileSync(join(root, "we\\ird", "literal.txt",), "z",);
+
+    const win = await files("win\\dir",) as { path: string; entries: Array<{ name: string }> };
+    expect(win.path,).toBe("win\\dir",);
+    expect(win.entries.map((e,) => e.name),).toEqual(["leaf.txt",],);
+
+    const literal = await files("we\\ird",) as { entries: Array<{ name: string }> };
+    expect(literal.entries.map((e,) => e.name),).toEqual(["literal.txt",],);
+  });
+
   it("rejects `..` traversal and absolute paths", async () => {
     for (const rel of ["..", "/etc", "a.txt/../../..", "sub/../../outside.txt",]) {
       expect(await files(rel,),).toEqual({ kind: "escape", },);

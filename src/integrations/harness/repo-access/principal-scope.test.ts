@@ -23,7 +23,18 @@ import {
   resolveTurnWorktreeRoot,
   setRepoScopeRootDetectorForTests,
   setTurnWorktreeListerForTests,
+  isUnderTreeDir,
 } from "./principal-scope";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// repo-access/principal-scope.test.ts — the per-kind root resolution matrix.
+//
+// Resource contract (parallel-safe): the detector is replaced with a seam
+// pointing at a unique mkdtemp directory (never the real repo), and every
+// file/systemd-free assertion runs against paths under that temp root; the
+// directory is removed in afterEach. No ports, no env, no sleeps.
 
 let repoRoot: string;
 /** Isolated git repo created by the turn-worktree tests; reaped after each. */
@@ -61,6 +72,20 @@ const internal: RepoAccessPrincipal = { kind: principalKind("internal-service",)
 /** Built per test in beforeEach — the worktree path depends on the temp root. */
 let agent: RepoAccessPrincipal;
 
+describe("isUnderTreeDir — separator-parameterised tree/ confinement", () => {
+  it("admits a Windows-style pair and denies a sibling outside tree\\", () => {
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\tree\\agent-1", "\\",),).toBe(true,);
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\src", "\\",),).toBe(false,);
+    expect(isUnderTreeDir("C:\\repo", "C:\\repo\\treefoo", "\\",),).toBe(false,);
+  });
+
+  it("keeps the POSIX deny semantics unchanged", () => {
+    expect(isUnderTreeDir("/repo", "/repo/tree/agent-1", "/",),).toBe(true,);
+    expect(isUnderTreeDir("/repo", "/repo/src", "/",),).toBe(false,);
+    expect(isUnderTreeDir("/repo", "/repo/treefoo/agent-1", "/",),).toBe(false,);
+    expect(isUnderTreeDir("/repo", "/repo", "/",),).toBe(false,);
+  });
+});
 describe("resolveScopeRoot — per-kind matrix", () => {
   it("internal-service resolves the repo worktree root", async () => {
     const r = await resolveScopeRoot(internal,);

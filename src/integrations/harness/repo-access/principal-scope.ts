@@ -1,8 +1,8 @@
-// size-allow: 271
-// The shared ref guard and the platform-separator tree prefix add 18 code lines;
-// splitting the security resolver is out of scope.
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 280
+// The shared ref guard and the platform-separator tree/ checks add a few code
+// lines; splitting the security resolver is out of scope.
 
 /**
  * repo-access/principal-scope.ts — principal-aware scope-root resolution
@@ -31,7 +31,7 @@
  *    `<repoRoot>/tree/`, and an absent/escaping path denies.
  */
 import { realpath, } from "node:fs/promises";
-import { sep, } from "node:path";
+import { sep, sep as pathSep, } from "node:path";
 import { runGit, } from "../../../harness/run-context";
 import {
   assertParamsWithinScope,
@@ -119,6 +119,21 @@ function detectRepoRoot(): string {
 }
 
 /**
+ * Strict `tree/` confinement for an assigned agent worktree: `resolved` must
+ * sit under `<root>/tree/` using the platform separator (`realpath` yields
+ * `\` on Windows, so a literal `/` prefix denied every scope there).
+ * The separator is a parameter so the Windows shape is testable on Linux CI.
+ * NOTE: the turn-worktree site (`resolveTurnWorktreeRoot`) uses
+ * `isUnderCanonicalTreeDir`; keep both helpers — no literal-prefix site.
+ * @param root - canonical (realpath) repo root
+ * @param resolved - canonical assigned worktree path
+ * @param separator - path separator to use (defaults to the platform one)
+ * @returns true when `resolved` is strictly under `<root>/tree/`
+ */
+export function isUnderTreeDir(root: string, resolved: string, separator: string = pathSep,): boolean {
+  return resolved.startsWith(root + separator + "tree" + separator,);
+}
+/**
  * Resolve the scope root for one server-resolved principal (see the module
  * doc for the per-kind table). Denies are VALUES — never throws.
  * @param principal - the server-resolved principal
@@ -199,8 +214,7 @@ export async function resolveScopeRoot(
         };
       }
 
-      const treePrefix = `${realRepoRoot}/tree/`;
-      if (!resolved.startsWith(treePrefix,)) {
+      if (!isUnderTreeDir(realRepoRoot, resolved,)) {
         return {
           ok: false,
           code: "agent_worktree_invalid",
