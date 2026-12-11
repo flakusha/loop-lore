@@ -10,6 +10,7 @@
 **Tags:** rpg, rules, ruleset, chat, 1-0-0, scoping
 **Epic:** epic-rpg-patterns.md
 **Caveats:** Security: rule enforcement runs server-side; a chat message must never be able to grant itself a rule bypass. Authorization: per-world rule toggles are world-scoped and inherit the world's permission model — a user who cannot write the world cannot flip its rules. Parallelism: rule evaluation is read-only over world config plus character state. Partial failure: an unresolvable rule set must fail closed on enforcement (deny) and open on narration, never the reverse. Rollback: rules are data (world flags + a rule table), so a bad rule set is reverted by config, not by code. Stale state: the world rule flags are read per request; a cached rule decision must not outlive the world config version. Observability: denials are logged through the existing world-gate path (`src/rpg/service/world-gate.ts`).
+git issue: d088a37
 
 **Summary:**
 
@@ -28,12 +29,9 @@ Current state on dev (verified read-only at the worktree base):
 "Done" for 1.0.0 means:
 
 1. One named ruleset is shipped as the 1.0.0 default ("D&D 5e-lite"): stat allocation with the shipped modifier rule, a d20 roll with the shipped difficulty/reroll semantics, and a skill check per world.
-
 2. A world opts in via the existing flags (`rpg_enabled` + per-mechanic flags); a world with `rpg_enabled = 0` gets no rule prompts and no dice — the current behavior.
 3. Rule enforcement in chat stays manual-trigger only (`/battle`, `/attack`, explicit check commands). The classifier auto-trigger is explicitly out of 1.0.0 (the `TODO(D1-C)` in `src/rpg/service/world-gate.ts:185` stays open).
 4. The ruleset is data-driven from one module, so a second ruleset is a data addition, not a code fork.
-
-git issue: d088a37
 
 Explicit non-goals:
 

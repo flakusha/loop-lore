@@ -8,6 +8,7 @@
 **Effort:** Medium
 **Epic:** epic-classifier-template-packs.md
 **Caveats:** security, credentials, wire-format drift, partial failure, stale state, observability, parallelism, rollback — each detailed below.
+git issue: d6a9162
 
 **Summary:** Add a remote Gemini adapter for the aux-pipeline decision transport so a decision-model classification can be answered by Google's Decisions API (`POST https://generativelanguage.googleapis.com/v1beta/decisions`, auth `x-goog-api-key`) instead of the local llama.cpp `/v1/systemone` oracle — with the loopback oracle kept as the default and the fallback.
 
@@ -28,9 +29,6 @@ Size: XS filing / M build (per the tier234 premise recheck).
 
 - [ ] A Gemini decision transport posts to the Gemini Decisions API with an `x-goog-api-key` header and no `Authorization` header; request and response bodies are mapped to/from the existing `DecisionQuestion` / `DecisionAnswers` shapes, including `choice`/`probabilities`/`confidence`, `score`, and `noul` answers, and Gemini's `total_input_tokens`/`total_output_tokens` usage.
 - [ ] A Gemini answer set that fails validation (missing `answers`, wrong answer `type` for a question, `choice` outside the offered criteria, non-finite probability) resolves `null` and never throws — the same graceful contract `callAux` has today.
-
-git issue: d6a9162
-
 - [ ] The transport is selected through existing config only: the decision provider instance's `baseUrl`/`apiKey`/`allowedHosts` are reused; **no** new config schema section, env var, or provider kind is introduced.
 - [ ] A remote Gemini endpoint whose host is not in the instance's `allowedHosts` is refused before any outbound request is made (the existing SSRF/host-approval validator path is used, not a bespoke check).
 - [ ] The loopback-only llama.cpp decision path is unchanged: `src/aux-pipeline/decision-client.ts` still refuses a non-loopback base URL for the local oracle, and the local oracle remains the default.

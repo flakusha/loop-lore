@@ -9,6 +9,7 @@
 **Epic:** epic-db-growth-tiered-storage
 **Tags:** database, sqlite, sharding, scoping, architecture
 **Caveats:** TOCTOU: n/a — this ticket is a scoping document, no runtime writes. Security: n/a — no schema or credential change. Authorization: n/a — no new route or permission surface. Parallelism: none — single-file ticket, no plan gate lock. Partial failure: n/a — doc-only. Rollback: delete this file. Stale state: the scoping must be re-verified against `dev` before any build ticket is filed (the cited file:line anchors move). Data races: n/a. Idempotency: n/a. Observability: n/a.
+git issue: 3a738c8
 
 **Summary:** Scope the options for slicing/sharding the loop-lore SQLite database before any build ticket exists. Records the current single-file persistence surface with file:line evidence, the concrete blockers that make live sharding non-trivial today, three candidate strategies with trade-offs, and a recommended first slice. Deliverable is this document only — no migration, no config, no code.
 
@@ -27,9 +28,6 @@
 - Every server boot opens exactly that one file: `src/server/start.ts:214`, `src/db/migrate.ts:252`.
 
 ### What per-tenant / per-user separation exists today
-
-
-git issue: 3a738c8
 
 None at the file level. All users share one DB and one `users` table (`src/db/migrations/001_core.ts:144`), and ownership is a row column (`owner_id`), e.g. assets `src/db/migrations/007_generation_assets.ts:81` (FK to `users.id`), actors `src/db/migrations/003_actors.ts:128`. So tenant isolation today is row-level filtering, not database-level.
 

@@ -10,6 +10,7 @@
 **Tags:** egui, wasm, frontend, 1-0-0, scoping
 **Epic:** epic-experimental-egui-frontend.md
 **Caveats:** Security: an out-of-origin egui client needs CORS (`TASK-cors-middleware`, Not Started) — the 1.0.0 slice keeps the egui client same-origin. Authorization: every surface the egui client renders must go through the same permission-scoped API as htmx; the client layer adds no authorization of its own. Bundle budget: the wasm artifact is size-gated (see `docs/meta/research/egui-frontend-adoption.md`); a regression past the recorded budget fails the slice. Partial failure: the egui client is a progressive enhancement — a wasm load failure must leave the htmx/Alpine client fully functional. Rollback: the client is served from one route (`src/routes/views/egui.ts`) and one bridge module, so it can be disabled without touching htmx. Stale state: the bridge's browser-side context is versioned (`EGUI_CONTEXT_KEY`) — a version mismatch must reset, not merge. Observability: no new telemetry; the existing request log covers the calls.
+git issue: 4697fa5
 
 **Summary:**
 
@@ -28,12 +29,9 @@ Current state on dev (verified read-only at the worktree base):
 "Done" for 1.0.0 means:
 
 1. The egui wasm client is a supported client for the same surface set as htmx — chat, gallery, command surface, streaming — with no egui-only feature that htmx lacks.
-
 2. The client-agnostic view-model layer is closed: `TASK-frontend-view-model-extraction` and `TASK-frontend-view-model-json-negotiation` (both In Progress) land, so both clients render one JSON view-model.
 3. The egui client stays a progressive enhancement: the wasm artifact builds reproducibly via the pinned toolchain (`package.json:26`), stays inside the recorded bundle budget, and a failed wasm load leaves the htmx client untouched.
 4. The client is documented as experimental-but-supported in the 1.0.0 release notes, with the CORS limitation stated (out-of-origin use is not in scope).
-
-git issue: 4697fa5
 
 Explicit non-goals:
 

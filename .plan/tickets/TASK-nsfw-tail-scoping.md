@@ -10,6 +10,7 @@
 **Tags:** nsfw, gating, consent, moderation, 1-0-0, scoping
 **Epic:** epic-nsfw-ui.md
 **Caveats:** Security: the NSFW gate is a trust boundary — every mutating NSFW path must pass through it, and a bypass is a release blocker, not a bug. Authorization: consent is per actor pair and per action; consent granted for one action never carries to another. Auditability: gate decisions (allow/deny and reason) must be recorded through the existing gate logging (`src/middleware/nsfw-gate/logging.ts`). Partial failure: if the gate cannot evaluate (config/DB error) the mutation must be denied, not allowed. Rollback: the gate is additive middleware, so it can be tightened without a data migration. Stale state: consent and rating reads are per-request; a cached consent decision must not outlive the request. Observability: denials keep the existing reason codes (`src/nsfw/capability-gate.ts:30-37`).
+git issue: 87c1954
 
 **Summary:**
 
@@ -28,9 +29,6 @@ Current state on dev (verified read-only at the worktree base):
 - Cross-system integration is a separate, unshipped matrix: `.plan/epics/epic-nsfw-integration-gaps.md:8` (Not Started), with the NSFW rows G6–G9 (housing, weather, social, disease) at `:50-53` and their checkboxes at `:234-252`.
 
 "Done" for 1.0.0 means:
-
-git issue: 87c1954
-
 
 1. Every mutating NSFW path and every message send passes the capability/consent gate — including the paths still open in `TASK-server-enforce-age-nsfw-consent-on-send-and-on-participant-a.md` (age + consent on send and on participant add).
 2. The gate has one chokepoint instead of scattered ad-hoc checks (`TASK-unify-nsfw-gate-domain-service-strangler-over-scattered-call.md`), with the spoof/misconfiguration audit closed (`TASK-nsfw-gate-gaps-performedby-spoof-audit-target-misconfig-disa.md`).
