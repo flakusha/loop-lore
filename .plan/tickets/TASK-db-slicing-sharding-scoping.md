@@ -28,6 +28,9 @@
 
 ### What per-tenant / per-user separation exists today
 
+
+git issue: 3a738c8
+
 None at the file level. All users share one DB and one `users` table (`src/db/migrations/001_core.ts:144`), and ownership is a row column (`owner_id`), e.g. assets `src/db/migrations/007_generation_assets.ts:81` (FK to `users.id`), actors `src/db/migrations/003_actors.ts:128`. So tenant isolation today is row-level filtering, not database-level.
 
 ### How migrations are discovered

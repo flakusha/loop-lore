@@ -29,6 +29,9 @@ Current state on dev (verified read-only at the worktree base):
 
 "Done" for 1.0.0 means:
 
+git issue: 87c1954
+
+
 1. Every mutating NSFW path and every message send passes the capability/consent gate — including the paths still open in `TASK-server-enforce-age-nsfw-consent-on-send-and-on-participant-a.md` (age + consent on send and on participant add).
 2. The gate has one chokepoint instead of scattered ad-hoc checks (`TASK-unify-nsfw-gate-domain-service-strangler-over-scattered-call.md`), with the spoof/misconfiguration audit closed (`TASK-nsfw-gate-gaps-performedby-spoof-audit-target-misconfig-disa.md`).
 3. The assistant path is filtered before generation (`TASK-assistant-nsfw-api-prefiltering.md`) and the egui client honours the same consent gate (`TASK-EGUI-NSFW-CONSENT-GATE.md`).
