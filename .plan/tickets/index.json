@@ -45992,7 +45992,12 @@
     "priority": "Medium",
     "source": ".plan/tickets/TASK-gallery-download-review.md",
     "status": "open",
-    "tags": [],
+    "tags": [
+      "gallery",
+      "review",
+      "moderation",
+      "assets"
+    ],
     "title": "Gallery item download + review UI",
     "type": "TASK"
   },
@@ -46008,9 +46013,8 @@
     "tags": [
       "frontend",
       "gallery-editor",
-      "ux",
-      "alpine",
-      "htmx",
+      "upload",
+      "metadata",
       "assets"
     ],
     "title": "# TASK-gallery-editor-structured-ui",
@@ -46044,12 +46048,10 @@
     "status": "open",
     "tags": [
       "gallery",
-      "fuzzy",
       "search",
       "pagination",
       "relevance",
-      "backend-sort",
-      "frontend"
+      "facets"
     ],
     "title": "Gallery Fuzzy Search + Pagination + Backend Sort/Relevance",
     "type": "TASK"
@@ -46062,8 +46064,13 @@
     "label": "task",
     "priority": "Medium",
     "source": ".plan/tickets/TASK-gallery-generation-linkage-wiring.md",
-    "status": "open",
-    "tags": [],
+    "status": "done",
+    "tags": [
+      "gallery",
+      "generation",
+      "linkage",
+      "assets"
+    ],
     "title": "Gallery-Generation Linkage Wiring",
     "type": "TASK"
   },
@@ -46103,7 +46110,13 @@
     "priority": "Medium",
     "source": ".plan/tickets/TASK-gallery-review-approval-queue.md",
     "status": "open",
-    "tags": [],
+    "tags": [
+      "gallery",
+      "review",
+      "moderation",
+      "queue",
+      "assets"
+    ],
     "title": "Gallery Review & Approval Queue",
     "type": "TASK"
   },
@@ -46116,7 +46129,12 @@
     "priority": "low",
     "source": ".plan/tickets/TASK-gallery-review-minors-sweep-pagination-sync-io-formatsize-de.md",
     "status": "open",
-    "tags": [],
+    "tags": [
+      "gallery",
+      "dedupe",
+      "typing",
+      "frontend"
+    ],
     "title": "gallery-review minors sweep (pagination, sync IO, formatSize dedupe, any-typing)",
     "type": "TASK"
   },
