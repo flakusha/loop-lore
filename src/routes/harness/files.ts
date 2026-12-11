@@ -91,24 +91,40 @@ export async function listSandboxDir(
     return { kind: "escape", };
   }
 
-  const dir = resolve(root, relPath,);
-  if (!isWithin(root, dir,)) {
-    return { kind: "escape", };
+  // A POSIX filename may legitimately contain `\`, so the LITERAL path is
+  // tried first; only when it does not exist do we retry treating `\` as a
+  // separator (a Windows-authored request against a POSIX server).
+  const candidates = [relPath,];
+  if (relPath.includes("\\",)) { candidates.push(relPath.replaceAll("\\", "/",),); }
+
+  let dir = resolve(root, relPath,);
+  let dirents: fs.Dirent[] | undefined;
+  let failure: unknown;
+  for (const candidate of candidates) {
+    const abs = resolve(root, candidate,);
+    if (!isWithin(root, abs,)) {
+      return { kind: "escape", };
+    }
+
+    try {
+      dirents = await fsPromises.readdir(abs, { withFileTypes: true, },);
+      dir = abs;
+      break;
+    } catch (error: unknown) {
+      failure = error;
+    }
   }
 
-  let dirents;
-  try {
-    dirents = await fsPromises.readdir(dir, { withFileTypes: true, },);
-  } catch (error: unknown) {
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
+  if (dirents === undefined) {
+    if (failure instanceof Error && (failure as NodeJS.ErrnoException).code === "ENOENT") {
       return { kind: "not-found", };
     }
 
-    if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOTDIR") {
+    if (failure instanceof Error && (failure as NodeJS.ErrnoException).code === "ENOTDIR") {
       return { kind: "not-found", };
     }
 
-    return { kind: "io", message: error instanceof Error ? error.message : String(error,), };
+    return { kind: "io", message: failure instanceof Error ? failure.message : String(failure,), };
   }
 
   const entries: SandboxFileEntry[] = [];

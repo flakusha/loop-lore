@@ -86,6 +86,15 @@ describe("scanPatchForSecrets patterns", () => {
     expect(kinds([`const payload = "${blob}";`,],),).toContain("high_entropy_secret",);
   });
 
+  test("CRLF diff reports a clean path and the same hits as the LF diff", () => {
+    const lines = [`const key = "${AWS}";`,];
+    const lf = scanPatchForSecrets(patch(lines,),);
+    const crlf = scanPatchForSecrets(patch(lines,).replaceAll("\n", "\r\n",),);
+
+    expect(crlf,).toEqual(lf,);
+    expect(crlf[0]?.file,).toBe("src/config.ts",);
+  });
+
   test("one hit per kind and line", () => {
     expect(kinds([`const a = "${AWS}"; const b = "${AWS}";`,],),).toEqual(["aws_access_key",],);
   });

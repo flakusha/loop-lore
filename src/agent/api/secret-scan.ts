@@ -101,7 +101,11 @@ export function scanPatchForSecrets(diff: string, options: ScanPatchOptions = {}
     }
   };
 
-  for (const raw of diff.split("\n",)) {
+  for (const rawLine of diff.split("\n",)) {
+    // A CRLF-authored diff leaves the terminator on every split line, which
+    // would otherwise defeat the `$`-anchored ADDED_FILE match (`.` excludes
+    // `\r`) and leak a `\r` into the reported path.
+    const raw = rawLine.endsWith("\r",) ? rawLine.slice(0, -1,) : rawLine;
     const addedFile = ADDED_FILE.exec(raw,);
     if (addedFile) {
       file = addedFile[1] ?? "(unknown)";
