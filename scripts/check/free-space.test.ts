@@ -71,7 +71,8 @@ describe("buildFreeSpaceMessage", () => {
       `Low free space (advisory): 3.0 GiB free of 85.0 GiB on /tmp/cargo-abc123, floor 8.5 GiB`,
     );
     expect(message,).toContain("statfs type 0x2fc12fc1",);
-    expect(message,).toContain("RAM-backed",);
+    expect(message,).toContain(`Cargo target directories live under the tmp dir (/tmp)`,);
+    expect(message,).not.toMatch(/RAM|zram|memory/i,);
   });
 
   test("listing excludes the in-use dir and never prints a blanket rm command", () => {

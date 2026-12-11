@@ -4,9 +4,8 @@
 /**
  * Advisory free-space warning for the per-worktree cargo target directories.
  *
- * The per-worktree `CARGO_TARGET_DIR` lives under the OS tmpdir; on hosts
- * where `/tmp` is a RAM-backed volume (zram/tmpfs) a runaway target
- * directory eats memory, not disk. This module never deletes anything —
+ * The per-worktree `CARGO_TARGET_DIR` lives under the OS tmp dir; a runaway
+ * target directory consumes disk there. This module never deletes anything —
  * `freeSpaceWarning()` reports when the filesystem holding the cargo target
  * directory is below a floor, with a listing of the existing `cargo-*`
  * directories and the literal cleanup command, and returns `undefined` when
@@ -81,7 +80,7 @@ export function cargoTargetDirNames(dir = tmpdir(),) {
 /**
  * Build the warning message. Pure: no filesystem access, all inputs given.
  * States the checked path, total/free bytes, the floor, that cargo targets
- * live under the tmpdir (RAM-backed on this class of host), and a cleanup
+ * live under the tmp dir, and a cleanup
  * hint. The listing names dirs only and EXCLUDES the in-use dir; the hint is
  * a per-directory form ("one at a time"), never a ready-to-run blanket rm —
  * a blanket command would sweep the active target dir and other projects'
@@ -112,7 +111,7 @@ export function buildFreeSpaceMessage(
     `Low free space (advisory): ${humanGiB(freeBytes,)} free of ${humanGiB(totalBytes,)} on ${path}, floor ${
       humanGiB(floorBytes,)
     }${typeSuffix}.`,
-    `Cargo target directories live under the tmpdir (${root}) — on this class of host that volume is RAM-backed (zram), so large target dirs consume memory.`,
+    `Cargo target directories live under the tmp dir (${root}).`,
     `In use: ${path}. Existing cargo target dirs under ${root} (${names.length}): ${listing}. Delete only ones you know are stale, one at a time: rm -rf ${root}/<name>`,
   ].join(" ",);
 }
