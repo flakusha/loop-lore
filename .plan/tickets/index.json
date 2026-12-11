@@ -26884,6 +26884,26 @@
     "title": "# TASK-2026-openwebui-tool-valves-panel: Per-Tool User Valves Configuration Panel",
     "type": "TASK"
   },
+  "TASK-2D-3D-CONTENT-AND-CANVAS-SCOPING": {
+    "hash": "pending",
+    "extid": "TASK-2D-3D-CONTENT-AND-CANVAS-SCOPING",
+    "type": "TASK",
+    "title": "2D/3D content + canvas — 1.0.0 scoping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-3d-generation.md",
+    "project": "",
+    "tags": [
+      "2d",
+      "3d",
+      "canvas",
+      "asset-type",
+      "1-0-0",
+      "scoping"
+    ],
+    "source": ".plan/tickets/TASK-2d-3d-content-and-canvas-scoping.md",
+    "status": "open"
+  },
   "TASK-2D-WORLD-REVIEW-CANVAS-CLICK-TO-VN-CHOICE-CARD-PAYLOAD-CONTR": {
     "epic": "epic-2d-sprite-world",
     "extid": "TASK-2D-WORLD-REVIEW-CANVAS-CLICK-TO-VN-CHOICE-CARD-PAYLOAD-CONTR",
@@ -56819,6 +56839,26 @@
     "title": "NSFW Species-Specific Mechanics",
     "type": "TASK"
   },
+  "TASK-NSFW-TAIL-SCOPING": {
+    "hash": "pending",
+    "extid": "TASK-NSFW-TAIL-SCOPING",
+    "type": "TASK",
+    "title": "NSFW tail — 1.0.0 scoping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-nsfw-ui.md",
+    "project": "",
+    "tags": [
+      "nsfw",
+      "gating",
+      "consent",
+      "moderation",
+      "1-0-0",
+      "scoping"
+    ],
+    "source": ".plan/tickets/TASK-nsfw-tail-scoping.md",
+    "status": "open"
+  },
   "TASK-NSFW-TRAUMA-RECOVERY": {
     "epic": "epic-nsfw-game-mechanics",
     "extid": "TASK-NSFW-TRAUMA-RECOVERY",
@@ -63579,6 +63619,26 @@
     "title": "RPG: Resolution System",
     "type": "TASK"
   },
+  "TASK-RPG-RULES-SCOPING": {
+    "hash": "pending",
+    "extid": "TASK-RPG-RULES-SCOPING",
+    "type": "TASK",
+    "title": "RPG rules — 1.0.0 scoping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-rpg-patterns.md",
+    "project": "",
+    "tags": [
+      "rpg",
+      "rules",
+      "ruleset",
+      "chat",
+      "1-0-0",
+      "scoping"
+    ],
+    "source": ".plan/tickets/TASK-rpg-rules-scoping.md",
+    "status": "open"
+  },
   "TASK-RPG-RULESET-ENFORCEMENT-IN-PROMPTS-AND-POST-GENERATION": {
     "epic": "epic-mechanics-governance",
     "extid": "TASK-RPG-RULESET-ENFORCEMENT-IN-PROMPTS-AND-POST-GENERATION",
@@ -70045,6 +70105,25 @@
     "tags": [],
     "title": "Wardrobe tests ladder precedence scoped regen",
     "type": "TASK"
+  },
+  "TASK-WASM-EGUI-SCOPING": {
+    "hash": "pending",
+    "extid": "TASK-WASM-EGUI-SCOPING",
+    "type": "TASK",
+    "title": "WASM egui frontend — 1.0.0 scoping",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-experimental-egui-frontend.md",
+    "project": "",
+    "tags": [
+      "egui",
+      "wasm",
+      "frontend",
+      "1-0-0",
+      "scoping"
+    ],
+    "source": ".plan/tickets/TASK-wasm-egui-scoping.md",
+    "status": "open"
   },
   "TASK-WEATHER-CONDITIONS-VITALS-BRIDGE": {
     "epic": "epic-weather-environment",
