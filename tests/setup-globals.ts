@@ -88,7 +88,19 @@ if (typeof (globalThis as any).Alpine === "undefined") {
 // No-op under --isolate/--parallel: each file re-runs the preload and owns its
 // own globals, so capture/restore would be a pointless extra hook pair.
 const GUARD_KEY = "__loopLoreSetupGlobalsGuard";
-const GLOBAL_KEYS = ["document", "addEventListener", "CustomEvent", "htmx", "Alpine",] as const;
+const GLOBAL_KEYS = [
+  "document",
+  "addEventListener",
+  "CustomEvent",
+  "htmx",
+  "Alpine",
+  // Server-injected catalog + theme registry: a suite that loads the real
+  // catalog (i18n.test-helper) or the theme module mutates these at import
+  // time, which leaks into every later file of a shared-process run. The
+  // guard is the single restore point for that leak.
+  "__localeStrings",
+  "__THEMES",
+] as const;
 type GuardKey = (typeof GLOBAL_KEYS)[number];
 type Snapshot = {
   values: Record<GuardKey, unknown>;
