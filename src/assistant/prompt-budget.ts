@@ -85,9 +85,17 @@ const TRUNCATION_MARKER = "…[truncated]\n";
 /** Estimated tokens the bare marker costs. */
 const TRUNCATION_MARKER_TOKENS = defaultTokenCount(TRUNCATION_MARKER,);
 
+/** Grapheme segmenter when the runtime provides one (Bun does); else codepoints. */
+const GRAPHEME_SEGMENTER: Intl.Segmenter | undefined = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter(undefined, { granularity: "grapheme", },)
+  : undefined;
+
 /**
  * Keep the newest `maxChars` UTF-16 units of `text` without splitting a
- * surrogate pair (a dangling half is dropped instead of emitted alone).
+ * grapheme cluster (ZWJ emoji, flags, combining marks) or a surrogate pair.
+ * A cluster cut by the boundary is dropped whole, so the result never
+ * exceeds `maxChars`. Falls back to surrogate-only handling when the
+ * runtime has no `Intl.Segmenter`.
  * @param text
  * @param maxChars
  * @returns the tail of `text`
@@ -98,6 +106,20 @@ function tailWithinChars(text: string, maxChars: number,): string {
   let start = text.length - maxChars;
   const code = text.charCodeAt(start,);
   if (code >= 0xDC00 && code <= 0xDFFF) { start += 1; }
+  if (GRAPHEME_SEGMENTER) {
+    // Snap forward to the next grapheme boundary; if the cut is inside the
+    // last cluster there is no boundary left and the tail becomes empty.
+    let boundary = text.length;
+    for (const segment of GRAPHEME_SEGMENTER.segment(text,)) {
+      if (segment.index >= start) {
+        boundary = segment.index;
+        break;
+      }
+    }
+
+    start = boundary;
+  }
+
   return text.slice(start,);
 }
 
@@ -135,8 +157,15 @@ function truncateToTokens(content: string, targetTokens: number,): string {
  * its tail is the part contiguous with the newer kept turns, and when it is
  * the newest turn the tail is the most recent context. The marker is prefixed
  * because the omitted part is the older prefix. When the budget cannot even
- * hold the marker, the bare marker is kept and the total may exceed the
- * budget by less than one marker's worth of tokens.
+ * hold the marker, the bare marker is kept.
+ *
+ * This function only reclaims chat-history tokens, so it cannot make the
+ * prompt fit when rank-0 non-history sections alone already exceed the
+ * budget. The invariant after trimming is
+ * `totalTokens <= max(tokenBudget, nonHistoryTokens + markerTokens)`: history
+ * is either trimmed under budget or reduced to the bare marker, and any
+ * remaining excess is exactly what non-history content (plus the marker)
+ * costs beyond the budget.
  * @param messages
  * @param sections
  * @param totalTokens
