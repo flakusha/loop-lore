@@ -465,70 +465,62 @@ describeOrSkip("renderAutocomplete", () => {
 // no panel host in the document the render is a no-op (no fetches fired).
 const docGlobal = globalThis as { document?: unknown };
 
-describeOrSkip("asset id encoding", () => {
-  const weirdId = "a/b?x=1#frag";
-  const enc = encodeURIComponent(weirdId,);
+describeOrSkip("asset id path encoding", () => {
+  const RAW_ID = "a/b%c";
+  const ENCODED_ID = "a%2Fb%25c";
 
-  function serveWeirdTags(): void {
+  /** Serve every tag-panel endpoint at the encoded id, 200 for anything else. */
+  function serveEncoded(): void {
     feHandler = (url, init,) => {
-      if (url === `/api/v1/assets/${enc}` && !init.method) {
-        return jsonResponse({ ...ASSET, id: weirdId, },);
+      if (url === `/api/v1/assets/${ENCODED_ID}` && !init.method) { return jsonResponse({ ...ASSET, id: RAW_ID, },); }
+      if (url === `/api/v1/assets/${ENCODED_ID}/tags` && !init.method) {
+        return jsonResponse({ tags: [{ id: "t1", tag: "chip", scope: "user", source: "manual", },], },);
       }
 
-      if (url === `/api/v1/assets/${enc}/tags` && !init.method) {
-        return jsonResponse({
-          tags: [{ id: "t1", tag: "chip", scope: "user", source: "manual", },],
-        },);
-      }
-
-      if (url === `/api/v1/assets/${enc}/tag-propositions` && !init.method) {
+      if (url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && !init.method) {
         return jsonResponse({ propositions: [{ tag: "prop", provenance: "filename", },], },);
       }
 
-      if (url.startsWith(`/api/v1/assets/${enc}/`,)) { return jsonResponse({},); }
-      return jsonResponse({}, 404,);
+      return jsonResponse({},);
     };
   }
 
-  test("panel fetch encodes the asset id in tags and tag-propositions GETs", async () => {
-    serveWeirdTags();
-    await previewHost.openAssetPreview!(weirdId,);
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && !c.opts.method),).toBe(true,);
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tag-propositions` && !c.opts.method),).toBe(true,);
-    expect(calls.some((c,) => c.url.includes(weirdId,)),).toBe(false,);
-  });
+  test("every tag-panel URL encodes the asset id", async () => {
+    serveEncoded();
+    await previewHost.openAssetPreview!(RAW_ID,);
 
-  test("submit POSTs to the encoded tags URL", async () => {
-    serveWeirdTags();
-    await previewHost.openAssetPreview!(weirdId,);
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && !c.opts.method),).toBe(true,);
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && !c.opts.method),
+    ).toBe(true,);
+
+    expect(calls.some((c,) => c.url.includes(RAW_ID,)),).toBe(false,);
+
     tagDom.input.value = "newtag";
     await tagDom.form.dispatch("submit",);
     await flushMicrotasks();
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && c.opts.method === "POST"),).toBe(true,);
-  });
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && c.opts.method === "POST"),).toBe(true,);
 
-  test("remove and dismiss DELETEs use encoded asset urls", async () => {
-    serveWeirdTags();
-    await previewHost.openAssetPreview!(weirdId,);
     await tagDom.removeBtn.dispatch("click",);
     await flushMicrotasks();
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags` && c.opts.method === "DELETE"),).toBe(true,);
-    await tagDom.dismissBtn.dispatch("click",);
-    await flushMicrotasks();
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tag-propositions` && c.opts.method === "DELETE"),).toBe(
+    expect(calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags` && c.opts.method === "DELETE"),).toBe(
       true,
     );
-  });
 
-  test("rename POSTs to the encoded rename URL", async () => {
-    serveWeirdTags();
-    await previewHost.openAssetPreview!(weirdId,);
     await tagDom.renameBtn.dispatch("click",);
     await flushMicrotasks();
     tagDom.renameInput.value = "renamed";
     await tagDom.renameForm.dispatch("submit",);
     await flushMicrotasks();
-    expect(calls.some((c,) => c.url === `/api/v1/assets/${enc}/tags/rename` && c.opts.method === "POST"),).toBe(true,);
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tags/rename` && c.opts.method === "POST"),
+    ).toBe(true,);
+
+    await tagDom.dismissBtn.dispatch("click",);
+    await flushMicrotasks();
+    expect(
+      calls.some((c,) => c.url === `/api/v1/assets/${ENCODED_ID}/tag-propositions` && c.opts.method === "DELETE"),
+    ).toBe(true,);
   });
 },);
 
