@@ -72,7 +72,6 @@ export interface ChatState
     GifPickerState,
     TurnSkipState,
     MessageActionsState,
-    // hint: Structural change (rename/retype). Check callers of this entity.
     InitImageState,
     MessageBulkState,
     StylePickerState,
