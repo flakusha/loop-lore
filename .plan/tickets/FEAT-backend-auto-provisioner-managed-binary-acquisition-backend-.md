@@ -3,7 +3,6 @@
 
 # FEAT: Backend auto-provisioner (managed binary acquisition + backend lifecycle)
 
-// hint: Structural and logic conflict. Both design and behavior differ.
 **Status:** Done
 **Priority:** high
 **Effort:** Large
