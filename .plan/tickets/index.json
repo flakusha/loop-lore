@@ -22897,6 +22897,19 @@
     "title": "GDPR & User Data Rights",
     "type": "FEAT"
   },
+  "FEAT-GEMINI-DECISION-1-REMOTE-ADAPTER": {
+    "hash": "pending",
+    "extid": "FEAT-GEMINI-DECISION-1-REMOTE-ADAPTER",
+    "type": "FEAT",
+    "title": "Gemini Decision 1 remote adapter",
+    "label": "feat",
+    "priority": "medium",
+    "epic": "epic-classifier-template-packs.md",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/FEAT-gemini-decision-1-remote-adapter.md",
+    "status": "open"
+  },
   "FEAT-GENERATED-FRONTEND-REFERENCE-DOCS-TYPEDOC-TO-VITEPRESS": {
     "hash": "b145d6f",
     "git_issue": "b145d6f",
