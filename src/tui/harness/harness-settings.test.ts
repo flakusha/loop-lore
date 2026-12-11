@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Read-only harness settings pane: load, refusal, rendered state, escaping.
+ * Harness settings pane: load/refusal plus SAFE local draft toggles for
+ * enabled and per-profile ToS acknowledgement. No repoAccess/profile CRUD/BYOK.
  * Resource contract: the fetch seam is restored after every test; no ports,
- * no subprocess, no DB and no settings writes (the pane has no write keys).
+ * no subprocess, no DB and no settings writes from this pane.
  */
 import { afterEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
@@ -97,27 +98,106 @@ describe("HarnessSettings", () => {
     expect(settings.render(60, true,),).toEqual([],);
   });
 
-  it("renders effective state and profiles with no keys or posts", async () => {
+  it("renders draft enabled/ack state, repo access read-only, and hints", async () => {
     route(VIEW,);
     const settings = new HarnessSettings();
     await settings.load("tok",);
     const calls = route(VIEW,);
     const before = settings.getView();
 
-    for (const key of ["a", "d", "x", "e", "\r", "\n", "j", "k",]) {
+    for (const key of ["a", "d", "x", "j", "k", "\r", "\n",]) {
       settings.handleInput(key,);
     }
 
-    const rows = settings.render(60, true,).join("\n",);
+    const rows = settings.render(80, true,).join("\n",);
     expect(rows,).toContain("Harness settings ←",);
-    expect(rows,).toContain("enabled: on  repo access: on",);
-    expect(rows,).toContain("acknowledged",);
-    expect(rows,).toContain("unacknowledged",);
+    expect(rows,).toContain("[x] enabled: on  repo access: on (read-only)",);
+    expect(rows,).toContain("[x] ack",);
+    expect(rows,).toContain("[ ] ack",);
     expect(rows,).toContain("available omp 1.2",);
     expect(rows,).toContain("unavailable binary not found",);
-    expect(rows,).toContain("[Tab] switch list",);
+    expect(rows,).toContain("[e] toggle enabled  [space] toggle ack  [s] save",);
     expect(calls,).toEqual([],);
     expect(settings.getView(),).toBe(before,);
+  });
+
+  it("toggles enabled in local draft and builds safe patch only", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    settings.toggleEnabled();
+
+    expect(settings.hasPendingChanges(),).toBe(true,);
+    expect(settings.buildPatch(),).toEqual({ enabled: false, },);
+    const rows = settings.render(80, true,).join("\n",);
+    expect(rows,).toContain("[ ] enabled",);
+    expect(rows,).toContain("[unsaved]",);
+  });
+
+  it("toggles selected profile ack in local draft and builds ack patch", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    settings.handleInput("\x1b[B",); // select codex (second row)
+    settings.toggleSelectedAck();
+
+    expect(settings.hasPendingChanges(),).toBe(true,);
+    expect(settings.buildPatch(),).toEqual({ acknowledgements: { codex: true, }, },);
+    const rows = settings.render(80, true,).join("\n",);
+    expect(rows,).toContain("[x] ack (acknowledged)  unavailable binary not found",);
+    expect(rows,).not.toContain("repoAccessEnabled",);
+  });
+
+  it("never includes repoAccessEnabled in patch", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+    settings.toggleEnabled();
+    settings.toggleSelectedAck();
+
+    const patch = settings.buildPatch();
+    expect(Object.keys(patch,).sort(),).toEqual(["acknowledgements", "enabled",],);
+    expect("repoAccessEnabled" in patch,).toBe(false,);
+  });
+
+  it("markSaved applies server view and clears dirty/save state", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+    settings.toggleEnabled();
+    settings.setSaving(true,);
+    settings.setSaveError("boom",);
+
+    const saved: SettingsView = {
+      ...VIEW,
+      enabled: false,
+      profiles: [LIVE, { ...BROKEN, tosGrayzoneAcknowledged: true, },],
+    };
+
+    settings.markSaved(saved,);
+
+    expect(settings.saving(),).toBe(false,);
+    expect(settings.hasPendingChanges(),).toBe(false,);
+    expect(settings.getView(),).toEqual(saved,);
+    const rows = settings.render(80, true,).join("\n",);
+    expect(rows,).toContain("[ ] enabled",);
+    expect(rows,).not.toContain("[unsaved]",);
+    expect(rows,).not.toContain("Save failed",);
+  });
+
+  it("shows saving and save error state", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    settings.setSaving(true,);
+    expect(settings.render(80, true,).join("\n",),).toContain("Saving...",);
+
+    settings.setSaving(false,);
+    settings.setSaveError("nope",);
+    expect(settings.render(80, true,).join("\n",),).toContain("Save failed: nope",);
   });
 
   it("shows repo access as unknown when the wire omits it", async () => {
