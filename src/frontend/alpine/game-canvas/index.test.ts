@@ -4,11 +4,14 @@
 /** Lifecycle regression for the in-chat canvas: no poll/listener leak across
  *  htmx swaps, no stale fetch/draw, and canvas lookup scoped to Alpine $el. */
 
-import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test as bunTest, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
 import type { GameStateBody, } from "./draw";
 import type { GameCanvasComponent, } from "./index";
+
+// Serial: tests swap globalThis document/timers/mocks per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 const apiFetchMock = mock(async (_url: string, _init?: RequestInit,) => new Response(null, { status: 404, },));
 const drawPlaceholderMock = mock((_canvas: unknown, _ctx: unknown, ..._rest: unknown[]) => {},);

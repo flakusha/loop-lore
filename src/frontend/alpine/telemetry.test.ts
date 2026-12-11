@@ -13,10 +13,13 @@
  * boundary: fresh state per flow).
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it as bunIt, vi, } from "bun:test";
 import type { Logger, } from "../../logger/types";
 import { getLogger, setGlobalLogger, } from "./logger";
 import { CURATED_EVENTS, } from "./transports/telemetry";
+
+// Serial: tests swap globalThis listeners/location/logger/fake timers per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 type Listener = (event?: unknown,) => void;
 

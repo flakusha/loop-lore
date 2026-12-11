@@ -9,7 +9,10 @@
  * in beforeEach and restored in afterEach; no shared DOM or network.
  * Order-independent.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+
+// Serial: tests share one fake document + toast container — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── minimal fake DOM ─────────────────────────────────────────
 

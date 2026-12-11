@@ -9,7 +9,10 @@
  * Source-level assertion - exercises the DOM walk via a minimal stub.
  */
 import "../alpine/i18n.test-helper";
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+
+// Serial: tests swap globalThis fetch/htmx/DOM per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // Stub the DOM just enough for exportCharacter's traversal to work.
 type FakeEl = {

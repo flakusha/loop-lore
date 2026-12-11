@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
+
+// Serial: tests swap globalThis apiFetch/localStorage/settingsModal per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 type Globals = {
   apiFetch?: (url: string, init?: RequestInit,) => Promise<Response>;

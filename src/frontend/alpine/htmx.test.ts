@@ -14,8 +14,11 @@
  * globalThis.fetch.
  */
 
-import { afterEach, beforeEach, describe, expect, it, mock, vi, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it as bunIt, mock, vi, } from "bun:test";
 import { log, } from "./logger";
+
+// Serial: tests swap globalThis fetch/document/fake timers per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 type Listener = (event: unknown,) => void;
 

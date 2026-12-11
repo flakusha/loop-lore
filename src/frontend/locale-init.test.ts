@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { afterEach, describe, expect, it, } from "bun:test";
+import { afterEach, describe, expect, it as bunIt, } from "bun:test";
+
+// Serial: tests swap globalThis document/localStorage per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 const host = globalThis as unknown as {
   document?: { documentElement: { lang: string; dir: string } };

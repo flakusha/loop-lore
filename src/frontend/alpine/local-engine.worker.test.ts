@@ -13,8 +13,11 @@
  * dispatch through this file's own captured handler.
  */
 
-import { describe, expect, test, } from "bun:test";
+import { describe, expect, test as bunTest, } from "bun:test";
 import { captureHandler, flushPosts, useWorkerProtocol, } from "../../test-utils/worker-protocol";
+
+// Serial: tests share one worker handler + posted-message log — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 const { posted, writeFixture, } = useWorkerProtocol("worker-fixtures-local-",);
 
