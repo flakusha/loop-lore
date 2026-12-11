@@ -8,7 +8,7 @@
  *
  * Decision table under test (post-306176c06 + 9d8c1905c: chatId == null uses
  * the ownership-only fallback; chatId set = participant/owner required):
- * - empty targetActor        → allowed (nothing to check)
+ * - empty targetActor        → REJECTED (deny-on-empty, regardless of role/chatId)
  * - caller owns the actor    → allowed
  * - admin role, any actor    → allowed (admin.character capability)
  * - non-owner, no chatId     → REJECTED (ownership-only fallback)
@@ -94,8 +94,14 @@ beforeAll(async () => {
 },);
 
 describe("checkNsfwTargetAccess", () => {
-  test("empty targetActor is allowed (no-op)", async () => {
-    expect(await checkNsfwTargetAccess(db, "", OTHER_ID, null, null,),).toBe(true,);
+  test("empty targetActor is denied (deny-on-empty)", async () => {
+    expect(await checkNsfwTargetAccess(db, "", OTHER_ID, null, null,),).toBe(false,);
+  });
+
+  test("empty targetActor is denied even for admin with chatId", async () => {
+    expect(
+      await checkNsfwTargetAccess(db, "", ADMIN_ID, "admin", CHAT_ID,),
+    ).toBe(false,);
   });
 
   test("caller-owned actor is allowed", async () => {
