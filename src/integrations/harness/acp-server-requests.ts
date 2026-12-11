@@ -32,10 +32,26 @@ function sliceRequestedLines(text: string, line: unknown, limit: unknown,): stri
   const max = typeof limit === "number" && Number.isInteger(limit,) && limit >= 0 ? limit : null;
   if (first === 0 && max === null) { return text; }
 
-  // The file's own terminator, so a CRLF range comes back with `\r\n` instead
-  // of a dangling `\r` and a lone-CR file is addressable by line.
-  const terminator = /\r\n|\n|\r/.exec(text,)?.[0] ?? "\n";
-  const lines = text.split(terminator,);
+  // The file's DOMINANT terminator, so a CRLF range comes back with `\r\n`
+  // instead of a dangling `\r` and a lone-CR file is addressable by line. The
+  // EARLIEST match is not enough: a CRLF-majority file whose first line ends
+  // in a lone `\n` would split on `\n` and strand a `\r` on every later line.
+  const tally: Record<string, number> = { "\r\n": 0, "\n": 0, "\r": 0, };
+  for (const [eol,] of text.matchAll(/\r\n|\n|\r/g,)) { tally[eol] = (tally[eol] ?? 0) + 1; }
+  // Ties keep `\n`: splitting on `\n` (and dropping the stranded `\r` below)
+  // never glues two lines together, while splitting on `\r\n` in an
+  // equal-count mixed file would weld an LF-terminated line to the next one.
+  // `\n` is also the no-EOL fallback. `\r\n` still wins when it is strictly
+  // the most frequent terminator, and `\r` wins only when it beats both.
+  let terminator = "\n";
+  for (const eol of ["\r\n", "\n", "\r",]) {
+    if ((tally[eol] ?? 0) > (tally[terminator] ?? 0)) { terminator = eol; }
+  }
+
+  const split = text.split(terminator,);
+  // Splitting on `\n` leaves the `\r` of every CRLF pair in the file stranded
+  // on its line; drop it so a mixed-EOL range never returns a stray `\r`.
+  const lines = terminator === "\n" ? split.map((item,) => item.endsWith("\r",) ? item.slice(0, -1,) : item) : split;
   return lines.slice(first, max === null ? lines.length : first + max,).join(terminator,);
 }
 
