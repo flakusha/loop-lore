@@ -38,6 +38,7 @@ import {
   type QueuedTurn,
   type QueueEnqueuePayload,
   type SandboxFilesView,
+  saveSettings,
   type SettingsView,
 } from "./api";
 import { formatEmptyRuns, formatRunDetail, formatRunLine, formatStats, formatUsage, } from "./display";
@@ -385,6 +386,10 @@ export class HarnessView implements Component, Focusable {
       body.push(`{red-fg}Settings unavailable: ${escapeMarkup(settingsError,)}{/red-fg}`,);
     }
 
+    if (this.focus === "settings" && this.settings.getView() !== null) {
+      body.push(`{gray-fg}[e] enable  [space] ack  [s] save{/gray-fg}`,);
+    }
+
     body.push(...this.ledger.render(inner, this.focus === "ledger",),);
 
     const ledgerError = this.failure ? null : this.ledger.loadError();
@@ -508,6 +513,23 @@ export class HarnessView implements Component, Focusable {
         this.models.handleInput(data,);
       }
     } else if (this.focus === "settings") {
+      if (data === "e") {
+        this.settings.toggleEnabled();
+        this.requestRender();
+        return;
+      }
+
+      if (data === " " || matchesKey(data, "enter",)) {
+        this.settings.toggleSelectedAck();
+        this.requestRender();
+        return;
+      }
+
+      if (data === "s") {
+        void this.saveHarnessSettings();
+        return;
+      }
+
       this.settings.handleInput(data,);
     } else if (this.focus === "ledger") {
       if (this.ledger.hasItems()) {
@@ -738,6 +760,35 @@ export class HarnessView implements Component, Focusable {
 
     await this.escalations.decide(decision, this.sessionToken,);
     this.requestRender();
+  }
+
+  /**
+   * Save safe harness settings (enabled / profile acknowledgement) via the
+   * admin settings endpoint. Never sends `repoAccessEnabled`.
+   * @throws never — failures land on the settings block's message
+   */
+  private async saveHarnessSettings(): Promise<void> {
+    if (this.settings.saving() || !this.settings.hasPendingChanges()) { return; }
+    this.settings.setSaving(true,);
+    this.settings.setSaveError(null,);
+    this.requestRender();
+
+    try {
+      const built = this.settings.buildPatch();
+      // Defense: never send repoAccessEnabled even if a future patch builder leaks it.
+      const patch: { enabled?: boolean; acknowledgements?: Record<string, boolean> } = {};
+      if (built.enabled !== undefined) { patch.enabled = built.enabled; }
+      if (built.acknowledgements !== undefined) { patch.acknowledgements = built.acknowledgements; }
+      const result = await saveSettings(patch, this.sessionToken,);
+      if (result.ok) {
+        this.settings.markSaved(result.data,);
+      } else {
+        this.settings.setSaveError(result.error,);
+      }
+    } finally {
+      this.settings.setSaving(false,);
+      this.requestRender();
+    }
   }
 
   private renderList(): void {

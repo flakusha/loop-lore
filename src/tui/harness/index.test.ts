@@ -933,4 +933,62 @@ describe("HarnessView", () => {
     expect(fetches,).toBeGreaterThan(0,);
     expect(view.getRuns(),).toHaveLength(2,);
   });
+
+  it("saves safe settings (enabled + ack only) from the settings pane", async () => {
+    route();
+    const puts: { url: string; method: string; body: unknown }[] = [];
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit,) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const body = typeof init?.body === "string" ? JSON.parse(init.body,) : undefined;
+      puts.push({ url, method: init?.method ?? "GET", body, },);
+      return new Response(JSON.stringify({ ...SETTINGS, enabled: false, },), { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    // runs -> pending -> queue -> escalations -> models -> settings
+    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    view.handleInput("e",);
+    view.handleInput(" ",);
+    view.handleInput("s",);
+    await tick(2,);
+
+    expect(puts,).toHaveLength(1,);
+    expect(puts[0]?.method,).toBe("PUT",);
+    expect(puts[0]?.url,).toContain("/api/v1/harness/settings",);
+    expect(puts[0]?.body,).toEqual({
+      enabled: false,
+      acknowledgements: { "omp-main": false, },
+    },);
+
+    expect(Object.keys((puts[0]?.body ?? {}) as Record<string, unknown>,),).toEqual([
+      "enabled",
+      "acknowledgements",
+    ],);
+
+    expect(view.getSettings()?.enabled,).toBe(false,);
+  });
+
+  it("shows a save error when settings save fails", async () => {
+    route();
+    globalThis.fetch = (async () => {
+      return new Response(JSON.stringify({ error: "nope", },), { status: 500, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+
+    for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
+    view.handleInput("e",);
+    view.handleInput("s",);
+    await tick(2,);
+
+    const rows = stripRows(view.render(80,),).join("\n",).toLowerCase();
+    expect(rows,).toContain("nope",);
+  });
 });
