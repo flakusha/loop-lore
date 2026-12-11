@@ -1,10 +1,13 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import { browserDecryptThenDecompress, type BrowserEncryptedPayload, browserGenerateKey, } from "../browser";
 import { keepFailedSendQueued, } from "./chat-send-offline";
 import { rememberComposerText, } from "./composer-history";
 import "./i18n.test-helper";
 import { chatSendMethods, } from "./chat-send";
 import type { Message, } from "./types";
+
+// Serial: tests swap globalThis apiFetch per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // NOTE: the real ../browser module is used (no mock.module — bun's module
 // patches leak across files in one process and broke sibling tests).

@@ -9,10 +9,13 @@
  * via the promises the code already exposes instead of wall-clock sleeps; the
  * only timer waits are zero-delay scheduler-boundary flushes.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import type { VnScene, } from "./scene-renderer/types";
 import { getDialogueTemplate, getSceneTemplate, } from "./templates/scene-templates";
 import { isTypewriting, resolveDialoguePacing, skipTypewrite, typewrite, } from "./typewriter";
+
+// Serial: tests swap globalThis rAF/localStorage/matchMedia per test — --concurrent interleaving breaks them.
+const test = bunTest.serial;
 
 // ── Global stubs ────────────────────────────────────────────────────────────
 

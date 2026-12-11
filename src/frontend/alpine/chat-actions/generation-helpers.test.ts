@@ -16,7 +16,10 @@
  * mock.module — that would leak across sibling test files.
  */
 
-import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it as bunIt, } from "bun:test";
+
+// Serial: tests swap globalThis fetch/document per test — --concurrent interleaving breaks them.
+const it = bunIt.serial;
 
 type FetchCall = { url: string; init?: RequestInit };
 
