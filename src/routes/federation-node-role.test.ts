@@ -42,6 +42,12 @@ function config(nodeRole: "instance" | "relay",): Config {
   } as unknown as Config;
 }
 
+// The two tests that call `/api/instance-state` pay the build-identity hash:
+// the first such request in a process runs `computeBuildIdentity()`, which
+// walks and hashes the whole source tree (~900ms measured in isolation).
+// Under full-suite load that walk stretches past bun's 5000ms default
+// per-test timeout, so those two tests carry an explicit 30s budget
+// (~30x the isolated cost) instead of failing spuriously.
 describe("federation.nodeRole", () => {
   test("relay advertises its role and forwardable classes, keeps discovery", async () => {
     fixture = await createTestDb();
@@ -52,7 +58,7 @@ describe("federation.nodeRole", () => {
     expect(await state.json(),).toMatchObject({ nodeRole: "relay", capabilities: ["relay", "chat",], },);
     const discovery = await app.handle(new Request("http://localhost/.well-known/nodeinfo",),);
     expect(discovery.status,).toBe(200,);
-  });
+  }, { timeout: 30_000, },);
 
   test("relay never executes locally: it fails closed without a next hop", async () => {
     fixture = await createTestDb();
@@ -124,5 +130,5 @@ describe("federation.nodeRole", () => {
 
     const state = await app.handle(new Request("http://localhost/api/instance-state",),);
     expect(await state.json(),).toMatchObject({ nodeRole: "instance", capabilities: ["chat",], },);
-  });
+  }, { timeout: 30_000, },);
 });

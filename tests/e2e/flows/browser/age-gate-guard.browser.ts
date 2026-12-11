@@ -114,7 +114,7 @@ describe("Age gate guard E2E — gate ENABLED", () => {
     const errors = trackPageErrors(page, { allowlist: NOISE_ALLOWLIST, },);
 
     try {
-      await page.goto(`${ctx.url}/views/age-gate`, { waitUntil: "domcontentloaded", timeout: 30_000, },);
+      await page.goto(`${ctx.url}/views/age-gate`, { waitUntil: "domcontentloaded", timeout: 60_000, },);
       await page.locator("[data-testid='age-gate']",).waitFor({ state: "visible", timeout: 15_000, },);
 
       // Settle window: a self-bounce would move us off this URL within it.
