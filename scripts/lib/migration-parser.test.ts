@@ -9,7 +9,7 @@
  * check-db-schemas.ts / schema-sync.test.ts on every regeneration.
  */
 import { describe, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, resolve, } from "node:path";
 import { listMigrationFiles, parseColumns, parseMigration, } from "./migration-parser";
@@ -78,10 +78,26 @@ describe("parseMigration", () => {
 
   test("parses the consolidated baseline into creates", () => {
     const dir = resolve(import.meta.dir, "../../src/db/migrations",);
+    const files = listMigrationFiles(dir,);
     const creates = new Map(
-      listMigrationFiles(dir,).flatMap((file,) => [...parseMigration(file,).creates.entries(),]),
+      files.flatMap((file,) => [...parseMigration(file,).creates.entries(),]),
     );
-    expect(creates.size,).toBe(262,);
+    // Derive the expected distinct createTable set independently (plain
+    // regex over the up() bodies, no parser) so a parser drop/duplicate
+    // fails here, while a new migration creating a table does not churn
+    // a brittle numeric pin (262 missed 037's auth_recovery_codes).
+    const expected = new Set<string>();
+    for (const file of files) {
+      const source = readFileSync(file, "utf8",);
+      const up =
+        source.match(/export\s+async\s+function\s+up\s*\([^)]*\)\s*:\s*Promise<void>\s*\{([\s\S]*?)\n\}/,)?.[1] ??
+          source;
+      for (const m of up.matchAll(/\.createTable\(\s*"(\w+)"/g,)) {
+        expected.add(m[1]!,);
+      }
+    }
+    expect(expected.size,).toBeGreaterThan(0,);
+    expect([...creates.keys(),].sort(),).toEqual([...expected,].sort(),);
     const users = creates.get("users",);
     expect(users?.createdBy,).toBe("001_core.ts",);
     expect(users?.columns.id?.primaryKey,).toBe(true,);
