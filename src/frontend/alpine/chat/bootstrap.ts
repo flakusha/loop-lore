@@ -16,6 +16,7 @@ import { chatEditing, } from "../chat-editing";
 import { chatFilters, } from "../chat-filters";
 import { chatGenerations, } from "../chat-generations";
 import { chatGroup, } from "../chat-group";
+import { chatHarnessStatus, } from "../chat-harness-status";
 import { chatInitImage, } from "../chat-init-image";
 import { chatInvites, } from "../chat-invites";
 import { chatKeynav, } from "../chat-keynav";
@@ -78,6 +79,7 @@ export function chatState() {
     ...chatQuickReplies,
     ...chatBattle,
     ...chatPanels,
+    ...chatHarnessStatus,
     ...chatProactive,
     ...creationWizard,
 

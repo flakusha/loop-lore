@@ -69,6 +69,7 @@ export interface ChatCoreChatThreadState {
   _toggleCharacterInfoHandler: (() => void) | null;
   _toggleMemoryPanelHandler: (() => void) | null;
   _openChatSettingsHandler: (() => void) | null;
+  _assistantTabHandler: (() => void) | null;
   _panelClickHandler: ((e: MouseEvent,) => void) | null;
   _keydownHandler: ((e: KeyboardEvent,) => void) | null;
   _chatSettingsName: string;

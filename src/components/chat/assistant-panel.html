@@ -9,6 +9,60 @@
   (`assistantToolCalls`).
 -->
 <div class="assistant-tab" data-testid="assistant-tab">
+  <!-- Harness status (HWA-1) -->
+  <div class="gm-section" data-testid="assistant-harness-status">
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+      <h4 class="gm-section-title" style="margin: 0">{{{t("harness.assistant.title")}}}</h4>
+      <button
+        class="btn btn-ghost btn-sm"
+        @click="loadHarnessAssistantStatus()"
+        data-testid="assistant-harness-refresh"
+      >
+        {{{t("common.refresh")}}}
+      </button>
+    </div>
+
+    <p class="gm-section-hint" x-show="_harnessStatus === 'loading'">{{{t("harness.assistant.loading")}}}</p>
+    <p class="gm-section-hint" x-show="_harnessStatus === 'unavailable'" x-text="_harnessStatusNote"></p>
+
+    <div
+      x-show="_harnessStatus === 'admin' && _harnessAdmin"
+      style="font-size: 12px; display: grid; gap: 4px"
+      data-testid="assistant-harness-admin"
+    >
+      <div>
+        <span>{{{t("harness.assistant.queueActive")}}}:</span> <strong
+          x-text="_harnessAdmin?.queueActive ?? 0"
+        ></strong><span x-show="_harnessAdmin?.queueCeiling !== null">
+          / <span x-text="_harnessAdmin?.queueCeiling"></span></span>
+      </div>
+      <div>
+        <span>{{{t("harness.assistant.pendingPermissions")}}}:</span> <strong
+          x-text="_harnessAdmin?.permissions ?? 0"
+        ></strong>
+      </div>
+      <div>
+        <span>{{{t("harness.assistant.pendingEscalations")}}}:</span> <strong
+          x-text="_harnessAdmin?.escalations ?? 0"
+        ></strong>
+      </div>
+      <div><span>{{{t("harness.assistant.lastRun")}}}:</span> <span x-text="_harnessAdmin?.lastRun || ''"></span></div>
+    </div>
+
+    <div
+      x-show="_harnessStatus === 'member'"
+      style="font-size: 12px; display: grid; gap: 4px"
+      data-testid="assistant-harness-member"
+    >
+      <div>
+        <span>{{{t("harness.assistant.yourPendingAsks")}}}:</span> <strong x-text="_harnessMemberAskCount"></strong>
+      </div>
+      <p class="gm-section-hint" x-text="_harnessStatusNote"></p>
+    </div>
+
+    <p class="gm-section-hint" x-show="_harnessStatus === 'idle'">{{{t("harness.assistant.idleHint")}}}</p>
+  </div>
+
   <!-- Assistant commands -->
   <div class="gm-section">
     <h4 class="gm-section-title">{{{t("story.assistantCommands")}}}</h4>
