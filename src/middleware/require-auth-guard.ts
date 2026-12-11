@@ -194,7 +194,10 @@ function isNonApiGet(method: string, pathname: string,): boolean {
  *   or sits under `integrations` but outside `integrations/webhooks/`
  */
 export function isIntegrationAgentPath(pathname: string,): boolean {
-  const stripped = stripApiVersion(pathname,);
+  // Ignore ONE trailing slash so `/capabilities/` authorizes like
+  // `/capabilities`; no other normalization (root, doubled slashes, case).
+  const normalized = pathname.length > 1 && pathname.endsWith("/",) ? pathname.slice(0, -1,) : pathname;
+  const stripped = stripApiVersion(normalized,);
   if (stripped === null) { return false; }
   // `stripApiVersion` keeps the leading slash: "/integrations/...". Segment-
   // exact, so lookalikes like `/integrations-webhooks` never match.
@@ -203,7 +206,10 @@ export function isIntegrationAgentPath(pathname: string,): boolean {
     return false;
   }
 
-  return !stripped.startsWith("/integrations/webhooks/",);
+  // Webhook receivers stay off-limits in BOTH slash forms: the normalization
+  // above turns `/integrations/webhooks/` into the bare directory, which the
+  // prefix test alone would no longer exclude.
+  return stripped !== "/integrations/webhooks" && !stripped.startsWith("/integrations/webhooks/",);
 }
 
 /**
