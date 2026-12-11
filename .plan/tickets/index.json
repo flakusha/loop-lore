@@ -22898,7 +22898,7 @@
     "type": "FEAT"
   },
   "FEAT-GEMINI-DECISION-1-REMOTE-ADAPTER": {
-    "hash": "pending",
+    "hash": "d6a9162",
     "extid": "FEAT-GEMINI-DECISION-1-REMOTE-ADAPTER",
     "type": "FEAT",
     "title": "Gemini Decision 1 remote adapter",
@@ -22908,7 +22908,8 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/FEAT-gemini-decision-1-remote-adapter.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "d6a9162"
   },
   "FEAT-GENERATED-FRONTEND-REFERENCE-DOCS-TYPEDOC-TO-VITEPRESS": {
     "hash": "b145d6f",
@@ -26885,7 +26886,7 @@
     "type": "TASK"
   },
   "TASK-2D-3D-CONTENT-AND-CANVAS-SCOPING": {
-    "hash": "pending",
+    "hash": "1c6e074",
     "extid": "TASK-2D-3D-CONTENT-AND-CANVAS-SCOPING",
     "type": "TASK",
     "title": "2D/3D content + canvas — 1.0.0 scoping",
@@ -26902,7 +26903,8 @@
       "scoping"
     ],
     "source": ".plan/tickets/TASK-2d-3d-content-and-canvas-scoping.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "1c6e074"
   },
   "TASK-2D-WORLD-REVIEW-CANVAS-CLICK-TO-VN-CHOICE-CARD-PAYLOAD-CONTR": {
     "epic": "epic-2d-sprite-world",
@@ -40298,7 +40300,7 @@
     "type": "TASK"
   },
   "TASK-DB-SLICING-SHARDING-SCOPING": {
-    "hash": "pending",
+    "hash": "3a738c8",
     "extid": "TASK-DB-SLICING-SHARDING-SCOPING",
     "type": "TASK",
     "title": "DB slicing / sharding scoping",
@@ -40314,7 +40316,8 @@
       "architecture"
     ],
     "source": ".plan/tickets/TASK-db-slicing-sharding-scoping.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "3a738c8"
   },
   "TASK-DBRT-VALIDATION-GAPS": {
     "epic": "epic-core-testing-frameworks",
@@ -56840,7 +56843,7 @@
     "type": "TASK"
   },
   "TASK-NSFW-TAIL-SCOPING": {
-    "hash": "pending",
+    "hash": "87c1954",
     "extid": "TASK-NSFW-TAIL-SCOPING",
     "type": "TASK",
     "title": "NSFW tail — 1.0.0 scoping",
@@ -56857,7 +56860,8 @@
       "scoping"
     ],
     "source": ".plan/tickets/TASK-nsfw-tail-scoping.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "87c1954"
   },
   "TASK-NSFW-TRAUMA-RECOVERY": {
     "epic": "epic-nsfw-game-mechanics",
@@ -63620,7 +63624,7 @@
     "type": "TASK"
   },
   "TASK-RPG-RULES-SCOPING": {
-    "hash": "pending",
+    "hash": "d088a37",
     "extid": "TASK-RPG-RULES-SCOPING",
     "type": "TASK",
     "title": "RPG rules — 1.0.0 scoping",
@@ -63637,7 +63641,8 @@
       "scoping"
     ],
     "source": ".plan/tickets/TASK-rpg-rules-scoping.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "d088a37"
   },
   "TASK-RPG-RULESET-ENFORCEMENT-IN-PROMPTS-AND-POST-GENERATION": {
     "epic": "epic-mechanics-governance",
@@ -70107,7 +70112,7 @@
     "type": "TASK"
   },
   "TASK-WASM-EGUI-SCOPING": {
-    "hash": "pending",
+    "hash": "4697fa5",
     "extid": "TASK-WASM-EGUI-SCOPING",
     "type": "TASK",
     "title": "WASM egui frontend — 1.0.0 scoping",
@@ -70123,7 +70128,8 @@
       "scoping"
     ],
     "source": ".plan/tickets/TASK-wasm-egui-scoping.md",
-    "status": "open"
+    "status": "open",
+    "git_issue": "4697fa5"
   },
   "TASK-WEATHER-CONDITIONS-VITALS-BRIDGE": {
     "epic": "epic-weather-environment",
