@@ -10,6 +10,7 @@ test("harness-open navigates to the admin harness tab by default", () => {
   (globalThis as Record<string, unknown>).window = {
     location: { assign: (url: string,) => assigned.push(url,), },
   };
+
   try {
     harnessActionHandlers["harness-open"]!({} as never, null, "chat-1",);
     harnessActionHandlers["harness-open"]!({} as never, { tab: "harnessQueue", }, "chat-1",);
@@ -17,6 +18,7 @@ test("harness-open navigates to the admin harness tab by default", () => {
   } finally {
     (globalThis as Record<string, unknown>).window = original;
   }
+
   expect(assigned,).toEqual(["/admin?tab=harness", "/admin?tab=harnessQueue", "/admin?tab=harness",],);
 });
 

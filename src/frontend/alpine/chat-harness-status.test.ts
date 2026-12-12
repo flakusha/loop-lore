@@ -69,6 +69,7 @@ describeOrSkip("chat-harness-status", () => {
       if (url.includes("queue",)) { throw new Error("network down",); }
       return jsonResponse(200, {},);
     };
+
     const state = makeState();
     await state.loadHarnessAssistantStatus();
     expect(state._harnessStatus,).toBe("unavailable",);
@@ -80,6 +81,7 @@ describeOrSkip("chat-harness-status", () => {
       if (url.includes("permissions",)) { return jsonResponse(200, { items: [], },); }
       return jsonResponse(403, {},);
     };
+
     const state = makeState();
     await state.loadHarnessAssistantStatus();
     expect(state._harnessStatus,).toBe("member",);
@@ -108,6 +110,7 @@ describeOrSkip("chat-harness-status", () => {
       calls++;
       return jsonResponse(200, {},);
     };
+
     const state = makeState();
     state._harnessStatus = "loading";
     await state.loadHarnessAssistantStatus();
@@ -132,6 +135,7 @@ describeOrSkip("chat-harness-status", () => {
     handler = async () => {
       throw new Error("boom",);
     };
+
     const state = makeState();
     await state._loadMemberHarnessStatus();
     expect(state._harnessStatus,).toBe("unavailable",);
