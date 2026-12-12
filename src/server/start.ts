@@ -9,9 +9,15 @@ import { setAdvertisedBind, } from "../config/advertised-bind";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
+import { acquireInstanceLock, } from "../config/instance-lock";
 import { domainConfigsDir, loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
-import { resolveDbPath, resolveInstanceSlugOrNull, setEffectiveServerBind, } from "../config/state-dir";
+import {
+  resolveDbPath,
+  resolveInstanceDir,
+  resolveInstanceSlugOrNull,
+  setEffectiveServerBind,
+} from "../config/state-dir";
 import { startAppScheduler, } from "../cron";
 import { initAnonymousMode, initSmk, } from "../crypto";
 import { getDatabase, } from "../db/index";
@@ -172,6 +178,10 @@ export async function start() {
     initializeProviders(config,);
     initDefaultHooks();
   }
+
+  // Fail loud before opening the DB when another live process already owns
+  // this instance dir (same derived slug by accident); see instance-lock.ts.
+  const instanceLock = acquireInstanceLock(resolveInstanceDir(process.env, config.server,),);
 
   const database = getDatabase(resolveDbPath(process.env, config.server,),);
   const logger = getLogger();
@@ -552,6 +562,7 @@ export async function start() {
     httpServer,
     httpsServer,
     logger,
+    instanceLock,
   }, {
     // Under supervision an uncaught exception must stay a hard crash so the
     // watchdog sees the non-zero exit. Signal-triggered clean exits are intact.

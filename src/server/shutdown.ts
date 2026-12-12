@@ -29,6 +29,9 @@ export interface ShutdownResources {
   httpServer: { stop: () => void };
   httpsServer: { stop: () => void } | undefined;
   logger: ReturnType<typeof getLogger>;
+  /** Instance-dir lock; released on graceful shutdown only (a crash leaves
+   * the file for the next boot's dead-pid reclaim). */
+  instanceLock?: { release(): void };
 }
 
 /** Shutdown wiring options. */
@@ -51,6 +54,7 @@ export function registerShutdownHandlers(
     stdioProxy,
     httpServer,
     httpsServer,
+    instanceLock,
     logger,
   } = resources;
 
@@ -82,6 +86,7 @@ export function registerShutdownHandlers(
     await stdioProxy?.close();
     httpServer.stop();
     httpsServer?.stop();
+    instanceLock?.release();
 
     const flushed = logger.flush();
     const timer = setTimeout(() => {
