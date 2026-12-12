@@ -68,6 +68,21 @@ export type RunCheck = (args: {
   gates: string | undefined;
 },) => Promise<CheckExecution> | CheckExecution;
 
+/** Arguments for reading a worktree patch (the commit gate scan input). */
+export interface StagedDiffArgs {
+  /** Repo toplevel — also the directory holding the pinned giwt CLI. */
+  cwd: string;
+  /** Agent worktree directory the diff is read from. */
+  path: string;
+  /** Hard byte ceiling; readers must refuse rather than truncate past it. */
+  limitBytes: number;
+}
+
+/** Test/embedder seam: production reads via pinned giwt `git diff HEAD`. */
+export type ReadStagedDiff = (
+  args: StagedDiffArgs,
+) => Promise<string>;
+
 export interface AgentRouteOpts extends AgentAuthDeps {
   /** Git toplevel used as the spawn cwd and the worktree parent dir. */
   repoRoot?: string;
@@ -79,6 +94,12 @@ export interface AgentRouteOpts extends AgentAuthDeps {
   runCheck?: RunCheck;
   /** Pinned giwt runner (tests inject a fake; production spawns the CLI). */
   runGiwt?: RunGiwt;
+  /** Patch reader for the commit secret-scan gate (tests inject a fake). */
+  readStagedDiff?: ReadStagedDiff;
+  /** Byte cap for the patch the commit gate scans (default 1,000,000). */
+  maxPatchBytes?: number;
+  /** Added paths containing any substring skip the secret scan (fixtures). */
+  secretScanAllowlist?: readonly string[];
   /** Directory holding `.plan/tickets/*.md` (ticket routes only). */
   ticketsDir?: string;
   now?: () => number;

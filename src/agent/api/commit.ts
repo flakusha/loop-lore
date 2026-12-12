@@ -20,10 +20,52 @@ import {
   notFoundResponse,
 } from "../../routes/http-utils";
 import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
-import type { AgentRouteOpts, GiwtInvocation, GiwtResult, } from "./types";
+import { scanPatchForSecrets, } from "./secret-scan";
+import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
 
 /** Worktree branches come from our own DB but stay plain ref names. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
+
+/** Byte cap on the patch scanned before an agent commit (over is refused). */
+export const MAX_AGENT_PATCH_BYTES = 1_000_000;
+
+/** Default patch reader: pinned giwt git passthrough diff at the worktree
+ * path (staged + unstaged vs HEAD, so whatever commit-wt would include is
+ * what gets scanned), bounded to `limitBytes` — over the limit fails
+ * instead of truncating, so the scan never sees a partial patch.
+ * @param args - repo root, worktree path and byte ceiling
+ * @returns the full unified diff text
+ * @throws {Error} when the CLI cannot start, exits nonzero, or exceeds the limit */
+const defaultReadStagedDiff: ReadStagedDiff = async ({ cwd, path, limitBytes, },) => {
+  const cli = resolve(cwd, "node_modules", "giwt", "src", "cli.ts",);
+  const child = Bun.spawn([
+    "bun",
+    cli,
+    "git",
+    "diff",
+    "HEAD",
+    "--no-color",
+  ], { cwd: path, stdin: "ignore", stdout: "pipe", stderr: "ignore", },);
+
+  const reader = child.stdout.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value, } = await reader.read();
+    if (done) { break; }
+    total += value.length;
+    if (total > limitBytes) {
+      child.kill();
+      throw new Error(`worktree patch exceeds the ${limitBytes}-byte scan bound`,);
+    }
+
+    chunks.push(value,);
+  }
+
+  const code = await child.exited;
+  if (code !== 0) { throw new Error(`giwt git diff exited ${code}`,); }
+  return new TextDecoder().decode(Buffer.concat(chunks.map((c,) => Buffer.from(c,)),),);
+};
 
 /** Read the guard-injected token from an Elysia handler context.
  * @param ctx - Elysia handler context
@@ -128,7 +170,7 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
       const body: CommitBody = ctx.body;
       const row = await opts.database
         .selectFrom("rsi_agent_worktrees",)
-        .select(["branch",],)
+        .select(["branch", "path",],)
         .where("id", "=", body.worktreeId,)
         .where("token_id", "=", actor.id,)
         .where("removed_at", "is", null,)
@@ -147,6 +189,46 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
 
       if (file !== "" && !insideRoot(file, root,)) {
         return badRequestResponse("messageFile must be inside the repository",);
+      }
+
+      if (!insideRoot(row.path, root,)) {
+        return internalErrorResponse("stored worktree path escapes the repository",);
+      }
+
+      const maxPatchBytes = opts.maxPatchBytes ?? MAX_AGENT_PATCH_BYTES;
+      const readDiff = opts.readStagedDiff ?? defaultReadStagedDiff;
+      let diff: string;
+      try {
+        diff = await readDiff({ cwd: root, path: row.path, limitBytes: maxPatchBytes + 1, },);
+      } catch {
+        return jsonError({
+          message: "could not read the worktree patch for the secret scan — refusing to commit unscanned",
+          status: HttpStatus.ServiceUnavailable,
+        },);
+      }
+
+      const patchBytes = Buffer.byteLength(diff,);
+      if (patchBytes > maxPatchBytes) {
+        return jsonError({
+          message: `patch exceeds the ${maxPatchBytes}-byte agent commit cap`,
+          status: HttpStatus.UnprocessableEntity,
+          data: { bytes: patchBytes, limit: maxPatchBytes, },
+        },);
+      }
+
+      const hits = scanPatchForSecrets(
+        diff,
+        opts.secretScanAllowlist === undefined
+          ? {}
+          : { allowlist: opts.secretScanAllowlist, },
+      );
+
+      if (hits.length > 0) {
+        return jsonError({
+          message: "patch contains credential material — commit refused",
+          status: HttpStatus.UnprocessableEntity,
+          data: { hits: hits.slice(0, 50,), },
+        },);
       }
 
       const args = message !== ""
@@ -190,7 +272,7 @@ export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
       detail: {
         summary: "Commit an agent worktree with pinned giwt",
         description:
-          "Runs the repo's pinned giwt CLI `commit-wt <branch>` with stdin closed and no GPG overrides. Requires agent:commit scope; a pinentry, unsigned or failed run returns 503 and names `giwt gpg-unlock`.",
+          "Runs the pinned giwt CLI `commit-wt <branch>` with stdin closed and no GPG overrides. Before committing, the worktree patch vs HEAD is secret-scanned and size-capped; a patch that cannot be read, exceeds the cap, or contains credential material is refused and giwt is never called. Requires agent:commit scope; a pinentry, unsigned or failed run returns 503 and names `giwt gpg-unlock`.",
         tags: ["Agent API", "Commit",],
       },
     },

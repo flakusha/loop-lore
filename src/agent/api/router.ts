@@ -47,6 +47,12 @@ export interface AgentApiOpts {
   waitWorktreeSlot?: AgentRouteOpts["waitWorktreeSlot"];
   runCheck?: AgentRouteOpts["runCheck"];
   runGiwt?: AgentRouteOpts["runGiwt"];
+  /** Patch reader for the commit secret-scan gate (tests inject a fake). */
+  readStagedDiff?: AgentRouteOpts["readStagedDiff"];
+  /** Byte cap for the patch the commit gate scans (default 1,000,000). */
+  maxPatchBytes?: AgentRouteOpts["maxPatchBytes"];
+  /** Added paths containing any substring skip the secret scan (fixtures). */
+  secretScanAllowlist?: AgentRouteOpts["secretScanAllowlist"];
   /** Ticket file directory (defaults to `<repoRoot>/.plan/tickets`). */
   ticketsDir?: string;
 }
@@ -73,6 +79,9 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
     waitWorktreeSlot: opts.waitWorktreeSlot,
     runCheck: opts.runCheck,
     runGiwt: opts.runGiwt,
+    readStagedDiff: opts.readStagedDiff,
+    maxPatchBytes: opts.maxPatchBytes,
+    secretScanAllowlist: opts.secretScanAllowlist,
     ticketsDir: opts.ticketsDir,
   };
 

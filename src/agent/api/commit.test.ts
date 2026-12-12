@@ -73,11 +73,16 @@ function fakeRun(result: GiwtResult, seen: GiwtInvocation[] = [],): RunGiwt {
 function makeApp(run: RunGiwt, limiters: {
   perTokenLimiter?: RateLimiter;
   globalLimiter?: RateLimiter;
-} = {},): Elysia {
+} = {}, scan: { diff?: string; maxPatchBytes?: number; diffError?: boolean } = {},): Elysia {
   return new Elysia({ name: `test-agent-commit-${crypto.randomUUID()}`, },).use(agentApiRoutes({
     database: db,
     repoRoot: root,
     runGiwt: run,
+    readStagedDiff: async () => {
+      if (scan.diffError) { throw new Error("diff unavailable",); }
+      return scan.diff ?? "";
+    },
+    ...(scan.maxPatchBytes === undefined ? {} : { maxPatchBytes: scan.maxPatchBytes, }),
     perTokenLimiter: limiters.perTokenLimiter ??
       createRateLimiter({ windowMs: 60_000, maxRequests: 100, },),
     globalLimiter: limiters.globalLimiter ??
@@ -99,6 +104,15 @@ function post(app: Elysia, raw: string | undefined, worktreeId: string, extra: o
 }
 
 const success = { code: 0, stdout: "✅ abcdef123 fix: lane\n", stderr: "", };
+
+const SECRET_DIFF = [
+  "diff --git a/x.ts b/x.ts",
+  "--- a/x.ts",
+  "+++ b/x.ts",
+  "@@ -0,0 +1 @@",
+  "+const k = 'AKIAIOSFODNN7EXAMPLE';",
+  "",
+].join("\n",);
 
 describe("POST /agent/commit", () => {
   test("missing or off-scope token is refused before any giwt run", async () => {
@@ -228,5 +242,65 @@ describe("POST /agent/commit", () => {
     const res = await post(makeApp(run,), raw, worktreeId, { message: "fix: lane", },);
     expect(res.status,).toBe(503,);
     expect(await res.text(),).toContain("spawn refused",);
+  });
+
+  test("a patch with credential material is refused before any giwt run", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const res = await post(
+      makeApp(fakeRun(success, seen,), {}, { diff: SECRET_DIFF, },),
+      raw,
+      worktreeId,
+      { message: "fix: lane", },
+    );
+
+    expect(res.status,).toBe(422,);
+    const body = await res.json() as { data: { hits: { file: string; kind: string }[] } };
+    expect(body.data.hits[0]?.kind,).toBe("aws_access_key",);
+    expect(body.data.hits[0]?.file,).toBe("x.ts",);
+    expect(seen.length,).toBe(0,);
+  });
+
+  test("an over-cap patch is refused before any giwt run", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const res = await post(
+      makeApp(fakeRun(success, seen,), {}, { diff: SECRET_DIFF, maxPatchBytes: 10, },),
+      raw,
+      worktreeId,
+      { message: "fix: lane", },
+    );
+
+    expect(res.status,).toBe(422,);
+    expect(seen.length,).toBe(0,);
+  });
+
+  test("an unreadable patch fails closed instead of committing unscanned", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const res = await post(
+      makeApp(fakeRun(success, seen,), {}, { diffError: true, },),
+      raw,
+      worktreeId,
+      { message: "fix: lane", },
+    );
+
+    expect(res.status,).toBe(503,);
+    expect(seen.length,).toBe(0,);
+  });
+
+  test("a clean patch commits through the pinned runner", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const clean = SECRET_DIFF.replace("AKIAIOSFODNN7EXAMPLE", "example-value",);
+    const res = await post(
+      makeApp(fakeRun(success, seen,), {}, { diff: clean, },),
+      raw,
+      worktreeId,
+      { message: "fix: lane", },
+    );
+
+    expect(res.status,).toBe(200,);
+    expect(seen.length,).toBe(1,);
   });
 });

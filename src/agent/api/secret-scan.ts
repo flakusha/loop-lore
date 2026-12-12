@@ -3,7 +3,7 @@
 
 /**
  * Pure scanner for credential material in added diff lines. No I/O, no deps.
- * Consumed by the future agent commit gate (#8); standalone today.
+ * Consumed by the agent commit gate in ./commit.ts and the standalone CLI.
  * @module agent/api/secret-scan
  */
 
