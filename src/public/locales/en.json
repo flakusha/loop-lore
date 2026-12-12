@@ -30,6 +30,7 @@
     "export": "Export",
     "import": "Import",
     "retry": "Retry",
+    "refresh": "Refresh",
     "providerListAdminOnly": "The provider list is only available to administrators.",
     "providerListUnavailable": "The provider list could not be loaded.",
     "skip": "Skip",

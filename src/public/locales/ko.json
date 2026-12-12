@@ -57,7 +57,8 @@
     "terminalTitle": "Terminal editor",
     "closeTerminal": "Close terminal",
     "providerListAdminOnly": "The provider list is only available to administrators.",
-    "providerListUnavailable": "The provider list could not be loaded."
+    "providerListUnavailable": "The provider list could not be loaded.",
+    "refresh": "Refresh"
   },
   "auth": {
     "login": "Log In",

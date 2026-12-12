@@ -79,7 +79,9 @@ export const chatHarnessStatus: HarnessStatusSlice & ThisType<HarnessStatusSlice
         return;
       }
 
-      const [queueRes, permsRes, escRes, runsRes,] = fetched.map((r,) => (r as PromiseFulfilledResult<Response>).value);
+      const [queueRes, permsRes, escRes, runsRes,] = fetched.map((r,) =>
+        (r as PromiseFulfilledResult<Response>).value
+      ) as [Response, Response, Response, Response,];
 
       // Any 403 means the caller is not admin: drop admin-global data and
       // fall back to member-safe permissions-only view.

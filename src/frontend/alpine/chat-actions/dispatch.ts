@@ -15,6 +15,7 @@ import { emotionAvatarActionHandlers, } from "./emotion-avatars";
 import { entityActionHandlers, } from "./entities";
 import { entityCopyActionHandlers, } from "./entity-copy";
 import { type DispatchCtx, dispatchGenerationAction, dispatchQuestAction, } from "./generation-helpers";
+import { harnessActionHandlers, } from "./harness";
 import { itemActionHandlers, } from "./item-actions";
 import { wizardActionHandlers, } from "./wizard";
 import { worldActionHandlers, } from "./world-actions";
@@ -61,6 +62,7 @@ const actionHandlers: Record<string, ActionHandler> = {
   ...battleActionHandlers,
   ...emotionAvatarActionHandlers,
   ...itemActionHandlers,
+  ...harnessActionHandlers,
   ...entityActionHandlers,
   ...entityCopyActionHandlers,
   ...wizardActionHandlers,
@@ -324,14 +326,5 @@ const actionHandlers: Record<string, ActionHandler> = {
 
   "create-quest": async (ctx, payload, chatId,) => {
     await dispatchQuestAction(ctx, typeof payload?.description === "string" ? payload.description : "", chatId,);
-  },
-
-  "harness-open": (_ctx, payload,) => {
-    const tab = payload?.tab === "harnessQueue" ? "harnessQueue" : "harness";
-    window.location.assign(`/admin?tab=${encodeURIComponent(tab,)}`,);
-  },
-
-  "review-entity": (_ctx, payload,) => {
-    log.info("review-entity action — display only", { payload, },);
   },
 };
