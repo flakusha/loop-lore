@@ -37,7 +37,7 @@ const FLOOR_ENV = "CHECK_FREE_SPACE_FLOOR_BYTES";
  * @param {number} bytes - byte count
  * @returns {string} e.g. `"12.3 GiB"`
  */
-export function humanGiB(bytes,) {
+function humanGiB(bytes,) {
   return `${(bytes / GIB).toFixed(1,)} GiB`;
 }
 
