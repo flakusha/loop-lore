@@ -21,7 +21,7 @@ import type { DB, } from "../../../db/schema";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertUsers, } from "../../../test-utils/insert-helpers";
 import { importAvatars, } from "./avatars";
-import type { CharacterSystemsImportResult, } from "./types";
+import type { CharacterSystemsExport, CharacterSystemsImportResult, } from "./types";
 
 async function insertAsset(
   db: Kysely<DB>,
@@ -102,6 +102,20 @@ describe("importAvatars", () => {
     await importAvatars(db, actorId, undefined, result,);
     expect(result.avatarsImported,).toBe(0,);
     expect(result.errors,).toEqual([],);
+  });
+
+  test("skips a non-array avatars section instead of aborting", async () => {
+    const result = emptyResult();
+    await importAvatars(
+      db,
+      actorId,
+      { avatars: { nope: true, }, } as unknown as CharacterSystemsExport["avatars"],
+      result,
+    );
+
+    expect(result.avatarsImported,).toBe(0,);
+    expect(result.errors,).toHaveLength(1,);
+    expect(result.errors[0],).toContain("avatars",);
   });
 
   test("creates one character_avatars row per supplied avatar", async () => {

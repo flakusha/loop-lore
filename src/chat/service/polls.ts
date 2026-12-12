@@ -16,6 +16,7 @@ import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { can, } from "../../users/permissions";
 import { jsonParseOr, safeJsonStringify, uid, } from "../../utils";
+import { parseExpiryMs, } from "../../utils/date";
 import { checkChatAccess, } from "./access";
 import { isChatOwner, } from "./owners-core";
 import type { ServiceError, } from "./types";
@@ -162,6 +163,13 @@ async function resolveMessageAccess(
   return { ok: true, chatId: msg.chat_id, };
 }
 
+/** A poll is closed once explicitly closed or past its closes_at deadline. */
+function isPollClosed(closedAt: string | null, closesAt: string | null,): boolean {
+  if (closedAt !== null) { return true; }
+  const deadline = parseExpiryMs(closesAt,);
+  return deadline !== null && deadline <= Date.now();
+}
+
 /** Fetch a poll row with tallies and the viewer's votes. */
 async function hydratePoll(
   database: Kysely<DB>,
@@ -208,7 +216,7 @@ async function hydratePoll(
     question: poll.question,
     options,
     multi: poll.multi !== 0,
-    closed: poll.closed_at !== null,
+    closed: isPollClosed(poll.closed_at, poll.closes_at,),
     closesAt: poll.closes_at,
     createdBy: poll.created_by,
     tallies: Array.from(tallies, ([optionIdx, count,],) => ({ optionIdx, count, }),),
@@ -318,7 +326,7 @@ export async function votePoll(
 
   const poll = await database
     .selectFrom("message_polls",)
-    .select(["id", "options", "multi", "closed_at",],)
+    .select(["id", "options", "multi", "closed_at", "closes_at",],)
     .where("message_id", "=", messageId,)
     .executeTakeFirst();
 
@@ -326,7 +334,7 @@ export async function votePoll(
     return { ok: false, error: { code: "not_found", message: "Poll not found", }, };
   }
 
-  if (poll.closed_at !== null) {
+  if (isPollClosed(poll.closed_at, poll.closes_at,)) {
     return {
       ok: false,
       error: { code: "conflict", message: "Poll is closed", },
@@ -528,7 +536,7 @@ export async function listChatPolls(
       question: row.question,
       options,
       multi: row.multi !== 0,
-      closed: row.closed_at !== null,
+      closed: isPollClosed(row.closed_at, row.closes_at,),
       closesAt: row.closes_at,
       createdBy: row.created_by,
       tallies: Array.from(tallies, ([optionIdx, count,],) => ({ optionIdx, count, }),),

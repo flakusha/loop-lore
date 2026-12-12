@@ -43,6 +43,12 @@ describe("CHARX round-trip", () => {
     expect(card,).toMatchObject({ name: "no-assets", },);
   });
 
+  test("extractCharx rejects a non-object (array) card.json", async () => {
+    const buf = await createCharx([{ name: "not-a-card", },] as never, [],);
+
+    expect(extractCharx(buf,),).rejects.toThrow("Invalid card.json",);
+  });
+
   test("createCharx without assets produces valid archive", async () => {
     const buf = await createCharx({ name: "Lonely", description: "No assets", }, [],);
     const { card, assets, } = await extractCharx(buf,);

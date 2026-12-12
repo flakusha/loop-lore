@@ -217,9 +217,11 @@ describe("updateImpersonation", () => {
     expect(result,).toBeUndefined();
   });
 
-  test("does not throw when the chat does not exist", async () => {
+  test("reports not_found when the chat does not exist", async () => {
+    // The update is keyed by the caller's participant row: a no-op must not
+    // be reported as success.
     const result = await updateImpersonation(db, "missing-chat", userA, heroActorId,);
-    expect(result,).toBeUndefined();
+    expect(result?.code,).toBe("not_found",);
   });
 
   test("allows impersonation across different timelines in the same world and location", async () => {

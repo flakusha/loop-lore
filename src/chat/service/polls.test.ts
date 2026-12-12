@@ -99,6 +99,29 @@ describe("createPoll", () => {
     expect(result.poll.closed,).toBe(false,);
   });
 
+  it("treats closes_at in the past as closed and rejects votes", async () => {
+    const { messageId, } = await seedWorld();
+    const created = await createPoll({
+      database,
+      messageId,
+      userId: OWNER,
+      userRole: null,
+      question: "Expired?",
+      options: ["Yes", "No",],
+      multi: false,
+      closesAt: new Date(Date.now() - 60_000,).toISOString(),
+    },);
+
+    expect(created.ok,).toBe(true,);
+    if (!created.ok) { return; }
+    expect(created.poll.closed,).toBe(true,);
+
+    const vote = await votePoll({ database, messageId, userId: VOTER, userRole: null, optionIdx: 0, },);
+    expect(vote.ok,).toBe(false,);
+    if (vote.ok) { return; }
+    expect(vote.error.code,).toBe("conflict",);
+  });
+
   it("turns a concurrent create into a conflict Result instead of a raw error", async () => {
     const { messageId, } = await seedWorld();
     const base = {

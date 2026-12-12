@@ -200,6 +200,30 @@ describe("party split / reunion (C7 Phase 3)", () => {
       expect(result.branches[1]!.participantCount,).toBe(2,);
     });
 
+    test("dedupes an actor listed twice in one branch instead of aborting", async () => {
+      const result = await splitParty(db, {
+        chatId: srcChatId,
+        actorId: ownerId,
+        branches: [
+          { locationId: "forest", actorIds: [heroId, heroId,], name: "Forest Team", },
+          { locationId: "cave", actorIds: [rogueId,], name: "Cave Team", },
+        ],
+      },);
+
+      if ("code" in result) {
+        throw new Error(`Unexpected error: ${result.code} ${result.message}`,);
+      }
+
+      expect(result.branches[0]!.participantCount,).toBe(1,);
+      const rows = await db
+        .selectFrom("chat_participants",)
+        .select("actor_id",)
+        .where("chat_id", "=", result.branches[0]!.chatId,)
+        .execute();
+
+      expect(rows,).toHaveLength(1,);
+    });
+
     test("returns bad_request when fewer than two branches", async () => {
       const result = await splitParty(db, {
         chatId: srcChatId,
@@ -427,6 +451,7 @@ describe("party split / reunion (C7 Phase 3)", () => {
         .where("chat_id", "=", primaryId,)
         .where("content", "=", "opaque",)
         .execute();
+
       expect(copied,).toEqual([],);
     });
 

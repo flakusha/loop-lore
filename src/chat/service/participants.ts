@@ -101,57 +101,68 @@ async function applyImpersonation(
   impersonator: Impersonator,
   impersonateActorId: string | null,
 ): Promise<ServiceError | undefined> {
-  if (impersonateActorId) {
-    // Look up this chat's world_id (+ location and timeline for scope)
-    const chat = await database
-      .selectFrom("chats",)
-      .select(["world_id", "type", "current_location_id", "timeline_id",],)
-      .where("id", "=", chatId,)
+  // Check and write in one transaction: otherwise two concurrent requests
+  // both pass the conflict SELECT and both write impersonate_actor_id.
+  return database.transaction().execute(async (trx,) => {
+    if (impersonateActorId) {
+      // Look up this chat's world_id (+ location and timeline for scope)
+      const chat = await trx
+        .selectFrom("chats",)
+        .select(["world_id", "type", "current_location_id", "timeline_id",],)
+        .where("id", "=", chatId,)
+        .executeTakeFirst();
+
+      if (chat?.world_id) {
+        // Check if another user already impersonates this actor in the same world
+        // AND current location (when the chat has one) AND timeline. Detached
+        // (no location) chats fall back to world-level scope.
+        let conflictQuery = trx
+          .selectFrom("chat_participants",)
+          .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
+          .select(["chat_participants.actor_id", "chat_participants.chat_id",],)
+          .where("chats.world_id", "=", chat.world_id,)
+          .where("chat_participants.impersonate_actor_id", "=", impersonateActorId,)
+          .where("chat_participants.actor_id", "!=", impersonator.actorId,);
+
+        if (chat.current_location_id) {
+          conflictQuery = conflictQuery
+            .where("chats.current_location_id", "=", chat.current_location_id,);
+        }
+
+        conflictQuery = conflictQuery
+          .where("chats.timeline_id", "=", chat.timeline_id,);
+
+        const conflict = await conflictQuery.executeTakeFirst();
+
+        if (conflict) {
+          return {
+            code: "bad_request",
+            message: chat.current_location_id
+              ? "This character is already being impersonated by another user at this location"
+              : "This character is already being impersonated by another user in this world",
+          };
+        } else {
+          // no conflict — proceed to update impersonation for this user
+        }
+      } else {
+        // chat has no world_id — no cross-world conflict to check
+      }
+    }
+
+    const updated = await trx
+      .updateTable("chat_participants",)
+      .set({ impersonate_actor_id: impersonateActorId, },)
+      .where("chat_id", "=", chatId,)
+      .where("actor_id", "=", impersonator.actorId,)
       .executeTakeFirst();
 
-    if (chat?.world_id) {
-      // Check if another user already impersonates this actor in the same world
-      // AND current location (when the chat has one) AND timeline. Detached
-      // (no location) chats fall back to world-level scope.
-      let conflictQuery = database
-        .selectFrom("chat_participants",)
-        .innerJoin("chats", "chats.id", "chat_participants.chat_id",)
-        .select(["chat_participants.actor_id", "chat_participants.chat_id",],)
-        .where("chats.world_id", "=", chat.world_id,)
-        .where("chat_participants.impersonate_actor_id", "=", impersonateActorId,)
-        .where("chat_participants.actor_id", "!=", impersonator.actorId,);
-
-      if (chat.current_location_id) {
-        conflictQuery = conflictQuery
-          .where("chats.current_location_id", "=", chat.current_location_id,);
-      }
-
-      conflictQuery = conflictQuery
-        .where("chats.timeline_id", "=", chat.timeline_id,);
-
-      const conflict = await conflictQuery.executeTakeFirst();
-
-      if (conflict) {
-        return {
-          code: "bad_request",
-          message: chat.current_location_id
-            ? "This character is already being impersonated by another user at this location"
-            : "This character is already being impersonated by another user in this world",
-        };
-      } else {
-        // no conflict — proceed to update impersonation for this user
-      }
-    } else {
-      // chat has no world_id — no cross-world conflict to check
+    // A no-op update used to be reported as success.
+    if (updated.numUpdatedRows === 0n) {
+      return { code: "not_found", message: "Participant row not found in this chat", };
     }
-  }
 
-  await database
-    .updateTable("chat_participants",)
-    .set({ impersonate_actor_id: impersonateActorId, },)
-    .where("chat_id", "=", chatId,)
-    .where("actor_id", "=", impersonator.actorId,)
-    .execute();
+    return undefined;
+  },);
 }
 
 /**
@@ -169,6 +180,17 @@ export async function updateImpersonation(
   userId: string,
   impersonateActorId: string | null,
 ): Promise<ServiceError | undefined> {
+  // The caller must actually be a participant: the update is keyed by their
+  // actor id, and a silent no-op used to report success.
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (!participant) { return { code: "not_found", message: "You are not a participant of this chat", }; }
+
   return applyImpersonation(database, chatId, { kind: "user", actorId: userId, }, impersonateActorId,);
 }
 

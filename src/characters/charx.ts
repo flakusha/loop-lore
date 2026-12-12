@@ -79,7 +79,7 @@ export async function extractCharx(buffer: Buffer,): Promise<CharxResult> {
   let totalBytes = assertEntryWithinCaps(cardFile, 0,);
   const cardText = await cardFile.async("text",);
   const card = jsonParseOr(cardText, null,);
-  if (!card || typeof card !== "object") {
+  if (!card || typeof card !== "object" || Array.isArray(card,)) {
     throw new Error("Invalid card.json in CHARX archive",);
   }
 
@@ -99,6 +99,9 @@ export async function extractCharx(buffer: Buffer,): Promise<CharxResult> {
       const path = file.name;
       const parts = path.split("/",);
       if (parts.length < 3) { continue; }
+      // Untrusted entry name: never build a uri from traversal/absolute/empty
+      // segments.
+      if (parts.some((part,) => part === "" || part === "." || part === "..")) { continue; }
 
       totalBytes = assertEntryWithinCaps(file, totalBytes,);
 

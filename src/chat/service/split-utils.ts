@@ -66,7 +66,10 @@ export async function createBranchChat(
     .values({ chat_id: chatId, user_id: actorId, },)
     .execute();
 
-  for (const aId of actorIds) {
+  // Dedupe: a branch spec listing the same actor twice would abort the
+  // whole split on the participants PK.
+  const uniqueActorIds = [...new Set(actorIds,),];
+  for (const aId of uniqueActorIds) {
     await database
       .insertInto("chat_participants",)
       .values({ chat_id: chatId, actor_id: aId, },)
@@ -79,7 +82,7 @@ export async function createBranchChat(
     `The party splits — **${branchName}** heads off on their own path...`,
   );
 
-  return { chatId, locationId, participantCount: actorIds.length, };
+  return { chatId, locationId, participantCount: uniqueActorIds.length, };
 }
 
 /**
