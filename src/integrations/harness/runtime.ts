@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 484
+// size-allow: 485
 // Composition root: one place wires the ACP stack; split when another subsystem is added.
 // The strict non-text decode guard for the fs read bridge added 14 code lines.
+// The thread-scoped mcpServers guard mirrors additionalDirectories (X-13).
 
 /**
  * runtime.ts — the composition root for the outbound ACP stack
@@ -475,7 +476,10 @@ export function createHarnessRuntime(options: CreateHarnessRuntimeOptions,): Har
       ...(sandboxRoot === undefined ? {} : { sandboxRoot, }),
       ...(configuredProfile?.bwrapPath === undefined ? {} : { bwrapPath: configuredProfile.bwrapPath, }),
       protocolVersion: configuredProfile?.protocolVersion ?? opts?.protocolVersion,
-      mcpServers: configuredProfile?.mcpServers ?? opts?.mcpServers,
+      // A THREAD gets only thread-scoped servers: the admin profile's servers
+      // would hand thread mount env to processes outside the thread's own
+      // workspace (same rule as additionalDirectories below).
+      mcpServers: thread ? opts?.mcpServers : configuredProfile?.mcpServers ?? opts?.mcpServers,
       // A THREAD's advertised workspace is exactly its thread dir: the admin
       // profile's extra roots would widen it past the thread's own FS root.
       additionalDirectories: thread

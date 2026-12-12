@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 385
+// size-allow: 400
 // Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
+// The atomic admission (role read + thread binding + gate in one transaction) is part of that flow.
 
 /**
  * dispatch.ts — the production caller of the outbound ACP stack.
@@ -27,7 +28,7 @@
  * turn until a human decides).
  */
 
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
 import type { DB, } from "../../db/schema";
@@ -53,7 +54,7 @@ import { detectInjectionSignals, PROMPT_INJECTION_BLOCK_SCAN_SCORE, } from "../.
 import { HarnessAuthRequiredError, type HarnessEffortLevel, } from "./adapter-types";
 import { FILE_COMMAND_REFUSAL_CODE, getHarnessAdminFileConfig, } from "./admin-settings";
 import { harnessAuthScopeEnv, resolveHarnessAuthScope, } from "./harness-auth-scope";
-import { assertHarnessExecution, } from "./isolation-gate";
+import { assertHarnessExecution, type HarnessIsolationVerdict, } from "./isolation-gate";
 import { publishedCost, } from "./model-discovery";
 import type { ProfileRegistry, } from "./profile-registry";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
@@ -149,6 +150,12 @@ export interface DispatchHarnessTurnOptions {
    * role from the database immediately before admission and never trusts this.
    */
   role: string | null;
+  /**
+   * Live role resolved in the same transaction as the queue claim. When set,
+   * admission refuses if the role changed since; omitted, admission resolves
+   * the role itself.
+   */
+  admittedRole?: string | null;
   /** The authenticated user the execution is attributed to. */
   userId: string | null;
   /**
@@ -190,6 +197,87 @@ export interface DispatchHarnessTurnOutcome {
   messageId: string;
 }
 
+/** The admission decision, made before anything runs. */
+export interface HarnessAdmission {
+  /** Live site role read inside the admission transaction. */
+  liveRole: string | null;
+  /** The allowed isolation gate (carries the thread principal when bound). */
+  gate: Extract<HarnessIsolationVerdict, { allowed: true }>;
+  /** The ok thread binding, when the caller is non-admin; carries its provider keys. */
+  thread: Extract<Awaited<ReturnType<typeof resolveThreadBinding>>, { ok: true }> | undefined;
+}
+
+/**
+ * Decide admission in one short transaction. A no-op write takes SQLite's
+ * write lock first, so a concurrent role change either commits before this
+ * read or waits for the decision: the role cannot change between the check
+ * and the gate. `admittedRole` (the claim-time snapshot) is compared, and any
+ * change fails closed.
+ * @param options - the turn's caller, profile and declared thread
+ * @returns the live role and the allowed gate
+ * @throws {HarnessDispatchError} when the role changed since the claim or the gate refuses.
+ */
+export async function admitHarnessTurn(options: DispatchHarnessTurnOptions,): Promise<HarnessAdmission> {
+  return options.database.transaction().execute(async (trx,) => {
+    // ponytail: a no-op UPDATE is the lock primitive; give it a dedicated
+    // advisory row if role writes ever leave SQLite.
+    await sql`UPDATE users SET role = role WHERE id = ${options.userId}`.execute(trx,);
+    const liveRole = await resolveUserRole(trx, options.userId,);
+    if (options.admittedRole !== undefined && liveRole !== options.admittedRole) {
+      throw new HarnessDispatchError("role_denied", "the caller's role changed after the turn was admitted",);
+    }
+
+    // A NON-admin caller runs under a THREAD binding: a server-resolved
+    // principal (one user, one chat, one actor) plus the thread user's own
+    // provider keys. The admin path is untouched — it never resolves a thread
+    // and never sees a mount. Nothing is written to disk here: the mount is
+    // materialized only once the gate has allowed the turn.
+    const thread = isAdminRole(liveRole,)
+      ? undefined
+      : await resolveThreadBinding({
+        database: trx,
+        userId: options.userId,
+        chatId: options.chatId,
+        actorId: options.actorId,
+      },);
+
+    if (thread !== undefined && !thread.ok) {
+      log()?.warn("harness dispatch refused", { code: "role_denied", reason: thread.code, },);
+      throw new HarnessDispatchError("role_denied", thread.message,);
+    }
+
+    const gate = assertHarnessExecution({
+      // The gate reads the whole `harness` section; the admin store keeps the
+      // `acp` sub-config.
+      config: { acp: getHarnessAdminFileConfig(), },
+      role: liveRole,
+      userId: options.userId,
+      profileName: options.profile,
+      // The mount is DECLARED (its dir inside the thread dir), never written:
+      // a refused turn must leave no secret file behind.
+      ...(thread?.ok
+        ? {
+          thread: {
+            principal: thread.principal,
+            mount: { dir: threadSecretMountDir(thread.principal.root,), files: {}, },
+          },
+        }
+        : {}),
+    },);
+
+    if (!gate.allowed) {
+      log()?.warn("harness dispatch refused", { code: gate.code, profile: options.profile, },);
+      if (gate.code === FILE_COMMAND_REFUSAL_CODE) {
+        throw new HarnessDispatchError(FILE_COMMAND_REFUSAL_CODE, gate.message,);
+      }
+
+      throw new HarnessDispatchError(gate.code, gate.message,);
+    }
+
+    return { liveRole, gate, thread: thread?.ok ? thread : undefined, };
+  },);
+}
+
 /**
  * Run one harness turn end to end: gate, run, record, persist.
  * @param options - the gated profile, the prompt, and the chat binding
@@ -199,57 +287,9 @@ export interface DispatchHarnessTurnOutcome {
 export async function dispatchHarnessTurn(
   options: DispatchHarnessTurnOptions,
 ): Promise<DispatchHarnessTurnOutcome> {
-  // The live role is resolved here, immediately before admission, the way the
-  // HTTP layer does — never from the caller-presented `role`. A demotion
-  // between enqueue (or any earlier check) and this line fails closed below
-  // instead of executing at the old role.
-  const liveRole = await resolveUserRole(options.database, options.userId,);
-  // A NON-admin caller runs under a THREAD binding: a server-resolved
-  // principal (one user, one chat, one actor) plus the thread user's own
-  // provider keys. The admin path is untouched — it never resolves a thread
-  // and never sees a mount. Nothing is written to disk here: the mount is
-  // materialized only once the gate below has allowed the turn.
-  const thread = isAdminRole(liveRole,)
-    ? undefined
-    : await resolveThreadBinding({
-      database: options.database,
-      userId: options.userId,
-      chatId: options.chatId,
-      actorId: options.actorId,
-    },);
-
-  if (thread !== undefined && !thread.ok) {
-    log()?.warn("harness dispatch refused", { code: "role_denied", reason: thread.code, },);
-    throw new HarnessDispatchError("role_denied", thread.message,);
-  }
-
-  const gate = assertHarnessExecution({
-    // The gate reads the whole `harness` section; the admin store keeps the
-    // `acp` sub-config.
-    config: { acp: getHarnessAdminFileConfig(), },
-    role: liveRole,
-    userId: options.userId,
-    profileName: options.profile,
-    // The mount is DECLARED (its dir inside the thread dir), never written:
-    // a refused turn must leave no secret file behind.
-    ...(thread?.ok
-      ? {
-        thread: {
-          principal: thread.principal,
-          mount: { dir: threadSecretMountDir(thread.principal.root,), files: {}, },
-        },
-      }
-      : {}),
-  },);
-
-  if (!gate.allowed) {
-    log()?.warn("harness dispatch refused", { code: gate.code, profile: options.profile, },);
-    if (gate.code === FILE_COMMAND_REFUSAL_CODE) {
-      throw new HarnessDispatchError(FILE_COMMAND_REFUSAL_CODE, gate.message,);
-    }
-
-    throw new HarnessDispatchError(gate.code, gate.message,);
-  }
+  // Admission (live role, thread binding and gate) runs in one serialized
+  // transaction; the turn below runs only on an allowed gate.
+  const { gate, thread, } = await admitHarnessTurn(options,);
 
   // The prompt is user text about to drive an external process: the
   // deterministic injection scan refuses hard at the block score (no aux-LLM

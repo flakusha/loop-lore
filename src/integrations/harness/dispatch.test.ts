@@ -513,6 +513,28 @@ describe("a non-admin thread (TASK-harness-per-thread-principal-and-secret-mount
   });
 });
 
+describe("atomic admission (Q-05)", () => {
+  it("refuses when the role changed between the claim snapshot and admission", async () => {
+    const { factory, } = fakeFactory({ omp: { models: ["zai/flash",], }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+
+    const refusal = await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      admittedRole: "player",
+      userId,
+      profile: "omp",
+      prompt: "hi",
+      database: fixture.db,
+      chatId,
+      actorId,
+    },).catch((error: unknown,) => error);
+
+    expect(refusal,).toBeInstanceOf(HarnessDispatchError,);
+    expect((refusal as HarnessDispatchError).code,).toBe("role_denied",);
+  });
+});
+
 it("admits an approved free-to-paid alias before the paid candidate runs", async () => {
   priceProvider("zai", 2,);
   const acp = acpConfig();

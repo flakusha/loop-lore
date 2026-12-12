@@ -187,6 +187,14 @@ function explodingDatabase(database: Kysely<DB>,): Kysely<DB> {
         };
       }
 
+      // The pump's claim now runs inside a transaction; the fake must explode
+      // there too or the real DB would be reached through the proxy.
+      if (property === "transaction") {
+        return () => {
+          throw new Error("claim exploded",);
+        };
+      }
+
       const value = Reflect.get(target, property,);
       return typeof value === "function" ? value.bind(target,) : value;
     },
@@ -633,6 +641,68 @@ describe("cancel", () => {
     stub.settle("head", "msg-head",);
     await single.idle();
     expect((await rowsByPrompt()).get("head",)?.status,).toBe("cancelled",);
+  });
+});
+
+describe("interrupt", () => {
+  it("interrupts a running turn with no live session and records the verdict", async () => {
+    const batch = await queue.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("omp", "head",),],
+    },);
+
+    await flush();
+
+    await expect(queue.interrupt(batch.turnIds[0]!, { reason: "operator stop", },),).resolves.toEqual({ ok: true, },);
+    const row = await fixture.db.selectFrom("harness_queue_turns",).selectAll()
+      .where("id", "=", batch.turnIds[0]!,).executeTakeFirstOrThrow();
+    expect(row.status,).toBe("cancelled",);
+    expect(row.error_message,).toBe("operator stop",);
+
+    // The dispatch may still settle after the interrupt: its late completion
+    // must not overwrite the cancelled row.
+    stub.settle("head", "msg-head",);
+    await queue.idle();
+    expect((await rowsByPrompt()).get("head",)?.status,).toBe("cancelled",);
+  });
+
+  it("fans out to the delegated child session", async () => {
+    const acp = acpConfig();
+    acp.profiles[0]!.name = "p1";
+    const { factory, logs, } = fakeFactory({ p1: { models: ["zai/flash",], }, },);
+    const runtime = createHarnessRuntime({ acp, factory, },);
+    await runtime.registry.ensureProbed("p1",);
+
+    let release: ((outcome: DispatchHarnessTurnOutcome,) => void) | undefined;
+    const childDispatch: HarnessQueueDispatch = async (options,) => {
+      // The real dispatch creates its adapter through the runtime factory;
+      // stand in for that so the queue sees a delegated child.
+      await options.runtime.factory("p1", ["fake", "p1",],);
+      return new Promise<DispatchHarnessTurnOutcome>((resolve,) => {
+        release = resolve;
+      },);
+    };
+
+    const single = createHarnessTurnQueue({
+      database: fixture.db,
+      runtime: () => runtime,
+      dispatch: childDispatch,
+      maxConcurrent: 1,
+    },);
+    const batch = await single.enqueue({
+      requestedBy: userId,
+      requestedRole: "admin",
+      turns: [spec("p1", "head",),],
+    },);
+    await flush();
+
+    await expect(single.interrupt(batch.turnIds[0]!, { reason: "operator stop", },),).resolves.toEqual({ ok: true, },);
+    expect(logs.get("p1",)?.cancels,).toBe(1,);
+    expect((await rowsByPrompt()).get("head",)?.status,).toBe("cancelled",);
+
+    release?.({ turn: {} as DispatchHarnessTurnOutcome["turn"], messageId: "msg-head", },);
+    await single.idle();
   });
 });
 

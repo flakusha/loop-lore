@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 440
-// Cohesive turn queue: enqueue, claim, dispatch, recover, cancel.
+// size-allow: 534
+// Cohesive turn queue: enqueue, claim, dispatch, recover, cancel, interrupt.
+// The live-turn interrupt seam (abort + child fan-out + session signal) shares the
+// queue's in-flight bookkeeping, so it stays with the lifecycle it interrupts.
 
 /**
  * queue.ts — the harness multi-agent turn queue
@@ -36,6 +38,13 @@
  */
 import { type Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
+import {
+  createInFlightEntry,
+  type InFlightEntry,
+  interruptEntry,
+  registerChild,
+} from "../../async/in-flight-registry";
+import { appendJobStatus, } from "../../chat/service/job-status";
 import { resolveInstanceSlug, } from "../../config/state-dir";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, } from "../../db/schema";
@@ -44,8 +53,9 @@ import { boardQualityScores, } from "../../generation/routing/quality";
 import { getChildLogger, type Logger, } from "../../logger";
 import { principalKind, } from "../../middleware/principal-kind";
 import { latestRankings, } from "../../models/rankings";
+import { resolveUserRole, } from "../../users/roles";
 import { parseExpiryMs, toDate, } from "../../utils/date";
-import { type HarnessEffortLevel, } from "./adapter-types";
+import { type HarnessAdapterFactory, type HarnessEffortLevel, } from "./adapter-types";
 import {
   dispatchHarnessTurn,
   type DispatchHarnessTurnOptions,
@@ -158,6 +168,15 @@ export interface HarnessTurnQueue {
    * an unknown id reads `unknown_turn`.
    */
   cancel(turnId: string,): Promise<HarnessQueueCancelResult>;
+  /**
+   * Interrupt a running turn whether or not this instance owns it: signal the
+   * live harness session when one is reachable, then record the cancelled
+   * verdict. A queued turn is dropped like {@link cancel}. This is the
+   * delegated-child hard-stop seam.
+   * @param turnId - the queue row
+   * @param options - reason kept in `error_message`
+   */
+  interrupt(turnId: string, options?: { reason?: string },): Promise<HarnessQueueCancelResult>;
   /** List turns, newest first, optionally scoped to one batch. */
   listTurns(options?: { batchId?: string; limit?: number },): Promise<HarnessQueueTurnView[]>;
   /** Live read-only occupancy facts; no ceiling policy or scheduling change. */
@@ -196,6 +215,8 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   const cancelled = new Set<string>();
   /** Waiters this instance's `idle()` parked while its work was in flight. */
   const drained: Array<() => void> = [];
+  /** This instance's live turns: abort handle plus the child sessions each owns. */
+  const liveTurns = new Map<string, InFlightEntry>();
 
   /** Count one piece of async work; notify drain waiters when the last ends. */
   function track<T,>(work: Promise<T>,): Promise<T> {
@@ -221,6 +242,39 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
     },);
   }
 
+  /**
+   * Signal the session behind a running row: abort this instance's turn entry
+   * (fanning out to its child sessions with per-child isolation), or the
+   * shared per-profile connection when the turn runs elsewhere. No reachable
+   * adapter is nothing to signal, not a failure.
+   */
+  async function signalRunningTurn(row: QueuedTurnRow, reason: string,): Promise<HarnessQueueCancelResult> {
+    const entry = liveTurns.get(row.id,);
+    // A factory-created thread/delegated child is the exact session behind
+    // this turn: cancel it (per-child isolated) and nothing else.
+    if (entry && entry.children.size > 0) {
+      const failures: string[] = [];
+      await interruptEntry(entry, reason, (child, error,) => {
+        failures.push(`${child.id}: ${(error as Error).message}`,);
+      },);
+      return failures.length === 0
+        ? { ok: true, }
+        : { ok: false, code: "not_cancellable", reason: `the harness refused cancel: ${failures.join("; ",)}`, };
+    }
+
+    // No child on this turn's entry: it runs on the shared per-profile
+    // connection (or the dispatch seam created no adapter at all). No
+    // reachable adapter is nothing to signal, not a failure.
+    const adapter = options.runtime()?.registry?.connection(row.profile,);
+    if (!adapter) { return { ok: true, }; }
+    try {
+      await adapter.cancel();
+      return { ok: true, };
+    } catch (error) {
+      return { ok: false, code: "not_cancellable", reason: `the harness refused cancel: ${(error as Error).message}`, };
+    }
+  }
+
   /** Claim and start every turn the caps admit; re-armed after each finish. */
   async function pump(): Promise<void> {
     if (pumping) { return; }
@@ -230,11 +284,21 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         const lease = budget.tryAcquire();
         if (!lease) { break; }
         let claimed: QueuedTurnRow | null;
+        let admittedRole: string | null = null;
         try {
-          claimed = await claimNextQueuedTurn(options.database, {
-            now: new Date().toISOString(),
-            instanceSlug,
-          },);
+          // Claim and the live-role read share ONE transaction: the role
+          // cannot change between the claim and the admission snapshot, and
+          // dispatch refuses when the role it sees differs (see admitTurn in
+          // dispatch.ts).
+          ({ claimed, admittedRole, } = await options.database.transaction().execute(async (trx,) => {
+            const row = await claimNextQueuedTurn(trx, {
+              now: new Date().toISOString(),
+              instanceSlug,
+            },);
+            return row === null
+              ? { claimed: null, admittedRole: null, }
+              : { claimed: row, admittedRole: await resolveUserRole(trx, row.requested_by,), };
+          },));
         } catch (error) {
           // A failed claim must not strand the slot: the ceiling is process-wide,
           // so a leaked lease would leave the queue permanently unable to pump.
@@ -248,7 +312,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         }
 
         inFlight.set(claimed.profile, claimed.id,);
-        detach(runClaimed(claimed, lease,), "turn",);
+        detach(runClaimed(claimed, lease, admittedRole,), "turn",);
       }
     } finally {
       pumping = false;
@@ -278,7 +342,12 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
   }
 
   /** Run one claimed turn; never rethrows — the row records the outcome. */
-  async function runClaimed(row: QueuedTurnRow, lease: AdmissionLease,): Promise<void> {
+  async function runClaimed(
+    row: QueuedTurnRow,
+    lease: AdmissionLease,
+    admittedRole: string | null,
+  ): Promise<void> {
+    let active = true;
     try {
       // An expired deadline never reaches the harness: the turn fails with the
       // named `deadline_expired` code — terminal, like every other queue
@@ -307,19 +376,33 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         throw new HarnessQueueError("harness_disabled", "the harness runtime is not composed",);
       }
 
+      // A thread/delegated child is a factory-created adapter the registry
+      // never sees. Register it on this turn's in-flight entry so an
+      // interrupt reaches the exact session; `active` keeps a late factory
+      // resolution from re-registering after the turn settled.
+      const entry = createInFlightEntry();
+      liveTurns.set(row.id, entry,);
+      const factory: HarnessAdapterFactory = async (profile, command, factoryOptions,) => {
+        const adapter = await runtime.factory(profile, command, factoryOptions,);
+        if (active) {
+          registerChild(entry, { id: `harness:${profile}`, kind: "harness-session", cancel: () => adapter.cancel(), },);
+        }
+        return adapter;
+      };
+      const turnRuntime = { ...runtime, factory, };
+
       // `requested_role` is an enqueue-time audit snapshot, never an auth
-      // input: the dispatch re-resolves the caller's live role immediately
-      // before the gate, so no earlier verdict is consumed here.
-      // ponytail: the live re-check inside dispatch and this claim/dispatch
-      // window are not atomic — a demotion in between can still run at the
-      // cleared role. Upgrade path: one short DB transaction/shared gate held
-      // across re-check, claim and dispatch admission.
+      // input: the role was read in the same transaction as the claim
+      // (`admittedRole`), and dispatch re-reads it under its admission lock,
+      // refusing when it changed. A demotion in between fails the turn
+      // instead of running at the cleared role.
 
       const worktree = await worktreeForRow(row,);
       const outcome = await dispatch({
-        runtime,
+        runtime: turnRuntime,
         ...worktree,
         role: row.requested_role,
+        admittedRole,
         userId: row.requested_by,
         profile: row.profile,
         prompt: row.prompt,
@@ -392,6 +475,8 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         },);
       }
     } finally {
+      active = false;
+      liveTurns.delete(row.id,);
       lease.release();
       inFlight.delete(row.profile,);
       cancelled.delete(row.id,);
@@ -467,21 +552,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       }
 
       // The client already speaks `session/cancel`; this is its queue-side
-      // seam. A factory-created (non-registry) / delegated child connection has
-      // no signalable adapter on this instance: skip the signal and still mark
-      // the row cancelled so the in-flight dispatch cannot overwrite it.
-      const adapter = options.runtime()?.registry?.connection(row.profile,);
-      if (adapter) {
-        try {
-          await adapter.cancel();
-        } catch (error) {
-          return {
-            ok: false,
-            code: "not_cancellable",
-            reason: `the harness refused cancel: ${(error as Error).message}`,
-          };
-        }
-      }
+      // seam. The ownership refusal above keeps another instance's turn
+      // untouched; a reachable adapter is signalled before the verdict.
+      const signalled = await signalRunningTurn(row, "cancelled by caller via ACP session/cancel",);
+      if (!signalled.ok) { return signalled; }
 
       // Mark the turn cancelled BEFORE the terminal write so a completion racing
       // this cancel already sees it; the DB verdict stays authoritative below.
@@ -503,6 +577,67 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         cancelled.delete(row.id,);
         return { ok: false, code: "not_cancellable", reason: "the turn finished before the cancel could be recorded", };
       }
+
+      return { ok: true, };
+    },
+
+    async interrupt(turnId, interruptOptions,) {
+      const row = await getQueuedTurn(options.database, turnId,);
+      if (!row) {
+        return { ok: false, code: "unknown_turn", reason: `queue turn "${turnId}" is unknown`, };
+      }
+
+      if (row.status === HarnessQueueTurnStatus.Queued) {
+        const changed = await cancelQueuedTurn(options.database, turnId, new Date().toISOString(),);
+        return changed > 0
+          ? { ok: true, }
+          : { ok: false, code: "not_cancellable", reason: "the turn was already claimed by a pump", };
+      }
+
+      if (row.status !== HarnessQueueTurnStatus.Running) {
+        return { ok: false, code: "not_cancellable", reason: `the turn is already ${row.status}`, };
+      }
+
+      const reason = interruptOptions?.reason ?? "interrupted by caller";
+      // Best effort: a hard stop still records the verdict when no live
+      // session is reachable (another instance owns it) or the harness
+      // refuses the cancel.
+      await signalRunningTurn(row, reason,);
+
+      cancelled.add(row.id,);
+      let changed: number;
+      try {
+        changed = await cancelRunningTurn(options.database, {
+          id: row.id,
+          now: new Date().toISOString(),
+          reason,
+        },);
+      } catch (error) {
+        cancelled.delete(row.id,);
+        throw error;
+      }
+
+      if (changed === 0) {
+        cancelled.delete(row.id,);
+        return {
+          ok: false,
+          code: "not_cancellable",
+          reason: "the turn finished before the interrupt could be recorded",
+        };
+      }
+
+      // Best-effort journal (appendJobStatus never throws): the chat timeline
+      // and the harness exec log join on turnId.
+      await appendJobStatus({
+        database: options.database,
+        chatId: row.chat_id,
+        jobId: row.id,
+        op: "harness",
+        state: "failed",
+        actorId: row.actor_id,
+        step: reason,
+        turnId: row.turn_key ?? undefined,
+      },);
 
       return { ok: true, };
     },

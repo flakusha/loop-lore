@@ -19,7 +19,7 @@
  * fails rows owned by the booting instance (rows claimed before migration
  * 105 have no owner and are left alone).
  */
-import { type Generated, type Kysely, sql, } from "kysely";
+import { type Generated, type Kysely, sql, type Transaction, } from "kysely";
 import { HarnessQueueErrorCode, HarnessQueueTurnStatus, } from "../../db/enums";
 import { type DB, type HarnessQueueTurns, } from "../../db/schema";
 import { type HarnessEffortLevel, } from "./adapter-types";
@@ -153,7 +153,7 @@ export interface ClaimNextQueuedTurnOptions {
  * found nothing claimable (queue drained, profile busy, or a rival won).
  */
 export async function claimNextQueuedTurn(
-  database: Kysely<DB>,
+  database: Kysely<DB> | Transaction<DB>,
   options: ClaimNextQueuedTurnOptions,
 ): Promise<QueuedTurnRow | null> {
   const claimed = await database

@@ -457,6 +457,7 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
     tosGrayzoneAcknowledged: true,
     sandboxRoot: process.cwd(),
     additionalDirectories: ["/admin/only",],
+    mcpServers: [{ name: "admin-only", command: "admin-mcp", },],
     health: { maxConsecutiveFailures: 1, cooldownMs: 60_000, },
   };
 
@@ -527,17 +528,22 @@ describe("runtime thread scope (TASK-harness-per-thread-principal-and-secret-mou
 
     const runtime = createHarnessRuntime({ acp: { enabled: true, profiles: [threadProfile,], }, factory, },);
     const root = "/thread/dir";
+    const threadServer = { name: "thread-only", command: "thread-mcp", };
     await runtime.factory("p", ["fake", "p",], {
       cwd: root,
       thread: { threadId: "t-a", userId: "user-a", root, env: {}, },
+      mcpServers: [threadServer,],
     },);
 
     await runtime.factory("p", ["fake", "p",],);
 
     expect(captured[0]?.additionalDirectories,).toBeUndefined();
     expect(captured[0]?.cwd,).toBe(root,);
-    // The shared/admin connection keeps the profile's configured roots.
+    // A thread gets ONLY its thread-scoped servers; the profile's are admin-only.
+    expect(captured[0]?.mcpServers,).toEqual([threadServer,],);
+    // The shared/admin connection keeps the profile's configured roots and servers.
     expect(captured[1]?.additionalDirectories,).toEqual(["/admin/only",],);
+    expect(captured[1]?.mcpServers,).toEqual([{ name: "admin-only", command: "admin-mcp", },],);
   });
 
   it("a thread's failures open the thread's breaker, never the profile's", async () => {
