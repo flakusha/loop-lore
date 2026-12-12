@@ -14,6 +14,7 @@
 
 import { Elysia, } from "elysia";
 import type { PeerProbeFetch, } from "../../federation/peer-health-probe";
+import type { HostResolver, } from "../../utils/url-validation";
 import type { ConfigHandlerOpts, } from "../http-utils/handler-context";
 import { federationBudgetRoutes, } from "./federation-budgets";
 import { federationPeersRoutes, } from "./federation-peers";
@@ -26,11 +27,12 @@ import { federationUsageRoutes, } from "./federation-usage";
  * @param opts.database
  * @param opts.config
  * @param opts.probeFetch Test seam for the save-time health probe.
+ * @param opts.validateResolve Test seam for the save-time SSRF DNS lookup.
  * @param prefix
  * @returns {Elysia}
  */
 export function federationAdminRoutes(
-  opts: ConfigHandlerOpts & { probeFetch?: PeerProbeFetch },
+  opts: ConfigHandlerOpts & { probeFetch?: PeerProbeFetch; validateResolve?: HostResolver },
   prefix = "/api",
 ): Elysia {
   const routeOpts: AdminFederationRouteOpts = {
@@ -47,6 +49,7 @@ export function federationAdminRoutes(
     // storing a token encrypted under no key.
     encryptionKey: opts.config.byoKey?.encryptionKey ?? "",
     ...(opts.probeFetch === undefined ? {} : { probeFetch: opts.probeFetch, }),
+    ...(opts.validateResolve === undefined ? {} : { validateResolve: opts.validateResolve, }),
   };
 
   return new Elysia({ name: "admin-federation", },)

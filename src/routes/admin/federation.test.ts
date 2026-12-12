@@ -14,7 +14,7 @@
  *      driven through the actual router with the matrix read back from the DB,
  *      not against a reimplementation of the router's precedence logic.
  */
-import { beforeEach, describe, expect, setDefaultTimeout, test, } from "bun:test";
+import { beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { Config, } from "../../config/schema";
@@ -33,9 +33,9 @@ import { federationBudgetRoutes, } from "./federation-budgets";
 import { federationPeersRoutes, } from "./federation-peers";
 import { federationUsageRoutes, } from "./federation-usage";
 
-// Each case boots a real route against a fresh in-memory DB; a loaded
-// finalize run can exceed bun's 5s default without any assertion changing.
-setDefaultTimeout(15_000,);
+// No blanket timeout: the save-time DNS lookup is mocked (PUBLIC_RESOLVER
+// below), so no case waits on a real resolver. Per-case cost is the fresh
+// in-memory DB migrations in createTestDb.
 
 const SECRET = "admin-fed-encryption-key-0123456789";
 const REMOTE = "https://gpu.example";
@@ -48,6 +48,11 @@ const REACHABLE_FETCH: PeerProbeFetch = async () => ({
   status: 200,
   body: { instanceId: "peer-1", workloadClasses: [PeerWorkloadClass.Chat,], },
 });
+
+/** Mocked DNS for the save-time SSRF check: every host resolves to a public
+ * address, so saves never touch a real resolver (loopback literal IPs skip
+ * DNS entirely and never reach this seam). */
+const PUBLIC_RESOLVER = async (): Promise<string[]> => ["93.184.216.34",];
 
 /** A non-ok probe: the peer answered, but not with a success. */
 const NOT_OK_FETCH: PeerProbeFetch = async () => ({ ok: false, status: 503, body: null, });
@@ -112,7 +117,7 @@ function createApp(
     .derive(() => ({ userId: `test-user-${userRole}`, userRole, sessionId: "s1", }))
     .use(
       federationAdminRoutes(
-        { database: db, config: testConfig(federationEnabled,), probeFetch, },
+        { database: db, config: testConfig(federationEnabled,), probeFetch, validateResolve: PUBLIC_RESOLVER, },
         "/api",
       ),
     ) as unknown as Elysia;
