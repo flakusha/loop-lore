@@ -18,6 +18,7 @@
  * run's read-only sandbox files (`f`, Enter drills in, Backspace goes up).
  */
 
+import { toDate, } from "../../utils/date";
 import { tagsToAnsi, } from "../ansi";
 import { renderFramed, } from "../frame";
 import { LOCAL_SERVER_STARTING, } from "../local-server";
@@ -93,6 +94,9 @@ const ENQUEUE_FIELDS = [
   "effort",
   "priority",
   "worktreeRef",
+  "turnKey",
+  "deadline",
+  "batchId",
 ] as const;
 
 type EnqueueField = typeof ENQUEUE_FIELDS[number];
@@ -105,6 +109,9 @@ const ENQUEUE_REQUIRED: Record<EnqueueField, boolean> = {
   effort: false,
   priority: false,
   worktreeRef: false,
+  turnKey: false,
+  deadline: false,
+  batchId: false,
 };
 
 const ENQUEUE_EFFORTS: Record<string, true> = { low: true, medium: true, high: true, };
@@ -116,13 +123,27 @@ function enqueuePromptLabel(field: EnqueueField,): string {
     ? "optional: low|medium|high"
     : field === "priority"
     ? "optional: integer"
+    : field === "deadline"
+    ? "optional: ISO date-time"
     : "optional";
 
   return `${field} (${hint}): `;
 }
 
 function emptyEnqueueDraft(): Record<EnqueueField, string> {
-  return { profile: "", chatId: "", actorId: "", prompt: "", model: "", effort: "", priority: "", worktreeRef: "", };
+  return {
+    profile: "",
+    chatId: "",
+    actorId: "",
+    prompt: "",
+    model: "",
+    effort: "",
+    priority: "",
+    worktreeRef: "",
+    turnKey: "",
+    deadline: "",
+    batchId: "",
+  };
 }
 
 /** Construction options for {@link HarnessView}. */
@@ -280,6 +301,15 @@ export class HarnessView implements Component, Focusable {
       return;
     }
 
+    if (
+      field === "deadline" && value !== "" &&
+      (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value,) || Number.isNaN(toDate(value,).getTime(),))
+    ) {
+      this.enqueueError = "deadline must be an ISO date-time (or empty)";
+      this.enqueueInput.setValue("",);
+      return;
+    }
+
     this.enqueueDraft[field] = value;
     this.enqueueError = null;
     const next = this.enqueueField + 1;
@@ -307,13 +337,18 @@ export class HarnessView implements Component, Focusable {
   private async enqueueQueued(): Promise<void> {
     if (this.submitting) { return; }
     this.submitting = true;
-    const { profile, chatId, actorId, prompt, model, effort, priority, worktreeRef, } = this.enqueueDraft;
+    const { profile, chatId, actorId, prompt, model, effort, priority, worktreeRef, turnKey, deadline, batchId, } =
+      this.enqueueDraft;
+
     const turn: QueueEnqueuePayload["turns"][number] = { profile, prompt, chatId, actorId, };
     if (model !== "") { turn.model = model; }
     if (effort === "low" || effort === "medium" || effort === "high") { turn.effort = effort; }
     if (priority !== "") { turn.priority = Number(priority,); }
     if (worktreeRef !== "") { turn.worktreeRef = worktreeRef; }
+    if (turnKey.trim() !== "") { turn.turnKey = turnKey.trim(); }
+    if (deadline.trim() !== "") { turn.deadline = toDate(deadline.trim(),).toISOString(); }
     const payload: QueueEnqueuePayload = { turns: [turn,], };
+    if (batchId.trim() !== "") { payload.batchId = batchId.trim(); }
 
     try {
       const result = await enqueueQueueTurn(payload, this.sessionToken,);

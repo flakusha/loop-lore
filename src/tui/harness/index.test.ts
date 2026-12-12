@@ -714,7 +714,7 @@ describe("HarnessView", () => {
     expect(view.isEnqueuePromptOpen(),).toBe(true,);
     expect(stripRows(view.render(80,),).join("\n",),).toContain("profile (required):",);
 
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "", "", "",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "", "", "", "", "", "",],);
     await tick(2,);
 
     expect(posts,).toEqual([{
@@ -745,7 +745,7 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room", "", "", "", "",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "no room", "", "", "", "", "", "", "",],);
     await tick(2,);
 
     expect(posts,).toEqual(["POST",],);
@@ -771,7 +771,7 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first", "", "", "", "",],);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "first", "", "", "", "", "", "", "",],);
     await inFlight;
 
     view.handleInput("n",);
@@ -804,7 +804,20 @@ describe("HarnessView", () => {
     view.handleInput("\t",);
     view.handleInput("\t",);
     view.handleInput("n",);
-    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "gpt-5", "high", "7", "wt-1",],);
+    submitEnqueue(view, [
+      "omp-main",
+      "chat-9",
+      "actor-9",
+      "do the thing",
+      "gpt-5",
+      "high",
+      "7",
+      "wt-1",
+      "key-1",
+      "2026-12-05T10:00:00Z",
+      "batch-1",
+    ],);
+
     await tick(2,);
 
     expect(posts,).toEqual([{
@@ -819,7 +832,10 @@ describe("HarnessView", () => {
           effort: "high",
           priority: 7,
           worktreeRef: "wt-1",
+          turnKey: "key-1",
+          deadline: "2026-12-05T10:00:00.000Z",
         },],
+        batchId: "batch-1",
       },
     },],);
 
@@ -855,7 +871,7 @@ describe("HarnessView", () => {
     // recover with a valid value, then finish remaining optional fields
     for (const ch of "low") { view.handleInput(ch,); }
     view.handleInput("\r",);
-    submitEnqueue(view, ["", "",],);
+    submitEnqueue(view, ["", "", "", "", "",],);
     await tick(2,);
 
     expect(posts,).toEqual(["POST",],);
@@ -890,10 +906,45 @@ describe("HarnessView", () => {
 
     for (const ch of "3") { view.handleInput(ch,); }
     view.handleInput("\r",);
+    submitEnqueue(view, ["", "", "", "",],);
+    await tick(2,);
+
+    expect(posts,).toEqual(["POST",],);
+  });
+
+  it("rejects invalid deadline and re-asks the same field", async () => {
+    route(RUNS, [], [], [], [],);
+    const posts: unknown[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit,) => {
+      posts.push(init?.method ?? "GET",);
+      return new Response('{"batchId":"b-6","turnIds":["t-6"]}', { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    const view = build();
+    view.show();
+    await view.refresh();
+    await tick(2,);
+    view.handleInput("\t",);
+    view.handleInput("\t",);
+    view.handleInput("n",);
+    submitEnqueue(view, ["omp-main", "chat-9", "actor-9", "do the thing", "", "", "", "", "key-1",],);
+    for (const ch of "not-a-date") { view.handleInput(ch,); }
+    view.handleInput("\r",);
+    await tick(2,);
+
+    expect(posts,).toEqual([],);
+    expect(view.isEnqueuePromptOpen(),).toBe(true,);
+    const rows = stripRows(view.render(80,),).join("\n",);
+    expect(rows,).toContain("deadline must be an ISO date-time",);
+    expect(rows,).toContain("deadline (optional: ISO date-time):",);
+
+    for (const ch of "2026-12-05T10:00:00Z") { view.handleInput(ch,); }
+    view.handleInput("\r",);
     submitEnqueue(view, ["",],);
     await tick(2,);
 
     expect(posts,).toEqual(["POST",],);
+    expect(view.isEnqueuePromptOpen(),).toBe(false,);
   });
 
   it("the class is constructible directly; the factory is a thin default-setter", () => {
