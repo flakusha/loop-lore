@@ -81,6 +81,7 @@ export function agentApiRoutes(opts: AgentApiOpts, prefix = "/api",): Elysia {
     runGiwt: opts.runGiwt,
     readStagedDiff: opts.readStagedDiff,
     maxPatchBytes: opts.maxPatchBytes,
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     secretScanAllowlist: opts.secretScanAllowlist,
     ticketsDir: opts.ticketsDir,
   };

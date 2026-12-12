@@ -23,11 +23,72 @@ import { requireAgentScope, type ResolvedAgentToken, } from "./auth";
 import { scanPatchForSecrets, } from "./secret-scan";
 import type { AgentRouteOpts, GiwtInvocation, GiwtResult, ReadStagedDiff, } from "./types";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+/**
+ * `POST /api/v1/agent/commit` — GPG-signed commit through the pinned giwt CLI.
+ *
+ * No direct git commit/merge, no `commit.gpgsign=false` / `-S none`, and no
+ * stored passphrase: unlocking stays agent-side. A failed or unsigned run is
+ * a 503 refusal, never a silent success.
+ */
+
 /** Worktree branches come from our own DB but stay plain ref names. */
 const REF_RE = /^(?!-)[A-Za-z0-9._/-]+$/;
 
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
 /** Byte cap on the patch scanned before an agent commit (over is refused). */
 export const MAX_AGENT_PATCH_BYTES = 1_000_000;
+
+/** Refuse an oversize staged diff before commit.
+ * @param diff - staged unified diff
+ * @param maxBytes - byte cap
+ * @throws {Error} with a clear refusal when the diff is over the cap */
+export function enforcePatchSizeCap(diff: string, maxBytes = MAX_AGENT_PATCH_BYTES,): void {
+  const bytes = Buffer.byteLength(diff, "utf8",);
+  if (bytes > maxBytes) {
+    throw new Error(`staged patch is ${bytes} bytes, over the ${maxBytes}-byte cap; split the change`,);
+  }
+}
+
+/** Scan a staged diff for credential material.
+ * @param diff - staged unified diff
+ * @param options - allowlist options
+ * @returns secret hits (empty when clean) */
+export function scanAgentPatch(
+  diff: string,
+  options: ScanPatchOptions = {},
+): ReturnType<typeof scanPatchForSecrets> {
+  return scanPatchForSecrets(diff, options,);
+}
+
+/** Read the staged diff for a worktree.
+ * @param worktreePath - worktree directory
+ * @returns unified diff text (may be empty)
+ * @throws {Error} when git cannot read the diff */
+export async function readStagedDiff(worktreePath: string,): Promise<string> {
+  const child = Bun.spawn(
+    ["git", "-C", worktreePath, "diff", "--cached", "--unified=5", "--no-color", "--no-ext-diff",],
+    { stdin: "ignore", stdout: "pipe", stderr: "pipe", },
+  );
+
+  const [codeResult, stdoutResult, stderrResult,] = await Promise.allSettled([
+    child.exited,
+    new Response(child.stdout,).text(),
+    new Response(child.stderr,).text(),
+  ],);
+
+  if (codeResult.status === "rejected") { throw codeResult.reason; }
+  if (stdoutResult.status === "rejected") { throw stdoutResult.reason; }
+  if (stderrResult.status === "rejected") { throw stderrResult.reason; }
+
+  if (codeResult.value !== 0) {
+    throw new Error(`git diff --cached failed (${codeResult.value}): ${stderrResult.value.trim().slice(-500,)}`,);
+  }
+
+  return stdoutResult.value;
+}
 
 /** Default patch reader: pinned giwt git passthrough diff at the worktree
  * path (staged + unstaged vs HEAD, so whatever commit-wt would include is
@@ -159,6 +220,7 @@ function insideRoot(file: string, root: string,): boolean {
 export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
   const root = resolve(opts.repoRoot ?? process.cwd(),);
   const run = opts.runGiwt ?? runPinnedGiwt;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const guard = requireAgentScope(AgentTokenScope.Commit, opts,);
 
   return new Elysia({ name: "agent-commit", },).post(
