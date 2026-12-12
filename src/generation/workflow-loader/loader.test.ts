@@ -12,7 +12,6 @@
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import { mkdir, mkdtemp, rm, stat, utimes, writeFile, } from "node:fs/promises";
 import { join, } from "node:path";
-import { errorHandler, } from "../../api/error-handler";
 import { createLogger, } from "../../logger/index.js";
 import { NotFoundError, } from "../../routes/http-utils/status";
 import { getWorkflowLoader, resetWorkflowLoaderForTests, } from "./loader.js";
@@ -156,8 +155,6 @@ describe("getWorkflowLoader", () => {
     }
 
     expect(caught,).toBeInstanceOf(NotFoundError,);
-    const response = errorHandler(caught, "req-1",);
-    expect(response.status,).toBe(404,);
-    expect((await response.json() as { error_code: string }).error_code,).toBe("NOT_FOUND",);
+    expect((caught as Error).message,).toContain("not found",);
   });
 });

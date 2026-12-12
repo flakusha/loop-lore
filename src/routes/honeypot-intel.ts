@@ -12,6 +12,7 @@
  * ed25519/RFC 9421 upgrade (S5) and is not claimed here.
  */
 import type { Elysia, } from "elysia";
+import { canonicalOrigin, } from "../federation/peer-fetch";
 import {
   intelMaterial,
   intelPullMaterial,
@@ -77,10 +78,6 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
     const parsed = parseIntelFeed(body,);
     if (!parsed.ok) { return error(parsed.error, HttpStatus.BadRequest, ErrorCode.BadRequest,); }
 
-    const authorized = await authorizeMeshPeer(database, parsed.feed.origin,);
-    if (authorized instanceof Response) { return authorized; }
-    const origin = authorized.origin;
-
     const secret = config.federation.meshPsk;
     if (!secret) {
       return error(
@@ -90,9 +87,15 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
       );
     }
 
+    // Proof before the peer-trust lookup: the trust result must not be an
+    // origin oracle for callers without the PSK (the proof covers origin).
     if (!await verifyIntelProof(secret, intelMaterial(parsed.feed,), parsed.proof,)) {
       return error("invalid intel proof", HttpStatus.BadRequest, ErrorCode.BadRequest,);
     }
+
+    const authorized = await authorizeMeshPeer(database, parsed.feed.origin,);
+    if (authorized instanceof Response) { return authorized; }
+    const origin = authorized.origin;
 
     if (parsed.feed.records.some((record,) => record.sourcePeer !== origin)) {
       return error("source peer mismatch", HttpStatus.BadRequest, ErrorCode.BadRequest,);
@@ -143,9 +146,8 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
       (request.since !== undefined && typeof request.since !== "string")
     ) { return error("invalid pull request", HttpStatus.BadRequest, ErrorCode.BadRequest,); }
 
-    const authorized = await authorizeMeshPeer(database, request.origin,);
-    if (authorized instanceof Response) { return authorized; }
-    const origin = authorized.origin;
+    const origin = canonicalOrigin(request.origin,);
+    if (origin === null) { return error("invalid envelope origin", HttpStatus.BadRequest, ErrorCode.BadRequest,); }
 
     const secret = config.federation.meshPsk;
     if (!secret) {
@@ -161,6 +163,8 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
       return error("invalid cursor", HttpStatus.BadRequest, ErrorCode.BadRequest,);
     }
 
+    // Proof before the peer-trust lookup: the trust result must not be an
+    // origin oracle for callers without the PSK (the proof covers origin).
     if (
       !await verifyIntelProof(
         secret,
@@ -168,6 +172,9 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
         request.proof,
       )
     ) { return error("invalid intel proof", HttpStatus.BadRequest, ErrorCode.BadRequest,); }
+
+    const authorized = await authorizeMeshPeer(database, origin,);
+    if (authorized instanceof Response) { return authorized; }
 
     const records = await listActiveIntel(database, { since, },);
     return jsonResponse({ cursor: new Date().toISOString(), records, },);

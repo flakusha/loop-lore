@@ -136,6 +136,25 @@ describe("mesh intel feed", () => {
     }
   });
 
+  test("a bad proof is rejected before the peer-trust lookup (no origin oracle)", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
+      const trusted: IntelFeed = { origin: PEER_A, records: [record(),], };
+      const unknown: IntelFeed = { origin: PEER_B, records: [{ ...record(), sourcePeer: PEER_B, },], };
+      const badProof = "0".repeat(64,);
+
+      const trustedRes = await post(db, "/api/mesh/intel/push", { ...trusted, proof: badProof, },);
+      const unknownRes = await post(db, "/api/mesh/intel/push", { ...unknown, proof: badProof, },);
+
+      expect(trustedRes.status,).toBe(400,);
+      expect(unknownRes.status,).toBe(400,);
+      expect(await unknownRes.text(),).toBe(await trustedRes.text(),);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   test("a trusted peer cannot attribute intel to another peer", async () => {
     const { db, } = await createTestDb();
     try {
