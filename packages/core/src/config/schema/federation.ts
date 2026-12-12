@@ -17,6 +17,15 @@ export interface FederationPeerTrustConfig {
 export interface FederationPeerConfig {
   /** Peer origin URL (scheme + host[:port]). */
   origin: string;
+  /**
+   * Name of the environment variable holding this peer's shared workload
+   * token. At boot the token is read from that variable and stored
+   * encrypted under `byoKey.encryptionKey` (never logged, never written
+   * back to config). Misconfigured values (unset var, no encryption key)
+   * degrade to a tokenless mesh-trust row with a warning — they never
+   * fail boot. An already-stored token is never overwritten at boot.
+   */
+  sharedTokenEnv?: string;
   /** Optional trust overrides for this peer. */
   trust?: FederationPeerTrustConfig;
 }

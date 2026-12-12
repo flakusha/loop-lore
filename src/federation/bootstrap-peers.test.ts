@@ -7,6 +7,7 @@ import type { Db, } from "../db";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { bootstrapPeersFromConfig, } from "./bootstrap-peers";
 import { upsertPeer, } from "./coordinator";
+import { verifyPeerWorkloadToken, } from "./peer-workload-token";
 import { assertTrustedPeer, } from "./sharing";
 
 const PEER_A = "https://a.example";
@@ -24,6 +25,7 @@ async function testDb(): Promise<Db> {
 }
 
 afterEach(async () => {
+  delete process.env.BOOTSTRAP_PEER_TOKEN_TEST;
   if (fixture !== null) {
     await destroyTestDb(fixture,);
     fixture = null;
@@ -102,5 +104,98 @@ describe("bootstrapPeersFromConfig", () => {
 
     expect(written,).toEqual([PEER_A,],);
     expect(await assertTrustedPeer(database, PEER_A,),).not.toBeNull();
+  });
+});
+
+const LOOPBACK_PEER = "http://127.0.0.1:4010";
+const TOKEN_ENV = "BOOTSTRAP_PEER_TOKEN_TEST";
+const TOKEN_KEY = "bootstrap-test-encryption-key-0123456789";
+const TOKEN_VALUE = "bootstrap-secret-token-value";
+
+/**
+ * @param origin Configured peer origin
+ * @param encryptionKey BYOK key for the cast config; "" omits it
+ * @returns Config shape naming sharedTokenEnv for the peer
+ */
+function configWithTokenEnv(origin: string, encryptionKey: string,): Config {
+  const federation: FederationConfig = {
+    enabled: true,
+    seeds: [],
+    peers: [{ origin, sharedTokenEnv: TOKEN_ENV, },],
+    meshPsk: "bootstrap-test-psk",
+    duplication: { mode: "trusted", peers: [], },
+  };
+
+  return { federation, byoKey: { encryptionKey, }, } as unknown as Config;
+}
+
+describe("bootstrapPeersFromConfig sharedTokenEnv", () => {
+  test("env token is stored encrypted and verifies; loopback auth mode is host-local", async () => {
+    const database = await testDb();
+    process.env[TOKEN_ENV] = TOKEN_VALUE;
+    const written = await bootstrapPeersFromConfig({
+      database,
+      config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
+    },);
+
+    expect(written,).toEqual([LOOPBACK_PEER,],);
+    const rows = await database.selectFrom("mesh_peers",).selectAll().execute();
+    expect(rows[0]?.state,).toBe("trusted",);
+    expect(rows[0]?.shared_token_enc,).not.toBeNull();
+    expect(rows[0]?.shared_token_enc,).not.toContain(TOKEN_VALUE,);
+    expect(rows[0]?.auth_mode,).toBe("host-local",);
+    expect(
+      await verifyPeerWorkloadToken(database, {
+        origin: LOOPBACK_PEER,
+        presented: TOKEN_VALUE,
+        encryptionKey: TOKEN_KEY,
+      },),
+    ).toBe(true,);
+  });
+
+  test("unset env var degrades to a tokenless trusted row", async () => {
+    const database = await testDb();
+    delete process.env[TOKEN_ENV];
+    await bootstrapPeersFromConfig({
+      database,
+      config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
+    },);
+
+    const rows = await database.selectFrom("mesh_peers",).selectAll().execute();
+    expect(rows[0]?.state,).toBe("trusted",);
+    expect(rows[0]?.shared_token_enc,).toBeNull();
+  });
+
+  test("no encryption key degrades to a tokenless trusted row", async () => {
+    const database = await testDb();
+    process.env[TOKEN_ENV] = TOKEN_VALUE;
+    await bootstrapPeersFromConfig({
+      database,
+      config: configWithTokenEnv(LOOPBACK_PEER, "",),
+    },);
+
+    const rows = await database.selectFrom("mesh_peers",).selectAll().execute();
+    expect(rows[0]?.state,).toBe("trusted",);
+    expect(rows[0]?.shared_token_enc,).toBeNull();
+  });
+
+  test("a later boot never overwrites a stored bootstrap token", async () => {
+    const database = await testDb();
+    process.env[TOKEN_ENV] = TOKEN_VALUE;
+    await bootstrapPeersFromConfig({
+      database,
+      config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
+    },);
+    const [first,] = await database.selectFrom("mesh_peers",).select("shared_token_enc",).execute();
+
+    process.env[TOKEN_ENV] = "rotated-token-value";
+    const written = await bootstrapPeersFromConfig({
+      database,
+      config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
+    },);
+    const [second,] = await database.selectFrom("mesh_peers",).select("shared_token_enc",).execute();
+
+    expect(written,).toEqual([],);
+    expect(second?.shared_token_enc,).toBe(first?.shared_token_enc,);
   });
 });
