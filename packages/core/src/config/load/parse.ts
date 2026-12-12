@@ -100,6 +100,23 @@ export function coerceValue(value: string, targetType: string,): unknown {
       }
     }
   }
+  if (targetType === "array") {
+    const trimmed = value.trim();
+    if (trimmed === "") { return []; }
+    if (trimmed.startsWith("[",)) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed,) as unknown;
+      } catch (error) {
+        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to array: ${(error as Error).message}`,);
+      }
+      if (!Array.isArray(parsed,)) {
+        throw new Error(`Cannot coerce ${JSON.stringify(value,)} to array`,);
+      }
+      return parsed;
+    }
+    return trimmed.split(",",).map((entry,) => entry.trim()).filter((entry,) => entry !== "");
+  }
 
   return value;
 }
@@ -117,7 +134,7 @@ export function getTypeOfPath(object: Record<string, unknown>, configPath: strin
     current = (current as Record<string, unknown>)[part];
   }
 
-  return typeof current;
+  return Array.isArray(current,) ? "array" : typeof current;
 }
 
 /**

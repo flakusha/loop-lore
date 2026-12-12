@@ -93,6 +93,14 @@ describe("coerceValue", () => {
     expect(coerceValue("abc", "string",),).toBe("abc",);
     expect(coerceValue("123", "string",),).toBe("123",);
   });
+
+  test("array targets parse JSON arrays, comma lists, and reject malformed JSON", () => {
+    expect(coerceValue('["a", "b"]', "array",),).toEqual(["a", "b",],);
+    expect(coerceValue('[{"origin": "http://127.0.0.1:1"}]', "array",),).toEqual([{ origin: "http://127.0.0.1:1", },],);
+    expect(coerceValue("a, b ,c", "array",),).toEqual(["a", "b", "c",],);
+    expect(coerceValue("", "array",),).toEqual([],);
+    expect(() => coerceValue('["a"', "array",)).toThrow(/Cannot coerce .* to array/,);
+  });
 });
 
 describe("getTypeOfPath", () => {
@@ -102,7 +110,7 @@ describe("getTypeOfPath", () => {
     expect(getTypeOfPath(obj, "server.port",),).toBe("number",);
     expect(getTypeOfPath(obj, "server",),).toBe("object",);
     expect(getTypeOfPath(obj, "server.name",),).toBe("object",); // null
-    expect(getTypeOfPath(obj, "tags",),).toBe("object",);
+    expect(getTypeOfPath(obj, "tags",),).toBe("array",);
   });
 
   test("missing or non-traversable paths fall back to string", () => {

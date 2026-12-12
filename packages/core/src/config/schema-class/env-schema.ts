@@ -28,6 +28,8 @@ function jsonType(runtime: string,): string | string[] {
       return ["number", "string",]; // coerceValue accepts numeric strings
     case "boolean":
       return ["boolean", "string",]; // coerceValue accepts "true"/"false"
+    case "array":
+      return ["array", "string",]; // coerceValue accepts JSON-array and comma strings
     case "bigint":
       return ["integer", "string",];
     default:

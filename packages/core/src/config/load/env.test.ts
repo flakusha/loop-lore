@@ -184,6 +184,39 @@ describe("applyEnvironmentOverrides", () => {
       restore();
     }
   });
+
+  test("parses JSON-array env values for array-typed federation paths", () => {
+    const restore = withEnv({
+      FEDERATION_SEEDS: '["http://127.0.0.1:7001"]',
+      FEDERATION_PEERS: '[{"origin": "http://127.0.0.1:7001"}]',
+    },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+      expect(result.federation.peers,).toEqual([{ origin: "http://127.0.0.1:7001", },],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("parses comma-list env values for array-typed paths", () => {
+    const restore = withEnv({ FEDERATION_WORKLOADOFFLOAD_CLASSES: "image, chat", },);
+    try {
+      const result = applyEnvironmentOverrides(freshConfig(), ENV_MAP,);
+      expect(result.federation.workloadOffload?.classes,).toEqual(["image", "chat",],);
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects malformed JSON for array-typed paths instead of setting a string", () => {
+    const restore = withEnv({ FEDERATION_SEEDS: '["http://a"', },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), ENV_MAP,)).toThrow(/Cannot coerce .* to array/,);
+    } finally {
+      restore();
+    }
+  });
 });
 
 // ── liftFlatEnvKeys ─────────────────────────────────────────
