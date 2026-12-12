@@ -12,6 +12,7 @@ import { applyHotConfig, } from "../config/hot-apply-consumers";
 import { domainConfigsDir, loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
 import { resolveDbPath, resolveInstanceSlugOrNull, setEffectiveServerBind, } from "../config/state-dir";
+import { startAppScheduler, } from "../cron";
 import { initAnonymousMode, initSmk, } from "../crypto";
 import { getDatabase, } from "../db/index";
 import { runDataMigrations, runMigrations, } from "../db/migrate";
@@ -177,7 +178,7 @@ export async function start() {
   bindSharedQuotaEngine(database,);
 
   // ── Periodic key rotation + telemetry retention ──────────
-  // Owned by the cron scheduler (started in createApp below): jobs
+  // Owned by the cron scheduler (started after migrations below): jobs
   // `crypto.key-rotation-check` and `telemetry.retention`. No raw timers here.
 
   const serverManager = new ServerExternalManager(logger,);
@@ -193,6 +194,9 @@ export async function start() {
     database,
     config,
     features,
+    // Scheduler starts after runMigrations below, not inside createApp:
+    // on a fresh DB the first cron tick must not race the schema.
+    startScheduler: false,
     handleNonApiRequest,
     handleApiRequest,
   },);
@@ -244,6 +248,11 @@ export async function start() {
 
   await runMigrations(database,); // ensure DB schema ready before serving
   await runDataMigrations(database,); // row-level, after schema is final, before seeding
+
+  // Cron scheduler starts only now that the schema exists: createApp runs
+  // before migrations in this boot sequence, and a first tick against a
+  // fresh DB raced schema creation (missing-table / locked errors).
+  startAppScheduler({ database, config, features, },);
 
   // Federation budgets live in in-process counters: reload the persisted rows
   // before the first peer-work request can reach the admission guard. Stays
@@ -477,8 +486,8 @@ export async function start() {
   }
 
   // ── Telemetry retention cleanup ──────────────────────────
-  // Owned by the cron scheduler (`telemetry.retention` job, started in
-  // createApp). No direct call here.
+  // Owned by the cron scheduler (`telemetry.retention` job, started after
+  // migrations above). No direct call here.
 
   // ── Background init (character templates + external AI servers) ──
   const backgroundServices = await initBackgroundServices(database, config, serverLogger, serverManager,);

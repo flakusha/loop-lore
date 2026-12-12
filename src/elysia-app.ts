@@ -19,7 +19,6 @@ import { BunAdapter, } from "elysia/adapter/bun";
 import { registerPlugins, } from "./app/register-plugins";
 import { createAsyncStore, setStore, } from "./async";
 import type { Config, } from "./config/schema";
-import { startAppScheduler, } from "./cron";
 import type { Db, } from "./db";
 import { featuresForOpts, type FeatureSurface, } from "./features/surface";
 import type { TranslatorFn, } from "./i18n/types";
@@ -55,12 +54,32 @@ import { gitWorktreeRemove, } from "./agent/api/worktree";
 import { startWorktreeCleanup, } from "./agent/cleanup";
 import { onValidationError, } from "./validation";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+/**
+ * Elysia App Builder
+ *
+ * Creates the Elysia HTTP application. Public routes and migrated
+ * route modules are registered first. Everything else falls through
+ * to the catch-all handler which delegates to the existing dispatch
+ * logic (handleApiRequest, static files).
+ *
+ * Uses closure injection (not .state()/.decorate()) to avoid Elysia's
+ * complex type inference issues when merging plugins.
+ */
+
 /** */
 export interface AppDeps {
   database: Db;
   config: Config;
   /** Resolved capability surface; defaults to the config profile when absent. */
   features?: FeatureSurface;
+  /** Start the cron scheduler here (default true). Production boot passes
+   * false and starts it after migrations, so no job tick can race a fresh
+   * DB schema. */
+  startScheduler?: boolean;
   handleNonApiRequest: (request: Request,) => Promise<Response>;
   /** API catch-all dispatcher — server-internal, kept off the type to avoid
    *  elysia-app ↔ server cycle. Injected by `server/start.ts`. */
@@ -91,7 +110,7 @@ export function createApp(deps: AppDeps,) {
   // Publish the store so shutdown paths (SIGTERM, test teardown) can flush it.
   setStore(asyncStore,);
 
-  const scheduler = startAppScheduler({ database, config, features, },);
+  const scheduler = deps.startScheduler === false ? null : startAppScheduler({ database, config, features, },);
   const stopWorktreeCleanup = startWorktreeCleanup({
     database,
     removeWorktree: gitWorktreeRemove,
@@ -307,7 +326,7 @@ export function createApp(deps: AppDeps,) {
       getLogger().child({ module: "async", },).warn("async store flush failed on stop", { error: String(err,), },);
     },);
 
-    scheduler.stop();
+    (scheduler ?? getScheduler())?.stop();
     stopWorktreeCleanup();
     stopWorktreeGc();
   },);
