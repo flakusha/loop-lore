@@ -127,6 +127,62 @@ describe("018_harness_runs_calls", () => {
     expect(raw.query("SELECT count(*) AS n FROM harness_calls WHERE run_id = 'run-1'",).get(),)
       .toEqual({ n: 2, },);
 
+    // Backread the persisted call rows — not just their count.
+    const calls = raw
+      .query(
+        "SELECT id, run_id, status, model, tokens_in, tokens_out, cost_usd FROM harness_calls WHERE run_id = 'run-1' ORDER BY id",
+      )
+      .all() as {
+        id: string;
+        run_id: string;
+        status: string;
+        model: string;
+        tokens_in: number;
+        tokens_out: number;
+        cost_usd: number;
+      }[];
+
+    expect(calls,).toEqual([
+      {
+        id: "call-1",
+        run_id: "run-1",
+        status: "ok",
+        model: "test-model",
+        tokens_in: 5,
+        tokens_out: 2,
+        cost_usd: 0.001,
+      },
+      {
+        id: "call-2",
+        run_id: "run-1",
+        status: "timeout",
+        model: "test-model",
+        tokens_in: 5,
+        tokens_out: 2,
+        cost_usd: 0.001,
+      },
+    ],);
+
+    const run = raw
+      .query(
+        "SELECT id, principal_id, principal_kind, status, task, task_type, git_sha, tokens_in, tokens_out, cost_usd, latency_ms FROM harness_runs WHERE id = 'run-1'",
+      )
+      .get() as Record<string, unknown>;
+
+    expect(run,).toEqual({
+      id: "run-1",
+      principal_id: "u-1",
+      principal_kind: "user",
+      status: "ok",
+      task: "review",
+      task_type: "review",
+      git_sha: "abc123",
+      tokens_in: 10,
+      tokens_out: 5,
+      cost_usd: null,
+      latency_ms: 250,
+    },);
+
     await down(db,);
     expect(harnessTables(raw,),).toEqual([],);
 
@@ -146,6 +202,19 @@ describe("018_harness_runs_calls", () => {
     expect(() => insertRun("bad-status", "user", "bogus",)).toThrow(/CHECK constraint failed/,);
     expect(() => insertRun("bad-kind", "caller-supplied", "ok",)).toThrow(/CHECK constraint failed/,);
     insertRun("run-1", "internal-service", "ok",);
+
+    // The accepted row persists its server-resolved principal kind and status.
+    const accepted = raw
+      .query("SELECT id, principal_kind, status, task, task_type FROM harness_runs WHERE id = 'run-1'",)
+      .get();
+
+    expect(accepted,).toEqual({
+      id: "run-1",
+      principal_kind: "internal-service",
+      status: "ok",
+      task: "review",
+      task_type: "review",
+    },);
 
     expect(() =>
       raw.query(

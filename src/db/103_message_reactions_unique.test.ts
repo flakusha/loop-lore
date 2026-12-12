@@ -97,12 +97,13 @@ describe("message_reactions unique (final schema)", () => {
 
       const rows = await db
         .selectFrom("message_reactions",)
-        .selectAll()
+        .select(["emoji",],)
         .where("message_id", "=", messageId,)
         .where("user_id", "=", userId,)
+        .orderBy("emoji",)
         .execute();
 
-      expect(rows,).toHaveLength(2,);
+      expect(rows,).toEqual([{ emoji: "❤️", }, { emoji: "👍", },],);
     } finally {
       await db.destroy();
       sqlite.close();

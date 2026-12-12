@@ -112,7 +112,15 @@ describe("chat_owners (final schema)", () => {
       await insertOwner(db, c, other,);
       await insertOwner(db, cOther, u,);
       // Seed rows (c,u) + (cOther,other) plus the two explicit grants.
-      expect((await ownerRows(db,)).length,).toBe(4,);
+      const rows = await ownerRows(db,);
+      expect(rows.length,).toBe(4,);
+      // The surviving pairs are exactly the four expected (chat_id, user_id) pairs.
+      expect(rows.map((r,) => [r.chat_id, r.user_id,]).sort(),).toEqual([
+        [c, other,],
+        [c, u,],
+        [cOther, other,],
+        [cOther, u,],
+      ].sort(),);
     } finally {
       await db.destroy();
       sqlite.close();

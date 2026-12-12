@@ -123,7 +123,7 @@ describe("IVSS scenario fragment schema", () => {
     },);
 
     const rows = await db.selectFrom("scenario_fragments",)
-      .select(["id", "parent_fragment_id", "status",],)
+      .select(["id", "parent_fragment_id", "status", "take", "operation", "workflow_id", "shot_id",],)
       .where("scene_id", "=", sceneId,)
       .orderBy("id",)
       .execute();
@@ -131,6 +131,17 @@ describe("IVSS scenario fragment schema", () => {
     expect(rows.length,).toBe(2,);
     const retake = rows.find((row,) => row.parent_fragment_id === originalId);
     expect(retake?.status,).toBe(FragmentStatus.Planned,);
-    expect(rows.find((row,) => row.id === originalId)?.parent_fragment_id,).toBeNull();
+    // The retake persisted its take number, operation, workflow and shot.
+    expect(retake?.take,).toBe("1",);
+    expect(retake?.operation,).toBe(FragmentOperation.Rerender,);
+    expect(retake?.workflow_id,).toBe("custom-cut",);
+    expect(retake?.shot_id,).toBe(shotId,);
+    // The original is untouched: take 0, render operation, its own workflow.
+    const original = rows.find((row,) => row.id === originalId);
+    expect(original?.parent_fragment_id,).toBeNull();
+    expect(original?.take,).toBe("0",);
+    expect(original?.operation,).toBe(FragmentOperation.Render,);
+    expect(original?.workflow_id,).toBe("h3-local",);
+    expect(original?.shot_id,).toBe(shotId,);
   });
 });

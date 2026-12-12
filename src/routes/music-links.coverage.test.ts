@@ -121,6 +121,21 @@ describe("musicLinksRoutes coverage", () => {
     expect(body.embedHtml ?? "",).toContain("<iframe",);
     expect(body.isPlaylist,).toBe(false,);
     expect(body.explicit,).toBe(false,);
+
+    const row = await db
+      .selectFrom("music_links",)
+      .selectAll()
+      .where("chat_id", "=", chatId,)
+      .where("url", "=", "https://music.youtube.com/watch?v=abc123",)
+      .executeTakeFirstOrThrow();
+    expect(row.sender_id,).toBe(owner,);
+    expect(row.service,).toBe("youtube_music",);
+    expect(row.title,).toBe("Music",);
+    expect(row.artist,).toBe("Unknown",);
+    expect(row.is_playlist,).toBe(0,);
+    expect(row.explicit,).toBe(0,);
+    expect(row.nsfw_hidden,).toBe(0,);
+    expect(row.embed_html ?? "",).toContain("<iframe",);
   });
 
   test("POST attempts oEmbed fetch for spotify URLs", async () => {

@@ -98,6 +98,19 @@ describe("insertUnique", () => {
     );
 
     expect(second,).toBe("skipped",);
+
+    // The skipped insert did not touch the pre-existing row.
+    const row = await db
+      .selectFrom("users",)
+      .select(["id", "username", "display_name",],)
+      .where("id", "=", id1,)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({
+      id: id1,
+      username: `probe-${id1}`,
+      display_name: "Probe",
+    },);
   });
 
   test("returns 'inserted' for distinct usernames", async () => {
@@ -355,5 +368,14 @@ describe("upsertByUniqueWith", () => {
     );
 
     expect(verdict,).toBe("updated",);
+
+    // The update actually applied to the row.
+    const row = await db
+      .selectFrom("users",)
+      .select(["id", "display_name",],)
+      .where("id", "=", id,)
+      .executeTakeFirst();
+
+    expect(row,).toEqual({ id, display_name: "Gina Two", },);
   });
 });

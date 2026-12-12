@@ -159,6 +159,26 @@ describe("fractal locations invariants", () => {
 
     const stopInB = await rawInsertLoc(wB, null, "foreign",);
     await expect(routes.addStop({ routeId, locationId: stopInB, stopOrder: 0, },),).rejects.toThrow(/world/i,);
+
+    // The route row persisted; the cross-world stop was not written.
+    const route = testDb.sqlite
+      .query(`SELECT id, world_id, name, kind, loop, seconds_per_unit FROM travel_routes WHERE id = ?`,)
+      .get(routeId,) as Record<string, unknown>;
+
+    expect(route,).toEqual({
+      id: routeId,
+      world_id: wA,
+      name: "Coast",
+      kind: "sea",
+      loop: 0,
+      seconds_per_unit: 60,
+    },);
+
+    const stops = testDb.sqlite
+      .query(`SELECT id, route_id, location_id, stop_order FROM travel_route_stops WHERE route_id = ?`,)
+      .all(routeId,);
+
+    expect(stops,).toEqual([] as unknown[],);
   });
 
   test("routes: stops order is unique per route", async () => {
@@ -176,6 +196,13 @@ describe("fractal locations invariants", () => {
     const b = await rawInsertLoc(worldId, null, "b",);
     await routes.addStop({ routeId, locationId: a, stopOrder: 0, },);
     await expect(routes.addStop({ routeId, locationId: b, stopOrder: 0, },),).rejects.toThrow();
+
+    // The first stop persisted; the duplicate-order stop did not.
+    const stops = testDb.sqlite
+      .query(`SELECT route_id, location_id, stop_order FROM travel_route_stops WHERE route_id = ?`,)
+      .all(routeId,) as { route_id: string; location_id: string; stop_order: number }[];
+
+    expect(stops,).toEqual([{ route_id: routeId, location_id: a, stop_order: 0, },],);
   });
 
   test("positions: rejects actor placement in two different worlds", async () => {
@@ -185,6 +212,13 @@ describe("fractal locations invariants", () => {
     const a = await rawInsertLoc(wA, null, "a",);
     const b = await rawInsertLoc(wB, null, "b",);
     await expect(positions.setPosition("actor-1", a, b,),).rejects.toThrow(/world/i,);
+
+    // No position row was written for the rejected cross-world placement.
+    const rows = testDb.sqlite
+      .query(`SELECT actor_id, physical_location_id, spatial_location_id FROM actor_locations`,)
+      .all() as unknown[];
+
+    expect(rows,).toEqual([] as unknown[],);
   });
 
   test("positions: same physical and spatial is allowed (static location)", async () => {
@@ -213,6 +247,18 @@ describe("fractal locations invariants", () => {
     const shipInB = await rawInsertLoc(wB, null, "ship",);
     testDb.sqlite.run(`UPDATE locations SET kind = 'transport', mobility_mode = 'free' WHERE id = ?`, [shipInB,],);
     await expect(routes.attachTransport(shipInB, routeId,),).rejects.toThrow(/world/i,);
+
+    // The mutation persisted, and the rejected attach left it unattached.
+    const loc = testDb.sqlite
+      .query(`SELECT kind, mobility_mode, current_route_id, travel_progress FROM locations WHERE id = ?`,)
+      .get(shipInB,) as Record<string, unknown>;
+
+    expect(loc,).toEqual({
+      kind: "transport",
+      mobility_mode: "free",
+      current_route_id: null,
+      travel_progress: 0,
+    },);
   });
 
   test("attach: only kind=transport with mobility_mode != 'static' may attach", async () => {
@@ -228,6 +274,18 @@ describe("fractal locations invariants", () => {
 
     const ship = await rawInsertLoc(worldId, null, "ship",);
     await expect(routes.attachTransport(ship, routeId,),).rejects.toThrow(/transport|mobility/i,);
+
+    // The rejected attach left the location unattached.
+    const loc = testDb.sqlite
+      .query(`SELECT kind, mobility_mode, current_route_id, travel_progress FROM locations WHERE id = ?`,)
+      .get(ship,) as Record<string, unknown>;
+
+    expect(loc,).toEqual({
+      kind: "region",
+      mobility_mode: "static",
+      current_route_id: null,
+      travel_progress: 0,
+    },);
   });
 
   test("trigger: rejects self-parent on UPDATE", async () => {

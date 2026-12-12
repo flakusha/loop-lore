@@ -83,6 +83,39 @@ describe("assets content-hash unique (final schema)", () => {
     await insertAsset("a-public", "hash", null,);
     await insertAsset("b-keyed", "hash", "key-9",);
     await expect(insertAsset("c-keyed-other", "hash", "key-10",),).resolves.toBeUndefined();
+
+    // All three rows persist with the tier/key they were written with.
+    const { rows, } = await sql`
+      SELECT id, filename, storage_path, content_hash, encryption_tier, encrypted_key_id
+      FROM assets WHERE content_hash = 'hash' ORDER BY id
+    `.execute(db,);
+
+    expect(rows,).toEqual([
+      {
+        id: "a-public",
+        filename: "a-public.png",
+        storage_path: "/storage/a-public",
+        content_hash: "hash",
+        encryption_tier: "public",
+        encrypted_key_id: null,
+      },
+      {
+        id: "b-keyed",
+        filename: "b-keyed.png",
+        storage_path: "/storage/b-keyed",
+        content_hash: "hash",
+        encryption_tier: "encrypted",
+        encrypted_key_id: "key-9",
+      },
+      {
+        id: "c-keyed-other",
+        filename: "c-keyed-other.png",
+        storage_path: "/storage/c-keyed-other",
+        content_hash: "hash",
+        encryption_tier: "encrypted",
+        encrypted_key_id: "key-10",
+      },
+    ],);
   });
 
   test("dedupe:false rows with NULL content_hash are never deduped", async () => {

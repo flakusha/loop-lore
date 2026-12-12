@@ -117,14 +117,28 @@ describe("agent tickets scope (final schema)", () => {
     await sql`INSERT INTO agent_tokens (id, token_hash, scope, created_at)
       VALUES ('a', 'hash-a', 'agent:tickets', 'now')`.execute(db,);
 
+    await sql`INSERT INTO agent_tokens (id, token_hash, scope, created_at)
+      VALUES ('b', 'hash-b', 'agent:tickets', 'now')`.execute(db,);
+
     await sql`INSERT INTO rsi_agent_worktrees
         (id, token_id, branch, path, created_at, last_active_at)
       VALUES ('w1', 'a', 'feature/x', 'tree/x', 'now', 'now')`.execute(db,);
 
+    await sql`INSERT INTO rsi_agent_worktrees
+        (id, token_id, branch, path, disk_bytes, created_at, last_active_at)
+      VALUES ('w2', 'b', 'feature/y', 'tree/y', 7, 'now', 'now')`.execute(db,);
+
     await sql`DELETE FROM agent_tokens WHERE id = 'a'`.execute(db,);
 
-    const count = raw.query("SELECT COUNT(*) AS n FROM rsi_agent_worktrees",).get() as { n: number };
-    expect(count.n,).toBe(0,);
+    // The deleted token's rows are gone; the other token's row survives intact.
+    const rows = raw
+      .query("SELECT id, token_id, branch, path, disk_bytes FROM rsi_agent_worktrees ORDER BY id",)
+      .all() as { id: string; token_id: string; branch: string; path: string; disk_bytes: number }[];
+
+    expect(rows,).toEqual([
+      { id: "w2", token_id: "b", branch: "feature/y", path: "tree/y", disk_bytes: 7, },
+    ],);
+
     expect(foreignKeyViolations(),).toEqual([],);
   }, 15000,);
 });

@@ -173,6 +173,11 @@ describe("admin ComfyUI workflow routes — create", () => {
     expect(status,).toBe(201,);
     expect(json.id,).toBeString();
 
+    const row = await rowById(String(json.id,),);
+    expect(row?.name,).toBe("Params",);
+    const payload = JSON.parse(String(row?.payload,),) as Record<string, unknown>;
+    expect(payload["parameters"],).toEqual([{ name: "prompt", },],);
+
     const bad = await postAsAdmin(BASE, {
       name: "Params",
       ...GRAPH,

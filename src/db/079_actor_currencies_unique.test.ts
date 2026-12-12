@@ -99,12 +99,16 @@ describe("actor_currencies unique (final schema)", () => {
 
       const rows = await db
         .selectFrom("actor_currencies",)
-        .selectAll()
+        .select(["currency_type", "balance",],)
         .where("actor_id", "=", actorId,)
         .where("world_id", "=", worldId,)
+        .orderBy("currency_type",)
         .execute();
 
-      expect(rows,).toHaveLength(2,);
+      expect(rows,).toEqual([
+        { currency_type: "gold", balance: 10, },
+        { currency_type: "silver", balance: 5, },
+      ],);
     } finally {
       await db.destroy();
       sqlite.close();

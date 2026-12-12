@@ -69,6 +69,19 @@ describe("AvatarService", () => {
 
       expect(avatarId,).toBeDefined();
       expect(avatarId.length,).toBeGreaterThan(0,);
+
+      const row = await db
+        .selectFrom("character_avatars",)
+        .selectAll()
+        .where("id", "=", avatarId,)
+        .executeTakeFirstOrThrow();
+      expect(row.actor_id,).toBe(testActorId,);
+      expect(row.asset_id,).toBe(testAssetId1,);
+      expect(row.label,).toBe("Happy expression",);
+      expect(JSON.parse(row.tags,),).toEqual({ emotion: "happy", },);
+      expect(row.is_primary,).toBe(1,);
+      expect(row.sort_order,).toBe(0,);
+      expect(row.outfit_id,).toBeNull();
     });
   });
 

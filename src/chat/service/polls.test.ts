@@ -97,6 +97,25 @@ describe("createPoll", () => {
     expect(result.poll.options,).toEqual(["Yes", "No",],);
     expect(result.poll.multi,).toBe(false,);
     expect(result.poll.closed,).toBe(false,);
+
+    const row = await database
+      .selectFrom("message_polls",)
+      .selectAll()
+      .where("id", "=", result.poll.id,)
+      .executeTakeFirstOrThrow();
+    expect(row.message_id,).toBe(messageId,);
+    expect(row.question,).toBe("Push forward?",);
+    expect(JSON.parse(row.options,),).toEqual(["Yes", "No",],);
+    expect(row.multi,).toBe(0,);
+    expect(row.created_by,).toBe(OWNER,);
+    expect(row.closes_at,).toBeNull();
+
+    const votes = await database
+      .selectFrom("poll_votes",)
+      .selectAll()
+      .where("poll_id", "=", result.poll.id,)
+      .execute();
+    expect(votes,).toEqual([],);
   });
 
   it("treats closes_at in the past as closed and rejects votes", async () => {

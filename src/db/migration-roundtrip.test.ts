@@ -221,6 +221,19 @@ describe("migration roundtrip", () => {
     insert("no-key-1", null, "queued",);
     insert("no-key-2", null, "queued",);
 
+    // The turn_key values persisted, including the NULL ones (unconstrained).
+    const rows = sqlite
+      .query("SELECT id, turn_key, status FROM harness_queue_turns ORDER BY id",)
+      .all() as { id: string; turn_key: string | null; status: string }[];
+
+    expect(rows.length,).toBe(4,);
+    expect(rows,).toEqual([
+      { id: "done-1", turn_key: "key-1", status: "completed", },
+      { id: "live-1", turn_key: "key-1", status: "queued", },
+      { id: "no-key-1", turn_key: null, status: "queued", },
+      { id: "no-key-2", turn_key: null, status: "queued", },
+    ],);
+
     await migration.down(db,);
     insert("live-2", "key-1", "running",);
     sqlite.run("DELETE FROM harness_queue_turns",);

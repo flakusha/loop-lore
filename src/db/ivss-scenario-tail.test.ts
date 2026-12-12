@@ -108,6 +108,7 @@ describe("IVSS scenario tail schema", () => {
       .where("id", "=", annotationId,).executeTakeFirstOrThrow();
 
     expect(annotation.resolved_by,).toBe(ownerId,);
+    expect(annotation.resolved_at,).toBe("2026-11-19 00:00:00",);
     expect(annotation.region,).toBe(JSON.stringify({ x: 1, },),);
   });
 
@@ -131,6 +132,7 @@ describe("IVSS scenario tail schema", () => {
     const docs = await db.selectFrom("scenario_docs",).select(["id", "kind", "body",],)
       .where("scenario_id", "=", scenarioId,)
       .execute();
+
     expect(docs,).toHaveLength(1,);
     expect(docs[0]?.id,).toBe(docId,);
     expect(docs[0]?.body,).toBe("one",);
@@ -138,6 +140,7 @@ describe("IVSS scenario tail schema", () => {
     const references = await db.selectFrom("scenario_references",).select(["id", "scope",],)
       .where("scenario_id", "=", scenarioId,)
       .execute();
+
     expect(references,).toEqual([],);
   });
 

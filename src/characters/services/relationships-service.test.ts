@@ -42,6 +42,20 @@ describe("RelationshipsService", () => {
       },);
 
       expect(relationshipId,).toBeDefined();
+
+      const row = await db
+        .selectFrom("character_relationships",)
+        .selectAll()
+        .where("id", "=", relationshipId,)
+        .executeTakeFirstOrThrow();
+      expect(row.actor_id,).toBe(testActorId1,);
+      expect(row.target_actor_id,).toBe(testActorId2,);
+      expect(row.relationship_type,).toBe("friend",);
+      expect(row.standing,).toBe(50,);
+      expect(row.trust,).toBe(70,);
+      expect(row.familiarity,).toBe(60,);
+      expect(row.is_bidirectional,).toBe(0,);
+      expect(row.world_id,).toBeNull();
     });
 
     it("should throw on duplicate relationship", async () => {

@@ -71,12 +71,27 @@ describe("actor_story_points partial unique (final schema)", () => {
   test("world-bound duplicates are rejected", async () => {
     await insert("row-a", "actor-dup", "world-1",);
     await expect(insert("row-b", "actor-dup", "world-1",),).rejects.toThrow(/UNIQUE/i,);
+
+    // The surviving row keeps its world binding.
+    expect(
+      await db.selectFrom("actor_story_points",).select(["id", "world_id",],)
+        .where("actor_id", "=", "actor-dup",).execute(),
+    ).toEqual([{ id: "row-a", world_id: "world-1", },],);
   });
 
   test("same actor with distinct worlds stays allowed", async () => {
     await insert("row-a", "actor-dup", null,);
     await insert("row-b", "actor-dup", "world-1",);
     await insert("row-c", "actor-dup", "world-2",);
-    expect(await db.selectFrom("actor_story_points",).select("id",).execute(),).toHaveLength(3,);
+
+    // Each row kept the world it was written with (row-a stays NULL).
+    expect(
+      await db.selectFrom("actor_story_points",).select(["id", "actor_id", "world_id",],)
+        .orderBy("id",).execute(),
+    ).toEqual([
+      { id: "row-a", actor_id: "actor-dup", world_id: null, },
+      { id: "row-b", actor_id: "actor-dup", world_id: "world-1", },
+      { id: "row-c", actor_id: "actor-dup", world_id: "world-2", },
+    ],);
   });
 });

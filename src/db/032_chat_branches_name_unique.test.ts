@@ -66,6 +66,15 @@ describe("chat branch name unique (final schema)", () => {
   test("a racing second fork with the same label in one chat is rejected", async () => {
     await insertBranch("a-oldest", "chat-a", "Branch 1",);
     await expect(insertBranch("b-racing-fork", "chat-a", "Branch 1",),).rejects.toThrow(/UNIQUE/i,);
+
+    // The surviving row keeps its chat, label and parent message.
+    const { rows, } = await sql`
+      SELECT id, chat_id, parent_message_id, name FROM chat_branches ORDER BY id
+    `.execute(db,);
+
+    expect(rows,).toEqual([
+      { id: "a-oldest", chat_id: "chat-a", parent_message_id: "msg-a", name: "Branch 1", },
+    ],);
   });
 
   test("the same label in a different chat is still allowed", async () => {

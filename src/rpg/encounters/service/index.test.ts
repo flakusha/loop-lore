@@ -61,6 +61,25 @@ describe("EncounterService", () => {
     expect(encounter.status,).toBe("active",);
     expect(encounter.completed,).toBeFalse();
     expect(encounter.worldId,).toBeNull();
+
+    const row = await db
+      .selectFrom("nsfw_encounters",)
+      .selectAll()
+      .where("id", "=", encounter.id,)
+      .executeTakeFirstOrThrow();
+    expect(row.world_id,).toBeNull();
+    expect(row.encounter_type,).toBe("romantic",);
+    expect(row.intensity,).toBe("vanilla",);
+    expect(row.narrative_style,).toBe("fade_to_black",);
+    expect(JSON.parse(row.participants,),).toEqual(["actor-1", "actor-2",],);
+    expect(row.current_phase,).toBe(0,);
+    expect(row.status,).toBe("active",);
+    expect(JSON.parse(row.content_tags,),).toEqual([],);
+    expect(JSON.parse(row.phases,).map((p: { name: string },) => p.name),).toEqual([
+      "Foreplay",
+      "Main",
+      "Aftercare",
+    ],);
   });
 
   test("createEncounter stores world, options, and custom content", async () => {

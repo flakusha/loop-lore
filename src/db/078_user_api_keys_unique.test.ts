@@ -87,6 +87,33 @@ describe("user_api_keys unique (final schema)", () => {
       expect(await keyIds(db, userA, "prov-x",),).toEqual(["a-row",],);
       expect(await keyIds(db, userB, "prov-x",),).toEqual(["b-row",],);
       expect(await keyIds(db, userA, "prov-y",),).toEqual(["a-other",],);
+
+      // The stored rows carry the provider and timestamp they were written with.
+      const { rows, } = await sql`
+        SELECT id, user_id, provider_name, updated_at
+        FROM user_api_keys ORDER BY id
+      `.execute(db,);
+
+      expect(rows,).toEqual([
+        {
+          id: "a-other",
+          user_id: userA,
+          provider_name: "prov-y",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "a-row",
+          user_id: userA,
+          provider_name: "prov-x",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "b-row",
+          user_id: userB,
+          provider_name: "prov-x",
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      ],);
     } finally {
       await db.destroy();
       sqlite.close();

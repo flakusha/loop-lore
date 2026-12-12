@@ -12,9 +12,10 @@
  * process-global override) — no ports, no fixed paths, no shared globals.
  */
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
+import { resetScopeRootForTests, setScopeRootDetectorForTests, } from "../../../../src/harness/worktree-scope";
 import { createTestDb, type TestDb, } from "../../../../src/test-utils/create-test-db";
 import { principalKind, } from "../../../../src/middleware/principal-kind";
 import { executePluginTool, } from "./tool-executor";
@@ -184,5 +185,66 @@ describe("executePluginTool worktree scope guard", () => {
 
     expect(result.isError,).toBeUndefined();
     expect(handlerRan,).toBe(true,);
+  },);
+});
+
+describe("executePluginTool scope root", () => {
+  let base = "";
+
+  beforeEach(() => {
+    base = mkdtempSync(join(tmpdir(), "executor-scope-base-",),);
+    mkdirSync(join(base, "tree", "a",), { recursive: true, },);
+    mkdirSync(join(base, "tree", "b",), { recursive: true, },);
+    writeFileSync(join(base, "tree", "b", "x",), "secret",);
+    // The detected root stands in for the checkout that HOLDS every
+    // worktree; the caller own root is one worktree inside it.
+    setScopeRootDetectorForTests(() => base,);
+    // Drop any memoized detection so the seam above is the one that answers.
+    resetScopeRootForTests();
+  },);
+
+  afterEach(() => {
+    setScopeRootDetectorForTests(null,);
+    resetScopeRootForTests();
+    rmSync(base, { recursive: true, force: true, },);
+  },);
+
+  const scopedReader = (): { tool: ToolDefinition; ran: () => boolean; } => {
+    let ran = false;
+    const tool: ToolDefinition = {
+      name: "scoped-reader",
+      description: "d",
+      parameters: {},
+      handler: async () => {
+        ran = true;
+        return { content: "ran", };
+      },
+    };
+
+    return { tool, ran: () => ran, };
+  };
+
+  test("a relative path outside the caller own scope root is refused", async () => {
+    const scope = { cwd: join(base, "tree", "a",), root: join(base, "tree", "a",), env: {}, };
+    const ctx = { scope, } as unknown as ToolExecutionContext;
+    const { tool, ran, } = scopedReader();
+
+    const result = await executePluginTool(tool, { argv: ["read", "../b/x",], }, ctx,);
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("outside the worktree scope root",);
+    expect(ran(),).toBe(false,);
+  },);
+
+  test("a sibling path inside the detected root but outside the scope root is refused", async () => {
+    const scope = { cwd: join(base, "tree", "a",), root: join(base, "tree", "a",), env: {}, };
+    const ctx = { scope, } as unknown as ToolExecutionContext;
+    const { tool, ran, } = scopedReader();
+
+    const result = await executePluginTool(tool, { argv: ["read", join(base, "tree", "b", "x",),], }, ctx,);
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("outside the worktree scope root",);
+    expect(ran(),).toBe(false,);
   },);
 });

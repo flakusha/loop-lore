@@ -99,6 +99,22 @@ describe("upsertZone / listZones", () => {
     expect(zone.z,).toBe(0,);
     expect(zone.metadata,).toEqual({ biome: "temperate", },);
     expect(zone.locationId,).toBeNull();
+
+    const row = await db
+      .selectFrom("map_zones",)
+      .selectAll()
+      .where("id", "=", zone.id,)
+      .executeTakeFirstOrThrow();
+    expect(row.map_id,).toBe(mapId,);
+    expect(row.name,).toBe("Keep",);
+    expect(row.zone_type,).toBe(ZoneType.Region,);
+    expect(row.x,).toBe(ZONE.x,);
+    expect(row.y,).toBe(ZONE.y,);
+    expect(row.width,).toBe(ZONE.width,);
+    expect(row.height,).toBe(ZONE.height,);
+    expect(row.z,).toBe(0,);
+    expect(row.location_id,).toBeNull();
+    expect(JSON.parse(row.metadata,),).toEqual({ biome: "temperate", },);
   });
 
   test("replacing a zone rewrites its geometry in place", async () => {

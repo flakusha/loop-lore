@@ -156,5 +156,19 @@ describe("prompt_templates workflow FK (final schema)", () => {
       (id, owner_id, modality, name, is_default)
       VALUES ('d5', 'u1', 'workflow', 'E', 'default')`,)
     ).toThrow();
+
+    // Exactly one default per (model_family, modality) survived: sdxl -> d1,
+    // anima -> d3, NULL family -> d4.
+    const defaults = raw
+      .query<{ id: string; name: string; model_family: string | null }, []>(
+        "SELECT id, name, model_family FROM prompt_templates WHERE is_default = 'default' ORDER BY id",
+      )
+      .all();
+
+    expect(defaults,).toEqual([
+      { id: "d1", name: "A", model_family: "sdxl", },
+      { id: "d3", name: "C", model_family: "anima", },
+      { id: "d4", name: "D", model_family: null, },
+    ],);
   });
 });
