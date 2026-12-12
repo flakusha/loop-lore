@@ -296,9 +296,7 @@ export async function handleAdminUpdateConfig(
   // pinning it against later config-file hot-reloads (mirrors admin-nsfw).
   const patch: Partial<AgeGateConfig> = {};
 
-  if (typeof input.enabled === "boolean") {
-    patch.enabled = input.enabled;
-  }
+  if (typeof input.enabled === "boolean") { patch.enabled = input.enabled; }
 
   if (typeof input.minimumAge === "number") {
     const invalid = validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, input.minimumAge,);

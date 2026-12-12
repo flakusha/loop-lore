@@ -5,6 +5,7 @@ import type { loadConfig, } from "../config/load";
 import type { getDatabase, } from "../db/index";
 import type { TranslatorFn, } from "../i18n/types";
 import { isWriteBlocked, safeModeResponse, } from "../integrity/safe-mode";
+import { getIntegrityState, } from "../integrity/state";
 import type { getLogger, } from "../logger";
 import { DynamicResponsePolicy, ResponseHeaderPolicy, } from "../middleware";
 import { generateNonce, } from "../middleware/csp-nonce";
@@ -15,6 +16,7 @@ import { dispatchPluginRoute, type PluginCaller, } from "../plugins";
 import { applyDeprecationHeaders, } from "../routes/middleware/deprecation-headers";
 import { governanceAfterHook, governanceBeforeHook, } from "../routes/v1/governance";
 import { scoreRequestSignals, } from "./request-heuristics";
+import type { TerminalSocketData, } from "./terminal-ws";
 
 /**
  * Wrap the Elysia app so EVERY outgoing response (routes, errors, static,
@@ -87,6 +89,31 @@ export function createRequestHandler(
 
     return response;
   };
+}
+
+/**
+ * Terminal upgrade handling for the boot-time request wrapper. The upgrade
+ * is a write-capable GET that bypasses the Elysia app (and thus
+ * isWriteBlocked); safe mode must still refuse it. Callers gate on
+ * `isTerminalUpgradeRequest` and only invoke this for owned routes.
+ * @param request - incoming terminal upgrade request.
+ * @param server - Bun server serving the request.
+ * @param gateway - terminal gateway owning the upgrade.
+ * @returns the safe-mode refusal, or the gateway upgrade result.
+ */
+export async function handleTerminalUpgradeRequest(
+  request: Request,
+  server: Bun.Server<TerminalSocketData>,
+  gateway: {
+    handleTerminalUpgrade: (
+      request: Request,
+      server: Bun.Server<TerminalSocketData>,
+    ) => Promise<Response | undefined>;
+  },
+): Promise<Response | undefined> {
+  if (getIntegrityState().safeMode) { return safeModeResponse(); }
+
+  return gateway.handleTerminalUpgrade(request, server,);
 }
 
 interface LogAccessOpts {

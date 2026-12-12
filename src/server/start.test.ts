@@ -55,6 +55,7 @@ const { createSqliteDialect, } = await import("../db/index");
 const { runMigrations: realRunMigrations, getMigrationFiles: realGetMigrationFiles, } = await import("../db/migrate");
 const { upsertModelCapabilities, } = await import("../admin/model-capabilities");
 const { createLogger, } = await import("../logger");
+const realHandler = await import("./handler");
 
 // ── Module mocks (everything except "bun") ──────────────────
 
@@ -229,7 +230,11 @@ if (ISOLATED) {
   }),);
 
   mock.module("./boot-seed", () => ({ seedDynamicContent: async () => {}, }),);
-  mock.module("./handler", () => ({ createRequestHandler: () => fakeHandler, handleApiRequest: fakeHandler, }),);
+  mock.module(
+    "./handler",
+    () => ({ ...realHandler, createRequestHandler: () => fakeHandler, handleApiRequest: fakeHandler, }),
+  );
+
   mock.module("./init-asset-compression", () => ({
     frontendBundlePresent: () => true,
     initAssetCompression: async () => {},

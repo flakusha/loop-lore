@@ -98,6 +98,7 @@ describe("MoodService", () => {
 
       const rows = await db.selectFrom("character_mood",).select("happiness",)
         .where("actor_id", "=", actorId,).execute();
+
       // Exactly one row (the one getMood read) changes; the other world keeps 50.
       expect(rows.map((r,) => r.happiness).sort(),).toEqual([10, 50,],);
     });

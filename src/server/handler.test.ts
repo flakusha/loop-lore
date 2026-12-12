@@ -33,9 +33,10 @@ import { loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createApp, } from "../elysia-app";
+import { enterSafeMode, resetIntegrityState, } from "../integrity/state";
 import { registry, } from "../plugins";
 import { createTestDb, } from "../test-utils/create-test-db";
-import { handleApiRequest, } from "./handler";
+import { handleApiRequest, handleTerminalUpgradeRequest, } from "./handler";
 
 /** Registered with its versioned path — the shape plugin routes keep. */
 const VERSIONED_PATH = "/api/v1/handler-fixture/thing";
@@ -167,5 +168,49 @@ describe("governance charging", () => {
 
     expect(res.status,).toBe(404,);
     expect(before - governanceRateLimiter.peek(key, policy,).remaining,).toBe(1,);
+  });
+});
+
+describe("handleTerminalUpgradeRequest", () => {
+  const request = new Request("http://localhost/api/v1/terminal",);
+  const server = {} as Parameters<typeof handleTerminalUpgradeRequest>[1];
+
+  function fakeGateway(result: Response | undefined, calls: string[],) {
+    return {
+      handleTerminalUpgrade: async () => {
+        calls.push("upgrade",);
+        return result;
+      },
+    };
+  }
+
+  test("safe mode refuses the upgrade without calling the gateway", async () => {
+    const calls: string[] = [];
+    enterSafeMode("test",);
+    try {
+      const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(new Response("up",), calls,),);
+
+      expect(res?.status,).toBe(503,);
+      expect(calls,).toEqual([],);
+    } finally {
+      resetIntegrityState();
+    }
+  });
+
+  test("outside safe mode the gateway result passes through", async () => {
+    const calls: string[] = [];
+    const gatewayResponse = new Response("up", { status: 200, },);
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(gatewayResponse, calls,),);
+
+    expect(res,).toBe(gatewayResponse,);
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("a gateway decline (undefined) passes through unchanged", async () => {
+    const calls: string[] = [];
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(undefined, calls,),);
+
+    expect(res,).toBeUndefined();
+    expect(calls,).toEqual(["upgrade",],);
   });
 });
