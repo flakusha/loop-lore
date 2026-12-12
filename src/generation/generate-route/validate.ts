@@ -11,7 +11,6 @@
 
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
-import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
@@ -35,7 +34,8 @@ interface ValidateOpts {
   database: Kysely<DB>;
   userId?: string;
   userRole?: string | null;
-  config?: Config;
+  /** Required: callers must thread the request-scoped config so the NSFW consent gate cannot be bypassed via a fallback load. */
+  config: Config;
   /** Client IP for the per-IP request-rate fallback (per-user key wins). */
   clientIp?: string;
   /** Request-rate limiter override (tests); defaults to the cached production limiter. */
@@ -93,10 +93,9 @@ export async function validateGenerateRequest({
   const ageRejection = await enforceAgeGate(database, authUserId,);
   if (ageRejection) { return ageRejection; }
 
-  const effectiveConfig = config ?? loadConfig();
   const consentRejection = await enforceNsfwConsentGate({
     database,
-    config: effectiveConfig,
+    config,
     userId: authUserId,
     chatId: input.chatId,
     actorId: input.actorId,

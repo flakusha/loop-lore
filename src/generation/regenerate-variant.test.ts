@@ -35,6 +35,8 @@ import type {
 } from "./providers/types";
 import { VALID_REGEN_STYLES, } from "./smart-regen";
 
+const testConfig = configSchema.defaults as Config;
+
 const USER_ID = "u-owner";
 const OTHER_ID = "u-other";
 const ACTOR_ID = "a-char";
@@ -91,6 +93,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     expect(res.status,).toBe(200,);
@@ -141,6 +144,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const { data, } = await listMessages(db, { chatId: CHAT_ID, parentId: PARENT_ID, },);
@@ -158,6 +162,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: OTHER_ID, userRole: "user", },
+      testConfig,
     );
 
     expect(res.status,).toBe(403,);
@@ -180,6 +185,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const firstData = (await first.json()) as { variantMessageId: string; replayed: boolean };
@@ -189,6 +195,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const secondData = (await second.json()) as {
@@ -218,6 +225,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     // Resolve the pending variant (simulate the generation pipeline confirming it).
@@ -234,6 +242,7 @@ describe("handleRegenerate (messageId → new sibling variant)", () => {
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const data = (await res.json()) as { replayed: boolean; swipeIndex: number };
@@ -250,6 +259,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "funnier", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     expect(res.status,).toBe(200,);
@@ -278,6 +288,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const data = (await res.json()) as {
@@ -303,6 +314,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "funnier", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const funnierData = (await funnier.json()) as { variantMessageId: string; swipeIndex: number };
@@ -311,6 +323,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "darker", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const darkerData = (await darker.json()) as {
@@ -341,6 +354,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "funnier", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const firstData = (await first.json()) as { variantMessageId: string };
@@ -349,6 +363,7 @@ describe("handleRegenerate style threading (BUG-smart-regen-style-not-threaded-t
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "funnier", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     const secondData = (await second.json()) as { variantMessageId: string; replayed: boolean };
@@ -545,6 +560,7 @@ describe("handleRegenerate drives the variant LLM call (BUG-smart-regen-style-no
       { chatId: CHAT_ID, messageId: ORIGINAL_ID, style: "louder", },
       db,
       { userId: USER_ID, userRole: "user", },
+      testConfig,
     );
 
     expect(res.status,).toBe(400,);

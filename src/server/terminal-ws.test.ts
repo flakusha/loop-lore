@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 
 import type { Kysely, } from "kysely";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { Config, } from "../config/schema";
@@ -158,7 +158,7 @@ describe("isTerminalUpgradeRequest", () => {
 describe("handleTerminalUpgrade gate chain", () => {
   test("426 when the request is not a websocket upgrade", async () => {
     const gateway = makeGateway(makeConfig({},),);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+    // hint: Logic changed on both sides. Requires understanding intent of each change.
     const response = await gateway.handleTerminalUpgrade(wsRequest({ upgrade: null, },), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(426,);
   });
@@ -270,6 +270,30 @@ describe("handleTerminalUpgrade gate chain", () => {
       expect(server.upgraded?.file,).toBe(join(root, "real", "page.md",),);
     } finally {
       rmSync(parent, { recursive: true, force: true, },);
+    }
+  });
+
+  test("upgrades a regular in-repo path, written or not yet written", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ll-term-root-",),);
+    try {
+      mkdirSync(join(root, "src",),);
+      writeFileSync(join(root, "src", "blog.html",), "<html>",);
+      const gateway = makeGateway(makeConfig({},), { rootDir: root, },);
+      const server = makeStubServer();
+      const existing = `http://localhost:3000/api/v1/terminal?path=${encodeURIComponent("src/blog.html",)}`;
+
+      expect(await gateway.handleTerminalUpgrade(wsRequest({ url: existing, },), server, HANDSHAKE,),).toBe(undefined,);
+      expect(server.upgraded?.file,).toBe(join(root, "src", "blog.html",),);
+
+      const pendingServer = makeStubServer();
+      const pending = `http://localhost:3000/api/v1/terminal?path=${encodeURIComponent("src/new-file.txt",)}`;
+
+      expect(await gateway.handleTerminalUpgrade(wsRequest({ url: pending, },), pendingServer, HANDSHAKE,),).toBe(
+        undefined,
+      );
+      expect(pendingServer.upgraded?.file,).toBe(join(root, "src", "new-file.txt",),);
+    } finally {
+      rmSync(root, { recursive: true, force: true, },);
     }
   });
 

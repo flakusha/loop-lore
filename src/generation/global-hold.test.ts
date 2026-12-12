@@ -14,6 +14,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, } from "bun:te
 import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { setConfig, } from "../admin/config";
+import type { Config, } from "../config/schema";
+import { createConfigSchema, } from "../config/schema-class";
 import type { DB, } from "../db/schema";
 import { createLogger, } from "../logger";
 import { createTestDb, resetTestDb, } from "../test-utils/create-test-db";
@@ -25,6 +27,8 @@ let testDb: Kysely<DB>;
 let testSqlite: Database;
 
 const USER = "user-global-hold";
+
+const testConfig = createConfigSchema().defaults as Config;
 
 beforeAll(async () => {
   const env = await createTestDb();
@@ -119,6 +123,7 @@ describe("validateGenerateRequest - global hold", () => {
       input: makeInput(),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).not.toBeNull();
@@ -132,6 +137,7 @@ describe("validateGenerateRequest - global hold", () => {
       input: makeInput(),
       database: testDb,
       userId: USER,
+      config: testConfig,
     },);
 
     expect(rejected,).toBeNull();

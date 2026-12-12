@@ -1,6 +1,8 @@
 /**
  * Tests for generation controller (input validation and non-DB paths).
  */
+import type { Config, } from "../config/schema";
+import { createConfigSchema, } from "../config/schema-class";
 import { GenerationStatus, } from "../db/enums";
 import { activeGenerations, } from "./cancellation-manager";
 import type { ActiveGeneration, } from "./cancellation-tracker/types";
@@ -54,6 +56,8 @@ import { earnStoryPoints, getStoryPointBalance, } from "../services/agency/story
 // Parallel-safety: each test gets its own in-memory DB via createTestDb()
 // and unique participant/actor IDs — no shared mutable state.
 let sqlite: TestDb["sqlite"] | null = null;
+
+const testConfig = createConfigSchema().defaults as Config;
 
 /** Fresh DB with one chat (owner) + one member participant + one outsider. */
 async function makeFixtures(): Promise<{ owner: string; member: string; outsider: string; chat: string }> {
@@ -285,25 +289,25 @@ describe("handleRetryGeneration", () => {
 
 describe("handleRegenerate", () => {
   test("returns 401 when unauthenticated", async () => {
-    const res = await handleRegenerate({ chatId: "chat-1", }, testDb!,);
+    const res = await handleRegenerate({ chatId: "chat-1", }, testDb!, undefined, testConfig,);
     expect(res.status,).toBe(401,);
   });
 
   test("returns 400 when chatId missing", async () => {
     const { owner, } = await makeFixtures();
-    const res = await handleRegenerate({}, testDb!, { userId: owner, },);
+    const res = await handleRegenerate({}, testDb!, { userId: owner, }, testConfig,);
     expect(res.status,).toBe(400,);
   });
 
   test("returns 403 for a non-participant", async () => {
     const { outsider, } = await makeFixtures();
-    const res = await handleRegenerate({ chatId, }, testDb!, { userId: outsider, },);
+    const res = await handleRegenerate({ chatId, }, testDb!, { userId: outsider, }, testConfig,);
     expect(res.status,).toBe(403,);
   });
 
   test("returns success with ready flag (participant)", async () => {
     const { member, } = await makeFixtures();
-    const res = await handleRegenerate({ chatId, }, testDb!, { userId: member, },);
+    const res = await handleRegenerate({ chatId, }, testDb!, { userId: member, }, testConfig,);
     expect(res.status,).toBe(200,);
     const data = (await res.json()) as { ok: boolean; chatId: string; ready: boolean };
     expect(data.ok,).toBe(true,);

@@ -20,22 +20,6 @@ function docsDir(): string {
 }
 
 /**
- * @param dir - directory to enumerate
- * @returns array of file names directly inside `dir` (non-recursive; no path joining).
- */
-function walkDirectorySync(dir: string,): string[] {
-  const files: string[] = [];
-  const entries = readdirSync(dir, { withFileTypes: true, },);
-  for (const entry of entries) {
-    if (entry.isFile()) {
-      files.push(entry.name,);
-    }
-  }
-
-  return files;
-}
-
-/**
  * Compute a weak ETag from file mtime + size.
  * Weak ETag (W/"…") allows semantically equivalent variants (e.g. gzip vs br).
  * @param filePath - file path
@@ -306,5 +290,3 @@ function isValidHtml(fullPath: string,): boolean {
   const head = readFileSync(fullPath, "utf8",).slice(0, 1024,).trimStart();
   return head.startsWith("<!doctype",) || head.startsWith("<!DOCTYPE",) || head.startsWith("<html",);
 }
-
-export { walkDirectorySync, };

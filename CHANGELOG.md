@@ -110,6 +110,16 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Content-version batch refresh pages by key instead of by offset** — the refresh scanned rows with OFFSET/LIMIT, which skipped or repeated rows when the scanned set changed between pages; it now pages on the primary key (`id`) with a `>` cursor, so every row is visited exactly once.
 - **The world-scoping helper no longer claims to cover UPDATE and DELETE** — `worldScoped` builds a SELECT only; the module doc now says so and points at the explicit `where("world_id", …)` that the UPDATE/DELETE call sites use.
 - **The service worker no longer runtime-caches a dead `/components/` prefix** — no network route serves that prefix (components ship as partials), so the entry was removed from the runtime cache prefix list; `/css/`, `/img/` and `/locales/` remain.
+- **Terminal file access resolves symlinks before the confinement check** — a symlink inside the repository could open a file outside it through the terminal WebSocket; the real path is now checked against the repository root.
+
+- **Rejected terminal upgrade requests get the standard response headers and access-log entry** — they were returned without the security headers, `X-Request-Id` and logging that every other response receives.
+
+- **Avatar create, update and delete are atomic** — a failure part-way through no longer leaves an avatar without its primary flag or asset link.
+
+- **Authors cannot read their own hidden messages** — a hidden message is now `not_found` for its author too; moderators and admins keep access.
+
+- **Generation routes require an explicit config** — the NSFW consent gate no longer falls back to a loaded config when a caller omits it.
+
 - **Consent is checked against every character in the chat** — routes that generate for a chat rather than one named character (visual-novel generation, regenerate without a message id, turn-skip, scheduled dispatch, branch-merge continuation) ran the NSFW consent gate against an arbitrary participant or the requesting user; they now run the same gate for each participating character, and a chat with no participants gets a clean 400 instead of a server error.
 
 - **A slow server no longer looks like an offline server** — the service worker treated a view-load timeout as a network failure and showed the offline page; a timeout now returns a "server too slow" page with a Retry link (504, `Retry-After`), only a real network failure falls back to the offline page, and the view timeout is raised from 5 s to 10 s.

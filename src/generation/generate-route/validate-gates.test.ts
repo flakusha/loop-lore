@@ -23,6 +23,8 @@ const USER = "user-gen-gates";
 const ACTOR = "actor-gen-gates";
 const CHAT = "chat-gen-gates";
 
+const testConfig = createConfigSchema().defaults as Config;
+
 function makeInput(overrides?: Partial<GenerateRequest>,): GenerateRequest {
   return {
     chatId: CHAT,
@@ -104,6 +106,7 @@ describe("validateGenerateRequest - age & NSFW consent gates", () => {
         input: makeInput(),
         database: testDb,
         userId: USER,
+        config: testConfig,
       },);
 
       expect(denied,).not.toBeNull();
@@ -120,6 +123,7 @@ describe("validateGenerateRequest - age & NSFW consent gates", () => {
         input: makeInput(),
         database: testDb,
         userId: USER,
+        config: testConfig,
       },);
 
       expect(allowed,).toBeNull();

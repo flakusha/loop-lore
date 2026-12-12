@@ -8,7 +8,6 @@ import {
   regenIdempotencyKey,
 } from "../../chat/service";
 import type { RegenerateVariantResult, } from "../../chat/service";
-import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
@@ -89,7 +88,7 @@ function logDegradation(message: string,): void {
  */
 async function generateVariant(
   database: Kysely<DB>,
-  config: Config | undefined,
+  config: Config,
   chatId: string,
   parentId: string,
   variant: { variantMessageId: string; actorId: string; style: RegenStyle },
@@ -140,8 +139,9 @@ async function generateVariant(
 export async function handleRegenerate(
   body: unknown,
   database: Kysely<DB>,
-  auth?: { userId?: string | null; userRole?: string | null },
-  config?: Config,
+  auth: { userId?: string | null; userRole?: string | null } | undefined,
+  /** Required: the NSFW consent gate must not fall back to a fresh config load. */
+  config: Config,
 ): Promise<Response> {
   const db = database;
   const input = validateRegenerate(body,);
@@ -177,8 +177,6 @@ export async function handleRegenerate(
   const ageRejection = await enforceAgeGate(db, authUserId,);
   if (ageRejection) { return ageRejection; }
 
-  const effectiveConfig = config ?? loadConfig();
-
   // Consent targets the regenerated character when the request names a
   // message (the message author); otherwise — no message id, or the message
   // row is gone — no single character is known, so the shared gate runs once
@@ -195,7 +193,7 @@ export async function handleRegenerate(
   const consentRejection = singleActor
     ? await enforceNsfwConsentGate({
       database: db,
-      config: effectiveConfig,
+      config,
       userId: authUserId,
       chatId,
       actorId: singleActor,
@@ -203,7 +201,7 @@ export async function handleRegenerate(
     },)
     : await enforceNsfwConsentForChatActors({
       database: db,
-      config: effectiveConfig,
+      config,
       userId: authUserId,
       chatId,
       surface: "send",

@@ -12,7 +12,7 @@
 
 import { afterAll, beforeEach, expect, mock, test, } from "bun:test";
 import { Elysia, } from "elysia";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
@@ -54,7 +54,7 @@ if (ISOLATED) {
   },);
 }
 
-const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, walkDirectorySync, } = await import(
+const { createNonApiHandler, handleDocsRequest, resolvePublicFilePath, } = await import(
   "./static-files"
 );
 
@@ -85,22 +85,6 @@ function writeFixture(root: string, rel: string, content: string,): void {
   mkdirSync(dirname(full,), { recursive: true, },);
   writeFileSync(full, content,);
 }
-
-describeOrSkip("walkDirectorySync", () => {
-  test("lists only direct files, not subdirectories", () => {
-    const dir = mkdtempSync(join(tmpdir(), "ll-sf-walk-",),);
-    try {
-      writeFileSync(join(dir, "a.txt",), "a",);
-      writeFileSync(join(dir, "b.txt",), "b",);
-      mkdirSync(join(dir, "sub",),);
-      writeFileSync(join(dir, "sub", "c.txt",), "c",);
-      const files = walkDirectorySync(dir,);
-      expect(files.sort(),).toEqual(["a.txt", "b.txt",],);
-    } finally {
-      rmSync(dir, { recursive: true, force: true, },);
-    }
-  });
-},);
 
 describeOrSkip("handleDocsRequest", () => {
   test("returns null when the resolved config disables docs", () => {

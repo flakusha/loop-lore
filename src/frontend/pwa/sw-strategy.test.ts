@@ -11,13 +11,12 @@ import {
   PRECACHE_URLS,
   RUNTIME_CACHE_PREFIXES,
   shouldServeOfflinePage,
+  slowServerResponse,
   strategyFor,
   SW_CACHE_VERSION,
   VIEW_NETWORK_TIMEOUT_MS,
-  slowServerResponse,
   viewFailureKind,
 } from "./sw-strategy";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
@@ -46,6 +45,11 @@ describe("classifyRequest — static shell → cache-first", () => {
     expect(classifyRequest(url("/img/characters/default-avatar.svg",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
     expect(classifyRequest(url("/locales/en.json",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
     expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
+  });
+
+  test("the retired /components/ surface is never runtime-cached", () => {
+    expect(RUNTIME_CACHE_PREFIXES,).not.toContain("/components/",);
+    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("passthrough",);
   });
 
   test("asset prefixes with non-shell extensions pass through", () => {

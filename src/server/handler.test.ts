@@ -76,6 +76,28 @@ const policyConfig = {
 /** The shared policy the server wires into BOTH request paths. */
 const upgradePolicy = createResponsePolicy(policyConfig, createLogger({ level: "error", },),);
 
+/** Access-log entries captured from a policy built on `captureLogger`. */
+const accessLogEntries: Array<Record<string, unknown>> = [];
+const captureLogger = {
+  child: (): typeof captureLogger => captureLogger,
+  info: (...args: unknown[]) => captureMeta(args,),
+  warn: (...args: unknown[]) => captureMeta(args,),
+  error: (...args: unknown[]) => captureMeta(args,),
+  debug: (): void => {},
+} as unknown as ReturnType<typeof createLogger>;
+
+/** Record the first plain-object argument (the log entry). */
+function captureMeta(args: unknown[],): void {
+  for (const arg of args) {
+    if (arg && typeof arg === "object") {
+      accessLogEntries.push(arg as Record<string, unknown>,);
+      return;
+    }
+  }
+}
+
+const capturePolicy = createResponsePolicy(policyConfig, captureLogger,);
+
 /** Registered with its versioned path — the shape plugin routes keep. */
 const VERSIONED_PATH = "/api/v1/handler-fixture/thing";
 /** POST route of the same plugin (own path, so the two never share a key). */
@@ -234,6 +256,7 @@ describe("handleTerminalUpgradeRequest", () => {
       );
 
       expect(res?.status,).toBe(503,);
+      expect(res?.headers.get("X-Request-Id",),).toBeTruthy();
       expect(calls,).toEqual([],);
     } finally {
       resetIntegrityState();
@@ -253,6 +276,23 @@ describe("handleTerminalUpgradeRequest", () => {
     expect(await res?.text(),).toBe("up",);
     expect(res?.headers.get("X-Request-Id",),).toBeTruthy();
     expect(res?.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("a rejected upgrade carries security headers, an X-Request-Id and an access-log entry", async () => {
+    accessLogEntries.length = 0;
+    const calls: string[] = [];
+    const rejection = new Response("declined", { status: 400, },);
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(rejection, calls,), capturePolicy,);
+    const requestId = res?.headers.get("X-Request-Id",);
+
+    expect(requestId,).toBeTruthy();
+    expect(res?.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
+    await Bun.sleep(10,); // logAccess is fire-and-forget; yield so it lands.
+    const entry = accessLogEntries.find((candidate,) => candidate.requestId === requestId);
+
+    expect(entry?.status,).toBe(400,);
+    expect(entry?.path,).toBe("/api/v1/terminal",);
     expect(calls,).toEqual(["upgrade",],);
   });
 
