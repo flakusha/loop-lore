@@ -10,6 +10,7 @@
  */
 import { describe, expect, test, } from "bun:test";
 import { estimateTokens, } from "../chat/token-utils";
+import { ContextCompactor, } from "../generation/context-compactor";
 import type { GenerationMessage, } from "../generation/gen-types-options";
 import {
   applyBudgetDrops,
@@ -150,23 +151,38 @@ describe("reorderPromptMessages", () => {
 });
 
 describe("compactPromptHistory", () => {
-  test("under budget returns undefined and leaves messages alone", async () => {
+  test("under budget reports no compaction and leaves messages alone", async () => {
     const messages = [msg("user", "hi",), msg("assistant", "hello",),];
-    const summary = await compactPromptHistory(messages, 10000,);
-    expect(summary,).toBeUndefined();
+    const result = await compactPromptHistory(messages, 10000,);
+    expect(result.compacted,).toBe(false,);
+    expect(result.summary,).toBeUndefined();
+    expect(result.compactedTokens,).toBe(0,);
     expect(messages.length,).toBe(2,);
   });
 
   test("over budget replaces older messages with a system summary", async () => {
     const original = Array.from({ length: 12, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
     const messages = [...original,];
-    const summary = await compactPromptHistory(messages, 100,);
-    expect(summary,).toBeDefined();
+    const result = await compactPromptHistory(messages, 100,);
+    expect(result.compacted,).toBe(true,);
+    expect(result.summary,).toBeDefined();
     // Summary + last 10 kept.
     expect(messages.length,).toBe(11,);
     expect(messages[0]?.role,).toBe("system",);
     expect(messages[10]?.content,).toBe(original[11]?.content,);
-    expect(summary,).toContain("m0",);
+    expect(result.summary,).toContain("m0",);
+  });
+
+  test("compactedTokens equals the total tokens removed from the list", async () => {
+    const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
+    const messages = Array.from({ length: 12, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
+    const before = compactor.totalTokens(messages,);
+    const result = await compactPromptHistory(messages, 100,);
+    const after = compactor.totalTokens(messages,);
+    expect(result.compacted,).toBe(true,);
+    // Net removal clamped at 0: the extractive summary can outweigh the
+    // few (here: two) messages it replaces.
+    expect(result.compactedTokens,).toBe(Math.max(0, before - after,),);
   });
 });
 
@@ -200,14 +216,14 @@ describe("dropOverBudgetSections — registry parity", () => {
     const sections = [section("system", 50,), section("contextFiles", 400,), section("lore", 50,),];
     const remaining = dropOverBudgetSections(sections, 100, 500,);
     expect(remaining,).toBeLessThanOrEqual(100,);
-    expect(sections.find((sec,) => sec.name === "contextFiles",)?.dropped,).toBe(true,);
+    expect(sections.find((sec,) => sec.name === "contextFiles")?.dropped,).toBe(true,);
   });
 
   test("oversized events drops before chat history", () => {
     const sections = [section("system", 50,), section("events", 400,), section("lore", 50,),];
     const remaining = dropOverBudgetSections(sections, 100, 500,);
     expect(remaining,).toBeLessThanOrEqual(100,);
-    expect(sections.find((sec,) => sec.name === "events",)?.dropped,).toBe(true,);
+    expect(sections.find((sec,) => sec.name === "events")?.dropped,).toBe(true,);
   });
 });
 
@@ -279,7 +295,7 @@ describe("trimHistoryToBudget", () => {
 
     // Budget 250 drops the two oldest 100-token turns whole (400 → 200).
     expect(res.droppedSections,).toEqual(["chatHistory", "chatHistory",],);
-    expect(sections.filter((sec,) => sec.dropped,).length,).toBe(2,);
+    expect(sections.filter((sec,) => sec.dropped).length,).toBe(2,);
 
     // Partial trimming only: the boundary turn is split, not dropped.
     const single = lockstep([history(`NEWEST-${"n".repeat(1_996,)}`, "assistant",),],);

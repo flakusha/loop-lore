@@ -148,9 +148,9 @@ describe("loadCharacterGallery", () => {
     };
 
     try {
-      const gallery = { innerHTML: "", };
+      const gallery = gallerySlot();
       await loadCharacterGallery(modalWithGallery(gallery,), "a1",);
-      expect(seen,).toEqual([gallery,]);
+      expect(seen,).toEqual([gallery,],);
     } finally {
       alpineHost.Alpine = realAlpine;
     }
@@ -161,7 +161,7 @@ describe("loadCharacterGallery", () => {
     const realAlpine = alpineHost.Alpine;
     alpineHost.Alpine = undefined;
     try {
-      const gallery = { innerHTML: "", };
+      const gallery = gallerySlot();
       await expect(loadCharacterGallery(modalWithGallery(gallery,), "a1",),).resolves.toBeUndefined();
       expect(gallery.innerHTML,).toContain("unlink-asset",);
     } finally {

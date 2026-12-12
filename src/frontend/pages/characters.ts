@@ -65,10 +65,10 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
     (char.system_prompt || "No system prompt") as string;
 
   const avatarId = char.avatar_asset_id as string | undefined;
-  // eslint-disable-next-line no-restricted-syntax -- avatarId escapeHtml-d; fallback is a static literal
+  // eslint-disable-next-line no-restricted-syntax -- avatarId encodeURIComponent-d and escapeHtml-d; fallback is a static literal
   modal.querySelector("[data-field='avatar']",)!.innerHTML = avatarId
     ? `<img src="/api/v1/assets/${
-      escapeHtml(avatarId,)
+      escapeHtml(encodeURIComponent(avatarId,),)
     }/thumb" style="width:100%;height:100%;object-fit:cover" alt="Avatar" />`
     : "<span>👤</span>";
 

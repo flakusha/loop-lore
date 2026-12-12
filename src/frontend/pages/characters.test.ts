@@ -506,6 +506,21 @@ describeOrSkip("characters.ts page actions", () => {
       expect(modal._qs["[data-field='journey']"]!.innerHTML,).toContain("crisis",);
     });
 
+    test("avatar id with path and quote chars is percent-encoded in the src", async () => {
+      const modal = makeModal();
+      doc.selectors.set("#character-detail-modal", modal,);
+      routeFetch({
+        "/api/v1/actors/a1": () => jsonResponse({ display_name: "Alice", avatar_asset_id: '../a/b"x', },),
+        "/api/v1/actors/a1/avatars": () => jsonResponse([],),
+      },);
+
+      await mod.selectCharacterCard("a1",);
+      const src = modal._qs["[data-field='avatar']"]!.innerHTML;
+      expect(src,).toContain("/api/v1/assets/..%2Fa%2Fb%22x/thumb",);
+      expect(src,).not.toContain("/../",);
+      expect(src,).not.toMatch(/assets\/[^/]*"[^/]*\/thumb/,);
+    });
+
     test("actor fetch 404 → error toast, modal left closed", async () => {
       const modal = makeModal();
       doc.selectors.set("#character-detail-modal", modal,);

@@ -24,15 +24,20 @@ import { wrapSection, } from "./xml-utils";
  * (all but the last 10) into a single system message.
  * @param messages - Assembled message list (mutated in place)
  * @param tokenBudget - Maximum token budget
- * @returns Summary text if compaction occurred, undefined otherwise
+ * @returns Result object: `compacted` flags whether compaction occurred,
+ *   `summary` carries the summary text when it did, and `compactedTokens`
+ *   is the total token count removed from the message list (0 when nothing
+ *   was compacted).
  */
 export async function compactPromptHistory(
   messages: GenerationMessage[],
   tokenBudget: number,
-): Promise<string | undefined> {
+): Promise<{ compacted: boolean; summary?: string; compactedTokens: number }> {
   const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
   const total = compactor.totalTokens(messages,);
-  if (total <= tokenBudget * 0.85) { return undefined; }
+  if (total <= tokenBudget * 0.85) {
+    return { compacted: false, compactedTokens: 0, };
+  }
 
   const {
     messages: compacted,
@@ -40,12 +45,18 @@ export async function compactPromptHistory(
     summary,
   } = await compactor.compact(messages, tokenBudget,);
 
-  if (!didCompact) { return undefined; }
+  if (!didCompact) {
+    return { compacted: false, compactedTokens: 0, };
+  }
 
   // Replace the message list contents with the compacted version
   messages.length = 0;
   messages.push(...compacted,);
-  return summary;
+  return {
+    compacted: true,
+    summary,
+    compactedTokens: Math.max(0, total - compactor.totalTokens(messages,),),
+  };
 }
 
 /**

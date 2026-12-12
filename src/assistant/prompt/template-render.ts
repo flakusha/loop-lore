@@ -26,10 +26,10 @@ import {
   parseTemplatePayload,
 } from "../../generation/template-types";
 import { expandMacros, LEGACY_TEMPLATE_MACRO_OPTIONS, type MacroRegistry, } from "../macro/engine";
-import { dropOverBudgetSections, reorderPromptMessages, } from "../prompt-budget";
+import { dropOverBudgetSections, reorderPromptMessages, trimHistoryToBudget, } from "../prompt-budget";
 import { PROMPT_SECTIONS, } from "./registry";
 import { cacheBandForSection, } from "./types";
-import type { AssembleContext, AssembledPrompt, PromptSectionReport, } from "./types";
+import type { AssembleContext, AssembledPrompt, CompressionMetadata, PromptSectionReport, } from "./types";
 
 /** Ticket variable name → built-in section builder name. */
 const VARIABLE_ALIASES: Record<string, string> = {
@@ -152,21 +152,61 @@ export async function assembleFromTemplate(
     if (!s.dropped) { totalTokens += s.tokens; }
   }
 
-  if (totalTokens > ctx.tokenBudget) {
-    totalTokens = dropOverBudgetSections(
-      sections,
-      ctx.tokenBudget,
-      totalTokens,
-      (reportName,) => priorityByName.get(reportName,) ?? 0,
-    );
-  }
+  const drops = applyTemplateBudgetDrops(sections, ctx.tokenBudget, totalTokens, priorityByName,);
+  const trimmed = trimHistoryToBudget(messages, sections, drops.totalTokens, ctx.tokenBudget,);
+  const compression: CompressionMetadata = {
+    droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
+    droppedSections: [...drops.droppedSections, ...trimmed.droppedSections,],
+    compacted: false,
+    compactedTokens: 0,
+  };
 
   return {
     messages: reorderPromptMessages(messages, sections,),
     systemPrompt,
-    tokenCount: totalTokens,
+    tokenCount: trimmed.totalTokens,
     tokenBudget: ctx.tokenBudget,
     sections,
+    compression,
+    ...(ctx.injectables ? { injectables: ctx.injectables.report(), } : {}),
+  };
+}
+
+/**
+ * Drop over-budget sections using the template's per-section priority map
+ * and return the remaining token total plus drop accounting.
+ * @param sections - Section reports mutated in place when dropped
+ * @param tokenBudget - Maximum token budget
+ * @param totalTokens - Total tokens before drops
+ * @param priorityByName - Template priority map (higher drops first; 0 immune)
+ * @returns Remaining tokens and drop accounting
+ */
+function applyTemplateBudgetDrops(
+  sections: PromptSectionReport[],
+  tokenBudget: number,
+  totalTokens: number,
+  priorityByName: ReadonlyMap<string, number>,
+): { totalTokens: number; droppedTokens: number; droppedSections: string[] } {
+  const droppedSections: string[] = [];
+  if (totalTokens <= tokenBudget) {
+    return { totalTokens, droppedTokens: 0, droppedSections, };
+  }
+
+  const remaining = dropOverBudgetSections(
+    sections,
+    tokenBudget,
+    totalTokens,
+    (reportName,) => priorityByName.get(reportName,) ?? 0,
+  );
+
+  for (const s of sections) {
+    if (s.dropped) { droppedSections.push(s.name,); }
+  }
+
+  return {
+    totalTokens: remaining,
+    droppedTokens: totalTokens - remaining,
+    droppedSections,
   };
 }
 

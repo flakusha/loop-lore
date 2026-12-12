@@ -4,9 +4,9 @@
  * Stubs globalThis.document with a minimal mock to exercise initDropZone
  * without requiring happy-dom.
  */
+import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { readFileSync, } from "node:fs";
 import { join, } from "node:path";
-import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { ALLOWED_TYPES, initDropZone, isAllowedType, } from "./gallery-upload";
 
 // ── DOM stub ────────────────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ describe("upload-modal partial", () => {
       join(import.meta.dir, "..", "partials", "gallery", "upload-modal.html",),
       "utf8",
     );
-  });
+  },);
 
   test("the form announces the asset:uploaded success event", () => {
     expect(html,).toContain('data-hx-success-event="asset:uploaded"',);

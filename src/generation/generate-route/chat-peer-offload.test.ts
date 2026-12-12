@@ -595,7 +595,7 @@ describe("chat turn — peer offload call site", () => {
       tools: [{
         type: "function" as const,
         function: { name: "roll", description: "roll dice", parameters: {}, },
-      }],
+      },],
       providerName: PROVIDER,
       modelId: "peer-model",
       temperature: 0.4,
@@ -705,7 +705,7 @@ describe("isPeerWireCompatible — pure eligibility guard", () => {
   };
 
   test("plain messages are compatible", () => {
-    expect(isPeerWireCompatible({ messages: [message,], }),).toBe(true,);
+    expect(isPeerWireCompatible({ messages: [message,], },),).toBe(true,);
   });
 
   test("messages with images or tool_calls are incompatible", () => {
@@ -722,9 +722,9 @@ describe("isPeerWireCompatible — pure eligibility guard", () => {
   });
 
   test("non-empty tools are incompatible; an empty list is compatible", () => {
-    expect(isPeerWireCompatible({ messages: [message,], tools: [tool,], }),).toBe(false,);
-    expect(isPeerWireCompatible({ messages: [message,], tools: [], }),).toBe(true,);
-    expect(isPeerWireCompatible({ messages: [message,], tools: undefined, }),).toBe(true,);
+    expect(isPeerWireCompatible({ messages: [message,], tools: [tool,], },),).toBe(false,);
+    expect(isPeerWireCompatible({ messages: [message,], tools: [], },),).toBe(true,);
+    expect(isPeerWireCompatible({ messages: [message,], tools: undefined, },),).toBe(true,);
   });
 
   test("unsupported params are incompatible; temperature and maxTokens are fine", () => {
@@ -733,7 +733,7 @@ describe("isPeerWireCompatible — pure eligibility guard", () => {
       params: { temperature: 0.7, topP: 0.9, },
     },),).toBe(false,);
 
-    expect(isPeerWireCompatible({ messages: [message,], params: { stop: ["\n",], }, }),).toBe(false,);
+    expect(isPeerWireCompatible({ messages: [message,], params: { stop: ["\n",], }, },),).toBe(false,);
     expect(isPeerWireCompatible({
       messages: [message,],
       params: { responseFormat: { type: "json_object", }, },
@@ -749,7 +749,7 @@ describe("isPeerWireCompatible — pure eligibility guard", () => {
       params: { temperature: 0.7, maxTokens: 64, },
     },),).toBe(true,);
 
-    expect(isPeerWireCompatible({ messages: [message,], params: { stream: true, }, }),).toBe(true,);
+    expect(isPeerWireCompatible({ messages: [message,], params: { stream: true, }, },),).toBe(true,);
     expect(isPeerWireCompatible({
       messages: [message,],
       params: { stream: true, temperature: 0.7, maxTokens: 512, },

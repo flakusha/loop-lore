@@ -261,7 +261,7 @@ describe("error paths", () => {
     };
 
     const { feFetch, } = await importFeFetch();
-    const err = await feFetch("/x", { allowNon2xx: true, },).then(() => null, (e: unknown,) => e);
+    const err = await feFetch("/x", { allowNon2xx: true, },).then(() => null, (e: unknown,) => e,);
     expect(err,).toBeInstanceOf(TypeError,);
     expect((err as Error).message,).toBe("Failed to fetch",);
     expect(err,).not.toBeInstanceOf(RangeError,);

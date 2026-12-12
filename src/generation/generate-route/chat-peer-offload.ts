@@ -84,7 +84,7 @@ export function isPeerWireCompatible(input: {
   messages: readonly GenerationMessage[];
   tools?: GenerateRequest["tools"];
   params?: GenerateRequest["params"];
-}): boolean {
+},): boolean {
   for (const message of input.messages) {
     if (message.images !== undefined || message.tool_calls !== undefined) { return false; }
   }
@@ -122,7 +122,7 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
   // The peer wire is `{ role, content }` only, so a turn carrying inline
   // images, tool calls, tools, or unsupported sampling params would be
   // silently mangled outbound. Those stay local.
-  if (!isPeerWireCompatible({ messages: options.messages, tools: options.tools, params: options.params, })) {
+  if (!isPeerWireCompatible({ messages: options.messages, tools: options.tools, params: options.params, },)) {
     return local();
   }
 

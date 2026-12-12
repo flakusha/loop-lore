@@ -24,6 +24,7 @@ import { ModelRole, } from "../../db/enums-core";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { uid, } from "../../utils";
+import { defaultTokenCount, } from "../context-window-config";
 import type { UserApiKeyResolver, } from "../providers/types";
 import type { GenerationMessage, } from "../types";
 import type { GenDeps, } from "./deps";
@@ -135,7 +136,19 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
   // Compact against the budget the assembler actually enforced, not the 32K
   // default: a model with a smaller context window would otherwise pass a
   // prompt the provider rejects straight through.
-  await compactPromptHistory(prompt.messages, prompt.tokenBudget,);
+  const compaction = await compactPromptHistory(prompt.messages, prompt.tokenBudget,);
+  if (compaction.compacted) {
+    let compactedTokenCount = 0;
+    for (const message of prompt.messages) { compactedTokenCount += defaultTokenCount(message.content,); }
+    prompt.tokenCount = compactedTokenCount;
+    prompt.compression = {
+      ...prompt.compression,
+      compacted: true,
+      compactedTokens: compaction.compactedTokens,
+      summary: compaction.summary,
+    };
+  }
+
   log.debug("prompt assembled", { messageCount: prompt.messages.length, },);
 
   // For initial greeting (no parentMessageId), skip generation tracking

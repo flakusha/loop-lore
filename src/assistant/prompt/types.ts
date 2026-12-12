@@ -138,6 +138,8 @@ export interface CompressionMetadata {
   compacted: boolean;
   /** Tokens carried by the messages the compactor summarized away. */
   compactedTokens: number;
+  /** Compaction summary text when `compacted` is true. */
+  summary?: string;
 }
 
 /** */
