@@ -7,6 +7,7 @@
 import { describe, expect, test, } from "bun:test";
 import type { Config, } from "../schema";
 import { createConfigSchema, } from "../schema-class";
+import { envJsonSchema, } from "../schema-class/env-schema";
 import { ENV_MAP, } from "./constants";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
 
@@ -216,6 +217,21 @@ describe("applyEnvironmentOverrides", () => {
     } finally {
       restore();
     }
+  });
+});
+
+// ── envJsonSchema flat-key types ────────────────────────────
+
+describe("envJsonSchema flat types", () => {
+  test("types array, number, boolean and string flat keys from schema defaults", () => {
+    const schema = envJsonSchema();
+    const props = schema.properties as Record<string, { type: unknown }>;
+    expect(props.FEDERATION_SEEDS?.type,).toEqual(["array", "string",],);
+    expect(props.FEDERATION_PEERS?.type,).toEqual(["array", "string",],);
+    expect(props.SERVER_PORT?.type,).toEqual(["number", "string",],);
+    expect(props.FEDERATION_ENABLED?.type,).toEqual(["boolean", "string",],);
+    expect(props.MESH_PSK?.type,).toBe("string",);
+    expect(schema.type,).toBe("object",);
   });
 });
 
