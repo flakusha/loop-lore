@@ -52,15 +52,17 @@ describe("tool registry filtering", () => {
   test("role filter hides tools above the caller's rank", () => {
     const names = (role: string | null,) => filterRegistry({ role, allowWrite: true, },).map((e,) => e.name);
     expect(names("owner",).length,).toBe(TOOL_REGISTRY.length,);
-    expect(names("guest",).length,).toBe(TOOL_REGISTRY.length,);
-    // Every entry declares minRole guest here; a REGISTRY entry with a higher
-    // minRole must drop out — pin that with a synthetic check on the rank rule
-    // via the write filter instead (see below).
-    expect(names(null,).length,).toBe(TOOL_REGISTRY.length,);
+    expect(names("member",).length,).toBe(TOOL_REGISTRY.length,);
+    // Write tools declare minRole member: a guest is denied them even with
+    // an explicit allowWrite grant; read-only entries stay guest-visible.
+    expect(names("guest",),).toEqual(["rtk_run", "web_search", "ast_grep_search", "skills",],);
+    expect(names("guest",),).not.toContain("ctx_call",);
+    expect(names(null,),).toEqual(names("guest",),);
   });
 
   test("task-type filter matches the entry domain", () => {
-    const names = (taskType?: string,) => filterRegistry({ taskType, allowWrite: true, },).map((e,) => e.name);
+    const names = (taskType?: string,) =>
+      filterRegistry({ role: "member", taskType, allowWrite: true, },).map((e,) => e.name);
     expect(names("source-code",),).toEqual(["rtk_run", "ctx_call",],);
     expect(names("web-search",),).toEqual(["web_search",],);
     expect(names("sandbox",),).toEqual(["sandbox_run",],);
@@ -291,9 +293,12 @@ describe("discover_tools chat surface (/tools)", () => {
 
   test("the catalog labels write tools so callers can tell them apart", async () => {
     const { tools, } = createExternalToolCommands(deps,);
-    const result = await tools([], { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],);
+    const result = await tools([], { chatId: "c1", userRole: "member", } as Parameters<typeof tools>[1],);
     const message = result.systemMessage ?? "";
     expect(message,).toContain("ctx_call — source-code (cheap, writes",);
+    expect(message,).toContain("min role member",);
+    const guest = await tools([], { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],);
+    expect(guest.systemMessage ?? "",).not.toContain("ctx_call",);
     expect(message,).toContain("rtk_run — source-code (cheap, read-only",);
   });
 

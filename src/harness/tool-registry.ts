@@ -112,7 +112,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     domain: "source-code",
     cost: "cheap",
     sideEffects: "write",
-    minRole: ChatParticipantRole.Guest,
+    minRole: ChatParticipantRole.Member,
     requiresExternalTools: true,
     discoveryOnly: false,
     vendor: { level: "VENDOR", command: VENDOR_COMMANDS.leanCtx, },
@@ -134,7 +134,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     // Fail closed: ctx_execute runs code, so it mutates sandbox state exactly
     // like ctx_call does — a scoped subagent needs an explicit write grant.
     sideEffects: "write",
-    minRole: ChatParticipantRole.Guest,
+    minRole: ChatParticipantRole.Member,
     requiresExternalTools: true,
     discoveryOnly: false,
     vendor: null,
@@ -154,7 +154,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     domain: "ast-grep",
     cost: "cheap",
     sideEffects: "write",
-    minRole: ChatParticipantRole.Guest,
+    minRole: ChatParticipantRole.Member,
     requiresExternalTools: true,
     discoveryOnly: false,
     vendor: { level: "VENDOR", command: AST_GREP_BINARY, },

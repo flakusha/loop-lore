@@ -3,13 +3,14 @@
 
 # TASK: Principal-aware worktree scope guard
 
-**Status:** Not Started
+**Status:** In Progress
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-harness-rsi-repo-access
 **Tags:** rsi, scope-guard, security
 **Depends on:** `TASK-rsi-scope-resolver-per-principal-kind`
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
+**Progress (2026-12-12):** principal-scope wiring + `toolsForWorktree` write gating implemented in sibling `harness-next-1212` @121881f23 (pending landing); this lane adds write-tool `minRole: member` (guest denied `ctx_call`/`sandbox_run`/`ast_grep_rewrite` even with `allowWrite`) and `ast_grep_search`/`ast_grep_rewrite` in `toolsForWorktree`. AC boxes tick when 121881f23 lands.
 
 **Summary:**
 

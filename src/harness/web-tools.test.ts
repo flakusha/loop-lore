@@ -199,8 +199,12 @@ describe("role gate", () => {
     expect(guest,).toContain(WEB_SEARCH,);
     expect(guest,).not.toContain(SANDBOX_RUN,);
 
+    // Write grant alone is not enough: sandbox_run declares minRole member,
+    // so a guest is denied it even with allowWrite.
     const guestWithWrite = filterRegistry({ role: "guest", allowWrite: true, },).map((entry,) => entry.name);
-    expect(guestWithWrite,).toContain(SANDBOX_RUN,);
+    expect(guestWithWrite,).not.toContain(SANDBOX_RUN,);
+    const memberWithWrite = filterRegistry({ role: "member", allowWrite: true, },).map((entry,) => entry.name);
+    expect(memberWithWrite,).toContain(SANDBOX_RUN,);
   });
 
   test("the write-classified tools are ctx_call and sandbox_run", () => {
