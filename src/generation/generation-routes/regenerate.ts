@@ -8,11 +8,13 @@ import {
   regenIdempotencyKey,
 } from "../../chat/service";
 import type { RegenerateVariantResult, } from "../../chat/service";
+import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../../routes/messages/guards";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
 import { handleGenerate, } from "../generate-route";
@@ -167,6 +169,45 @@ export async function handleRegenerate(
   if (typeof authUserId !== "string") { return authUserId; }
   const access = await checkChatAccess(db, chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  const ageRejection = await enforceAgeGate(db, authUserId,);
+  if (ageRejection) { return ageRejection; }
+
+  let targetActorId: string | undefined;
+  if (input.messageId) {
+    const targetMsg = await db
+      .selectFrom("messages",)
+      .select("actor_id",)
+      .where("id", "=", input.messageId,)
+      .where("chat_id", "=", chatId,)
+      .executeTakeFirst();
+
+    targetActorId = targetMsg?.actor_id;
+  }
+
+  if (!targetActorId) {
+    const participant = await db
+      .selectFrom("chat_participants",)
+      .select("actor_id",)
+      .where("chat_id", "=", chatId,)
+      .where("actor_id", "!=", authUserId,)
+      .limit(1,)
+      .executeTakeFirst();
+
+    targetActorId = participant?.actor_id ?? authUserId;
+  }
+
+  const effectiveConfig = config ?? loadConfig();
+  const consentRejection = await enforceNsfwConsentGate({
+    database: db,
+    config: effectiveConfig,
+    userId: authUserId,
+    chatId,
+    actorId: targetActorId,
+    surface: "send",
+  },);
+
+  if (consentRejection) { return consentRejection; }
 
   // Opt-in story-point spend: caller decides whether the reroll costs a point.
   const chargeErr = await chargeStoryPointsForChat(db, chatId, body, authUserId, "reroll",);

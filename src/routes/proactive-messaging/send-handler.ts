@@ -16,6 +16,7 @@ import { NotificationType, } from "../../db/enums-core";
 import { triggerAutoGeneration, } from "../../generation/auto-gen";
 import { NotificationService, } from "../../notifications/service";
 import { HttpStatus, jsonError, jsonResponse, } from "../http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
 import type { Ctx, } from "./auth";
 import { authorizeProactiveTarget, } from "./auth";
 import { logErr, } from "./schemas";
@@ -41,6 +42,20 @@ export async function sendProactiveHandler(
   const auth = await authorizeProactiveTarget(database, ctx as unknown as Ctx, chatId, actorId,);
   if (typeof auth !== "string") { return auth; }
   const userId = auth;
+
+  const ageRejection = await enforceAgeGate(database, userId,);
+  if (ageRejection) { return ageRejection; }
+
+  const consentRejection = await enforceNsfwConsentGate({
+    database,
+    config,
+    userId,
+    chatId,
+    actorId,
+    surface: "send",
+  },);
+
+  if (consentRejection) { return consentRejection; }
 
   const svc = () => new ProactiveMessagingService(database,);
   try {

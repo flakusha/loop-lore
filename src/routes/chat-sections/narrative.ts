@@ -16,6 +16,7 @@ import { uid, } from "../../utils";
 import { notFound, } from "../../validation/middleware";
 import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, } from "../http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
 import { prepareContentStorage, } from "../messages/post";
 import { requireChatAccess, } from "./access";
 import { type HandlerOpts, } from "./types";
@@ -55,6 +56,20 @@ export function narrativeRoutes(opts: HandlerOpts, prefix = "/api",) {
             .executeTakeFirst();
 
           if (!section) { return notFound("Section not found in this chat",); }
+
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
+
+          const consentRejection = await enforceNsfwConsentGate({
+            database,
+            config,
+            userId,
+            chatId,
+            actorId: userId,
+            surface: "send",
+          },);
+
+          if (consentRejection) { return consentRejection; }
 
           const body = ctx.body as { text: string };
           const profanityEnabled = (await getConfigValue(database, "profanity_filter",)) === "true";

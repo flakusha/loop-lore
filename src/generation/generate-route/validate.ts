@@ -11,10 +11,12 @@
 
 import type { Kysely, } from "kysely";
 import { checkChatAccess, } from "../../chat/service";
+import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import type { RateLimiter, } from "../../middleware/rate-limit";
 import { forbiddenResponse, jsonError, notFoundResponse, requireUserId, } from "../../routes/http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../../routes/messages/guards";
 import { storyStateIsPaused, } from "../auto-gen/cascade-pause-watcher";
 import {
   acquireConcurrency,
@@ -87,6 +89,21 @@ export async function validateGenerateRequest({
   if (typeof authUserId !== "string") { return authUserId; }
   const access = await checkChatAccess(database, input.chatId, authUserId, userRole,);
   if (!access.ok) { return forbiddenResponse(); }
+
+  const ageRejection = await enforceAgeGate(database, authUserId,);
+  if (ageRejection) { return ageRejection; }
+
+  const effectiveConfig = config ?? loadConfig();
+  const consentRejection = await enforceNsfwConsentGate({
+    database,
+    config: effectiveConfig,
+    userId: authUserId,
+    chatId: input.chatId,
+    actorId: input.actorId,
+    surface: "send",
+  },);
+
+  if (consentRejection) { return consentRejection; }
 
   // Per-chat hold: a paused chat refuses NEW generations. In-flight ones
   // run to completion (the cascade watcher aborts its own depths; the

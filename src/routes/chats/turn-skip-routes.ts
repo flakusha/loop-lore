@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, } from "elysia";
+import { checkChatAccess, } from "../../chat/service";
 import { recordTurnSkip, } from "../../chat/service/crud/turn-skip";
 import { isLlmGenerationConfigured, triggerAutoGeneration, } from "../../generation/auto-gen";
 import { createRateLimiter, rateLimitHeaders, } from "../../middleware/rate-limit";
@@ -12,6 +13,7 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -53,6 +55,26 @@ export function turnSkipRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (!limit.allowed) {
             return new Response(null, { status: HttpStatus.TooManyRequests, headers: rateLimitHeaders(limit,), },);
           }
+
+          const access = await checkChatAccess(database, id, userId, userRole,);
+          if (!access.ok) {
+            const status = access.error.code === "not_found" ? HttpStatus.NotFound : HttpStatus.Forbidden;
+            return jsonError(access.error.message, status, access.error.code as never,);
+          }
+
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
+
+          const consentRejection = await enforceNsfwConsentGate({
+            database,
+            config,
+            userId,
+            chatId: id,
+            actorId: body.actorId ?? userId,
+            surface: "send",
+          },);
+
+          if (consentRejection) { return consentRejection; }
 
           const result = await recordTurnSkip(database, {
             chatId: id,
