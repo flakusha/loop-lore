@@ -17,6 +17,7 @@ import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
+import { MAX_AGENT_PATCH_BYTES, } from "./commit";
 import { agentApiRoutes, } from "./router";
 import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
 
@@ -272,6 +273,23 @@ describe("POST /agent/commit", () => {
     );
 
     expect(res.status,).toBe(422,);
+    expect(seen.length,).toBe(0,);
+  });
+
+  test("a patch over the default cap is refused with the cap named", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const res = await post(
+      makeApp(fakeRun(success, seen,), {}, { diff: "x".repeat(MAX_AGENT_PATCH_BYTES + 1,), },),
+      raw,
+      worktreeId,
+      { message: "fix: lane", },
+    );
+
+    expect(res.status,).toBe(422,);
+    const body = await res.json() as { data: { bytes: number; limit: number } };
+    expect(body.data.limit,).toBe(MAX_AGENT_PATCH_BYTES,);
+    expect(body.data.bytes,).toBe(MAX_AGENT_PATCH_BYTES + 1,);
     expect(seen.length,).toBe(0,);
   });
 
