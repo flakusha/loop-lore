@@ -130,7 +130,7 @@ export async function bootstrapPeersFromConfig({
 
     const existing = await database
       .selectFrom("mesh_peers",)
-      .select("state", "shared_token_enc",)
+      .select(["state", "shared_token_enc",],)
       .where("origin", "=", origin,)
       .executeTakeFirst();
 
