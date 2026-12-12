@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Unit tests for LLM prompt-template rendering (FEAT-065-LLM): static
  * sections, variable substitution, enabled filtering, system prompt pick,
@@ -9,6 +8,7 @@
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
+import { MessageRole, MessageStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { LlmTemplatePayload, } from "../../generation/template-types";
 import { createTestDb, } from "../../test-utils/create-test-db";
@@ -302,11 +302,13 @@ describe("assembleFromTemplate", () => {
         { id: "msg-4", role: MessageRole.Assistant, content: `turn-4 ${"d".repeat(190,)}`, },
       ];
 
-      for (const turn of turns) {
+      // chatHistory only reads Confirmed turns, ordered by created_at.
+      for (const [i, turn,] of turns.entries()) {
         await insertMessages(db, chatId, actorId, turn.role, turn.content, {
           id: turn.id,
           status: MessageStatus.Confirmed,
           visibility: MessageVisibility.Visible,
+          created_at: new Date(Date.UTC(2025, 0, 1, 0, 0, i,),).toISOString(),
         },);
       }
 

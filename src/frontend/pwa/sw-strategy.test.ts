@@ -14,7 +14,13 @@ import {
   strategyFor,
   SW_CACHE_VERSION,
   VIEW_NETWORK_TIMEOUT_MS,
+  slowServerResponse,
+  viewFailureKind,
 } from "./sw-strategy";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 const ORIGIN = "https://loop-lore.example";
 
@@ -62,7 +68,32 @@ describe("classifyRequest — /views HTML → network-first with offline fallbac
 
   test("strategy is network-first with offline-page fallback", () => {
     expect(strategyFor("view",),).toBe("network-first-offline-page",);
-    expect(VIEW_NETWORK_TIMEOUT_MS,).toBeGreaterThan(0,);
+  });
+
+  test("the view timeout is 10s", () => {
+    expect(VIEW_NETWORK_TIMEOUT_MS,).toBe(10_000,);
+  });
+
+  test("a timeout classifies as slow-server, a rejection as offline", () => {
+    expect(viewFailureKind(true,),).toBe("slow-server",);
+    expect(viewFailureKind(false,),).toBe("offline",);
+  });
+
+  test("a slow server gets a retryable 504 fallback, NOT the offline page", async () => {
+    const res = slowServerResponse(`${ORIGIN}/views/chat-list`,);
+    expect(res.status,).toBe(504,);
+    expect(res.headers.get("Cache-Control",),).toBe("no-store",);
+    expect(res.headers.get("Retry-After",),).toBe("5",);
+    const body = await res.text();
+    expect(body,).toContain(`href="${ORIGIN}/views/chat-list"`,);
+    expect(body,).toContain("Retry",);
+  });
+
+  test("the slow-server fallback escapes the URL it links to", async () => {
+    const res = slowServerResponse(`${ORIGIN}/views/x?a="<b>`,);
+    const body = await res.text();
+    expect(body,).not.toContain(`"<b>`,);
+    expect(body,).toContain("&quot;&lt;b&gt;",);
   });
 });
 

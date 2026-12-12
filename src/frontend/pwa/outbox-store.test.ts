@@ -170,14 +170,15 @@ describe("outbox store — drain", () => {
 
   test("a 400 drops immediately as poison on round 1", async () => {
     const store = createOutbox({ storage: fakeStorage(), },);
-    const [queued,] = enqueueTwo(store,);
+    const queued = enqueueTwo(store,);
     const report = await store.drain(async () => ({ ok: false, status: 400, }));
 
-    expect(report.dropped,).toEqual([
-      { entry: queued, reason: "poison", status: 400, },
-    ],);
+    // A poison 4xx drops only that entry but the round keeps draining, so a
+    // send that rejects EVERY entry drops both.
+    expect(report.dropped.map((d,) => d.entry.id),).toEqual(queued.map((e,) => e.id),);
+    expect(report.dropped.every((d,) => d.reason === "poison" && d.status === 400),).toBe(true,);
 
-    expect(store.depth(),).toBe(1,); // only the poisoned entry left the queue
+    expect(store.depth(),).toBe(0,);
   });
 
   test("a 429 is transient: counts an attempt and pauses instead of poisoning", async () => {

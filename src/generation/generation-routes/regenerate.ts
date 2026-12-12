@@ -186,6 +186,9 @@ export async function handleRegenerate(
   }
 
   if (!targetActorId) {
+    // Not taken: require `messageId` for regenerate so the consent check
+    // always targets the regenerated character; deferred because it changes
+    // the API contract for callers.
     const participant = await db
       .selectFrom("chat_participants",)
       .select("actor_id",)

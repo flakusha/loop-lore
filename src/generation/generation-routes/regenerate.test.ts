@@ -137,7 +137,7 @@ describe("handleRegenerate - age gate", () => {
     expect(deniedBody.code,).toBe("consent_required",);
     expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
 
-    await recordNsfwConsent(testDb, USER, "global", null, "1.0",);
+    await recordNsfwConsent({ database: testDb, chatId: CHAT, userId: USER, action: "given", },);
 
     const allowed = await handleRegenerate(
       { chatId: CHAT, },

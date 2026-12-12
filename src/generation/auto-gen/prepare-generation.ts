@@ -142,7 +142,8 @@ export async function prepareGeneration(opts: PrepareGenerationOpts,): Promise<P
     for (const message of prompt.messages) { compactedTokenCount += defaultTokenCount(message.content,); }
     prompt.tokenCount = compactedTokenCount;
     prompt.compression = {
-      ...prompt.compression,
+      droppedTokens: prompt.compression?.droppedTokens ?? 0,
+      droppedSections: prompt.compression?.droppedSections ?? [],
       compacted: true,
       compactedTokens: compaction.compactedTokens,
       summary: compaction.summary,

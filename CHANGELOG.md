@@ -110,6 +110,14 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 - **Content-version batch refresh pages by key instead of by offset** — the refresh scanned rows with OFFSET/LIMIT, which skipped or repeated rows when the scanned set changed between pages; it now pages on the primary key (`id`) with a `>` cursor, so every row is visited exactly once.
 - **The world-scoping helper no longer claims to cover UPDATE and DELETE** — `worldScoped` builds a SELECT only; the module doc now says so and points at the explicit `where("world_id", …)` that the UPDATE/DELETE call sites use.
 - **The service worker no longer runtime-caches a dead `/components/` prefix** — no network route serves that prefix (components ship as partials), so the entry was removed from the runtime cache prefix list; `/css/`, `/img/` and `/locales/` remain.
+- **A slow server no longer looks like an offline server** — the service worker treated a view-load timeout as a network failure and showed the offline page; a timeout now returns a "server too slow" page with a Retry link (504, `Retry-After`), only a real network failure falls back to the offline page, and the view timeout is raised from 5 s to 10 s.
+
+- **The newest chat-history turn is never cut mid-turn** — when the token budget cannot hold it, the turn is now dropped whole (history may become empty) instead of being head-truncated; partial cutting is documented as an experimental option, not implemented.
+
+- **Prompt compaction can no longer grow the prompt** — history compaction is skipped when the summary would be larger than the messages it replaces.
+
+- **Visual-novel generation and background sends enforce NSFW consent** — `vn/generate-*` routes now run the age and consent gates after the access check, and scheduled and branch-merge continuation paths run the consent gate beside the existing age gate; all sites use the shared gate helpers, and chat creation now uses the shared age gate too.
+
 - **Every message-writing route now enforces the age gate and NSFW consent** — generate, regenerate, turn-skip, proactive send and section-narrative routes previously skipped the checks the main send path runs, so a minor or a user without NSFW consent could obtain generated content through them. Gates run after the access check, with the same status and error codes as the main path. Regenerate resolves the target character from the message being regenerated, falling back to the first non-user participant.
 
 - **A nested static-asset change now refreshes the per-instance output dir** — the boot-time staleness check compared only top-level files, so a release that changed only `img/`, `css/components/`, `locales/` or another nested directory left the instance serving (and the service worker pinning) the old copy; the check now walks the source tree recursively and re-copies when any nested file is missing or newer. Files deleted from the source are still not pruned from the output dir.

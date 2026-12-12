@@ -53,7 +53,8 @@ describe("web app manifest", () => {
     expect(sizes,).toContain("512x512",);
     for (const icon of manifest.icons ?? []) {
       expect(icon.type,).toBe("image/png",);
-      expect(["any", "maskable",],).toContain(icon.purpose,);
+      const { purpose, } = icon;
+      expect(purpose === "any" || purpose === "maskable",).toBe(true,);
     }
   });
 

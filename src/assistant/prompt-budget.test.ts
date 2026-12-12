@@ -161,7 +161,9 @@ describe("compactPromptHistory", () => {
   });
 
   test("over budget replaces older messages with a system summary", async () => {
-    const original = Array.from({ length: 12, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
+    // 30 short older messages so the capped extractive summary is genuinely
+    // smaller than the window it replaces (operator: compaction must shrink).
+    const original = Array.from({ length: 30, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
     const messages = [...original,];
     const result = await compactPromptHistory(messages, 100,);
     expect(result.compacted,).toBe(true,);
@@ -169,13 +171,13 @@ describe("compactPromptHistory", () => {
     // Summary + last 10 kept.
     expect(messages.length,).toBe(11,);
     expect(messages[0]?.role,).toBe("system",);
-    expect(messages[10]?.content,).toBe(original[11]?.content,);
+    expect(messages[10]?.content,).toBe(original[29]?.content,);
     expect(result.summary,).toContain("m0",);
   });
 
   test("compactedTokens equals the total tokens removed from the list", async () => {
     const compactor = new ContextCompactor({ threshold: 0.85, keepLast: 10, },);
-    const messages = Array.from({ length: 12, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
+    const messages = Array.from({ length: 30, }, (_, i,) => msg("user", `m${i} ${"x".repeat(500,)}`,),);
     const before = compactor.totalTokens(messages,);
     const result = await compactPromptHistory(messages, 100,);
     const after = compactor.totalTokens(messages,);
@@ -183,6 +185,18 @@ describe("compactPromptHistory", () => {
     // Net removal clamped at 0: the extractive summary can outweigh the
     // few (here: two) messages it replaces.
     expect(result.compactedTokens,).toBe(Math.max(0, before - after,),);
+  });
+
+  test("bails out when the compacted result would grow the prompt", async () => {
+    // Two short older messages: the extractive summary (head+tail+ellipsis)
+    // costs more than the segments it replaces, so compaction must refuse.
+    const messages = Array.from({ length: 12, }, () => msg("user", "y".repeat(20,),),);
+    const snapshot = [...messages,];
+    const result = await compactPromptHistory(messages, 30,);
+    expect(result.compacted,).toBe(false,);
+    expect(result.compactedTokens,).toBe(0,);
+    expect(result.summary,).toBeUndefined();
+    expect(messages,).toEqual(snapshot,);
   });
 });
 
@@ -227,11 +241,9 @@ describe("dropOverBudgetSections — registry parity", () => {
   });
 });
 
-// Partial trimming: an oversized boundary message is split, never dropped
-// whole, and the newest turn is never sacrificed for older text.
+// Operator decision A: turns are dropped whole, oldest first; the newest
+// turn is NEVER partially cut — history may become empty.
 describe("trimHistoryToBudget", () => {
-  const MARKER = "…[truncated]\n";
-
   type Entry = { message: GenerationMessage; section: PromptSectionReport };
 
   function history(content: string, role: GenerationMessage["role"] = "user",): Entry {
@@ -281,7 +293,7 @@ describe("trimHistoryToBudget", () => {
     expect(res.droppedSections,).toEqual(["chatHistory",],);
   });
 
-  test("one droppedSections entry per dropped turn; none for partial trims", () => {
+  test("one droppedSections entry per dropped turn, including the newest", () => {
     const entries = [
       history("a".repeat(400,),),
       history("b".repeat(400,), "assistant",),
@@ -297,106 +309,36 @@ describe("trimHistoryToBudget", () => {
     expect(res.droppedSections,).toEqual(["chatHistory", "chatHistory",],);
     expect(sections.filter((sec,) => sec.dropped).length,).toBe(2,);
 
-    // Partial trimming only: the boundary turn is split, not dropped.
+    // The newest turn is dropped WHOLE when it alone exceeds the budget —
+    // never partially cut (operator decision A).
     const single = lockstep([history(`NEWEST-${"n".repeat(1_996,)}`, "assistant",),],);
-    const partial = trimHistoryToBudget(single.messages, single.sections, single.total, 100,);
-    expect(partial.droppedSections,).toEqual([],);
+    const res2 = trimHistoryToBudget(single.messages, single.sections, single.total, 100,);
+    expect(res2.droppedSections,).toEqual(["chatHistory",],);
   });
 
-  test("partially trims an oversized newest turn instead of dropping it", () => {
+  test("newest turn too large for the budget → history empty, no partial content", () => {
     const newest = history(`NEWEST-${"n".repeat(1_996,)}`, "assistant",);
     const original = newest.message.content;
     const { messages, sections, total, } = lockstep([newest,],);
 
     const res = trimHistoryToBudget(messages, sections, total, 100,);
 
-    expect(sections[0]?.dropped,).toBe(false,);
-    const content = messages[0]!.content;
-    expect(content.startsWith(MARKER,),).toBe(true,);
-    expect(content.length,).toBeGreaterThan(MARKER.length,);
-    expect(original.endsWith(content.slice(MARKER.length,),),).toBe(true,);
-    expect(sections[0]!.tokens,).toBe(estimateTokens(content,),);
-    expect(sections[0]!.chars,).toBe(content.length,);
-    expect(res.totalTokens,).toBeLessThanOrEqual(100,);
+    expect(sections[0]?.dropped,).toBe(true,);
+    expect(messages[0]?.content,).toBe(original,); // untouched, not truncated
+    expect(res.droppedSections,).toEqual(["chatHistory",],);
+    expect(res.droppedTokens,).toBe(total,);
+    expect(res.totalTokens,).toBe(0,);
   });
-
-  test("keeps only the marker when the budget holds just the marker", () => {
-    const markerTokens = estimateTokens(MARKER,);
-    const { messages, sections, total, } = lockstep([history("x".repeat(4_000,),),],);
-
-    const res = trimHistoryToBudget(messages, sections, total, markerTokens,);
-
-    expect(messages[0]!.content.startsWith(MARKER,),).toBe(true,);
-    expect(sections[0]!.tokens,).toBeLessThanOrEqual(markerTokens,);
-    expect(res.totalTokens,).toBeLessThanOrEqual(markerTokens,);
-  });
-
-  test("never splits a surrogate pair when trimming", () => {
-    const { messages, sections, total, } = lockstep([history("🙂".repeat(100,),),],);
-
-    trimHistoryToBudget(messages, sections, total, 10,);
-
-    const content = messages[0]!.content;
-    const lone = /(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF]))|(?:(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/;
-    expect(lone.test(content,),).toBe(false,);
-    expect(content.startsWith(MARKER,),).toBe(true,);
-  });
-
-  // The runtime may lack Intl.Segmenter; the codepoint fallback cannot keep
-  // clusters whole, so these assert cluster safety only when it exists.
-  const graphemeTest = typeof Intl.Segmenter === "function" ? test : test.skip;
-
-  function graphemeBoundaries(text: string,): Set<number> {
-    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme", },);
-    const boundaries = new Set<number>();
-    for (const segment of segmenter.segment(text,)) { boundaries.add(segment.index,); }
-    boundaries.add(text.length,);
-    return boundaries;
-  }
-
-  function expectWholeGraphemeTail(original: string, content: string,): void {
-    expect(content.startsWith(MARKER,),).toBe(true,);
-    const tail = content.slice(MARKER.length,);
-    expect(original.endsWith(tail,),).toBe(true,);
-    expect(graphemeBoundaries(original,).has(original.length - tail.length,),).toBe(true,);
-  }
-
-  graphemeTest("never splits a ZWJ family emoji", () => {
-    const original = "👨‍👩‍👧‍👦".repeat(100,);
-    const { messages, sections, total, } = lockstep([history(original,),],);
-
-    trimHistoryToBudget(messages, sections, total, 100,);
-
-    expectWholeGraphemeTail(original, messages[0]!.content,);
-  },);
-
-  graphemeTest("never splits a flag emoji", () => {
-    const original = "🇩🇪".repeat(100,);
-    const { messages, sections, total, } = lockstep([history(original,),],);
-
-    trimHistoryToBudget(messages, sections, total, 50,);
-
-    expectWholeGraphemeTail(original, messages[0]!.content,);
-  },);
-
-  graphemeTest("never leaves a combining accent without its base", () => {
-    const original = "e\u0301".repeat(100,);
-    const { messages, sections, total, } = lockstep([history(original,),],);
-
-    trimHistoryToBudget(messages, sections, total, 30,);
-
-    expectWholeGraphemeTail(original, messages[0]!.content,);
-  },);
 
   // Documents the over-budget residual: rank-0 non-history sections are
-  // immune, so the invariant is max(budget, nonHistory + marker), not budget.
+  // immune, so the invariant is max(budget, nonHistory), not budget.
   test("can exceed the budget when non-history alone does", () => {
     const system = section("system", 300,);
     const { messages, sections, total, } = lockstep([history("x".repeat(4_000,),),], [system,],);
 
     const res = trimHistoryToBudget(messages, sections, total, 100,);
 
-    expect(res.totalTokens,).toBe(300 + estimateTokens(MARKER,),);
+    expect(res.totalTokens,).toBe(300,);
     expect(res.totalTokens,).toBeGreaterThan(100,);
     expect(sections[0],).toEqual(system,);
   });
@@ -415,9 +357,9 @@ describe("trimHistoryToBudget", () => {
     expect(sections[0]?.dropped,).toBe(true,);
     expect(messages[0]?.content,).toBe(dropped.message.content,);
     expect(sections[1]?.dropped,).toBe(true,);
-    expect(sections[2]?.dropped,).toBe(false,);
-    expect(messages[2]!.content.startsWith(MARKER,),).toBe(true,);
-    expect(res.totalTokens,).toBeLessThanOrEqual(50,);
+    expect(sections[2]?.dropped,).toBe(true,);
+    expect(messages[2]?.content,).toBe("c".repeat(400,),);
+    expect(res.totalTokens,).toBe(0,);
     const emitted = sections.filter((s,) => !s.dropped).reduce((sum, s,) => sum + s.tokens, 0,);
     expect(res.totalTokens,).toBe(emitted,);
   });
@@ -433,18 +375,17 @@ describe("trimHistoryToBudget", () => {
   });
 
   // Rank-0 sections cannot be dropped, so when they alone exceed the budget
-  // trimming reduces history to the bare marker and the excess remains — the
-  // precondition `compression.overBudgetTokens` surfaces.
-  test("non-history sections alone over budget leave the marker and the excess", () => {
-    const markerTokens = estimateTokens(MARKER,);
+  // history is dropped whole and the excess remains — the precondition
+  // `compression.overBudgetTokens` surfaces.
+  test("non-history sections alone over budget drop history and leave the excess", () => {
     const nonHistory = section("system", 300,);
     const { messages, sections, total, } = lockstep([history("n".repeat(4_000,),),], [nonHistory,],);
 
     const res = trimHistoryToBudget(messages, sections, total, 100,);
 
     expect(res.totalTokens,).toBeGreaterThan(100,);
-    expect(res.totalTokens,).toBe(300 + markerTokens,);
-    expect(messages[1]!.content,).toBe(MARKER,);
-    expect(sections[1]?.dropped,).toBe(false,);
+    expect(res.totalTokens,).toBe(300,);
+    expect(sections[1]?.dropped,).toBe(true,);
+    expect(messages[1]?.content,).toBe("n".repeat(4_000,),);
   });
 });

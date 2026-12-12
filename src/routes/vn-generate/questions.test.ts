@@ -12,12 +12,15 @@
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
+import { initAgeGate, } from "../../age-gate/controller";
 import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
+import { AgeGateMode, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, LLMProvider, } from "../../generation/providers/types";
 import { createLogger, } from "../../logger";
+import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { VN_QUESTIONS_PROMPT, } from "../../prompts/vn";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import {
@@ -252,6 +255,62 @@ describe("questionsRoutes", () => {
     const res = await post(makeApp(ownerId,), { sceneIndex: 0, }, "no-such-chat",);
 
     expect(res.status,).toBe(403,);
+    expect(capturedRequest,).toBeNull();
+  });
+
+  test("an unpassed minor is refused by the age gate before generation", async () => {
+    initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+    try {
+      const res = await post(makeApp(ownerId,), { sceneIndex: 0, },);
+
+      expect(res.status,).toBe(403,);
+      const body = await res.json() as { error: string };
+      expect(body.error,).toBe("Age gate not passed",);
+      expect(capturedRequest,).toBeNull();
+    } finally {
+      initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+    }
+  });
+
+  test("NSFW consent gate denies without consent and allows after consent", async () => {
+    const nsfwConfig = createConfigSchema().defaults as Config;
+    nsfwConfig.generation.defaultProvider = PROVIDER_NAME;
+    nsfwConfig.generation.defaultModels[PROVIDER_NAME] = "stub-model";
+    nsfwConfig.nsfw.allowNsfw = true;
+    nsfwConfig.nsfw.consentRequired = true;
+    const nsfwApp = new Elysia({ name: "test-vn-questions-nsfw", },)
+      .derive(() => ({ userId: ownerId, userRole: "member", }))
+      .group("/api/chats", (app,) => app.use(questionsRoutes({ database: db, config: nsfwConfig, },),),);
+
+    // The actor the generation targets must be NSFW-rated for the consent
+    // verdict to be consulted at all.
+    await db.updateTable("actors",)
+      .set({ content_rating: "nsfw_mild", },)
+      .where("id", "=", ownerId,)
+      .execute();
+
+    const denied = await post(nsfwApp, { sceneIndex: 0, },);
+    expect(denied.status,).toBe(403,);
+    const deniedBody = await denied.json() as { code?: string };
+    expect(deniedBody.code,).toBe("consent_required",);
+    expect(capturedRequest,).toBeNull();
+
+    await recordNsfwConsent({ database: db, chatId, userId: ownerId, action: "given", },);
+
+    const allowed = await post(nsfwApp, { sceneIndex: 0, },);
+    expect(allowed.status,).toBe(200,);
+  });
+
+  test("empty actor (no participants) passes the gates — assembly fails later, no 403", async () => {
+    // firstChatActorId returns "" for a participant-less chat; the consent
+    // gate treats an unknown actor as SFW and passes, so the request reaches
+    // generation (which then fails in the assembler, SERVER_ERROR — not 403).
+    const emptyChatId = await insertChats(db, "Empty chat", ownerId, { type: "group", mode: "vn", } as never,);
+    const res = await post(makeApp(ownerId,), { sceneIndex: 0, }, emptyChatId,);
+
+    expect(res.status,).toBe(500,);
+    const body = await res.json() as { code?: string };
+    expect(body.code,).toBe("SERVER_ERROR",);
     expect(capturedRequest,).toBeNull();
   });
 });

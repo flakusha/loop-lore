@@ -13,6 +13,7 @@ import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { recordNsfwConsent, } from "../../middleware/nsfw-gate/consent-ledger";
 import { createTestDb, resetTestDb, } from "../../test-utils/create-test-db";
+import { insertChatOwners, } from "../../test-utils/insert-helpers";
 import { narrativeRoutes, } from "./narrative";
 
 let testDb: Kysely<DB>;
@@ -65,6 +66,9 @@ beforeEach(async () => {
     created_by: USER,
   },).execute();
 
+  // post-cutover owner predicate: a chat_owners row, not chat_participants.
+  await insertChatOwners(testDb, CHAT, USER,);
+
   await testDb.insertInto("chat_participants",).values({
     chat_id: CHAT,
     actor_id: USER,
@@ -74,8 +78,8 @@ beforeEach(async () => {
   await testDb.insertInto("chat_sections",).values({
     id: SECTION,
     chat_id: CHAT,
-    title: "Act 1",
-    position: 0,
+    label: "Act 1",
+    sort_index: 0,
   },).execute();
 },);
 
@@ -102,7 +106,7 @@ describe("chat-sections narrativeRoutes - age gate", () => {
         .execute();
 
       const allowed = await app.handle(makeReq(),);
-      expect(allowed.status,).toBe(201,);
+      expect(allowed.status,).toBe(200,);
     } finally {
       initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
     }
@@ -139,9 +143,9 @@ describe("chat-sections narrativeRoutes - age gate", () => {
     expect(deniedBody.code,).toBe("consent_required",);
     expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
 
-    await recordNsfwConsent(testDb, USER, "global", null, "1.0",);
+    await recordNsfwConsent({ database: testDb, chatId: CHAT, userId: USER, action: "given", },);
 
     const allowed = await app.handle(makeReq(),);
-    expect(allowed.status,).toBe(201,);
+    expect(allowed.status,).toBe(200,);
   });
 });

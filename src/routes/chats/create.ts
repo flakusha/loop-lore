@@ -2,8 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { type Context, Elysia, } from "elysia";
-import { getRuntimeConfig, } from "../../age-gate/controller";
-import { getStatus, } from "../../age-gate/service";
 import { createChat, getChatSetupTemplate, } from "../../chat/service";
 import type { TranslatorFn, } from "../../i18n/types";
 import { canAccessNsfw, getActorContentRating, isNsfwRating, } from "../../middleware/nsfw-gate";
@@ -17,6 +15,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
+import { enforceAgeGate, } from "../messages/guards";
 import { seedWelcomeMessages, } from "./create-seed";
 import { resolveVariantOverrides, } from "./create-variant";
 import type { HandlerOpts, } from "./types";
@@ -34,22 +33,6 @@ interface AuthContext {
 type Ctx = Context & AuthContext;
 
 // ── Helpers (extracted for cognitive complexity) ────────────
-
-/**
- * @param database
- * @param userId
- */
-async function checkAgeGate(database: HandlerOpts["database"], userId: string,): Promise<Response | null> {
-  const config = getRuntimeConfig();
-  const user = await database
-    .selectFrom("users",)
-    .select(["birth_date", "age_gate_accepted_at",],)
-    .where("id", "=", userId,)
-    .executeTakeFirst();
-
-  const st = getStatus(config, user ?? null,);
-  return st.hasPassed ? null : forbidden("Age gate not passed",);
-}
 
 /**
  * @param ctx
@@ -148,7 +131,7 @@ export function createRoutes(opts: HandlerOpts, prefix = "/api",) {
             return forbidden(c.t?.("errors.forbidden",) ?? "Forbidden",);
           }
 
-          const ageError = await checkAgeGate(database, userId,);
+          const ageError = await enforceAgeGate(database, userId,);
           if (ageError) { return ageError; }
 
           const body = ctx.body as typeof ChatCreateBody.static;

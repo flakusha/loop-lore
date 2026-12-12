@@ -16,6 +16,8 @@ import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { forbidden, } from "../../validation/middleware";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
+import { firstChatActorId, } from "./target-actor";
 import type { ChoiceGenerationResult, GenerateChoicesBody, VnGenerateRouteOpts, } from "./types";
 
 /** */
@@ -149,6 +151,23 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
           const { id: chatId, } = ctx.params as { id: string };
           const access = await checkChatAccess(database, chatId, userId, ctx.userRole as string | null,);
           if (!access.ok) { return forbidden(); }
+
+          // Send-time gates, same order as messages/send-intake.ts: age,
+          // then NSFW consent, against the character actor the generation
+          // targets — before any generation or persistence.
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
+
+          const consentRejection = await enforceNsfwConsentGate({
+            database,
+            config: opts.config,
+            userId,
+            chatId,
+            actorId: await firstChatActorId(database, chatId,),
+            surface: "send",
+          },);
+
+          if (consentRejection) { return consentRejection; }
 
           const body = ctx.body as GenerateChoicesBody;
 

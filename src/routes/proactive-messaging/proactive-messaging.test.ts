@@ -654,7 +654,7 @@ describe("proactive messaging — CRUD/check/record endpoints", () => {
     expect(deniedBody.code,).toBe("consent_required",);
     expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
 
-    await recordNsfwConsent(db, userId, "global", null, "1.0",);
+    await recordNsfwConsent({ database: db, chatId: chat, userId, action: "given", },);
 
     // After consent, passes the NSFW gate and reaches checkShouldMessage (409 when not enabled/due).
     const passed = await app.handle(makeReq(),);

@@ -250,7 +250,7 @@ describe("chats turn-skip-routes", () => {
     expect(deniedBody.code,).toBe("consent_required",);
     expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
 
-    await recordNsfwConsent(db, OWNER_ID, "global", null, "1.0",);
+    await recordNsfwConsent({ database: db, chatId: nsfwChatId, userId: OWNER_ID, action: "given", },);
 
     const allowed = await app.handle(makeReq(),);
     expect(allowed.status,).toBe(200,);

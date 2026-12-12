@@ -54,9 +54,50 @@ export function cacheName(): string {
   return `${CACHE_NAME_PREFIX}-${SW_CACHE_VERSION}`;
 }
 
-/** Max milliseconds the SW waits for a `/views` HTML response before falling back. */
-export const VIEW_NETWORK_TIMEOUT_MS = 5000;
+/**
+ * Max milliseconds the SW waits for a `/views` HTML response before falling
+ * back. 10s (raised from 5s): view HTML is server-rendered and can exceed 5s
+ * under load on a cold instance, where the shorter window turned a slow
+ * server into a false "offline" page. Single source of truth — no other
+ * bundle or config mirrors this value.
+ */
+export const VIEW_NETWORK_TIMEOUT_MS = 10_000;
 
+/** Why a view load fell back: the server was slow, or the network is gone. */
+export type ViewFailureKind = "slow-server" | "offline";
+
+/**
+ * Classify a failed view fetch. Our own timeout abort means the network was
+ * up but the server answered too slowly (retryable); any other rejection —
+ * fetch refused, DNS failure, device offline — is a genuine network failure.
+ * @param timedOut - `true` when the {@link VIEW_NETWORK_TIMEOUT_MS} timer fired
+ * @returns the failure kind driving the fallback response
+ */
+export function viewFailureKind(timedOut: boolean,): ViewFailureKind {
+  return timedOut ? "slow-server" : "offline";
+}
+
+/**
+ * Retryable "server too slow" fallback for a top-level view navigation —
+ * deliberately NOT the offline page: the network works, the server was just
+ * slow. Carries a Retry link back to the requested view.
+ * @param url - the view URL the user asked for
+ * @returns a 504 HTML response with a retry action
+ */
+export function slowServerResponse(url: string,): Response {
+  const href = url.replaceAll('"', "&quot;",).replaceAll("<", "&lt;",).replaceAll(">", "&gt;",);
+  const html =
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Server too slow</title></head><body><main><h1>The server is taking too long</h1><p>The network is fine — the page just did not load in time. <a href="${href}">Retry</a></p></main></body></html>`;
+
+  return new Response(html, {
+    status: 504,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Retry-After": "5",
+      "Cache-Control": "no-store",
+    },
+  },);
+}
 /**
  * Public static shell precached at install. Bare bundle names (`/alpine-init.js`)
  * are served under the requested URL by the server's hashed-variant fallback,

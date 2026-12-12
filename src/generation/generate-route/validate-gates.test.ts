@@ -65,6 +65,7 @@ beforeEach(async () => {
       actor_type: "user",
       display_name: "G",
       agent_type: "none",
+      content_rating: "sfw",
       settings: "{}",
       row_version: 0,
       import_spec: "{}",
@@ -74,7 +75,7 @@ beforeEach(async () => {
       actor_type: "character",
       display_name: "Char",
       agent_type: "ai",
-      content_rating: "nsfw_mild",
+      content_rating: "sfw",
       settings: "{}",
       row_version: 0,
       import_spec: "{}",
@@ -129,6 +130,11 @@ describe("validateGenerateRequest - age & NSFW consent gates", () => {
 
   test("NSFW consent gate DENIES missing consent with 403 and ALLOWS after consent", async () => {
     const config = makeNsfwConfig();
+    await testDb.updateTable("actors",)
+      .set({ content_rating: "nsfw_mild", },)
+      .where("id", "=", ACTOR,)
+      .execute();
+
     await testDb.updateTable("users",)
       .set({ birth_date: "1990-01-01", age_gate_accepted_at: "2024-01-01T00:00:00.000Z", },)
       .where("id", "=", USER,)
@@ -147,7 +153,7 @@ describe("validateGenerateRequest - age & NSFW consent gates", () => {
     expect(deniedBody.code,).toBe("consent_required",);
     expect(deniedBody.error,).toBe("NSFW access denied: consent_required",);
 
-    await recordNsfwConsent(testDb, USER, "global", null, "1.0",);
+    await recordNsfwConsent({ database: testDb, chatId: CHAT, userId: USER, action: "given", },);
 
     const allowed = await validateGenerateRequest({
       input: makeInput(),

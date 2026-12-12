@@ -258,10 +258,10 @@ describe("prompt assembly budget on a measured long-context fixture", () => {
     // pass (lossy lore/memories) plus the history trim, order-insensitively.
     const droppedNames = assembled.sections.filter((sec,) => sec.dropped).map((sec,) => sec.name).sort();
     expect(droppedNames.filter((name,) => name === "chatHistory").length,).toBeGreaterThan(0,);
-    expect([...assembled.compression.droppedSections,].sort(),).toEqual(droppedNames,);
+    expect([...(assembled.compression?.droppedSections ?? []),].sort(),).toEqual(droppedNames,);
   });
 
-  test("an oversized newest message is partially trimmed, not dropped", async () => {
+  test("an oversized newest message is dropped whole, never partially cut", async () => {
     const oversizedWorld = await insertWorlds(db, userId, "Oversized World",);
     const oversizedChat = await insertChats(db, "Oversized chat", userId, {
       world_id: oversizedWorld,
@@ -295,15 +295,16 @@ describe("prompt assembly budget on a measured long-context fixture", () => {
     );
 
     expect(assembled.tokenCount,).toBeLessThanOrEqual(budget,);
+    // No turn survives, and nothing is partially cut (operator decision A):
+    // the newest turn is dropped whole, so history may be empty.
     expect(assembled.messages.some((m,) => m.content.startsWith("OLDEST",)),).toBe(false,);
+    expect(assembled.messages.some((m,) => m.content.includes("NEWEST",)),).toBe(false,);
+    expect(assembled.messages.some((m,) => m.content.startsWith("…[truncated]",)),).toBe(false,);
 
-    const marked = assembled.messages.filter((m,) => m.content.startsWith("…[truncated]",));
-    expect(marked.length,).toBe(1,);
-    expect(marked[0]!.content.length,).toBeGreaterThan("…[truncated]\n".length,);
-    expect(marked[0]!.content.endsWith("n",),).toBe(true,);
-
-    const newestSection = assembled.sections.filter((s,) => s.name === "chatHistory").at(-1,);
-    expect(newestSection?.dropped,).toBe(false,);
+    const historySections = assembled.sections.filter((s,) => s.name === "chatHistory");
+    expect(historySections.length,).toBeGreaterThan(0,);
+    expect(historySections.every((s,) => s.dropped),).toBe(true,);
+    expect(assembled.compression?.droppedSections,).toContain("chatHistory",);
 
     const emitted = assembled.sections.filter((s,) => !s.dropped).reduce((sum, s,) => sum + s.tokens, 0,);
     expect(emitted,).toBe(assembled.tokenCount,);
