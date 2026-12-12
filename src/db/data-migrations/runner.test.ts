@@ -171,17 +171,26 @@ describe("applyDataMigration", () => {
     };
 
     expect(await applyDataMigration(db, migrationA,),).toBe(true,);
-    // isApplied keys on (table, fromVersion, toVersion), so B is not skipped.
-    // markApplied(B) conflicts on the current (table_name,to_version) PK — widening
-    // the PK to include from_version is a follow-up (not done here). We assert B's
-    // up() actually executed (not silently skipped), which is the reported defect.
-    try {
-      await applyDataMigration(db, migrationB,);
-    } catch {
-      // Expected until the data_migrations PK covers from_version (follow-up).
-    }
-
+    // isApplied keys on (table, from_version, to_version); PK must allow both.
+    expect(await applyDataMigration(db, migrationB,),).toBe(true,);
     expect(ran,).toEqual([500, 502,],);
+
+    const rows = await db
+      .selectFrom("data_migrations",)
+      .select(["from_version", "to_version",],)
+      .where("table_name", "=", "actors",)
+      .where("to_version", "=", 501,)
+      .orderBy("from_version", "asc",)
+      .execute();
+
+    expect(rows,).toEqual([
+      { from_version: 500, to_version: 501, },
+      { from_version: 502, to_version: 501, },
+    ],);
+
+    // Re-apply is idempotent for both.
+    expect(await applyDataMigration(db, migrationA,),).toBe(false,);
+    expect(await applyDataMigration(db, migrationB,),).toBe(false,);
   });
 });
 
@@ -196,9 +205,9 @@ describe("runDataMigrations", () => {
       .where("table_name", "=", "actors",)
       .execute();
 
-    // One row per (table, to_version) — no duplicates across double runs.
-    const versions = new Set(actorsRows.map((r,) => r.to_version),);
-    expect(versions.size,).toBe(actorsRows.length,);
+    // One row per (table, from_version, to_version) — no duplicates across double runs.
+    const keys = new Set(actorsRows.map((r,) => `${r.from_version}:${r.to_version}`),);
+    expect(keys.size,).toBe(actorsRows.length,);
   });
 });
 

@@ -5003,7 +5003,7 @@
       "type": "table",
       "name": "data_migrations",
       "tbl_name": "data_migrations",
-      "sql": "CREATE TABLE data_migrations (table_name text not null, from_version integer not null, to_version integer not null, description text not null, applied_at text default (datetime('now')) not null, constraint pk_data_migrations primary key (table_name, to_version))"
+      "sql": "CREATE TABLE data_migrations ( table_name text NOT NULL, from_version integer NOT NULL, to_version integer NOT NULL, description text NOT NULL, applied_at text NOT NULL DEFAULT (datetime('now')), CONSTRAINT pk_data_migrations PRIMARY KEY (table_name, from_version, to_version) )"
     },
     {
       "type": "table",
@@ -16510,7 +16510,7 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": null,
-          "pk": 0
+          "pk": 2
         },
         {
           "cid": 2,
@@ -16518,7 +16518,7 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": null,
-          "pk": 2
+          "pk": 3
         },
         {
           "cid": 3,
