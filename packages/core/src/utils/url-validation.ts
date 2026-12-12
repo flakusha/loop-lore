@@ -12,7 +12,7 @@
 import { lookup, } from "node:dns/promises";
 import { isIP, } from "node:net";
 
-import { isLocalIPv4, isLocalIPv6, isMetadataTarget, } from "./url-validation-ip.ts";
+import { isLocalIPv4, isLocalIPv6, isMetadataTarget, } from "./url-validation-ip";
 
 export { isMetadataTarget, };
 
