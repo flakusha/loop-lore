@@ -388,6 +388,48 @@ describe("party split / reunion (C7 Phase 3)", () => {
       expect(primaryCountAfter.length,).toBe(primaryCountBefore.length + 3,);
     });
 
+    test("skips undecryptable messages (ciphertext without plaintext) on reunion", async () => {
+      const splitResult = await splitParty(db, {
+        chatId: srcChatId,
+        actorId: ownerId,
+        branches: [
+          { locationId: "tower", actorIds: [heroId,], name: "Tower Team", },
+          { locationId: "dungeon", actorIds: [rogueId, mageId,], name: "Dungeon Team", },
+        ],
+      },);
+
+      if ("code" in splitResult) {
+        throw new Error(`Split setup failed: ${splitResult.code}`,);
+      }
+
+      const primaryId = splitResult.branches[0]!.chatId;
+      const secondaryId = splitResult.branches[1]!.chatId;
+
+      // key_id belongs to the secondary chat and there is no plaintext mirror,
+      // so the copied row could never be decrypted in the primary chat.
+      await insertMessages(db, secondaryId, heroId, MessageRole.User, "opaque", { key_id: "test-key", } as never,);
+
+      const result = await reuniteChats(db, {
+        primaryChatId: primaryId,
+        secondaryChatId: secondaryId,
+        actorId: ownerId,
+      },);
+
+      if ("code" in result) {
+        throw new Error(`Unexpected reunion error: ${result.code}`,);
+      }
+
+      // Only the split narration is copyable.
+      expect(result.mergedMessageCount,).toBe(1,);
+      const copied = await db
+        .selectFrom("messages",)
+        .select("id",)
+        .where("chat_id", "=", primaryId,)
+        .where("content", "=", "opaque",)
+        .execute();
+      expect(copied,).toEqual([],);
+    });
+
     test("returns not_found when primary chat does not exist", async () => {
       const result = await reuniteChats(db, {
         primaryChatId: missingChatId,

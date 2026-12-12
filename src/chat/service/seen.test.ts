@@ -250,4 +250,36 @@ describe("recordMessageSeen — first-seen semantics", () => {
       expect(await readState(messageId,),).toBeNull();
     });
   });
+
+  describe("message and actor binding", () => {
+    test("a message from another chat is rejected", async () => {
+      const otherChatId = crypto.randomUUID();
+      await insertChats(db, "Other Chat", userId, { id: otherChatId, } as never,);
+      const foreignMessageId = crypto.randomUUID();
+      await insertMessages(db, otherChatId, actorId, "user", "foreign", { id: foreignMessageId, } as never,);
+
+      const result = await recordMessageSeen(db, foreignMessageId, chatId, actorId, userId, null, "seen",);
+
+      expect(result,).toEqual({ code: "not_found", message: "Message not found", },);
+      expect(await readState(foreignMessageId,),).toBeNull();
+    });
+
+    test("a caller cannot act for an actor it does not own", async () => {
+      const messageId = crypto.randomUUID();
+      await insertMessages(db, chatId, actorId, "user", "test", { id: messageId, } as never,);
+
+      const memberUserId = crypto.randomUUID();
+      await insertUsers(db, `member-${memberUserId}`, "Member", { id: memberUserId, } as never,);
+      await insertActors(db, "Member", { id: memberUserId, user_id: memberUserId, owner_id: memberUserId, } as never,);
+      await insertChatParticipants(db, chatId, memberUserId, { role_in_chat: "member", },);
+
+      const foreignActorId = crypto.randomUUID();
+      await insertActors(db, "Foreign Actor", { id: foreignActorId, } as never,);
+
+      const result = await recordMessageSeen(db, messageId, chatId, foreignActorId, memberUserId, null, "seen",);
+
+      expect(result,).toEqual({ code: "forbidden", message: "Cannot act for this actor", },);
+      expect(await readState(messageId,),).toBeNull();
+    });
+  });
 });

@@ -104,6 +104,24 @@ function tomlEscape(value: string,): string {
 }
 
 /**
+ * Escape a string for a TOML multi-line basic string (`"""…"""`).
+ * Quotes are escaped so content can never terminate the string early; control
+ * characters TOML forbids literally are \u-escaped. Newlines and tabs stay
+ * literal (legal in multi-line basic strings).
+ * @param value
+ */
+function tomlMultilineEscape(value: string,): string {
+  return value
+    .replaceAll("\\", "\\\\",)
+    .replaceAll('"', '\\"',)
+    .replaceAll("\r", "\\r",)
+    .replace(
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,
+      (char,) => `\\u${(char.codePointAt(0,) ?? 0).toString(16,).padStart(4, "0",)}`,
+    );
+}
+
+/**
  * Render the export as TOML. Flattened shape: `[[message]]` array of
  * inline tables. The chat header lives in a `[chat]` table. Comments
  * keep the file human-readable.
@@ -129,7 +147,7 @@ function renderToml(payload: ExportPayload,): string {
     lines.push(`id = "${tomlEscape(msg.id,)}"`,);
     lines.push(`role = "${tomlEscape(msg.role,)}"`,);
     lines.push(`author = "${tomlEscape(msg.display_name ?? "",)}"`,);
-    lines.push(`content = """${msg.content}"""`,);
+    lines.push(`content = """${tomlMultilineEscape(msg.content,)}"""`,);
     lines.push(`createdAt = "${tomlEscape(msg.created_at,)}"`,);
     if (msg.model_id !== null) { lines.push(`model = "${tomlEscape(msg.model_id,)}"`,); }
     lines.push("",);

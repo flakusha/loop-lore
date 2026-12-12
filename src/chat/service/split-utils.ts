@@ -155,7 +155,13 @@ export async function copyMessagesToPrimary(
     .orderBy("created_at", "asc",)
     .execute();
 
+  let copied = 0;
   for (const msg of secondaryMessages) {
+    // key_id is nulled below (it belongs to the secondary chat), so a row
+    // with ciphertext and no plaintext mirror could never be decrypted in
+    // the primary chat. Match carryHistory: drop it instead of copying it.
+    if (msg.key_id && !msg.content_plaintext) { continue; }
+
     await database
       .insertInto("messages",)
       .values({
@@ -184,7 +190,9 @@ export async function copyMessagesToPrimary(
         section_id: null,
       },)
       .execute();
+
+    copied += 1;
   }
 
-  return secondaryMessages.length;
+  return copied;
 }
