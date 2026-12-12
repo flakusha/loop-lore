@@ -27429,6 +27429,19 @@
     "source": ".plan/tickets/TASK-acp-elicitation-create-form-support.md",
     "status": "done"
   },
+  "TASK-ACP-GROUPED-OPTIONS-INBOUND-EFFORT": {
+    "hash": "pending",
+    "extid": "TASK-ACP-GROUPED-OPTIONS-INBOUND-EFFORT",
+    "type": "TASK",
+    "title": "ACP grouped config options and inbound effort",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-acp-grouped-options-inbound-effort.md",
+    "status": "open"
+  },
   "TASK-ACP-PLAN-EVENTS-SUPPORT": {
     "hash": "ef3a0bf",
     "git_issue": "ef3a0bf",
@@ -47799,6 +47812,19 @@
     "source": ".plan/tickets/TASK-harness-default-profile-alias.md",
     "status": "Done"
   },
+  "TASK-HARNESS-DEFAULT-SANDBOX-BOUNDARY-DECISION": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-DEFAULT-SANDBOX-BOUNDARY-DECISION",
+    "type": "TASK",
+    "title": "Default OS sandbox boundary and thread-child key inheritance",
+    "label": "task",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-default-sandbox-boundary-decision.md",
+    "status": "Blocked"
+  },
   "TASK-HARNESS-DELEGATED-PERMISSION-GRANTS": {
     "hash": "176912d",
     "git_issue": "176912d",
@@ -48078,6 +48104,19 @@
     "status": "Not Started",
     "git_issue": "1bdc949"
   },
+  "TASK-HARNESS-LANE-CLAIM-AGENT-REPORT-SCOPE": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-LANE-CLAIM-AGENT-REPORT-SCOPE",
+    "type": "TASK",
+    "title": "Lane-claim surface over harness reports (agent:report)",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-lane-claim-agent-report-scope.md",
+    "status": "Blocked"
+  },
   "TASK-HARNESS-LEAN-CTX-TOOLS": {
     "hash": "9ab6eea",
     "extid": "TASK-HARNESS-LEAN-CTX-TOOLS",
@@ -48278,6 +48317,19 @@
     "status": "Not Started",
     "git_issue": "f6a9b23"
   },
+  "TASK-HARNESS-PEER-MAILBOX-OVER-ACP-FANOUT": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-PEER-MAILBOX-OVER-ACP-FANOUT",
+    "type": "TASK",
+    "title": "Harness peer mailbox over ACP fanout",
+    "label": "task",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-peer-mailbox-over-acp-fanout.md",
+    "status": "open"
+  },
   "TASK-HARNESS-PER-THREAD-PRINCIPAL-AND-SECRET-MOUNT": {
     "hash": "pending",
     "extid": "TASK-HARNESS-PER-THREAD-PRINCIPAL-AND-SECRET-MOUNT",
@@ -48461,6 +48513,19 @@
     "source": ".plan/tickets/TASK-harness-read-scope-for-agent-history.md",
     "status": "open"
   },
+  "TASK-HARNESS-RECEIPT-JOB-LEDGER-AT-DISPATCH": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-RECEIPT-JOB-LEDGER-AT-DISPATCH",
+    "type": "TASK",
+    "title": "Harness receipt-style job ledger read at dispatch",
+    "label": "task",
+    "priority": "High",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-receipt-job-ledger-at-dispatch.md",
+    "status": "open"
+  },
   "TASK-HARNESS-REUSABLE-CHAT-ROUTE-FILES-FROM-THE-GENERATE-ROUTE-PA": {
     "hash": "bc92e99",
     "git_issue": "bc92e99",
@@ -48543,6 +48608,19 @@
     ],
     "source": ".plan/tickets/TASK-harness-skill-docs-project-spaces-row-scoping-note.md",
     "status": "Not Started"
+  },
+  "TASK-HARNESS-SKILLS-LOADER-QUARANTINE-MEMORY-TOOLS": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-SKILLS-LOADER-QUARANTINE-MEMORY-TOOLS",
+    "type": "TASK",
+    "title": "Skills loader quarantine and harness memory tools",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-skills-loader-quarantine-memory-tools.md",
+    "status": "open"
   },
   "TASK-HARNESS-SKILLS-RUNTIME": {
     "hash": "cb0502c",
@@ -48651,6 +48729,19 @@
     "status": "open",
     "git_issue": "67e702f"
   },
+  "TASK-HARNESS-TOOL-RESULT-INSTRUCTION-CARRIAGE": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-TOOL-RESULT-INSTRUCTION-CARRIAGE",
+    "type": "TASK",
+    "title": "Tool-result instruction carriage for harness runs",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-tool-result-instruction-carriage.md",
+    "status": "open"
+  },
   "TASK-HARNESS-TOOL-SANDBOX": {
     "hash": "13bfecb",
     "extid": "TASK-HARNESS-TOOL-SANDBOX",
@@ -48748,6 +48839,19 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-harness-transparent-native-to-lean-ctx-adapter-for-file-ops.md",
+    "status": "open"
+  },
+  "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK": {
+    "hash": "pending",
+    "extid": "TASK-HARNESS-WEB-ASSISTANT-STATUS-DEEPLINK",
+    "type": "TASK",
+    "title": "Harness status section and deeplink in web Assistant",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-harness-web-assistant-status-deeplink.md",
     "status": "open"
   },
   "TASK-HARNESS-WIZARD-LANDING-TRACKER-PROVIDER-BACKEND-FRONTEND-DEL": {
