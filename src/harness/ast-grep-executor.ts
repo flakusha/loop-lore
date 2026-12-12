@@ -93,6 +93,27 @@ export function createAstGrepExecutor(options: AstGrepExecutorOptions = {},): As
       return { stdout, stderr, exitCode: await child.exited, };
     } catch (error) {
       child.kill();
+      // Escalate: a SIGTERM-ignoring child must not outlive the call.
+      const hard = setTimeout(() => {
+        try {
+          child.kill("SIGKILL",);
+        } catch {
+          // already gone
+        }
+      }, 250,);
+
+      // Drain boundedly so a killed child doesn't block on a full pipe.
+      const drained = Promise.allSettled([
+        readCapped(child.stdout, limit,),
+        readCapped(child.stderr, limit,),
+        child.exited,
+      ],);
+
+      const giveUp = Promise.withResolvers<void>();
+      const giveUpTimer = setTimeout(giveUp.resolve, 500,);
+      await Promise.race([drained, giveUp.promise,],);
+      clearTimeout(giveUpTimer,);
+      clearTimeout(hard,);
       return failure(boundedMessage(error,),);
     } finally {
       deadline.cancel();

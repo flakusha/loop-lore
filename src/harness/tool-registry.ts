@@ -28,6 +28,8 @@ import {
   AST_GREP_SEARCH,
   astGrepRewriteTool,
   astGrepSearchTool,
+  createAstGrepRewriteTool,
+  createAstGrepSearchTool,
 } from "./ast-grep-tools";
 import {
   createCtxCallTool,
@@ -247,22 +249,34 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
 };
 
 /**
- * Build the four opt-in tool definitions rooted at one resolved worktree.
+ * Build the opt-in tool definitions rooted at one resolved worktree.
  * @param root - server-resolved worktree root, passed as every tool's cwd
  * @param deps - optional spawn/caller seams (production uses the defaults)
  * @returns tool definitions in spawn order
  */
 export function toolsForWorktree(
   root: string,
-  deps: { spawn?: ExternalSpawn; caller?: McpToolCaller; server?: McpServerEntry } = {},
+  deps: {
+    spawn?: ExternalSpawn;
+    caller?: McpToolCaller;
+    server?: McpServerEntry;
+    allowWrite?: boolean;
+  } = {},
 ): readonly ToolDefinition[] {
-  return [
+  const tools: ToolDefinition[] = [
     createRtkRunTool({ cwd: root, spawn: deps.spawn, },),
     createCtxCallTool({ cwd: root, spawn: deps.spawn, },),
     createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),
     createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),
-    createSkillsTool({ root, },),
+    createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),
   ];
+
+  if (deps.allowWrite) {
+    tools.push(createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),);
+  }
+
+  tools.push(createSkillsTool({ root, },),);
+  return tools;
 }
 
 /**

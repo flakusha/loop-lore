@@ -145,4 +145,26 @@ describe("ast-grep executor", () => {
     expect(result.exitCode,).toBe(-1,);
     expect(fake.calls(),).toHaveLength(0,);
   });
+
+  test("timeout/error kills child, drains, and returns failure", async () => {
+    const kills: Array<string | undefined> = [];
+    const { promise: exited, resolve: resolveExited, } = Promise.withResolvers<number>();
+    const spawn = (): ExternalProcess => ({
+      stdout: stream("partial",),
+      stderr: stream("err",),
+      exited,
+      kill: (signal,) => {
+        kills.push(signal,);
+        resolveExited(-9,);
+      },
+    });
+
+    const deadline = () => ({ promise: Promise.reject(new Error("deadline",),), cancel: () => {}, });
+    const execute = createAstGrepExecutor({ spawn, deadline, },);
+    const result = await execute({ argv, cwd: "/repo", timeoutMs: 10, },);
+
+    expect(result.exitCode,).toBe(-1,);
+    expect(result.stderr,).toContain("deadline",);
+    expect(kills[0],).toBeUndefined();
+  });
 });

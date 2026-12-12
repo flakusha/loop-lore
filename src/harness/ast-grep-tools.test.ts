@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
+import { mkdtempSync, realpathSync, } from "node:fs";
+import { tmpdir, } from "node:os";
 import type { AstGrepExecution, AstGrepExecutionResult, } from "./ast-grep-cli";
 import {
   AST_GREP_REWRITE,
@@ -44,6 +46,40 @@ describe("ast-grep tool definitions", () => {
     expect(backend.calls()[0]?.argv,).toContain("-r",);
     expect(backend.calls()[0]?.argv,).toContain("-U",);
     expect(tool.name,).toBe(AST_GREP_REWRITE,);
+  });
+
+  test("scoped call refuses a cwd outside the allowed root", async () => {
+    const backend = fake();
+    const outside = mkdtempSync(tmpdir() + "/ast-outside-",);
+    const tool = createAstGrepSearchTool({ execute: backend.execute, cwd: process.cwd(), },);
+    const result = await tool.handler({ pattern: "x", }, { scope: { cwd: outside, root: process.cwd(), env: {}, }, },);
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("escapes the allowed root",);
+    expect(backend.calls(),).toHaveLength(0,);
+  });
+
+  test("scoped call uses scope cwd when inside allowed root", async () => {
+    const backend = fake();
+    const root = process.cwd();
+    const tool = createAstGrepSearchTool({ execute: backend.execute, cwd: "/other", },);
+    const result = await tool.handler({ pattern: "x", }, { scope: { cwd: root, root, env: {}, }, },);
+
+    expect(result.isError,).toBeUndefined();
+    expect(backend.calls()[0]?.cwd,).toBe(realpathSync(root,),);
+  });
+
+  test("scoped rewrite call refuses a cwd outside the allowed root", async () => {
+    const backend = fake();
+    const outside = mkdtempSync(tmpdir() + "/ast-outside-",);
+    const tool = createAstGrepRewriteTool({ execute: backend.execute, cwd: process.cwd(), },);
+    const result = await tool.handler({ pattern: "x", rewrite: "y", }, {
+      scope: { cwd: outside, root: process.cwd(), env: {}, },
+    },);
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("escapes the allowed root",);
+    expect(backend.calls(),).toHaveLength(0,);
   });
 });
 

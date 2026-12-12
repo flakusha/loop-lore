@@ -180,6 +180,7 @@ describe("worktree tool factory", () => {
       "ctx_call",
       "web_search",
       "sandbox_run",
+      "ast_grep_search",
       "skills",
     ],);
 
@@ -191,6 +192,26 @@ describe("worktree tool factory", () => {
     expect(seen,).toEqual([root,],);
     await tools[3]!.handler({ code: "1+1", },);
     expect(fake.calls()?.cwd,).toBe(root,);
+    await tools[4]!.handler({ pattern: "x", },);
+    expect(fake.calls()?.cwd,).toBe(root,);
+  });
+
+  test("includes ast_grep_rewrite only with an explicit write grant", () => {
+    const root = "/srv/worktree";
+    const fake = fakeSpawn();
+    const readOnly = toolsForWorktree(root, { spawn: fake.spawn, },);
+    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, allowWrite: true, },);
+
+    expect(readOnly.map((tool,) => tool.name),).not.toContain("ast_grep_rewrite",);
+    expect(withWrite.map((tool,) => tool.name),).toEqual([
+      "rtk_run",
+      "ctx_call",
+      "web_search",
+      "sandbox_run",
+      "ast_grep_search",
+      "ast_grep_rewrite",
+      "skills",
+    ],);
   });
 });
 
