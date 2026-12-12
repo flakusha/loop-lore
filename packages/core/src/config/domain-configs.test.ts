@@ -164,7 +164,7 @@ describe("Domain Config Loading", () => {
     writeFileSync(path.join(mainDir, "configs", "config.database.toml",), '[db]\ntype = "sqlite"\n',);
     writeFileSync(path.join(worktreeDir, "configs", "config.server.toml",), "[server]\nport = 4200\n",);
 
-    const merged = loadDomainConfigs(worktreeDir, createConfigSchema().defaults, mainDir,);
+    const merged = loadDomainConfigs(worktreeDir, createConfigSchema().defaults, undefined, mainDir,);
     // The worktree dir wins for a domain it defines...
     expect(merged.server.port,).toBe(4200,);
     // ...while a main-root-only domain still applies.

@@ -9,6 +9,7 @@ import { setAdvertisedBind, } from "../config/advertised-bind";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
+import { domainConfigsDir, loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
 import { resolveDbPath, resolveInstanceSlugOrNull, setEffectiveServerBind, } from "../config/state-dir";
 import { initAnonymousMode, initSmk, } from "../crypto";
@@ -62,7 +63,6 @@ import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
 import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } from "../integrations/harness/runtime";
 import { setStartupReady, } from "./startup-checks";
-
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
