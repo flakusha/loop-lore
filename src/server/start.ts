@@ -216,13 +216,6 @@ export async function start() {
   const logger = getLogger();
   bindSharedQuotaEngine(database,);
 
-  // Federation budgets live in in-process counters: reload the persisted rows
-  // before the first peer-work request can reach the admission guard.
-  if (config.federation?.enabled === true && features.federation) {
-    const { reloadPerformanceQuota, } = await import("../federation/performance-quota-store");
-    await reloadPerformanceQuota({ database, enabled: true, },);
-  }
-
   // ── Periodic key rotation + telemetry retention ──────────
   // Owned by the cron scheduler (started in createApp below): jobs
   // `crypto.key-rotation-check` and `telemetry.retention`. No raw timers here.
@@ -291,6 +284,14 @@ export async function start() {
 
   await runMigrations(database,); // ensure DB schema ready before serving
   await runDataMigrations(database,); // row-level, after schema is final, before seeding
+
+  // Federation budgets live in in-process counters: reload the persisted rows
+  // before the first peer-work request can reach the admission guard. Stays
+  // AFTER migrations — a fresh DB has no budgets table yet.
+  if (config.federation?.enabled === true && features.federation) {
+    const { reloadPerformanceQuota, } = await import("../federation/performance-quota-store");
+    await reloadPerformanceQuota({ database, enabled: true, },);
+  }
 
   // Operator-configured peers become trusted registry rows before traffic
   // is served; never downgrades a trusted row, writes no token material.
