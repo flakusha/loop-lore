@@ -158,6 +158,7 @@ export function scheduleWorktreeGc(options: ScheduleWorktreeGcOptions,): () => v
       getLogger().warn("agent worktree GC sweep failed", { error: String(error,), },);
     },);
   }, intervalMs,);
+
   // Never keep the process alive just for the sweep.
   if (typeof timer === "object") { timer.unref(); }
   return () => clearInterval(timer,);

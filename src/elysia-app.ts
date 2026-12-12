@@ -96,6 +96,7 @@ export function createApp(deps: AppDeps,) {
     database,
     removeWorktree: gitWorktreeRemove,
   },);
+
   // Hourly GC of `rsi_agent_worktrees` (idle rows and finalize leftovers).
   const stopWorktreeGc = scheduleWorktreeGc({
     database,

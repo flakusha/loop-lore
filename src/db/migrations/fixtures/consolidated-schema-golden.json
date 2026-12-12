@@ -4427,7 +4427,7 @@
       "type": "table",
       "name": "acp_sessions",
       "tbl_name": "acp_sessions",
-      "sql": "CREATE TABLE acp_sessions (id text not null primary key, owner_key text not null, chat_id text not null, cwd text, additional_directories text not null, mode_id text, model_id text)"
+      "sql": "CREATE TABLE acp_sessions (id text not null primary key, owner_key text not null, chat_id text not null, cwd text, additional_directories text not null, mode_id text, model_id text, effort_id text)"
     },
     {
       "type": "table",
@@ -5147,7 +5147,7 @@
       "type": "table",
       "name": "harness_calls",
       "tbl_name": "harness_calls",
-      "sql": "CREATE TABLE harness_calls (id text primary key, run_id text not null references harness_runs (id), principal_id text, principal_kind text, status text default 'ok' not null, command text, model text, git_sha text, turn_id text, error text, error_category text, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, constraint ck_harness_calls_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_calls_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
+      "sql": "CREATE TABLE harness_calls (id text primary key, run_id text not null references harness_runs (id), principal_id text, principal_kind text, status text default 'ok' not null, command text, model text, git_sha text, turn_id text, error text, error_category text, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, constraint ck_harness_calls_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_calls_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
     },
     {
       "type": "table",
@@ -5159,7 +5159,7 @@
       "type": "table",
       "name": "harness_runs",
       "tbl_name": "harness_runs",
-      "sql": "CREATE TABLE harness_runs (id text primary key, principal_id text, principal_kind text, status text default 'ok' not null, task text not null, task_type text not null, command text, model text, git_sha text, branch text, turn_id text, instance_id text, error text, error_category text, tools text, tool_count integer, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, constraint ck_harness_runs_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_runs_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
+      "sql": "CREATE TABLE harness_runs (id text primary key, principal_id text, principal_kind text, status text default 'ok' not null, task text not null, task_type text not null, command text, model text, git_sha text, branch text, turn_id text, instance_id text, error text, error_category text, tools text, tool_count integer, tokens_in integer, tokens_out integer, cost_usd real, latency_ms integer, started_at text not null, ended_at text, created_at text default (datetime('now')) not null, profile text, acp_session_id text, chat_id text, actor_id text, constraint ck_harness_runs_status check (status IN ('ok','error','timeout','cancelled')), constraint ck_harness_runs_principal_kind check (principal_kind IN ('user','internal-service','external-agent')))"
     },
     {
       "type": "table",
@@ -19227,6 +19227,38 @@
           "notnull": 1,
           "dflt_value": "datetime('now')",
           "pk": 0
+        },
+        {
+          "cid": 18,
+          "name": "profile",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 19,
+          "name": "acp_session_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 20,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 21,
+          "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "foreignKeys": [
@@ -19646,6 +19678,38 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "datetime('now')",
+          "pk": 0
+        },
+        {
+          "cid": 23,
+          "name": "profile",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 24,
+          "name": "acp_session_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 25,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 26,
+          "name": "actor_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -34454,6 +34518,14 @@
         {
           "cid": 6,
           "name": "model_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "effort_id",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,

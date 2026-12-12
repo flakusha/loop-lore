@@ -61,7 +61,7 @@ export async function interruptEntry(
   entry.abortController.abort(reason,);
   const children = [...entry.children.values(),];
   entry.children.clear();
-  await Promise.all(children.map(async (child,) => {
+  await Promise.allSettled(children.map(async (child,) => {
     try {
       await child.cancel();
     } catch (error) {
