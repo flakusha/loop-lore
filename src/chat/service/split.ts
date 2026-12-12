@@ -239,7 +239,7 @@ export async function reuniteChats(
   // ownership was already verified above; no admin bypass is needed. The
   // "archived" narration is posted only after the archive actually succeeds.
   const archived = await archiveChat(database, secondaryChatId, actorId, undefined,);
-  if (archived.ok) {
+  if ("ok" in archived) {
     await injectNarration(
       database,
       secondaryChatId,

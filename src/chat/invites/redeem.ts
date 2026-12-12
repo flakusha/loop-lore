@@ -5,7 +5,7 @@ import { type Kysely, type Selectable, sql, } from "kysely";
 import { InviteStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { parseExpiryMs, } from "../../utils/date";
-import { InviteInactiveError, InviteUsedUpError, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
+import { InviteInactiveError, redeemInviteCode, type RedeemPortals, } from "./redeem-core";
 import type { RedeemOutcome, } from "./types";
 
 /**

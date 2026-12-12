@@ -20,8 +20,9 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../../db/schema";
 import { createTestDb, } from "../../../test-utils/create-test-db";
 import { insertUsers, } from "../../../test-utils/insert-helpers";
+import type { CharacterSystemsExport, } from "../../exporters/character-systems";
 import { importAvatars, } from "./avatars";
-import type { CharacterSystemsExport, CharacterSystemsImportResult, } from "./types";
+import type { CharacterSystemsImportResult, } from "./types";
 
 async function insertAsset(
   db: Kysely<DB>,
