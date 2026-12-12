@@ -16,6 +16,7 @@ import type { PeerWorkloadClass, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import type { ChunkEvent, } from "../generation/providers/types";
 import { getChildLogger, } from "../logger";
+import { readAssignmentMatrix, } from "./peer-assignment-matrix";
 import { isPeerWorkloadClass, } from "./peer-capabilities";
 import { canonicalOrigin, } from "./peer-fetch";
 import { listWorkloadPeers, type WorkloadPeer, } from "./peer-registry";
@@ -63,8 +64,15 @@ export async function selectRelayNextHop(options: {
   const { database, selfOrigin, workloadClass, upstreamOrigin, path, } = options;
   const visited = new Set<string>([...path, upstreamOrigin, selfOrigin,],);
   const peers = (await listWorkloadPeers(database, "trusted",)).filter((peer,) => !visited.has(peer.origin,));
+  // Honour the operator's assignment matrix: when a row exists, never forward
+  // to a peer it excludes. A relay has no local fallback, so an absent row
+  // keeps the previous all-trusted-peers behaviour instead of stranding the chain.
+  const matrix = await readAssignmentMatrix(database,);
+  const row = matrix.preferences[workloadClass];
+  const permitted = row === undefined ? null : new Set(row,);
+  const eligible = permitted === null ? peers : peers.filter((peer,) => permitted.has(peer.origin,));
   const preferences: PeerAssignmentMatrix["preferences"] = {
-    [workloadClass]: peers.map((peer,) => peer.origin),
+    [workloadClass]: eligible.map((peer,) => peer.origin),
   };
 
   const decision = resolvePeerRoute({

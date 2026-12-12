@@ -514,6 +514,23 @@ describe("admin age-gate config persistence (RA-13)", () => {
     }
   });
 
+  test("partial admin update does not pin unspecified fields against a file reload", async () => {
+    const tdb = await createTestDb();
+    try {
+      initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+      const res = await handleAdminUpdateConfig(tdb.db, "admin", { enabled: true, },);
+      expect(res.status,).toBe(200,);
+
+      // minimumAge was not part of the admin update, so a later config-file
+      // reload of it must still take effect.
+      updateRuntimeAgeGateFileConfig({ minimumAge: 21, },);
+      expect(getRuntimeConfig().minimumAge,).toBe(21,);
+      expect(getRuntimeConfig().enabled,).toBe(true,);
+    } finally {
+      await tdb.db.destroy();
+    }
+  });
+
   test("ignores a persisted verification mode instead of self-declaring", async () => {
     createLogger({ level: "error", },);
     const tdb = await createTestDb();

@@ -203,6 +203,52 @@ describe("reservation lifecycle", () => {
 
     expect(row.state,).toBe("expired",);
   });
+
+  test("concurrent reserves cannot overcommit peer capacity", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", capacityBytes: 1000, },);
+
+    const results = await Promise.allSettled([
+      createInboundReservation(db, { senderOrigin: "https://b.example", contentHash: "a", sizeBytes: 1000, },),
+      createInboundReservation(db, { senderOrigin: "https://b.example", contentHash: "b", sizeBytes: 1000, },),
+    ],);
+
+    const rows = await db
+      .selectFrom("mesh_reservations",)
+      .select("id",)
+      .where("peer_origin", "=", "https://b.example",)
+      .execute();
+
+    expect(results.filter((r,) => r.status === "fulfilled").length,).toBe(1,);
+    expect(rows.length,).toBe(1,);
+  });
+
+  test("release cannot overwrite a concurrently confirmed reservation", async () => {
+    const { db, } = await createTestDb();
+    await upsertPeer(db, { origin: "https://b.example", state: "trusted", },);
+    const id = await createInboundReservation(db, {
+      senderOrigin: "https://b.example",
+      contentHash: "abc",
+      sizeBytes: 1,
+    },);
+
+    await advanceReservation(db, { id, next: "pushed", },);
+
+    const [advanced, released,] = await Promise.allSettled([
+      advanceReservation(db, { id, next: "confirmed", },),
+      releaseReservation(db, id,),
+    ],);
+
+    const row = await db
+      .selectFrom("mesh_reservations",)
+      .select("state",)
+      .where("id", "=", id,)
+      .executeTakeFirstOrThrow();
+
+    // Whatever the interleaving, a successful confirm must never be overwritten.
+    if (advanced.status === "fulfilled") { expect(row.state,).toBe("confirmed",); }
+    if (released.status === "fulfilled" && advanced.status === "rejected") { expect(row.state,).toBe("released",); }
+  });
 });
 
 describe("delivery", () => {

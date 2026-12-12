@@ -291,17 +291,20 @@ export async function handleAdminUpdateConfig(
   }
 
   const input = body as Record<string, unknown>;
-  const updated: AgeGateConfig = ageGateConfig.get();
+  // Only the fields actually supplied are updated. Merging the full current
+  // config would bake every unspecified field into the runtime override layer,
+  // pinning it against later config-file hot-reloads (mirrors admin-nsfw).
+  const patch: Partial<AgeGateConfig> = {};
 
   if (typeof input.enabled === "boolean") {
-    updated.enabled = input.enabled;
+    patch.enabled = input.enabled;
   }
 
   if (typeof input.minimumAge === "number") {
     const invalid = validateEditableConfigValue(AGE_GATE_MIN_AGE_KEY, input.minimumAge,);
     if (invalid !== null) { return jsonError(invalid, 400,); }
 
-    updated.minimumAge = input.minimumAge;
+    patch.minimumAge = input.minimumAge;
   }
 
   if (typeof input.mode === "string") {
@@ -313,7 +316,7 @@ export async function handleAdminUpdateConfig(
       );
     }
 
-    updated.mode = input.mode as AgeGateConfig["mode"];
+    patch.mode = input.mode as AgeGateConfig["mode"];
   }
 
   // Persist the override beside the runtime update — the NSFW twin survives
@@ -322,15 +325,15 @@ export async function handleAdminUpdateConfig(
     await setConfig(database, AGE_GATE_ENABLED_KEY, String(input.enabled,), "Age gate enabled",);
   }
 
-  if (typeof input.minimumAge === "number") {
-    await setConfig(database, AGE_GATE_MIN_AGE_KEY, String(updated.minimumAge,), "Age gate minimum age",);
+  if (patch.minimumAge !== undefined) {
+    await setConfig(database, AGE_GATE_MIN_AGE_KEY, String(patch.minimumAge,), "Age gate minimum age",);
   }
 
-  if (typeof input.mode === "string") {
-    await setConfig(database, AGE_GATE_MODE_KEY, updated.mode, "Age gate mode",);
+  if (patch.mode !== undefined) {
+    await setConfig(database, AGE_GATE_MODE_KEY, patch.mode, "Age gate mode",);
   }
 
-  ageGateConfig.update(updated,);
+  ageGateConfig.update(patch,);
   return jsonResponse(ageGateConfig.get(),);
 }
 

@@ -13,6 +13,7 @@ import { type ChunkEvent, type GenerateResponse, } from "../generation/providers
 import { federationRoutes, } from "../routes/federation";
 import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { setPeerState, touchPeer, } from "./coordinator";
+import { writeAssignmentMatrix, } from "./peer-assignment-matrix";
 import { listWorkloadPeers, savePeerWorkload, } from "./peer-registry";
 import { type PeerWorkTransport, } from "./peer-work-client";
 import { type PeerWorkExecutor, } from "./peer-work-execute";
@@ -355,6 +356,29 @@ describe("relay forwarder unit surface", () => {
     },);
 
     expect(next?.origin,).toBe(hop,);
+  });
+
+  test("selectRelayNextHop honours the assignment matrix", async () => {
+    const fixture = await createTestDb();
+    fixtures.push(fixture,);
+    const allowed = "https://allowed.example";
+    const excluded = "https://excluded.example";
+    await grant(fixture, allowed, false,);
+    await grant(fixture, excluded, false,);
+    await writeAssignmentMatrix({
+      database: fixture.db,
+      matrix: { preferences: { chat: [allowed,], }, },
+    },);
+
+    const next = await selectRelayNextHop({
+      database: fixture.db,
+      selfOrigin: ORIGIN,
+      workloadClass: "chat",
+      upstreamOrigin: "https://caller.example",
+      path: [],
+    },);
+
+    expect(next?.origin,).toBe(allowed,);
   });
 
   test("selectRelayNextHop fails closed when every peer is visited or untrusted", async () => {

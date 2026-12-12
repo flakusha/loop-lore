@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { Kysely, } from "kysely";
 import * as realCrypto from "../crypto";
 import type { DB, } from "../db/schema";
+import { clearSafeMode, enterSafeMode, } from "../integrity/state";
 import { getJobJournal, setJobJournal, } from "../services/job-journal";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
 import type { RestartContext, } from "./restart-recovery";
@@ -373,6 +374,19 @@ describeOrSkip("start", () => {
     await start();
     const res = await fetchWithRetry(`http://127.0.0.1:${port}/`,);
     expect(await res.text(),).toBe("ok",);
+  });
+
+  test("safe mode refuses the terminal websocket upgrade", async () => {
+    const port = findFreePort();
+    currentConfig = { ...currentConfig, server: { port, host: "127.0.0.1", tls: undefined, }, };
+    await start();
+    enterSafeMode("test",);
+    try {
+      const res = await fetchWithRetry(`http://127.0.0.1:${port}/api/v1/terminal`,);
+      expect(res.status,).toBe(503,);
+    } finally {
+      clearSafeMode();
+    }
   });
 
   test("wires the durable job journal for the process", async () => {

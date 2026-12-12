@@ -114,27 +114,34 @@ export async function createInboundReservation(
     throw new Error(`invalid size: ${input.sizeBytes}`,);
   }
 
-  if (peer.capacity_bytes !== null) {
-    const held = await outstandingBytes(database, origin,);
-    if (held + input.sizeBytes > peer.capacity_bytes) {
-      throw new Error(`peer capacity exhausted: ${origin}`,);
-    }
-  }
-
+  const capacity = peer.capacity_bytes;
   const now = input.now ?? Date.now();
   const id = crypto.randomUUID();
-  await database
-    .insertInto("mesh_reservations",)
-    .values({
-      id,
-      peer_origin: origin,
-      content_hash: input.contentHash,
-      size_bytes: input.sizeBytes,
-      content_type: input.contentType ?? "blob",
-      state: "reserved",
-      expires_at: new Date(now + (input.ttlMs ?? DEFAULT_RESERVATION_TTL_MS),).toISOString(),
-    },)
-    .execute();
+  const expiresAt = new Date(now + (input.ttlMs ?? DEFAULT_RESERVATION_TTL_MS),).toISOString();
+
+  // Capacity read and insert share one transaction: a check-then-insert split
+  // lets two concurrent reserves both observe the old total and overcommit.
+  await database.transaction().execute(async (trx,) => {
+    if (capacity !== null) {
+      const held = await outstandingBytes(trx, origin,);
+      if (held + input.sizeBytes > capacity) {
+        throw new Error(`peer capacity exhausted: ${origin}`,);
+      }
+    }
+
+    await trx
+      .insertInto("mesh_reservations",)
+      .values({
+        id,
+        peer_origin: origin,
+        content_hash: input.contentHash,
+        size_bytes: input.sizeBytes,
+        content_type: input.contentType ?? "blob",
+        state: "reserved",
+        expires_at: expiresAt,
+      },)
+      .execute();
+  },);
 
   return id;
 }
@@ -215,11 +222,18 @@ export async function releaseReservation(
     throw new Error(`reservation already terminal: ${current}`,);
   }
 
-  await database
+  // Conditional on the still-open state: a delivery may have confirmed the
+  // reservation since the read above.
+  const result = await database
     .updateTable("mesh_reservations",)
     .set({ state: "released", },)
     .where("id", "=", id,)
-    .execute();
+    .where("state", "in", [...OPEN_RESERVATION_STATES,],)
+    .executeTakeFirst();
+
+  if (Number(result.numUpdatedRows ?? 0,) === 0) {
+    throw new Error(`reservation already terminal: ${id}`,);
+  }
 }
 
 /**
@@ -240,13 +254,19 @@ export async function sweepExpiredReservations(
     .where("state", "in", [...OPEN_RESERVATION_STATES,],)
     .execute();
 
+  let expired = 0;
   for (const row of stale) {
-    await database
+    // Conditional on the still-open state: a delivery may have confirmed the
+    // reservation between the select and this update.
+    const result = await database
       .updateTable("mesh_reservations",)
       .set({ state: "expired", },)
       .where("id", "=", row.id,)
-      .execute();
+      .where("state", "in", [...OPEN_RESERVATION_STATES,],)
+      .executeTakeFirst();
+
+    expired += Number(result.numUpdatedRows ?? 0,);
   }
 
-  return stale.length;
+  return expired;
 }
