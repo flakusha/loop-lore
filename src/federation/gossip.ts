@@ -71,10 +71,29 @@ export interface GossipServiceOptions {
   pinVerify?: PeerPinVerifier;
 }
 
+/**
+ * Canonicalize a raw trust-override map. Config origins may be
+ * non-canonical (upper-case host, explicit default port) while table
+ * origins are canonical — key mismatch would silently bypass trust
+ * overrides, so keys are canonicalized at the seam; unusable keys drop.
+ * @param raw Raw trust overrides keyed by configured origin
+ * @returns Trust overrides keyed by canonical origin
+ */
+function canonicalTrustMap(
+  raw: Record<string, FederationPeerTrustConfig | undefined> | undefined,
+): Record<string, FederationPeerTrustConfig | undefined> {
+  const out: Record<string, FederationPeerTrustConfig | undefined> = {};
+  for (const [origin, trust,] of Object.entries(raw ?? {},)) {
+    const canonical = canonicalOrigin(origin,);
+    if (canonical !== null) { out[canonical] = trust; }
+  }
+  return out;
+}
+
 /** Mesh gossip driver: polls advertisements, feeds the peer table. */
 export class GossipService {
   private readonly table: PeerTable;
-  private readonly trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
+  private trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
   private selfOrigin: string;
   private readonly fetchImpl: PeerFetch;
   private readonly maxPayloadPeers: number;
@@ -98,14 +117,7 @@ export class GossipService {
       if (canonical !== null) { this.table.trustPeer(canonical,); }
     }
 
-    this.trustByOrigin = {};
-    // Config origins may be non-canonical (upper-case host, explicit default
-    // port) while table origins are canonical — key mismatch would silently
-    // bypass trust overrides, so canonicalize keys at the seam.
-    for (const [raw, trust,] of Object.entries(opts.trustByOrigin ?? {},)) {
-      const canonical = canonicalOrigin(raw,);
-      if (canonical !== null) { this.trustByOrigin[canonical] = trust; }
-    }
+    this.trustByOrigin = canonicalTrustMap(opts.trustByOrigin,);
 
     this.selfOrigin = opts.selfOrigin;
     this.maxPayloadPeers = opts.maxPayloadPeers ?? MAX_PAYLOAD_PEERS;
@@ -122,6 +134,29 @@ export class GossipService {
    */
   updateSelfOrigin(selfOrigin: string,): void {
     if (this.selfOrigin !== selfOrigin) { this.selfOrigin = selfOrigin; }
+  }
+
+  /**
+   * Reconcile config-derived membership after a hot reload: newly added
+   * seeds are discovered, newly trusted origins promoted, and the TLS
+   * trust-override map is replaced wholesale (so removed pins stop
+   * applying immediately).
+   *
+   * ponytail: removed seeds/trusted origins leave their table rows until
+   * the TTL sweep evicts them — PeerTable has no remove; the hot-reload
+   * case that matters (additions) applies on the next poll.
+   * @param opts Fresh config-derived seeds/trusted/trust overrides
+   */
+  updateConfig(opts: Pick<GossipServiceOptions, "seeds" | "trusted" | "trustByOrigin">,): void {
+    for (const seed of opts.seeds) {
+      const origin = canonicalOrigin(seed,);
+      if (origin !== null) { this.table.discoverPeer(origin,); }
+    }
+    for (const origin of opts.trusted) {
+      const canonical = canonicalOrigin(origin,);
+      if (canonical !== null) { this.table.trustPeer(canonical,); }
+    }
+    this.trustByOrigin = canonicalTrustMap(opts.trustByOrigin,);
   }
 
   /** Start the table eviction sweep. Idempotent. */
@@ -291,6 +326,7 @@ export function getGossipService(opts: {
 },): GossipService {
   singleton ??= new GossipService(opts,);
   singleton.updateSelfOrigin(opts.selfOrigin,);
+  singleton.updateConfig(opts,);
   return singleton;
 }
 

@@ -286,6 +286,26 @@ describe("GossipService — pollOnce", () => {
     expect(calls[0]?.trust,).toBe(trust,);
     svc.stop();
   });
+
+  test("updateConfig replaces trust overrides so the next poll uses the new pins", async () => {
+    const c = clock();
+    const calls: { url: string; trust: FederationPeerTrustConfig | undefined }[] = [];
+    const { fetchImpl, } = stubFetch({ "https://peer.example.com": { body: {}, }, }, calls,);
+    const svc = new GossipService({
+      seeds: ["https://peer.example.com",],
+      trusted: [],
+      trustByOrigin: { "https://peer.example.com": { caBundle: "OLD-PEM", }, },
+      selfOrigin: "http://localhost:3000",
+      now: c.now,
+      fetchImpl,
+    },);
+    const replacement = { caBundle: "NEW-PEM", };
+    svc.updateConfig({ seeds: [], trusted: [], trustByOrigin: { "https://peer.example.com": replacement, }, },);
+
+    await svc.pollOnce();
+    expect(calls[0]?.trust,).toBe(replacement,);
+    svc.stop();
+  });
 });
 
 describe("gossip singleton", () => {
@@ -301,13 +321,20 @@ describe("gossip singleton", () => {
 
     const b = getGossipService({
       seeds: ["https://b.example.com",],
-      trusted: [],
+      trusted: ["https://c.example.com",],
       trustByOrigin: {},
       selfOrigin: "http://localhost:3000",
     },);
 
     expect(a,).toBe(b,);
-    expect(getGossipOrigins(),).toEqual(["https://a.example.com",],);
+    // Hot-reload reconcile: the second call's seeds/trusted join the table
+    // instead of being ignored behind the first-opts singleton.
+    expect(getGossipOrigins(),).toEqual([
+      "https://a.example.com",
+      "https://b.example.com",
+      "https://c.example.com",
+    ],);
+    expect(a.getPeer("https://c.example.com",)?.state,).toBe("trusted",);
     resetGossipService();
     expect(getGossipOrigins(),).toEqual([],);
   });
