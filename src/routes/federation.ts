@@ -20,6 +20,7 @@
 import { Elysia, } from "elysia";
 import { hasUnhealthyProviders, } from "../admin/provider-health";
 import { computeBuildIdentity, } from "../build/identity";
+import { getAdvertisedBind, } from "../config/advertised-bind";
 import { APP_NAME, APP_VERSION, } from "../config/constants";
 import type { Config, } from "../config/schema";
 import { getGossipOrigins, publicOriginOf, } from "../federation/gossip";
@@ -45,12 +46,14 @@ export interface FederationRouteOpts extends MeshRouteOpts {
 }
 
 /**
- * Stable instance identifier — derived from server config, not a secret.
+ * Stable instance identifier — the host plus the port actually bound when
+ * known (ephemeral binds advertise their real port), else the configured
+ * port. Not a secret.
  * @param config
  */
 function instanceId(config: Config,): string {
   const { host, port, } = config.server;
-  return `${host}:${port}`;
+  return `${host}:${getAdvertisedBind()?.httpPort ?? port}`;
 }
 
 /** Coarse health verdict from provider health — ok | degraded. */
