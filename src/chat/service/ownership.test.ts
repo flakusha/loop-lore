@@ -609,6 +609,67 @@ describe("transferOwnership", () => {
   });
 });
 
+describe("owner demotion resolves user → actor", () => {
+  beforeEach(resetChat,);
+
+  test("admin transfer that revokes all owners demotes every co-owner participant row", async () => {
+    const coUserId = randomUUID();
+    const coActorId = randomUUID();
+    await insertUsers(db, `co-${coUserId}`, "CoOwner", { id: coUserId, } as never,);
+    await insertActors(db, "CoOwner", { id: coActorId, user_id: coUserId, owner_id: coUserId, } as never,);
+    await insertChatParticipants(db, CHAT_ID, coActorId, { role_in_chat: ChatParticipantRole.Owner, },);
+    await db.insertInto("chat_owners",).values({ chat_id: CHAT_ID, user_id: coUserId, },).execute();
+
+    const result = await transferOwnership(db, {
+      chatId: CHAT_ID,
+      requesterId: STRANGER_ID,
+      requesterRole: "admin",
+      newOwnerId: PARTICIPANT_ID,
+      reason: "admin reassignment",
+    },);
+
+    expect(result.ok,).toBe(true,);
+    const row = await db.selectFrom("chat_participants",).select("role_in_chat",)
+      .where("chat_id", "=", CHAT_ID,).where("actor_id", "=", coActorId,).executeTakeFirstOrThrow();
+
+    expect(row.role_in_chat,).toBe(ChatParticipantRole.Member,);
+  });
+
+  test("removeChatOwner demotes the persona actor that addChatOwner promoted", async () => {
+    const personaUserId = randomUUID();
+    const personaActorId = randomUUID();
+    await insertUsers(db, `persona-${personaUserId}`, "Persona", { id: personaUserId, } as never,);
+    await insertActors(
+      db,
+      "Persona",
+      { id: personaActorId, user_id: personaUserId, owner_id: personaUserId, } as never,
+    );
+
+    const added = await addChatOwner(db, {
+      chatId: CHAT_ID,
+      requesterId: OWNER_ID,
+      requesterRole: "user",
+      actorId: personaActorId,
+    },);
+
+    expect(added.ok,).toBe(true,);
+
+    const removed = await removeChatOwner(db, {
+      chatId: CHAT_ID,
+      requesterId: OWNER_ID,
+      requesterRole: "user",
+      userId: personaUserId,
+    },);
+
+    expect(removed.ok,).toBe(true,);
+
+    const row = await db.selectFrom("chat_participants",).select("role_in_chat",)
+      .where("chat_id", "=", CHAT_ID,).where("actor_id", "=", personaActorId,).executeTakeFirstOrThrow();
+
+    expect(row.role_in_chat,).toBe(ChatParticipantRole.Member,);
+  });
+});
+
 describe("transferOwnership — tx error mapping (stubbed db)", () => {
   /**
    * Minimal Kysely stub: selectFrom returns canned rows, transaction()

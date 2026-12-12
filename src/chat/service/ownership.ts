@@ -18,6 +18,7 @@ import type { DB, } from "../../db/schema";
 
 import { can, } from "../../users/permissions";
 import { reconcileModeratorGrants, } from "./access";
+import { demoteOwnerParticipantRole, } from "./owners-core";
 import { CONCURRENT_MODIFICATION, interpretTransferError, ownershipLogger, } from "./ownership-errors";
 import { buildOwnershipAuditMeta, emitOwnershipTransferNotifications, } from "./ownership-events";
 import type { TransferOwnershipOptions, TransferOwnershipOutcome, TransferOwnershipResult, } from "./ownership-types";
@@ -77,6 +78,11 @@ async function executeTransferTx(
   // Admin-initiated transfers clear the whole set (legacy single-owner
   // reassignment semantics); owner-initiated ones hand over only the
   // requester's own ownership, preserving co-owners.
+  const revokedUserIds = revokeAllOwners
+    ? (await trx.selectFrom("chat_owners",).select("user_id",).where("chat_id", "=", chatId,).execute())
+      .map((row,) => row.user_id)
+    : [previousOwnerId,];
+
   const revoked = revokeAllOwners
     ? await trx.deleteFrom("chat_owners",).where("chat_id", "=", chatId,).executeTakeFirst()
     : await trx
@@ -119,12 +125,9 @@ async function executeTransferTx(
       .execute();
   }
 
-  await trx
-    .updateTable("chat_participants",)
-    .set({ role_in_chat: ChatParticipantRole.Member, },)
-    .where("chat_id", "=", chatId,)
-    .where("actor_id", "=", previousOwnerId,)
-    .execute();
+  for (const userId of revokedUserIds) {
+    await demoteOwnerParticipantRole(trx, chatId, userId,);
+  }
 
   await trx
     .insertInto("log_entries",)

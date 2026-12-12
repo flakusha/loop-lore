@@ -128,8 +128,10 @@ export async function resolveActorOwningUser(
 }
 
 /**
- * Demote a removed owner's participant row to member (mirror of the
- * transfer demotion). No-op when the user has no participant row.
+ * Demote the participant rows of a removed owner (and every actor that user
+ * owns) to member. Participant rows are keyed by ACTOR id, so a user id must
+ * be resolved through `actors` first (persona `user_id`, adopted `owner_id`).
+ * No-op when the user has no participant row.
  * @param {Kysely<DB>} trx
  * @param {string} chatId
  * @param {string} userId
@@ -140,11 +142,19 @@ export async function demoteOwnerParticipantRole(
   chatId: string,
   userId: string,
 ): Promise<void> {
+  const owned = await trx
+    .selectFrom("actors",)
+    .select("id",)
+    .where((eb,) => eb.or([eb("user_id", "=", userId,), eb("owner_id", "=", userId,),],))
+    .execute();
+
+  const actorIds = [userId, ...owned.map((row,) => row.id),];
+
   await trx
     .updateTable("chat_participants",)
     .set({ role_in_chat: ChatParticipantRole.Member, },)
     .where("chat_id", "=", chatId,)
-    .where("actor_id", "=", userId,)
+    .where("actor_id", "in", actorIds,)
     .where("role_in_chat", "=", ChatParticipantRole.Owner,)
     .execute();
 }
