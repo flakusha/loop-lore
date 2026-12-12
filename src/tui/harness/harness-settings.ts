@@ -50,6 +50,7 @@ export class HarnessSettings {
   private error: string | null = null;
   private saveError: string | null = null;
   private savingState = false;
+  private saveConfirmPending = false;
   private readonly menu: MenuList;
 
   constructor() {
@@ -143,6 +144,25 @@ export class HarnessSettings {
     return patch.enabled !== undefined || patch.acknowledgements !== undefined;
   }
 
+  /** Arm the two-step save confirmation; true when a confirm is now pending. */
+  beginSaveConfirm(): boolean {
+    if (this.savingState || !this.hasPendingChanges()) { return false; }
+
+    this.saveConfirmPending = true;
+
+    return true;
+  }
+
+  /** Cancel a pending save confirmation (draft edits are kept). */
+  cancelSaveConfirm(): void {
+    this.saveConfirmPending = false;
+  }
+
+  /** @returns true while a save confirmation is pending */
+  awaitingSaveConfirm(): boolean {
+    return this.saveConfirmPending;
+  }
+
   /** Apply saved server view and clear draft/save state. */
   markSaved(view: SettingsView,): void {
     this.view = {
@@ -172,6 +192,7 @@ export class HarnessSettings {
   }
 
   private resetDraft(): void {
+    this.saveConfirmPending = false;
     this.draftEnabled = this.view?.enabled ?? false;
     this.draftAcks = {};
     for (const profile of this.view?.profiles ?? []) {
@@ -220,7 +241,9 @@ export class HarnessSettings {
       lines.push(`{red-fg}Save failed: ${escapeMarkup(this.saveError,)}{/red-fg}`,);
     }
 
-    const hint = focused
+    const hint = this.saveConfirmPending
+      ? "Save settings? y: confirm | n: cancel"
+      : focused
       ? "[e] toggle enabled  [space] toggle ack  [s] save  [Tab] switch list"
       : "[Tab] switch list";
 

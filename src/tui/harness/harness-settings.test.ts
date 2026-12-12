@@ -162,6 +162,23 @@ describe("HarnessSettings", () => {
     expect("repoAccessEnabled" in patch,).toBe(false,);
   });
 
+  it("requires a y-confirm before save and cancel keeps the draft", async () => {
+    route(VIEW,);
+    const settings = new HarnessSettings();
+    await settings.load("tok",);
+
+    expect(settings.beginSaveConfirm(),).toBe(false,);
+
+    settings.toggleEnabled();
+    expect(settings.beginSaveConfirm(),).toBe(true,);
+    expect(settings.awaitingSaveConfirm(),).toBe(true,);
+    expect(settings.render(80, true,).join("\n",),).toContain("Save settings? y: confirm | n: cancel",);
+
+    settings.cancelSaveConfirm();
+    expect(settings.awaitingSaveConfirm(),).toBe(false,);
+    expect(settings.hasPendingChanges(),).toBe(true,);
+  });
+
   it("markSaved applies server view and clears dirty/save state", async () => {
     route(VIEW,);
     const settings = new HarnessSettings();

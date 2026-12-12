@@ -1006,6 +1006,16 @@ describe("HarnessView", () => {
     view.handleInput(" ",);
     view.handleInput("s",);
     await tick(2,);
+    expect(puts,).toHaveLength(0,);
+    expect(stripRows(view.render(80,),).join("\n",),).toContain("y: confirm",);
+
+    view.handleInput("n",);
+    await tick(2,);
+    expect(puts,).toHaveLength(0,);
+
+    view.handleInput("s",);
+    view.handleInput("y",);
+    await tick(2,);
 
     expect(puts,).toHaveLength(1,);
     expect(puts[0]?.method,).toBe("PUT",);
@@ -1037,6 +1047,7 @@ describe("HarnessView", () => {
     for (let i = 0; i < 5; i++) { view.handleInput("\t",); }
     view.handleInput("e",);
     view.handleInput("s",);
+    view.handleInput("y",);
     await tick(2,);
 
     const rows = stripRows(view.render(80,),).join("\n",).toLowerCase();

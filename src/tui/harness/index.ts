@@ -548,6 +548,18 @@ export class HarnessView implements Component, Focusable {
         this.models.handleInput(data,);
       }
     } else if (this.focus === "settings") {
+      if (this.settings.awaitingSaveConfirm()) {
+        if (data === "y") {
+          this.settings.cancelSaveConfirm();
+          void this.saveHarnessSettings();
+        } else if (data === "n") {
+          this.settings.cancelSaveConfirm();
+          this.requestRender();
+        }
+
+        return;
+      }
+
       if (data === "e") {
         this.settings.toggleEnabled();
         this.requestRender();
@@ -561,7 +573,8 @@ export class HarnessView implements Component, Focusable {
       }
 
       if (data === "s") {
-        void this.saveHarnessSettings();
+        if (this.settings.beginSaveConfirm()) { this.requestRender(); }
+
         return;
       }
 
