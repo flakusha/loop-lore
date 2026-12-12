@@ -78,6 +78,7 @@ export async function readCappedText(stream: ReadableStream<Uint8Array>, limit: 
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let text = "";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   for (;;) {
     const { done, value, } = await reader.read();
     if (done) {
@@ -122,6 +123,7 @@ export async function runExternal(
   const spawn = options.spawn ?? ((opts,) => Bun.spawn(opts,) as unknown as ExternalProcess);
   const cwd = options.cwd ?? process.cwd();
   const allowedRoot = options.sharedRoot ?? options.allowedRoot;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Spawn with the RESOLVED cwd, not the pre-check string: a symlink swapped
   // between the check and the spawn would otherwise escape the allowed root.
   let resolvedCwd = cwd;

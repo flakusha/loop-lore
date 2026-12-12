@@ -23,6 +23,7 @@ function makeConfig(overrides: Partial<DynamicResponseConfig> = {},): DynamicRes
     compress: true,
     compressAlgorithm: "auto",
     compressThreshold: 512,
+    maxBytes: 8 * 1024 * 1024,
     ...overrides,
   };
 }
@@ -189,5 +190,44 @@ describe("DynamicResponsePolicy — compress", () => {
 
     const result = await policy.apply({ request: req("br",), response: res, },);
     expect(result.headers.get("Content-Encoding",),).toBe("gzip",);
+  });
+});
+
+describe("DynamicResponsePolicy — maxBytes", () => {
+  test("a declared Content-Length over the cap is served unmodified and uncompressed", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ maxBytes: 1024, },), logger,);
+    const body = `<div>${"x".repeat(4096,)}</div>`;
+    const res = new Response(body, {
+      headers: { "Content-Type": "text/html", "Content-Length": String(body.length,), },
+    },);
+
+    const result = await policy.apply({ request: req("br",), response: res, },);
+    expect(result.headers.has("Content-Encoding",),).toBe(false,);
+    expect(await result.text(),).toBe(body,);
+  });
+
+  test("an oversized body with no declared length is served unmodified and uncompressed", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ maxBytes: 1024, },), logger,);
+    // Minification would strip the whitespace below — the body must survive
+    // byte-for-byte, so the policy skipped the whole optimization pass.
+    const body = `<div>\n  ${"x".repeat(4096,)}\n</div>`;
+    const res = new Response(body, { headers: { "Content-Type": "text/html", }, },);
+
+    const result = await policy.apply({ request: req("br",), response: res, },);
+    expect(result.headers.has("Content-Encoding",),).toBe(false,);
+    expect(await result.text(),).toBe(body,);
+  });
+
+  test("a body under the cap is still compressed", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ minify: false, maxBytes: 1024 * 1024, },), logger,);
+    const body = `<div>${"x".repeat(4096,)}</div>`;
+    const res = new Response(body, { headers: { "Content-Type": "text/html", }, },);
+
+    const result = await policy.apply({ request: req("gzip",), response: res, },);
+    expect(result.headers.get("Content-Encoding",),).toBe("gzip",);
+    expect(gunzipSync(Buffer.from(await result.arrayBuffer(),),).toString("utf8",),).toBe(body,);
   });
 });

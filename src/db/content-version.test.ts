@@ -154,6 +154,7 @@ describe("runBatchRefresh", () => {
     );
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   function dbWithConcurrentWriter(onUpdate: () => void,): typeof db {
     return {
       selectFrom: (table: string,) => db.selectFrom(table,),

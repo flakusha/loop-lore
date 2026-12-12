@@ -20,6 +20,7 @@ export function applyEnvironmentOverrides(config: Config, environmentMap: Record
     if (environmentValue !== undefined) {
       const targetType = getTypeOfPath(config as unknown as Record<string, unknown>, configPath,);
       // Fail fast: coercing a malformed PORT to 0 would silently bind a random port.
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       // A negative override is equally invalid (no numeric config field allows
       // negatives) and used to be clamped to the fallback.
       if (

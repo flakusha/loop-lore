@@ -24,6 +24,9 @@
  *   - Streaming-safe: SSE (`text/event-stream`) and already-encoded responses
  *     are skipped, so the body stream is never buffered for those.
  *   - Additive: never clobbers an existing `Content-Encoding`.
+ *   - Bounded: bodies above `maxBytes` are served unmodified — a declared
+ *     `Content-Length` over the cap is never even read, and a buffered body
+ *     over the cap skips minify + compression.
  *   - Content-type driven: only an allowlist of text types is processed;
  *     images, fonts, and binary passthrough untouched.
  */
@@ -69,7 +72,6 @@ export const MAX_DYNAMIC_BODY_BYTES = 1024 * 1024;
 
 /** Applies the dynamic-response optimization policy to responses. */
 export class DynamicResponsePolicy {
-  private readonly log: Logger;
 
   /**
    * @param config - Resolved `dynamicResponse` config block.
@@ -80,7 +82,6 @@ export class DynamicResponsePolicy {
     logger: Logger,
   ) {
     this.log = logger.child({ module: "dynamic-response", },);
-  }
 
   /**
    * Optimize a response: validate → minify → compress, per configuration.
@@ -127,7 +128,6 @@ export class DynamicResponsePolicy {
     }
 
     return new Response(body, { status: response.status, headers, },);
-  }
 
   /**
    * Validate + minify a text body. Minification doubles as validation: the
@@ -165,7 +165,6 @@ export class DynamicResponsePolicy {
 
       return body;
     }
-  }
 
   /**
    * Dispatch to the content-module minifier for a given body kind.
@@ -188,7 +187,6 @@ export class DynamicResponsePolicy {
         return minifyJS(body,);
       }
     }
-  }
 
   /**
    * Compress a body when it meets the threshold and the client advertises a
@@ -215,7 +213,6 @@ export class DynamicResponsePolicy {
 
     const compressed = encoding === "br" ? brotliCompressSync(buffer,) : gzipSync(buffer,);
     return { encoding, buffer: compressed, };
-  }
 
   /**
    * Choose an encoding from the client's Accept-Encoding, honoring the
@@ -242,7 +239,6 @@ export class DynamicResponsePolicy {
     if (accepted.has(CompressionAlgorithm.Brotli,)) { return "br"; }
     if (accepted.has(CompressionAlgorithm.Gzip,)) { return "gzip"; }
     return null;
-  }
 
   /**
    * Merge `Accept-Encoding` into an existing Vary header without duplicates.
@@ -253,5 +249,4 @@ export class DynamicResponsePolicy {
     const parts = Array.from(existing.split(",",), (p,) => p.trim(),);
     if (parts.some((p,) => p.toLowerCase() === "accept-encoding")) { return existing; }
     return [...parts, "Accept-Encoding",].join(", ",);
-  }
 }

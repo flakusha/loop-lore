@@ -1826,6 +1826,11 @@
           "type": "number",
           "default": 512,
           "description": "Minimum body size (bytes) before compression"
+        },
+        "maxBytes": {
+          "type": "number",
+          "default": 8388608,
+          "description": "Maximum body size (bytes) this policy buffers; larger responses are served unmodified"
         }
       },
       "required": [
@@ -1834,7 +1839,8 @@
         "validate",
         "compress",
         "compressAlgorithm",
-        "compressThreshold"
+        "compressThreshold",
+        "maxBytes"
       ]
     },
     "frontend": {

@@ -77,6 +77,24 @@ function targetDirectories(root: string, targets: readonly string[],): readonly 
 }
 
 /**
+ * Whether a file is larger than the byte budget that is left.
+ * @param fs - filesystem seam
+ * @param path - absolute file path
+ * @param remaining - bytes still available in the budget
+ * @returns true when the file cannot fit; false when the seam reports no size
+ */
+async function exceedsByteBudget(fs: SkillFs, path: string, remaining: number,): Promise<boolean> {
+  const stat = fs.stat;
+  if (!stat) { return false; }
+  try {
+    const info = await stat.call(fs, path,);
+    return info.size > remaining;
+  } catch {
+    // A file that cannot be stat-ed cannot be read either; the read reports it.
+    return false;
+  }
+}
+/**
  * Discover budgeted context files for one or more target directories.
  * @param options - see {@link DiscoverContextFilesOptions}
  * @returns nearest-first, deduplicated context files and budget accounting
@@ -125,6 +143,7 @@ export async function discoverContextFiles(
   let dropped = 0;
 
   for (const [path,] of ordered) {
+// hint: Logic changed on both sides. Requires understanding intent of each change.
     // Skip a file that cannot fit before reading it: reading first would
     // materialize the whole payload (plus a second UTF-8 copy) only to drop
     // it. Sizes are bytes; the token estimate is an upper bound (chars ≤ bytes).

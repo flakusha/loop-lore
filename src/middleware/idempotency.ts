@@ -37,6 +37,7 @@ import {
   createMemoryBackend,
   IDEMPOTENCY_MAX_CACHED_BODY_BYTES,
   type IdempotencyBackendApi,
+  type IdempotencyMeta,
 } from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 import { filterReplayHeaders, makeKey, } from "./idempotency-utils";
@@ -63,6 +64,50 @@ function getLog() {
   }
 }
 
+/**
+ * Copy a response's headers into the flat record the backends persist.
+ * @param source
+ */
+function headersToRecord(source: Headers,): Record<string, string> {
+  const headers: Record<string, string> = {};
+  source.forEach((value, name,) => {
+    headers[name] = value;
+  },);
+
+  return headers;
+}
+
+/**
+ * Store a response outcome with the body omitted: the status and headers are
+ * recorded, the body dropped. A successful 2xx must keep its replay
+ * protection — releasing the slot would let a client retry re-execute the
+ * operation — so the outcome is captured metadata-only.
+ * @param backend
+ * @param key
+ * @param meta
+ * @param status
+ * @param headers
+ */
+function recordWithoutBody(
+  backend: IdempotencyBackendApi,
+  key: string,
+  meta: IdempotencyMeta,
+  status: number,
+  headers: Record<string, string>,
+): void {
+  headers["x-idempotency-body"] = "omitted-oversized";
+  backend.recordResponse(key, meta, {
+    status,
+    headers,
+    body: "",
+    startedAt: Date.now(),
+  },);
+
+  getLog()?.warn("idempotency.record_response.body_too_large", {
+    module: "idempotency",
+    methodRoute: redactKeyForLog(key,),
+  },);
+}
 /** Header that bypasses the idempotency cache when set to "1". */
 export const IDEMPOTENCY_BYPASS_HEADER = "x-idempotency-bypass";
 
@@ -198,6 +243,7 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
         return;
       }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       // Clone before reading the body so the original response (sent to the
       // client) is not consumed. `.text()` locks the stream.
       //

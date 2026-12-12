@@ -215,6 +215,7 @@ export const envMap = (): EnvMap => {
   map.TESTING_SD_PORT = "testing.sdPort";
   map.CRON_ENABLED = "cron.enabled";
   map.NSFW_PII_SECRET = "nsfw.piiSecret";
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   // Legacy alias first: the primary variable must win when both are set.
   map.NSFW_MODERATION_HMAC_SECRET = "nsfw.reporterHashSecret";
   map.NSFW_FLAG_REPORTER_HASH_SECRET = "nsfw.reporterHashSecret";

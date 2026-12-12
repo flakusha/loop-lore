@@ -272,6 +272,7 @@ setVideoPreDispatchHook(async () => {
     listenPort = undefined;
   }
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const instances = composeVideoBackends();
   const honkboxBaseUrl = process.env.HONKBOX_BASE_URL;
   if (!honkboxBaseUrl) {

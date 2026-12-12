@@ -128,6 +128,7 @@ const NAMED_REF = /&(colon|tab|newline);/gi;
 
 /**
  * Reduce an attribute value to what the URL parser will see: decode the
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * character references a browser decodes, drop the ASCII whitespace the
  * URL parser strips (tab/CR/LF), then lower-case.
  * @param raw Quoted or unquoted attribute value as written.
@@ -199,6 +200,7 @@ export const DANGEROUS_TAGS =
  *
  * Strip-to-fixpoint: each pass only removes, but removal can REASSEMBLE
  * fresh markup from adjacent fragments (`<scr<style>ipt>` → `<script>`),
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * so a single pass is not safe. Re-apply until the output is stable. Every
  * changing pass strictly shrinks the input, so the budget is derived from the
  * input length and cannot be exhausted with a still-changing result; if it

@@ -165,6 +165,40 @@ describe("idempotent (memory backend)", () => {
     expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
   });
 
+  test("an oversized Content-Length is captured without reading the body", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-big-cl",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+
+    // The body stream errors the moment it is read: reading it would
+    // reject the clone and take the release path (no replay at all) instead
+    // of the metadata-only capture.
+    const errorStream = new ReadableStream({
+      start(controller,) {
+        controller.error(new Error("body must not be read",),);
+      },
+    },);
+
+    const response = new Response(errorStream, {
+      status: 201,
+      headers: {
+        "content-length": String(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,),
+        "x-trace": "t",
+      },
+    },);
+
+    idem.recordResponse({ method: "POST", route: "/api/x", requestId: "r-big-cl", response, },);
+    await flushMicrotasks();
+    await nextTick();
+
+    // The stored outcome (status/headers, body omitted) replays — a retry
+    // with the same key does NOT re-execute the operation.
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-big-cl",),);
+    expect(replay?.status,).toBe(201,);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
   test("distinct routes on the same request id are independent", async () => {
     const idem = idempotent({ backend: "memory", },);
     expect(await idem.beforeHandle(makeCtx("POST", "/api/x", "r-4",),),).toBeUndefined();

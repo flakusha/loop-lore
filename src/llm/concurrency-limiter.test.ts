@@ -99,6 +99,39 @@ describe("ConcurrencyLimiter", () => {
     expect(result,).toBe("after",);
     expect(lim.inUse,).toBe(0,);
   });
+
+  test("resize lowers the cap and keeps permit accounting monotone", async () => {
+    const lim = new ConcurrencyLimiter({ max: 4, },);
+    lim.resize(1,);
+    expect(lim.capacity,).toBe(1,);
+
+    const first = await lim.acquire();
+    expect(lim.inUse,).toBe(1,);
+
+    let secondResolved = false;
+    const second = lim.acquire().then((release,) => {
+      secondResolved = true;
+      return release;
+    },);
+
+    // The lowered cap is enforced: only one holder at a time.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(secondResolved,).toBe(false,);
+    expect(lim.pending,).toBe(1,);
+
+    // Raising the cap wakes the parked waiter without minting permits, so the
+    // live-holder count stays exact (never negative, never inflated).
+    lim.resize(4,);
+    expect(lim.inUse,).toBeGreaterThanOrEqual(0,);
+    const release = await second;
+    expect(secondResolved,).toBe(true,);
+    expect(lim.inUse,).toBe(2,);
+
+    first();
+    release();
+    expect(lim.inUse,).toBe(0,);
+  });
 });
 
 describe("createLimiterRegistry", () => {

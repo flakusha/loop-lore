@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+import { afterEach, describe, expect, test, } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import path from "node:path";
+import { createConfigSchema, } from "../schema-class";
+import { loadDomainConfigs, } from "./domain";
+
+const cleanup: string[] = [];
+
+function tempRoot(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "ll-domain-",),);
+  cleanup.push(dir,);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of cleanup.splice(0,)) {
+    rmSync(dir, { recursive: true, force: true, },);
+  }
+},);
+
+describe("loadDomainConfigs", () => {
+  test("picks up a domain config present only in the main repo root when loading from a worktree directory", () => {
+    const mainRoot = tempRoot();
+    const worktree = tempRoot();
+    mkdirSync(path.join(mainRoot, "configs",), { recursive: true, },);
+    writeFileSync(
+      path.join(mainRoot, "configs", "config.server.yaml",),
+      "server:\n  port: 4321\n",
+    );
+
+    const base = structuredClone(createConfigSchema().defaults,);
+    const merged = loadDomainConfigs(worktree, base, mainRoot,);
+
+    expect(merged.server.port,).toBe(4321,);
+  });
+
+  test("worktree domain config overrides main repo root config", () => {
+    const mainRoot = tempRoot();
+    const worktree = tempRoot();
+    mkdirSync(path.join(mainRoot, "configs",), { recursive: true, },);
+    mkdirSync(path.join(worktree, "configs",), { recursive: true, },);
+    writeFileSync(
+      path.join(mainRoot, "configs", "config.server.yaml",),
+      "server:\n  port: 4321\n",
+    );
+    writeFileSync(
+      path.join(worktree, "configs", "config.server.yaml",),
+      "server:\n  port: 9876\n",
+    );
+
+    const base = structuredClone(createConfigSchema().defaults,);
+    const merged = loadDomainConfigs(worktree, base, mainRoot,);
+
+    expect(merged.server.port,).toBe(9876,);
+  });
+});

@@ -81,6 +81,17 @@ describe("applyEnvironmentOverrides", () => {
     }
   });
 
+  test("rejects a negative numeric env value", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
   test("coerces boolean strings for boolean-typed paths (last write wins)", () => {
     const restore = withEnv({ LL_TEST_A: "true", LL_TEST_B: "false", LL_TEST_C: "1", LL_TEST_D: "0", },);
     try {

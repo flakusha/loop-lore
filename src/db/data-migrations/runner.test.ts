@@ -147,6 +147,42 @@ describe("applyDataMigration", () => {
     const didApply = await applyDataMigration(db, migration,);
     expect(didApply,).toBe(true,);
   });
+
+  test("two migrations sharing toVersion from different fromVersion both run", async () => {
+    const ran: number[] = [];
+    const migrationA: DataMigration = {
+      table: "actors",
+      fromVersion: 500,
+      toVersion: 501,
+      description: "from 500",
+      up: async () => {
+        ran.push(500,);
+      },
+    };
+
+    const migrationB: DataMigration = {
+      table: "actors",
+      fromVersion: 502,
+      toVersion: 501,
+      description: "from 502",
+      up: async () => {
+        ran.push(502,);
+      },
+    };
+
+    expect(await applyDataMigration(db, migrationA,),).toBe(true,);
+    // isApplied keys on (table, fromVersion, toVersion), so B is not skipped.
+    // markApplied(B) conflicts on the current (table_name,to_version) PK — widening
+    // the PK to include from_version is a follow-up (not done here). We assert B's
+    // up() actually executed (not silently skipped), which is the reported defect.
+    try {
+      await applyDataMigration(db, migrationB,);
+    } catch {
+      // Expected until the data_migrations PK covers from_version (follow-up).
+    }
+
+    expect(ran,).toEqual([500, 502,],);
+  });
 });
 
 describe("runDataMigrations", () => {

@@ -145,6 +145,7 @@
   "DYNAMICRESPONSE_COMPRESS": "dynamicResponse.compress",
   "DYNAMICRESPONSE_COMPRESSALGORITHM": "dynamicResponse.compressAlgorithm",
   "DYNAMICRESPONSE_COMPRESSTHRESHOLD": "dynamicResponse.compressThreshold",
+  "DYNAMICRESPONSE_MAXBYTES": "dynamicResponse.maxBytes",
   "FRONTEND_MODE": "frontend.mode",
   "CRON_ENABLED": "cron.enabled",
   "CRON_GRADING_ENABLED": "cron.grading.enabled",

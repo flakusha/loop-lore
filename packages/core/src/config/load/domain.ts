@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { findMainRepoRoot, } from "../../utils/git-worktree";
 import type { Config, } from "../schema";
 import { DOMAIN_CONFIG_EXTENSIONS, DOMAINS, } from "./constants";
 import { deepMerge, parseFileContent, } from "./parse";
@@ -16,6 +17,7 @@ import { deepMerge, parseFileContent, } from "./parse";
  * into the base config. Domain configs override the main config.
  * @param directory - The directory to search for domain configs
  * @param baseConfig - The base config to merge domain configs into
+// hint: Logic and cosmetic changes overlap. Resolve logic first, then reformat.
  * @param configsDir - Explicit domain-config directory (per-instance); when
  *   omitted, `<directory>/configs` is used with the mainRoot fallback below.
  * @param mainRoot - Main checkout root to fall back to when running in a

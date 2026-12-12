@@ -73,6 +73,34 @@ describe("sanitizeHtml — properties", () => {
     expect(sanitizeHtml(nested,),).toBe(nested,);
   });
 
+  test("regression: deep fragment reassembly cannot outlive the pass budget", () => {
+    // R-01: the removal pipeline can reassemble `<scr` + `ipt>` into a live
+    // `<script>` opener over several passes. The pass budget is derived from
+    // the input length so the fixpoint is always reached.
+    const hostile = "<scr" + "<sty".repeat(9,) + "<style>" + "le>".repeat(9,) + "ipt>alert(1)</script>";
+    const sanitized = sanitizeHtml(hostile,);
+    expect(sanitized.toLowerCase(),).not.toContain("<script",);
+    expect(sanitizeHtml(sanitized,),).toBe(sanitized,); // idempotent
+  });
+
+  test("regression: C0-prefixed and long numeric-reference hrefs are dropped", () => {
+    // R-02: the browser URL parser trims the whole C0 range at both ends.
+    // R-03: numeric references are not length-bounded, so `&#0000000106;`
+    // decodes to `j` just like `&#106;`.
+    for (
+      const href of [
+        '<a href="&#1;javascript:alert(1)">x</a>',
+        '<a href="&#0000000106;avascript:alert(1)">x</a>',
+        '<a href="\u0001javascript:alert(1)">x</a>',
+        '<a href="&#x0b;javascript:alert(1)">x</a>',
+      ]
+    ) {
+      const sanitized = sanitizeHtml(href,);
+      expect(sanitized.toLowerCase(),).not.toContain("href=",);
+      expect(sanitizeHtml(sanitized,),).toBe(sanitized,); // idempotent
+    }
+  });
+
   test("output is idempotent and script-free for arbitrary input", () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 200, },), (x,) => {

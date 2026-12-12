@@ -32,6 +32,11 @@ function fakeFs(files: Record<string, string>,): SkillFs {
       if (text === undefined) { throw new Error(`missing ${path}`,); }
       return text;
     },
+    stat: async (path: string,) => {
+      const text = files[path];
+      if (text === undefined) { throw new Error(`missing ${path}`,); }
+      return { size: new TextEncoder().encode(text,).length, };
+    },
   };
 }
 
@@ -102,6 +107,7 @@ describe("context file discovery", () => {
     expect(result.dropped,).toBe(1,);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("an oversized file is dropped without being read", async () => {
     const read: string[] = [];
     const fs: SkillFs = {

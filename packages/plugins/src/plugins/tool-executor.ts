@@ -29,6 +29,7 @@ import type {
 } from "./types";
 import { assertToolPolicySatisfied } from "./tool-policy";
 import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
+import { externalToolScope, } from "../../../../src/harness/tool-scope";
 import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
 import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-scope";
 import { jsonStringifyOr, } from "../../../../src/utils";
@@ -97,6 +98,7 @@ export async function executePluginTool(
   ctx?: ToolExecutionContext,
 ): Promise<ToolResult> {
   const timeoutMs = tool.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   const controller = new AbortController();
   // Handlers that ignore `signal` keep the exact same context shape as before.
   const handlerCtx: ToolExecutionContext | undefined = ctx === undefined
