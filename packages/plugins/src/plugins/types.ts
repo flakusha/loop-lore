@@ -163,6 +163,12 @@ export interface ToolResult {
   content: string;
   metadata?: Record<string, unknown>;
   isError?: boolean;
+  /**
+   * Trusted guidance from the tool author for the model consuming this
+   * result. `executePluginTool` appends it to `content` as an
+   * `_instruction:` line. Never copy untrusted tool output into it.
+   */
+  instruction?: string;
 }
 
 /**

@@ -36,6 +36,18 @@ import { jsonStringifyOr, } from "../../../../src/utils";
 /** Default handler timeout when `tool.timeoutMs` is unset. */
 export const DEFAULT_TOOL_TIMEOUT_MS = 30_000;
 
+/**
+ * Append a result's trusted `_instruction` guidance to its content so every
+ * model-visible consumer carries it without per-caller wiring.
+ * @param result - the handler result
+ * @returns the result with instruction carriage applied
+ */
+function attachInstruction(result: ToolResult,): ToolResult {
+  const instruction = result.instruction?.trim();
+  if (!instruction) { return result; }
+  return { ...result, content: result.content + "\n_instruction: " + instruction, };
+}
+
 // One-time hook on the registry choke point; every addTools call, including
 // onLoad registrations, records the tool owner origin before execution.
 installToolOriginTracking();
@@ -95,7 +107,7 @@ export async function executePluginTool(
     const owner = getToolOwner(tool,);
     if (owner && needsWorker(owner,)) {
       await assertParamsInScope(tool, params, ctx,);
-      return await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },);
+      return attachInstruction(await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },),);
     }
     // Residual TOCTOU (accepted): the guard validates the params as passed,
     // but the handler below receives the same original (unresolved) params
@@ -115,7 +127,7 @@ export async function executePluginTool(
       timer.unref?.();
 
       handler.then(
-        (result) => { clearTimeout(timer); resolve(result); },
+        (result) => { clearTimeout(timer); resolve(attachInstruction(result,),); },
         (error: unknown) => { clearTimeout(timer); reject(error); },
       );
     });

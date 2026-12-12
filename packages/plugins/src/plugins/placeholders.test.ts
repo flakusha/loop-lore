@@ -68,6 +68,19 @@ describe("executePluginTool", () => {
     expect(got,).toEqual({ q: "hi", },);
   });
 
+  test("instruction guidance is carried as _instruction, blank stays untouched", async () => {
+    const res = await executePluginTool(
+      tool({ handler: async () => ({ content: "ok", instruction: "cite the file", }), },),
+      {},
+    );
+    expect(res.content,).toBe("ok\n_instruction: cite the file",);
+    const blank = await executePluginTool(
+      tool({ handler: async () => ({ content: "ok", instruction: "  ", }), },),
+      {},
+    );
+    expect(blank.content,).toBe("ok",);
+  });
+
   test("handler throw becomes isError result", async () => {
     const res = await executePluginTool(
       tool({ handler: async () => { throw new Error("bad input",); }, },),
