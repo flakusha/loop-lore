@@ -30,6 +30,7 @@ export {
 } from "./first-boot-content";
 export { migrateLegacyFirstBootFile, } from "./first-boot-migrate";
 export type { LegacyFirstBootMigration, } from "./first-boot-migrate";
+export { domainConfigsDir, explicitConfigFile, } from "./fs";
 export { loadConfig, validateConfig, } from "./load";
 export { coerceValue, deepMerge, setByPath, } from "./parse";
 export { MIN_PII_SECRET_LENGTH, validatePiiSafety, } from "./pii-safety";

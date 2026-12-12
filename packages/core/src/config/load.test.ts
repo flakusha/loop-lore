@@ -384,6 +384,45 @@ configPath = "/tmp/llama-swap.yaml"
     }
   });
 
+  test("LOOP_LORE_CONFIG loads the named per-instance file and its domain configs", () => {
+    setupConfigFiles({
+      "config.yaml": 'server:\n  port: 7001\nfederation:\n  peers:\n    - origin: "http://127.0.0.1:7002"\n',
+      "inst-b/config.yaml":
+        'server:\n  port: 7002\nfederation:\n  peers:\n    - origin: "http://127.0.0.1:7001"\n  seeds:\n    - "http://127.0.0.1:7001"\n',
+      "inst-b/configs/config.server.yaml": 'server:\n  host: "127.0.0.1"\n',
+    },);
+    const prev = process.env.LOOP_LORE_CONFIG;
+    try {
+      const shared = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(shared.server.port,).toBe(7001,);
+      expect(shared.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7002",],);
+      process.env.LOOP_LORE_CONFIG = join(tmpDir, "inst-b", "config.yaml",);
+      const instanceB = loadConfig(tmpDir, { skipFirstBootPromotion: true, },);
+      expect(instanceB.server.port,).toBe(7002,);
+      expect(instanceB.server.host,).toBe("127.0.0.1",);
+      expect(instanceB.federation.peers.map((peer,) => peer.origin),).toEqual(["http://127.0.0.1:7001",],);
+      expect(instanceB.federation.seeds,).toEqual(["http://127.0.0.1:7001",],);
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
+      cleanup();
+    }
+  });
+
+  test("LOOP_LORE_CONFIG pointing at a missing file fails loud", () => {
+    setupConfigFiles({ "config.yaml": "server:\n  port: 7001\n", },);
+    const prev = process.env.LOOP_LORE_CONFIG;
+    try {
+      process.env.LOOP_LORE_CONFIG = join(tmpDir, "missing.yaml",);
+      expect(() => loadConfig(tmpDir, { skipFirstBootPromotion: true, },)).toThrow(
+        /LOOP_LORE_CONFIG points to a missing file/,
+      );
+    } finally {
+      if (prev === undefined) { delete process.env.LOOP_LORE_CONFIG; }
+      else { process.env.LOOP_LORE_CONFIG = prev; }
+      cleanup();
+    }
+  });
   test("parses generation.autoStart.comfyui with all knobs", () => {
     setupConfigFiles({
       "config.toml": `

@@ -3,14 +3,12 @@
 // size-allow: 380
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 import { serve, } from "bun";
-import { join, } from "node:path";
 import { applyStoredAgeGateConfig, initAgeGate, } from "../age-gate/controller";
 import { initAssistantQuota, } from "../assistant/quota/engine";
 import { setAdvertisedBind, } from "../config/advertised-bind";
 import { ensureTlsCerts, } from "../config/cert";
 import { applyConfigChange, initConfigHotApply, onConfigChange, } from "../config/hot-apply";
 import { applyHotConfig, } from "../config/hot-apply-consumers";
-import { loadConfig, } from "../config/load";
 import type { Config, } from "../config/schema";
 import { resolveDbPath, resolveInstanceSlugOrNull, setEffectiveServerBind, } from "../config/state-dir";
 import { initAnonymousMode, initSmk, } from "../crypto";
@@ -64,6 +62,12 @@ import { setLimitHitEventsEnabled, } from "../generation/routing/limit-hit";
 import { initHarnessTurnQueue, } from "../integrations/harness/queue";
 import { getHarnessRuntime, initHarnessRuntime, refreshHarnessGradingScores, } from "../integrations/harness/runtime";
 import { setStartupReady, } from "./startup-checks";
+
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 380
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {
@@ -450,7 +454,7 @@ export async function start() {
   // src/admin/config.ts) still need a full restart — those are surfaced to
   // the admin UI by `GET /api/admin/config-schema`.
   let domainConfigWatcher: { close(): void } | undefined;
-  const configsDir = join(process.cwd(), "configs",);
+  const configsDir = domainConfigsDir(process.cwd(), process.env.LOOP_LORE_CONFIG ?? null,);
   try {
     const { existsSync, } = await import("node:fs");
     if (existsSync(configsDir,)) {

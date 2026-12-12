@@ -84,6 +84,38 @@ export function findConfigFile(cwd: string, fileNames: string[] = CONFIG_FILES,)
 }
 
 /**
+ * Resolve the per-instance config file named by LOOP_LORE_CONFIG, when set.
+ * An explicit path that does not exist is a hard error: silently falling back
+ * to the shared cwd config would boot the wrong instance.
+ * @param cwd - project root the env path is resolved against when relative
+ * @returns The explicit file and its extension, or null when unset/blank.
+ */
+export function explicitConfigFile(cwd: string,): { path: string; ext: string } | null {
+  const raw = process.env.LOOP_LORE_CONFIG?.trim();
+  if (!raw) { return null; }
+  const resolved = path.resolve(cwd, raw,);
+  if (!fs.existsSync(resolved,)) {
+    throw new Error(`LOOP_LORE_CONFIG points to a missing file: ${resolved}`,);
+  }
+  return { path: resolved, ext: resolved.split(".",).pop() as string, };
+}
+
+/**
+ * Directory holding domain configs (config.<domain>.*) for an instance.
+ * With an explicit config file, domain configs live beside it: under
+ * <configDir>/configs/, or in the config file own directory when that
+ * directory is already named configs.
+ * @param cwd - project root used when no explicit config file is given
+ * @param explicitPath - resolved LOOP_LORE_CONFIG path, if any
+ * @returns Absolute domain-config directory.
+ */
+export function domainConfigsDir(cwd: string, explicitPath?: string | null,): string {
+  const dir = explicitPath ? path.dirname(path.resolve(cwd, explicitPath,),) : cwd;
+  const root = path.basename(dir,) === "configs" ? path.dirname(dir,) : dir;
+  return path.join(root, "configs",);
+}
+
+/**
  * Return the first existing path among candidate dirs, or null.
  * @param candidates
  * @returns void

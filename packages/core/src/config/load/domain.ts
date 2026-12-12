@@ -16,22 +16,34 @@ import { deepMerge, parseFileContent, } from "./parse";
  * into the base config. Domain configs override the main config.
  * @param directory - The directory to search for domain configs
  * @param baseConfig - The base config to merge domain configs into
- * @param mainRoot - Main checkout root to fall back to when running in a worktree
+ * @param configsDir - Explicit domain-config directory (per-instance); when
+ *   omitted, `<directory>/configs` is used with the mainRoot fallback below.
+ * @param mainRoot - Main checkout root to fall back to when running in a
+ *   worktree (ignored when an explicit configsDir is given, so a per-instance
+ *   config never leaks the main checkout domain configs)
  * @returns Merged config with domain overrides applied
  * @throws {Error} If a domain config file fails to parse.
  */
-export function loadDomainConfigs(directory: string, baseConfig: Config, mainRoot?: string,): Config {
+export function loadDomainConfigs(
+  directory: string,
+  baseConfig: Config,
+  configsDir?: string,
+  mainRoot?: string,
+): Config {
   // Worktree dir merges last so its overrides win; the main checkout fills
   // domains that only live there (configs/*.yaml are gitignored user files).
-  const roots = mainRoot && mainRoot !== directory ? [mainRoot, directory,] : [directory,];
-  const configsDirs = roots.map((root,) => path.join(root, "configs",));
+  const dirs = configsDir
+    ? [configsDir,]
+    : mainRoot && mainRoot !== directory
+    ? [path.join(mainRoot, "configs",), path.join(directory, "configs",),]
+    : [path.join(directory, "configs",),];
   let config = baseConfig;
 
-  for (const configsDir of configsDirs) {
+  for (const dir of dirs) {
     for (const domain of DOMAINS) {
       for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
         const domainFile = `config.${domain}${ext}`;
-        const domainPath = path.join(configsDir, domainFile,);
+        const domainPath = path.join(dir, domainFile,);
         if (fs.existsSync(domainPath,)) {
           try {
             const content = fs.readFileSync(domainPath, "utf8",);

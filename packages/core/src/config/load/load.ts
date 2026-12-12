@@ -15,7 +15,7 @@ import { warnUnsupportedDbType, } from "./db-warnings";
 import { loadDomainConfigs, } from "./domain";
 import { applyEnvironmentOverrides, applyProviderEnvVars, liftFlatEnvKeys, } from "./env";
 import { ensureFirstBootPiiSecrets, resolveFirstBootInstanceDir, } from "./first-boot";
-import { findConfigFile, firstExisting, } from "./fs";
+import { domainConfigsDir, explicitConfigFile, findConfigFile, firstExisting, } from "./fs";
 import { deepMerge, normalizeConfig, parseFileContent, } from "./parse";
 import { validatePiiSafety, } from "./pii-safety";
 import { validateAuthSafety, validateDatabaseSafety, } from "./safety";
@@ -44,6 +44,7 @@ export interface LoadConfigOptions {
 export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
   const mainRoot = findMainRepoRoot(directory,);
+  const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
 
   // 1. Load config.default.* if present — team-shared defaults (committed to git)
@@ -63,7 +64,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
 
   // 2. Load main config file (config.yaml / config.yml / config.toml)
   //    Priority: .yaml > .yml > .toml (first found wins)
-  const mainFound = findConfigFile(directory,);
+  const mainFound = explicit ?? findConfigFile(directory,);
   if (mainFound) {
     try {
       const content = fs.readFileSync(mainFound.path, "utf8",);
@@ -78,7 +79,12 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
 
   // 2.5. Load domain-specific config files (config.<domain>.yaml/yml/toml)
   //      These override the main config per domain.
-  config = loadDomainConfigs(directory, config, mainRoot ?? undefined,);
+  config = loadDomainConfigs(
+    directory,
+    config,
+    explicit ? domainConfigsDir(directory, explicit.path,) : undefined,
+    mainRoot ?? undefined,
+  );
 
   // 3. Load config.local.* if present — per-developer overrides (gitignored)
   //    Priority: .yaml > .yml > .toml (first found wins)
