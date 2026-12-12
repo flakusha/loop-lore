@@ -143,12 +143,16 @@ function buildChatUpdates(
     updates.is_pinned = params.isPinned ? PinnedState.Pinned : PinnedState.Unpinned;
   }
 
-  if (typeof params.isPaused === "boolean") {
-    updates.story_state = patchStoryState(fullChat, { isPaused: params.isPaused, },);
+  // One merged patch: patching twice from the same fullChat would let the
+  // second assignment drop the first field.
+  const storyPatch: Record<string, unknown> = {};
+  if (typeof params.isPaused === "boolean") { storyPatch.isPaused = params.isPaused; }
+  if (typeof params.freezePanel === "boolean" && can(params.userRole, "admin.chat",)) {
+    storyPatch.isPanelFrozen = params.freezePanel;
   }
 
-  if (typeof params.freezePanel === "boolean" && can(params.userRole, "admin.chat",)) {
-    updates.story_state = patchStoryState(fullChat, { isPanelFrozen: params.freezePanel, },);
+  if (Object.keys(storyPatch,).length > 0) {
+    updates.story_state = patchStoryState(fullChat, storyPatch,);
   }
 
   // `fullChat.gm_config` is a JSON string (or null), not a record. Parse it

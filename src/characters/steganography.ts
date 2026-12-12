@@ -133,10 +133,10 @@ function decodeTextChunk(
     return inflated === "" ? null : inflated;
   }
 
-  // iTXt: keyword \0 compression-method(1) compression-flag(1) language \0
+  // iTXt: keyword \0 compression-flag(1) compression-method(1) language \0
   // translated \0 text (PNG spec). Method 0 is zlib deflate.
-  const method = buffer[nullIdx + 1];
-  const compressionFlag = buffer[nullIdx + 2];
+  const compressionFlag = buffer[nullIdx + 1];
+  const method = buffer[nullIdx + 2];
   const cursor = nullIdx + 3;
   const langEnd = buffer.indexOf(0, cursor, "latin1",);
   if (langEnd === -1 || langEnd >= end) { return null; }

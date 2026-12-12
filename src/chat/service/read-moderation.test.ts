@@ -66,4 +66,19 @@ describe("getMessageWithAccess — banned participant on a public chat", () => {
 
     expect((result as { id?: string }).id,).toBe(messageId,);
   });
+
+  test("denies a banned author of the message", async () => {
+    const ownMessageId = crypto.randomUUID();
+    await insertMessages(db, chatId, viewerId, "user", "mine", {
+      id: ownMessageId,
+      visibility: "visible",
+    } as never,);
+
+    await insertModerationActions(db, "ban", viewerId, ownerId, "spam", "chat", { scope_id: chatId, },);
+
+    expect(await getMessageWithAccess(db, ownMessageId, viewerId, "user",),).toEqual({
+      code: "forbidden",
+      message: "User is banned",
+    },);
+  });
 });

@@ -313,6 +313,62 @@ describe("updateChat renderingOverride merge (gm_config string-spread regression
   });
 });
 
+describe("updateChat story_state merged patch", () => {
+  let db: Kysely<DB>;
+  let chatId: string;
+
+  beforeEach(async () => {
+    const fresh = await createTestDb();
+    db = fresh.db;
+    await insertUsers(db, "SS Creator", "SS Creator", { id: "user-ss", } as never,);
+    await insertActors(
+      db,
+      "SS Creator",
+      { id: "user-ss", user_id: "user-ss", owner_id: "user-ss", } as never,
+    );
+
+    chatId = await createChat(db, {
+      name: "SS Chat",
+      type: "direct",
+      mode: "story",
+      createdBy: "user-ss",
+      participantIds: ["user-ss",],
+    },);
+  },);
+
+  afterEach(async () => {
+    await db?.destroy();
+  },);
+
+  it("keeps both isPaused and freezePanel when one PATCH sets both", async () => {
+    await db
+      .updateTable("chats",)
+      .set({ story_state: JSON.stringify({ existing: true, },), },)
+      .where("id", "=", chatId,)
+      .execute();
+
+    const res = await updateChat(db, chatId, {
+      isPaused: true,
+      freezePanel: true,
+      userRole: "admin",
+    },);
+
+    expect(res,).toEqual({ ok: true, },);
+
+    const row = await db
+      .selectFrom("chats",)
+      .select("story_state",)
+      .where("id", "=", chatId,)
+      .executeTakeFirstOrThrow();
+
+    expect(JSON.parse(row.story_state ?? "{}",),).toEqual({
+      existing: true,
+      isPaused: true,
+      isPanelFrozen: true,
+    },);
+  });
+});
+
 describe("updateChat promptOverride (per-chat prompt override)", () => {
   let db: Kysely<DB>;
   let chatId: string;

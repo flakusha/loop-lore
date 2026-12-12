@@ -43,7 +43,7 @@ function pngWithTextChunk(type: string, keyword: string, text: string,): Buffer 
     const compressed = deflateSync(Buffer.from(text, "utf8",),);
     chunkData = Buffer.concat([keyBuf, nullByte, Buffer.from([0,],), compressed,],);
   } else {
-    // iTXt: keyword \u0000 method(0) flag(0) lang \u0000 translated \u0000 text
+    // iTXt: keyword \u0000 flag(0) method(0) lang \u0000 translated \u0000 text
     chunkData = Buffer.concat([
       keyBuf,
       nullByte,
@@ -138,12 +138,12 @@ describe("extractCharacterDataFromPng", () => {
   });
 
   test("extracts data from a spec-compliant compressed iTXt chunk", () => {
-    // iTXt: keyword \0 method(0) flag(1) lang \0 translated \0 zlib text
+    // iTXt: keyword \0 flag(1) method(0) lang \0 translated \0 zlib text
     const card = makeV2Card("Edda",);
     const raw = JSON.stringify(card,);
     const chunkData = Buffer.concat([
       Buffer.from("chara", "latin1",),
-      Buffer.from([0, 0, 1,],),
+      Buffer.from([0, 1, 0,],),
       Buffer.from("en", "latin1",),
       Buffer.from([0,],),
       Buffer.from("chara", "latin1",),

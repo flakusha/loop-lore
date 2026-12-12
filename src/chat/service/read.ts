@@ -17,6 +17,35 @@ import type {
 } from "./types";
 
 /**
+ * Ban/block denial for a participant, or null when reading is allowed.
+ * Shared by the author shortcut and the public-chat branch so neither can
+ * bypass moderation.
+ * @param database
+ * @param chatId
+ * @param userId
+ * @returns The denial, or null.
+ */
+async function moderationDenial(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+): Promise<ServiceError | null> {
+  const participant = await database
+    .selectFrom("chat_participants",)
+    .select("actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "=", userId,)
+    .executeTakeFirst();
+
+  if (!participant) { return null; }
+
+  const block = await getModerationBlock(database, chatId, userId,);
+  if (block === "ban") { return { code: "forbidden", message: "User is banned", }; }
+  if (block === "block") { return { code: "forbidden", message: "User is blocked", }; }
+  return null;
+}
+
+/**
  * Check if a user can access a specific message.
  * @param database
  * @param messageId
@@ -50,12 +79,18 @@ export async function getMessageWithAccess(
     return { code: "not_found", message: "Message not found", };
   }
 
-  if (
-    can(userRole, "admin.chat",) ||
-    (userId !== null && await isChatOwner(database, message.chat_id, userId,)) ||
-    (userId !== null && message.actor_id === userId)
-  ) {
+  if (can(userRole, "admin.chat",) || (userId !== null && await isChatOwner(database, message.chat_id, userId,))) {
     return message;
+  }
+
+  if (userId !== null) {
+    // A ban/block applies to the author too: being the sender is not a
+    // moderation bypass. The author shortcut then only covers visible rows.
+    const denial = await moderationDenial(database, message.chat_id, userId,);
+    if (denial) { return denial; }
+    if (message.actor_id === userId) {
+      return message;
+    }
   }
 
   // Public-chat branch mirrors checkChatAccess: guests (null userId, guest
@@ -69,23 +104,8 @@ export async function getMessageWithAccess(
   ) {
     // Banned/blocked participants must not get public-branch access.
     if (userId !== null) {
-      const participant = await database
-        .selectFrom("chat_participants",)
-        .select("actor_id",)
-        .where("chat_id", "=", message.chat_id,)
-        .where("actor_id", "=", userId,)
-        .executeTakeFirst();
-
-      if (participant) {
-        const block = await getModerationBlock(database, message.chat_id, userId,);
-        if (block === "ban") {
-          return { code: "forbidden", message: "User is banned", };
-        }
-
-        if (block === "block") {
-          return { code: "forbidden", message: "User is blocked", };
-        }
-      }
+      const denial = await moderationDenial(database, message.chat_id, userId,);
+      if (denial) { return denial; }
     }
 
     return message;
