@@ -103,6 +103,15 @@ describe("computeBuildIdentity — determinism", () => {
     expect(fresh,).not.toBe(a,);
     expect(fresh.buildHash,).toBe(a.buildHash,);
   });
+
+  test("concurrent first calls share one computation (same object)", async () => {
+    seedProject();
+    const [a, b,] = await Promise.all([
+      computeBuildIdentity({ projectRoot: tempDir, },),
+      computeBuildIdentity({ projectRoot: tempDir, },),
+    ],);
+    expect(b,).toBe(a,);
+  });
 });
 
 describe("computeBuildIdentity — sensitivity", () => {

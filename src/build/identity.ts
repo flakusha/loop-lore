@@ -279,6 +279,9 @@ function buildManifest(projectRoot: string,): BuildManifest {
 }
 
 const memo = new Map<string, BuildIdentity>();
+/** In-flight computations, so concurrent first hits share one tree walk
+ * instead of each hashing the whole source tree. */
+const inflight = new Map<string, Promise<BuildIdentity>>();
 
 /**
  * Compute (and cache) the build identity for `projectRoot`. The cache key
@@ -302,6 +305,31 @@ export async function computeBuildIdentity(
   const cached = memo.get(projectRoot,);
   if (cached && !options.force) { return cached; }
 
+  if (!options.force) {
+    const pending = inflight.get(projectRoot,);
+    if (pending !== undefined) { return pending; }
+    const promise = computeUncached(projectRoot,).then((identity,) => {
+      memo.set(projectRoot, identity,);
+      return identity;
+    },).finally(() => {
+      inflight.delete(projectRoot,);
+    },);
+    inflight.set(projectRoot, promise,);
+    return promise;
+  }
+
+  const identity = await computeUncached(projectRoot,);
+  memo.set(projectRoot, identity,);
+  return identity;
+}
+
+/**
+ * The uncached computation: git head, source-tree hash, lockfile hash and
+ * manifest. Callers own memoization (see {@link computeBuildIdentity}).
+ * @param projectRoot Resolved project root to hash under
+ * @returns full BuildIdentity breakdown for the projectRoot
+ */
+async function computeUncached(projectRoot: string,): Promise<BuildIdentity> {
   const gitHead = readGitHead(projectRoot,);
   const sourceTreeHash = await hashSourceTree(projectRoot,);
   const lockfileHash = hashLockfiles(projectRoot,);
@@ -331,7 +359,6 @@ export async function computeBuildIdentity(
     egui,
   };
 
-  memo.set(projectRoot, identity,);
   return identity;
 }
 
@@ -341,4 +368,5 @@ export async function computeBuildIdentity(
  */
 export function __resetBuildIdentityForTests(): void {
   memo.clear();
+  inflight.clear();
 }
