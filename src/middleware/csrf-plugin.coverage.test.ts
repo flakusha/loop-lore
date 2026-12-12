@@ -24,11 +24,13 @@ function fakeCtx(init: {
   headers?: Record<string, string>;
   sessionId?: string | null;
   requestId?: string;
+  response?: unknown;
 },): {
   request: Request;
   route: string | null;
   requestId: string;
   sessionId: string | null;
+  response?: unknown;
   set: { status?: number; headers: Record<string, string | string[] | undefined> };
 } {
   return {
@@ -39,6 +41,7 @@ function fakeCtx(init: {
     route: init.route,
     requestId: init.requestId ?? "req-1",
     sessionId: init.sessionId ?? null,
+    response: init.response,
     set: { headers: {}, },
   };
 }
@@ -147,6 +150,20 @@ describe("csrfPlugin.afterHandle", () => {
       route: "/api/chat",
       headers: { Cookie: `csrf_token=${token}`, },
       sessionId: "sess-3",
+    },);
+
+    plugin.afterHandle(ctx,);
+    expect(ctx.set.headers["set-cookie"],).toBeUndefined();
+  });
+
+  test("does not issue a cookie on a publicly cacheable response", () => {
+    const plugin = csrfPlugin(OPTS,);
+    const ctx = fakeCtx({
+      method: "GET",
+      route: "/*",
+      response: new Response("<html></html>", {
+        headers: { "cache-control": "public, max-age=60", },
+      },),
     },);
 
     plugin.afterHandle(ctx,);

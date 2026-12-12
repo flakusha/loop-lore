@@ -114,8 +114,18 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
         requestId?: string;
         sessionId?: string | null;
         userId?: string | null;
+        response?: unknown;
         set: { headers: Record<string, string | string[] | undefined> };
       };
+
+      // A publicly cacheable response (static/docs assets) must not carry a
+      // Set-Cookie: shared caches refuse to store it, silently defeating the
+      // public caching headers, and the anonymous token it would mint can
+      // never verify on a later request (per-request binding) anyway.
+      const response = c.response;
+      if (response instanceof Response && response.headers.get("cache-control",)?.includes("public",)) {
+        return;
+      }
 
       // `beforeHandle` always ran first on the same context; the fallback
       // only serves callers that invoke this hook on its own.

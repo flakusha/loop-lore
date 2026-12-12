@@ -115,6 +115,35 @@ describe("idempotent (memory backend)", () => {
     expect(replay?.headers.get("x-trace",),).toBe("t",);
   });
 
+  test("a declared oversized content-length is not read into memory", async () => {
+    const idem = idempotent({ backend: "memory", },);
+    const ctx = makeCtx("POST", "/api/x", "r-declared",);
+    expect(await idem.beforeHandle(ctx,),).toBeUndefined();
+    const stream = new ReadableStream({
+      pull() {
+        throw new Error("body must not be read",);
+      },
+    },);
+
+    idem.recordResponse({
+      method: "POST",
+      route: "/api/x",
+      requestId: "r-declared",
+      response: new Response(stream, {
+        status: 201,
+        headers: {
+          "content-length": String(IDEMPOTENCY_MAX_CACHED_BODY_BYTES + 1,),
+          "x-trace": "t",
+        },
+      },),
+    },);
+
+    await flushMicrotasks();
+    const replay = await idem.beforeHandle(makeCtx("POST", "/api/x", "r-declared",),);
+    expect(replay?.headers.get("x-idempotency-body",),).toBe("omitted-oversized",);
+    expect(replay?.headers.get("x-trace",),).toBe("t",);
+  });
+
   test("the oversize limit is measured in bytes, not UTF-16 code units", async () => {
     const idem = idempotent({ backend: "memory", },);
     const ctx = makeCtx("POST", "/api/x", "r-multibyte",);

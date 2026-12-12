@@ -208,7 +208,38 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       // requests would 409 indefinitely. The `.catch` performs
       // `release()` so the slot is freed; the next request runs
       // instead of permanently hitting the in-flight conflict.
+      // Metadata-only capture for a body that must not be materialized: the
+      // replay map keeps status/headers so a retry still replays instead of
+      // re-executing, without holding the (possibly huge) body.
+      const recordOversized = (snapshot: Response,): void => {
+        const headers: Record<string, string> = {};
+        snapshot.headers.forEach((value, name,) => {
+          headers[name] = value;
+        },);
+
+        headers["x-idempotency-body"] = "omitted-oversized";
+        backend.recordResponse(key, meta, {
+          status: snapshot.status,
+          headers,
+          body: "",
+          startedAt: Date.now(),
+        },);
+
+        getLog()?.warn("idempotency.record_response.body_too_large", {
+          module: "idempotency",
+          methodRoute: redactKeyForLog(key,),
+        },);
+      };
+
       const snapshot = args.response.clone();
+      // A declared oversize never needs the body: reading it would
+      // materialize (and copy) the whole payload just to discard it.
+      const declaredLength = Number(snapshot.headers.get("content-length",) ?? "",);
+      if (Number.isFinite(declaredLength,) && declaredLength > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
+        recordOversized(snapshot,);
+        return;
+      }
+
       void snapshot.text().then((body,) => {
         const headers: Record<string, string> = {};
         snapshot.headers.forEach((value, name,) => {
@@ -223,19 +254,7 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
         // omitted (the closest safe option to the SSE precedent's
         // metadata-only capture); a retry replays the stored outcome.
         if (Buffer.byteLength(body,) > IDEMPOTENCY_MAX_CACHED_BODY_BYTES) {
-          headers["x-idempotency-body"] = "omitted-oversized";
-          backend.recordResponse(key, meta, {
-            status: snapshot.status,
-            headers,
-            body: "",
-            startedAt: Date.now(),
-          },);
-
-          getLog()?.warn("idempotency.record_response.body_too_large", {
-            module: "idempotency",
-            methodRoute: redactKeyForLog(key,),
-          },);
-
+          recordOversized(snapshot,);
           return;
         }
 
