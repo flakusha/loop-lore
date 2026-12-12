@@ -73,6 +73,43 @@ import {
 } from "./thread-secret-mount";
 import { createHarnessTurnSink, } from "./turn-sink";
 
+import {
+  buildHarnessJobLedgerSection,
+  createRecallJobLedgerReader,
+  type HarnessJobLedgerReader,
+} from "./job-ledger";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 520
+// Raised from 400: atomic admission + run/call DB recording are part of the
+// one dispatch flow (finalize gate fix 2026-12-13).
+// Cohesive harness turn dispatcher: gate, recall, select, record and persist are one flow.
+// The atomic admission (role read + thread binding + gate in one transaction) is part of that flow.
+/**
+ * dispatch.ts — the production caller of the outbound ACP stack.
+ *
+ * One dispatch is one gated, attributed, recorded, persisted harness turn:
+ *
+ * 1. the isolation gate decides — master switch, the caller's admin role, and
+ *    the admin-configured profile allowlist (the spawn argv is never the
+ *    caller's);
+ * 2. prior run summaries recalled from harness-scoped memory prefix the
+ *    prompt (same chat only — the harness scope isolation boundary);
+ * 3. the composed runtime's selector runs the turn: pinned to the gated
+ *    profile when one was named, otherwise walking its failover order;
+ * 4. the exec log records the run under the `harness` task type with the
+ *    profile, tier and ACP session id, and the run summary is embedded as a
+ *    harness-scoped memory for the next turn in this chat;
+ * 5. the turn's transcript lands as chat rows and its frames reach the chat's
+ *    live buffer.
+ *
+ * Nothing here bypasses the ToS dispatch guard (the selector skips profiles
+ * whose greyzone acknowledgement is absent) or the permission queue (the
+ * runtime's own factory reports asks into it, and a queued ask blocks the
+ * turn until a human decides).
+ */
+
 /** Logger; null-safe — a dispatch can run beside boot. */
 const log = (): Logger | null => getChildLogger("harness-acp",);
 
@@ -190,6 +227,8 @@ export interface DispatchHarnessTurnOptions {
   worktreeRoot?: string;
   /** Correlation id for the exec-log line and the rows' idempotency key. */
   turnKey?: string;
+  /** Injected job-ledger read; absent uses the recall-backed default reader. */
+  jobLedgerReader?: HarnessJobLedgerReader;
 }
 
 /** What one dispatch produced. */
@@ -380,7 +419,12 @@ export async function dispatchHarnessTurn(
     HARNESS_RECALL_PREFIX_TOKENS,
   );
 
-  const prompt = prefix ? `${prefix}\n${options.prompt}` : options.prompt;
+  const jobSection = await buildHarnessJobLedgerSection(
+    options.jobLedgerReader ?? createRecallJobLedgerReader(options.database,),
+    { actorId: options.actorId, chatId: options.chatId, },
+  );
+
+  const prompt = [jobSection, prefix, options.prompt,].filter(Boolean,).join("\n",);
 
   // The gate allowed the turn, so — and only now — the thread's own keys are
   // materialized as 0600 files inside the thread dir, and its auth HOME is

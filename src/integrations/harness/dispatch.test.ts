@@ -961,6 +961,33 @@ describe("dispatchHarnessTurn", () => {
     expect(memories,).toHaveLength(2,);
   });
 
+  it("injects the job ledger section from the injected reader, snapped once", async () => {
+    const { factory, logs, } = fakeFactory({ omp: { models: ["zai/flash",], reply: "the answer", }, },);
+    const runtime = createHarnessRuntime({ acp: acpConfig(), factory, },);
+    let calls = 0;
+
+    await dispatchHarnessTurn({
+      runtime,
+      role: "solo",
+      userId,
+      profile: "omp",
+      prompt: "do the thing",
+      database: fixture.db,
+      chatId,
+      actorId,
+      jobLedgerReader: async () => {
+        calls++;
+        return [{ id: "job-1", state: "open", note: "finish the thing", },];
+      },
+    },);
+
+    const prompts = logs.get("omp",)?.prompts ?? [];
+    expect(calls,).toBe(1,);
+    expect(prompts[0],).toContain("<harness-job-ledger>",);
+    expect(prompts[0],).toContain("- [open] job-1: finish the thing",);
+    expect(prompts[0]?.endsWith("do the thing",),).toBe(true,);
+  });
+
   it("surfaces a failed turn and records it in the exec log", async () => {
     const repoRoot = mkdtempSync(join(appTmpRoot("harness",), "dispatch-wt-error-",),);
     const root = join(repoRoot, "tree", "wt-fail",);
