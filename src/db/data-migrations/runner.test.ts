@@ -66,6 +66,42 @@ describe("applyDataMigration", () => {
     expect(didApply,).toBe(false,);
   });
 
+  test("does not treat a different from_version as already applied", async () => {
+    const first: DataMigration = {
+      table: "actors",
+      fromVersion: 400,
+      toVersion: 401,
+      description: "first leg",
+      up: async (tx,) => {
+        await tx.updateTable("actors",).set({ row_version: 401, },).execute();
+      },
+    };
+
+    const second: DataMigration = {
+      table: "actors",
+      fromVersion: 450,
+      toVersion: 401,
+      description: "second leg",
+      up: async (tx,) => {
+        await tx.updateTable("actors",).set({ row_version: 401, },).execute();
+      },
+    };
+
+    expect(await applyDataMigration(db, first,),).toBe(true,);
+
+    // Same (table, to) but a different from: the recorded row must not shadow
+    // the second migration. The (table_name, to_version) PK then rejects the
+    // duplicate record loudly instead of silently skipping the migration.
+    let error: unknown;
+    try {
+      await applyDataMigration(db, second,);
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error,).toBeInstanceOf(Error,);
+  });
+
   test("rolls back the transform and the record when up() throws", async () => {
     const migration: DataMigration = {
       table: "actors",

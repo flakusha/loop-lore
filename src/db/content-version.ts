@@ -199,13 +199,17 @@ export async function runBatchRefresh(
       }
 
       if (row.record_hash === hash) { continue; }
-      await database
+      const result = await database
         .updateTable(tableName,)
         .set({ record_hash: hash, },)
         .where("id", "=", row.id,)
-        .execute();
+        // Conditional on the observed hash: a writer that committed a new
+        // body between the select and this update must keep its fresh hash
+        // instead of receiving one computed from the stale body.
+        .$if(row.record_hash != null, (qb,) => qb.where("record_hash", "=", row.record_hash!,),)
+        .executeTakeFirst();
 
-      updated++;
+      if (Number(result.numUpdatedRows ?? 0,) > 0) { updated++; }
     }
 
     if (rows.length < batchSize) { break; }
