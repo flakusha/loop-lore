@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 /**
  * Commit route: scope refusal, token-scoped worktree lookup, pinned argv,
  * audit marker close-out and hard refusal on failed/unsigned giwt runs.
  * Every case injects a fake runner — no real git, GPG or out-of-tree writes.
  */
-import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { Elysia, } from "elysia";
-import type { Kysely, } from "kysely";
-import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
-import { join, resolve, } from "node:path";
-import { AgentTokenScope, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
+import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
+import type { Kysely, } from "kysely";
+import { AgentTokenScope, } from "../../db/enums";
+import { Elysia, } from "elysia";
+import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
+import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
+import { agentApiRoutes, } from "./router";
 import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, scanAgentPatch, } from "./commit";
+import { join, resolve, } from "node:path";
 import { mintAgentToken, } from "./auth";
-import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
-import { agentApiRoutes, } from "./router";
-import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
+import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
 
 const PREFIX = "/api/v1";
 let fixture: TestDb;
@@ -327,5 +327,20 @@ describe("POST /agent/commit", () => {
   test("the pinned runner surfaces a missing CLI as a nonzero result", async () => {
     const res = await runPinnedGiwt({ cwd: root, command: "finalize", args: ["no-such-branch",], },);
     expect(res.code,).not.toBe(0,);
+  });
+});
+
+describe("commit preflight helpers", () => {
+  test("enforcePatchSizeCap passes at/under cap and refuses over cap", () => {
+    expect(MAX_AGENT_PATCH_BYTES,).toBe(256 * 1024,);
+    expect(() => enforcePatchSizeCap("x".repeat(1024,), 1024,)).not.toThrow();
+    expect(() => enforcePatchSizeCap("x".repeat(1025,), 1024,)).toThrow(/over the 1024-byte cap/,);
+    expect(() => enforcePatchSizeCap("small",)).not.toThrow();
+  });
+
+  test("scanAgentPatch is clean on benign diff and flags credential material", () => {
+    expect(scanAgentPatch("+export const ok = true;\n",),).toEqual([],);
+    const hits = scanAgentPatch('+const k = "AKIA1234567890ABCDEF";\n',);
+    expect(hits.length,).toBeGreaterThan(0,);
   });
 });

@@ -252,6 +252,7 @@ describe("scheduleWorktreeGc", () => {
 
     const row = await db.selectFrom("rsi_agent_worktrees",).select("removed_at",)
       .where("id", "=", staleId,).executeTakeFirst();
+
     expect(row?.removed_at,).not.toBeNull();
     stop();
   });
