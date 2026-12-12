@@ -170,17 +170,21 @@ function truncateToTokens(content: string, targetTokens: number,): string {
  * @param sections
  * @param totalTokens
  * @param tokenBudget
- * @returns the remaining token total and the trimmed token count
+ * @returns the remaining token total, the trimmed token count, and the
+ *   section names dropped whole (one `"chatHistory"` entry per dropped turn)
  */
 export function trimHistoryToBudget(
   messages: GenerationMessage[],
   sections: PromptSectionReport[],
   totalTokens: number,
   tokenBudget: number,
-): { totalTokens: number; droppedTokens: number } {
+): { totalTokens: number; droppedTokens: number; droppedSections: string[] } {
   let remaining = totalTokens;
   let droppedTokens = 0;
-  if (remaining <= tokenBudget) { return { totalTokens: remaining, droppedTokens, }; }
+  const droppedSections: string[] = [];
+  if (remaining <= tokenBudget) {
+    return { totalTokens: remaining, droppedTokens, droppedSections, };
+  }
 
   const history: number[] = [];
   for (let i = 0; i < messages.length; i++) {
@@ -195,6 +199,7 @@ export function trimHistoryToBudget(
     section.dropped = true;
     remaining -= section.tokens;
     droppedTokens += section.tokens;
+    droppedSections.push(section.name,);
     firstKept++;
   }
 
@@ -216,7 +221,7 @@ export function trimHistoryToBudget(
     }
   }
 
-  return { totalTokens: remaining, droppedTokens, };
+  return { totalTokens: remaining, droppedTokens, droppedSections, };
 }
 
 /**

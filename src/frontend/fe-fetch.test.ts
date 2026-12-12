@@ -255,6 +255,18 @@ describe("error paths", () => {
     expect(locAssigns,).toEqual([],);
   });
 
+  test("allowNon2xx rethrows transport errors instead of a status-0 Response", async () => {
+    fetchImpl = async () => {
+      throw new TypeError("Failed to fetch",);
+    };
+
+    const { feFetch, } = await importFeFetch();
+    const err = await feFetch("/x", { allowNon2xx: true, },).then(() => null, (e: unknown,) => e);
+    expect(err,).toBeInstanceOf(TypeError,);
+    expect((err as Error).message,).toBe("Failed to fetch",);
+    expect(err,).not.toBeInstanceOf(RangeError,);
+  });
+
   test("non-401 Error rejection carries the HTTP status", async () => {
     fetchImpl = async () => new Response("nope", { status: 404, },);
     const { feFetch, } = await importFeFetch();

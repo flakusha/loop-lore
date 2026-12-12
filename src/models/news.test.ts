@@ -41,6 +41,33 @@ describe("model news", () => {
     expect(items[0]?.url,).toBeNull();
   });
 
+  it("drops non-http(s) feed link schemes", () => {
+    const xml = (href: string,) => `<feed><entry><id>id-1</id><title>t</title><link href="${href}"/></entry></feed>`;
+
+    for (
+      const href of [
+        "javascript:alert(1)",
+        "JAVASCRIPT:void(0)",
+        "data:text/html,<script>alert(1)</script>",
+        "vbscript:msgbox(1)",
+      ]
+    ) {
+      const items = parseFeed(xml(href,),);
+
+      expect(items.length,).toBe(1,);
+      expect(items[0]?.url,).toBeNull();
+      // The id falls back to a safe string, never the rejected URL.
+      expect(items[0]?.id,).toBe("id-1",);
+    }
+  });
+
+  it("preserves http(s) feed links", () => {
+    const xml = (href: string,) => `<feed><entry><id>id-1</id><title>t</title><link href="${href}"/></entry></feed>`;
+
+    expect(parseFeed(xml("https://example.com/post/1",),)[0]?.url,).toBe("https://example.com/post/1",);
+    expect(parseFeed(xml("http://example.com/post/2",),)[0]?.url,).toBe("http://example.com/post/2",);
+  });
+
   it("parses HF model rows to items", () => {
     const items = parseHfModels(
       JSON.stringify([{ id: "Qwen/Qwen3-8B-GGUF", lastModified: "2026-06-01T00:00:00Z", },],),

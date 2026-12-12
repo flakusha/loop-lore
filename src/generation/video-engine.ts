@@ -213,11 +213,13 @@ async function runCandidate(
     return failure(`Video workflow "${candidate.workflow}" could not be loaded: ${message}`, 500,);
   }
 
+  let submittedPromptId: string | undefined;
   try {
     // Submit → poll → download the video sink. waitForFiles (not
     // runWorkflowFiles) so the file REF survives — the sink's filename
     // determines the mime type (mp4/webm/mkv differ per node pack).
     const { prompt_id, } = await client.submitWorkflow(workflow,);
+    submittedPromptId = prompt_id;
     if (jobId !== undefined) {
       activeRemotePrompts.set(jobId, { client, promptId: prompt_id, },);
     }
@@ -255,18 +257,24 @@ async function runCandidate(
 
     // A timed-out (or otherwise failed) candidate's remote prompt keeps
     // occupying the box — interrupt it best-effort so the next admitted
-    // render does not share the GPU with a zombie.
-    try {
-      await client.cancelExecution();
-      log?.info("interrupted remote ComfyUI prompt after failure", {
-        workflow: candidate.workflow,
-        timedOut,
-      },);
-    } catch (cancelError) {
-      log?.warn("failed to interrupt remote ComfyUI prompt", {
-        workflow: candidate.workflow,
-        error: cancelError instanceof Error ? cancelError.message : String(cancelError,),
-      },);
+    // render does not share the GPU with a zombie. Only interrupt when the
+    // workflow was actually submitted: a submit failure (bad graph, auth,
+    // network) must never cancel an unrelated render on the same box.
+    if (submittedPromptId !== undefined) {
+      try {
+        await client.cancelExecution(submittedPromptId,);
+        log?.info("interrupted remote ComfyUI prompt after failure", {
+          workflow: candidate.workflow,
+          timedOut,
+          promptId: submittedPromptId,
+        },);
+      } catch (cancelError) {
+        log?.warn("failed to interrupt remote ComfyUI prompt", {
+          workflow: candidate.workflow,
+          error: cancelError instanceof Error ? cancelError.message : String(cancelError,),
+          promptId: submittedPromptId,
+        },);
+      }
     }
 
     if (jobId !== undefined) { activeRemotePrompts.delete(jobId,); }

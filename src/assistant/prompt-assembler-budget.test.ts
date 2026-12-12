@@ -253,6 +253,12 @@ describe("prompt assembly budget on a measured long-context fixture", () => {
     // The newest turns survive; the oldest were trimmed to hold the budget.
     expect(assembled.messages.some((m,) => m.content.startsWith("turn-119",)),).toBe(true,);
     expect(assembled.messages.some((m,) => m.content.startsWith("turn-000",)),).toBe(false,);
+
+    // compression.droppedSections stays in lockstep with sections: the drop
+    // pass (lossy lore/memories) plus the history trim, order-insensitively.
+    const droppedNames = assembled.sections.filter((sec,) => sec.dropped,).map((sec,) => sec.name,).sort();
+    expect(droppedNames.filter((name,) => name === "chatHistory",).length,).toBeGreaterThan(0,);
+    expect([...assembled.compression.droppedSections,].sort(),).toEqual(droppedNames,);
   });
 
   test("an oversized newest message is partially trimmed, not dropped", async () => {

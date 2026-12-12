@@ -166,8 +166,8 @@ export function streamToClient({
             providerName,
             modelId,
             messages: currentMessages,
-            ...(providerReq.params.temperature === undefined ? {} : { temperature: providerReq.params.temperature, }),
-            ...(providerReq.params.maxTokens === undefined ? {} : { maxTokens: providerReq.params.maxTokens, }),
+            ...(providerReq.tools === undefined ? {} : { tools: providerReq.tools, }),
+            params: providerReq.params,
             ...(turnSignal === undefined ? {} : { signal: turnSignal, }),
             onChunk,
             local: () =>

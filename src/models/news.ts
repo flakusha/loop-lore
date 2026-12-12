@@ -115,7 +115,7 @@ export function parseFeed(xml: string,): NewsItem[] {
     const link = url ? unescapeXml(url,) : null;
     const authorRaw = block.match(/<author[\s>][\s\S]*?<\/author>/i,)?.[0];
     items.push({
-      id: tag(block, "id",) ?? url ?? title,
+      id: tag(block, "id",) ?? (link !== null && isHttpUrl(link,) ? link : null) ?? title,
       title: unescapeXml(title,),
       // Untrusted feed input: only http(s) links may reach the UI.
       url: link !== null && isHttpUrl(link,) ? link : null,

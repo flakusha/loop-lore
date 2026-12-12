@@ -137,6 +137,38 @@ describe("loadCharacterGallery", () => {
     expect(gallery.innerHTML,).toContain("No linked assets.",);
   });
 
+  test("hydrates the rendered subtree through Alpine.initTree", async () => {
+    const alpineHost = globalThis as { Alpine?: { initTree: (root: unknown,) => void } };
+    const realAlpine = alpineHost.Alpine;
+    const seen: unknown[] = [];
+    alpineHost.Alpine = {
+      initTree: (root: unknown,) => {
+        seen.push(root,);
+      },
+    };
+
+    try {
+      const gallery = { innerHTML: "", };
+      await loadCharacterGallery(modalWithGallery(gallery,), "a1",);
+      expect(seen,).toEqual([gallery,]);
+    } finally {
+      alpineHost.Alpine = realAlpine;
+    }
+  });
+
+  test("rendering does not crash when Alpine is undefined", async () => {
+    const alpineHost = globalThis as { Alpine?: unknown };
+    const realAlpine = alpineHost.Alpine;
+    alpineHost.Alpine = undefined;
+    try {
+      const gallery = { innerHTML: "", };
+      await expect(loadCharacterGallery(modalWithGallery(gallery,), "a1",),).resolves.toBeUndefined();
+      expect(gallery.innerHTML,).toContain("unlink-asset",);
+    } finally {
+      alpineHost.Alpine = realAlpine;
+    }
+  });
+
   test("fetch failure shows the error state", async () => {
     Object.assign(globalThis, {
       fetch: async () => {

@@ -88,13 +88,15 @@ function happyFetch(promptId: string, filename: string, onPrompt?: (init?: Reque
 }
 
 describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
-  test("timeout path interrupts the remote prompt (cancelExecution)", async () => {
+  test("timeout path interrupts the remote prompt with its prompt_id (cancelExecution)", async () => {
     let interrupts = 0;
-    const handler: FetchHandler = async (url,) => {
+    let interruptBody: string | undefined;
+    const handler: FetchHandler = async (url, init,) => {
       const target = String(url,);
       if (target.includes("/prompt",)) { return Response.json({ prompt_id: "p-timeout", },); }
       if (target.includes("/interrupt",)) {
         interrupts++;
+        interruptBody = typeof init?.body === "string" ? init.body : undefined;
         return Response.json({},);
       }
 
@@ -111,7 +113,33 @@ describe("generateVideoWithFailover — run outcomes (injected loader)", () => {
       expect(outcome.status,).toBe(504,);
     },);
 
-    expect(interrupts,).toBeGreaterThan(0,);
+    expect(interrupts,).toBe(1,);
+    expect(interruptBody,).toBe('{"prompt_id":"p-timeout"}',);
+  });
+
+  test("submit failure never interrupts the box (PG-01 regression)", async () => {
+    let interrupts = 0;
+    const handler: FetchHandler = async (url,) => {
+      const target = String(url,);
+      if (target.includes("/prompt",)) { return new Response("bad graph", { status: 400, },); }
+      if (target.includes("/interrupt",)) {
+        interrupts++;
+        return Response.json({},);
+      }
+
+      return new Response("unexpected", { status: 404, },);
+    };
+
+    const box = provider("shared-box", "txt2video", { generationTimeout: 80, },);
+    await withMockFetch(handler, async () => {
+      const outcome = await generateVideoWithFailover([box,], REQUEST, undefined, stubLoader,);
+      if (outcome.ok) { throw new Error("expected the submit failure to surface",); }
+      expect(outcome.status,).toBe(502,);
+    },);
+
+    // The workflow was never submitted, so interrupting would kill an
+    // unrelated render on the same ComfyUI box.
+    expect(interrupts,).toBe(0,);
   });
 
   test("cancel during waitForFiles interrupts the remote prompt via the settle/loop cancel", async () => {

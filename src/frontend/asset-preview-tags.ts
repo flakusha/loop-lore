@@ -35,25 +35,32 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
   const panel = document.querySelector<HTMLElement>("[data-field='tags-panel']",);
   if (!panel) { return; }
 
-  const tagsRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,).catch(() => null);
-  const propRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,).catch(() => null);
+  const [tagsOutcome, propOutcome,] = await Promise.allSettled([
+    feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,),
+    feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,),
+  ],);
 
-  if (!tagsRes?.ok || !propRes?.ok) {
-    // A failed load must not look like an empty panel — surface it.
+  // A failed /tags read must be visible — swallowing it into an empty list
+  // read as "no tags". Propositions degrade independently: a failed
+  // suggestions fetch never hides the tags themselves.
+  if (tagsOutcome.status === "rejected" || !tagsOutcome.value.ok) {
+    // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
+    panel.innerHTML =
+      `<div data-field="tags-error" style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); color: var(--color-danger, #c53030);">Failed to load tags.</div>`;
     showToast("error", t("toasts.failedLoadTags",),);
+
+    return;
   }
 
-  const tagsPayload = tagsRes?.ok ? await safeResponseJson(tagsRes,) : undefined;
-  if (tagsRes?.ok && tagsPayload === null) { throw new Error("Malformed JSON response",); }
-  const tags: PreviewTag[] = tagsRes?.ok
-    ? ((tagsPayload as any).tags as PreviewTag[] | undefined) ?? []
-    : [];
+  const tagsPayload = await safeResponseJson(tagsOutcome.value,);
+  if (tagsPayload === null) { throw new Error("Malformed JSON response",); }
+  const tags: PreviewTag[] = ((tagsPayload as any).tags as PreviewTag[] | undefined) ?? [];
 
-  const propositionsPayload = propRes?.ok ? await safeResponseJson(propRes,) : undefined;
-  if (propRes?.ok && propositionsPayload === null) { throw new Error("Malformed JSON response",); }
-  const propositions: TagProposition[] = propRes?.ok
-    ? ((propositionsPayload as any).propositions as TagProposition[] | undefined) ?? []
-    : [];
+  let propositions: TagProposition[] = [];
+  if (propOutcome.status === "fulfilled" && propOutcome.value.ok) {
+    const propositionsPayload = await safeResponseJson(propOutcome.value,);
+    propositions = ((propositionsPayload as any)?.propositions as TagProposition[] | undefined) ?? [];
+  }
 
   // eslint-disable-next-line no-restricted-syntax -- every tag/scope/provenance interpolation escapeHtml-d; rest is static form markup
   panel.innerHTML = `<div style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border);">

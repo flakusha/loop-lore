@@ -360,6 +360,41 @@ describe("ComfyUIClient", () => {
       expect(capturedUrl,).toBe("http://localhost:8188/interrupt",);
       expect(capturedMethod,).toBe("POST",);
     });
+
+    test("targets a specific prompt via a JSON { prompt_id } body", async () => {
+      let capturedBody: string | undefined;
+      let capturedContentType: string | undefined;
+      await withMockFetch(
+        async (_url, init,) => {
+          capturedBody = typeof init.body === "string" ? init.body : undefined;
+          capturedContentType = new Headers(init.headers,).get("Content-Type",) ?? undefined;
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          await client.cancelExecution("p1",);
+        },
+      );
+
+      expect(capturedBody,).toBe('{"prompt_id":"p1"}',);
+      expect(capturedContentType,).toBe("application/json",);
+    });
+
+    test("omits the body when no prompt id is given (box-global interrupt)", async () => {
+      let capturedBody: string | undefined;
+      await withMockFetch(
+        async (_url, init,) => {
+          capturedBody = typeof init.body === "string" ? init.body : undefined;
+          return jsonResponse({},);
+        },
+        async () => {
+          const client = new ComfyUIClient({ baseUrl: "http://localhost:8188", },);
+          await client.cancelExecution();
+        },
+      );
+
+      expect(capturedBody,).toBeUndefined();
+    });
   });
 
   describe("getNodeInfo", () => {

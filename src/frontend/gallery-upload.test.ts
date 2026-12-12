@@ -4,6 +4,8 @@
  * Stubs globalThis.document with a minimal mock to exercise initDropZone
  * without requiring happy-dom.
  */
+import { readFileSync, } from "node:fs";
+import { join, } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { ALLOWED_TYPES, initDropZone, isAllowedType, } from "./gallery-upload";
 
@@ -91,6 +93,36 @@ afterAll(() => {
   (globalThis as { document?: unknown }).document = originalDocument;
   (globalThis as { CSS?: unknown }).CSS = originalCSS;
 },);
+
+// ── Partial contract (upload-modal.html) ───────────────────────────────────
+
+describe("upload-modal partial", () => {
+  let html: string;
+
+  beforeEach(() => {
+    html = readFileSync(
+      join(import.meta.dir, "..", "partials", "gallery", "upload-modal.html",),
+      "utf8",
+    );
+  });
+
+  test("the form announces the asset:uploaded success event", () => {
+    expect(html,).toContain('data-hx-success-event="asset:uploaded"',);
+  });
+
+  test("the dropzone triggers the file input on click and keyboard", () => {
+    expect(html,).toContain('id="upload-dropzone"',);
+    expect(html,).toContain('role="button"',);
+    expect(html,).toContain('tabindex="0"',);
+    expect(html.match(/getElementById\('upload-file-input'\)\.click\(\)/g,)?.length,).toBe(3,);
+    expect(html,).toContain('x-on:keydown.enter.prevent="window.document',);
+    expect(html,).toContain('x-on:keydown.space.prevent="window.document',);
+  });
+
+  test("the file input exists inside the dropzone", () => {
+    expect(html,).toContain('id="upload-file-input"',);
+  });
+});
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 

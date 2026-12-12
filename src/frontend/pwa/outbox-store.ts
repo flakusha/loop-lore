@@ -228,6 +228,12 @@ export function createOutbox(options: OutboxOptions,): OutboxStore {
       try {
         result = await send(entry,);
       } catch (error: unknown) {
+        if (error instanceof Error && error.message === "Unauthorized") {
+          // Session expiry: pause replay until re-auth — the composed message
+          // survives (no attempt counted, nothing dropped).
+          break;
+        }
+
         if (isOfflineClassError(error,)) {
           break; // the network's fault — never counts toward poison
         }
@@ -253,8 +259,11 @@ export function createOutbox(options: OutboxOptions,): OutboxStore {
         continue;
       }
 
-      if (result.status >= 400 && result.status < 500) {
+      const transient = result.status === 408 || result.status === 429;
+      if (result.status >= 400 && result.status < 500 && !transient) {
         // Poison: the server rejected THIS message — drop only it, keep order.
+        // 408/429 are transient (timeout / rate limit) — they fall through to
+        // the retry branch like a 5xx.
         removeById(entry.id,);
         report.dropped.push({ entry, reason: "poison", status: result.status, },);
         continue;

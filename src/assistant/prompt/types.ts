@@ -104,10 +104,10 @@ const VOLATILE_SECTIONS = new Set([
   "emotionAvatar",
   "outfitContext",
   "lore",
-  "memory",
-  "event",
+  "memories",
+  "events",
   "storyContext",
-  "travel",
+  "travelPrompts",
   "gmNotes",
   "carriage",
   "gameState",
@@ -293,6 +293,7 @@ export const PRIORITY = {
   userPersona: 0,
   emotionAvatar: 0,
   outfitContext: 0,
+  gameState: 1,
   internalTraits: 1,
   /** Behavior-critical for both static and dynamic characters. */
   actorGrowth: 1,
@@ -303,6 +304,8 @@ export const PRIORITY = {
   assistantPersonality: 0,
   chatHistory: 0,
   storyContext: 1,
+  contextFiles: 2,
+  events: 2,
   travelPrompts: 0,
   gmNotes: 0,
   /** Hidden carriage TOML block — off (empty) unless the chat opted in. */
@@ -323,6 +326,8 @@ export const PRIORITY = {
   nsfwContext: 0,
   "output-style": 2,
   customInstructions: 0,
+  outputLanguage: 0,
+  "author-note": 0,
 } as const;
 
 /** Losslessness tier of a prompt section (epic-chat-context-optimization). */
@@ -351,12 +356,15 @@ export const SECTION_LOSSLESSNESS = {
   userPersona: "lossless",
   emotionAvatar: "lossless",
   outfitContext: "lossless",
+  gameState: "lossless",
   internalTraits: "lossless",
   actorGrowth: "lossless",
   pluginAgentRole: "lossless",
   assistantPersonality: "lossless",
   chatHistory: "lossless",
   storyContext: "lossless",
+  contextFiles: "lossy",
+  events: "lossy",
   travelPrompts: "lossless",
   gmNotes: "lossless",
   carriage: "lossless",
@@ -373,4 +381,6 @@ export const SECTION_LOSSLESSNESS = {
   "output-style": "lossless",
   customInstructions: "lossless",
   externalTools: "lossless",
+  outputLanguage: "lossless",
+  "author-note": "lossless",
 } as const satisfies Record<keyof typeof PRIORITY, Losslessness>;

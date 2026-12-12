@@ -150,6 +150,46 @@ describe("outbox store — drain", () => {
     expect(store.entries()[0]?.attempts,).toBe(0,); // offline never counts toward poison
   });
 
+  test("a thrown Unauthorized pauses the round without counting an attempt", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    enqueueTwo(store,);
+    let calls = 0;
+    const report = await store.drain(async () => {
+      calls += 1;
+      throw new Error("Unauthorized",);
+    },);
+
+    expect(calls,).toBe(1,); // pauses at the first entry
+    expect(report.delivered,).toEqual([],);
+    expect(report.dropped,).toEqual([],); // nothing discarded on session expiry
+    expect(store.depth(),).toBe(2,); // BOTH entries stay queued
+    expect(store.entries()[0]?.attempts,).toBe(0,); // re-auth replays from zero
+    expect(store.entries()[1]?.attempts,).toBe(0,); // second entry never attempted
+    expect(report.pending,).toBe(2,);
+  });
+
+  test("a 400 drops immediately as poison on round 1", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    const [queued,] = enqueueTwo(store,);
+    const report = await store.drain(async () => ({ ok: false, status: 400, }));
+
+    expect(report.dropped,).toEqual([
+      { entry: queued, reason: "poison", status: 400, },
+    ],);
+
+    expect(store.depth(),).toBe(1,); // only the poisoned entry left the queue
+  });
+
+  test("a 429 is transient: counts an attempt and pauses instead of poisoning", async () => {
+    const store = createOutbox({ storage: fakeStorage(), },);
+    enqueueTwo(store,);
+    const report = await store.drain(async () => ({ ok: false, status: 429, }));
+
+    expect(report.dropped,).toEqual([],);
+    expect(store.entries()[0]?.attempts,).toBe(1,);
+    expect(report.pending,).toBe(2,);
+  });
+
   test("a poison 4xx drops ONLY that entry and keeps draining the rest", async () => {
     const store = createOutbox({ storage: fakeStorage(), },);
     const queued = enqueueTwo(store,);

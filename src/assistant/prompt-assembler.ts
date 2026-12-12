@@ -97,6 +97,7 @@ export class PromptAssembler {
     const compression: CompressionMetadata = {
       ...drops,
       droppedTokens: drops.droppedTokens + trimmed.droppedTokens,
+      droppedSections: [...drops.droppedSections, ...trimmed.droppedSections,],
       compacted: false,
       compactedTokens: 0,
     };

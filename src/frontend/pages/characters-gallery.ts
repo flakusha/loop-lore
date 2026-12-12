@@ -97,6 +97,10 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
         }" data-actor-id="${escapeHtml(id,)}" title="Unlink from character">\u2715 Unlink</button>
     </div>`,
     ).join("",);
+
+    // The Unlink buttons carry Alpine `x-on:click` bindings — hydrate the
+    // freshly-rendered subtree (same idiom as characters.ts ensureModal).
+    if (globalThis.Alpine) { globalThis.Alpine.initTree(container,); }
   } catch {
     // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     container.innerHTML = "<div data-field='gallery-empty'>Failed to load gallery.</div>";

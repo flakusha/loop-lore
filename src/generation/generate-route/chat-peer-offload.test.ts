@@ -55,7 +55,7 @@ import {
 import { MockLLMProvider, } from "@/test-utils/mock-provider";
 import { afterAll, afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import type { KyselyPlugin, } from "kysely";
-import { dispatchChatGeneration, } from "./chat-peer-offload";
+import { dispatchChatGeneration, isPeerWireCompatible, } from "./chat-peer-offload";
 import { streamToClient, } from "./stream-to-client";
 
 const SECRET = "call-site-fed-secret-0123456789";
@@ -579,6 +579,74 @@ describe("chat turn — peer offload call site", () => {
     expect(theirs?.affinityKey,).toBe("some-other-chat",);
   }, 30_000,);
 
+  test("a turn requesting tools stays local even when a peer is eligible", async () => {
+    const peer = await bootPeer();
+    await trustCallerOnPeer(peer.db, CALLER_ORIGIN,);
+    await routePeerOnCaller(fixture.db as Db, peer.origin,);
+    const config = instanceConfig({ enabled: true, classes: [PeerWorkloadClass.Chat,], },);
+
+    let localCalls = 0;
+    const response = await dispatchChatGeneration({
+      config,
+      database: fixture.db as Db,
+      chatId: CHAT_ID,
+      attemptId: ids.attemptId,
+      messages: [{ role: "user", content: "roll a perception check", },],
+      tools: [{
+        type: "function" as const,
+        function: { name: "roll", description: "roll dice", parameters: {}, },
+      }],
+      providerName: PROVIDER,
+      modelId: "peer-model",
+      temperature: 0.4,
+      maxTokens: 64,
+      local: () => {
+        localCalls += 1;
+        return Promise.resolve({
+          content: "LOCAL-ANSWER",
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+        } as GenerateResponse,);
+      },
+    },);
+
+    expect(localCalls,).toBe(1,);
+    expect(response.content,).toBe("LOCAL-ANSWER",);
+    expect(peerProviderSaw,).toEqual([],);
+  }, 30_000,);
+
+  test("a turn with unsupported params stays local even when a peer is eligible", async () => {
+    const peer = await bootPeer();
+    await trustCallerOnPeer(peer.db, CALLER_ORIGIN,);
+    await routePeerOnCaller(fixture.db as Db, peer.origin,);
+    const config = instanceConfig({ enabled: true, classes: [PeerWorkloadClass.Chat,], },);
+
+    let localCalls = 0;
+    const response = await dispatchChatGeneration({
+      config,
+      database: fixture.db as Db,
+      chatId: CHAT_ID,
+      attemptId: ids.attemptId,
+      messages: [{ role: "user", content: "roll a perception check", },],
+      params: { temperature: 0.7, topP: 0.9, },
+      providerName: PROVIDER,
+      modelId: "peer-model",
+      maxTokens: 64,
+      local: () => {
+        localCalls += 1;
+        return Promise.resolve({
+          content: "LOCAL-ANSWER",
+          finishReason: "stop",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2, },
+        } as GenerateResponse,);
+      },
+    },);
+
+    expect(localCalls,).toBe(1,);
+    expect(response.content,).toBe("LOCAL-ANSWER",);
+    expect(peerProviderSaw,).toEqual([],);
+  }, 30_000,);
+
   test("a turn the wire cannot carry stays local even when a peer is eligible", async () => {
     // The peer wire is `{ role, content }` and nothing else. A turn carrying an
     // inline image would be silently mangled outbound, so it must never be
@@ -627,4 +695,64 @@ describe("chat turn — peer offload call site", () => {
       },),
     ).toBeNull();
   }, 30_000,);
+});
+
+describe("isPeerWireCompatible — pure eligibility guard", () => {
+  const message = { role: "user" as const, content: "hi", };
+  const tool = {
+    type: "function" as const,
+    function: { name: "roll", description: "roll dice", parameters: {}, },
+  };
+
+  test("plain messages are compatible", () => {
+    expect(isPeerWireCompatible({ messages: [message,], }),).toBe(true,);
+  });
+
+  test("messages with images or tool_calls are incompatible", () => {
+    expect(isPeerWireCompatible({
+      messages: [{ ...message, images: [{ mediaType: "image/png", base64: "aGk=", },], },],
+    },),).toBe(false,);
+
+    expect(isPeerWireCompatible({
+      messages: [{
+        ...message,
+        tool_calls: [{ id: "c1", type: "function" as const, function: { name: "roll", arguments: "{}", }, },],
+      },],
+    },),).toBe(false,);
+  });
+
+  test("non-empty tools are incompatible; an empty list is compatible", () => {
+    expect(isPeerWireCompatible({ messages: [message,], tools: [tool,], }),).toBe(false,);
+    expect(isPeerWireCompatible({ messages: [message,], tools: [], }),).toBe(true,);
+    expect(isPeerWireCompatible({ messages: [message,], tools: undefined, }),).toBe(true,);
+  });
+
+  test("unsupported params are incompatible; temperature and maxTokens are fine", () => {
+    expect(isPeerWireCompatible({
+      messages: [message,],
+      params: { temperature: 0.7, topP: 0.9, },
+    },),).toBe(false,);
+
+    expect(isPeerWireCompatible({ messages: [message,], params: { stop: ["\n",], }, }),).toBe(false,);
+    expect(isPeerWireCompatible({
+      messages: [message,],
+      params: { responseFormat: { type: "json_object", }, },
+    },),).toBe(false,);
+
+    expect(isPeerWireCompatible({
+      messages: [message,],
+      params: { reasoningEffort: "high", },
+    },),).toBe(false,);
+
+    expect(isPeerWireCompatible({
+      messages: [message,],
+      params: { temperature: 0.7, maxTokens: 64, },
+    },),).toBe(true,);
+
+    expect(isPeerWireCompatible({ messages: [message,], params: { stream: true, }, }),).toBe(true,);
+    expect(isPeerWireCompatible({
+      messages: [message,],
+      params: { stream: true, temperature: 0.7, maxTokens: 512, },
+    },),).toBe(true,);
+  });
 });

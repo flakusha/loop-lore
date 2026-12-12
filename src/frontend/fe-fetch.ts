@@ -160,6 +160,14 @@ export async function feFetch(
       throw new Error("Unauthorized",);
     }
 
+    if (!throwOnError && result.status === undefined) {
+      // Transport failure (network down, DNS, timeout, abort): no HTTP
+      // answer exists, so there is no Response to fabricate — rethrow the
+      // original error instead of building a status-0 Response (which the
+      // Response constructor rejects with RangeError).
+      throw result.error;
+    }
+
     // A transport failure never produced an HTTP response, so there is no
     // status to build a Response from (status 0 is not a valid Response
     // status — the Response constructor would throw a RangeError). Route

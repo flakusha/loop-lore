@@ -37,7 +37,7 @@ import type { runPeerWorkload, } from "../../federation/peer-work-client";
 import { type PeerWorkMessage, type PeerWorkRunRequest, } from "../../federation/peer-work-wire";
 import { readPeerWorkloadToken, } from "../../federation/peer-workload-token";
 import { getChildLogger, } from "../../logger";
-import type { ChunkEvent, GenerateResponse, } from "../providers/types";
+import type { ChunkEvent, GenerateRequest, GenerateResponse, } from "../providers/types";
 import { getSchedulerManager, } from "../scheduler";
 import type { GenerationMessage, } from "../types";
 
@@ -58,6 +58,8 @@ export interface ChatPeerOffloadOptions {
   providerName: string;
   modelId: string;
   messages: readonly GenerationMessage[];
+  tools?: GenerateRequest["tools"];
+  params?: GenerateRequest["params"];
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
@@ -66,6 +68,37 @@ export interface ChatPeerOffloadOptions {
   local: LocalGeneration;
   /** Test seam for the transport; production is the real loopback HTTP call. */
   runPeer?: typeof runPeerWorkload;
+}
+
+/**
+ * Pure eligibility guard: can this request travel the peer wire unchanged?
+ *
+ * Returns `false` when any message carries inline `images` or `tool_calls`,
+ * when non-empty `tools` are requested (tool execution stays local), or when
+ * `params` carries any key other than `temperature`/`maxTokens`/`stream` —
+ * the peer wire forwards only `{ role, content }` messages, those two
+ * sampling params, and `stream` is the transport mode (a peer run streams
+ * via `onChunk` by nature), not a provider parameter.
+ */
+export function isPeerWireCompatible(input: {
+  messages: readonly GenerationMessage[];
+  tools?: GenerateRequest["tools"];
+  params?: GenerateRequest["params"];
+}): boolean {
+  for (const message of input.messages) {
+    if (message.images !== undefined || message.tool_calls !== undefined) { return false; }
+  }
+
+  if (input.tools !== undefined && input.tools.length > 0) { return false; }
+
+  if (input.params !== undefined) {
+    for (const key of Object.keys(input.params,)) {
+      if (key === "temperature" || key === "maxTokens" || key === "stream") { continue; }
+      if (input.params[key as keyof GenerateRequest["params"]] !== undefined) { return false; }
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -86,10 +119,11 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
   if (config.federation?.enabled !== true) { return local(); }
   if (!declaredWorkloadClasses(config,).includes(CLASS,)) { return local(); }
 
-  // The peer wire is `{ role, content }` only, so a turn carrying inline images
-  // or tool calls would be silently mangled outbound. Those stay local.
-  for (const message of options.messages) {
-    if (message.images !== undefined || message.tool_calls !== undefined) { return local(); }
+  // The peer wire is `{ role, content }` only, so a turn carrying inline
+  // images, tool calls, tools, or unsupported sampling params would be
+  // silently mangled outbound. Those stay local.
+  if (!isPeerWireCompatible({ messages: options.messages, tools: options.tools, params: options.params, })) {
+    return local();
   }
 
   const log = getChildLogger("generation/chat-peer-offload",);
@@ -149,8 +183,8 @@ export async function dispatchChatGeneration(options: ChatPeerOffloadOptions,): 
     model: options.modelId,
     messages,
     params: {
-      ...(options.temperature === undefined ? {} : { temperature: options.temperature, }),
-      ...(options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens, }),
+      temperature: options.temperature ?? options.params?.temperature,
+      maxTokens: options.maxTokens ?? options.params?.maxTokens,
     },
   };
 

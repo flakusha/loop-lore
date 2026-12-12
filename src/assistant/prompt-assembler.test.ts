@@ -33,7 +33,7 @@ import {
 import { uid, } from "../utils";
 import { PromptAssembler, } from "./prompt-assembler";
 import { PROMPT_SECTIONS, } from "./prompt/registry";
-import { cacheBandForSection, } from "./prompt/types";
+import { cacheBandForSection, PRIORITY, SECTION_LOSSLESSNESS, } from "./prompt/types";
 
 const EMOTION_SENTINEL = "Current emotional state:";
 
@@ -379,6 +379,18 @@ describe("prompt section cache order", () => {
     expect(cacheBandForSection("lore",),).toBe("volatile",);
     expect(cacheBandForSection("dynamicContext",),).toBe("volatile",);
     expect(cacheBandForSection("postHistory",),).toBe("volatile",);
+    expect(cacheBandForSection("memories",),).toBe("volatile",);
+    expect(cacheBandForSection("events",),).toBe("volatile",);
+    expect(cacheBandForSection("travelPrompts",),).toBe("volatile",);
+  });
+
+  test("every registered section is covered by PRIORITY and SECTION_LOSSLESSNESS", () => {
+    for (const section of PROMPT_SECTIONS) {
+      expect(PRIORITY[section.name as keyof typeof PRIORITY],).toBeDefined();
+      expect(
+        SECTION_LOSSLESSNESS[section.name as keyof typeof SECTION_LOSSLESSNESS],
+      ).toBeDefined();
+    }
   });
 
   test("volatile sections follow chat history and precede post-history", () => {

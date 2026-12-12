@@ -265,6 +265,51 @@ describeOrSkip("renderTagsPanel", () => {
     expect(tagDom.panel.innerHTML,).toContain('data-testid="asset-proposal-cozy"',);
   });
 
+  test("a failing /tags response renders the error state instead of an empty list", async () => {
+    feHandler = (url, init,) => {
+      if (url === "/api/v1/assets/a1" && !init.method) { return jsonResponse(ASSET,); }
+      if (url === "/api/v1/assets/a1/tags" && !init.method) { return jsonResponse({}, 500,); }
+      if (url === "/api/v1/assets/a1/tag-propositions" && !init.method) { return jsonResponse({ propositions: [], },); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!("a1",);
+
+    expect(tagDom.panel.innerHTML,).toContain('data-field="tags-error"',);
+    expect(tagDom.panel.innerHTML,).toContain("Failed to load tags.",);
+    expect(tagDom.panel.innerHTML,).not.toContain("data-tag-form");
+  });
+
+  test("a rejecting /tags request renders the error state too", async () => {
+    feHandler = (url, init,) => {
+      if (url === "/api/v1/assets/a1" && !init.method) { return jsonResponse(ASSET,); }
+      if (url === "/api/v1/assets/a1/tags" && !init.method) { throw new TypeError("Failed to fetch"); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!("a1",);
+
+    expect(tagDom.panel.innerHTML,).toContain('data-field="tags-error"',);
+  });
+
+  test("a failing /tag-propositions response degrades to no propositions, tags still render", async () => {
+    feHandler = (url, init,) => {
+      if (url === "/api/v1/assets/a1" && !init.method) { return jsonResponse(ASSET,); }
+      if (url === "/api/v1/assets/a1/tags" && !init.method) {
+        return jsonResponse({ tags: [{ id: "t1", tag: "chip", scope: "user", source: "manual", },], },);
+      }
+
+      if (url === "/api/v1/assets/a1/tag-propositions" && !init.method) { return jsonResponse({}, 500,); }
+      return jsonResponse({}, 404,);
+    };
+
+    await previewHost.openAssetPreview!("a1",);
+
+    expect(tagDom.panel.innerHTML,).toContain('data-testid="asset-tag-chip"',);
+    expect(tagDom.panel.innerHTML,).not.toContain('data-field="tags-error"',);
+    expect(tagDom.panel.innerHTML,).not.toContain("asset-proposal");
+  });
+
   test("submitting the form POSTs a user-scope tag", async () => {
     serveTags([], [],);
     await previewHost.openAssetPreview!("a1",);

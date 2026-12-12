@@ -192,6 +192,25 @@ describe("compactHarnessRecallPrefix", () => {
   });
 });
 
+// PG-03: bulky per-turn/context sections must be droppable under the
+// default PRIORITY table — an unregistered name would fail the `> 0` gate
+// and stay immune, blowing the budget.
+describe("dropOverBudgetSections — registry parity", () => {
+  test("oversized contextFiles drops before chat history", () => {
+    const sections = [section("system", 50,), section("contextFiles", 400,), section("lore", 50,),];
+    const remaining = dropOverBudgetSections(sections, 100, 500,);
+    expect(remaining,).toBeLessThanOrEqual(100,);
+    expect(sections.find((sec,) => sec.name === "contextFiles",)?.dropped,).toBe(true,);
+  });
+
+  test("oversized events drops before chat history", () => {
+    const sections = [section("system", 50,), section("events", 400,), section("lore", 50,),];
+    const remaining = dropOverBudgetSections(sections, 100, 500,);
+    expect(remaining,).toBeLessThanOrEqual(100,);
+    expect(sections.find((sec,) => sec.name === "events",)?.dropped,).toBe(true,);
+  });
+});
+
 // Partial trimming: an oversized boundary message is split, never dropped
 // whole, and the newest turn is never sacrificed for older text.
 describe("trimHistoryToBudget", () => {
@@ -225,7 +244,7 @@ describe("trimHistoryToBudget", () => {
 
     const res = trimHistoryToBudget(messages, sections, total, 10_000,);
 
-    expect(res,).toEqual({ totalTokens: total, droppedTokens: 0, },);
+    expect(res,).toEqual({ totalTokens: total, droppedTokens: 0, droppedSections: [], },);
     expect(messages,).toEqual(before.messages,);
     expect(sections,).toEqual(before.sections,);
   });
@@ -243,6 +262,29 @@ describe("trimHistoryToBudget", () => {
     expect(messages[1]?.content,).toBe(b.message.content,);
     expect(messages[2]?.content,).toBe(c.message.content,);
     expect(res.totalTokens,).toBe(200,);
+    expect(res.droppedSections,).toEqual(["chatHistory",],);
+  });
+
+  test("one droppedSections entry per dropped turn; none for partial trims", () => {
+    const entries = [
+      history("a".repeat(400,),),
+      history("b".repeat(400,), "assistant",),
+      history("c".repeat(400,),),
+      history("d".repeat(400,), "assistant",),
+    ];
+
+    const { messages, sections, total, } = lockstep(entries,);
+
+    const res = trimHistoryToBudget(messages, sections, total, 250,);
+
+    // Budget 250 drops the two oldest 100-token turns whole (400 → 200).
+    expect(res.droppedSections,).toEqual(["chatHistory", "chatHistory",],);
+    expect(sections.filter((sec,) => sec.dropped,).length,).toBe(2,);
+
+    // Partial trimming only: the boundary turn is split, not dropped.
+    const single = lockstep([history(`NEWEST-${"n".repeat(1_996,)}`, "assistant",),],);
+    const partial = trimHistoryToBudget(single.messages, single.sections, single.total, 100,);
+    expect(partial.droppedSections,).toEqual([],);
   });
 
   test("partially trims an oversized newest turn instead of dropping it", () => {

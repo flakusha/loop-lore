@@ -235,13 +235,18 @@ export class ComfyUIClient {
 
   /**
    * Cancel a running execution.
-   * @param _promptId
+   * @param promptId - when provided, targets that prompt via
+   * `{ prompt_id }`; when omitted, interrupts box-globally.
    */
-  async cancelExecution(_promptId?: string,): Promise<void> {
+  async cancelExecution(promptId?: string,): Promise<void> {
     const url = `${this.baseUrl}/interrupt`;
+    const hasPrompt = promptId !== undefined && promptId.length > 0;
     await safeFetch<string>(url, {
       method: "POST",
-      headers: this.authHeaders(),
+      headers: hasPrompt
+        ? { ...this.authHeaders(), "Content-Type": "application/json", }
+        : this.authHeaders(),
+      ...(hasPrompt ? { body: { prompt_id: promptId, }, } : {}),
       timeout: 10_000,
       parseJson: false,
       handle401: false,
