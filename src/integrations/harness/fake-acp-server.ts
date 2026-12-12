@@ -259,6 +259,8 @@ process.stdin.on("data", (c) => {
 export interface FakeAcpEnv {
   /** Comma-separated advertised model ids. */
   FAKE_MODELS?: string;
+  /** JSON grouped/flat model config options for session/new (grouped-select coverage). */
+  FAKE_MODEL_OPTIONS_JSON?: string;
   /** Model id `session/set_config_option` must reject. */
   FAKE_REJECT_MODEL?: string;
   /** agent_message_chunk reply text. */

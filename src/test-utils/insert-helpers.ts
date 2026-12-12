@@ -7002,6 +7002,10 @@ export async function insertHarnessRuns(
     latency_ms?: number | null;
     ended_at?: string | null;
     created_at?: string;
+    profile?: string | null;
+    acp_session_id?: string | null;
+    chat_id?: string | null;
+    actor_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -7038,6 +7042,10 @@ export async function insertHarnessCalls(
     latency_ms?: number | null;
     ended_at?: string | null;
     created_at?: string;
+    profile?: string | null;
+    acp_session_id?: string | null;
+    chat_id?: string | null;
+    actor_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -7214,7 +7222,13 @@ export async function insertAcpSessions(
   owner_key: string,
   chat_id: string,
   additional_directories: string,
-  opts?: { id?: string; cwd?: string | null; mode_id?: string | null; model_id?: string | null },
+  opts?: {
+    id?: string;
+    cwd?: string | null;
+    mode_id?: string | null;
+    model_id?: string | null;
+    effort_id?: string | null;
+  },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
   const id = providedId ?? crypto.randomUUID();

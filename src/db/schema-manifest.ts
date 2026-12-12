@@ -193,6 +193,7 @@ export const SCHEMA = new SchemaManifest()
     additional_directories: col("text", { notNull: true, },),
     mode_id: col("text",),
     model_id: col("text",),
+    effort_id: col("text",),
   },)
   .table("agency_dimension_counters", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
@@ -770,6 +771,10 @@ export const SCHEMA = new SchemaManifest()
     started_at: col("text", { notNull: true, },),
     ended_at: col("text",),
     created_at: col("text", { notNull: true, hasDefault: true, },),
+    profile: col("text",),
+    acp_session_id: col("text",),
+    chat_id: col("text",),
+    actor_id: col("text",),
   },)
   .table("harness_queue_turns", {
     id: col("text", { primaryKey: true, },),
@@ -820,6 +825,10 @@ export const SCHEMA = new SchemaManifest()
     started_at: col("text", { notNull: true, },),
     ended_at: col("text",),
     created_at: col("text", { notNull: true, hasDefault: true, },),
+    profile: col("text",),
+    acp_session_id: col("text",),
+    chat_id: col("text",),
+    actor_id: col("text",),
   },)
   .table("honeypot_indicators", {
     id: col("text", { primaryKey: true, },),

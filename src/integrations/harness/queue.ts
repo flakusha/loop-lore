@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 534
+// size-allow: 660
+// Raised from 534: slice-1 interrupt seam + slice-4 run/call recording landed
+// in this same cohesive queue lifecycle file (finalize gate fix 2026-12-13).
 // Cohesive turn queue: enqueue, claim, dispatch, recover, cancel, interrupt.
 // The live-turn interrupt seam (abort + child fan-out + session signal) shares the
 // queue's in-flight bookkeeping, so it stays with the lifecycle it interrupts.
@@ -257,6 +259,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
       await interruptEntry(entry, reason, (child, error,) => {
         failures.push(`${child.id}: ${(error as Error).message}`,);
       },);
+
       return failures.length === 0
         ? { ok: true, }
         : { ok: false, code: "not_cancellable", reason: `the harness refused cancel: ${failures.join("; ",)}`, };
@@ -295,6 +298,7 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
               now: new Date().toISOString(),
               instanceSlug,
             },);
+
             return row === null
               ? { claimed: null, admittedRole: null, }
               : { claimed: row, admittedRole: await resolveUserRole(trx, row.requested_by,), };
@@ -387,8 +391,10 @@ export function createHarnessTurnQueue(options: CreateHarnessTurnQueueOptions,):
         if (active) {
           registerChild(entry, { id: `harness:${profile}`, kind: "harness-session", cancel: () => adapter.cancel(), },);
         }
+
         return adapter;
       };
+
       const turnRuntime = { ...runtime, factory, };
 
       // `requested_role` is an enqueue-time audit snapshot, never an auth

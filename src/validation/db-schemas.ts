@@ -4319,6 +4319,10 @@ export const HarnessRunsSchema = t.Object({
   latency_ms: t.Optional(t.Number(),),
   ended_at: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
+  profile: t.Optional(t.String(),),
+  acp_session_id: t.Optional(t.String(),),
+  chat_id: t.Optional(t.String(),),
+  actor_id: t.Optional(t.String(),),
 },);
 
 // ── harness_calls ────────────────────────────────────────────
@@ -4340,6 +4344,10 @@ export const HarnessCallsSchema = t.Object({
   latency_ms: t.Optional(t.Number(),),
   ended_at: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
+  profile: t.Optional(t.String(),),
+  acp_session_id: t.Optional(t.String(),),
+  chat_id: t.Optional(t.String(),),
+  actor_id: t.Optional(t.String(),),
 },);
 
 // ── background_jobs ────────────────────────────────────────────
@@ -4426,6 +4434,7 @@ export const AcpSessionsSchema = t.Object({
   cwd: t.Optional(t.String(),),
   mode_id: t.Optional(t.String(),),
   model_id: t.Optional(t.String(),),
+  effort_id: t.Optional(t.String(),),
 },);
 
 // ── auth_recovery_codes ────────────────────────────────────────────

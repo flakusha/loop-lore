@@ -657,6 +657,7 @@ describe("interrupt", () => {
     await expect(queue.interrupt(batch.turnIds[0]!, { reason: "operator stop", },),).resolves.toEqual({ ok: true, },);
     const row = await fixture.db.selectFrom("harness_queue_turns",).selectAll()
       .where("id", "=", batch.turnIds[0]!,).executeTakeFirstOrThrow();
+
     expect(row.status,).toBe("cancelled",);
     expect(row.error_message,).toBe("operator stop",);
 
@@ -690,11 +691,13 @@ describe("interrupt", () => {
       dispatch: childDispatch,
       maxConcurrent: 1,
     },);
+
     const batch = await single.enqueue({
       requestedBy: userId,
       requestedRole: "admin",
       turns: [spec("p1", "head",),],
     },);
+
     await flush();
 
     await expect(single.interrupt(batch.turnIds[0]!, { reason: "operator stop", },),).resolves.toEqual({ ok: true, },);
