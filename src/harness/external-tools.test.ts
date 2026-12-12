@@ -25,7 +25,7 @@ import {
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import { runExternal, toResult, } from "./external-tools-spawn";
 
-import { mkdtemp, rm, } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import type { ExternalToolScope, } from "./tool-scope";
@@ -190,6 +190,13 @@ describe("external harness tools", () => {
 
     expect(read.text,).toBe("hello",);
     expect(read.truncated,).toBe(true,);
+  });
+
+  it("does not report truncation when the output is exactly the limit", async () => {
+    const read = await readCappedText(stream("hello",), 5,);
+
+    expect(read.text,).toBe("hello",);
+    expect(read.truncated,).toBe(false,);
   });
 
   it("rejects unlisted lean-ctx tools and non-object args", async () => {
@@ -403,6 +410,25 @@ describe("scoped external tool children", () => {
     } finally {
       await rm(root, { recursive: true, force: true, },);
       await rm(other, { recursive: true, force: true, },);
+    }
+  });
+
+  it("spawns in the resolved cwd, not the pre-check symlink", async () => {
+    const root = await mkdtemp(join(process.env.TMPDIR ?? tmpdir(), "loop-lore-tool-link-",),);
+    try {
+      const real = join(root, "real",);
+      await mkdir(real,);
+      const link = join(root, "link",);
+      await symlink(real, link,);
+      const fake = fakeSpawn();
+      const tool = createRtkRunTool({ spawn: fake.spawn, },);
+      const scope: ExternalToolScope = { cwd: link, root, env: {}, };
+      const result = await tool.handler({ argv: ["status",], }, { scope, } as never,);
+
+      expect(result.isError,).toBeUndefined();
+      expect(fake.calls()?.cwd,).toBe(await realpath(real,),);
+    } finally {
+      await rm(root, { recursive: true, force: true, },);
     }
   });
 

@@ -10,7 +10,7 @@ import { describe, expect, test, } from "bun:test";
 import { brotliDecompressSync, gunzipSync, } from "node:zlib";
 import type { DynamicResponseConfig, } from "../config/schema";
 import type { Logger, } from "../logger";
-import { DynamicResponsePolicy, } from "./dynamic-response";
+import { DynamicResponsePolicy, MAX_DYNAMIC_BODY_BYTES, } from "./dynamic-response";
 
 /**
  * @param overrides
@@ -157,6 +157,27 @@ describe("DynamicResponsePolicy — compress", () => {
     const policy = new DynamicResponsePolicy(makeConfig({ minify: false, },), logger,);
     const result = await policy.apply({ request: req("identity",), response: htmlResponse(big,), },);
     expect(result.headers.has("Content-Encoding",),).toBe(false,);
+  });
+
+  test("refuses a declared body over the cap without reading it", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ minify: false, },), logger,);
+    const res = new Response("<div>small</div>", {
+      headers: { "Content-Type": "text/html", "Content-Length": String(MAX_DYNAMIC_BODY_BYTES + 1,), },
+    },);
+
+    const result = await policy.apply({ request: req("br",), response: res, },);
+    expect(result,).toBe(res,);
+  });
+
+  test("serves an oversized chunked body unchanged", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ minify: false, },), logger,);
+    const body = "x".repeat(MAX_DYNAMIC_BODY_BYTES + 1,);
+    const result = await policy.apply({ request: req("br",), response: htmlResponse(body,), },);
+
+    expect(result.headers.has("Content-Encoding",),).toBe(false,);
+    expect(await result.text(),).toBe(body,);
   });
 
   test("does not double-encode an already-encoded response", async () => {

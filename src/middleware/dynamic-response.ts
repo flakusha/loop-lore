@@ -64,7 +64,10 @@ function classifyBody(contentType: string,): BodyKind | null {
   return null;
 }
 
-/** */
+/** Largest body the middleware buffers/compresses on the event loop. */
+export const MAX_DYNAMIC_BODY_BYTES = 1024 * 1024;
+
+/** Applies the dynamic-response optimization policy to responses. */
 export class DynamicResponsePolicy {
   private readonly log: Logger;
 
@@ -95,7 +98,15 @@ export class DynamicResponsePolicy {
     const kind = classifyBody(response.headers.get("content-type",) ?? "",);
     if (!kind) { return response; }
 
+    // AB-1: never buffer/compress an unbounded body synchronously on the
+    // event loop. A declared oversized length is refused before reading.
+    const declared = Number(response.headers.get("content-length",) ?? "",);
+    if (Number.isFinite(declared,) && declared > MAX_DYNAMIC_BODY_BYTES) { return response; }
+
     const original = await response.text();
+    if (Buffer.byteLength(original, "utf8",) > MAX_DYNAMIC_BODY_BYTES) {
+      return new Response(original, { status: response.status, headers: new Headers(response.headers,), },);
+    }
 
     // ── Validate + minify ──────────────────────────────────
     const body = this.config.minify || this.config.validate

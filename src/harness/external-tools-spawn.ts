@@ -92,7 +92,9 @@ export async function readCappedText(stream: ReadableStream<Uint8Array>, limit: 
     }
   }
 
-  const truncated = text.length >= limit;
+  // The loop only cuts when it exceeds the limit: an output of exactly
+  // `limit` characters was not truncated.
+  const truncated = text.length > limit;
   const cut = text.slice(0, limit,);
   const last = cut.charCodeAt(cut.length - 1,);
   // A cap landing inside a surrogate pair would leave a lone high surrogate.
@@ -120,9 +122,12 @@ export async function runExternal(
   const spawn = options.spawn ?? ((opts,) => Bun.spawn(opts,) as unknown as ExternalProcess);
   const cwd = options.cwd ?? process.cwd();
   const allowedRoot = options.sharedRoot ?? options.allowedRoot;
+  // Spawn with the RESOLVED cwd, not the pre-check string: a symlink swapped
+  // between the check and the spawn would otherwise escape the allowed root.
+  let resolvedCwd = cwd;
   if (allowedRoot !== undefined) {
     try {
-      await resolveWithinScope(allowedRoot, cwd,);
+      resolvedCwd = await resolveWithinScope(allowedRoot, cwd,);
     } catch (error) {
       throw new Error(
         `external tool cwd "${cwd}" is outside the caller's allowed root "${allowedRoot}" — an explicitly shared root is required`,
@@ -133,7 +138,7 @@ export async function runExternal(
 
   const child = spawn({
     cmd: argv,
-    cwd,
+    cwd: resolvedCwd,
     // ponytail: scoped env replaces the server env; no merge — add one only if a caller needs inherited provider keys.
     env: scrubEnv(options.env ?? process.env,),
     stdin: "ignore",

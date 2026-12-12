@@ -73,7 +73,7 @@ describe("applyEnvironmentOverrides", () => {
     const restore = withEnv({ LL_TEST_PORT: "nope", },);
     try {
       expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
-        /must be a finite number/,
+        /must be a non-negative finite number/,
       );
     } finally {
       restore();
@@ -100,7 +100,18 @@ describe("applyEnvironmentOverrides", () => {
     const restore = withEnv({ LL_TEST_PORT: "", },);
     try {
       expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
-        /must be a finite number/,
+        /must be a non-negative finite number/,
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("rejects a negative numeric env value instead of clamping it", () => {
+    const restore = withEnv({ LL_TEST_PORT: "-1", },);
+    try {
+      expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
+        /must be a non-negative finite number/,
       );
     } finally {
       restore();
