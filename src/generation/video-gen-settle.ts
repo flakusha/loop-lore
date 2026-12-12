@@ -286,6 +286,12 @@ setVideoPreDispatchHook(async () => {
     return;
   }
 
+  // honkbox owns the GPU slot, but the composition above still holds
+  // shared-admission leases; drop them or the process-wide budget leaks.
+  if (instances) {
+    for (const target of instances.releasable()) { instances.release(target.id,); }
+  }
+
   await releaseModelsForRender({
     honkbox: { baseUrl: honkboxBaseUrl, apiKey, probe: honkboxProbe, },
   },);

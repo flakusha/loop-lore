@@ -146,4 +146,27 @@ describe("createLimiterRegistry", () => {
     r1();
     r2();
   });
+
+  test("resize withdraws permits when lowered and never goes negative", async () => {
+    const lim = new ConcurrencyLimiter({ max: 4, },);
+    lim.resize(1,);
+
+    const r1 = await lim.acquire();
+    let second = false;
+    const p = lim.acquire().then((r,) => {
+      second = true;
+      return r;
+    },);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(second,).toBe(false,);
+
+    lim.resize(4,);
+    const r2 = await p;
+    expect(lim.inUse,).toBe(2,);
+    r1();
+    r2();
+    expect(lim.inUse,).toBe(0,);
+  });
 });
