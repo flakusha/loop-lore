@@ -75,7 +75,7 @@ export interface GossipServiceOptions {
 export class GossipService {
   private readonly table: PeerTable;
   private readonly trustByOrigin: Record<string, FederationPeerTrustConfig | undefined>;
-  private readonly selfOrigin: string;
+  private selfOrigin: string;
   private readonly fetchImpl: PeerFetch;
   private readonly maxPayloadPeers: number;
   private readonly maxTableSize: number;
@@ -112,6 +112,16 @@ export class GossipService {
     this.maxTableSize = opts.maxTableSize ?? MAX_TABLE_SIZE;
     this.fetchImpl = opts.fetchImpl ?? fetchPeerAdvertisement;
     this.pinVerify = opts.pinVerify ?? createPeerPinVerifier({ ttlMs: opts.ttl, },);
+  }
+
+  /**
+   * Refresh the self origin when a later getGossipService call carries the
+   * origin resolved after the listeners bound (ephemeral-port boots): the
+   * singleton is constructed once, often before the advertised bind opens.
+   * @param selfOrigin
+   */
+  updateSelfOrigin(selfOrigin: string,): void {
+    if (this.selfOrigin !== selfOrigin) { this.selfOrigin = selfOrigin; }
   }
 
   /** Start the table eviction sweep. Idempotent. */
@@ -280,6 +290,7 @@ export function getGossipService(opts: {
   ttl?: number;
 },): GossipService {
   singleton ??= new GossipService(opts,);
+  singleton.updateSelfOrigin(opts.selfOrigin,);
   return singleton;
 }
 
