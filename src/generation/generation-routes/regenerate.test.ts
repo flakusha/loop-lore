@@ -125,6 +125,25 @@ describe("handleRegenerate - age gate", () => {
       role_in_chat: "member",
     },).execute();
 
+    // Second, SFW character participant: the chat-actors gate must refuse on
+    // the NSFW character alone (group chats do not hide behind one SFW peer).
+    await testDb.insertInto("actors",).values({
+      id: "char-regen-sfw",
+      actor_type: "character",
+      display_name: "SFW Char",
+      agent_type: "ai",
+      content_rating: "sfw",
+      settings: "{}",
+      row_version: 0,
+      import_spec: "{}",
+    },).execute();
+
+    await testDb.insertInto("chat_participants",).values({
+      chat_id: CHAT,
+      actor_id: "char-regen-sfw",
+      role_in_chat: "member",
+    },).execute();
+
     const denied = await handleRegenerate(
       { chatId: CHAT, },
       testDb,

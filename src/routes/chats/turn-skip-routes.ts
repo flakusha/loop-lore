@@ -13,7 +13,11 @@ import {
   jsonResponse,
   requireUserId,
 } from "../http-utils";
-import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
+import {
+  enforceAgeGate,
+  enforceNsfwConsentForChatActors,
+  enforceNsfwConsentGate,
+} from "../messages/guards";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
 
@@ -65,14 +69,25 @@ export function turnSkipRoutes(opts: HandlerOpts, prefix = "/api",) {
           const ageRejection = await enforceAgeGate(database, userId,);
           if (ageRejection) { return ageRejection; }
 
-          const consentRejection = await enforceNsfwConsentGate({
-            database,
-            config,
-            userId,
-            chatId: id,
-            actorId: body.actorId ?? userId,
-            surface: "send",
-          },);
+          // A named actor (the caller picked a character) is gated directly;
+          // an unnamed skip generates for the chat, so consent runs once per
+          // participating character.
+          const consentRejection = body.actorId
+            ? await enforceNsfwConsentGate({
+              database,
+              config,
+              userId,
+              chatId: id,
+              actorId: body.actorId,
+              surface: "send",
+            },)
+            : await enforceNsfwConsentForChatActors({
+              database,
+              config,
+              userId,
+              chatId: id,
+              surface: "send",
+            },);
 
           if (consentRejection) { return consentRejection; }
 

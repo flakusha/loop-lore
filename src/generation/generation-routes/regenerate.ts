@@ -14,7 +14,11 @@ import { CancelReason, CancelSource, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { forbiddenResponse, jsonError, jsonResponse, requireUserId, } from "../../routes/http-utils";
-import { enforceAgeGate, enforceNsfwConsentGate, } from "../../routes/messages/guards";
+import {
+  enforceAgeGate,
+  enforceNsfwConsentForChatActors,
+  enforceNsfwConsentGate,
+} from "../../routes/messages/guards";
 import { chargeStoryPointsForChat, } from "../../services/agency/spend-helpers";
 import { cancelGenerationByChat, } from "../cancellation-manager";
 import { handleGenerate, } from "../generate-route";
@@ -173,42 +177,37 @@ export async function handleRegenerate(
   const ageRejection = await enforceAgeGate(db, authUserId,);
   if (ageRejection) { return ageRejection; }
 
-  let targetActorId: string | undefined;
-  if (input.messageId) {
-    const targetMsg = await db
+  const effectiveConfig = config ?? loadConfig();
+
+  // Consent targets the regenerated character when the request names a
+  // message (the message author); otherwise — no message id, or the message
+  // row is gone — no single character is known, so the shared gate runs once
+  // per participating character instead of an arbitrary first participant.
+  const singleActor = input.messageId
+    ? (await db
       .selectFrom("messages",)
       .select("actor_id",)
       .where("id", "=", input.messageId,)
       .where("chat_id", "=", chatId,)
-      .executeTakeFirst();
+      .executeTakeFirst())?.actor_id
+    : undefined;
 
-    targetActorId = targetMsg?.actor_id;
-  }
-
-  if (!targetActorId) {
-    // Not taken: require `messageId` for regenerate so the consent check
-    // always targets the regenerated character; deferred because it changes
-    // the API contract for callers.
-    const participant = await db
-      .selectFrom("chat_participants",)
-      .select("actor_id",)
-      .where("chat_id", "=", chatId,)
-      .where("actor_id", "!=", authUserId,)
-      .limit(1,)
-      .executeTakeFirst();
-
-    targetActorId = participant?.actor_id ?? authUserId;
-  }
-
-  const effectiveConfig = config ?? loadConfig();
-  const consentRejection = await enforceNsfwConsentGate({
-    database: db,
-    config: effectiveConfig,
-    userId: authUserId,
-    chatId,
-    actorId: targetActorId,
-    surface: "send",
-  },);
+  const consentRejection = singleActor
+    ? await enforceNsfwConsentGate({
+      database: db,
+      config: effectiveConfig,
+      userId: authUserId,
+      chatId,
+      actorId: singleActor,
+      surface: "send",
+    },)
+    : await enforceNsfwConsentForChatActors({
+      database: db,
+      config: effectiveConfig,
+      userId: authUserId,
+      chatId,
+      surface: "send",
+    },);
 
   if (consentRejection) { return consentRejection; }
 

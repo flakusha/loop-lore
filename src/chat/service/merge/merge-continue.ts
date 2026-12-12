@@ -12,7 +12,7 @@ import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
 import { triggerAutoGeneration, } from "../../../generation/auto-gen";
 import { isLlmGenerationConfigured, } from "../../../generation/auto-gen/llm-config";
-import { enforceAgeGate, enforceNsfwConsentGate, } from "../../../routes/messages/guards";
+import { enforceAgeGate, enforceNsfwConsentForChatActors, } from "../../../routes/messages/guards";
 import { insertUserMessageRow, } from "../../../routes/messages/insert-message";
 import { maybeAutoReply, } from "../../../routes/messages/reply";
 import { uid, } from "../../../utils";
@@ -66,14 +66,14 @@ export async function continueFromMerge(
   }
 
   // NSFW consent beside the age gate (send-intake parity): a continuation
-  // inserts a user message, so consent is evaluated exactly as a normal
-  // send. `actorId` is the session-user actor principal here.
-  const consentRejection = await enforceNsfwConsentGate({
+  // inserts a user message and triggers an assistant turn for the chat, so
+  // consent is evaluated for every character participating in the chat —
+  // not just the session-user actor principal.
+  const consentRejection = await enforceNsfwConsentForChatActors({
     database,
     config,
     userId: actorId,
     chatId,
-    actorId,
     surface: "send",
   },);
 

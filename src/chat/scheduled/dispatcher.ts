@@ -19,7 +19,7 @@ import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import type { Logger, } from "../../logger/types";
 import { NotificationService, } from "../../notifications/service";
-import { enforceAgeGate, enforceNsfwConsentGate, } from "../../routes/messages/guards";
+import { enforceAgeGate, enforceNsfwConsentForChatActors, } from "../../routes/messages/guards";
 import { prepareContentStorage, } from "../../routes/messages/post";
 import {
   findByIdempotencyKey,
@@ -114,14 +114,14 @@ export async function dispatchDue(
 
     // Same enforcement at delivery time for NSFW consent: the author is a
     // real user principal (they scheduled the send), so the shared consent
-    // gate runs exactly as an interactive send would. Denial HOLDS the row.
+    // gate runs for every character participating in the chat, exactly as an
+    // interactive send would. Denial HOLDS the row.
     if (
-      await enforceNsfwConsentGate({
+      await enforceNsfwConsentForChatActors({
         database,
         config,
         userId: row.author_id,
         chatId: row.chat_id,
-        actorId: row.author_id,
         surface: "send",
       },)
     ) {

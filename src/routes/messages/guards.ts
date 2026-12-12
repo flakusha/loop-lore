@@ -179,6 +179,61 @@ export async function enforceAgeGate(
   return forbiddenResponse("Age gate not passed",);
 }
 
+/** Args for the chat-scoped consent verdict over every participant actor. */
+export interface NsfwConsentChatActorsArgs {
+  database: Kysely<DB>;
+  config: Config;
+  /** Session user whose consent and age are evaluated. */
+  userId: string;
+  chatId: string;
+  surface: NsfwConsentGateArgs["surface"];
+}
+
+/**
+ * Non-user participant actor ids for a chat — the character actors a
+ * chat-targeted generation would run through. The requesting user's own
+ * actor row is excluded (same `actor_id != userId` shape the regenerate
+ * fallback uses).
+ * @param database
+ * @param chatId
+ * @param userId
+ * @returns participant actor ids, in insertion order
+ */
+export async function listChatNonUserActorIds(
+  database: Kysely<DB>,
+  chatId: string,
+  userId: string,
+): Promise<string[]> {
+  const rows = await database
+    .selectFrom("chat_participants",)
+    .select("actor_id",)
+    .where("chat_id", "=", chatId,)
+    .where("actor_id", "!=", userId,)
+    .execute();
+
+  return rows.map((row,) => row.actor_id);
+}
+
+/**
+ * Consent verdict for generation that targets the chat rather than one named
+ * character: the EXISTING per-actor {@link enforceNsfwConsentGate} runs once
+ * per participating character and the first rejection wins. A chat with no
+ * non-user participants has no generation target to rate and passes.
+ * @param args
+ * @returns first 403 rejection, null when every character is allowed
+ */
+export async function enforceNsfwConsentForChatActors(
+  args: NsfwConsentChatActorsArgs,
+): Promise<Response | null> {
+  const actorIds = await listChatNonUserActorIds(args.database, args.chatId, args.userId,);
+  for (const actorId of actorIds) {
+    const rejection = await enforceNsfwConsentGate({ ...args, actorId, },);
+    if (rejection) { return rejection; }
+  }
+
+  return null;
+}
+
 /** Narrow a dynamic verdict reason to the closed, PII-safe audit vocabulary. */
 function toAuditReason(reason: string | undefined,): NsfwGateReason {
   const base = (reason ?? "").replace(/:.*$/, "",);

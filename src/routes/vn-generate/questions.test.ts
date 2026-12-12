@@ -128,6 +128,13 @@ describe("questionsRoutes", () => {
 
     chatId = await insertChats(db, "VN chat", ownerId, { type: "group", mode: "vn", } as never,);
     await insertChatParticipants(db, chatId, ownerId, {} as never,);
+    // Two character participants: the chat-actors consent gate must consider
+    // both, so the group fixture carries one SFW and one (later NSFW-rated)
+    // character alongside the owner.
+    await insertActors(db, "Ada", { id: "vn-char-ada", owner_id: ownerId, agent_type: "ai", } as never,);
+    await insertChatParticipants(db, chatId, "vn-char-ada", {} as never,);
+    await insertActors(db, "Kai", { id: "vn-char-kai", owner_id: ownerId, agent_type: "ai", } as never,);
+    await insertChatParticipants(db, chatId, "vn-char-kai", {} as never,);
 
     outsiderId = await insertUsers(db, "q-outsider", "Outsider", {} as never,);
     await insertActors(db, "Outsider", { user_id: outsiderId, owner_id: outsiderId, } as never,);
@@ -282,11 +289,11 @@ describe("questionsRoutes", () => {
       .derive(() => ({ userId: ownerId, userRole: "member", }))
       .group("/api/chats", (app,) => app.use(questionsRoutes({ database: db, config: nsfwConfig, },),),);
 
-    // The actor the generation targets must be NSFW-rated for the consent
-    // verdict to be consulted at all.
+    // A character participant (not the requesting user's own actor row) is
+    // NSFW-rated, so the chat-actors consent verdict is actually consulted.
     await db.updateTable("actors",)
       .set({ content_rating: "nsfw_mild", },)
-      .where("id", "=", ownerId,)
+      .where("id", "=", "vn-char-kai",)
       .execute();
 
     const denied = await post(nsfwApp, { sceneIndex: 0, },);
@@ -301,16 +308,23 @@ describe("questionsRoutes", () => {
     expect(allowed.status,).toBe(200,);
   });
 
-  test("empty actor (no participants) passes the gates — assembly fails later, no 403", async () => {
-    // firstChatActorId returns "" for a participant-less chat; the consent
-    // gate treats an unknown actor as SFW and passes, so the request reaches
-    // generation (which then fails in the assembler, SERVER_ERROR — not 403).
+  test("a chat with no character participants answers 400 before generating", async () => {
+    // A participant-less chat has no character to rate or generate against;
+    // the route must fail fast instead of throwing in the prompt assembler.
     const emptyChatId = await insertChats(db, "Empty chat", ownerId, { type: "group", mode: "vn", } as never,);
     const res = await post(makeApp(ownerId,), { sceneIndex: 0, }, emptyChatId,);
 
-    expect(res.status,).toBe(500,);
-    const body = await res.json() as { code?: string };
-    expect(body.code,).toBe("SERVER_ERROR",);
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat has no participants",);
+    expect(capturedRequest,).toBeNull();
+
+    // A chat where only the requesting user participates is equally empty.
+    const userOnlyChatId = await insertChats(db, "User-only chat", ownerId, { type: "group", mode: "vn", } as never,);
+    await insertChatParticipants(db, userOnlyChatId, ownerId, {} as never,);
+    const userOnlyRes = await post(makeApp(ownerId,), { sceneIndex: 0, }, userOnlyChatId,);
+
+    expect(userOnlyRes.status,).toBe(400,);
     expect(capturedRequest,).toBeNull();
   });
 });

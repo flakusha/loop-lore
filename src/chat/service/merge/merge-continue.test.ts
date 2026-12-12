@@ -13,12 +13,15 @@
 import { beforeAll, describe, expect, mock, test, } from "bun:test";
 import { randomUUID, } from "node:crypto";
 import { initAgeGate, } from "../../../age-gate/controller";
+import type { Config, } from "../../../config/schema";
+import { createConfigSchema, } from "../../../config/schema-class";
 import { AgeGateMode, MessageRole, } from "../../../db/enums";
 import { createLogger, } from "../../../logger";
 import { createTestDb, type TestDb, } from "../../../test-utils/create-test-db";
 import {
   insertActors,
   insertChatBranches,
+  insertChatParticipants,
   insertChats,
   insertMessages,
   insertUsers,
@@ -401,5 +404,43 @@ describe("merge-continue", () => {
     if (!result) { return; }
     expect("ok" in result && result.ok,).toBe(true,);
     expect(insertUserMessageRowMock,).toHaveBeenCalledTimes(1,);
+  });
+
+  test("NSFW consent denies continuation when a participant character is NSFW-rated", async () => {
+    const mergeId = await seedConfirmedMerge();
+    await insertActors(tdb.db, "NSFW Char", {
+      id: "char-merge-nsfw",
+      actor_type: "character" as never,
+      agent_type: "ai" as never,
+      content_rating: "nsfw_mild",
+    } as never,);
+
+    await insertChatParticipants(tdb.db, chatId, "char-merge-nsfw", { role_in_chat: "member", },);
+
+    const nsfwConfig = createConfigSchema().defaults as Config;
+    nsfwConfig.nsfw.allowNsfw = true;
+    nsfwConfig.nsfw.consentRequired = true;
+
+    const result = await continueFromMerge({
+      database: tdb.db,
+      config: nsfwConfig,
+      params: {
+        chatId,
+        mergeId,
+        actorId,
+        userRole: null,
+        prompt: "denied by consent",
+        responderId: undefined,
+      },
+      request: new Request("http://localhost",),
+    },);
+
+    expect(result,).toBeDefined();
+    if (!result) { return; }
+    expect("ok" in result,).toBe(false,);
+    if (!("ok" in result)) {
+      expect(result.code,).toBe("forbidden",);
+      expect(result.message,).toBe("NSFW access denied",);
+    }
   });
 });

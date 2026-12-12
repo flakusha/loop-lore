@@ -225,10 +225,16 @@ describe("chats turn-skip-routes", () => {
       .where("id", "=", OWNER_ID,)
       .execute();
 
-    await db.updateTable("actors",)
-      .set({ content_rating: "nsfw_mild", },)
-      .where("id", "=", OWNER_ID,)
-      .execute();
+    // A character participant is what the chat-actors consent gate rates
+    // (the requesting user's own actor row is excluded).
+    await insertActors(db, "Kai", {
+      id: "char-turn-skip-nsfw",
+      actor_type: "character" as never,
+      agent_type: "ai" as never,
+      content_rating: "nsfw_mild",
+    } as never,);
+
+    await insertChatParticipants(db, nsfwChatId, "char-turn-skip-nsfw", { role_in_chat: "member", },);
 
     const nsfwConfig = createConfigSchema().defaults as Config;
     nsfwConfig.nsfw.allowNsfw = true;

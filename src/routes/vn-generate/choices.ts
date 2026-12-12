@@ -16,8 +16,11 @@ import { resolveSystemPrompt, } from "../../prompts";
 import { jsonParseOr, jsonStringifyOr, uid, } from "../../utils";
 import { forbidden, } from "../../validation/middleware";
 import { jsonError, jsonResponse, requireUserId, } from "../http-utils";
-import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
-import { firstChatActorId, } from "./target-actor";
+import {
+  enforceAgeGate,
+  enforceNsfwConsentForChatActors,
+  listChatNonUserActorIds,
+} from "../messages/guards";
 import type { ChoiceGenerationResult, GenerateChoicesBody, VnGenerateRouteOpts, } from "./types";
 
 /** */
@@ -153,17 +156,22 @@ export function choicesRoutes(opts: VnGenerateRouteOpts,) {
           if (!access.ok) { return forbidden(); }
 
           // Send-time gates, same order as messages/send-intake.ts: age,
-          // then NSFW consent, against the character actor the generation
-          // targets — before any generation or persistence.
+          // then NSFW consent for every participating character — before any
+          // generation or persistence. A chat with no character participants
+          // has nothing to generate against (the assembler would throw).
           const ageRejection = await enforceAgeGate(database, userId,);
           if (ageRejection) { return ageRejection; }
 
-          const consentRejection = await enforceNsfwConsentGate({
+          const participantActorIds = await listChatNonUserActorIds(database, chatId, userId,);
+          if (participantActorIds.length === 0) {
+            return jsonError("Chat has no participants", 400,);
+          }
+
+          const consentRejection = await enforceNsfwConsentForChatActors({
             database,
             config: opts.config,
             userId,
             chatId,
-            actorId: await firstChatActorId(database, chatId,),
             surface: "send",
           },);
 

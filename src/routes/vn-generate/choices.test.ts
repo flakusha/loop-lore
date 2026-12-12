@@ -86,6 +86,10 @@ describe("choicesRoutes — send-time gates", () => {
 
     chatId = await insertChats(db, "VN gate chat", ownerId, { type: "group", mode: "vn", } as never,);
     await insertChatParticipants(db, chatId, ownerId, {} as never,);
+    // A character participant: the consent gate now rates participating
+    // characters, and the prompt assembler needs one to generate against.
+    await insertActors(db, "Ada", { id: "vn-char-ada", owner_id: ownerId, agent_type: "ai", } as never,);
+    await insertChatParticipants(db, chatId, "vn-char-ada", {} as never,);
   },);
 
   afterEach(async () => {
@@ -119,10 +123,10 @@ describe("choicesRoutes — send-time gates", () => {
     config.nsfw.allowNsfw = true;
     config.nsfw.consentRequired = true;
 
-    // NSFW-rated actor, so the consent verdict is actually consulted.
+    // NSFW-rated character participant, so the consent verdict is consulted.
     await db.updateTable("actors",)
       .set({ content_rating: "nsfw_mild", },)
-      .where("id", "=", ownerId,)
+      .where("id", "=", "vn-char-ada",)
       .execute();
 
     const res = await post(makeApp(config,),);
@@ -140,7 +144,7 @@ describe("choicesRoutes — send-time gates", () => {
 
     await db.updateTable("actors",)
       .set({ content_rating: "nsfw_mild", },)
-      .where("id", "=", ownerId,)
+      .where("id", "=", "vn-char-ada",)
       .execute();
 
     await recordNsfwConsent({ database: db, chatId, userId: ownerId, action: "given", },);
@@ -157,5 +161,22 @@ describe("choicesRoutes — send-time gates", () => {
       .execute();
 
     expect(rows.length,).toBe(2,);
+  });
+
+  test("a chat with no character participants answers 400 before generating", async () => {
+    const emptyChatId = await insertChats(db, "Empty chat", ownerId, { type: "group", mode: "vn", } as never,);
+    const app = makeApp(providerConfig(),);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/${emptyChatId}/vn/generate-choices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", },
+        body: JSON.stringify({ sceneIndex: 0, },),
+      },),
+    );
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { error: string };
+    expect(body.error,).toBe("Chat has no participants",);
+    expect(capturedRequest,).toBeNull();
   });
 });
