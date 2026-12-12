@@ -89,6 +89,8 @@ export abstract class AcpSessionTransport extends AcpServerRequests {
       ? null
       : new TerminalBridge({
         sandboxRoot: this.opts.sandboxRoot,
+        // T-01: refuse PTY spawn in plan mode (no tool execution).
+        allowCreate: () => this.modeId !== "plan" && this.opts.mode !== "plan",
         ...this.opts.terminal,
       },);
 

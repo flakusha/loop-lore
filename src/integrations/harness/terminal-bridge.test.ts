@@ -117,6 +117,13 @@ test("terminal/release detaches the id but close still reaps the child", async (
   expect(await codeOf(bridge.handle("terminal/wait_for_exit", { terminalId: id, },),),).toBe(-32602,);
 });
 
+test("terminal/create is refused when the profile mode disallows execution", async () => {
+  const bridge = make({ allowCreate: () => false, },);
+  expect(
+    await codeOf(bridge.handle("terminal/create", { command: argv("process.exit(0)",), },),),
+  ).toBe(-32000,);
+});
+
 test("terminal/create refuses a cwd outside the sandbox root", async () => {
   const bridge = make();
   expect(

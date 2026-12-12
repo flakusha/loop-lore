@@ -54,6 +54,8 @@ export interface TerminalBridgeOptions {
   timeoutMs?: number;
   /** Retained output ceiling per terminal. */
   maxOutputBytes?: number;
+  /** When false, terminal/create is refused (e.g. plan mode). */
+  allowCreate?: () => boolean;
 }
 
 /** Exit status reported by ACP `terminal/output` and `terminal/wait_for_exit`. */
@@ -189,6 +191,10 @@ export class TerminalBridge {
    * @throws {JsonRpcRequestError} on invalid argv, out-of-scope cwd or spawn failure
    */
   private async create(params: unknown,): Promise<{ terminalId: string }> {
+    if (this.opts.allowCreate?.() === false) {
+      return refuse("terminal execution is not permitted in the current mode", REFUSED,);
+    }
+
     const request = asRecord(params,);
     if (request === null) { return refuse("terminal/create requires params",); }
 
