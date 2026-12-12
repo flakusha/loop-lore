@@ -113,6 +113,15 @@ describe("createEntityRoutes", () => {
     expect(body.content,).toBe("Body text",);
     expect(body.actor_id,).toBe(actorId,);
     expect(body.id,).toBeDefined();
+
+    const row = await db
+      .selectFrom("actor_notes",)
+      .selectAll()
+      .where("id", "=", body.id,)
+      .executeTakeFirstOrThrow();
+    expect(row.actor_id,).toBe(actorId,);
+    expect(row.title,).toBe("My Note",);
+    expect(row.content,).toBe("Body text",);
   });
 
   test("POST returns 400 when required field missing", async () => {
@@ -256,6 +265,15 @@ describe("createEntityRoutes", () => {
     const body = (await res.json()) as { content: string; title: string };
     expect(body.content,).toBe("Updated content",);
     expect(body.title,).toBe("Before",); // unchanged
+
+    const row = await db
+      .selectFrom("actor_notes",)
+      .selectAll()
+      .where("id", "=", created.id,)
+      .executeTakeFirstOrThrow();
+    expect(row.actor_id,).toBe(actorId,);
+    expect(row.title,).toBe("Before",);
+    expect(row.content,).toBe("Updated content",);
   });
 
   // Regression: `EntityUpdateBody` once lost `content`/`name`/`type`/`data`/`pinned`

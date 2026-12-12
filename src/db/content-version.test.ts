@@ -210,6 +210,25 @@ describe("runBatchRefresh", () => {
     // r3 (unknown projection) must never be written.
     const r3 = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = 'r3'`,).get() as { record_hash: string };
     expect(r3.record_hash,).toBe("",);
+
+    const refreshed = sqlite.query(`SELECT id, record_hash FROM ${TABLE} ORDER BY id`,).all() as {
+      id: string;
+      record_hash: string;
+    }[];
+    const byId = new Map(refreshed.map((row,) => [row.id, row.record_hash,]),);
+
+    expect(byId.get("r1",),).toBe(computeRowHash(asTableName(TABLE,), {
+      id: "r1",
+      content_version: 0,
+      body: "alpha",
+    },),);
+    expect(byId.get("r2",),).toBe(computeRowHash(asTableName(TABLE,), {
+      id: "r2",
+      content_version: 0,
+      body: "beta",
+    },),);
+    expect(byId.get("r1",),).not.toBe("stale",);
+    expect(byId.get("r2",),).not.toBe("stale",);
   });
 
   test("contentVersion filter only refreshes rows at that version", async () => {

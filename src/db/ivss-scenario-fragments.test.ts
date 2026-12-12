@@ -95,9 +95,17 @@ describe("IVSS scenario fragment schema", () => {
 
   test("shots and fragments outside a scene are rejected", async () => {
     const { db, } = fixture;
-    expect(insertScenarioShots(db, `missing-${randomUUID()}`, 1000, "orphan",),).rejects.toThrow();
-    expect(insertScenarioFragments(db, `missing-${randomUUID()}`, "render", "h3-local", "sha256:abc", {},),).rejects
-      .toThrow();
+    const missingSceneId = `missing-${randomUUID()}`;
+
+    await expect(insertScenarioShots(db, missingSceneId, 1000, "orphan",),).rejects.toThrow();
+    await expect(
+      insertScenarioFragments(db, missingSceneId, "render", "h3-local", "sha256:abc", {},),
+    ).rejects.toThrow();
+
+    const shots = await db.selectFrom("scenario_shots",).select(["id", "scene_id",],).execute();
+    const fragments = await db.selectFrom("scenario_fragments",).select(["id", "scene_id",],).execute();
+    expect(shots.filter((row,) => row.scene_id === missingSceneId),).toEqual([],);
+    expect(fragments.filter((row,) => row.scene_id === missingSceneId),).toEqual([],);
   });
 
   test("a retake links to its parent without touching sibling fragments", async () => {

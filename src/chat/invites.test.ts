@@ -68,6 +68,19 @@ describe("chat invites service", () => {
       expect(res.value.uses,).toBe(0,);
       expect(res.value.expiresAt,).toBeNull();
       expect(res.value.maxUses,).toBeNull();
+
+      const row = await db
+        .selectFrom("chat_invites",)
+        .selectAll()
+        .where("id", "=", res.value.id,)
+        .executeTakeFirstOrThrow();
+      expect(row.chat_id,).toBe(chatId,);
+      expect(row.code,).toBe(res.value.code,);
+      expect(row.status,).toBe("active",);
+      expect(row.uses,).toBe(0,);
+      expect(row.expires_at,).toBeNull();
+      expect(row.max_uses,).toBeNull();
+      expect(row.created_by,).toBe("user-owner",);
     });
 
     it("persists expiresAt and maxUses", async () => {
@@ -83,6 +96,17 @@ describe("chat invites service", () => {
       if (!res.ok) { return; }
       expect(res.value.expiresAt,).toBe(future,);
       expect(res.value.maxUses,).toBe(5,);
+
+      const row = await db
+        .selectFrom("chat_invites",)
+        .selectAll()
+        .where("id", "=", res.value.id,)
+        .executeTakeFirstOrThrow();
+      expect(row.chat_id,).toBe(chatId,);
+      expect(row.expires_at,).toBe(future,);
+      expect(row.max_uses,).toBe(5,);
+      expect(row.status,).toBe("active",);
+      expect(row.uses,).toBe(0,);
     });
 
     it("rejects maxUses < 1", async () => {

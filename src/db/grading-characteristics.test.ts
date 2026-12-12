@@ -162,6 +162,33 @@ describe("029_grading_characteristics", () => {
     duplicate[0] = "m-2";
     expect(() => raw.query(INSERT_CHARACTERISTIC,).run(...duplicate,))
       .toThrow(/UNIQUE constraint failed/,);
+
+    const run = raw.query(
+      "SELECT id, kind, status, rubric_version, idempotency_key, started_at FROM grading_runs WHERE id = 'run-1'",
+    ).get() as Record<string, unknown>;
+    expect(run.id,).toBe("run-1",);
+    expect(run.kind,).toBe("shadow",);
+    expect(run.status,).toBe("completed",);
+    expect(run.rubric_version,).toBe("v1",);
+    expect(run.idempotency_key,).toBe("key-1",);
+    expect(run.started_at,).toBe("2026-12-05T00:00:00Z",);
+
+    const characteristic = raw.query(
+      `SELECT id, provider, model, profile, tier, task_type, surface, context_band, verdict,
+              window_start, window_end, rubric_version FROM model_characteristics WHERE id = 'm-1'`,
+    ).get() as Record<string, unknown>;
+    expect(characteristic.id,).toBe("m-1",);
+    expect(characteristic.provider,).toBe("openai",);
+    expect(characteristic.model,).toBe("gpt",);
+    expect(characteristic.profile,).toBe("default",);
+    expect(characteristic.tier,).toBe("free",);
+    expect(characteristic.task_type,).toBe("chat",);
+    expect(characteristic.surface,).toBe("web",);
+    expect(characteristic.context_band,).toBe("short",);
+    expect(characteristic.verdict,).toBe("pass",);
+    expect(characteristic.window_start,).toBe("w0",);
+    expect(characteristic.window_end,).toBe("w1",);
+    expect(characteristic.rubric_version,).toBe("v1",);
   });
 
   test("unobserved metrics stay NULL and down/up round-trips", async () => {

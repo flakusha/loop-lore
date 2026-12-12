@@ -248,6 +248,20 @@ describe("worldImportRoutes — POST /api/import/world", () => {
     const parsed = (await res.json()) as { id: string; imported: Record<string, number> };
     expect(parsed.id,).toBeDefined();
     expect(parsed.imported.locations,).toBe(0,);
+
+    const worldRow = await db
+      .selectFrom("worlds",)
+      .selectAll()
+      .where("id", "=", parsed.id,)
+      .executeTakeFirstOrThrow();
+    expect(worldRow.name,).toBe("Via Route",);
+
+    const locationRows = await db
+      .selectFrom("locations",)
+      .selectAll()
+      .where("world_id", "=", parsed.id,)
+      .execute();
+    expect(locationRows,).toHaveLength(0,);
   });
 
   test("route returns 400 when world is missing", async () => {

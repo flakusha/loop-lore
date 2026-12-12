@@ -122,6 +122,16 @@ describe("POST /api/analytics/comparisons", () => {
     expect(body.preference,).toBe("better",);
     expect(body.confidence,).toBeCloseTo(0.85,);
     expect(typeof body.created_at,).toBe("string",);
+
+    const row = await db
+      .selectFrom("model_comparisons",)
+      .selectAll()
+      .where("id", "=", body.id as string,)
+      .executeTakeFirstOrThrow();
+    expect(row.message_id,).toBe(ownedMessageId,);
+    expect(row.reference_model,).toBe("gpt-4",);
+    expect(row.preference,).toBe("better",);
+    expect(row.confidence,).toBeCloseTo(0.85,);
   });
 
   test("rejects invalid preference", async () => {

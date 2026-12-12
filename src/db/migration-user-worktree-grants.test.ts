@@ -75,8 +75,20 @@ describe("028_user_worktree_grants", () => {
     ).run();
 
     addGrant("g-4", "u-1", "agent-2", "admin-1",);
-    const rows = sqlite.query("SELECT id FROM user_worktree_grants WHERE user_id = 'u-1'",).all();
+    const rows = sqlite.query(
+      "SELECT id, expires_at, revoked_at, revoked_by FROM user_worktree_grants WHERE user_id = 'u-1' ORDER BY id",
+    ).all() as { id: string; expires_at: string | null; revoked_at: string | null; revoked_by: string | null }[];
     expect(rows,).toHaveLength(2,);
+
+    const g1 = rows.find((row,) => row.id === "g-1");
+    expect(g1?.expires_at,).toBe("2000-01-01 00:00:00",);
+    expect(g1?.revoked_at,).not.toBeNull();
+    expect(g1?.revoked_by,).toBe("admin-1",);
+
+    const g4 = rows.find((row,) => row.id === "g-4");
+    expect(g4,).toBeDefined();
+    expect(g4?.revoked_at,).toBeNull();
+    expect(g4?.revoked_by,).toBeNull();
   });
 
   test("foreign keys cascade on subject deletion and restrict on admin deletion", async () => {

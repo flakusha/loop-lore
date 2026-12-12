@@ -225,11 +225,19 @@ describe("TurnManager", () => {
 
   describe("recordTurn()", () => {
     test("persists turn completion timestamp", async () => {
-      const { tm, } = await makeChat();
+      const { chatId, tm, } = await makeChat();
       await tm.initialize();
       await tm.selectNextActor();
       await tm.recordTurn();
       expect(tm.stateSnapshot!.lastTurnCompletedAt,).toBeTruthy();
+
+      const row = await db
+        .selectFrom("chats",)
+        .select("story_state",)
+        .where("id", "=", chatId,)
+        .executeTakeFirstOrThrow();
+      const storyState = JSON.parse(row.story_state ?? "{}",) as { lastTurnCompletedAt?: string | null };
+      expect(storyState.lastTurnCompletedAt,).toBe(tm.stateSnapshot!.lastTurnCompletedAt,);
     });
 
     test("decrements the active actor's initiative score by 1", async () => {

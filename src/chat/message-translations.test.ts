@@ -238,6 +238,16 @@ describe("message translations service", () => {
 
     expect(outcome.stored,).toBe(true,);
 
+    const rows = await db
+      .selectFrom("message_translations",)
+      .selectAll()
+      .where("message_id", "=", messageId,)
+      .execute();
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.message_id,).toBe(messageId,);
+    expect(rows[0]?.locale,).toBe("es",);
+    expect(rows[0]?.content,).toBe("hola",);
+
     // Second message: display == native (the override now says es).
     await db.updateTable("model_capabilities",)
       .set({ native_locale: "es", },)
@@ -258,5 +268,12 @@ describe("message translations service", () => {
 
     expect(outcome2.stored,).toBe(false,);
     expect(outcome2.reason,).toBe("locale-matches-native",);
+
+    const rowsAfter = await db
+      .selectFrom("message_translations",)
+      .selectAll()
+      .where("message_id", "=", msg2,)
+      .execute();
+    expect(rowsAfter,).toHaveLength(0,);
   });
 });

@@ -115,18 +115,30 @@ describe("IVSS scenario tail schema", () => {
     const { db, } = fixture;
     const { assetId, scenarioId, sceneId, } = await seedGraph(db,);
 
-    expect(insertScenarioReferences(db, scenarioId, ReferenceLane.Image, assetId, {
+    await expect(insertScenarioReferences(db, scenarioId, ReferenceLane.Image, assetId, {
       scope: ReferenceScope.Scenario,
       scene_id: sceneId,
     },),).rejects.toThrow();
 
-    expect(insertScenarioReferences(db, scenarioId, ReferenceLane.Audio, assetId, {
+    await expect(insertScenarioReferences(db, scenarioId, ReferenceLane.Audio, assetId, {
       scope: ReferenceScope.Shot,
       scene_id: sceneId,
     },),).rejects.toThrow();
 
-    expect(insertScenarioDocs(db, scenarioId, ScenarioDocKind.Plot, "one",),).resolves.toBeString();
-    expect(insertScenarioDocs(db, scenarioId, ScenarioDocKind.Plot, "two",),).rejects.toThrow();
+    const docId = await insertScenarioDocs(db, scenarioId, ScenarioDocKind.Plot, "one",);
+    await expect(insertScenarioDocs(db, scenarioId, ScenarioDocKind.Plot, "two",),).rejects.toThrow();
+
+    const docs = await db.selectFrom("scenario_docs",).select(["id", "kind", "body",],)
+      .where("scenario_id", "=", scenarioId,)
+      .execute();
+    expect(docs,).toHaveLength(1,);
+    expect(docs[0]?.id,).toBe(docId,);
+    expect(docs[0]?.body,).toBe("one",);
+
+    const references = await db.selectFrom("scenario_references",).select(["id", "scope",],)
+      .where("scenario_id", "=", scenarioId,)
+      .execute();
+    expect(references,).toEqual([],);
   });
 
   test("scenario deletion cascades references and docs", async () => {

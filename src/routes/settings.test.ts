@@ -151,6 +151,15 @@ describe("PATCH /api/settings", () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.theme,).toBe("light",);
     expect(body.fontSize,).toBe(14,);
+
+    const row = await db
+      .selectFrom("users",)
+      .select("settings",)
+      .where("id", "=", TEST_USER_ID,)
+      .executeTakeFirstOrThrow();
+    const persisted = JSON.parse(row.settings ?? "{}",) as Record<string, unknown>;
+    expect(persisted.theme,).toBe("light",);
+    expect(persisted.fontSize,).toBe(14,);
   });
 
   test("merges with existing settings", async () => {
@@ -168,6 +177,16 @@ describe("PATCH /api/settings", () => {
     expect(body.theme,).toBe("light",);
     expect(body.fontSize,).toBe(14,);
     expect(body.locale,).toBe("fr",);
+
+    const row = await db
+      .selectFrom("users",)
+      .select("settings",)
+      .where("id", "=", TEST_USER_ID,)
+      .executeTakeFirstOrThrow();
+    const persisted = JSON.parse(row.settings ?? "{}",) as Record<string, unknown>;
+    expect(persisted.theme,).toBe("light",);
+    expect(persisted.fontSize,).toBe(14,);
+    expect(persisted.locale,).toBe("fr",);
   });
 
   test("accepts account-tier customInstructions within the cap", async () => {

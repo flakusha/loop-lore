@@ -112,6 +112,20 @@ describe("037_mfa_totp_factor", () => {
       .execute();
 
     await insertCode("rc-3", null,);
+
+    const rows = await typed.selectFrom("auth_recovery_codes",)
+      .select(["id", "user_id", "factor_id", "code_hash", "used_at",],)
+      .orderBy("id",)
+      .execute();
+
+    expect(rows.map((row,) => row.id),).toEqual(["rc-1", "rc-3",],);
+    expect(rows[0]?.used_at,).toBe(1_700_000_001_000,);
+    expect(rows[1]?.used_at,).toBeNull();
+    for (const row of rows) {
+      expect(row.user_id,).toBe(userId,);
+      expect(row.factor_id,).toBe(factorId,);
+      expect(row.code_hash,).toBe("hash-1",);
+    }
   });
 
   test("down drops the recovery table and the totp columns", async () => {
