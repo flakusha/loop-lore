@@ -314,6 +314,7 @@ export async function computeBuildIdentity(
     },).finally(() => {
       inflight.delete(projectRoot,);
     },);
+
     inflight.set(projectRoot, promise,);
     return promise;
   }

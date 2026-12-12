@@ -87,6 +87,7 @@ function canonicalTrustMap(
     const canonical = canonicalOrigin(origin,);
     if (canonical !== null) { out[canonical] = trust; }
   }
+
   return out;
 }
 
@@ -152,10 +153,12 @@ export class GossipService {
       const origin = canonicalOrigin(seed,);
       if (origin !== null) { this.table.discoverPeer(origin,); }
     }
+
     for (const origin of opts.trusted) {
       const canonical = canonicalOrigin(origin,);
       if (canonical !== null) { this.table.trustPeer(canonical,); }
     }
+
     this.trustByOrigin = canonicalTrustMap(opts.trustByOrigin,);
   }
 

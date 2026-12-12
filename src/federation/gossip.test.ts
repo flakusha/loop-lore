@@ -299,6 +299,7 @@ describe("GossipService — pollOnce", () => {
       now: c.now,
       fetchImpl,
     },);
+
     const replacement = { caBundle: "NEW-PEM", };
     svc.updateConfig({ seeds: [], trusted: [], trustByOrigin: { "https://peer.example.com": replacement, }, },);
 
@@ -334,6 +335,7 @@ describe("gossip singleton", () => {
       "https://b.example.com",
       "https://c.example.com",
     ],);
+
     expect(a.getPeer("https://c.example.com",)?.state,).toBe("trusted",);
     resetGossipService();
     expect(getGossipOrigins(),).toEqual([],);

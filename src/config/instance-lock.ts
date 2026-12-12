@@ -72,6 +72,7 @@ export function acquireInstanceLock(instanceDir: string,): InstanceLock {
           try {
             closeSync(fd,);
           } catch { /* already closed */ }
+
           if (readHolderPid(lockPath,) === process.pid) {
             try {
               unlinkSync(lockPath,);

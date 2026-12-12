@@ -295,6 +295,7 @@ describe("validator unit surface", () => {
     } catch (error: unknown) {
       reason = error instanceof PeerWorkloadValidationError ? error.reason : "other";
     }
+
     expect(reason,).toBe("self_peer",);
   });
 
@@ -305,6 +306,7 @@ describe("validator unit surface", () => {
         { selfOrigins: ["http://localhost:4010",], },
       )
     ).toThrow(PeerWorkloadValidationError,);
+
     expect(selfOriginAliases("http://localhost:4010",),).toContain("http://127.0.0.1:4010",);
     expect(selfOriginAliases(REMOTE,),).toEqual([REMOTE,],);
   });

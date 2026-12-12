@@ -24,6 +24,7 @@ function deadPid(): number {
       return pid;
     }
   }
+
   throw new Error("no dead pid found for the stale-lock fixture",);
 }
 

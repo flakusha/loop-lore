@@ -120,6 +120,7 @@ describe("federation-peer-save — savePeer", () => {
       probes++;
       return { ok: true, status: 200, body: { instanceId: "peer-1", workloadClasses: [PeerWorkloadClass.Chat,], }, };
     };
+
     const base = optsFor(db, countingFetch,);
     const opts: AdminFederationRouteOpts = {
       ...base,

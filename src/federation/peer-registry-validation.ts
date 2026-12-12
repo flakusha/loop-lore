@@ -63,6 +63,7 @@ export function selfOriginAliases(origin: string,): string[] {
   } catch {
     return [canonical,];
   }
+
   const bare = url.hostname.replace(/^\[/, "",).replace(/\]$/, "",);
   if (!LOOPBACK_HOSTS.includes(bare,)) { return [canonical,]; }
   const aliases = [canonical,];
@@ -73,6 +74,7 @@ export function selfOriginAliases(origin: string,): string[] {
     const rewritten = canonicalOrigin(variant.toString(),);
     if (rewritten !== null) { aliases.push(rewritten,); }
   }
+
   return aliases;
 }
 

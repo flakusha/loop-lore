@@ -57,6 +57,7 @@ async function resolveBootstrapToken(
       origin,
       env: envName,
     },);
+
     return null;
   }
 
@@ -66,6 +67,7 @@ async function resolveBootstrapToken(
       "byoKey.encryptionKey is not configured — cannot encrypt bootstrap peer token, bootstrapping without one",
       { origin, },
     );
+
     return null;
   }
 
@@ -77,9 +79,11 @@ async function resolveBootstrapToken(
       origin,
       reason: error instanceof PeerWorkloadValidationError ? error.reason : "unknown",
     },);
+
     return null;
   }
 }
+
 /**
  * Bootstrap trusted peer rows from `config.federation.peers`.
  *
@@ -154,6 +158,7 @@ export async function bootstrapPeersFromConfig({
         .set({ shared_token_enc: provision.tokenEnc, auth_mode: provision.authMode, },)
         .where("origin", "=", origin,)
         .execute();
+
       upgraded = true;
     }
 

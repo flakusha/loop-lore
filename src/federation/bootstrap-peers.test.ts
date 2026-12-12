@@ -186,6 +186,7 @@ describe("bootstrapPeersFromConfig sharedTokenEnv", () => {
       database,
       config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
     },);
+
     const [first,] = await database.selectFrom("mesh_peers",).select("shared_token_enc",).execute();
 
     process.env[TOKEN_ENV] = "rotated-token-value";
@@ -193,6 +194,7 @@ describe("bootstrapPeersFromConfig sharedTokenEnv", () => {
       database,
       config: configWithTokenEnv(LOOPBACK_PEER, TOKEN_KEY,),
     },);
+
     const [second,] = await database.selectFrom("mesh_peers",).select("shared_token_enc",).execute();
 
     expect(written,).toEqual([],);

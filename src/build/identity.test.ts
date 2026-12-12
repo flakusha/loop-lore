@@ -110,6 +110,7 @@ describe("computeBuildIdentity — determinism", () => {
       computeBuildIdentity({ projectRoot: tempDir, },),
       computeBuildIdentity({ projectRoot: tempDir, },),
     ],);
+
     expect(b,).toBe(a,);
   });
 });
