@@ -120,7 +120,7 @@ const URL_ATTR = /([\s"'/<])((?:href|src)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 
 /** Numeric character references, which the browser decodes inside an
  *  attribute value before the URL parser sees the scheme. */
-const NUMERIC_REF = /&#(?:x([\da-f]{1,6})|(\d{1,7}));?/gi;
+const NUMERIC_REF = /&#(?:x([\da-f]+)|(\d+));?/gi;
 
 /** Named character references relevant to scheme evasion. `&Tab;` and
  *  `&NewLine;` decode to characters the URL parser strips. */
@@ -145,7 +145,13 @@ function normalizeUrlValue(raw: string,): string {
     },)
     .replace(NAMED_REF, (_match, name: string,) => (name.toLowerCase() === "colon" ? ":" : ""),);
 
-  return value.replace(/[\t\n\r\f ]/g, "",).toLowerCase();
+  // The URL parser strips tab/LF/CR anywhere and the whole C0-control +
+  // space range only at the ends; leaving an interior C0 control (e.g. an
+  // encoded U+0001) in front of a scheme hides `javascript:` from the match.
+  return value
+    .replace(/[\t\n\r]/g, "",)
+    .replace(/^[\u0000-\u0020\u007f]+|[\u0000-\u0020\u007f]+$/g, "",)
+    .toLowerCase();
 }
 
 /**
@@ -202,7 +208,10 @@ export const DANGEROUS_TAGS =
  * @returns Sanitized HTML with dangerous patterns stripped.
  */
 export function sanitizeHtml(html: string,): string {
-  const MAX_PASSES = 10;
+  // Every changing pass strictly shrinks the string, so a length-derived
+  // budget can never be exhausted with a still-changing result. A fixed cap
+  // could return reassembled `<script>` markup after enough nesting layers.
+  const MAX_PASSES = html.length + 1;
   let current = html;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const next = stripUnsafeUrlAttributes(
@@ -217,7 +226,7 @@ export function sanitizeHtml(html: string,): string {
     current = next;
   }
 
-  // Cap reached: `current` has been sanitized MAX_PASSES times; every pass
-  // only removes, so it is stable in practice and safe to return.
-  return current;
+  // Unreachable in theory (every changing pass shrinks). Fail closed rather
+  // than return still-changing markup that may contain a reassembled tag.
+  return "";
 }

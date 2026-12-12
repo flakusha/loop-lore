@@ -84,3 +84,22 @@ describe("sanitizeHtml — properties", () => {
     );
   });
 });
+
+describe("sanitizeHtml - adversarial encodings", () => {
+  test("deep fragment nesting cannot exhaust the pass budget into a live script", () => {
+    const nested = "<scr" + "<sty".repeat(9,) + "<style>" + "le>".repeat(9,) + "ipt>alert(1)</script>";
+    const out = sanitizeHtml(nested,);
+    expect(hasScriptOpen(out,),).toBe(false,);
+    expect(sanitizeHtml(out,),).toBe(out,);
+  });
+
+  test("leading C0 controls cannot hide a javascript: scheme", () => {
+    expect(sanitizeHtml('<a href="&#1;javascript:alert(1)">x</a>',),).not.toContain("href=",);
+    expect(sanitizeHtml('<a href="\u0001javascript:alert(1)">x</a>',),).not.toContain("href=",);
+  });
+
+  test("over-long numeric references are fully decoded before scheme matching", () => {
+    expect(sanitizeHtml('<a href="&#0000000106;avascript:alert(1)">x</a>',),).not.toContain("href=",);
+    expect(sanitizeHtml('<a href="&#x0000006a;avascript:alert(1)">x</a>',),).not.toContain("href=",);
+  });
+});
