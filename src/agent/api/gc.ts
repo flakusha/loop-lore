@@ -11,6 +11,7 @@
  */
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
+import { getLogger, } from "../../logger";
 import { safeJsonStringify, } from "../../utils";
 import { parseExpiryMs, toDate, } from "../../utils/date";
 import { NO_AGENT_TOKEN_DIGEST, recordAgentAction, type RecordAgentActionOptions, } from "../audit";
@@ -130,4 +131,34 @@ export async function collectAgentWorktrees(
   }
 
   return collected;
+}
+
+/** Default sweep interval (hourly, matching the cleanup timer). */
+export const DEFAULT_GC_INTERVAL_MS = 60 * 60 * 1000;
+
+/** Options for {@link scheduleWorktreeGc}. */
+export interface ScheduleWorktreeGcOptions extends CollectAgentWorktreesOptions {
+  /** Sweep interval in ms (default {@link DEFAULT_GC_INTERVAL_MS}). */
+  intervalMs?: number;
+  /** Timer seam for tests; defaults to `setInterval`. */
+  setIntervalFn?: (callback: () => void, ms: number,) => ReturnType<typeof setInterval>;
+}
+
+/**
+ * Sweep worktrees on a timer: boot calls this next to the cleanup timer, and
+ * the returned handle clears it at shutdown. A failed sweep logs and the
+ * timer survives; the next tick retries.
+ * @param options - the sweep options plus the interval/timer seams
+ * @returns a stop handle that clears the timer
+ */
+export function scheduleWorktreeGc(options: ScheduleWorktreeGcOptions,): () => void {
+  const { intervalMs = DEFAULT_GC_INTERVAL_MS, setIntervalFn = setInterval, ...sweep } = options;
+  const timer = setIntervalFn(() => {
+    void collectAgentWorktrees(sweep,).catch((error: unknown,) => {
+      getLogger().warn("agent worktree GC sweep failed", { error: String(error,), },);
+    },);
+  }, intervalMs,);
+  // Never keep the process alive just for the sweep.
+  if (typeof timer === "object") { timer.unref(); }
+  return () => clearInterval(timer,);
 }

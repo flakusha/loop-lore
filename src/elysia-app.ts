@@ -50,6 +50,7 @@ import { versionResolver, } from "./routes/middleware/version-resolver";
 import { v1Routes, } from "./routes/v1";
 import { governanceAfterHook, governanceBeforeHook, } from "./routes/v1/governance";
 
+import { scheduleWorktreeGc, } from "./agent/api/gc";
 import { gitWorktreeRemove, } from "./agent/api/worktree";
 import { startWorktreeCleanup, } from "./agent/cleanup";
 import { onValidationError, } from "./validation";
@@ -93,6 +94,12 @@ export function createApp(deps: AppDeps,) {
   const scheduler = startAppScheduler({ database, config, features, },);
   const stopWorktreeCleanup = startWorktreeCleanup({
     database,
+    removeWorktree: gitWorktreeRemove,
+  },);
+  // Hourly GC of `rsi_agent_worktrees` (idle rows and finalize leftovers).
+  const stopWorktreeGc = scheduleWorktreeGc({
+    database,
+    cwd: process.cwd(),
     removeWorktree: gitWorktreeRemove,
   },);
 
@@ -301,6 +308,7 @@ export function createApp(deps: AppDeps,) {
 
     scheduler.stop();
     stopWorktreeCleanup();
+    stopWorktreeGc();
   },);
 
   // ── API version resolver ───────────────────────────────────

@@ -16,8 +16,10 @@ import { mintAgentToken, } from "./auth";
 import {
   collectAgentWorktrees,
   DEFAULT_GC_IDLE_MS,
+  DEFAULT_GC_INTERVAL_MS,
   type GcCollected,
   type RecordGcAction,
+  scheduleWorktreeGc,
 } from "./gc";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -215,5 +217,42 @@ describe("collectAgentWorktrees", () => {
 describe("gc module surface", () => {
   test("the default idle threshold is exported", () => {
     expect(DEFAULT_GC_IDLE_MS,).toBe(24 * 60 * 60 * 1000,);
+  });
+
+  test("the default sweep interval is exported", () => {
+    expect(DEFAULT_GC_INTERVAL_MS,).toBe(60 * 60 * 1000,);
+  });
+});
+
+describe("scheduleWorktreeGc", () => {
+  test("sweeps on the timer with the configured interval", async () => {
+    const staleId = await worktree(25 * HOUR_MS,);
+    let callback: (() => void) | undefined;
+    let intervalMs: number | undefined;
+
+    const stop = scheduleWorktreeGc({
+      database: db,
+      cwd: "/repo",
+      removeWorktree: noopRemove,
+      recordAction: recordingAction().record,
+      now: () => NOW,
+      intervalMs: 1234,
+      setIntervalFn: (fn, ms,) => {
+        callback = fn;
+        intervalMs = ms;
+        return {
+          unref() {},
+        } as unknown as ReturnType<typeof setInterval>;
+      },
+    },);
+
+    expect(intervalMs,).toBe(1234,);
+    callback?.();
+    await new Promise((resolve,) => setTimeout(resolve, 0,));
+
+    const row = await db.selectFrom("rsi_agent_worktrees",).select("removed_at",)
+      .where("id", "=", staleId,).executeTakeFirst();
+    expect(row?.removed_at,).not.toBeNull();
+    stop();
   });
 });
