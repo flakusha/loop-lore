@@ -552,6 +552,14 @@ Concrete gaps with evidence; each has an explicit `IN or OUT?` marker.
 - [ ] TASK-harness-annex-advisory-at-agent-worktree-spawn — annex content-absent advisory at spawn, mirroring giwt annexAdvisory (addendum-binary)
 - [ ] TASK-harness-explicit-fetch-before-agent-worktree-spawn — resolve-check → fetch → retry → actionable failure; two-track doc paragraph
 - [ ] TASK-harness-lfs-xet-inclusion-surface-research — LFS/Xet inclusion verdicts: passthrough rows, smudge-vs-caps, Xet re-check trigger
+- [ ] TASK-harness-receipt-job-ledger-at-dispatch — cross-turn job ledger read at dispatch (omp→lolo migration slice 4 residual; DB writer owned by TASK-harness-db-tables)
+- [ ] TASK-harness-peer-mailbox-over-acp-fanout — peer mailbox + roster over ACP fanout (slice 5; read half owned by TASK-harness-read-scope-for-agent-history)
+- [ ] TASK-harness-skills-loader-quarantine-memory-tools — loader-level skill quarantine + harness memory tools (slice 6)
+- [ ] TASK-harness-tool-result-instruction-carriage — trusted `_instruction` on tool results + prior-runs escaping (slice 7)
+- [ ] TASK-harness-web-assistant-status-deeplink — Assistant-tab harness status + admin deeplink, HWA-1/HWA-2 (slice 10)
+- [ ] TASK-acp-grouped-options-inbound-effort — grouped SessionConfigSelectGroup read + inbound effort (slice 11)
+- [ ] TASK-harness-lane-claim-agent-report-scope — lane-claim surface, `agent:report` scope (slice 12; Blocked on operator decision)
+- [ ] TASK-harness-default-sandbox-boundary-decision — default OS sandbox + thread-child key inheritance decisions (Blocked on operator)
 
 Closeout 2026-11-19: shipped — harness-profile turn queue + admin surface (migration `100_harness_queue_turns`, `src/integrations/harness/queue.ts`, `/api/v1/harness/queue`); the assistant-participant flavor remains unbuilt.
 

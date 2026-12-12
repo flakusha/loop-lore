@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Loop Lore Contributors -->
+
+# TASK: Harness receipt-style job ledger read at dispatch
+
+**Status:** Not Started
+
+**Priority:** High
+
+**Effort:** Medium
+
+**Epic:** epic-harness-integration
+
+**Caveats:** TOCTOU: job rows may update between read and prompt assembly — snapshot once per dispatch; security: ledger notes are agent-authored text injected into prompts, keep the existing sanitize path (`sanitizeToolOutput`); authorization: ledger scoped to the calling principal's thread/profile; partial failure: omit the section when the read fails; stale state: rows expire with the run they describe.
+
+**Summary:**
+
+Give harness turns a persistent cross-turn job ledger, read at dispatch like omp's receipt footer (`.omp/receipt.toml`), instead of only the one-shot `<prior-harness-runs>` recall. Agents mutate job state (id/state/note) and read it back next turn.
+
+**Context:**
+
+Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` §1/§3.4: exec log exists (`src/harness/exec-log.ts:appendExecLog:257`), `<prior-harness-runs>` recall exists at dispatch, but no persistent job-ledger object is injected cross-turn; the usage-ledger route (`src/routes/harness/ledger.ts:19-20`) is quota rows only. The DB writer half is already covered by `TASK-harness-db-tables` (In Progress; residual runtime write/read path) and `TASK-harden-grading-join-keys-harness-chat-correlation` — this ticket is only the receipt-carriage half on top of that writer.
+
+**Acceptance Criteria:**
+
+- [ ] Job rows (id, state, note, principal scope) written via the `TASK-harness-db-tables` writer path; no second run store.
+- [ ] Dispatch reads the caller's open jobs into a bounded, sanitized prompt section (reuse the `<prior-harness-runs>` seam/escaping).
+- [ ] Job mutation is agent-facing only through the scoped tool/registry path, never another principal's rows (negative test).
+- [ ] Unit tests for scope filter, caps, and fail-open omission; `bun run check` green.
+
+## Related Files
+
+- `src/integrations/harness/dispatch.ts` (`<prior-harness-runs>` recall seam)
+- `src/harness/exec-log.ts:257` (`appendExecLog`), `src/routes/harness/ledger.ts`
+
+**Related:** `TASK-harness-db-tables.md`, `TASK-harden-grading-join-keys-harness-chat-correlation.md`, `TASK-harness-read-scope-for-agent-history.md`, `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` (§3.4)
