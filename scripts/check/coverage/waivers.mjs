@@ -235,4 +235,20 @@ export const WAIVERS = {
     reason:
       "process entry bootstrap (main/loadConfig/getDatabase/exit) runs only in a real process; pure logic covered via doctor.test.ts (63.0 measured under diff-files); TASK-config-doctor-cli-alias-bun-run-doctor",
   },
+  // Gate pass: harness-next-1212 finalize surfaced both files via the
+  // TWO-dot diff against current dev, but the branch carries zero delta
+  // on either (`git diff dev...HEAD` touches only agent/api/commit.ts
+  // of the three floored files; branch was 39 behind dev). Pre-existing
+  // coverage debt floored by dev-side staleness, not a regression.
+  // Owning ticket: .plan/tickets/TASK-coverage-waivers-stale-diff-chat-panels-env-schema.md
+  "frontend:src/frontend/alpine/chat-panels.ts": {
+    floor: 20,
+    reason:
+      "DOM-bound Alpine panels (23.1 measured under diff-files); branch delta vs dev is zero (dev-side changes after branch point floored by two-dot diff); Playwright DOM-coverage pending; TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
+  },
+  "config:packages/core/src/config/schema-class/env-schema.ts": {
+    floor: 5,
+    reason:
+      "pre-existing debt surfaced by two-dot stale diff (branch delta vs dev is zero; 7.1 measured under diff-files, schema-class construction not imported by scoped env tests); TASK-coverage-waivers-stale-diff-chat-panels-env-schema",
+  },
 };

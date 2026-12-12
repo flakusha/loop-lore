@@ -16,7 +16,7 @@ import { agentApiRoutes, } from "./router";
 import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, scanAgentPatch, } from "./commit";
+import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, readStagedDiff, runPinnedGiwt, scanAgentPatch, } from "./commit";
 import { join, resolve, } from "node:path";
 import { mintAgentToken, } from "./auth";
 import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
@@ -342,5 +342,58 @@ describe("commit preflight helpers", () => {
     expect(scanAgentPatch("+export const ok = true;\n",),).toEqual([],);
     const hits = scanAgentPatch('+const k = "AKIA1234567890ABCDEF";\n',);
     expect(hits.length,).toBeGreaterThan(0,);
+  });
+
+  test("readStagedDiff returns the staged diff of a real git repo", async () => {
+    const repo = join(root, "repo",);
+    await mkdir(repo, { recursive: true, },);
+    const git = async (...args: string[]) => {
+      const child = Bun.spawn(["git", "-C", repo, ...args,], { stdout: "pipe", stderr: "pipe", },);
+      expect(await child.exited,).toBe(0,);
+    };
+
+    await git("init", "-q",);
+    await writeFile(join(repo, "a.txt",), "hello\n",);
+    await git("add", "a.txt",);
+    const diff = await readStagedDiff(repo,);
+    expect(diff,).toContain("+hello",);
+    expect(diff,).toContain("a.txt",);
+  });
+
+  test("readStagedDiff rejects when git cannot read the diff", async () => {
+    await expect(readStagedDiff(join(root, "does-not-exist",),),).rejects.toThrow(/git diff --cached failed/,);
+  });
+
+  test("runPinnedGiwt surfaces a nonzero exit for a missing pinned cli", async () => {
+    const result = await runPinnedGiwt({ cwd: root, command: "status", args: ["dev",], },);
+    expect(result.code,).not.toBe(0,);
+    expect(typeof result.stdout,).toBe("string",);
+    expect(typeof result.stderr,).toBe("string",);
+  });
+});
+
+describe("POST /agent/commit preflight refusals", () => {
+  test("stored branch that is not a plain ref is refused", async () => {
+    const { raw, worktreeId, } = await setup();
+    await db.updateTable("rsi_agent_worktrees",).set({ branch: "bad..ref", },).where("id", "=", worktreeId,).execute();
+    const seen: GiwtInvocation[] = [];
+    const res = await post(makeApp(fakeRun(success, seen,),), raw, worktreeId, { message: "fix: lane", },);
+    expect(res.status,).toBe(400,);
+    expect(seen.length,).toBe(0,);
+  });
+
+  test("staged-diff read failure is a 503 naming the git error", async () => {
+    const { raw, worktreeId, } = await setup();
+    const seen: GiwtInvocation[] = [];
+    const app = makeApp(fakeRun(success, seen,), {}, {
+      readStagedDiff: async () => {
+        throw new Error("git diff --cached failed (128): boom",);
+      },
+    },);
+
+    const res = await post(app, raw, worktreeId, { message: "fix: lane", },);
+    expect(res.status,).toBe(503,);
+    expect(await res.text(),).toContain("git diff --cached failed",);
+    expect(seen.length,).toBe(0,);
   });
 });
