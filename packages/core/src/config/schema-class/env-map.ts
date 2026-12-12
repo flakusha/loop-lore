@@ -215,8 +215,9 @@ export const envMap = (): EnvMap => {
   map.TESTING_SD_PORT = "testing.sdPort";
   map.CRON_ENABLED = "cron.enabled";
   map.NSFW_PII_SECRET = "nsfw.piiSecret";
-  map.NSFW_FLAG_REPORTER_HASH_SECRET = "nsfw.reporterHashSecret";
+  // Legacy alias first: the primary variable must win when both are set.
   map.NSFW_MODERATION_HMAC_SECRET = "nsfw.reporterHashSecret";
+  map.NSFW_FLAG_REPORTER_HASH_SECRET = "nsfw.reporterHashSecret";
   map.TELEMETRY_PII_SECRET = "observability.telemetry.piiSecret";
 
   // Integrations: family-prefixed env names (spec integrations-architecture §8.2)

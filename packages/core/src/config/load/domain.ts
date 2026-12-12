@@ -16,30 +16,36 @@ import { deepMerge, parseFileContent, } from "./parse";
  * into the base config. Domain configs override the main config.
  * @param directory - The directory to search for domain configs
  * @param baseConfig - The base config to merge domain configs into
+ * @param mainRoot - Main checkout root to fall back to when running in a worktree
  * @returns Merged config with domain overrides applied
  * @throws {Error} If a domain config file fails to parse.
  */
-export function loadDomainConfigs(directory: string, baseConfig: Config,): Config {
-  const configsDir = path.join(directory, "configs",);
+export function loadDomainConfigs(directory: string, baseConfig: Config, mainRoot?: string,): Config {
+  // Worktree dir merges last so its overrides win; the main checkout fills
+  // domains that only live there (configs/*.yaml are gitignored user files).
+  const roots = mainRoot && mainRoot !== directory ? [mainRoot, directory,] : [directory,];
+  const configsDirs = roots.map((root,) => path.join(root, "configs",));
   let config = baseConfig;
 
-  for (const domain of DOMAINS) {
-    for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
-      const domainFile = `config.${domain}${ext}`;
-      const domainPath = path.join(configsDir, domainFile,);
-      if (fs.existsSync(domainPath,)) {
-        try {
-          const content = fs.readFileSync(domainPath, "utf8",);
-          const parsed = parseFileContent(content, ext.slice(1,),);
-          validateDomainConfig(domain, parsed, domainPath,);
-          config = deepMerge(config, parsed,);
-        } catch (error) {
-          throw new Error(`Failed to parse domain config ${domainPath}: ${(error as Error).message}`, {
-            cause: error,
-          },);
-        }
+  for (const configsDir of configsDirs) {
+    for (const domain of DOMAINS) {
+      for (const ext of DOMAIN_CONFIG_EXTENSIONS) {
+        const domainFile = `config.${domain}${ext}`;
+        const domainPath = path.join(configsDir, domainFile,);
+        if (fs.existsSync(domainPath,)) {
+          try {
+            const content = fs.readFileSync(domainPath, "utf8",);
+            const parsed = parseFileContent(content, ext.slice(1,),);
+            validateDomainConfig(domain, parsed, domainPath,);
+            config = deepMerge(config, parsed,);
+          } catch (error) {
+            throw new Error(`Failed to parse domain config ${domainPath}: ${(error as Error).message}`, {
+              cause: error,
+            },);
+          }
 
-        break; // First found wins per domain
+          break; // First found wins per domain
+        }
       }
     }
   }

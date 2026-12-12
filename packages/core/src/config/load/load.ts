@@ -78,7 +78,7 @@ export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Conf
 
   // 2.5. Load domain-specific config files (config.<domain>.yaml/yml/toml)
   //      These override the main config per domain.
-  config = loadDomainConfigs(directory, config,);
+  config = loadDomainConfigs(directory, config, mainRoot ?? undefined,);
 
   // 3. Load config.local.* if present — per-developer overrides (gitignored)
   //    Priority: .yaml > .yml > .toml (first found wins)

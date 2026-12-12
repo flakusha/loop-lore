@@ -789,6 +789,25 @@ type = "postgres"
     expect(warning ?? "",).toContain("db.url is ignored",);
   });
 
+  test("primary reporter secret env wins over the legacy HMAC alias", () => {
+    const primary = process.env["NSFW_FLAG_REPORTER_HASH_SECRET"];
+    const legacy = process.env["NSFW_MODERATION_HMAC_SECRET"];
+    process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = "primary-secret";
+    process.env["NSFW_MODERATION_HMAC_SECRET"] = "legacy-secret";
+    setupConfigFiles({},);
+
+    try {
+      const config = loadConfig(tmpDir,);
+      expect(config.nsfw.reporterHashSecret,).toBe("primary-secret",);
+    } finally {
+      if (primary === undefined) { delete process.env["NSFW_FLAG_REPORTER_HASH_SECRET"]; }
+      else { process.env["NSFW_FLAG_REPORTER_HASH_SECRET"] = primary; }
+      if (legacy === undefined) { delete process.env["NSFW_MODERATION_HMAC_SECRET"]; }
+      else { process.env["NSFW_MODERATION_HMAC_SECRET"] = legacy; }
+      cleanup();
+    }
+  });
+
   test("empty env + empty dir boots: promotes secrets instead of throwing", () => {
     const saved = new Map<string, string | undefined>();
     for (
