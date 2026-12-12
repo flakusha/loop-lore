@@ -302,3 +302,21 @@ describe("runtime-composed session lifecycle (fake ACP fixture)", () => {
     expect(readFileSync(target, "utf8",),).toBe("composed",);
   });
 });
+
+describe("grouped model config options (fake ACP fixture)", () => {
+  it("flattens SessionConfigSelectGroup[] options for enumerateModels", async () => {
+    const server = serve({
+      FAKE_MODELS: "a/one,b/two",
+      FAKE_MODEL_OPTIONS_JSON: JSON.stringify([
+        { group: "A", name: "A", options: [{ value: "a/one", name: "one", }, { value: "a/two", name: "two", },], },
+        { group: "B", name: "B", options: [{ value: "b/three", name: "three", },], },
+      ],),
+    },);
+
+    const adapter = makeAdapter(server,);
+
+    const models = await adapter.enumerateModels();
+
+    expect(models,).toEqual(["a/one", "a/two", "b/three",],);
+  });
+});

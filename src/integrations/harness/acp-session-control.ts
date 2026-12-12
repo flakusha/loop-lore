@@ -9,7 +9,7 @@ import { HarnessAcpError, type HarnessAcpSessionInfo, type HarnessEffortLevel, }
 import { type HarnessTurnTranscript, TurnTranscriptCollector, } from "./turn-transcript";
 
 /** Config-option ids harnesses use for a reasoning-effort select. */
-const EFFORT_CONFIG_IDS = new Set(["effort", "reasoning_effort", "reasoningeffort",],);
+export const EFFORT_CONFIG_IDS = new Set(["effort", "reasoning_effort", "reasoningeffort",],);
 
 /**
  * The advertised effort config-option id that accepts `level`, or null.
@@ -31,7 +31,14 @@ function advertisedEffortOption(options: unknown, level: string,): string | null
     if (typeof id !== "string" || !EFFORT_CONFIG_IDS.has(id.toLowerCase(),)) { continue; }
 
     const values = Array.isArray(record.options,) ? record.options : [];
-    if (values.some((value,) => asRecord(value,)?.value === level)) { return id; }
+    const hasLevel = values.some((value,) => {
+      const option = asRecord(value,);
+      if (option?.value === level) { return true; }
+      const nested = Array.isArray(option?.options,) ? option.options : [];
+      return nested.some((inner,) => asRecord(inner,)?.value === level);
+    },);
+
+    if (hasLevel) { return id; }
   }
 
   return null;

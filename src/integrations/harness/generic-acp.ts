@@ -65,11 +65,25 @@ export abstract class GenericAcpAdapter extends AcpPrompt implements HarnessAcpA
    */
   protected override advertisedModelIds(session: { sessionId: string; options: unknown },): string[] {
     const select = ((session.options as { configOptions?: unknown } | null)?.configOptions as
-      | Array<{ id?: unknown; options?: Array<{ value?: unknown }> }>
+      | Array<{ id?: unknown; options?: Array<{ value?: unknown; options?: Array<{ value?: unknown }> }> }>
       | null)
       ?.find((o,) => o.id === this.modelConfigId);
 
-    return (select?.options ?? []).map((o,) => String(o.value ?? "",));
+    const entries = select?.options ?? [];
+    const values: string[] = [];
+    for (const entry of entries) {
+      if (Array.isArray(entry.options,)) {
+        for (const nested of entry.options) {
+          values.push(String(nested.value ?? "",),);
+        }
+
+        continue;
+      }
+
+      values.push(String(entry.value ?? "",),);
+    }
+
+    return values;
   }
 
   /**

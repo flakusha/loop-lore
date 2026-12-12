@@ -2434,6 +2434,10 @@ export interface HarnessRuns {
   started_at: string;
   ended_at: string | null;
   created_at: Generated<string>;
+  profile: string | null;
+  acp_session_id: string | null;
+  chat_id: string | null;
+  actor_id: string | null;
 }
 
 // ── harness_calls ────────────────────────────────────────────
@@ -2456,6 +2460,10 @@ export interface HarnessCalls {
   started_at: string;
   ended_at: string | null;
   created_at: Generated<string>;
+  profile: string | null;
+  acp_session_id: string | null;
+  chat_id: string | null;
+  actor_id: string | null;
 }
 
 // ── background_jobs ────────────────────────────────────────────
@@ -2548,6 +2556,7 @@ export interface AcpSessions {
   additional_directories: string;
   mode_id: string | null;
   model_id: string | null;
+  effort_id: string | null;
 }
 
 // ── auth_recovery_codes ────────────────────────────────────────────

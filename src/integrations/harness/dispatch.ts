@@ -34,7 +34,7 @@ import { compactHarnessRecallPrefix, } from "../../assistant/prompt-budget";
 import type { DB, } from "../../db/schema";
 import { type TaskType, toHarnessTaskType, } from "../../generation/routing/task-signal";
 import { appendExecLog, } from "../../harness/exec-log";
-import { buildRunRecord, recordExecRun, } from "../../harness/exec-recorder";
+import { buildRunRecord, } from "../../harness/exec-recorder";
 import { getChildLogger, type Logger, } from "../../logger";
 import {
   buildHarnessMemoryPrefix,
@@ -59,6 +59,7 @@ import { publishedCost, } from "./model-discovery";
 import type { ProfileRegistry, } from "./profile-registry";
 import { type AttributedTurn, type TurnRequirement, } from "./profile-selector";
 import { resolveTurnWorktreeRoot, } from "./repo-access/principal-scope";
+import { recordHarnessRunAndCall, } from "./run-log-db";
 import { type HarnessRuntime, } from "./runtime";
 import { resolveThreadBinding, } from "./thread-binding";
 import { HARNESS_THREAD_ID_ENV, } from "./thread-principal";
@@ -490,7 +491,7 @@ export async function dispatchHarnessTurn(
       data: { code: failure.code, durationMs, profile: options.profile ?? null, },
     },);
 
-    recordExecRun({
+    const failRecord = buildRunRecord({
       ...run,
       // No selector resolution on failure: never stamp the caller's alias.
       profile: "unresolved",
@@ -498,6 +499,12 @@ export async function dispatchHarnessTurn(
       runMs: durationMs,
       result: "error",
       error: failure.message,
+    },);
+
+    appendExecLog(failRecord,);
+    await recordHarnessRunAndCall(options.database, failRecord, {
+      chatId: options.chatId,
+      actorId: options.actorId ?? null,
     },);
 
     throw failure;
@@ -542,6 +549,11 @@ export async function dispatchHarnessTurn(
   },);
 
   appendExecLog(okRecord,);
+  await recordHarnessRunAndCall(options.database, okRecord, {
+    chatId: options.chatId,
+    actorId: options.actorId ?? null,
+  },);
+
   // Embed the run summary for the next turn in this chat. Best-effort:
   // a memory write never fails the turn it summarizes.
   await storeHarnessRunSummary(options.database, options.actorId, options.chatId, okRecord,);

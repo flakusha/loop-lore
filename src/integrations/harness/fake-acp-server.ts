@@ -43,6 +43,7 @@ const models = (process.env.FAKE_MODELS ?? "").split(",").filter(Boolean);
 const permKinds = (process.env.FAKE_PERMISSION_KINDS ?? "allow_once,reject_once").split(",");
 const configId = process.env.FAKE_CONFIG_ID ?? "MODEL_CONFIG_ID";
 const rejectModel = process.env.FAKE_REJECT_MODEL ?? "";
+const modelOptions = () => process.env.FAKE_MODEL_OPTIONS_JSON ? JSON.parse(process.env.FAKE_MODEL_OPTIONS_JSON) : models.map((v) => ({ value: v }));
 const fsmod = require("node:fs");
 const pathmod = require("node:path");
 const logPath = pathmod.join(__dirname, "${LOG_FILENAME}");
@@ -176,7 +177,7 @@ process.stdin.on("data", (c) => {
         : [];
       send({ jsonrpc: "2.0", id: m.id, result: {
         sessionId: "fake-session-1",
-        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: models.map((v) => ({ value: v })) }].concat(effortOption),
+        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: modelOptions() }].concat(effortOption),
       } });
     } else if (m.method === "unstable_setSessionModel") {
       if (rejectModel && m.params.modelId === rejectModel) {
@@ -208,7 +209,7 @@ process.stdin.on("data", (c) => {
       activeSession = typeof m.params?.sessionId === "string" && m.params.sessionId !== "" ? m.params.sessionId : activeSession;
       send({ jsonrpc: "2.0", id: m.id, result: {
         sessionId: activeSession,
-        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: models.map((v) => ({ value: v })) }],
+        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: modelOptions() }],
       } });
     } else if (m.method === "session/load") {
       activeSession = typeof m.params?.sessionId === "string" && m.params.sessionId !== "" ? m.params.sessionId : activeSession;
@@ -222,7 +223,7 @@ process.stdin.on("data", (c) => {
       } });
       send({ jsonrpc: "2.0", id: m.id, result: {
         sessionId: activeSession,
-        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: models.map((v) => ({ value: v })) }],
+        configOptions: [{ id: configId, name: "Model", type: "select", currentValue: models[0] ?? "", options: modelOptions() }],
       } });
     } else if (m.method === "session/delete") {
       logEvent({ event: "delete_session", sessionId: typeof m.params?.sessionId === "string" ? m.params.sessionId : null });
