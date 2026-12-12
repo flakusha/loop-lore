@@ -93,6 +93,8 @@ adminGlobals.adminPage = function() {
      * @returns {Promise<void>}
      */
     async init() {
+      const hashTab = globalThis.location?.hash?.slice(1,);
+      if (hashTab === "harness" || hashTab === "harnessQueue") { this.showTab(hashTab,); }
       await this.loadOverview();
       this._overviewPollTimer = setInterval(() => {
         this.loadOverview();

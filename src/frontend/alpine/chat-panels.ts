@@ -74,7 +74,6 @@ export const chatPanels: Partial<ChatState> & ThisType<ChatState> = {
   _panelClickHandler: null as ((e: MouseEvent,) => void) | null,
   _keydownHandler: null as ((e: KeyboardEvent,) => void) | null,
   _observer: null as MutationObserver | null,
-
   /**
    * @returns {void}
    */

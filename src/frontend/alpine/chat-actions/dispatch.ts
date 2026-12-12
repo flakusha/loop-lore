@@ -327,4 +327,13 @@ const actionHandlers: Record<string, ActionHandler> = {
   "create-quest": async (ctx, payload, chatId,) => {
     await dispatchQuestAction(ctx, typeof payload?.description === "string" ? payload.description : "", chatId,);
   },
+
+  "harness-open": (_ctx, payload,) => {
+    const tab = payload?.tab === "harnessQueue" ? "harnessQueue" : "harness";
+    window.location.href = `/views/admin#${tab}`;
+  },
+
+  "review-entity": (_ctx, payload,) => {
+    log.info("review-entity action — display only", { payload, },);
+  },
 };

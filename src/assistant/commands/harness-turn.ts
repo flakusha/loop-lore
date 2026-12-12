@@ -135,6 +135,8 @@ async function runHarnessTurn(args: string[], ctx: CommandContext,): Promise<Com
       handled: true,
       systemMessage:
         `**Harness turn complete** - ${outcome.turn.profile} / ${outcome.turn.tier} / ${outcome.turn.model}.`,
+      action: "harness-open",
+      actionPayload: { tab: "harness", },
     };
   } catch (error) {
     if (error instanceof HarnessDispatchError) {
