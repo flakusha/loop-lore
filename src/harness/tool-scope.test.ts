@@ -13,7 +13,12 @@ describe("tool scope contract", () => {
     expect(externalToolScope(undefined,),).toBeUndefined();
     expect(externalToolScope(null,),).toBeUndefined();
     expect(externalToolScope({},),).toBeUndefined();
-    expect(externalToolScope({ scope: { cwd: 1, root: "/a", env: {}, }, },),).toBeUndefined();
+    // Untrusted shapes are rejected at runtime even when the type forbids them.
+    expect(
+      externalToolScope(
+        { scope: { cwd: 1, root: "/a", env: {}, }, } as unknown as Parameters<typeof externalToolScope>[0],
+      ),
+    ).toBeUndefined();
   });
 
   test("leaves unscoped options untouched", () => {

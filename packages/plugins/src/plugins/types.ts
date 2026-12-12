@@ -12,6 +12,7 @@
 
 import type { Kysely } from "kysely";
 import type { DB } from "../../../../src/db/schema";
+import type { RepoAccessPrincipal } from "../../../../src/integrations/harness/repo-access/principal-scope";
 import type { ToolPolicyTag } from "./tool-policy";
 
 // ── Core Plugin ──────────────────────────────────────────────
@@ -112,6 +113,29 @@ export interface ToolExecutionContext {
    * fire-and-forget behaviour.
    */
   signal?: AbortSignal;
+  /** Caller cwd/env scope for external tools; see `src/harness/tool-scope.ts`. */
+  scope?: ToolScope;
+  /**
+   * Server-resolved principal (auth seam, never caller-supplied). When set,
+   * `executePluginTool` confines path arguments to the root this principal is
+   * entitled to instead of the detected worktree root.
+   */
+  principal?: RepoAccessPrincipal;
+}
+
+/**
+ * Caller cwd/env scope for external tools. The harness guard reads it as a
+ * typed field; an unscoped caller omits it.
+ */
+export interface ToolScope {
+  /** Agent/subagent cwd for the child. */
+  cwd: string;
+  /** Caller's own root - the child cwd must stay inside it. */
+  root: string;
+  /** Scoped child env; the child receives this and nothing else. */
+  env: NodeJS.ProcessEnv;
+  /** Explicitly shared worktree root, when the cwd lives outside `root`. */
+  sharedRoot?: string;
 }
 
 /**

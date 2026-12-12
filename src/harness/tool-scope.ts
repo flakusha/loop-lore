@@ -2,27 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * tool-scope.ts — the minimal cwd/env scope a tool context may hand to an
+ * tool-scope.ts - the minimal cwd/env scope a tool context may hand to an
  * external-tool child. The richer thread-principal model belongs to another
  * lane; this contract only carries where a child runs and what env it gets.
  */
+import type { ToolScope, } from "../plugins/types";
 import type { ExternalToolOptions, } from "./external-tools";
 
 /** Caller-supplied scope: an agent/subagent cwd, its own root, and its env. */
-export interface ExternalToolScope {
-  /** Agent/subagent cwd for the child. */
-  cwd: string;
-  /** Caller's own root — the child cwd must stay inside it. */
-  root: string;
-  /** Scoped child env; the child receives this and nothing else. */
-  env: NodeJS.ProcessEnv;
-  /** Explicitly shared worktree root, when the cwd lives outside `root`. */
-  sharedRoot?: string;
-}
+export type ExternalToolScope = ToolScope;
 
-/** Tool-context extension used by scoped callers. */
+/** Tool-context slice read by the scope helpers. */
 interface ScopedToolContext {
-  scope?: ExternalToolScope;
+  scope?: ToolScope;
 }
 
 /**
@@ -30,9 +22,9 @@ interface ScopedToolContext {
  * @param ctx - the per-call tool context
  * @returns the caller-supplied scope, or undefined when unscoped
  */
-export function externalToolScope(ctx?: unknown,): ExternalToolScope | undefined {
+export function externalToolScope(ctx?: ScopedToolContext | null,): ExternalToolScope | undefined {
   if (ctx === null || typeof ctx !== "object") { return undefined; }
-  const scope = (ctx as ScopedToolContext).scope;
+  const scope = ctx.scope;
   if (
     scope === undefined || typeof scope.cwd !== "string" || typeof scope.root !== "string" ||
     scope.env === null || typeof scope.env !== "object"
@@ -50,7 +42,7 @@ export function externalToolScope(ctx?: unknown,): ExternalToolScope | undefined
  */
 export function scopedSpawnOptions(
   options: ExternalToolOptions,
-  ctx?: unknown,
+  ctx?: ScopedToolContext | null,
 ): ExternalToolOptions {
   const scope = externalToolScope(ctx,);
   if (scope === undefined) { return options; }

@@ -92,6 +92,7 @@ function makeHandler(
     const params = { ...(body as Record<string, unknown>), };
     const ref = params.worktreeRef;
     let tool = fallbackTool;
+    let admittedScope: { cwd: string; root: string; env: NodeJS.ProcessEnv } | undefined;
     if (ref !== undefined) {
       if (typeof ref !== "string" || ref.length === 0) {
         return {
@@ -120,8 +121,12 @@ function makeHandler(
 
       const resolution = await resolveWorktree(ref, ctx.principal,);
       if (!resolution.ok) { return worktreeRefusedResult(resolution.code, resolution.message,); }
+      admittedScope = { cwd: resolution.root, root: resolution.root, env: process.env, };
 
-      const rooted = (options.toolsForRoot ?? toolsForWorktree)(resolution.root,);
+      const rooted = options.toolsForRoot
+        ? options.toolsForRoot(resolution.root,)
+        : toolsForWorktree(resolution.root, {}, { role: ctx.principal.userRole, allowWrite: true, },);
+
       tool = rooted.find((candidate,) => candidate.name === fallbackTool.name) ?? fallbackTool;
     }
 
@@ -133,6 +138,9 @@ function makeHandler(
       // These two tools ignore chatId; requestId satisfies the shared contract
       // without inventing a caller-supplied chat identity.
       chatId: ctx.requestId,
+      // The resolved worktree root is the principal's admitted scope; without
+      // a ref the legacy detected-worktree guard applies.
+      ...(admittedScope === undefined ? {} : { scope: admittedScope, principal: ctx.principal, }),
     },);
 
     return {

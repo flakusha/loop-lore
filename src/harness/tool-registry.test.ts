@@ -16,6 +16,7 @@ import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { MAX_MCP_TOOLS, } from "../integrations/mcp/client";
 import type { ToolDefinition, } from "../plugins/types";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
+import { CTX_CALL, RTK_RUN, } from "./external-tools";
 import {
   catalogLines,
   filterRegistry,
@@ -29,6 +30,7 @@ import {
   type ToolRegistryEntry,
   toolsForWorktree,
 } from "./tool-registry";
+import { WEB_SEARCH, } from "./web-tools";
 
 describe("tool registry filtering", () => {
   test("every registry entry carries the full metadata contract", () => {
@@ -173,7 +175,7 @@ describe("worktree tool factory", () => {
         return Promise.resolve("ok",);
       },
       server: { transport: "stdio", command: "/nonexistent", allowlist: ["web_search",], },
-    },);
+    }, { allowWrite: true, },);
 
     expect(tools.map((tool,) => tool.name),).toEqual([
       "rtk_run",
@@ -212,6 +214,12 @@ describe("worktree tool factory", () => {
       "ast_grep_rewrite",
       "skills",
     ],);
+  });
+
+  test("defaults to read-only: write tools need an explicit grant", () => {
+    const names = toolsForWorktree("/srv/worktree", {},).map((tool,) => tool.name);
+    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, SKILLS,],);
+    expect(names,).not.toContain(CTX_CALL,);
   });
 });
 

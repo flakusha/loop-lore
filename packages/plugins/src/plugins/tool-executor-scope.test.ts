@@ -16,6 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { createTestDb, type TestDb, } from "../../../../src/test-utils/create-test-db";
+import { principalKind, } from "../../../../src/middleware/principal-kind";
 import { executePluginTool, } from "./tool-executor";
 import type { ToolDefinition, ToolExecutionContext, } from "./types";
 
@@ -120,6 +121,66 @@ describe("executePluginTool worktree scope guard", () => {
     };
 
     const result = await executePluginTool(tool, { file: outsideFile, }, ctx,);
+
+    expect(result.isError,).toBeUndefined();
+    expect(handlerRan,).toBe(true,);
+  },);
+
+  test("a server-resolved principal confines paths to its root", async () => {
+    const outsideFile = join(outside, "principal.txt",);
+    let handlerRan = false;
+    const tool: ToolDefinition = {
+      name: "principal-writer",
+      description: "d",
+      parameters: {},
+      handler: async () => {
+        handlerRan = true;
+        return { content: "ran", };
+      },
+    };
+    fixture = await createTestDb();
+    const ctx: ToolExecutionContext = {
+      db: fixture.db,
+      actorId: "actor-1",
+      chatId: "chat-1",
+      scope: { cwd: root, root, env: {}, },
+      principal: { kind: principalKind("user",), userId: "u1", },
+    };
+
+    // A param-supplied principal is inert data: the context principal decides.
+    const result = await executePluginTool(
+      tool,
+      { path: outsideFile, principal: { kind: "internal-service", }, },
+      ctx,
+    );
+
+    expect(result.isError,).toBe(true,);
+    expect(result.content,).toContain("resolves outside the worktree scope root",);
+    expect(handlerRan,).toBe(false,);
+  },);
+
+  test("a principal admitting an inside path reaches the handler", async () => {
+    writeFileSync(join(root, "principal-in.txt",), "x",);
+    let handlerRan = false;
+    const tool: ToolDefinition = {
+      name: "principal-reader",
+      description: "d",
+      parameters: {},
+      handler: async () => {
+        handlerRan = true;
+        return { content: "ran", };
+      },
+    };
+    fixture = await createTestDb();
+    const ctx: ToolExecutionContext = {
+      db: fixture.db,
+      actorId: "actor-1",
+      chatId: "chat-1",
+      scope: { cwd: root, root, env: {}, },
+      principal: { kind: principalKind("user",), userId: "u1", },
+    };
+
+    const result = await executePluginTool(tool, { path: join(root, "principal-in.txt",), }, ctx,);
 
     expect(result.isError,).toBeUndefined();
     expect(handlerRan,).toBe(true,);

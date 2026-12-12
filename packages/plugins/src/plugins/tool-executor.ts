@@ -30,6 +30,7 @@ import type {
 import { assertToolPolicySatisfied } from "./tool-policy";
 import { getToolOwner, installToolOriginTracking, needsWorker, runIsolatedTool, } from "./worker-host";
 import { assertParamsWithinScope } from "../../../../src/harness/worktree-scope";
+import { assertParamsWithinPrincipalScope, } from "../../../../src/integrations/harness/repo-access/principal-scope";
 import { jsonStringifyOr, } from "../../../../src/utils";
 
 /** Default handler timeout when `tool.timeoutMs` is unset. */
@@ -38,6 +39,38 @@ export const DEFAULT_TOOL_TIMEOUT_MS = 30_000;
 // One-time hook on the registry choke point; every addTools call, including
 // onLoad registrations, records the tool owner origin before execution.
 installToolOriginTracking();
+
+/**
+ * Confine path-bearing params to the caller's entitled root. A
+ * server-resolved principal decides that root (repo, agent worktree, or an
+ * explicit user root); callers without one fall back to the detected
+ * worktree root.
+ */
+async function assertParamsInScope(
+  tool: ToolDefinition,
+  params: Record<string, unknown>,
+  ctx?: ToolExecutionContext,
+): Promise<void> {
+  if (ctx?.principal !== undefined) {
+    const resolution = await assertParamsWithinPrincipalScope({
+      toolName: tool.name,
+      principal: ctx.principal,
+      params,
+      explicitRoot: ctx.scope?.root,
+    },);
+    if (!resolution.ok) {
+      throw new Error(`principal scope refused (${resolution.code}): ${resolution.message}`,);
+    }
+
+    return;
+  }
+
+  await assertParamsWithinScope({
+    toolName: tool.name,
+    params,
+    requestRootChange: ctx?.requestRootChange,
+  },);
+}
 
 /**
  * Execute a plugin tool.
@@ -61,11 +94,7 @@ export async function executePluginTool(
     assertToolPolicySatisfied(tool,);
     const owner = getToolOwner(tool,);
     if (owner && needsWorker(owner,)) {
-      await assertParamsWithinScope({
-        toolName: tool.name,
-        params,
-        requestRootChange: ctx?.requestRootChange,
-      },);
+      await assertParamsInScope(tool, params, ctx,);
       return await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },);
     }
     // Residual TOCTOU (accepted): the guard validates the params as passed,
@@ -74,11 +103,7 @@ export async function executePluginTool(
     // and the handler's open is not re-validated. Closing it fully needs
     // resolve-beneath-style opens (openat2/RESOLVE_BENEATH) or passing the
     // realpath'd targets to the handler.
-    await assertParamsWithinScope({
-      toolName: tool.name,
-      params,
-      requestRootChange: ctx?.requestRootChange,
-    },);
+    await assertParamsInScope(tool, params, ctx,);
 
     const handler = Promise.resolve(tool.handler(params, handlerCtx));
     return await new Promise<ToolResult>((resolve, reject) => {

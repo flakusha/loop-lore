@@ -252,31 +252,26 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
  * Build the opt-in tool definitions rooted at one resolved worktree.
  * @param root - server-resolved worktree root, passed as every tool's cwd
  * @param deps - optional spawn/caller seams (production uses the defaults)
- * @returns tool definitions in spawn order
+ * @param filter - role/write visibility (defaults to read-only: a write tool
+ *   such as ctx_call/sandbox_run needs an explicit grant, exactly like
+ *   `filterRegistry`)
+ * @returns the visible tool definitions in spawn order
  */
 export function toolsForWorktree(
   root: string,
-  deps: {
-    spawn?: ExternalSpawn;
-    caller?: McpToolCaller;
-    server?: McpServerEntry;
-    allowWrite?: boolean;
-  } = {},
+  deps: { spawn?: ExternalSpawn; caller?: McpToolCaller; server?: McpServerEntry } = {},
+  filter: RegistryFilter = {},
 ): readonly ToolDefinition[] {
-  const tools: ToolDefinition[] = [
-    createRtkRunTool({ cwd: root, spawn: deps.spawn, },),
-    createCtxCallTool({ cwd: root, spawn: deps.spawn, },),
-    createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),
-    createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),
-    createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),
+  const visible = new Set(filterRegistry(filter,).map((entry,) => entry.name),);
+  const built: readonly (readonly [string, ToolDefinition,])[] = [
+    [RTK_RUN, createRtkRunTool({ cwd: root, spawn: deps.spawn, },),],
+    [CTX_CALL, createCtxCallTool({ cwd: root, spawn: deps.spawn, },),],
+    [WEB_SEARCH, createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),],
+    [SANDBOX_RUN, createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),],
+    [SKILLS, createSkillsTool({ root, },),],
   ];
 
-  if (deps.allowWrite) {
-    tools.push(createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),);
-  }
-
-  tools.push(createSkillsTool({ root, },),);
-  return tools;
+  return built.filter(([name,],) => visible.has(name,)).map(([, tool,],) => tool);
 }
 
 /**

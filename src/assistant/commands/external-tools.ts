@@ -75,18 +75,20 @@ export interface ExternalCommandDeps {
   readonly mcpTools?: readonly ToolDefinition[];
 }
 
-/** Local extension: harness tools read `scope` without a plugin-package change. */
-interface ScopedToolExecutionContext extends ToolExecutionContext {
-  readonly scope?: ExternalToolScope;
-}
-
-function toolContext(ctx: CommandContext,): ScopedToolExecutionContext | undefined {
+// ToolExecutionContext carries the typed `scope` (packages/plugins types).
+function toolContext(ctx: CommandContext, scope?: ExternalToolScope,): ToolExecutionContext | undefined {
   if (!ctx.db) { return undefined; }
+  const effectiveScope = scope ?? ctx.scope;
   return {
     db: ctx.db,
     actorId: ctx.userId ?? ctx.chatId,
     chatId: ctx.chatId,
-    ...(ctx.scope === undefined ? {} : { scope: ctx.scope, }),
+    // The principal-aware guard needs a root: a user principal is denied
+    // without one, so it only rides along when a scope was resolved.
+    ...(effectiveScope === undefined ? {} : {
+      scope: effectiveScope,
+      ...(ctx.principal === undefined ? {} : { principal: ctx.principal, }),
+    }),
   };
 }
 
@@ -143,7 +145,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     ctx: CommandContext,
     args: readonly string[],
   ): Promise<
-    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[] }
+    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[]; scope?: ExternalToolScope }
     | { ok: false; result: CommandResult }
   > => {
     const ref = ctx.namedArgs?.worktree;
@@ -171,14 +173,23 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       return { ok: false, result: worktreeRefusal(resolution.code, resolution.message,), };
     }
 
-    const rooted = deps.toolsForRoot ? deps.toolsForRoot(resolution.root,) : toolsForWorktree(resolution.root,);
+    const rooted = deps.toolsForRoot
+      ? deps.toolsForRoot(resolution.root,)
+      : toolsForWorktree(resolution.root, {}, { role: ctx.roleInChat ?? ctx.userRole, allowWrite: true, },);
+
     const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
     const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
     if (!rootedRtk || !rootedCtx) {
       return { ok: false, result: worktreeRefusal("worktree_denied", "worktree tools unavailable",), };
     }
 
-    return { ok: true, rtkTool: rootedRtk, ctxTool: rootedCtx, args: ctx.positionalArgs ?? args, };
+    return {
+      ok: true,
+      rtkTool: rootedRtk,
+      ctxTool: rootedCtx,
+      args: ctx.positionalArgs ?? args,
+      scope: { cwd: resolution.root, root: resolution.root, env: process.env, },
+    };
   };
 
   const rtk: CommandHandler = async (args, ctx,) => {
@@ -192,7 +203,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
 
     return formatResult(
       `rtk ${effective[0]}`,
-      await execute(invocation.rtkTool, { argv: [...effective,], }, toolContext(ctx,),),
+      await execute(invocation.rtkTool, { argv: [...effective,], }, toolContext(ctx, invocation.scope,),),
     );
   };
 
@@ -217,7 +228,11 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
 
     return formatResult(
       tool,
-      await execute(invocation.ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx,),),
+      await execute(
+        invocation.ctxTool,
+        { tool, args: parsed as Record<string, unknown>, },
+        toolContext(ctx, invocation.scope,),
+      ),
     );
   };
 
