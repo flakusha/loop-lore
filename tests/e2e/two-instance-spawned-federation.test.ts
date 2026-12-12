@@ -52,7 +52,7 @@ interface NodeinfoBody {
 
 interface SpawnedInstance {
   slug: string;
-  proc: Subprocess<"pipe", "pipe", "pipe">;
+  proc: Subprocess<"ignore", "pipe", "pipe">;
   log: { text: string };
   exited: { code: number | null };
   origin: string;
