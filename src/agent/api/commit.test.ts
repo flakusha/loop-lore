@@ -17,7 +17,7 @@ import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
-import { MAX_AGENT_PATCH_BYTES, } from "./commit";
+import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
 import { agentApiRoutes, } from "./router";
 import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
 
@@ -320,5 +320,10 @@ describe("POST /agent/commit", () => {
 
     expect(res.status,).toBe(200,);
     expect(seen.length,).toBe(1,);
+  });
+
+  test("the pinned runner surfaces a missing CLI as a nonzero result", async () => {
+    const res = await runPinnedGiwt({ cwd: root, command: "finalize", args: ["no-such-branch",], },);
+    expect(res.code,).not.toBe(0,);
   });
 });
