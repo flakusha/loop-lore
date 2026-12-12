@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * Mutable asset roots. With an explicit instance/XDG env the build and
- * compression outputs live under that instance's state dir, so two instances
- * (or worktrees) never race over the checkout's `dist/`. Without one, the
+ * Mutable asset roots. With an explicit instance/XDG env — or a non-default
+ * slug derived from the effective bind/PORT — the build and compression
+ * outputs live under that instance's state dir, so two instances (or
+ * worktrees) never race over the checkout's `dist/`. Without either, the
  * repo-local paths stay the default for existing installs.
  */
 import { join, resolve, } from "node:path";
-import { resolveInstanceDir, } from "../config/state-dir";
+import { DEFAULT_INSTANCE_SLUG, resolveInstanceDir, resolveInstanceSlugOrNull, } from "../config/state-dir";
 
 export interface AssetRoots {
   /** Repo root, used as the build's explicit cwd. */
@@ -29,8 +30,13 @@ export function resolveAssetRoots(env: NodeJS.ProcessEnv = process.env,): AssetR
   const repoRoot = resolve(import.meta.dir, "../..",);
   const sourceDocsDir = join(repoRoot, "docs", ".vitepress", "dist",);
   const explicit = env.LOOP_LORE_ASSET_OUTPUT_DIR;
+  // A derived (bind/PORT) slug also counts as per-instance: two instances
+  // differentiated only by config-file port share no state dir, so their
+  // build/compression outputs must not share `dist/` either.
+  const derivedSlug = resolveInstanceSlugOrNull(env,);
   const perInstance = env.LOOP_LORE_STATE_DIR !== undefined ||
-    env.LOOP_LORE_INSTANCE !== undefined || env.XDG_STATE_HOME !== undefined;
+    env.LOOP_LORE_INSTANCE !== undefined || env.XDG_STATE_HOME !== undefined ||
+    (derivedSlug !== null && derivedSlug !== DEFAULT_INSTANCE_SLUG);
 
   const baseDir = explicit
     ? resolve(explicit,)

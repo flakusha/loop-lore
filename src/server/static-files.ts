@@ -7,10 +7,17 @@ import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
 import { resolveAssetRoots, } from "./asset-roots";
 import { findCompressedVariant, getContentType, isCompressible, } from "./static-mime";
 
-const ASSET_ROOTS = resolveAssetRoots();
-export const DOCS_PATH = ASSET_ROOTS.docsDir;
+// Resolved per request, not at module load: the effective bind (which can
+// derive a per-instance slug from the config port) is only stored during
+// boot, after imports. A module-load snapshot would keep serving the
+// checkout's `dist/` while compression writes per-instance assets.
+function publicDir(): string {
+  return resolveAssetRoots().publicDir;
+}
 
-const PUBLIC_DIR = ASSET_ROOTS.publicDir;
+function docsDir(): string {
+  return resolveAssetRoots().docsDir;
+}
 
 /**
  * @param dir - directory to enumerate
@@ -151,7 +158,8 @@ export function handleDocsRequest(
     docPath += "index.html";
   }
 
-  let fullPath = normalize(join(DOCS_PATH, docPath,),);
+  const docsPath = docsDir();
+  let fullPath = normalize(join(docsPath, docPath,),);
 
   if (!existsSync(fullPath,)) {
     const htmlPath = `${fullPath}.html`;
@@ -160,9 +168,9 @@ export function handleDocsRequest(
     }
   }
 
-  // Path traversal guard: must be under DOCS_PATH with trailing separator
-  const docsPathWithSlash = `${DOCS_PATH}/`;
-  if (fullPath !== DOCS_PATH && !fullPath.startsWith(docsPathWithSlash,)) {
+  // Path traversal guard: must be under the docs dir with trailing separator
+  const docsPathWithSlash = `${docsPath}/`;
+  if (fullPath !== docsPath && !fullPath.startsWith(docsPathWithSlash,)) {
     return new Response("Documentation not found", { status: 404, },);
   }
 
@@ -196,7 +204,7 @@ export function createNonApiHandler(
     const docsResult = handleDocsRequest(url, request, docs,);
     if (docsResult) { return docsResult; }
 
-    const fullPath = resolvePublicFilePath(PUBLIC_DIR, url.pathname === "/" ? "index.html" : url.pathname,);
+    const fullPath = resolvePublicFilePath(publicDir(), url.pathname === "/" ? "index.html" : url.pathname,);
     if (!fullPath) { return new Response("Not found", { status: 404, },); }
 
     const ext = fullPath.split(".",).pop()?.toLowerCase();
