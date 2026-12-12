@@ -4,6 +4,7 @@
 import { describe, expect, test, } from "bun:test";
 import { mkdtempSync, realpathSync, } from "node:fs";
 import { tmpdir, } from "node:os";
+import type { ToolExecutionContext, } from "../plugins/types";
 import type { AstGrepExecution, AstGrepExecutionResult, } from "./ast-grep-cli";
 import {
   AST_GREP_REWRITE,
@@ -13,6 +14,7 @@ import {
   createAstGrepRewriteTool,
   createAstGrepSearchTool,
 } from "./ast-grep-tools";
+import type { ExternalToolScope, } from "./tool-scope";
 
 function fake() {
   const calls: AstGrepExecution[] = [];
@@ -23,6 +25,11 @@ function fake() {
       return { stdout: "", exitCode: 0, };
     },
   };
+}
+
+/** Scope-carrying ctx: production callers attach scope structurally (see externalToolScope). */
+function scopedCtx(scope: ExternalToolScope,): ToolExecutionContext {
+  return { scope, } as unknown as ToolExecutionContext;
 }
 
 describe("ast-grep tool definitions", () => {
@@ -52,7 +59,7 @@ describe("ast-grep tool definitions", () => {
     const backend = fake();
     const outside = mkdtempSync(tmpdir() + "/ast-outside-",);
     const tool = createAstGrepSearchTool({ execute: backend.execute, cwd: process.cwd(), },);
-    const result = await tool.handler({ pattern: "x", }, { scope: { cwd: outside, root: process.cwd(), env: {}, }, },);
+    const result = await tool.handler({ pattern: "x", }, scopedCtx({ cwd: outside, root: process.cwd(), env: {}, },),);
 
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("escapes the allowed root",);
@@ -63,7 +70,7 @@ describe("ast-grep tool definitions", () => {
     const backend = fake();
     const root = process.cwd();
     const tool = createAstGrepSearchTool({ execute: backend.execute, cwd: "/other", },);
-    const result = await tool.handler({ pattern: "x", }, { scope: { cwd: root, root, env: {}, }, },);
+    const result = await tool.handler({ pattern: "x", }, scopedCtx({ cwd: root, root, env: {}, },),);
 
     expect(result.isError,).toBeUndefined();
     expect(backend.calls()[0]?.cwd,).toBe(realpathSync(root,),);
@@ -73,9 +80,10 @@ describe("ast-grep tool definitions", () => {
     const backend = fake();
     const outside = mkdtempSync(tmpdir() + "/ast-outside-",);
     const tool = createAstGrepRewriteTool({ execute: backend.execute, cwd: process.cwd(), },);
-    const result = await tool.handler({ pattern: "x", rewrite: "y", }, {
-      scope: { cwd: outside, root: process.cwd(), env: {}, },
-    },);
+    const result = await tool.handler(
+      { pattern: "x", rewrite: "y", },
+      scopedCtx({ cwd: outside, root: process.cwd(), env: {}, },),
+    );
 
     expect(result.isError,).toBe(true,);
     expect(result.content,).toContain("escapes the allowed root",);
