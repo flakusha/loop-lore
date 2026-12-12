@@ -4,7 +4,17 @@
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import { safeFetch, } from "../../utils";
 import type { FetchResult, SafeFetchOptions, } from "../../utils/safe-fetch/types";
-import { buildResult, doFetch, loadRunDetail, loadRuns, loadStats, loadUsage, postAction, setFetch, } from "./api";
+import {
+  buildResult,
+  doFetch,
+  loadReports,
+  loadRunDetail,
+  loadRuns,
+  loadStats,
+  loadUsage,
+  postAction,
+  setFetch,
+} from "./api";
 import type { HarnessProfileUsage, HarnessRunDetail, } from "./types";
 
 interface CallRecord {
@@ -266,6 +276,44 @@ describe("loadStats", () => {
 
     await loadRunDetail("abc?def", undefined,);
     expect(calls[0]!.url,).toContain("abc%3Fdef",);
+  });
+});
+
+describe("loadReports", () => {
+  beforeEach(() => {
+    calls = [];
+  },);
+
+  it("calls GET /api/v1/harness/reports with limit=50", async () => {
+    const mockResult: FetchResult<{ items: unknown[]; total: number }> = {
+      ok: true,
+      data: { items: [], total: 0, },
+      status: 200,
+      headers: new Headers(),
+    };
+
+    setFetch(makeMockSafeFetch(mockResult,) as Parameters<typeof setFetch>[0],);
+    await loadReports(undefined,);
+    expect(calls.length,).toBe(1,);
+    expect(calls[0]!.url,).toBe("/api/v1/harness/reports",);
+    expect(calls[0]!.limit,).toBe(50,);
+  });
+
+  it("returns ok result with report rows on success", async () => {
+    const mockResult: FetchResult<{ items: { ts: string; tool: string }[]; total: number }> = {
+      ok: true,
+      data: { items: [{ ts: "2026-12-12T00:00:00Z", tool: "bash", },], total: 1, },
+      status: 200,
+      headers: new Headers(),
+    };
+
+    setFetch(makeMockSafeFetch(mockResult,) as Parameters<typeof setFetch>[0],);
+    const result = await loadReports(undefined,);
+    expect(result.ok,).toBe(true,);
+    if (result.ok) {
+      expect(result.data.total,).toBe(1,);
+      expect(result.data.items[0]?.tool,).toBe("bash",);
+    }
   });
 });
 
