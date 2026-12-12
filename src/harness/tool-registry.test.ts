@@ -56,6 +56,8 @@ describe("tool registry filtering", () => {
     // Write tools declare minRole member: a guest is denied them even with
     // an explicit allowWrite grant; read-only entries stay guest-visible.
     expect(names("guest",),).toEqual(["rtk_run", "web_search", "ast_grep_search", "skills",],);
+    expect(names("guest",),).not.toContain("memory_recall",);
+    expect(names("guest",),).not.toContain("memory_remember",);
     expect(names("guest",),).not.toContain("ctx_call",);
     expect(names(null,),).toEqual(names("guest",),);
   });
@@ -188,6 +190,8 @@ describe("worktree tool factory", () => {
       "ast_grep_search",
       "ast_grep_rewrite",
       "skills",
+      "memory_recall",
+      "memory_remember",
     ],);
 
     await tools[0]!.handler({ argv: ["status",], },);

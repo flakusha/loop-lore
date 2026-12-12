@@ -54,13 +54,34 @@ export async function storeHarnessRunSummary(
   chatId: string,
   record: HarnessRunRecord,
 ): Promise<string | null> {
-  const content = formatExecRunSummary(record,);
+  return storeHarnessMemory(db, actorId, chatId, formatExecRunSummary(record,), record.tools,);
+}
+
+/**
+ * Store one harness-scoped memory for a chat (the write half of the
+ * harness memory tools; run summaries store through the same path).
+ * @param db - database
+ * @param actorId - harness actor (viewer + owner)
+ * @param chatId - consuming chat (the isolation boundary)
+ * @param content - memory text (non-empty after trim)
+ * @param keywords - optional keyword tags
+ * @returns the new/existing row id, or null when content is blank
+ */
+export async function storeHarnessMemory(
+  db: Kysely<DB>,
+  actorId: string,
+  chatId: string,
+  content: string,
+  keywords: readonly string[] = [],
+): Promise<string | null> {
+  const text = content.trim();
+  if (text === "") { return null; }
   try {
     const existing = await db
       .selectFrom("actor_memories",)
       .select("id",)
       .where("actor_id", "=", actorId,)
-      .where("content", "=", content,)
+      .where("content", "=", text,)
       .executeTakeFirst();
 
     if (existing) { return existing.id; }
@@ -71,11 +92,11 @@ export async function storeHarnessRunSummary(
       .values({
         id,
         actor_id: actorId,
-        content,
+        content: text,
         memory_type: "episodic",
         confidence: 1,
         importance: 0.5,
-        keywords: jsonStringifyOr(record.tools,),
+        keywords: jsonStringifyOr([...keywords,],),
         source_chat_id: chatId,
         source_message_id: null,
         source_message_ids: jsonStringifyOr([],),

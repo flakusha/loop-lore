@@ -42,6 +42,12 @@ import {
   VENDOR_COMMANDS,
 } from "./external-tools";
 import {
+  MEMORY_RECALL,
+  MEMORY_REMEMBER,
+  memoryRecallTool,
+  memoryRememberTool,
+} from "./memory-tools";
+import {
   createSandboxRunTool,
   createWebSearchTool,
   type McpToolCaller,
@@ -170,6 +176,26 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     discoveryOnly: false,
     vendor: null,
   },
+  {
+    name: MEMORY_RECALL,
+    domain: "memory",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
+  {
+    name: MEMORY_REMEMBER,
+    domain: "memory",
+    cost: "free",
+    sideEffects: "write",
+    minRole: ChatParticipantRole.Member,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
 ];
 
 /** Filter inputs shared by registry queries. */
@@ -246,6 +272,8 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [AST_GREP_SEARCH]: astGrepSearchTool,
   [AST_GREP_REWRITE]: astGrepRewriteTool,
   [SKILLS]: skillsTool,
+  [MEMORY_RECALL]: memoryRecallTool,
+  [MEMORY_REMEMBER]: memoryRememberTool,
 };
 
 /**
@@ -271,6 +299,8 @@ export function toolsForWorktree(
     [AST_GREP_SEARCH, createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),],
     [AST_GREP_REWRITE, createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),],
     [SKILLS, createSkillsTool({ root, },),],
+    [MEMORY_RECALL, memoryRecallTool,],
+    [MEMORY_REMEMBER, memoryRememberTool,],
   ];
 
   return built.filter(([name,],) => visible.has(name,)).map(([, tool,],) => tool);

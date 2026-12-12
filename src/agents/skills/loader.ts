@@ -157,7 +157,7 @@ export async function loadSkillDocument(options: LoadSkillOptions,): Promise<Ski
   const fs = options.fs ?? skillFs;
   const { items, } = await loadSkillCatalog(options,);
   const summary = items.find((skill,) => skill.name === options.name);
-  if (!summary) { return undefined; }
+  if (!summary || summary.trust.quarantined) { return undefined; }
   const frontmatter = parseFrontmatter(await fs.readText(summary.path,),);
   return {
     ...summary,
@@ -184,6 +184,10 @@ export async function readSkillFile(options: ReadSkillFileOptions,): Promise<str
   const { items, } = await loadSkillCatalog(options,);
   const summary = items.find((skill,) => skill.name === options.name);
   if (!summary) { throw new Error(`unknown skill "${options.name}"`,); }
+  if (summary.trust.quarantined) {
+    throw new Error(`skill "${options.name}" is quarantined; acknowledge ${skillKey(summary,)}`,);
+  }
+
   const dir = dirname(summary.path,);
   const target = resolve(dir, options.file,);
   const assertInside = (base: string, candidate: string,): void => {

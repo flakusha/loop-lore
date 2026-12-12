@@ -209,7 +209,7 @@ describe("role gate", () => {
 
   test("the write-classified tools are ctx_call and sandbox_run", () => {
     const writers = TOOL_REGISTRY.filter((entry,) => entry.sideEffects === "write").map((entry,) => entry.name);
-    expect(writers,).toEqual(["ctx_call", "sandbox_run", "ast_grep_rewrite",],);
+    expect(writers,).toEqual(["ctx_call", "sandbox_run", "ast_grep_rewrite", "memory_remember",],);
   });
 
   test("the catalog lines carry both names and no schema", () => {
