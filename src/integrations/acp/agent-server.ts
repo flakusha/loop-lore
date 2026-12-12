@@ -26,8 +26,10 @@
  */
 
 import { sql, } from "kysely";
+import { WIRE_EFFORT_LEVELS, } from "../../aux-pipeline/effort-levels";
 import { APP_VERSION, } from "../../config/constants";
 import { safeJsonParse, safeJsonStringify, } from "../../utils";
+import { EFFORT_CONFIG_IDS, } from "../harness/acp-session-control";
 import { runFacadeOp, } from "../loop-lore-facade/registry";
 import type { FacadeRegistry, } from "../loop-lore-facade/registry";
 import type { FacadeContext, } from "../loop-lore-facade/types";
@@ -92,6 +94,7 @@ interface AcpSession {
   additionalDirectories: string[];
   modeId: string | null;
   modelId: string | null;
+  effortId: string | null;
 }
 
 /** Stored session shape; the row carries no client-supplied identity. */
@@ -101,6 +104,7 @@ interface AcpSessionRow {
   additional_directories: string;
   mode_id: string | null;
   model_id: string | null;
+  effort_id: string | null;
 }
 
 /**
@@ -118,6 +122,7 @@ function toSession(row: AcpSessionRow,): AcpSession {
       : [],
     modeId: row.mode_id,
     modelId: row.model_id,
+    effortId: row.effort_id,
   };
 }
 
@@ -183,14 +188,22 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       .flatMap((provider,) => [provider.model, ...Object.keys(provider.models ?? {},),]),),
   ];
 
-  const configOptionsFor = (modelId: string | null,) =>
-    allowedModelIds.length === 0 ? [] : [{
+  const configOptionsFor = (modelId: string | null, effortId: string | null,) => [
+    ...(allowedModelIds.length === 0 ? [] : [{
       id: "model",
       name: "Model",
       type: "select" as const,
       currentValue: modelId ?? allowedModelIds[0] ?? "",
       options: allowedModelIds.map((value,) => ({ value, name: value, })),
-    },];
+    },]),
+    {
+      id: "effort",
+      name: "Reasoning effort",
+      type: "select" as const,
+      currentValue: effortId ?? WIRE_EFFORT_LEVELS[0] ?? "none",
+      options: WIRE_EFFORT_LEVELS.map((value,) => ({ value, name: value, })),
+    },
+  ];
 
   const send = (message: unknown,): void => {
     deps.write(message,);
@@ -319,9 +332,10 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
           additional_directories: serializedDirectories.ok ? serializedDirectories.value : "[]",
           mode_id: null,
           model_id: null,
+          effort_id: null,
         },).execute();
 
-        respond(id, { sessionId, configOptions: configOptionsFor(null,), },);
+        respond(id, { sessionId, configOptions: configOptionsFor(null, null,), },);
         return;
       }
 
@@ -342,6 +356,7 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
               additionalDirectories: session.additionalDirectories,
               modeId: session.modeId,
               modelId: session.modelId,
+              effortId: session.effortId,
             };
           },),
         },);
@@ -423,25 +438,38 @@ export function createAcpAgentHandler(deps: AcpAgentDeps,): (line: string,) => P
       case "session/set_config_option": {
         const resolved = await resolveSession(id, params,);
         if (resolved === undefined) { return; }
-        const { sessionId, } = resolved;
+        const { sessionId, session, } = resolved;
 
         const configId = typeof params.configId === "string" ? params.configId : "";
         const value = typeof params.value === "string" ? params.value : "";
-        if (!(MODEL_CONFIG_IDS as readonly string[]).includes(configId,) || !allowedModelIds.includes(value,)) {
-          fail(id, ACP_ERRORS.invalidParams, `unsupported config option "${configId}" value "${value}"`, {
-            allowedConfigIds: MODEL_CONFIG_IDS,
-            allowedValues: allowedModelIds,
-          },);
+        const effortValues: readonly string[] = WIRE_EFFORT_LEVELS;
+        if ((MODEL_CONFIG_IDS as readonly string[]).includes(configId,) && allowedModelIds.includes(value,)) {
+          await database.updateTable("acp_sessions",).set({ model_id: value, },)
+            .where("id", "=", sessionId,)
+            .where("owner_key", "=", ownerKey,)
+            .execute();
 
+          respond(id, { configOptions: configOptionsFor(value, session.effortId,), },);
           return;
         }
 
-        await database.updateTable("acp_sessions",).set({ model_id: value, },)
-          .where("id", "=", sessionId,)
-          .where("owner_key", "=", ownerKey,)
-          .execute();
+        // Effort parity with the outbound adapter: the same config ids and the
+        // same shared wire vocabulary, persisted on the session.
+        if (EFFORT_CONFIG_IDS.has(configId.toLowerCase(),) && effortValues.includes(value,)) {
+          await database.updateTable("acp_sessions",).set({ effort_id: value, },)
+            .where("id", "=", sessionId,)
+            .where("owner_key", "=", ownerKey,)
+            .execute();
 
-        respond(id, { configOptions: configOptionsFor(value,), },);
+          respond(id, { configOptions: configOptionsFor(session.modelId, value,), },);
+          return;
+        }
+
+        fail(id, ACP_ERRORS.invalidParams, `unsupported config option "${configId}" value "${value}"`, {
+          allowedConfigIds: [...MODEL_CONFIG_IDS, ...EFFORT_CONFIG_IDS,],
+          allowedValues: EFFORT_CONFIG_IDS.has(configId.toLowerCase(),) ? [...effortValues,] : allowedModelIds,
+        },);
+
         return;
       }
 
