@@ -113,6 +113,33 @@ describe("federation-peer-save — savePeer", () => {
     await db.destroy();
   });
 
+  test("a peer origin that is this instance is rejected before probing", async () => {
+    const { db, } = await createTestDb();
+    let probes = 0;
+    const countingFetch: PeerProbeFetch = async () => {
+      probes++;
+      return { ok: true, status: 200, body: { instanceId: "peer-1", workloadClasses: [PeerWorkloadClass.Chat,], }, };
+    };
+    const base = optsFor(db, countingFetch,);
+    const opts: AdminFederationRouteOpts = {
+      ...base,
+      config: {
+        ...testConfig(),
+        server: { host: "127.0.0.1", port: 4010, },
+      } as unknown as Config,
+    };
+
+    const res = await savePeer(opts, "admin-1", { origin: LOOPBACK, sharedToken: "tok", },);
+
+    expect(res.status,).toBe(400,);
+    const body = await res.json() as { data?: { reason?: string } };
+    expect(body.data?.reason,).toBe("self_peer",);
+    expect(probes,).toBe(0,);
+    const peers = await db.selectFrom("mesh_peers",).selectAll().execute();
+    expect(peers,).toHaveLength(0,);
+    await db.destroy();
+  });
+
   test("an instance kind outside the enum is refused", async () => {
     const { db, } = await createTestDb();
     const res = await savePeer(optsFor(db,), "admin-1", { origin: REMOTE, instanceKind: "nope", },);

@@ -27,7 +27,8 @@ export type PeerWorkloadRejection =
   | "auth_mode_mismatch"
   | "loopback_without_token"
   | "workload_trust_without_token"
-  | "duplicate_origin";
+  | "duplicate_origin"
+  | "self_peer";
 
 /** Typed rejection from the peer workload save path. Carries no secret. */
 export class PeerWorkloadValidationError extends Error {
@@ -40,6 +41,39 @@ export class PeerWorkloadValidationError extends Error {
   constructor(public readonly reason: PeerWorkloadRejection, message: string,) {
     super(message,);
   }
+}
+
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "::1",];
+
+/**
+ * Every canonical origin that names the same loopback endpoint as `origin`:
+ * the origin itself plus the same scheme/port on each loopback hostname
+ * spelling (localhost / 127.0.0.1 / [::1]). A non-loopback origin has only
+ * itself. Used by the self-peer guard, where "this instance" may be
+ * advertised under any of the spellings.
+ * @param origin Candidate self origin (any spelling)
+ * @returns Canonical self aliases including the origin itself
+ */
+export function selfOriginAliases(origin: string,): string[] {
+  const canonical = canonicalOrigin(origin,);
+  if (canonical === null) { return []; }
+  let url: URL;
+  try {
+    url = new URL(canonical,);
+  } catch {
+    return [canonical,];
+  }
+  const bare = url.hostname.replace(/^\[/, "",).replace(/\]$/, "",);
+  if (!LOOPBACK_HOSTS.includes(bare,)) { return [canonical,]; }
+  const aliases = [canonical,];
+  for (const host of LOOPBACK_HOSTS) {
+    if (host === bare) { continue; }
+    const variant = new URL(url,);
+    variant.hostname = host;
+    const rewritten = canonicalOrigin(variant.toString(),);
+    if (rewritten !== null) { aliases.push(rewritten,); }
+  }
+  return aliases;
 }
 
 /**
@@ -129,6 +163,25 @@ export function derivedLinkKind(origin: unknown,): PeerLinkKind | null {
 }
 
 /**
+ * Reject a peer origin that names this instance itself (any loopback
+ * hostname spelling of a self origin counts).
+ * @param origin Canonical peer origin
+ * @param selfOrigins This instance's own origins (any spelling)
+ * @throws {PeerWorkloadValidationError} With reason `self_peer`
+ */
+function assertNotSelfPeer(origin: string, selfOrigins: readonly string[] | undefined,): void {
+  if (selfOrigins === undefined) { return; }
+  for (const candidate of selfOrigins) {
+    if (selfOriginAliases(candidate,).includes(origin,)) {
+      throw new PeerWorkloadValidationError(
+        "self_peer",
+        `peer origin is this instance itself: ${origin}`,
+      );
+    }
+  }
+}
+
+/**
  * Validate and default a peer workload save.
  *
  * Rejects (in order): a non-http(s) origin, an `allowed_workload_classes`
@@ -140,10 +193,15 @@ export function derivedLinkKind(origin: unknown,): PeerLinkKind | null {
  * `auth_kind` — TLS/SPKI trust is an additional outbound layer, never the
  * authentication.
  * @param input
+ * @param options.selfOrigins This instance's own origins; a matching peer
+ *        origin is rejected as `self_peer`
  * @returns {ValidatedPeerWorkload}
  * @throws {PeerWorkloadValidationError}
  */
-export function validatePeerWorkloadSave(input: PeerWorkloadSave,): ValidatedPeerWorkload {
+export function validatePeerWorkloadSave(
+  input: PeerWorkloadSave,
+  options?: { selfOrigins?: readonly string[] },
+): ValidatedPeerWorkload {
   const origin = canonicalOrigin(input.origin,);
   if (origin === null) {
     throw new PeerWorkloadValidationError(
@@ -158,6 +216,8 @@ export function validatePeerWorkloadSave(input: PeerWorkloadSave,): ValidatedPee
   if (linkKind === null) {
     throw new PeerWorkloadValidationError("invalid_origin", `peer origin is unusable: ${origin}`,);
   }
+
+  assertNotSelfPeer(origin, options?.selfOrigins,);
 
   const authMode = input.authMode ??
     (linkKind === LinkKind.Loopback ? AuthMode.HostLocal : AuthMode.Tls);

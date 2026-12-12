@@ -24,12 +24,14 @@
 
 import { PEER_INSTANCE_KINDS, PEER_WORKLOAD_CLASSES, PeerLinkKind, } from "../../db/enums";
 import { setPeerState, } from "../../federation/coordinator";
+import { publicOriginOf, } from "../../federation/gossip";
 import { canonicalOrigin, } from "../../federation/peer-fetch";
 import { type PeerProbeFetch, probePeerHealth, } from "../../federation/peer-health-probe";
 import { savePeerWorkload, } from "../../federation/peer-registry";
 import {
   derivedLinkKind,
   PeerWorkloadValidationError,
+  selfOriginAliases,
   validatePeerWorkloadSave,
 } from "../../federation/peer-registry-validation";
 import { getChildLogger, } from "../../logger";
@@ -105,6 +107,10 @@ export async function savePeer(
   // rules) and the duplicate-origin read are local, so run them before any DNS
   // lookup or live probe — invalid input must never trigger network I/O.
   // `savePeerWorkload` re-runs the same validator below.
+  const selfOrigins = opts.config.server === undefined
+    ? []
+    : selfOriginAliases(publicOriginOf(opts.config.server,),);
+
   try {
     validatePeerWorkloadSave({
       origin,
@@ -114,7 +120,7 @@ export async function savePeer(
       allowedWorkloadClasses: (body.allowedWorkloadClasses ?? []).filter(isWorkloadClass,),
       stickyEnabled: body.stickyEnabled === true,
       sharedToken: body.sharedToken ?? null,
-    },);
+    }, { selfOrigins, },);
   } catch (error: unknown) {
     if (error instanceof PeerWorkloadValidationError) { return peerErrorResponse(error,); }
     throw error;
@@ -169,6 +175,7 @@ export async function savePeer(
       stickyEnabled: body.stickyEnabled === true,
       sharedToken: body.sharedToken ?? null,
       encryptionKey: opts.encryptionKey,
+      selfOrigins,
     },);
   } catch (error: unknown) {
     if (error instanceof PeerWorkloadValidationError) { return peerErrorResponse(error,); }

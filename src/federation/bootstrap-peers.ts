@@ -19,8 +19,9 @@ import type { Db, } from "../db";
 import type { PeerAuthMode, } from "../db/enums";
 import { getChildLogger, } from "../logger";
 import { upsertPeer, } from "./coordinator";
+import { publicOriginOf, } from "./gossip";
 import { canonicalOrigin, } from "./peer-fetch";
-import { PeerWorkloadValidationError, validatePeerWorkloadSave, } from "./peer-registry-validation";
+import { PeerWorkloadValidationError, selfOriginAliases, validatePeerWorkloadSave, } from "./peer-registry-validation";
 
 /** Encrypted bootstrap token plus its derived auth mode. */
 interface BootstrapToken {
@@ -101,6 +102,10 @@ export async function bootstrapPeersFromConfig({
 },): Promise<string[]> {
   if (config.federation?.enabled !== true) { return []; }
 
+  const selfOrigins = new Set<string>(
+    config.server === undefined ? [] : selfOriginAliases(publicOriginOf(config.server,),),
+  );
+
   const federation: FederationConfig = config.federation;
   const written: string[] = [];
   for (const [index, peer,] of federation.peers.entries()) {
@@ -109,6 +114,15 @@ export async function bootstrapPeersFromConfig({
       getChildLogger("federation/bootstrap-peers",)?.warn(
         "configured peer origin is not an http(s) URL — skipped",
         { index, },
+      );
+
+      continue;
+    }
+
+    if (selfOrigins.has(origin,)) {
+      getChildLogger("federation/bootstrap-peers",)?.warn(
+        "configured peer origin is this instance itself — skipped",
+        { origin, },
       );
 
       continue;

@@ -64,6 +64,8 @@ export interface WorkloadPeer {
 export interface PeerWorkloadSaveRequest extends PeerWorkloadSave {
   /** `config.byoKey.encryptionKey` — the same secret the BYOK store uses. */
   encryptionKey: string;
+  /** This instance's own origins; matching peers are rejected (`self_peer`). */
+  selfOrigins?: readonly string[];
 }
 
 /**
@@ -144,8 +146,8 @@ export async function savePeerWorkload(
   database: Kysely<DB>,
   request: PeerWorkloadSaveRequest,
 ): Promise<WorkloadPeer> {
-  const { encryptionKey, ...save } = request;
-  const validated = validatePeerWorkloadSave(save,);
+  const { encryptionKey, selfOrigins, ...save } = request;
+  const validated = validatePeerWorkloadSave(save, { selfOrigins, },);
 
   const encoded = safeJsonStringify(validated.allowedWorkloadClasses,);
   if (!encoded.ok) { throw new Error("peer workload classes not serializable",); }
