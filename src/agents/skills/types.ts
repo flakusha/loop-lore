@@ -33,6 +33,16 @@ export interface SkillFs {
   /** Immediate children; symlinks are named but never followed. */
   listEntries(path: string,): Promise<readonly SkillFsEntry[]>;
   readText(path: string,): Promise<string>;
+  /**
+   * File size in bytes. When absent, byte/token budgets are applied only
+   * after the whole file has been read.
+   */
+  stat?(path: string,): Promise<{ size: number }>;
+  /**
+   * Canonical path with symlinks resolved. When absent, containment checks
+   * are lexical only (a symlink inside a directory can escape it).
+   */
+  realpath?(path: string,): Promise<string>;
 }
 
 /** Trust decision attached to one discovered skill. */

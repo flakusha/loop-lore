@@ -101,4 +101,29 @@ describe("context file discovery", () => {
     expect(result.files,).toEqual([],);
     expect(result.dropped,).toBe(1,);
   });
+
+  test("an oversized file is dropped without being read", async () => {
+    const read: string[] = [];
+    const fs: SkillFs = {
+      listEntries: async (path: string,) =>
+        path === ROOT ? [{ name: "AGENTS.md", isDirectory: false, isFile: true, },] : [],
+      stat: async () => ({ size: 1_000_000, }),
+      readText: async (path: string,) => {
+        read.push(path,);
+        return "x";
+      },
+    };
+
+    const result = await discoverContextFiles({
+      root: ROOT,
+      targets: [".",],
+      maxBytes: 16,
+      maxTokens: 100,
+      fs,
+    },);
+
+    expect(read,).toEqual([],);
+    expect(result.files,).toEqual([],);
+    expect(result.dropped,).toBe(1,);
+  });
 });

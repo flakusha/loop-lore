@@ -50,6 +50,8 @@ export const skillFs: SkillFs = {
     }
   },
   readText: (path: string,) => fs.readFile(path, "utf8",),
+  stat: async (path: string,) => ({ size: (await fs.stat(path,)).size, }),
+  realpath: (path: string,) => fs.realpath(path,),
 };
 
 /**
@@ -184,9 +186,20 @@ export async function readSkillFile(options: ReadSkillFileOptions,): Promise<str
   if (!summary) { throw new Error(`unknown skill "${options.name}"`,); }
   const dir = dirname(summary.path,);
   const target = resolve(dir, options.file,);
-  const inside = relative(dir, target,);
-  if (inside === "" || inside.startsWith("..",) || isAbsolute(inside,)) {
-    throw new Error("skill file path escapes the skill directory",);
+  const assertInside = (base: string, candidate: string,): void => {
+    const inside = relative(base, candidate,);
+    if (inside === "" || inside.startsWith("..",) || isAbsolute(inside,)) {
+      throw new Error("skill file path escapes the skill directory",);
+    }
+  };
+
+  assertInside(dir, target,);
+  // Lexical containment cannot see symlinks: a link inside the skill dir can
+  // point anywhere. Re-check the resolved target when the fs can resolve.
+  if (fs.realpath) {
+    const realDir = await fs.realpath(dir,);
+    const realTarget = await fs.realpath(target,);
+    assertInside(realDir, realTarget,);
   }
 
   return fs.readText(target,);

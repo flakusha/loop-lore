@@ -125,6 +125,17 @@ export async function discoverContextFiles(
   let dropped = 0;
 
   for (const [path,] of ordered) {
+    // Skip a file that cannot fit before reading it: reading first would
+    // materialize the whole payload (plus a second UTF-8 copy) only to drop
+    // it. Sizes are bytes; the token estimate is an upper bound (chars ≤ bytes).
+    if (fs.stat) {
+      const { size, } = await fs.stat(path,);
+      if (bytes + size > maxBytes || tokens + Math.ceil(size / 4,) > maxTokens) {
+        dropped += 1;
+        continue;
+      }
+    }
+
     const content = await fs.readText(path,);
     const hash = createHash("sha256",).update(content,).digest("hex",);
     if (hashes.has(hash,)) { continue; }

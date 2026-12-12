@@ -3,7 +3,9 @@
 
 /** Discovery precedence, quarantine and validation tests — no real FS. */
 import { describe, expect, test, } from "bun:test";
-import { loadSkillCatalog, loadSkillDocument, } from "./loader";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
+import path from "node:path";
+import { loadSkillCatalog, loadSkillDocument, readSkillFile, } from "./loader";
 import type { SkillFs, SkillFsEntry, } from "./types";
 
 const ROOT = "/root";
@@ -110,5 +112,29 @@ describe("cross-vendor skill discovery", () => {
     const document = await loadSkillDocument({ root: ROOT, fs, name: "demo", },);
     expect(document?.body,).toContain("Body demo.",);
     expect(document?.tools,).toEqual([],);
+  });
+});
+
+describe("readSkillFile containment", () => {
+  test("refuses a symlink that escapes the skill directory", async () => {
+    const root = mkdtempSync(path.join(process.cwd(), ".tmp", "skill-root-",),);
+    const skillDir = path.join(root, ".agents", "skills", "demo",);
+    try {
+      mkdirSync(skillDir, { recursive: true, },);
+      writeFileSync(path.join(skillDir, "SKILL.md",), skill("demo", "demo skill",),);
+      writeFileSync(path.join(root, "secret.txt",), "outside",);
+      symlinkSync(path.join(root, "secret.txt",), path.join(skillDir, "notes",),);
+
+      let error: unknown;
+      try {
+        await readSkillFile({ root, name: "demo", file: "notes", },);
+      } catch (caught) {
+        error = caught;
+      }
+
+      expect(String(error,),).toContain("escapes the skill directory",);
+    } finally {
+      rmSync(root, { recursive: true, force: true, },);
+    }
   });
 });
