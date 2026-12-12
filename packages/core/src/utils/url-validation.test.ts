@@ -1,5 +1,12 @@
 import { describe, expect, it, } from "bun:test";
-import { isMetadataTarget, validateFetchUrl, validateProviderUrl, validateProviderUrls, } from "./url-validation";
+import {
+  DNS_TIMEOUT_MS,
+  isMetadataTarget,
+  validateFetchUrl,
+  validateProviderUrl,
+  validateProviderUrls,
+} from "./url-validation";
+import { isLocalIPv4, isLocalIPv6, } from "./url-validation-ip";
 
 describe("url-validation (real logic)", () => {
   it("allows 127.0.0.1 by default", () => {
@@ -237,5 +244,28 @@ describe("validateFetchUrl (server-side fetch of a user-supplied URL)", () => {
     },);
 
     expect(r.ok,).toBe(true,);
+  });
+});
+
+describe("ip classification helpers + DNS timeout budget", () => {
+  it("classifies local IPv4 ranges", () => {
+    expect(isLocalIPv4("127.0.0.1",),).toBe(true,);
+    expect(isLocalIPv4("10.0.0.5",),).toBe(true,);
+    expect(isLocalIPv4("172.16.0.1",),).toBe(true,);
+    expect(isLocalIPv4("192.168.1.1",),).toBe(true,);
+    expect(isLocalIPv4("169.254.169.254",),).toBe(true,);
+    expect(isLocalIPv4("8.8.8.8",),).toBe(false,);
+  });
+
+  it("classifies local IPv6 ranges", () => {
+    expect(isLocalIPv6("::1",),).toBe(true,);
+    expect(isLocalIPv6("fe80::1",),).toBe(true,);
+    expect(isLocalIPv6("fd00::1",),).toBe(true,);
+    expect(isLocalIPv6("[::1]",),).toBe(true,);
+    expect(isLocalIPv6("2606:4700:4700::1111",),).toBe(false,);
+  });
+
+  it("defaults the DNS timeout budget to 5s", () => {
+    expect(DNS_TIMEOUT_MS,).toBe(5_000,);
   });
 });
