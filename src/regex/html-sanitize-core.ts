@@ -199,11 +199,12 @@ export const DANGEROUS_TAGS =
  *
  * Strip-to-fixpoint: each pass only removes, but removal can REASSEMBLE
  * fresh markup from adjacent fragments (`<scr<style>ipt>` → `<script>`),
- * so a single pass is not safe. Re-apply until the output is stable (or a
- * small bounded cap — every pass strictly shrinks a non-empty change, so
- * the loop terminates; the cap is defense against adversarial oscillation
- * beyond that argument, never a silent accept). The result contains no
- * dangerous tags and is idempotent by construction.
+ * so a single pass is not safe. Re-apply until the output is stable. Every
+ * changing pass strictly shrinks the input, so the budget is derived from the
+ * input length and cannot be exhausted with a still-changing result; if it
+ * ever is, the sanitizer fails closed (returns empty) rather than accepting
+ * reassembled markup. The result contains no dangerous tags and is idempotent
+ * by construction.
  * @param html Raw HTML to sanitize.
  * @returns Sanitized HTML with dangerous patterns stripped.
  */
