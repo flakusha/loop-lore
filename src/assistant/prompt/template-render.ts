@@ -159,6 +159,9 @@ export async function assembleFromTemplate(
     droppedSections: [...drops.droppedSections, ...trimmed.droppedSections,],
     compacted: false,
     compactedTokens: 0,
+    ...(trimmed.totalTokens > ctx.tokenBudget
+      ? { overBudgetTokens: trimmed.totalTokens - ctx.tokenBudget, }
+      : {}),
   };
 
   return {

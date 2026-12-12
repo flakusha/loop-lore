@@ -431,4 +431,20 @@ describe("trimHistoryToBudget", () => {
     expect(sections[0],).toEqual(system,);
     expect(sections[0]?.dropped,).toBe(false,);
   });
+
+  // Rank-0 sections cannot be dropped, so when they alone exceed the budget
+  // trimming reduces history to the bare marker and the excess remains — the
+  // precondition `compression.overBudgetTokens` surfaces.
+  test("non-history sections alone over budget leave the marker and the excess", () => {
+    const markerTokens = estimateTokens(MARKER,);
+    const nonHistory = section("system", 300,);
+    const { messages, sections, total, } = lockstep([history("n".repeat(4_000,),),], [nonHistory,],);
+
+    const res = trimHistoryToBudget(messages, sections, total, 100,);
+
+    expect(res.totalTokens,).toBeGreaterThan(100,);
+    expect(res.totalTokens,).toBe(300 + markerTokens,);
+    expect(messages[1]!.content,).toBe(MARKER,);
+    expect(sections[1]?.dropped,).toBe(false,);
+  });
 });

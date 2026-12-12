@@ -308,4 +308,18 @@ describe("prompt assembly budget on a measured long-context fixture", () => {
     const emitted = assembled.sections.filter((s,) => !s.dropped).reduce((sum, s,) => sum + s.tokens, 0,);
     expect(emitted,).toBe(assembled.tokenCount,);
   });
+
+  test("compression.overBudgetTokens reports rank-0 excess, absent under budget", async () => {
+    // A budget the rank-0 system section alone overflows: nothing more can
+    // drop, so the assembly must finish over budget and report the excess.
+    const over = await assembleWith(10,);
+
+    expect(over.tokenCount,).toBeGreaterThan(over.tokenBudget,);
+    expect(over.compression?.overBudgetTokens,).toBe(over.tokenCount - over.tokenBudget,);
+    expect(over.compression?.overBudgetTokens,).toBeGreaterThan(0,);
+
+    const under = await assembleWith(GENEROUS_TOTAL_BUDGET,);
+    expect(under.tokenCount,).toBeLessThanOrEqual(GENEROUS_TOTAL_BUDGET,);
+    expect(under.compression?.overBudgetTokens,).toBeUndefined();
+  });
 });

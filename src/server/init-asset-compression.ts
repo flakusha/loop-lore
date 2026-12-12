@@ -8,7 +8,6 @@ import { compressAssets, copyDirectory, } from "../content/compress";
 import { HASHED_ASSET_PATTERN, injectContentHashes, } from "../content/hash-injection";
 import type { Logger, } from "../logger/types";
 import { resolveAssetRoots, } from "./asset-roots";
-import { walkDirectorySync, } from "./static-files";
 
 /**
  * The build emits `alpine-init-<hash>.js`, never `app.js`. A legacy unhashed
@@ -45,6 +44,35 @@ async function buildFrontend(repoRoot: string, baseDir: string,): Promise<number
 }
 
 /**
+ * Recursively collect POSIX-style relative paths for every regular file under
+ * `dir` (e.g. `img/app-icon-192.png`), matching `copyDirectory` traversal.
+ * @param dir - root directory to enumerate
+ * @returns relative file paths inside `dir`
+ */
+function collectFilesRecursive(dir: string,): string[] {
+  const files: string[] = [];
+  if (!existsSync(dir,)) { return files; }
+
+  /**
+   * @param current - current directory on disk
+   * @param prefix - accumulated POSIX relative prefix
+   */
+  function walk(current: string, prefix: string,): void {
+    for (const entry of readdirSync(current, { withFileTypes: true, },)) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(join(current, entry.name,), rel,);
+      } else if (entry.isFile()) {
+        files.push(rel,);
+      }
+    }
+  }
+
+  walk(dir, "",);
+  return files;
+}
+
+/**
  * Ensure the frontend bundle exists (auto-build if missing), copy source
  * public/views into the instance output dir, pre-compress static assets, and
  * inject content-hash references into HTML for immutable-cache support.
@@ -74,11 +102,13 @@ export async function initAssetCompression(logger: Logger,): Promise<void> {
   /**
    * @param srcDir - source directory path
    * @param destDir - destination directory path
-   * @returns `true` when the destination is missing or any source file has a newer mtime than its destination counterpart.
+   * @returns `true` when the destination is missing, any source file is missing
+   * from the destination, or any source file has a newer mtime than its
+   * destination counterpart.
    */
   function needsCompression(srcDir: string, destDir: string,): boolean {
     if (!existsSync(destDir,)) { return true; }
-    const srcFiles = walkDirectorySync(srcDir,);
+    const srcFiles = collectFilesRecursive(srcDir,);
     for (const f of srcFiles) {
       const srcPath = join(srcDir, f,);
       const destPath = join(destDir, f,);

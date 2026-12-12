@@ -140,6 +140,11 @@ export interface CompressionMetadata {
   compactedTokens: number;
   /** Compaction summary text when `compacted` is true. */
   summary?: string;
+  /**
+   * Tokens still above `tokenBudget` after drops and trimming (rank-0 sections
+   * that cannot be dropped); present only when positive.
+   */
+  overBudgetTokens?: number;
 }
 
 /** */

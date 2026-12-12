@@ -10,7 +10,17 @@
 
 import { afterEach, beforeEach, expect, mock, test, } from "bun:test";
 import { EventEmitter, } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { HASHED_ASSET_PATTERN as REAL_HASH_PATTERN, } from "../content/hash-injection";
@@ -36,6 +46,36 @@ function getFixtures(): Fixtures {
   return fx;
 }
 
+function redirectWithFixtures(p: unknown, fx: Fixtures,): string {
+  const s = String(p,);
+  const map = [
+    [DIST_PUBLIC, fx.distPublic,],
+    [SRC_PUBLIC, fx.srcPublic,],
+    [SRC_VIEWS, fx.srcViews,],
+    [DOCS, fx.docs,],
+  ] as const;
+
+  for (const [real, fixture,] of map) {
+    if (s === real || s.startsWith(`${real}/`,)) { return fixture + s.slice(real.length,); }
+  }
+
+  return s;
+}
+
+function copyFixtureTree(src: string, dest: string,): void {
+  if (!existsSync(src,)) { return; }
+  for (const entry of readdirSync(src, { withFileTypes: true, },)) {
+    const from = join(src, entry.name,);
+    const to = join(dest, entry.name,);
+    if (entry.isDirectory()) {
+      copyFixtureTree(from, to,);
+    } else if (entry.isFile()) {
+      mkdirSync(join(to, "..",), { recursive: true, },);
+      copyFileSync(from, to,);
+    }
+  }
+}
+
 // Call logs captured by the module mocks below; reset per test.
 const spawnSyncCalls: unknown[][] = [];
 const copyDirectoryCalls: [string, string,][] = [];
@@ -57,25 +97,12 @@ if (ISOLATED) {
     };
 
     (globalThis as { __iapFixtures?: Fixtures }).__iapFixtures = fx;
-    const redirect = (p: unknown,): string => {
-      const s = String(p,);
-      const map = [[DIST_PUBLIC, fx.distPublic,], [SRC_PUBLIC, fx.srcPublic,], [SRC_VIEWS, fx.srcViews,], [
-        DOCS,
-        fx.docs,
-      ],] as const;
-
-      for (const [real, fixture,] of map) {
-        if (s === real || s.startsWith(`${real}/`,)) { return fixture + s.slice(real.length,); }
-      }
-
-      return s;
-    };
 
     return {
       ...actual,
-      existsSync: (p: unknown,) => actual.existsSync(redirect(p,),),
-      statSync: (p: unknown,) => actual.statSync(redirect(p,),),
-      readdirSync: (p: unknown, ...args: unknown[]) => actual.readdirSync(redirect(p,), ...args,),
+      existsSync: (p: unknown,) => actual.existsSync(redirectWithFixtures(p, fx,),),
+      statSync: (p: unknown,) => actual.statSync(redirectWithFixtures(p, fx,),),
+      readdirSync: (p: unknown, ...args: unknown[]) => actual.readdirSync(redirectWithFixtures(p, fx,), ...args,),
     };
   },);
 
@@ -97,6 +124,8 @@ if (ISOLATED) {
     copyDirectory: (src: string, dest: string,) => {
       copyDirectoryCalls.push([src, dest,],);
       boundaryCallOrder.push("copy",);
+      const fx = getFixtures();
+      copyFixtureTree(redirectWithFixtures(src, fx,), redirectWithFixtures(dest, fx,),);
     },
   }),);
 
@@ -284,5 +313,60 @@ describeOrSkip("initAssetCompression", () => {
 
       rmSync(outputDir, { recursive: true, force: true, },);
     }
+  });
+
+  test("re-copies when only a deeply nested source file changes after initial sync", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.distPublic, "app.js", "bundle",);
+    writeFixture(fx.srcPublic, "style.css", "body{}",);
+    writeFixture(fx.srcPublic, "css/components/card.css", ".card{color:red}",);
+    const { logger, } = makeLogger();
+    await initAssetCompression(logger,);
+
+    const destNested = join(fx.distPublic, "css", "components", "card.css",);
+    expect(readFileSync(destNested, "utf8",),).toBe(".card{color:red}",);
+
+    // Pin top-level and destination mtimes so only the nested source is newer.
+    const baselineSec = 1_700_000_000;
+    const newerSec = baselineSec + 10;
+    utimesSync(join(fx.srcPublic, "style.css",), baselineSec, baselineSec,);
+    utimesSync(join(fx.distPublic, "style.css",), baselineSec, baselineSec,);
+    utimesSync(destNested, baselineSec, baselineSec,);
+
+    copyDirectoryCalls.length = 0;
+    compressAssetsCalls.length = 0;
+
+    writeFixture(fx.srcPublic, "css/components/card.css", ".card{color:blue}",);
+    utimesSync(join(fx.srcPublic, "css", "components", "card.css",), newerSec, newerSec,);
+
+    await initAssetCompression(logger,);
+
+    expect(copyDirectoryCalls,).toEqual([[SRC_PUBLIC, DIST_PUBLIC,],],);
+    expect(compressAssetsCalls,).toEqual([[SRC_PUBLIC, DIST_PUBLIC,],],);
+    expect(readFileSync(destNested, "utf8",),).toBe(".card{color:blue}",);
+  });
+
+  test("does not re-copy a flat, in-sync tree", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.distPublic, "app.js", "bundle",);
+    writeFixture(fx.srcPublic, "style.css", "body{color:black}",);
+    writeFixture(fx.srcPublic, "robots.txt", "User-agent: *",);
+    // Seed matching destination files with sentinel bodies and equal mtimes;
+    // any unexpected re-copy would both invoke the spies and overwrite them.
+    writeFixture(fx.distPublic, "style.css", "sentinel-css",);
+    writeFixture(fx.distPublic, "robots.txt", "sentinel-robots",);
+    const syncedSec = 1_700_000_000;
+    utimesSync(join(fx.srcPublic, "style.css",), syncedSec, syncedSec,);
+    utimesSync(join(fx.srcPublic, "robots.txt",), syncedSec, syncedSec,);
+    utimesSync(join(fx.distPublic, "style.css",), syncedSec, syncedSec,);
+    utimesSync(join(fx.distPublic, "robots.txt",), syncedSec, syncedSec,);
+
+    const { logger, } = makeLogger();
+    await initAssetCompression(logger,);
+
+    expect(copyDirectoryCalls,).toHaveLength(0,);
+    expect(compressAssetsCalls,).toHaveLength(0,);
+    expect(readFileSync(join(fx.distPublic, "style.css",), "utf8",),).toBe("sentinel-css",);
+    expect(readFileSync(join(fx.distPublic, "robots.txt",), "utf8",),).toBe("sentinel-robots",);
   });
 },);

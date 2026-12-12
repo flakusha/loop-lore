@@ -53,8 +53,18 @@ describe("web app manifest", () => {
     expect(sizes,).toContain("512x512",);
     for (const icon of manifest.icons ?? []) {
       expect(icon.type,).toBe("image/png",);
-      expect(icon.purpose,).toBe("any",);
+      expect(["any", "maskable",],).toContain(icon.purpose,);
     }
+  });
+
+  test("declares 192 and 512 maskable icons alongside the any variants", () => {
+    const maskable = (manifest.icons ?? []).filter((icon,) => icon.purpose === "maskable");
+    expect(maskable.map((icon,) => icon.src),).toEqual([
+      "/img/app-icon-maskable-192.png",
+      "/img/app-icon-maskable-512.png",
+    ],);
+
+    expect(maskable.map((icon,) => icon.sizes),).toEqual(["192x192", "512x512",],);
   });
 
   test("every icon resolves to a served file whose PNG size matches", () => {
