@@ -187,4 +187,34 @@ describe("pending-message route", () => {
       await destroyTestDb(fixture,);
     }
   });
+
+  test("answer still succeeds when best-effort DB cleanup throws", async () => {
+    const fixture = await createTestDb();
+    const contract = new AskUserContract();
+    const sent: string[] = [];
+    const watcher = watchFrames(CHAT_ID,);
+    try {
+      await seed(fixture.db,);
+      contract.ask({ chatId: CHAT_ID, question: "Which path?", },);
+      publishPendingMessageChanges(contract,);
+      await insertPendingMessage(fixture.db, contract.pendingFor(CHAT_ID,)!,);
+      const app = makeApp(fixture.db, OWNER_ID, contract, sent,);
+
+      // Make deletePendingMessage throw inside the POST handler.
+      fixture.sqlite.query("DROP TABLE pending_messages",).run();
+
+      const res = await app.handle(answerRequest("Left",),);
+      expect(res.status,).toBe(201,);
+      expect(sent,).toEqual(['Answer to your question "Which path?": Left',],);
+      expect(watcher.frames.length,).toBe(2,);
+      expect(JSON.parse(watcher.frames[1]!.html,).pending,).toBeNull();
+
+      const replay = await app.handle(answerRequest("Left",),);
+      expect(replay.status,).toBe(409,);
+      expect(sent.length,).toBe(1,);
+    } finally {
+      watcher.done();
+      await destroyTestDb(fixture,);
+    }
+  });
 });

@@ -50,7 +50,7 @@ function park(chatId: string, attemptId: string,): AbortController {
 
 describe("ask_user builtin tool", () => {
   it("parks the question, aborts the live generation and publishes the pending control frame", async () => {
-    const chatId = "ask-tool-pause";
+    const chatId = `ask-tool-pause-${crypto.randomUUID()}`;
     const controller = park(chatId, "att-pause",);
     const buffer = getOrCreateBuffer(chatId,);
     const frames: { type: string; html: string }[] = [];
@@ -73,7 +73,13 @@ describe("ask_user builtin tool", () => {
     expect(state.chatId,).toBe(chatId,);
     expect(state.pending,).toMatchObject({ askId: payload.askId, question: "Which path?", },);
     expect(askUserContract.pendingFor(chatId,)?.question,).toBe("Which path?",);
-    expect(await listPendingMessages(fixture.db,),).toHaveLength(1,);
+    const rows = await listPendingMessages(fixture.db,);
+    const row = rows.find((r,) => r.chatId === chatId);
+    expect(row,).toBeDefined();
+    expect(row,).toEqual(askUserContract.pendingFor(chatId,),);
+    expect(typeof row!.createdAt,).toBe("string",);
+    expect(payload.askId,).toBe(row!.askId,);
+    expect(state.pending.askId,).toBe(row!.askId,);
   });
 
   it("refuses an empty question and an unbound context", async () => {
