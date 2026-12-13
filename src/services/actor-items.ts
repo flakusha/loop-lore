@@ -177,35 +177,45 @@ export class ActorItemsService {
       if (denial) { throw new AffordanceDeniedError(denial,); }
     }
 
-    // Reject a second item in the same slot (allow multiple accessories
-    // via a per-item accessory flag? No — keep one-per-slot for now).
-    // The slot is the mapped EquipSlot, not the raw category: several
-    // categories share the "accessory" slot, so compare mapped slots.
-    const equippedTypes = await this.db
-      .selectFrom("actor_items",)
-      .select("item_type",)
-      .where("actor_id", "=", actorId,)
-      .where("equipped", "=", EquipState.Equipped,)
-      .where("id", "!=", itemId,)
-      .execute();
+    // Conflict-check + update inside one transaction, re-checked on the
+    // tx snapshot: two concurrent equips for the same slot cannot both
+    // observe "no conflict" (BH3-02). Slot = mapped EquipSlot, not raw
+    // category: several categories share the "accessory" slot.
+    await this.db.transaction().execute(async (txDb,) => {
+      const fresh = await txDb
+        .selectFrom("actor_items",)
+        .selectAll()
+        .where("actor_id", "=", actorId,)
+        .where("id", "=", itemId,)
+        .executeTakeFirst();
 
-    const conflict = equippedTypes.some(
-      (row,) => slotForCategory(row.item_type,) === slot,
-    );
+      if (!fresh) { throw new ItemNotFoundError(itemId,); }
 
-    if (conflict) { throw new SlotConflictError(slot,); }
+      const equippedTypes = await txDb
+        .selectFrom("actor_items",)
+        .select("item_type",)
+        .where("actor_id", "=", actorId,)
+        .where("equipped", "=", EquipState.Equipped,)
+        .where("id", "!=", itemId,)
+        .execute();
 
-    const wasEquipped = item.equipped === EquipState.Equipped;
+      const conflict = equippedTypes.some(
+        (row,) => slotForCategory(row.item_type,) === slot,
+      );
 
-    await this.db
-      .updateTable("actor_items",)
-      .set({ equipped: EquipState.Equipped, },)
-      .where("id", "=", itemId,)
-      .execute();
+      if (conflict) { throw new SlotConflictError(slot,); }
 
-    if (!wasEquipped) {
-      await triggerItemOutfitChange(this.db, actorId, itemId,);
-    }
+      const wasEquipped = fresh.equipped === EquipState.Equipped;
+      await txDb
+        .updateTable("actor_items",)
+        .set({ equipped: EquipState.Equipped, },)
+        .where("id", "=", itemId,)
+        .execute();
+
+      if (!wasEquipped) {
+        await triggerItemOutfitChange(txDb, actorId, itemId,);
+      }
+    },);
 
     return { ok: true, itemId, };
   }

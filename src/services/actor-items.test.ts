@@ -96,6 +96,30 @@ describe("ActorItemsService", () => {
     },);
   });
 
+  test("concurrent equips for one slot: exactly one succeeds (BH3-02)", async () => {
+    await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
+      .where("equipped", "=", EquipState.Equipped,).execute();
+
+    const aId = await insertActorItems(db, actorId, "Race Sword A", "weapon", { weight: 3, },);
+    const bId = await insertActorItems(db, actorId, "Race Sword B", "weapon", { weight: 3, },);
+    const svcInst = svc();
+    const results = await Promise.allSettled([
+      svcInst.equip(actorId, aId,),
+      svcInst.equip(actorId, bId,),
+    ],);
+
+    const fulfilled = results.filter((r,) => r.status === "fulfilled");
+    const rejected = results.filter((r,) => r.status === "rejected");
+    expect(fulfilled.length,).toBe(1,);
+    expect(rejected.length,).toBe(1,);
+    expect((rejected[0] as PromiseRejectedResult).reason,).toMatchObject({
+      tag: "actor-item-slot-conflict",
+    },);
+
+    const equipped = await svcInst.getEquipped(actorId,);
+    expect(equipped.filter((r,) => r.item_type === "weapon").length,).toBe(1,);
+  });
+
   test("equip rejects a different category mapping to the same slot", async () => {
     await db.updateTable("actor_items",).set({ equipped: EquipState.Unequipped, },)
       .where("equipped", "=", EquipState.Equipped,).execute();
@@ -234,6 +258,103 @@ describe("ActorItemsService", () => {
       .executeTakeFirst();
 
     expect(tgtAfter?.quantity,).toBe(2,);
+  });
+
+  test("transfer onto heterogenous same-name stack creates a new row (BH3-07)", async () => {
+    const target = uid();
+    const targetUser = uid();
+    await insertUsers(
+      db,
+      `user-ph${target}`,
+      "PH",
+      { id: targetUser, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    await insertActors(
+      db,
+      "PH",
+      {
+        id: target,
+        actor_type: "character",
+        user_id: targetUser,
+        owner_id: null,
+        agent_type: "ai",
+        settings: "{}",
+      } as never,
+    );
+
+    const sourceId = await insertActorItems(
+      db,
+      actorId,
+      "Relic",
+      "artifact",
+      { quantity: 4, weight: 2, value: 70, tags: "a", metadata: '{"tier":2}', } as never,
+    );
+
+    await insertActorItems(
+      db,
+      target,
+      "Relic",
+      "artifact",
+      { quantity: 3, weight: 9, value: 1, tags: "b", metadata: '{"tier":1}', } as never,
+    );
+
+    await svc().transfer(actorId, target, sourceId, 2,);
+    const rows = await db.selectFrom("actor_items",).where("actor_id", "=", target,).where("name", "=", "Relic",)
+      .selectAll().execute();
+
+    expect(rows.length,).toBe(2,);
+    const moved = rows.find((r,) => r.quantity === 2)!;
+    expect(moved.value,).toBe(70,);
+    expect(moved.weight,).toBe(2,);
+    expect(moved.metadata,).toBe('{"tier":2}',);
+  });
+
+  test("transfer onto identical stack still merges (BH3-07)", async () => {
+    const target = uid();
+    const targetUser = uid();
+    await insertUsers(
+      db,
+      `user-pi${target}`,
+      "PI",
+      { id: targetUser, role: "solo", status: "active", settings: "{}", } as never,
+    );
+
+    await insertActors(
+      db,
+      "PI",
+      {
+        id: target,
+        actor_type: "character",
+        user_id: targetUser,
+        owner_id: null,
+        agent_type: "ai",
+        settings: "{}",
+      } as never,
+    );
+
+    const sourceId = await insertActorItems(
+      db,
+      actorId,
+      "Relic Twin",
+      "artifact",
+      { quantity: 4, weight: 2, value: 70, tags: "a", metadata: '{"tier":2}', } as never,
+    );
+
+    await insertActorItems(
+      db,
+      target,
+      "Relic Twin",
+      "artifact",
+      { quantity: 3, weight: 2, value: 70, tags: "a", metadata: '{"tier":2}', } as never,
+    );
+
+    await svc().transfer(actorId, target, sourceId, 2,);
+    const rows = await db.selectFrom("actor_items",).where("actor_id", "=", target,).where("name", "=", "Relic Twin",)
+      .selectAll().execute();
+
+    expect(rows.length,).toBe(1,);
+    expect(rows[0]!.quantity,).toBe(5,);
   });
 
   test("transfer refuses partial quantity beyond stock", async () => {
