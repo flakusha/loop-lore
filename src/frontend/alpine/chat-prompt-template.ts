@@ -26,24 +26,27 @@ export const chatPromptTemplate: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadPromptTemplate() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._promptLoading = true;
     this._promptTemplate = null;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/prompt-template`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/prompt-template`,);
       if (res.ok) {
         const info = (await safeResponseJson(res,)) as PromptTemplateInfo;
         if (info === null) {
           throw new Error("Malformed JSON response",);
         }
 
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._promptTemplate = info;
         this._promptOverrideDraft = info.override ?? "";
       }
     } catch {
       /* non-critical */
     } finally {
-      this._promptLoading = false;
+      if (this.activeChat === chatId) { this._promptLoading = false; }
     }
   },
 

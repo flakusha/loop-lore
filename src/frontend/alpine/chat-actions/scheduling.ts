@@ -128,17 +128,21 @@ export const schedulingActions: Partial<ScheduledState & ReminderState> & ThisTy
 
   /** @returns {Promise<void>} */
   async loadScheduled() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/scheduled`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/scheduled`,);
       if (!res.ok) { return; }
       const body = await safeResponseJson(res,) as Record<string, any>;
       if (body === null) {
         throw new Error("Malformed JSON response",);
       }
 
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._scheduled = (body.data as ScheduledState["_scheduled"]) ?? [];
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("loadScheduled failed", { error: String(error,), },);
     }
   },

@@ -15,6 +15,7 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
    * Populates _activeEmotions with { def: { id, icon, display_name }, intensity }.
    */
   async loadEmotions() {
+    const chatId = this.activeChat;
     const actorId = this._getCharacterActorId();
     if (!actorId) { return; }
     this._activeEmotionsLoading = true;
@@ -55,11 +56,14 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
         }
       }
 
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._activeEmotions = outEmotions;
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.error("Failed to load active emotions", error instanceof Error ? error : undefined, {},);
     } finally {
-      this._activeEmotionsLoading = false;
+      if (this.activeChat === chatId) { this._activeEmotionsLoading = false; }
     }
   },
 

@@ -25,18 +25,21 @@ export const classifierTagsActions: Partial<ChatState> & ThisType<ChatState> = {
 
   /** Fetch vocabulary + active subset for the active chat. */
   async loadClassifierTags() {
+    const chatId = this.activeChat;
     this._classifierVocabulary = [];
     this._classifierActive = [];
     this._classifierDirty = false;
-    if (!this.activeChat) { return; }
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/classifier-tags`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/classifier-tags`,);
       if (res.ok) {
         const data = await safeResponseJson(res,) as { vocabulary?: string[]; active?: string[] };
         if (data === null) {
           throw new Error("Malformed JSON response",);
         }
 
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._classifierVocabulary = data.vocabulary ?? [];
         this._classifierActive = data.active ?? [];
       }

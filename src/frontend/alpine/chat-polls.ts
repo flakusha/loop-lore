@@ -100,13 +100,16 @@ export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadChatPolls() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/polls`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/polls`,);
       if (!res.ok) { return; }
       const polls = (await safeResponseJson(res,)) as MessagePoll[];
       if (polls === null) { throw new Error("Malformed JSON response",); }
       if (!Array.isArray(polls,)) { return; }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       for (const poll of polls) { attachPoll(this.messages, poll,); }
     } catch {
       // non-critical

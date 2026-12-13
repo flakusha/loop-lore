@@ -10,7 +10,7 @@ import type { ChatState, } from "./types";
 // into sibling test files (e.g. world-channels.test.ts) sharing the worker,
 // making their toast assertions receive raw keys instead of resolved strings.
 let fetchCalls: { url: string; opts: RequestInit }[] = [];
-let fetchHandler: ((url: string, opts: RequestInit,) => Response) | null = null;
+let fetchHandler: ((url: string, opts: RequestInit,) => Response | Promise<Response>) | null = null;
 
 if (ISOLATED) {
   mock.module("./htmx", () => ({
@@ -125,6 +125,25 @@ describeOrSkip("chatParticipants", () => {
       await chatParticipants.loadParticipants!.call(state,);
       expect(fetchCalls,).toEqual([],);
     });
+
+    test("ignores a stale response after switching chats mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const state = buildCtx();
+      const pending = chatParticipants.loadParticipants!.call(state,);
+      state.activeChat = "chat-2";
+      resolveFetch(
+        Response.json([{ actor_id: "a1", display_name: "Alice", actor_type: "character", },], { status: 200, },),
+      );
+
+      await pending;
+      expect(state._participants,).toEqual([],);
+      expect(state._chatParticipants,).toEqual([],);
+    });
   },);
 
   describeOrSkip("loadAvailableActors", () => {
@@ -190,6 +209,27 @@ describeOrSkip("chatParticipants", () => {
       const state = buildCtx({ chatType: "direct", },);
       await chatParticipants.loadTurnOrder!.call(state,);
       expect(fetchCalls,).toEqual([],);
+    });
+
+    test("ignores a stale response after switching chats mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const state = buildCtx();
+      const pending = chatParticipants.loadTurnOrder!.call(state,);
+      state.activeChat = "chat-2";
+      resolveFetch(
+        Response.json(
+          { turnOrder: { strategy: "round_robin", currentActorId: "a1", nextActorId: "a2", order: [], }, },
+          { status: 200, },
+        ),
+      );
+
+      await pending;
+      expect(state._turnOrder,).toBeNull();
     });
   },);
 

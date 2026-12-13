@@ -19,15 +19,18 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadEmotionAvatars() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._emotionAvatarsLoading = true;
     this._emotionAvatarsByActor = {};
     this._actorBaseAvatars = {};
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
       const participants = await safeResponseJson(res,) as any;
       if (participants === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       const npcs = Array.isArray(participants,)
         ? participants.filter((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : [];
@@ -50,12 +53,15 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
           if (!memberRes.ok) { return; }
           const rows = await safeResponseJson(memberRes,) as any;
           if (rows === null) { throw new Error("Malformed JSON response",); }
+          if (this.activeChat !== chatId) { return; }
           this._emotionAvatarsByActor[id] = emotionVariantsOf(rows,);
         } catch {
           // One author's failure must not cost the other authors their map.
         }
       },),);
 
+      // Stale-response guard: the user switched chats while avatars were in flight.
+      if (this.activeChat !== chatId) { return; }
       // Direct-chat flat list reuses the first npc's map entry — one fetch
       // serves both paths, and group chats never pay a duplicate request.
       this._emotionAvatars = this._emotionAvatarsByActor[npc.actor_id] ?? [];
@@ -65,9 +71,10 @@ export const moodStateAvatars: Partial<ChatState> & ThisType<ChatState> = {
         this._currentEmotionAvatar = this.selectEmotionAvatar(this._mood.currentMood,);
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.error("Failed to load emotion avatars", error instanceof Error ? error : undefined, {},);
     } finally {
-      this._emotionAvatarsLoading = false;
+      if (this.activeChat === chatId) { this._emotionAvatarsLoading = false; }
     }
   },
 

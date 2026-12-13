@@ -59,12 +59,15 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async loadParticipants() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
       const participants = (await safeResponseJson(res,)) as ChatParticipant[];
       if (participants === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._participants = participants;
       // Keep @mention autocomplete source in sync (subset shape).
       this._chatParticipants = Array.from(participants, (p: ChatParticipant,) => {
@@ -84,12 +87,15 @@ export const chatParticipants: Partial<ChatParticipantsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async loadTurnOrder() {
-    if (!this.activeChat || !this.isGroupChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !this.isGroupChat) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/turn-order`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/turn-order`,);
       if (!res.ok) { return; }
       const body = (await safeResponseJson(res,)) as { turnOrder: GroupTurnOrder | null };
       if (body === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._turnOrder = body.turnOrder;
     } catch {
       /* ignore */

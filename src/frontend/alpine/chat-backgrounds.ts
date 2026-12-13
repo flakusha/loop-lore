@@ -83,14 +83,18 @@ export const chatBackgrounds:
      * @returns {Promise<void>}
      */
     async loadBackground() {
-      if (!this.activeChat) { return; }
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
       try {
-        const res = await apiFetch(`/api/v1/chats/${this.activeChat}/background`,);
+        const res = await apiFetch(`/api/v1/chats/${chatId}/background`,);
         if (!res.ok) { return; }
         const body = await safeResponseJson(res,) as any;
         if (body === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._background = (body.data as ChatBackgroundRow | null) ?? null;
       } catch (error) {
+        if (this.activeChat !== chatId) { return; }
         log.warn("loadBackground failed", { error: String(error,), },);
       }
     },
@@ -99,7 +103,8 @@ export const chatBackgrounds:
      * @returns {Promise<void>}
      */
     async loadBackgrounds() {
-      if (!this.activeChat) { return; }
+      const chatId = this.activeChat;
+      if (!chatId) { return; }
       this._backgroundsLoading = true;
       try {
         const res = await apiFetch("/api/v1/backgrounds",);
@@ -108,15 +113,19 @@ export const chatBackgrounds:
           // refreshed (important after a location change auto-sync).
           const body = await safeResponseJson(res,) as any;
           if (body === null) { throw new Error("Malformed JSON response",); }
+          // Stale-response guard: the user switched chats while this fetch was in flight.
+          if (this.activeChat !== chatId) { return; }
           this._backgrounds = (body.data as ChatBackgroundRow[]) || [];
         }
 
+        if (this.activeChat !== chatId) { return; }
         await this.loadBackground();
       } catch (error) {
+        if (this.activeChat !== chatId) { return; }
         log.warn("loadBackgrounds failed", { error: String(error,), },);
       }
 
-      this._backgroundsLoading = false;
+      if (this.activeChat === chatId) { this._backgroundsLoading = false; }
     },
 
     /**

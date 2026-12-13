@@ -135,15 +135,18 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
 
   /** Load chat participants for the human-GM actor selector. */
   async loadChatParticipants() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (res.ok) {
         const parsed = (await safeResponseJson(res,)) as
           | ({ actor_id: string; name: string; display_name?: string }[])
           | null;
 
         if (parsed === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._chatParticipants = parsed;
       }
     } catch {

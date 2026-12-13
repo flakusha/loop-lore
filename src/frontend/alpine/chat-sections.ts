@@ -47,22 +47,26 @@ export const chatSections: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadSections() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._sectionsLoading = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/sections`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/sections`,);
       if (!res.ok) { return; }
       const body = await safeResponseJson(res,) as any;
       if (body === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._sections = (body.data as ChatSectionRow[]) || [];
       // Keep active section valid.
       if (!this._activeSectionId || this._sections.every((s,) => s.id !== this._activeSectionId)) {
         this._activeSectionId = this._sections[0]?.id ?? null;
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("loadSections failed", { error: String(error,), },);
     } finally {
-      this._sectionsLoading = false;
+      if (this.activeChat === chatId) { this._sectionsLoading = false; }
     }
   },
 

@@ -28,23 +28,27 @@ export const chatPins: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadPins() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._pinsLoading = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/pins`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/pins`,);
       if (res.ok) {
         const body = await safeResponseJson(res,) as Record<string, any>;
         if (body === null) {
           throw new Error("Malformed JSON response",);
         }
 
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._pins = (body.data as ChatPinRow[]) ?? [];
       }
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.warn("loadPins failed", { error: String(error,), },);
     }
 
-    this._pinsLoading = false;
+    if (this.activeChat === chatId) { this._pinsLoading = false; }
   },
 
   /**

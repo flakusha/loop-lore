@@ -75,14 +75,21 @@ export const personaActions: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadImpersonationState() {
-    if (!this.activeChat || this._impersonationLoaded) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || this._impersonationLoaded) { return; }
     this._impersonationLoaded = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (res.ok) {
         const participants = await safeResponseJson(res,);
         if (participants === null) {
           throw new Error("Malformed JSON response",);
+        }
+
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) {
+          this._impersonationLoaded = false;
+          return;
         }
 
         const me = Array.isArray(participants,)

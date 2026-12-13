@@ -25,17 +25,20 @@ export const chatInvites: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadChatInvites() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._chatInvitesLoading = true;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/invites`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/invites`,);
       if (!res.ok) { return; }
       const body = (await safeResponseJson(res,)) as ({ data?: ChatInviteRow[] }) | null;
       if (body === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       this._chatInvites = body.data ?? [];
       this._chatInvitesLoaded = true;
     } finally {
-      this._chatInvitesLoading = false;
+      if (this.activeChat === chatId) { this._chatInvitesLoading = false; }
     }
   },
 

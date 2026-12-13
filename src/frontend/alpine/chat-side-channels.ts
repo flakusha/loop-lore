@@ -30,12 +30,15 @@ export const chatSideChannels: Partial<ChatSideChannelsState> & ThisType<ChatSta
    * @returns {Promise<void>}
    */
   async loadSideChannels() {
-    if (!this.activeChat || !this.isGroupChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId || !this.isGroupChat) { return; }
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/side`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/side`,);
       if (!res.ok) { return; }
       const body = (await safeResponseJson(res,)) as { sideChannels: SideChannel[] };
       if (body === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       if (typeof Alpine !== "undefined") {
         try {
           Alpine.store("ui",).sideChannels = body.sideChannels || [];

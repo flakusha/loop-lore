@@ -116,11 +116,14 @@ export const chatLocation: Partial<ChatState> & ThisType<ChatState> = {
       return current.world_id;
     }
 
+    const chatId = this.activeChat;
     try {
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}`,);
       if (!res.ok) { return null; }
       const chat = await safeResponseJson(res,) as any;
       if (chat === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return null; }
       this._chatWorldId = (chat?.world_id as string | null) ?? null;
       this._chatCurrentLocationId = (chat?.current_location_id as string | null) ?? null;
       return this._chatWorldId;

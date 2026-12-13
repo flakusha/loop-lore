@@ -112,6 +112,22 @@ describe("chatPollMethods", () => {
       expect(state.messages[0]!.poll,).toBeUndefined();
     });
 
+    test("does not attach the previous chat's polls after switching mid-flight", async () => {
+      let resolveFetch!: (res: Response,) => void;
+      fetchHandler = () =>
+        new Promise<Response>((resolve,) => {
+          resolveFetch = resolve;
+        },);
+
+      const poll = mockPoll("msg-2",);
+      const state: PollState = { activeChat: "chat-1", messages: [mockMessage("msg-2",),], };
+      const pending = chatPollMethods.loadChatPolls!.call(state,);
+      state.activeChat = "chat-2";
+      resolveFetch(Response.json([poll,], { status: 200, },),);
+      await pending;
+      expect(state.messages[0]!.poll,).toBeUndefined();
+    });
+
     test("skips the fetch without an active chat", async () => {
       const state: PollState = { activeChat: null, messages: [], };
       await chatPollMethods.loadChatPolls!.call(state,);

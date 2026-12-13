@@ -15,14 +15,17 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
    * @returns {Promise<void>}
    */
   async loadMood() {
-    if (!this.activeChat) { return; }
+    const chatId = this.activeChat;
+    if (!chatId) { return; }
     this._moodLoading = true;
     try {
       // Get the character (NPC) in this chat
-      const res = await apiFetch(`/api/v1/chats/${this.activeChat}/participants`,);
+      const res = await apiFetch(`/api/v1/chats/${chatId}/participants`,);
       if (!res.ok) { return; }
       const participants = await safeResponseJson(res,) as any;
       if (participants === null) { throw new Error("Malformed JSON response",); }
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       const npc = Array.isArray(participants,)
         ? participants.find((p: any,) => p.role_in_chat === "member" && p.actor_type !== "user")
         : null;
@@ -33,10 +36,12 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       // (falls back to the global mood when the chat has no world).
       this._activeChatWorldId = null;
       try {
-        const chatRes = await apiFetch(`/api/v1/chats/${this.activeChat}`,);
+        const chatRes = await apiFetch(`/api/v1/chats/${chatId}`,);
         if (chatRes.ok) {
           const activeChat = await safeResponseJson(chatRes,) as any;
           if (activeChat === null) { throw new Error("Malformed JSON response",); }
+          // Stale-response guard: the user switched chats while this fetch was in flight.
+          if (this.activeChat !== chatId) { return; }
           this._activeChatWorldId = activeChat.world_id ?? null;
         }
       } catch { /* keep null */ }
@@ -54,6 +59,8 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
       if (moodRes?.ok) {
         const mood = await safeResponseJson(moodRes,) as any;
         if (mood === null) { throw new Error("Malformed JSON response",); }
+        // Stale-response guard: the user switched chats while this fetch was in flight.
+        if (this.activeChat !== chatId) { return; }
         this._mood = {
           happiness: mood.happiness ?? 50,
           currentMood: mood.current_mood ?? "neutral",
@@ -66,18 +73,22 @@ export const moodStateLoading: Partial<ChatState> & ThisType<ChatState> = {
         this._moodSliderValue = this._mood.happiness;
       }
 
+      // Stale-response guard: the user switched chats while this fetch was in flight.
+      if (this.activeChat !== chatId) { return; }
       // Check if user can edit mood (GM or admin role)
       this._moodCanEdit = this.userRole === "admin" || this.userRole === "solo";
 
       // Load emotion avatars for this character
       await this.loadEmotionAvatars();
 
+      if (this.activeChat !== chatId) { return; }
       // Load active emotions for this character
       await this.loadEmotions();
     } catch (error) {
+      if (this.activeChat !== chatId) { return; }
       log.error("Failed to load mood", error instanceof Error ? error : undefined, {},);
     } finally {
-      this._moodLoading = false;
+      if (this.activeChat === chatId) { this._moodLoading = false; }
     }
   },
 
