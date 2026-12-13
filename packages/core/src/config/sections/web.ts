@@ -8,6 +8,7 @@ import type { WebTerminalConfig, } from "../schema";
 export const WEB_TERMINAL_DEFAULTS = {
   enabled: false,
   allowRemote: false,
+  allowedOrigins: [] as string[],
 } satisfies WebTerminalConfig;
 
 export const WEB_DEFAULTS = {
@@ -62,8 +63,15 @@ export const webMeta = {
           default: WEB_TERMINAL_DEFAULTS.allowRemote,
           description: "Allow non-localhost clients to open the PTY (default false)",
         },
+        allowedOrigins: {
+          type: "array",
+          items: { type: "string", },
+          default: WEB_TERMINAL_DEFAULTS.allowedOrigins,
+          description:
+            "Exact origins (e.g. https://example.com) allowed on terminal WS upgrades; empty = same-origin only (default [])",
+        },
       },
-      required: ["enabled", "allowRemote",] as const,
+      required: ["enabled", "allowRemote", "allowedOrigins",] as const,
     },
   },
   required: ["editor", "terminal",] as const,

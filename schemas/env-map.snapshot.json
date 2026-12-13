@@ -198,6 +198,7 @@
   "WEB_EDITOR": "web.editor",
   "WEB_TERMINAL_ENABLED": "web.terminal.enabled",
   "WEB_TERMINAL_ALLOWREMOTE": "web.terminal.allowRemote",
+  "WEB_TERMINAL_ALLOWEDORIGINS": "web.terminal.allowedOrigins",
   "PORT": "server.port",
   "HOST": "server.host",
   "SQLITE_FILENAME": "db.sqliteFilename",

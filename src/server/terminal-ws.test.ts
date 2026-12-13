@@ -55,11 +55,19 @@ const noopLogger = {
 /** Handshake headers the handler hands to the gateway. */
 const HANDSHAKE = new Headers({ "X-Request-Id": "req-terminal-test", },);
 
-function makeConfig(overrides: { enabled?: boolean; allowRemote?: boolean } = {},): Config {
+function makeConfig(overrides: {
+  enabled?: boolean;
+  allowRemote?: boolean;
+  allowedOrigins?: string[];
+} = {},): Config {
   return {
     web: {
       editor: "vscode",
-      terminal: { enabled: overrides.enabled ?? true, allowRemote: overrides.allowRemote ?? false, },
+      terminal: {
+        enabled: overrides.enabled ?? true,
+        allowRemote: overrides.allowRemote ?? false,
+        allowedOrigins: overrides.allowedOrigins ?? [],
+      },
     },
     auth: {},
   } as unknown as Config;
@@ -208,6 +216,41 @@ describe("handleTerminalUpgrade gate chain", () => {
 
     const good = wsRequest({ origin: "http://localhost:3000", },);
     expect(await gateway.handleTerminalUpgrade(good, makeStubServer(), HANDSHAKE,),).toBe(undefined,);
+  });
+
+  test("403 for a cross-origin upgrade even with allowRemote (origin not allow-listed)", async () => {
+    const gateway = makeGateway(makeConfig({ allowRemote: true, },),);
+    const evil = wsRequest({ origin: "http://evil.example", },);
+    expect((await gateway.handleTerminalUpgrade(evil, makeStubServer("192.168.1.9",),))?.status,).toBe(403,);
+  });
+
+  test("same-origin upgrade passes with allowRemote and a non-loopback client", async () => {
+    const gateway = makeGateway(makeConfig({ allowRemote: true, },),);
+    const same = wsRequest({ origin: "http://localhost:3000", },);
+    expect(await gateway.handleTerminalUpgrade(same, makeStubServer("192.168.1.9",),),).toBe(undefined,);
+  });
+
+  test("an allow-listed external origin upgrades even with allowRemote", async () => {
+    const gateway = makeGateway(
+      makeConfig({ allowRemote: true, allowedOrigins: ["https://example.com",], },),
+    );
+
+    const listed = wsRequest({ origin: "https://example.com", },);
+    const server = makeStubServer("192.168.1.9",);
+    expect(await gateway.handleTerminalUpgrade(listed, server,),).toBe(undefined,);
+    expect(server.upgraded?.file,).toBe("/repo/src/views/blog.html",);
+  });
+
+  test("allowRemote false keeps the localhost-only + same-origin behaviour", async () => {
+    const gateway = makeGateway(makeConfig({ allowRemote: false, allowedOrigins: ["https://example.com",], },),);
+    // Remote client still rejected even though its origin is allow-listed.
+    const remote = wsRequest({ origin: "https://example.com", },);
+    expect((await gateway.handleTerminalUpgrade(remote, makeStubServer("192.168.1.9",),))?.status,).toBe(403,);
+
+    // Cross-origin from a loopback client rejected: the list only relaxes the
+    // origin gate, not the localhost IP gate.
+    const cross = wsRequest({ origin: "http://evil.example", },);
+    expect((await gateway.handleTerminalUpgrade(cross, makeStubServer(),))?.status,).toBe(403,);
   });
 
   test("501 when no $EDITOR/$VISUAL resolves", async () => {

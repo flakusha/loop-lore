@@ -11,15 +11,28 @@
  */
 import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { initAgeGate, } from "../../age-gate/controller";
 import type { Config, } from "../../config/schema";
-import { ModelRole, } from "../../db/enums";
+import { NsfwSection, } from "../../config/sections";
+import { AgeGateMode, ModelRole, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { registerProvider, unregisterProvider, } from "../../generation/providers/registry";
 import type { GenerateRequest, GenerateResponse, LLMProvider, } from "../../generation/providers/types";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
-import { insertModelRoleOverrides, } from "../../test-utils/insert-helpers";
-import { attachAttachmentsOrForbidden, enforceInjectionGate, } from "./guards";
+import {
+  insertActors,
+  insertChatParticipants,
+  insertChats,
+  insertModelRoleOverrides,
+  insertUsers,
+} from "../../test-utils/insert-helpers";
+import {
+  attachAttachmentsOrForbidden,
+  enforceInjectionGate,
+  enforceNsfwConsentForChatActors,
+  listChatNonUserActorIds,
+} from "./guards";
 
 /** Minimal Config stub sufficient for resolveModelRole + BYO resolution. */
 function makeConfig(mods?: Partial<Config>,): Config {
@@ -123,5 +136,103 @@ describe("attachAttachmentsOrForbidden", () => {
     expect(result?.status,).toBe(403,);
     const body = await result?.json();
     expect(body.error,).toBe("forbidden",);
+  });
+});
+
+describe("chat actor guards (list + consent verdict)", () => {
+  beforeAll(() => {
+    // The consent verdict delegates age checks to the ageGate.* runtime config;
+    // enable it so a rejection is reachable (mirrors consent.test.ts).
+    initAgeGate({ enabled: true, minimumAge: 18, mode: AgeGateMode.SelfDeclaration, },);
+  },);
+
+  afterAll(() => {
+    initAgeGate({ enabled: false, minimumAge: 18, mode: AgeGateMode.None, },);
+  },);
+
+  it("lists only non-user participant actors in insertion order", async () => {
+    await insertUsers(db, "u-list", "List User", { id: "u-list" as never, },);
+    await insertChats(db, "list-chat", "u-list", { id: "chat-list", },);
+    await insertActors(db, "actor-list-a", { id: "actor-list-a" as never, content_rating: "sfw" as never, },);
+    await insertActors(db, "actor-list-b", { id: "actor-list-b" as never, content_rating: "sfw" as never, },);
+    await insertActors(db, "u-list", { id: "u-list" as never, content_rating: "sfw" as never, },);
+    await insertChatParticipants(db, "chat-list", "u-list",);
+    await insertChatParticipants(db, "chat-list", "actor-list-a",);
+    await insertChatParticipants(db, "chat-list", "actor-list-b",);
+
+    const actorIds = await listChatNonUserActorIds(db, "chat-list", "u-list",);
+    expect(actorIds,).toEqual(["actor-list-a", "actor-list-b",],);
+  });
+
+  it("returns [] for a participant-less chat", async () => {
+    await insertChats(db, "empty-chat", "u-list", { id: "chat-list-empty", },);
+    expect(await listChatNonUserActorIds(db, "chat-list-empty", "u-list",),).toEqual([],);
+  });
+
+  it("returns the first rejection when a participant actor is nsfw_mild", async () => {
+    await insertUsers(db, "u-consent", "Consent User", {
+      id: "u-consent" as never,
+      birth_date: "1990-01-01",
+      age_gate_accepted_at: "2026-01-01T00:00:00Z",
+    },);
+    await insertActors(db, "actor-consent-mild", {
+      id: "actor-consent-mild" as never,
+      content_rating: "nsfw_mild" as never,
+    },);
+    await insertChats(db, "consent-chat", "u-consent", {
+      id: "chat-consent",
+      nsfw_override: "enabled" as never,
+    },);
+    await insertChatParticipants(db, "chat-consent", "actor-consent-mild",);
+
+    const config = { nsfw: new NsfwSection({ consentRequired: true, },), } as unknown as Config;
+    const rejection = await enforceNsfwConsentForChatActors({
+      database: db,
+      config,
+      userId: "u-consent",
+      chatId: "chat-consent",
+      surface: "send",
+    },);
+
+    expect(rejection?.status,).toBe(403,);
+    const body = await rejection?.json();
+    expect(body.data.reason,).toBe("consent_required",);
+  });
+
+  it("passes when every participant actor is sfw or there are no non-user participants", async () => {
+    await insertActors(db, "actor-consent-sfw", {
+      id: "actor-consent-sfw" as never,
+      content_rating: "sfw" as never,
+    },);
+    await insertChats(db, "sfw-chat", "u-consent", {
+      id: "chat-consent-sfw",
+      nsfw_override: "enabled" as never,
+    },);
+    await insertChatParticipants(db, "chat-consent-sfw", "actor-consent-sfw",);
+    await insertChats(db, "solo-chat", "u-consent", {
+      id: "chat-consent-solo",
+      nsfw_override: "enabled" as never,
+    },);
+    await insertActors(db, "u-consent", { id: "u-consent" as never, content_rating: "sfw" as never, },);
+    await insertChatParticipants(db, "chat-consent-solo", "u-consent",);
+
+    const config = { nsfw: new NsfwSection({ consentRequired: true, },), } as unknown as Config;
+    const sfw = await enforceNsfwConsentForChatActors({
+      database: db,
+      config,
+      userId: "u-consent",
+      chatId: "chat-consent-sfw",
+      surface: "send",
+    },);
+    const solo = await enforceNsfwConsentForChatActors({
+      database: db,
+      config,
+      userId: "u-consent",
+      chatId: "chat-consent-solo",
+      surface: "send",
+    },);
+
+    expect(sfw,).toBeNull();
+    expect(solo,).toBeNull();
   });
 });

@@ -48,6 +48,13 @@ function makeFakeWs(
       list.push(fn,);
       listeners.set(event, list,);
     },
+    removeEventListener(event: string, fn: () => void,): void {
+      const list = (listeners.get(event,) ?? []).filter((l,) => l !== fn);
+      listeners.set(event, list,);
+    },
+    listenerCount(event: string,): number {
+      return (listeners.get(event,) ?? []).length;
+    },
     emit(event: string,): void {
       for (const fn of listeners.get(event,) ?? []) { fn(); }
     },
@@ -198,6 +205,43 @@ describe("WsHandler — attach and flush", () => {
     await handler.close();
   });
 
+  it("removes the deferred open listener when the socket opens — BUG-wshandler-stale-open", () => {
+    const handler = createWsHandler();
+    handler.connect();
+    const ws = makeFakeWs(WebSocket.CONNECTING,);
+    handler.attach(ws as unknown as WebSocket,);
+    expect(ws.listenerCount("open",),).toBe(1,);
+    ws.emit("open",);
+    expect(ws.listenerCount("open",),).toBe(0,);
+  });
+
+  it("detaches the old open listener when a new socket is attached before open", () => {
+    const handler = createWsHandler();
+    handler.connect();
+    const stale = makeFakeWs(WebSocket.CONNECTING,);
+    handler.attach(stale as unknown as WebSocket,);
+    const live = makeFakeWs(WebSocket.OPEN,);
+    handler.attach(live as unknown as WebSocket,);
+    expect(stale.listenerCount("open",),).toBe(0,);
+    // The stale socket firing open later must not flush anything.
+    stale.emit("open",);
+    expect(stale.sent,).toEqual([],);
+  });
+
+  it("removes the open listener on close so a late open flushes nothing — BUG-wshandler-close-state", async () => {
+    const handler = createWsHandler();
+    handler.connect();
+    const ws = makeFakeWs(WebSocket.CONNECTING,);
+    handler.attach(ws as unknown as WebSocket,);
+    handler.send("queued",);
+    await handler.close();
+    expect(ws.listenerCount("open",),).toBe(0,);
+    const pending = (handler as unknown as { pendingMessages: unknown[] }).pendingMessages;
+    expect(pending,).toEqual([],);
+    ws.emit("open",);
+    expect(ws.sent,).toEqual([],);
+  });
+
   it("re-buffers unsent messages when a send fails mid-flush", async () => {
     const handler = createWsHandler();
     await handler.connect();
@@ -293,6 +337,37 @@ describe("WsHandler — close", () => {
     const handler = createWsHandler();
     await handler.close();
     await handler.close();
+  });
+
+  it("throws instead of buffering when the attached socket is CLOSED — BUG-wshandler-send-on-closed", async () => {
+    const handler = createWsHandler();
+    handler.connect();
+    const ws = makeFakeWs(WebSocket.OPEN,);
+    handler.attach(ws as unknown as WebSocket,);
+    ws.readyState = WebSocket.CLOSED;
+    try {
+      handler.send("x",);
+      expect.unreachable("send must throw on a CLOSED socket",);
+    } catch (err) {
+      expect((err as TransportError).code,).toBe(TransportErrorCode.ConnectionClosed,);
+    }
+
+    ws.readyState = WebSocket.CLOSING;
+    expect(() => handler.send("x",)).toThrow(TransportError,);
+    const pending = (handler as unknown as { pendingMessages: unknown[] }).pendingMessages;
+    expect(pending,).toEqual([],);
+  });
+
+  it("clears pendingMessages and ws on close — BUG-wshandler-close-state", async () => {
+    const handler = createWsHandler();
+    handler.connect();
+    handler.send("queued",);
+    const ws = makeFakeWs(WebSocket.OPEN,);
+    handler.attach(ws as unknown as WebSocket,);
+    await handler.close();
+    const internal = handler as unknown as { pendingMessages: unknown[]; ws: unknown };
+    expect(internal.pendingMessages,).toEqual([],);
+    expect(internal.ws,).toBeUndefined();
   });
 
   it("rejects send and get after close with ConnectionClosed", async () => {

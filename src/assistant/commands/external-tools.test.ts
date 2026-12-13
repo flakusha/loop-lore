@@ -6,13 +6,14 @@ import { mkdir, mkdtemp, rm, } from "node:fs/promises";
 import { tmpdir, } from "node:os";
 import { join, resolve, } from "node:path";
 import type { McpConfig, } from "../../config/schema";
+import { ChatParticipantRole, } from "../../db/enums";
 import { createRtkRunTool, CTX_CALL, RTK_RUN, } from "../../harness/external-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "../../harness/external-tools";
 import type { ToolDefinition, ToolExecutionContext, ToolResult, } from "../../plugins/types";
 import { createExternalToolCommands, } from "./external-tools";
+import type { CommandContext, CommandResult, } from "./registry";
 import "./index";
 import { getCommandCapabilities, getCommandRequirement, } from "./registry";
-import type { CommandContext, } from "./registry";
 
 import type {
   RepoAccessPrincipal,
@@ -92,11 +93,29 @@ describe("external tool chat commands", () => {
     expect(result.untrusted,).toBe(true,);
   });
 
-  test("ctx parses a JSON object into tool args", async () => {
-    const { calls, commands, } = stubbed();
-    const result = await commands.ctx(["ctx_tree", '{"path":"."}',], commandCtx,);
+  test("ctx parses a JSON object into tool args (worktree-rooted)", async () => {
+    const calls: WorktreeCall[] = [];
+    const commands = createExternalToolCommands({
+      enabled: () => true,
+      execute: async (tool, params,) => {
+        calls.push({ tool, params, },);
+        return { content: "ok output", };
+      },
+      resolveWorktree: async () => okResolution,
+      toolsForRoot: () => [stubTool(RTK_RUN,), stubTool(CTX_CALL,),],
+    },);
+
+    const result = await commands.ctx(["ctx_tree", '{"path":"."}', "--worktree", "agent-1",], {
+      chatId: "chat-1",
+      namedArgs: { worktree: "agent-1", },
+      positionalArgs: ["ctx_tree", '{"path":"."}',],
+      principal: assignedPrincipal,
+    },);
+
     expect(result.handled,).toBe(true,);
-    expect(calls,).toEqual([{ name: "ctx_call", params: { tool: "ctx_tree", args: { path: ".", }, }, },],);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.tool.name,).toBe(CTX_CALL,);
+    expect(calls[0]?.params,).toEqual({ tool: "ctx_tree", args: { path: ".", }, },);
   });
 
   test("disabled flag fails closed without executing", async () => {
@@ -115,9 +134,33 @@ describe("external tool chat commands", () => {
   });
 
   test("malformed ctx args never reach the tool", async () => {
-    const { calls, commands, } = stubbed();
-    const badJson = await commands.ctx(["ctx_tree", "{oops",], commandCtx,);
-    const wrongShape = await commands.ctx(["ctx_tree", "[]",], commandCtx,);
+    const calls: WorktreeCall[] = [];
+    const commands = createExternalToolCommands({
+      enabled: () => true,
+      execute: async (tool, params,) => {
+        calls.push({ tool, params, },);
+        return { content: "ok output", };
+      },
+      resolveWorktree: async () => okResolution,
+      toolsForRoot: () => [stubTool(RTK_RUN,), stubTool(CTX_CALL,),],
+    },);
+
+    const worktreeCtx = {
+      chatId: "chat-1",
+      namedArgs: { worktree: "agent-1", },
+      principal: assignedPrincipal,
+    };
+
+    const badJson = await commands.ctx(["ctx_tree", "{oops", "--worktree", "agent-1",], {
+      ...worktreeCtx,
+      positionalArgs: ["ctx_tree", "{oops",],
+    },);
+
+    const wrongShape = await commands.ctx(["ctx_tree", "[]", "--worktree", "agent-1",], {
+      ...worktreeCtx,
+      positionalArgs: ["ctx_tree", "[]",],
+    },);
+
     expect(calls,).toEqual([],);
     expect(badJson.systemMessage,).toContain("Invalid JSON",);
     expect(wrongShape.systemMessage,).toContain("JSON object",);
@@ -608,5 +651,132 @@ describe("granted user worktree invocation", () => {
       expect(blocked.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
       expect(calls,).toEqual([],);
     });
+  });
+});
+
+/** Run one /ctx call through the rooted worktree path with the given caller identity. */
+function gatedCommands() {
+  const calls: WorktreeCall[] = [];
+  const commands = createExternalToolCommands({
+    enabled: () => true,
+    execute: async (tool, params,) => {
+      calls.push({ tool, params, },);
+      return { content: "ok output", };
+    },
+    resolveWorktree: async () => okResolution,
+    toolsForRoot: () => [stubTool(RTK_RUN,), stubTool(CTX_CALL,),],
+  },);
+
+  const run = async (
+    argv: readonly string[],
+    identity: { roleInChat?: ChatParticipantRole; userRole?: string | null },
+  ): Promise<CommandResult> =>
+    commands.ctx(
+      [...argv, "--worktree", "agent-1",],
+      {
+        chatId: "chat-1",
+        namedArgs: { worktree: "agent-1", },
+        positionalArgs: [...argv,],
+        principal: assignedPrincipal,
+        roleInChat: identity.roleInChat,
+        userRole: identity.userRole,
+      } as Parameters<typeof commands.ctx>[1],
+    );
+
+  return { calls, run, commands, };
+}
+
+describe("HR-7 /ctx worktree and ctx_patch gating", () => {
+  test("non-worktree session lists no ctx tools and refuses a direct ctx call", async () => {
+    const { calls, commands, } = gatedCommands();
+    const listed = await commands.tools(
+      [],
+      { chatId: "chat-1", userRole: "admin", } as Parameters<
+        typeof commands.tools
+      >[1],
+    );
+
+    expect(listed.systemMessage ?? "",).not.toContain("ctx_call",);
+
+    const deniedPatch = await commands.ctx(
+      ["ctx_patch", '{"path":"x"}',],
+      { chatId: "chat-1", } as Parameters<
+        typeof commands.ctx
+      >[1],
+    );
+
+    const deniedRead = await commands.ctx(
+      ["ctx_read", '{"path":"x"}',],
+      { chatId: "chat-1", } as Parameters<
+        typeof commands.ctx
+      >[1],
+    );
+
+    expect(deniedPatch.systemMessage ?? "",).toContain("**Worktree refused:** worktree_denied",);
+    expect(deniedRead.systemMessage ?? "",).toContain("**Worktree refused:** worktree_denied",);
+    expect(calls,).toEqual([],);
+  });
+
+  test("worktree session below Member: ctx_patch refused, read tools still work", async () => {
+    const { calls, run, } = gatedCommands();
+    const denied = await run(["ctx_patch", '{"path":"x"}',], {
+      roleInChat: ChatParticipantRole.Observer,
+      userRole: "admin",
+    },);
+
+    expect(denied.systemMessage ?? "",).toContain("**Worktree refused:** role_denied",);
+    expect(calls,).toEqual([],);
+
+    const read = await run(["ctx_tree", '{"path":"."}',], {
+      roleInChat: ChatParticipantRole.Observer,
+      userRole: "admin",
+    },);
+
+    expect(read.systemMessage ?? "",).toContain("ok output",);
+    expect(calls,).toHaveLength(1,);
+  });
+
+  test("Member without the admin.worktree grant is refused with permission_denied", async () => {
+    const { calls, run, } = gatedCommands();
+    const denied = await run(["ctx_patch", '{"path":"x"}',], {
+      roleInChat: ChatParticipantRole.Member,
+      userRole: "user",
+    },);
+
+    expect(denied.systemMessage ?? "",).toContain("**Worktree refused:** permission_denied",);
+    expect(calls,).toEqual([],);
+  });
+
+  test("Member with the grant executes ctx_patch through the rooted tool", async () => {
+    const { calls, run, } = gatedCommands();
+    const ok = await run(["ctx_patch", '{"path":"x"}',], {
+      roleInChat: ChatParticipantRole.Member,
+      userRole: "admin",
+    },);
+
+    expect(ok.systemMessage ?? "",).toContain("ok output",);
+    expect(calls,).toHaveLength(1,);
+    expect(calls[0]?.params,).toEqual({ tool: "ctx_patch", args: { path: "x", }, },);
+  });
+
+  test("disabled flag still fails closed for /ctx without executing", async () => {
+    const calls: WorktreeCall[] = [];
+    const commands = createExternalToolCommands({
+      enabled: () => false,
+      execute: async (tool, params,) => {
+        calls.push({ tool, params, },);
+        return { content: "should not run", };
+      },
+    },);
+
+    const result = await commands.ctx(
+      ["ctx_tree", "{}",],
+      { chatId: "chat-1", } as Parameters<
+        typeof commands.ctx
+      >[1],
+    );
+
+    expect(result.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
+    expect(calls,).toEqual([],);
   });
 });

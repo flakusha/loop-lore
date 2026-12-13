@@ -14,6 +14,7 @@ describe("WebSection", () => {
     expect(web.editor,).toBe("vscode",);
     expect(web.terminal.enabled,).toBe(false,);
     expect(web.terminal.allowRemote,).toBe(false,);
+    expect(web.terminal.allowedOrigins,).toEqual([],);
     expect(WEB_DEFAULTS.editor,).toBe("vscode",);
   });
 
@@ -39,7 +40,11 @@ describe("WebSection", () => {
     };
 
     expect(schema.properties?.web,).toBeDefined();
-    expect(schema.properties?.web?.properties?.terminal?.required,).toEqual(["enabled", "allowRemote",],);
+    expect(schema.properties?.web?.properties?.terminal?.required,).toEqual([
+      "enabled",
+      "allowRemote",
+      "allowedOrigins",
+    ],);
     expect(schema.required,).toContain("web",);
   });
 
@@ -48,6 +53,7 @@ describe("WebSection", () => {
     expect(map.WEB_EDITOR,).toBe("web.editor",);
     expect(map.WEB_TERMINAL_ENABLED,).toBe("web.terminal.enabled",);
     expect(map.WEB_TERMINAL_ALLOWREMOTE,).toBe("web.terminal.allowRemote",);
+    expect(map.WEB_TERMINAL_ALLOWEDORIGINS,).toBe("web.terminal.allowedOrigins",);
   });
 
   test("validate rejects blank web.editor and accepts defaults", () => {

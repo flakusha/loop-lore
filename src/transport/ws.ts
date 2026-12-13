@@ -3,6 +3,7 @@
 import { randomUUID, } from "node:crypto";
 import { TransportProtocol, } from "../db/enums";
 import { TransportBase, type TransportBaseOptions, } from "./base";
+import { TransportError, TransportErrorCode, } from "./errors";
 import type { Connection, } from "./protocol.unified";
 
 interface WsOptions extends TransportBaseOptions {
@@ -15,6 +16,8 @@ export class WsHandler extends TransportBase<WsOptions> {
   private ws: WebSocket | undefined;
   private pingInterval: ReturnType<typeof setInterval> | undefined;
   private pendingMessages: (string | Uint8Array)[] = [];
+  /** The deferred "open" listener registered by attach(); removed on flush, re-attach, error, and close. */
+  private openListener: (() => void) | undefined;
 
   /**
    * @param options
@@ -66,7 +69,10 @@ export class WsHandler extends TransportBase<WsOptions> {
     const conn = await super.connect();
     if (this.options.url) {
       this.pingInterval = setInterval(() => {
-        (this.ws as any)?.ping?.();
+        // Bun's WebSocket exposes ping(), but the lib.dom type in scope here
+        // does not — cast once to the narrow shape actually used.
+        const sock = this.ws as unknown as { ping?: () => void } | undefined;
+        sock?.ping?.();
       }, this.options.pingInterval ?? 30_000,);
     }
 
@@ -74,9 +80,24 @@ export class WsHandler extends TransportBase<WsOptions> {
   }
 
   /**
+   * Detach the pending deferred-open listener from the current socket.
+   * BUG-wshandler-stale-open: a listener left behind after the socket opened,
+   * failed, or the attach was superseded would flush into the wrong (or dead)
+   * socket if the old socket emitted "open" later.
+   */
+  private clearOpenListener(): void {
+    if (this.openListener && this.ws) {
+      this.ws.removeEventListener("open", this.openListener,);
+    }
+
+    this.openListener = undefined;
+  }
+
+  /**
    * @param ws
    */
   attach(ws: WebSocket,): void {
+    this.clearOpenListener();
     this.ws = ws;
     // BUG-wshandler-queue: drain messages that were buffered while the
     // previous socket was disconnected. The new ws may not be OPEN yet
@@ -85,7 +106,12 @@ export class WsHandler extends TransportBase<WsOptions> {
     if (ws.readyState === WebSocket.OPEN) {
       this.flushPending();
     } else {
-      ws.addEventListener("open", () => this.flushPending(), { once: true, },);
+      this.openListener = () => {
+        this.clearOpenListener();
+        this.flushPending();
+      };
+
+      ws.addEventListener("open", this.openListener, { once: true, },);
     }
   }
 
@@ -118,6 +144,15 @@ export class WsHandler extends TransportBase<WsOptions> {
   send(data: string | Uint8Array,): Promise<void> {
     this.ensureConnected();
 
+    // BUG-wshandler-send-on-closed: a CLOSING/CLOSED socket can never drain a
+    // buffered payload — reject instead of silently queueing (the queue cap
+    // would then drop the oldest frames without any error reaching the caller).
+    if (this.ws && (this.ws.readyState === WebSocket.CLOSING || this.ws.readyState === WebSocket.CLOSED)) {
+      throw new TransportError("websocket is closing or closed", {
+        code: TransportErrorCode.ConnectionClosed,
+      },);
+    }
+
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(typeof data === "string" ? data : (data as unknown as Parameters<WebSocket["send"]>[0]),);
       return Promise.resolve();
@@ -141,10 +176,17 @@ export class WsHandler extends TransportBase<WsOptions> {
   override close(): Promise<void> {
     if (this.pingInterval) {
       clearInterval(this.pingInterval,);
+      this.pingInterval = undefined;
     }
 
+    // BUG-wshandler-close-state: clear the socket and any still-buffered
+    // payloads so stale state cannot survive close() (or flush queued frames
+    // into a socket that can never send again).
+    this.clearOpenListener();
+    this.pendingMessages = [];
     if (this.ws) {
       this.ws.close(1000, "client close",);
+      this.ws = undefined;
     }
 
     return super.close();

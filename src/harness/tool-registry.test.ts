@@ -245,7 +245,12 @@ describe("discover_tools chat surface (/tools)", () => {
     execute: () => Promise.reject(new Error("not used by /tools",),),
   };
 
-  const ctx = { chatId: "c1", userRole: "owner", };
+  const ctx = {
+    chatId: "c1",
+    userRole: "owner",
+    // ctx tools are worktree-only (HR-7): a worktree-assigned principal makes them visible.
+    principal: { kind: "user", userId: "u-1", agentWorktree: "/repo/tree/agent-1", },
+  };
 
   test("lists the role-filtered catalog without schemas", async () => {
     const { tools, } = createExternalToolCommands(deps,);
@@ -254,9 +259,16 @@ describe("discover_tools chat surface (/tools)", () => {
     const message = result.systemMessage ?? "";
     expect(message,).toContain("rtk_run",);
     expect(message,).toContain("ast_grep_search",);
-    // owner sees the write tool too
+    // worktree-assigned owner sees the write tool too
     expect(message,).toContain("ctx_call",);
     expect(message,).not.toContain("parameters",);
+  });
+
+  test("a session without a worktree assignment never sees ctx tools", async () => {
+    const { tools, } = createExternalToolCommands(deps,);
+    const result = await tools([], { chatId: "c1", userRole: "owner", } as Parameters<typeof tools>[1],);
+    expect(result.systemMessage ?? "",).toContain("rtk_run",);
+    expect(result.systemMessage ?? "",).not.toContain("ctx_call",);
   });
 
   test("a named selector expands exactly one full schema", async () => {
@@ -305,12 +317,9 @@ describe("discover_tools chat surface (/tools)", () => {
 
   test("the catalog labels write tools so callers can tell them apart", async () => {
     const { tools, } = createExternalToolCommands(deps,);
-    const result = await tools([], { chatId: "c1", userRole: "member", } as Parameters<typeof tools>[1],);
+    const result = await tools([], ctx as Parameters<typeof tools>[1],);
     const message = result.systemMessage ?? "";
     expect(message,).toContain("ctx_call — source-code (cheap, writes",);
-    expect(message,).toContain("min role member",);
-    const guest = await tools([], { chatId: "c1", userRole: "guest", } as Parameters<typeof tools>[1],);
-    expect(guest.systemMessage ?? "",).not.toContain("ctx_call",);
     expect(message,).toContain("rtk_run — source-code (cheap, read-only",);
   });
 

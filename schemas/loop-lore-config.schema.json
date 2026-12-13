@@ -3558,11 +3558,20 @@
               "type": "boolean",
               "default": false,
               "description": "Allow non-localhost clients to open the PTY (default false)"
+            },
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "description": "Exact origins (e.g. https://example.com) allowed on terminal WS upgrades; empty = same-origin only (default [])"
             }
           },
           "required": [
             "enabled",
-            "allowRemote"
+            "allowRemote",
+            "allowedOrigins"
           ]
         }
       },

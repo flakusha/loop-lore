@@ -6,10 +6,12 @@ import type { Migration, } from "kysely/migration";
 import { Migrator, } from "kysely/migration";
 import { readdirSync, } from "node:fs";
 import path from "node:path";
+import { APP_VERSION, } from "../config/constants";
 import { loadConfig, } from "../config/load";
 import { resolveDbPath, } from "../config/state-dir";
 import { createLogger, getLogger, } from "../logger";
 import { getDatabase, } from "./index";
+import { assertNoMigrationDrift, collectMigrationHashMismatches, recordMigrationHash, } from "./migration-hash";
 
 // Re-exported so boot code (src/server/start.ts) imports both migration
 // phases from one module and stays under the file-size gate.
@@ -174,8 +176,15 @@ async function describeDatabaseFile<DB,>(database: Kysely<DB>,): Promise<string>
  * @returns void
  * @throws {Error}
  */
-export async function runMigrations(database: ReturnType<typeof getDatabase>,): Promise<void> {
+export async function runMigrations(
+  database: ReturnType<typeof getDatabase>,
+  opts: { appVersion?: string } = {},
+): Promise<void> {
   const log = getLogger().child({ module: "migrate", },);
+  // Single version source (package.json via APP_VERSION). At/after 1.0.0 a
+  // migration content-hash mismatch fails the boot; pre-1.0.0 it only warns.
+  const appVersion = opts.appVersion ?? APP_VERSION;
+  const release = Number.parseInt(appVersion.split(".",)[0] ?? "0", 10,) >= 1;
 
   const migrations = await getMigrationFiles();
   await assertMigrationsNotStale(database, migrations,);
@@ -216,6 +225,11 @@ export async function runMigrations(database: ReturnType<typeof getDatabase>,): 
     if (results) {
       for (const result of results) {
         log.info(`Migration ${result.migrationName}: ${result.status}`,);
+        // Record the content hash atomically with the migration run (same
+        // transaction) so an apply and its hash can never diverge.
+        if (result.status === "Success") {
+          await recordMigrationHash(database, result.migrationName,);
+        }
       }
     }
 
@@ -223,6 +237,10 @@ export async function runMigrations(database: ReturnType<typeof getDatabase>,): 
       log.error("Migration failed", error instanceof Error ? error : undefined,);
       throw new Error("Migration failed — see above", { cause: error, },);
     }
+
+    // Content-hash drift gate: compare every recorded hash against the
+    // current migration files before releasing the migration lock.
+    assertNoMigrationDrift(await collectMigrationHashMismatches(database,), release,);
 
     await sql.raw("COMMIT",).execute(database,);
   } catch (error) {

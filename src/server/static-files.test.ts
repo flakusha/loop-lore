@@ -593,4 +593,20 @@ describeOrSkip("resolvePublicFilePath", () => {
     const fx = getFixtures();
     expect(resolvePublicFilePath(fx.public, "/../../etc/passwd",),).toBeNull();
   });
+
+  test("never resolves the asset-copy manifest, wherever it is requested", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, ".asset-copy-manifest.json", "{}",);
+    writeFixture(fx.public, ".well-known/.asset-copy-manifest.json", "{}",);
+    expect(resolvePublicFilePath(fx.public, "/.asset-copy-manifest.json",),).toBeNull();
+    expect(resolvePublicFilePath(fx.public, "/.well-known/.asset-copy-manifest.json",),).toBeNull();
+  });
+
+  test("still resolves other dotfiles like .well-known paths", () => {
+    const fx = getFixtures();
+    writeFixture(fx.public, ".well-known/security.txt", "Contact: mailto:sec@example.com",);
+    expect(resolvePublicFilePath(fx.public, "/.well-known/security.txt",),).toBe(
+      join(fx.public, ".well-known", "security.txt",),
+    );
+  });
 },);

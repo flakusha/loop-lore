@@ -79,6 +79,47 @@ describe("runMigrations cross-process guard", () => {
   );
 });
 
+describe("migration content-hash ledger (DB-1)", () => {
+  test("runMigrations records a hash for every applied migration", async () => {
+    const { kysely, } = sandboxPair("hashes.db",);
+    await runMigrations(kysely,);
+    const { rows, } = await sql<{ applied: number; hashed: number }>`
+      select (select count(*) from kysely_migration) as applied, (select count(*) from migration_hashes) as hashed
+    `.execute(kysely,);
+    expect(rows[0]!.hashed,).toBe(rows[0]!.applied,);
+    expect(rows[0]!.hashed,).toBeGreaterThan(0,);
+  }, 120_000,);
+
+  test("edited migration content warns and continues pre-1.0.0", async () => {
+    const { kysely, } = sandboxPair("drift-warn.db",);
+    await runMigrations(kysely,);
+    await sql`update migration_hashes set hash = ${"deadbeef"} where name = ${"001_core"}`.execute(kysely,);
+    await expect(runMigrations(kysely, { appVersion: "0.1.0", },),).resolves.toBeUndefined();
+  }, 120_000,);
+
+  test("edited migration content fails the boot at/after 1.0.0, naming the migration", async () => {
+    const { kysely, } = sandboxPair("drift-fail.db",);
+    await runMigrations(kysely,);
+    await sql`update migration_hashes set hash = ${"deadbeef"} where name = ${"001_core"}`.execute(kysely,);
+    let failure: unknown;
+    try {
+      await runMigrations(kysely, { appVersion: "1.0.0", },);
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure,).toBeInstanceOf(Error,);
+    expect((failure as Error).message,).toContain("001_core",);
+    expect((failure as Error).message,).toMatch(/content drift/,);
+  }, 120_000,);
+
+  test("untouched migrations produce no drift on a rerun", async () => {
+    const { kysely, } = sandboxPair("drift-none.db",);
+    await runMigrations(kysely,);
+    await expect(runMigrations(kysely, { appVersion: "1.0.0", },),).resolves.toBeUndefined();
+  }, 120_000,);
+});
+
 describe("stale migration guard", () => {
   test("names retired migrations and the 14-file recovery path", async () => {
     const sqlite = new Database(":memory:",);

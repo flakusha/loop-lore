@@ -18,6 +18,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -102,7 +103,12 @@ if (ISOLATED) {
       ...actual,
       existsSync: (p: unknown,) => actual.existsSync(redirectWithFixtures(p, fx,),),
       statSync: (p: unknown,) => actual.statSync(redirectWithFixtures(p, fx,),),
+      lstatSync: (p: unknown,) => actual.lstatSync(redirectWithFixtures(p, fx,),),
       readdirSync: (p: unknown, ...args: unknown[]) => actual.readdirSync(redirectWithFixtures(p, fx,), ...args,),
+      readFileSync: (p: unknown, ...args: unknown[]) => actual.readFileSync(redirectWithFixtures(p, fx,), ...args,),
+      writeFileSync: (p: unknown, ...args: unknown[]) => actual.writeFileSync(redirectWithFixtures(p, fx,), ...args,),
+      unlinkSync: (p: unknown,) => actual.unlinkSync(redirectWithFixtures(p, fx,),),
+      realpathSync: (p: unknown,) => actual.realpathSync(redirectWithFixtures(p, fx,),),
     };
   },);
 
@@ -368,5 +374,86 @@ describeOrSkip("initAssetCompression", () => {
     expect(compressAssetsCalls,).toHaveLength(0,);
     expect(readFileSync(join(fx.distPublic, "style.css",), "utf8",),).toBe("sentinel-css",);
     expect(readFileSync(join(fx.distPublic, "robots.txt",), "utf8",),).toBe("sentinel-robots",);
+  });
+
+  test("prunes a source-deleted file and its sidecars on the next boot", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.distPublic, "app.js", "bundle",);
+    writeFixture(fx.srcPublic, "style.css", "body{}",);
+    const { logger, calls, } = makeLogger();
+    await initAssetCompression(logger,);
+    expect(existsSync(join(fx.distPublic, "style.css",),),).toBe(true,);
+
+    // Simulate compression sidecars from boot 1.
+    writeFixture(fx.distPublic, "style.css.gz", "gz",);
+    writeFixture(fx.distPublic, "style.css.br", "br",);
+    writeFixture(fx.distPublic, "style.css.zst", "zst",);
+
+    // File removed from source before boot 2.
+    rmSync(join(fx.srcPublic, "style.css",),);
+    await initAssetCompression(logger,);
+
+    expect(existsSync(join(fx.distPublic, "style.css",),),).toBe(false,);
+    expect(existsSync(join(fx.distPublic, "style.css.gz",),),).toBe(false,);
+    expect(existsSync(join(fx.distPublic, "style.css.br",),),).toBe(false,);
+    expect(existsSync(join(fx.distPublic, "style.css.zst",),),).toBe(false,);
+    expect(calls.some((c,) => JSON.stringify(c.message,).includes("Pruned assets removed from source",)),).toBe(true,);
+  });
+
+  test("keeps output files that were never copied by this step", async () => {
+    const fx = getFixtures();
+    writeFixture(fx.distPublic, "app.js", "bundle",);
+    writeFixture(fx.srcPublic, "style.css", "body{}",);
+    const { logger, } = makeLogger();
+    await initAssetCompression(logger,);
+
+    // Bundle artefact: never in any source tree, never in the manifest.
+    writeFixture(fx.distPublic, "alpine-init-deadbeef.js", "bundle-v2",);
+    rmSync(join(fx.srcPublic, "style.css",),);
+    await initAssetCompression(logger,);
+
+    expect(existsSync(join(fx.distPublic, "alpine-init-deadbeef.js",),),).toBe(true,);
+    expect(readFileSync(join(fx.distPublic, "alpine-init-deadbeef.js",), "utf8",),).toBe("bundle-v2",);
+  });
+
+  test("first boot without a manifest prunes nothing but writes one", async () => {
+    const fx = getFixtures();
+    // Orphan file pre-dating any manifest (old instance dir).
+    writeFixture(fx.distPublic, "orphan.css", "stale{}",);
+    writeFixture(fx.srcPublic, "kept.css", "fresh{}",);
+    const { logger, } = makeLogger();
+    await initAssetCompression(logger,);
+
+    expect(existsSync(join(fx.distPublic, "orphan.css",),),).toBe(true,);
+    const manifestPath = join(fx.distPublic, ".asset-copy-manifest.json",);
+    expect(existsSync(manifestPath,),).toBe(true,);
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8",),) as Record<string, string[]>;
+    expect(manifest.public,).toEqual(["kept.css",],);
+    expect(manifest.views,).toEqual([],);
+  });
+
+  test("ignores manifest entries crafted to escape the output dir", async () => {
+    const fx = getFixtures();
+    const escaped = join(fx.distPublic, "..", "escaped.txt",);
+    writeFileSync(escaped, "precious",);
+    // Symlink inside the output dir pointing outside must not be followed.
+    symlinkSync(escaped, join(fx.distPublic, "link.css",),);
+    const manifestPath = join(fx.distPublic, ".asset-copy-manifest.json",);
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        public: ["../escaped.txt", "link.css", "/etc/passwd", "../../x.txt",],
+      },),
+    );
+
+    writeFixture(fx.srcPublic, "style.css", "body{}",);
+    const { logger, } = makeLogger();
+    await initAssetCompression(logger,);
+
+    expect(readFileSync(escaped, "utf8",),).toBe("precious",);
+    expect(existsSync(join(fx.distPublic, "link.css",),),).toBe(true,);
+    // The manifest is rewritten with the real current source inventory.
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8",),) as Record<string, string[]>;
+    expect(manifest.public,).toEqual(["style.css",],);
   });
 },);

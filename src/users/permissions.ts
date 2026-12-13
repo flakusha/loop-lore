@@ -20,6 +20,8 @@
 // The *_any caps are intentionally NOT granted to `creator` (creator has own-scope
 // content caps only) so a creator cannot act on another user's resources.
 // admin.backup is granted only via "*" (admin/solo/tester) and gates DB backup routes.
+// admin.worktree is likewise granted only via "*": it means "may modify repository
+// context files inside a server-issued worktree" (the /ctx ctx_patch gate).
 //
 // Caps named in backlog with no distinct live route/flow (no cap added, no route
 // invented): world.browse — covered by world.view (already enforced on world
@@ -60,6 +62,7 @@ export type Permission =
   | "admin.world"
   | "admin.audit.nsfw"
   | "admin.backup"
+  | "admin.worktree"
   | "export.own"
   | "export.any"
   | "import.own"

@@ -283,4 +283,5 @@ export interface DB {
   acp_sessions: import("./schema-core").AcpSessions;
   auth_recovery_codes: import("./schema-core").AuthRecoveryCodes;
   pending_messages: import("./schema-core").PendingMessages;
+  migration_hashes: import("./schema-core").MigrationHashes;
 }

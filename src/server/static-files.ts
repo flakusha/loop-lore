@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
-import { existsSync, readdirSync, readFileSync, statSync, } from "node:fs";
-import { join, normalize, } from "node:path";
+import { ASSET_COPY_MANIFEST_NAME, } from "./init-asset-compression";
 import { HASHED_ASSET_PATTERN, } from "../content/hash-injection";
-import { resolveAssetRoots, } from "./asset-roots";
+import { basename, join, normalize, } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync, } from "node:fs";
 import { findCompressedVariant, getContentType, isCompressible, } from "./static-mime";
+import { resolveAssetRoots, } from "./asset-roots";
 
 // Resolved per request, not at module load: the effective bind (which can
 // derive a per-instance slug from the config port) is only stored during
@@ -271,6 +271,9 @@ function resolveHashedVariant(publicPath: string,): string | null {
  * @returns absolute file path, or `null` when nothing resolves.
  */
 export function resolvePublicFilePath(publicDir: string, pathname: string,): string | null {
+  // Never serve the asset-copy bookkeeping manifest written by init-asset-compression.ts;
+  // narrow to the exact name so operator dot-paths like `.well-known/` keep working.
+  if (basename(pathname,) === ASSET_COPY_MANIFEST_NAME) { return null; }
   const publicPath = normalize(join(publicDir, pathname,),);
   const dirWithSlash = `${publicDir}/`;
   if (publicPath !== publicDir && !publicPath.startsWith(dirWithSlash,)) { return null; }

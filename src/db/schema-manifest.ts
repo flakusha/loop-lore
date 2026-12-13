@@ -1159,6 +1159,10 @@ export const SCHEMA = new SchemaManifest()
     metadata: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("migration_hashes", {
+    name: col("text", { primaryKey: true, },),
+    hash: col("text", { notNull: true, },),
+  },)
   .table("monster_spawns", {
     id: col("text", { primaryKey: true, hasDefault: true, },),
     world_id: col("text", { notNull: true, },),

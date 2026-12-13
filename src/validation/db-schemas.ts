@@ -4457,3 +4457,9 @@ export const PendingMessagesSchema = t.Object({
   chat_id: t.Optional(t.String(),),
   attempt_id: t.Optional(t.String(),),
 },);
+
+// ── migration_hashes ────────────────────────────────────────────
+export const MigrationHashesSchema = t.Object({
+  hash: t.String(),
+  name: t.Optional(t.String(),),
+},);

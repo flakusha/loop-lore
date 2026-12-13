@@ -11,6 +11,8 @@ export interface WebTerminalConfig {
   enabled: boolean;
   /** Permit non-localhost clients to open the PTY. */
   allowRemote: boolean;
+  /** Exact `Origin` values accepted on terminal upgrades; empty = same-origin only. */
+  allowedOrigins: string[];
 }
 
 export type WebConfig = InstanceType<typeof WebSection>;

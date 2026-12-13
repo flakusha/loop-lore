@@ -241,15 +241,21 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
       }
 
       const origin = request.headers.get("origin",);
-      if (!allowRemote && origin !== null) {
-        let originHost = "";
+      if (origin !== null) {
+        // The allow-list applies to EVERY upgrade that carries an Origin,
+        // whether or not allowRemote is on: allowRemote lifts the localhost
+        // IP restriction, not the cross-origin one. Empty list = default
+        // same-origin policy (the Origin host must equal the request Host).
+        const allowedOrigins = deps.config.web.terminal.allowedOrigins;
+        const requestHost = new URL(request.url,).host;
+        let sameOrigin = false;
         try {
-          originHost = new URL(origin,).hostname;
+          sameOrigin = new URL(origin,).host === requestHost;
         } catch {
-          originHost = "invalid";
+          sameOrigin = false;
         }
 
-        if (!isLocalhostHost(originHost,)) {
+        if (!sameOrigin && !allowedOrigins.includes(origin,)) {
           return textResponse(403, "Cross-origin terminal upgrades are rejected",);
         }
       }

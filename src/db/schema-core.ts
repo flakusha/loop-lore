@@ -2578,3 +2578,9 @@ export interface PendingMessages {
   attempt_id: string | null;
   created_at: string;
 }
+
+// ── migration_hashes ────────────────────────────────────────────
+export interface MigrationHashes {
+  name: string;
+  hash: string;
+}

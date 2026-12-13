@@ -32,6 +32,7 @@ import {
   type CommandHandler,
   type CommandResult,
   registerCommand,
+  satisfiesRole,
 } from "./registry";
 
 import {
@@ -50,11 +51,46 @@ import {
 } from "../../harness/external-tools";
 import { resolveUserWorktreeGrant, } from "../../integrations/harness/repo-access/user-worktree-grants";
 
+import { ChatParticipantRole, } from "../../db/enums";
+import { can, } from "../../users/permissions";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 285
+// Raised from default 250: principal-scope threading (scope+principal on the
+// --worktree command path) grew this cohesive command file this branch.
+/**
+ * /rtk and /ctx — chat commands for the opt-in rtk/lean-ctx tools.
+ *
+ * so argv, allowlists, path scope, env scrubbing and timeouts cannot drift.
+ * Output comes back as a system message: dispatchCommand inserts it into the
+ * chat row set, which is what the web assistant and TUI both render.
+ */
+
 /** Chat rows stay readable; the tool result itself is already capped at 64 KiB. */
 const CHAT_OUTPUT_LIMIT = 8000;
 
 /** Shared refusal text for every user-worktree denial. */
 const WORKTREE_DENIED = "no server-issued worktree assignment for this command";
+
+/** The one lean-ctx tool that mutates files (HR-7); everything else stays read-only. */
+const CTX_PATCH = "ctx_patch";
+
+/**
+ * Write grant for {@link CTX_PATCH}: "may modify repository context files inside a
+ * server-issued worktree". Granted only via `*` (admin/solo/tester) like admin.backup.
+ */
+const CTX_PATCH_PERMISSION = "admin.worktree";
+
+/**
+ * Whether the session carries a server-issued worktree assignment. Non-worktree
+ * sessions never receive the ctx tools — read-only included.
+ */
+function worktreeSession(ctx: CommandContext,): boolean {
+  const principal = ctx.principal;
+  if (!principal) { return false; }
+  return typeof principal.agentWorktree === "string" || principal.kind === "internal-service";
+}
 /** Injection seams so tests never spawn rtk/lean-ctx or depend on process env. */
 export interface ExternalCommandDeps {
   readonly enabled?: () => boolean;
@@ -148,12 +184,12 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     ctx: CommandContext,
     args: readonly string[],
   ): Promise<
-    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[]; scope?: ExternalToolScope }
+    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[]; scope?: ExternalToolScope; rooted: boolean }
     | { ok: false; result: CommandResult }
   > => {
     const ref = ctx.namedArgs?.worktree;
     if (ref === undefined || ref === "") {
-      return { ok: true, rtkTool, ctxTool, args, };
+      return { ok: true, rtkTool, ctxTool, args, rooted: false, };
     }
 
     if (typeof ref !== "string") {
@@ -176,23 +212,14 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       return { ok: false, result: worktreeRefusal(resolution.code, resolution.message,), };
     }
 
-    const rooted = deps.toolsForRoot
-      ? deps.toolsForRoot(resolution.root,)
-      : toolsForWorktree(resolution.root, {}, { role: ctx.roleInChat ?? ctx.userRole, allowWrite: true, },);
-
+    const rooted = deps.toolsForRoot ? deps.toolsForRoot(resolution.root,) : toolsForWorktree(resolution.root,);
     const rootedRtk = rooted.find((tool,) => tool.name === RTK_RUN);
     const rootedCtx = rooted.find((tool,) => tool.name === CTX_CALL);
     if (!rootedRtk || !rootedCtx) {
       return { ok: false, result: worktreeRefusal("worktree_denied", "worktree tools unavailable",), };
     }
 
-    return {
-      ok: true,
-      rtkTool: rootedRtk,
-      ctxTool: rootedCtx,
-      args: ctx.positionalArgs ?? args,
-      scope: { cwd: resolution.root, root: resolution.root, env: process.env, },
-    };
+    return { ok: true, rtkTool: rootedRtk, ctxTool: rootedCtx, args: ctx.positionalArgs ?? args, scope: { cwd: resolution.root, root: resolution.root, env: process.env, }, rooted: true, };
   };
 
   const rtk: CommandHandler = async (args, ctx,) => {
@@ -214,9 +241,28 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     if (!enabled()) { return disabledResult("ctx",); }
     const invocation = await resolveInvocation(ctx, args,);
     if (!invocation.ok) { return invocation.result; }
+    // HR-7: /ctx runs only against a server-resolved worktree root — sessions
+    // without one are refused entirely, read-only tools included.
+    if (!invocation.rooted) {
+      return worktreeRefusal("worktree_denied", WORKTREE_DENIED,);
+    }
+
     const [tool, ...rest] = invocation.args;
     if (!tool || rest.length === 0) {
       return { systemMessage: 'Usage: /ctx <tool> <json-args> — e.g. /ctx ctx_tree {"path":"."}', handled: true, };
+    }
+
+    // ctx_patch mutates worktree files: Member-or-above in the chat AND the
+    // site-level admin.worktree write grant. Same refusal shape as the other
+    // denied tools — never a throw.
+    if (tool === CTX_PATCH) {
+      if (!satisfiesRole(ctx.roleInChat, ChatParticipantRole.Member,)) {
+        return worktreeRefusal("role_denied", "ctx_patch requires at least chat member role",);
+      }
+
+      if (!can(ctx.userRole, CTX_PATCH_PERMISSION,)) {
+        return worktreeRefusal("permission_denied", "ctx_patch requires the admin.worktree grant",);
+      }
     }
 
     const parsedResult = safeJsonParse<unknown>(rest.join(" ",),);
@@ -231,11 +277,7 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
 
     return formatResult(
       tool,
-      await execute(
-        invocation.ctxTool,
-        { tool, args: parsed as Record<string, unknown>, },
-        toolContext(ctx, invocation.scope,),
-      ),
+      await execute(invocation.ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx, invocation.scope,),),
     );
   };
 
@@ -244,7 +286,13 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     if (!enabled()) { return disabledResult("tools",); }
     const [selector,] = args;
     const role = ctx.userRole ?? null;
-    const registry = [...(deps.registry ?? TOOL_REGISTRY), ...mcpRegistryEntries(mcpOptions,),];
+    // ctx tools are worktree-only (HR-7): a session without a server-issued
+    // worktree assignment never sees them in the catalog or schema expansion.
+    const scoped = (deps.registry ?? TOOL_REGISTRY).filter(
+      (entry,) => worktreeSession(ctx,) || entry.name !== CTX_CALL,
+    );
+
+    const registry = [...scoped, ...mcpRegistryEntries(mcpOptions,),];
     const mcpDefinitions = Object.fromEntries(mcpToolDefinitions(mcpOptions,).map((tool,) => [tool.name, tool,]),);
     if (selector) {
       // Schema expansion is role-filtered like the catalog: a tool above the
