@@ -5,9 +5,9 @@
  * Tests for the in-memory idempotency backend.
  *
  * Exercises the contract that the `idempotent()` factory depends on:
- * get/markInFlight/recordResponse/release/clear are all synchronous
- * (the table backend mirrors this contract, so the cross-instance behaviour
- * is verified in `idempotency-table.test.ts`).
+ * get/markInFlight/recordResponse/release/clear are synchronous and
+ * getAsync resolves the same lookup; the table backend's hydrate path is
+ * verified in `idempotency-table.test.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi, } from "bun:test";
@@ -32,6 +32,13 @@ describe("createMemoryBackend", () => {
   test("returns null for absent keys", () => {
     const backend = createMemoryBackend(60_000,);
     expect(backend.get("k",),).toBeNull();
+  });
+
+  test("getAsync resolves the synchronous lookup result", async () => {
+    const backend = createMemoryBackend(60_000,);
+    expect(await backend.getAsync("k",),).toBeNull();
+    backend.markInFlight("k", META,);
+    expect((await backend.getAsync("k",))?.inFlight,).toBe(true,);
   });
 
   test("markInFlight reserves a slot that get returns with inFlight=true", () => {

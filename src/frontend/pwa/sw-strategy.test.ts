@@ -155,11 +155,14 @@ describe("precache manifest hygiene", () => {
     }
   });
 
-  test("runtime cache prefixes exclude authenticated surfaces", () => {
+  test("runtime cache prefixes exclude authenticated and retired surfaces", () => {
     for (const prefix of RUNTIME_CACHE_PREFIXES) {
       expect(prefix.startsWith("/api",),).toBe(false,);
       expect(prefix.startsWith("/views",),).toBe(false,);
     }
+
+    expect(RUNTIME_CACHE_PREFIXES,).not.toContain("/components/",);
+    expect(isShellAssetPath("/components/widget.html",),).toBe(false,);
   });
 
   test("cache name embeds the version constant for versioned purge", () => {

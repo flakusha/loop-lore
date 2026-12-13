@@ -32,12 +32,10 @@ export interface IdempotencyMeta {
 }
 
 /**
- * Backend surface — uniform across `memory` and `table`. Methods are
- * synchronous; the table backend hydrates its cache via a fire-and-forget
- * `asyncStore.read()` on miss so subsequent same-key calls hit the fast
- * path. Cross-instance re-fires therefore replay on the **second** arrival
- * in this process, matching the existing test contract that two requests
- * racing in the same tick observe the in-memory fast path.
+ * Backend surface — uniform across `memory` and `table`. `get()` is the
+ * synchronous fast path; `getAsync()` resolves an in-flight table hydrate on
+ * a miss so the first re-fire after a restart can replay. The memory backend
+ * resolves its synchronous lookup directly.
  */
 export interface IdempotencyBackendApi {
   /**
@@ -46,6 +44,11 @@ export interface IdempotencyBackendApi {
    * @param key - composite cache key (method + route + user + requestId)
    */
   get(key: string,): InMemoryEntry | null;
+  /**
+   * Awaited lookup for beforeHandle. Memory resolves `get()` directly; the
+   * table backend waits for a hydrate before re-checking the cache.
+   */
+  getAsync(key: string,): Promise<InMemoryEntry | null>;
   /** Reserve an in-flight slot (returns the placeholder entry). */
   markInFlight(key: string, meta: IdempotencyMeta,): InMemoryEntry;
   /**
@@ -110,21 +113,22 @@ export function sweepCache(cache: Map<string, InMemoryEntry>, ttlMs: number,): v
 export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
   const cache = new Map<string, InMemoryEntry>();
 
-  return {
-    /**
-     * @param {unknown} key
-     * @returns {InMemoryEntry | null}
-     */
-    get(key,) {
-      const entry = cache.get(key,);
-      if (!entry) { return null; }
-      // TTL expiry: drop silently so the next call is treated as fresh.
-      if (entry.completedAt !== null && Date.now() - entry.completedAt > ttlMs) {
-        cache.delete(key,);
-        return null;
-      }
+  const get = (key: string,): InMemoryEntry | null => {
+    const entry = cache.get(key,);
+    if (!entry) { return null; }
+    // TTL expiry: drop silently so the next call is treated as fresh.
+    if (entry.completedAt !== null && Date.now() - entry.completedAt > ttlMs) {
+      cache.delete(key,);
+      return null;
+    }
 
-      return entry;
+    return entry;
+  };
+
+  return {
+    get,
+    async getAsync(key,) {
+      return get(key,);
     },
     /**
      * @param {unknown} key

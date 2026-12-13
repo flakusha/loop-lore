@@ -37,6 +37,7 @@ import {
   createMemoryBackend,
   IDEMPOTENCY_MAX_CACHED_BODY_BYTES,
   type IdempotencyBackendApi,
+  type InMemoryEntry,
 } from "./idempotency-memory";
 import { createTableBackend, redactKeyForLog, } from "./idempotency-table";
 import { filterReplayHeaders, makeKey, } from "./idempotency-utils";
@@ -105,14 +106,36 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
     ? createTableBackend(cfg.ttlMs, requireAsyncStore(config, "table",),)
     : createMemoryBackend(cfg.ttlMs,);
 
+  /** Shared replay/conflict decision for sync and awaited lookups. */
+  const replayOrConflict = (entry: InMemoryEntry | null,): Response | undefined => {
+    if (entry?.inFlight) {
+      return jsonError({
+        message: "Re-fired request still in flight",
+        status: HttpStatus.Conflict,
+        code: ErrorCode.Conflict,
+      },);
+    }
+
+    if (entry && entry.completedAt !== null) {
+      // Replay verbatim: status + headers + body. Whitelist the headers we
+      // copy (skip Set-Cookie — a replay must NOT mint a new session).
+      return new Response(entry.body, {
+        status: entry.status,
+        headers: filterReplayHeaders(entry.headers,),
+      },);
+    }
+
+    return undefined;
+  };
+
   return {
     backend: cfg.backend,
     ttlMs: cfg.ttlMs,
     /**
      * @param {IdempotencyCtx} ctx
-     * @returns {Response | undefined}
+     * @returns {Response | undefined | Promise<Response | undefined>}
      */
-    beforeHandle(ctx: IdempotencyCtx,): Response | undefined {
+    beforeHandle(ctx: IdempotencyCtx,): Response | undefined | Promise<Response | undefined> {
       if (!cfg.enabled) { return undefined; } // disabled ⇒ pass-through
       if (cfg.bypassHeader && ctx.request.headers.get(IDEMPOTENCY_BYPASS_HEADER,) === "1") {
         return undefined; // client asked to bypass the cache
@@ -138,21 +161,18 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
       const meta = { method, route, userId, };
       const key = makeKey(method, route, requestId, userId, resolvedPath,);
       const existing = backend.get(key,);
-      if (existing?.inFlight) {
-        return jsonError({
-          message: "Re-fired request still in flight",
-          status: HttpStatus.Conflict,
-          code: ErrorCode.Conflict,
-        },);
-      }
+      const immediate = replayOrConflict(existing,);
+      if (immediate || existing) { return immediate; }
 
-      if (existing && existing.completedAt !== null) {
-        // Replay verbatim: status + headers + body. Whitelist the headers we
-        // copy (skip Set-Cookie — a replay must NOT mint a new session).
-        const replayHeaders = filterReplayHeaders(existing.headers,);
-        return new Response(existing.body, {
-          status: existing.status,
-          headers: replayHeaders,
+      // A cold table cache may hold the response only in `request_results`.
+      // Await the hydrate so the first re-fire after a restart replays it
+      // instead of re-running the handler. Memory has no hydrate to wait for.
+      if (cfg.backend === "table") {
+        return backend.getAsync(key,).then((hydrated,) => {
+          const replayed = replayOrConflict(hydrated,);
+          if (replayed) { return replayed; }
+          backend.markInFlight(key, meta,);
+          return undefined;
         },);
       }
 
@@ -348,7 +368,7 @@ export interface IdempotencyCtx {
 export interface IdempotencyBeforeHandle {
   readonly backend: IdempotencyBackend;
   readonly ttlMs: number;
-  beforeHandle(ctx: IdempotencyCtx,): Response | undefined;
+  beforeHandle(ctx: IdempotencyCtx,): Response | undefined | Promise<Response | undefined>;
   recordResponse(args: {
     method: string;
     route: string;
