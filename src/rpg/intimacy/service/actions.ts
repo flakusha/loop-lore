@@ -221,13 +221,17 @@ export async function decayAll(
     if (newScore === pair.score) { continue; }
 
     const now = new Date().toISOString();
-    await db
+    // CAS: skip rows changed concurrently (e.g. applyAction committed a newer score).
+    const touched = await db
       .updateTable("character_intimacy",)
       .set({ score: newScore, updated_at: now, },)
       .where("id", "=", pair.id,)
-      .execute();
+      .where("score", "=", pair.score,)
+      .executeTakeFirst();
 
-    affected++;
+    if (Number(touched.numUpdatedRows ?? 0,) > 0) {
+      affected++;
+    }
   }
 
   return affected;

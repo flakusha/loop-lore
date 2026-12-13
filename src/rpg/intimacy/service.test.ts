@@ -417,6 +417,62 @@ describe("IntimacyService", () => {
     expect(affected,).toBe(2,);
   });
 
+  test("decayAll does not clobber a score changed concurrently after the read", async () => {
+    const db = await seedTestDb();
+    const service = new IntimacyService(db,);
+
+    await service.applyAction({
+      database: db,
+      actorId: "actor-1",
+      targetActorId: "actor-2",
+      action: { id: "a", name: "Gift", type: "gift", delta: 10, minIntimacy: 0, requiresConsent: false, },
+    },);
+
+    // Force a race: decayAll reads score=10, then a concurrent applyAction commits score=30
+    // before decayAll writes. The stale decay (10-1=9) must not overwrite the newer score.
+    let injected = false;
+    const realSelectFrom = db.selectFrom.bind(db,);
+    (db as unknown as Record<string, unknown>)["selectFrom"] = (table: string,) => {
+      const builder: unknown = (realSelectFrom as (t: string,) => unknown)(table,);
+      if (table !== "character_intimacy" || injected) { return builder; }
+      const wrap = (node: unknown,): unknown =>
+        new Proxy(node as object, {
+          get(target: object, prop: string | symbol,) {
+            if (prop === "execute") {
+              return async () => {
+                const rows = await (target as { execute: () => Promise<unknown[]> }).execute();
+                if (!injected && Array.isArray(rows,) && rows.length > 0) {
+                  injected = true;
+                  // Restore before the injected write so it uses the real builder.
+                  (db as unknown as Record<string, unknown>)["selectFrom"] = realSelectFrom;
+                  await db
+                    .updateTable("character_intimacy",)
+                    .set({ score: 30, updated_at: new Date().toISOString(), },)
+                    .where("id", "=", (rows[0] as { id: string }).id,)
+                    .execute();
+                }
+
+                return rows;
+              };
+            }
+
+            const value = (target as Record<string | symbol, unknown>)[prop];
+            return typeof value === "function"
+              ? (...args: unknown[]) => wrap((value as (...a: unknown[]) => unknown).apply(target, args,),)
+              : value;
+          },
+        },);
+
+      return wrap(builder,);
+    };
+
+    const affected = await service.decayAll("actor-1", 1,);
+    expect(affected,).toBe(0,);
+
+    const pair = await service.getPair("actor-1", "actor-2",);
+    expect(pair.score,).toBe(30,);
+  });
+
   // ── CHA/WIS scaling (TASK-033) ─────────────────────────────────
 
   test("applyAction scales positive delta by actor CHA modifier", async () => {
