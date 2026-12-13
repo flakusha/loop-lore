@@ -43,6 +43,7 @@ export interface WasmNativeModule {
 }
 
 let cachedModule: WasmNativeModule | null | undefined;
+let pendingLoad: Promise<WasmNativeModule | null> | undefined;
 
 /** Scratch buffer size for wasm data transfers (64 KiB). */
 const SCRATCH_SIZE = 65_536;
@@ -51,9 +52,16 @@ const SCRATCH_SIZE = 65_536;
  * Fetch and instantiate the wasm module. Cached after first success/failure.
  * @returns The wrapped module, or null on any failure.
  */
-export async function getWasmModule(): Promise<WasmNativeModule | null> {
-  if (cachedModule !== undefined) { return cachedModule; }
+export function getWasmModule(): Promise<WasmNativeModule | null> {
+  if (cachedModule !== undefined) { return Promise.resolve(cachedModule,); }
+  pendingLoad ??= loadWasmModule().finally(() => {
+    pendingLoad = undefined;
+  },);
 
+  return pendingLoad;
+}
+
+async function loadWasmModule(): Promise<WasmNativeModule | null> {
   try {
     const response = await feFetch(WASM_URL,);
     if (!response.ok) {
@@ -73,6 +81,12 @@ export async function getWasmModule(): Promise<WasmNativeModule | null> {
     cachedModule = null;
     return null;
   }
+}
+
+/** Test seam — clear cached + in-flight state so the next call refetches. */
+export function __resetWasmModuleForTest(): void {
+  cachedModule = undefined;
+  pendingLoad = undefined;
 }
 
 /**
