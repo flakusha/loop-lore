@@ -25,6 +25,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve, } from "node:path";
+import { setBeneathAvailableForTests, } from "./fs-openat2";
 import { JsonRpcRequestError, } from "./jsonrpc-process";
 import { readSandboxedText, writeSandboxedText, } from "./runtime";
 
@@ -140,6 +141,23 @@ describe("fs bridge symlink race (TOCTOU)", () => {
     await expect(readSandboxedText(root, "ghost.txt",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
     await expect(writeSandboxedText(root, "ghost.txt", "x",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
     expect(readdirSync(root,).sort(),).toEqual(["ghost.txt",],);
+  });
+
+  it("refuses relative dangling links on both open paths without creating targets", async () => {
+    const root = sandbox();
+    symlinkSync("missing-relative.txt", join(root, "ghost-rel.txt",),);
+
+    await expect(writeSandboxedText(root, "ghost-rel.txt", "x",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
+    expect(existsSync(join(root, "missing-relative.txt",),),).toBe(false,);
+
+    setBeneathAvailableForTests(false,);
+    try {
+      await expect(writeSandboxedText(root, "ghost-rel.txt", "x",),).rejects.toBeInstanceOf(JsonRpcRequestError,);
+    } finally {
+      setBeneathAvailableForTests(null,);
+    }
+
+    expect(readdirSync(root,).sort(),).toEqual(["ghost-rel.txt",],);
   });
 
   it("refuses a planted link whose live target is a secret file", async () => {

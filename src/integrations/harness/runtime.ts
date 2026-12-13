@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 485
+// size-allow: 500
 // Composition root: one place wires the ACP stack; split when another subsystem is added.
+// The dangling-symlink write guard adds 13 code lines (measured 498).
 // The strict non-text decode guard for the fs read bridge added 14 code lines.
 // The thread-scoped mcpServers guard mirrors additionalDirectories (X-13).
 
@@ -36,7 +37,7 @@
  */
 
 import type { Kysely, } from "kysely";
-import { type FileHandle, open, realpath, } from "node:fs/promises";
+import { type FileHandle, lstat, open, realpath, } from "node:fs/promises";
 import { resolve, } from "node:path";
 import { loadConfig, } from "../../config/load";
 import type { Config, } from "../../config/schema";
@@ -318,6 +319,20 @@ export async function writeSandboxedText(root: string, path: string, content: st
   if (isSecretBasename(path,)) {
     log()?.warn("harness fs write refused — secret file basename", { root, path, },);
     throw new JsonRpcRequestError("the requested file is a secret file and cannot be written", -32000,);
+  }
+
+  // A dangling leaf is chased to its would-be target by resolveWithinScope;
+  // opening that target would create the destination of the link. Refuse it
+  // before any open so nothing is created and the link stays untouched.
+  const requested = resolve(root, path,);
+  const leaf = await lstat(requested,).catch(() => null);
+  if (leaf?.isSymbolicLink() === true) {
+    try {
+      await realpath(requested,);
+    } catch {
+      log()?.warn("harness fs write refused — dangling symlink", { root, path, },);
+      throw new JsonRpcRequestError("the requested file is a dangling symlink and cannot be written", -32000,);
+    }
   }
 
   let resolved: string;
