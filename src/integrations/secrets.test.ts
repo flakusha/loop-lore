@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, test, } from "bun:test";
 import { clearSmk, } from "../test-utils/encryption";
 import type { SecretEnvelopeCode, } from "./secrets";
 import {
+  isSensitiveKey,
   openCredential,
   redactCredentials,
   REDACTED_MARKER,
@@ -181,6 +182,33 @@ describe("rewrapCredential", () => {
     const ref = await sealCredential(PLAIN, { smk: () => keyA, },);
     const code = await envelopeCode(() => rewrapCredential(ref, { from: () => keyA, to: () => null, },));
     expect(code,).toBe("unavailable",);
+  });
+});
+
+describe("isSensitiveKey", () => {
+  test("matches every credential-bearing key case-insensitively", () => {
+    for (
+      const key of [
+        "accessToken",
+        "apiKey",
+        "botToken",
+        "imapPass",
+        "password",
+        "privateKey",
+        "secret",
+        "smtpPass",
+        "token",
+      ]
+    ) {
+      expect(isSensitiveKey(key,),).toBe(true,);
+      expect(isSensitiveKey(key.toUpperCase(),),).toBe(true,);
+    }
+  });
+
+  test("rejects non-credential keys and near-misses", () => {
+    for (const key of ["theme", "provider", "apiURL", "passwordHint", "tokens", "",]) {
+      expect(isSensitiveKey(key,),).toBe(false,);
+    }
   });
 });
 
