@@ -46,7 +46,7 @@
   </div>
 
   <form x-ref="messageForm" @submit.prevent="sendMessage()" data-testid="message-form">
-    <div x-show="pendingMessage" class="impersonation-banner pending-message-banner" data-testid="pending-message-banner">
+    <div x-show="pendingMessage" class="pending-message-banner" data-testid="pending-message-banner">
       <strong x-text="t('chat.pendingMessageTitle')"></strong>
       <p class="pending-message-question" x-text="pendingMessage?.question" data-testid="pending-message-question"></p>
       <input

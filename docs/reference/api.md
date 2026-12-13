@@ -52,7 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-414 of 1109 operations have no `summary`/`description` in the spec; those rows render as `—`.
+417 of 1112 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -500,6 +500,9 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/participants | — |
 | DELETE | /api/v1/chats/{id}/participants/{actorId} | — |
 | PUT | /api/v1/chats/{id}/participants/{actorId} | — |
+| DELETE | /api/v1/chats/{id}/pending-message | — |
+| GET | /api/v1/chats/{id}/pending-message | — |
+| POST | /api/v1/chats/{id}/pending-message/answer | — |
 | PUT | /api/v1/chats/{id}/persona | — |
 | GET | /api/v1/chats/{id}/pins | List pinned messages in a chat |
 | POST | /api/v1/chats/{id}/pins | Pin a message in a chat |

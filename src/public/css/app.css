@@ -1584,7 +1584,7 @@ body {
   opacity: 0.6;
 }
 
-.impersonation-banner {
+.impersonation-banner, .pending-message-banner {
   display: flex;
   align-items: center;
   gap: var(--space-2);
