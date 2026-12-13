@@ -29457,6 +29457,20 @@
     "source": ".plan/tickets/TASK-agent-api-boundary-capability-enforcement.md",
     "status": "Not Started"
   },
+  "TASK-AGENT-EDITABLE-CORE-MEMORY-BLOCKS": {
+    "hash": "bcc4423",
+    "git_issue": "bcc4423",
+    "extid": "TASK-AGENT-EDITABLE-CORE-MEMORY-BLOCKS",
+    "type": "TASK",
+    "title": "Agent editable core memory blocks",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-agent-editable-core-memory-blocks.md",
+    "status": "open"
+  },
   "TASK-AGENT-LSP-DIAGNOSTICS-VIA-ROOT-INSTANCE-ADAPTER": {
     "hash": "b9028af",
     "git_issue": "b9028af",
@@ -37910,6 +37924,20 @@
     "title": "Companion Bonding Quests & Companion Legacy",
     "type": "TASK"
   },
+  "TASK-COMPANION-MEMORY-SNAPSHOT-VERSION-DEDUPE-RESTORE": {
+    "hash": "7235537",
+    "git_issue": "7235537",
+    "extid": "TASK-COMPANION-MEMORY-SNAPSHOT-VERSION-DEDUPE-RESTORE",
+    "type": "TASK",
+    "title": "Companion memory snapshot version dedupe restore",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-companion-memory-snapshot-version-dedupe-restore.md",
+    "status": "open"
+  },
   "TASK-COMPANION-PET-MOUNT": {
     "epic": "epic-companion-pet-mount",
     "extid": "TASK-COMPANION-PET-MOUNT",
@@ -37922,6 +37950,20 @@
     "tags": [],
     "title": "Companion, Pet & Mount Systems",
     "type": "TASK"
+  },
+  "TASK-COMPANION-SAFETY-TELEMETRY-OPT-IN": {
+    "hash": "385d022",
+    "git_issue": "385d022",
+    "extid": "TASK-COMPANION-SAFETY-TELEMETRY-OPT-IN",
+    "type": "TASK",
+    "title": "Companion safety telemetry opt in",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-analytics-observability",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-companion-safety-telemetry-opt-in.md",
+    "status": "open"
   },
   "TASK-COMPARISON-CELL-DETAIL-METADATA": {
     "hash": "8084e3e",
@@ -40632,6 +40674,20 @@
     "title": "Deduplicate SSE activity stream (two connections to /api/activity/stream)",
     "type": "TASK"
   },
+  "TASK-DEEP-RESEARCH-RUN-PIPELINE": {
+    "hash": "874ac07",
+    "git_issue": "874ac07",
+    "extid": "TASK-DEEP-RESEARCH-RUN-PIPELINE",
+    "type": "TASK",
+    "title": "Deep research run pipeline",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-rag-evaluation-observability",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-deep-research-run-pipeline.md",
+    "status": "open"
+  },
   "TASK-DEFERRED-EQUIPPED-ITEMS-OUTFIT-AUTO-MAPPING": {
     "epic": "epic-wardrobe-avatar-variants",
     "extid": "TASK-DEFERRED-EQUIPPED-ITEMS-OUTFIT-AUTO-MAPPING",
@@ -41048,6 +41104,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-detect-title-drift-between-ticket-filename-title-and-h1.md",
     "status": "done"
+  },
+  "TASK-DETERMINISTIC-REPLAY-RECEIPT-UNDO": {
+    "hash": "0aecaf1",
+    "git_issue": "0aecaf1",
+    "extid": "TASK-DETERMINISTIC-REPLAY-RECEIPT-UNDO",
+    "type": "TASK",
+    "title": "Deterministic replay receipt undo",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-replayability",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-deterministic-replay-receipt-undo.md",
+    "status": "open"
   },
   "TASK-DEV-TOOLING-UPDATES": {
     "epic": "",
@@ -41510,7 +41580,7 @@
     "title": "Document text sidecar at upload (pdf/md/txt) for future RAG retrieval",
     "label": "task",
     "priority": "medium",
-    "epic": "",
+    "epic": "epic-rag-ingestion",
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-document-text-sidecar-at-upload-pdf-md-txt-for-future-rag-re.md",
@@ -42332,6 +42402,20 @@
     "tags": [],
     "title": "Email Modernization Exploration",
     "type": "TASK"
+  },
+  "TASK-EMBEDDABLE-CHAT-WIDGET-WITH-SCOPED-EMBED-TOKENS": {
+    "hash": "aa70bee",
+    "git_issue": "aa70bee",
+    "extid": "TASK-EMBEDDABLE-CHAT-WIDGET-WITH-SCOPED-EMBED-TOKENS",
+    "type": "TASK",
+    "title": "Embeddable chat widget with scoped embed tokens",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-embeddable-backend",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-embeddable-chat-widget-with-scoped-embed-tokens.md",
+    "status": "open"
   },
   "TASK-EMBEDDABLE-ENGINE-FAR-FETCHED": {
     "epic": "(none — proposed epic never materialized)",
@@ -45152,6 +45236,20 @@
     "title": "Format Version Migration Logic",
     "type": "TASK"
   },
+  "TASK-FOUNDRY-VTT-ADAPTER": {
+    "hash": "66eac3a",
+    "git_issue": "66eac3a",
+    "extid": "TASK-FOUNDRY-VTT-ADAPTER",
+    "type": "TASK",
+    "title": "Foundry vtt adapter",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-platform-integrations",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-foundry-vtt-adapter.md",
+    "status": "open"
+  },
   "TASK-FRACTAL-LOCATIONS-API-ROUTES": {
     "epic": "epic-fractal-locations",
     "extid": "TASK-FRACTAL-LOCATIONS-API-ROUTES",
@@ -46248,6 +46346,20 @@
     "tags": [],
     "title": "User-side gallery tagging + tag propositions",
     "type": "TASK"
+  },
+  "TASK-GAME-STATE-TICK-HISTORY-FEED": {
+    "hash": "28b886a",
+    "git_issue": "28b886a",
+    "extid": "TASK-GAME-STATE-TICK-HISTORY-FEED",
+    "type": "TASK",
+    "title": "Game state tick history feed",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-2d-sprite-world",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-game-state-tick-history-feed.md",
+    "status": "open"
   },
   "TASK-GAP-CLOSURE-REPORT": {
     "epic": "(none — hygiene/self-contained)",
@@ -50394,6 +50506,20 @@
     "source": ".plan/tickets/TASK-imported-generation-metadata-parser.md",
     "status": "Not Started"
   },
+  "TASK-IN-APP-YJS-COLLABORATIVE-EDITOR-FOR-LORE-AND-WORLD-DOCS": {
+    "hash": "b172e12",
+    "git_issue": "b172e12",
+    "extid": "TASK-IN-APP-YJS-COLLABORATIVE-EDITOR-FOR-LORE-AND-WORLD-DOCS",
+    "type": "TASK",
+    "title": "In-app Yjs collaborative editor for lore and world docs",
+    "label": "task",
+    "priority": "low",
+    "epic": "epic-remote-harness-federation",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-in-app-yjs-collaborative-editor-for-lore-and-world-docs.md",
+    "status": "open"
+  },
   "TASK-IN-CHAT-ASSET-EDIT-FLOW": {
     "epic": "epic-asset-platform-capabilities",
     "extid": "TASK-IN-CHAT-ASSET-EDIT-FLOW",
@@ -53088,6 +53214,20 @@
     "title": "Lore/persona/traits placed as system messages (semantic injection)",
     "type": "TASK"
   },
+  "TASK-LORE-PLACEMENT-AND-RESERVED-TOKEN-CONTROLS": {
+    "hash": "98df826",
+    "git_issue": "98df826",
+    "extid": "TASK-LORE-PLACEMENT-AND-RESERVED-TOKEN-CONTROLS",
+    "type": "TASK",
+    "title": "Lore placement and reserved token controls",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-lore-knowledge",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-lore-placement-and-reserved-token-controls.md",
+    "status": "open"
+  },
   "TASK-LORE-SYSTEM-IMPLEMENTATION": {
     "epic": "epic-lore-knowledge",
     "extid": "TASK-LORE-SYSTEM-IMPLEMENTATION",
@@ -54222,6 +54362,20 @@
     "title": "Memory retrieval filtering by lore access profile",
     "type": "TASK"
   },
+  "TASK-MEMORY-RETRIEVAL-TIME-GROUP-ACL": {
+    "hash": "0d718da",
+    "git_issue": "0d718da",
+    "extid": "TASK-MEMORY-RETRIEVAL-TIME-GROUP-ACL",
+    "type": "TASK",
+    "title": "Memory retrieval time group acl",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-memory-retrieval-time-group-acl.md",
+    "status": "open"
+  },
   "TASK-MEMORY-SELECTION-UI": {
     "epic": "epic-memory-profiling-budgets",
     "extid": "TASK-MEMORY-SELECTION-UI",
@@ -54247,6 +54401,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-memory-snapshot-restore-with-world-state-version.md",
     "status": "Not Started"
+  },
+  "TASK-MEMORY-SYNTHESIS-REFLECTION-OBSERVATIONS-TO-INFERENCES": {
+    "hash": "b37d7de",
+    "git_issue": "b37d7de",
+    "extid": "TASK-MEMORY-SYNTHESIS-REFLECTION-OBSERVATIONS-TO-INFERENCES",
+    "type": "TASK",
+    "title": "Memory synthesis reflection observations to inferences",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-memory-synthesis-reflection-observations-to-inferences.md",
+    "status": "open"
   },
   "TASK-MEMORY-TIMESCAPE": {
     "epic": "epic-memory-knowledge-systems",
@@ -55873,6 +56041,20 @@
     "tags": [],
     "source": ".plan/tickets/TASK-normalize-epic-field-spelling-variants-in-linkage.md",
     "status": "done"
+  },
+  "TASK-NOTE-SOURCE-MCP-CONNECTORS": {
+    "hash": "e5b2410",
+    "git_issue": "e5b2410",
+    "extid": "TASK-NOTE-SOURCE-MCP-CONNECTORS",
+    "type": "TASK",
+    "title": "Note source mcp connectors",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-rag-context-sources",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-note-source-mcp-connectors.md",
+    "status": "open"
   },
   "TASK-NOTIFICATION-AND-TELEMETRY-SERVICE-NITS": {
     "hash": "2942731",
@@ -57848,6 +58030,20 @@
     "tags": [],
     "title": "Patch planFileTicket footer-overrides-header for /find-work",
     "type": "TASK"
+  },
+  "TASK-PENDING-MESSAGE-STEER-QUEUE-MID-GENERATION": {
+    "hash": "c7a6a3e",
+    "git_issue": "c7a6a3e",
+    "extid": "TASK-PENDING-MESSAGE-STEER-QUEUE-MID-GENERATION",
+    "type": "TASK",
+    "title": "Pending message steer queue mid generation",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-generation-flow-control",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-pending-message-steer-queue-mid-generation.md",
+    "status": "open"
   },
   "TASK-PER-ACTOR-LLM": {
     "epic": "epic-actor-autonomy-story-drive",
@@ -60332,6 +60528,19 @@
     "title": "# TASK-rag-feed-sources: RAG feed sources (RSS/Atom)",
     "type": "TASK"
   },
+  "TASK-RAG-GROUNDEDNESS-ANSWER-RELEVANCE-EVAL": {
+    "hash": "pending",
+    "extid": "TASK-RAG-GROUNDEDNESS-ANSWER-RELEVANCE-EVAL",
+    "type": "TASK",
+    "title": "RAG groundedness and answer relevance eval",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-rag-evaluation-observability",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-rag-groundedness-answer-relevance-eval.md",
+    "status": "open"
+  },
   "TASK-RAG-KNOWLEDGE-GRAPH": {
     "epic": "epic-rag-document-processing",
     "extid": "TASK-RAG-KNOWLEDGE-GRAPH",
@@ -60389,6 +60598,20 @@
     "tags": [],
     "title": "RAG Pipeline & Context Injection",
     "type": "TASK"
+  },
+  "TASK-RAG-QUERY-GENERATION-MULTI-QUERY-FUSION": {
+    "hash": "20fc55a",
+    "git_issue": "20fc55a",
+    "extid": "TASK-RAG-QUERY-GENERATION-MULTI-QUERY-FUSION",
+    "type": "TASK",
+    "title": "RAG query generation multi query fusion",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-rag-evaluation-observability",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-rag-query-generation-multi-query-fusion.md",
+    "status": "open"
   },
   "TASK-RAG-SEARCH-CAPTCHA-RESILIENCE-DETECTION-QUARANTINE-FALLBACK": {
     "epic": "epic-rag-context-sources",
@@ -65733,6 +65956,20 @@
     "source": ".plan/tickets/TASK-specify-content-warnings-write-the-frontend-contract.md",
     "status": "Not Started"
   },
+  "TASK-SPEND-EVENT-LEDGER-AND-DISPATCH-BUDGET-GATE": {
+    "hash": "151836e",
+    "git_issue": "151836e",
+    "extid": "TASK-SPEND-EVENT-LEDGER-AND-DISPATCH-BUDGET-GATE",
+    "type": "TASK",
+    "title": "Spend event ledger and dispatch budget gate",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-api-governance",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-spend-event-ledger-and-dispatch-budget-gate.md",
+    "status": "open"
+  },
   "TASK-SPIKE-NSFWRATING-VALUE-OBJECT-BEHIND-PURE-FUNCTIONS": {
     "hash": "579be7c",
     "git_issue": "579be7c",
@@ -65903,6 +66140,20 @@
     "tags": [],
     "title": "Split `src/utils.ts` (God Module, ~52 importers)",
     "type": "TASK"
+  },
+  "TASK-SPOILER-FREE-BRANCH-READS": {
+    "hash": "8c95674",
+    "git_issue": "8c95674",
+    "extid": "TASK-SPOILER-FREE-BRANCH-READS",
+    "type": "TASK",
+    "title": "Spoiler free branch reads",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-conversation-branching",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-spoiler-free-branch-reads.md",
+    "status": "open"
   },
   "TASK-SQLITE-BACKUP-RESEARCH": {
     "epic": "epic-db-asset-snapshot-recovery",
@@ -66222,6 +66473,20 @@
     ],
     "title": "Story Auto-Drive Scheduler",
     "type": "TASK"
+  },
+  "TASK-STORY-BIBLE-DRAFTING-SCAFFOLD": {
+    "hash": "53460d1",
+    "git_issue": "53460d1",
+    "extid": "TASK-STORY-BIBLE-DRAFTING-SCAFFOLD",
+    "type": "TASK",
+    "title": "Story bible drafting scaffold",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-world-management-ui",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-story-bible-drafting-scaffold.md",
+    "status": "open"
   },
   "TASK-STORY-ENTITY-RELATION-GRAPH-ON-2D-CANVAS": {
     "hash": "90d60b6",
@@ -66893,6 +67158,20 @@
     "tags": [],
     "title": "Templates loader merge strategy consistency",
     "type": "TASK"
+  },
+  "TASK-TEMPORAL-FACT-GRAPH-EPISODES-AND-VALIDITY-WINDOWS": {
+    "hash": "1422714",
+    "git_issue": "1422714",
+    "extid": "TASK-TEMPORAL-FACT-GRAPH-EPISODES-AND-VALIDITY-WINDOWS",
+    "type": "TASK",
+    "title": "Temporal fact graph episodes and validity windows",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-temporal-fact-graph-episodes-and-validity-windows.md",
+    "status": "open"
   },
   "TASK-TEST-AUTH-MODULE": {
     "epic": "epic-logic-reconciliation",
@@ -69247,6 +69526,20 @@
     "tags": [],
     "title": "User Block, Ban & Shadow",
     "type": "TASK"
+  },
+  "TASK-USER-DEFINED-MEMORY-EXTRACTION-SCHEMAS": {
+    "hash": "0e40968",
+    "git_issue": "0e40968",
+    "extid": "TASK-USER-DEFINED-MEMORY-EXTRACTION-SCHEMAS",
+    "type": "TASK",
+    "title": "User defined memory extraction schemas",
+    "label": "task",
+    "priority": "medium",
+    "epic": "epic-memory-knowledge-systems",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-user-defined-memory-extraction-schemas.md",
+    "status": "open"
   },
   "TASK-USER-PROMPT-GALLERY-FRONTEND-PAGE": {
     "epic": "epic-assistant-generation-extensions",
