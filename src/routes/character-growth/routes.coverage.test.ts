@@ -204,6 +204,45 @@ describe("characterGrowthRoutes coverage", () => {
     expect(badAxis.status,).toBe(422,);
   });
 
+  test("GET growth-log sanitizes a fractional limit (BH2-04)", async () => {
+    const scopedActor = uid();
+    await db.insertInto("actors",).values({
+      id: scopedActor,
+      actor_type: "character",
+      display_name: "Pagination Character",
+      user_id: owner,
+      owner_id: owner,
+      agent_type: "none",
+      settings: "{}",
+      row_version: 0,
+      visibility: "private",
+      import_spec: "{}",
+    },).execute();
+
+    for (let i = 0; i < 3; i += 1) {
+      await db.insertInto("growth_log",).values({
+        id: uid(),
+        actor_id: scopedActor,
+        axis: "trait",
+        event_type: "trait_drifted",
+        status: "applied",
+        reason: "pagination",
+        recorded_at: now,
+      },).execute();
+    }
+
+    const base = `http://localhost/api/character-growth/growth-log?actorId=${scopedActor}` +
+      "&includePending=true";
+
+    const fractional = await app.handle(new Request(`${base}&limit=2.5`,),);
+    expect(fractional.status,).toBe(200,);
+    expect(((await fractional.json()) as LogBody).entries.length,).toBe(3,);
+
+    const integer = await app.handle(new Request(`${base}&limit=2`,),);
+    expect(integer.status,).toBe(200,);
+    expect(((await integer.json()) as LogBody).entries.length,).toBe(2,);
+  });
+
   test("PATCH arc and confirm/reject require actorId via query", async () => {
     const patch = await app.handle(
       new Request("http://localhost/api/character-growth/arc", {

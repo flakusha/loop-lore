@@ -130,6 +130,12 @@ function sanitizeLimit(raw: number | undefined,): number {
   return Math.min(raw, 100,);
 }
 
+/** Clamp a client-supplied offset to a non-negative integer, default 0. */
+function sanitizeOffset(raw: number | undefined,): number {
+  if (raw === undefined || !Number.isInteger(raw,) || raw < 0) { return 0; }
+  return raw;
+}
+
 export async function listPosts(
   db: Kysely<any>,
   filters: {
@@ -179,7 +185,7 @@ export async function listPosts(
   query = query
     .orderBy("created_at", "desc",)
     .limit(sanitizeLimit(filters.limit,),)
-    .offset(filters.offset ?? 0,);
+    .offset(sanitizeOffset(filters.offset,),);
 
   const rows = (await query.execute()) as BlogPostRow[];
   if (rows.length === 0) { return []; }

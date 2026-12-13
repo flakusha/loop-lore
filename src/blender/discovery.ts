@@ -40,6 +40,7 @@ export interface BlenderDiscoveryOptions {
 }
 
 let cached: BlenderDiscoverySnapshot | undefined;
+let pending: Promise<BlenderDiscoverySnapshot> | undefined;
 
 function toSnapshot(binary: string | null, probe: BlenderProbe,): BlenderDiscoverySnapshot {
   const base = {
@@ -60,7 +61,15 @@ function toSnapshot(binary: string | null, probe: BlenderProbe,): BlenderDiscove
 export async function discoverBlender(
   options: BlenderDiscoveryOptions = {},
 ): Promise<BlenderDiscoverySnapshot> {
-  return cached ?? await refreshBlenderDiscovery(options,);
+  if (cached) { return cached; }
+  if (pending) { return pending; }
+  // One in-flight probe for concurrent first callers; first caller's options win.
+  const task = refreshBlenderDiscovery(options,).finally(() => {
+    if (pending === task) { pending = undefined; }
+  },);
+
+  pending = task;
+  return task;
 }
 
 /** Force a fresh probe and replace the cached snapshot. Never throws. */
@@ -96,7 +105,10 @@ export async function refreshBlenderDiscovery(
   return cached;
 }
 
-/** Drop the cached snapshot; the next `discoverBlender` probes again. */
+/** Drop the cached snapshot and any in-flight probe; the next discoverBlender probes again. */
 export function resetBlenderDiscovery(): void {
   cached = undefined;
+  // Drop the in-flight memo too so a reset always forces a fresh probe; the
+  // identity guard above keeps a stale probe from clearing a newer memo.
+  pending = undefined;
 }

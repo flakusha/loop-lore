@@ -71,3 +71,49 @@ test("probe verdict is cached, refreshed and reset through distinct seams", asyn
   await discoverBlender(options,);
   expect(calls,).toHaveLength(3,);
 });
+
+test("concurrent first callers share one in-flight probe", async () => {
+  let calls = 0;
+  const options = {
+    findBinary: () => "/opt/blender",
+    probe: async () => {
+      calls += 1;
+      await Promise.resolve();
+      return OK_PROBE;
+    },
+  };
+
+  const snapshots = await Promise.all(
+    Array.from({ length: 5, }, () => discoverBlender(options,),),
+  );
+
+  expect(calls,).toBe(1,);
+  expect(snapshots,).toHaveLength(5,);
+  expect(new Set(snapshots,).size,).toBe(1,);
+  expect(snapshots[0]?.version,).toBe("4.5.15",);
+  expect(snapshots[0]?.ok,).toBe(true,);
+});
+
+test("reset clears the in-flight memo so the next call reprobes", async () => {
+  let calls = 0;
+  const gate = Promise.withResolvers<BlenderProbe>();
+  const options = {
+    findBinary: () => "/opt/blender",
+    probe: () => {
+      calls += 1;
+      return gate.promise;
+    },
+  };
+
+  const first = discoverBlender(options,);
+  resetBlenderDiscovery();
+  const second = discoverBlender(options,);
+  expect(calls,).toBe(2,);
+
+  gate.resolve(OK_PROBE,);
+  const [a, b,] = await Promise.all([first, second,],);
+  expect(a,).not.toBe(b,);
+  expect(a.version,).toBe("4.5.15",);
+  expect(b.version,).toBe("4.5.15",);
+  expect(calls,).toBe(2,);
+});

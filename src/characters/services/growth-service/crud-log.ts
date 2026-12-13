@@ -174,7 +174,11 @@ export async function listGrowthLog(
     q = q.where("axis", "=", opts.axis,);
   }
 
-  const limit = Math.min(Math.max(opts.limit ?? 50, 1,), 500,);
+  const rawLimit = opts.limit;
+  const limit = rawLimit !== undefined && Number.isInteger(rawLimit,) && rawLimit >= 1
+    ? Math.min(rawLimit, 500,)
+    : 50;
+
   const rows = await q.orderBy("recorded_at", "desc",).limit(limit,).execute();
   return rows.map((r,) => rowToGrowthEntry(r as GrowthLogRow,));
 }
