@@ -24,4 +24,5 @@
 - `renderOtlp` emits an OTLP-shaped JSON payload with vendor-neutral attributes only (`route`, `quantile`, counter name, `service.name`); no upstream wire schema is vendored.
 - `renderMetricsJsonLines` emits one JSON object per line for log shipping. Structured audit records (who / what / result) stay where they already live: `src/routes/admin/audit.ts` and `.plan/tickets/FEAT-queryable-audit-store.md` (Done). The JSON-lines export complements, never replaces, that store.
 - The collector endpoint is operator-provided via `TELEMETRY_OTLP_ENDPOINT` and referenced in docs only; no collector config or manifest is shipped.
+- When opted in, `exportOtlp` POSTs the same snapshot via the shared `safeFetch` helper (manual redirects, bounded timeout) on each Prometheus scrape; a failed export never fails the scrape.
 - Trade-off: no distributed trace context/propagation yet. Adding it means wiring the Apache-2.0 SDK at the request boundary — a separate decision, not this merge.

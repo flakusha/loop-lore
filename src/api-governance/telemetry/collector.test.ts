@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Metrics collector + Prometheus rendering tests (epic-api-telemetry). */
-import { describe, expect, test, } from "bun:test";
+import { afterEach, describe, expect, test, } from "bun:test";
 import { MetricsCollector, } from "./collector";
-import { renderMetricsJsonLines, renderOtlp, } from "./otlp";
+import { exportOtlp, renderMetricsJsonLines, renderOtlp, } from "./otlp";
 import { renderPrometheus, } from "./prometheus";
 
 describe("MetricsCollector", () => {
@@ -82,5 +82,52 @@ describe("renderOtlp", () => {
         l.kind === "counter" && l.name === "custom" && l.value === 3
       ),
     ).toBe(true,);
+  });
+});
+
+const OTLP_ENABLED_KEY = "TELEMETRY_OTLP_ENABLED";
+const OTLP_ENDPOINT_KEY = "TELEMETRY_OTLP_ENDPOINT";
+
+afterEach(() => {
+  delete process.env[OTLP_ENABLED_KEY];
+  delete process.env[OTLP_ENDPOINT_KEY];
+},);
+
+describe("exportOtlp", () => {
+  test("POSTs the collector snapshot when opted in", async () => {
+    process.env[OTLP_ENABLED_KEY] = "1";
+    process.env[OTLP_ENDPOINT_KEY] = "http://collector.local:4318/v1/metrics";
+    const c = new MetricsCollector();
+    c.recordRequest("/api/v1/chats/:id", 500, 12,);
+    let posted: { url?: string; init?: RequestInit } = {};
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit,) => {
+      posted = { url: String(input,), init, };
+      return new Response("ok", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    expect(await exportOtlp(c, fetchImpl,),).toBe(true,);
+    expect(posted.url,).toBe("http://collector.local:4318/v1/metrics",);
+    expect(posted.init?.method,).toBe("POST",);
+    expect((posted.init?.headers as Headers).get("content-type",),).toBe("application/json",);
+    expect(String(posted.init?.body,),).toContain("loop_lore.route.requests",);
+  });
+
+  test("skips the POST when the flag is off or the endpoint is unset", async () => {
+    const c = new MetricsCollector();
+    c.recordRequest("/r", 200, 1,);
+    let calls = 0;
+    const fetchImpl = (async () => {
+      calls += 1;
+      return new Response("ok", { status: 200, },);
+    }) as unknown as typeof fetch;
+
+    process.env[OTLP_ENABLED_KEY] = "0";
+    process.env[OTLP_ENDPOINT_KEY] = "http://collector.local:4318";
+    expect(await exportOtlp(c, fetchImpl,),).toBe(false,);
+
+    process.env[OTLP_ENABLED_KEY] = "1";
+    delete process.env[OTLP_ENDPOINT_KEY];
+    expect(await exportOtlp(c, fetchImpl,),).toBe(false,);
+    expect(calls,).toBe(0,);
   });
 });

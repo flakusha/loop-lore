@@ -13,7 +13,8 @@
  * src/routes/admin/audit.ts and .plan/tickets/FEAT-queryable-audit-store.md
  * (Done).
  */
-import { safeJsonStringify, } from "../../utils";
+import { loadTelemetryConfig, } from "../../telemetry/config";
+import { proxyForUrl, safeFetch, safeJsonStringify, } from "../../utils";
 import type { MetricsCollector, } from "./collector";
 
 const SERVICE_NAME = "loop-lore";
@@ -91,4 +92,33 @@ export function renderMetricsJsonLines(collector: MetricsCollector,): string {
   ];
 
   return `${lines.join("\n",)}\n`;
+}
+
+/**
+ * Export the snapshot to the operator-provided OTLP endpoint. Best-effort:
+ * opt-in, never throws, bounded by safeFetch timeout and manual redirect
+ * policy (no redirect-driven SSRF).
+ * @param collector - the shared in-process collector
+ * @param fetchImpl - optional fetch seam for tests
+ * @returns true when a POST was accepted, false when skipped or failed
+ */
+export async function exportOtlp(
+  collector: MetricsCollector,
+  fetchImpl?: typeof fetch,
+): Promise<boolean> {
+  const { otlpEnabled, otlpEndpoint, } = loadTelemetryConfig();
+  if (!otlpEnabled || !otlpEndpoint) { return false; }
+
+  const result = await safeFetch(otlpEndpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json", },
+    body: renderOtlp(collector,),
+    parseJson: false,
+    timeout: 5_000,
+    maxSize: 4_096,
+    proxy: proxyForUrl(otlpEndpoint,),
+    fetchImpl,
+  },);
+
+  return result.ok;
 }
