@@ -26,6 +26,7 @@ import { chatManagement, } from "../chat-management";
 import { chatMessages, } from "../chat-messages";
 import { chatPanels, } from "../chat-panels";
 import { chatParticipants, } from "../chat-participants";
+import { chatPendingMessage, } from "../chat-pending-message";
 import { chatPins, } from "../chat-pins";
 import { chatProactive, } from "../chat-proactive";
 import { chatPromptTemplate, } from "../chat-prompt-template";
@@ -94,6 +95,7 @@ export function chatState() {
     ...messageSearch,
     ...chatMessages,
     ...chatGenerations,
+    ...chatPendingMessage,
     ...chatVariants,
     ...chatStylePicker,
     ...chatInitImage,

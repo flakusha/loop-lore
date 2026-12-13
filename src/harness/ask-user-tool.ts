@@ -7,12 +7,12 @@
  * stop the in-flight attempt through the shared ask_user contract.
  *
  * The inline answer resolves via `askUserContract.answer()`; its steer is the
- * resume payload for the pending-message transport (XG-04), which is not
- * shipped on dev — see .tmp/intercom/FIXED-impl-askuser-amend-1213.md.
+ * resume payload injected through the pending-message route into the shipped
+ * send/generation pipeline (XG-04).
  */
 import { askUserContract, } from "../generation/ask-user";
 import { getActiveAttemptId, } from "../generation/cancellation-manager";
-import { pushHarnessFrame, } from "../integrations/harness/turn-sse";
+import { publishPendingMessageChanges, } from "../integrations/harness/pending-message-sse";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
 
@@ -65,10 +65,8 @@ export const askUserTool: ToolDefinition = {
       };
     }
 
-    pushHarnessFrame(ctx.chatId, {
-      event: "ask_user:pending",
-      line: jsonStringifyOr({ askId: result.askId, question, },),
-    },);
+    // The outbox is the single state-change source: one control frame per ask.
+    publishPendingMessageChanges();
 
     return {
       content: jsonStringifyOr({ askId: result.askId, paused: result.paused, awaiting: "inline_answer", },),

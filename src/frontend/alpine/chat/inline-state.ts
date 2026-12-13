@@ -47,6 +47,8 @@ export const chatInlineState: Record<string, unknown> & ThisType<ChatState & Alp
   _streamToolCalls: [] as string[],
   _streamContent: "",
   _jobStatusLine: "",
+  pendingMessage: null as { askId: string; question: string; createdAt: string } | null,
+  pendingMessageAnswer: "",
   chats: [] as { id: string; name?: string; thinking_visibility?: string }[],
   activeChat: null as string | null,
   messages: [] as {

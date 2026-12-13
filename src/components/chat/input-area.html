@@ -46,6 +46,20 @@
   </div>
 
   <form x-ref="messageForm" @submit.prevent="sendMessage()" data-testid="message-form">
+    <div x-show="pendingMessage" class="impersonation-banner pending-message-banner" data-testid="pending-message-banner">
+      <strong x-text="t('chat.pendingMessageTitle')"></strong>
+      <p class="pending-message-question" x-text="pendingMessage?.question" data-testid="pending-message-question"></p>
+      <input
+        type="text"
+        x-model="pendingMessageAnswer"
+        :placeholder="t('chat.pendingMessageAnswerPlaceholder')"
+        data-testid="pending-message-answer-input"
+        @keydown.enter.prevent="answerPendingMessage()"
+      />
+      <button type="button" @click="answerPendingMessage()" data-testid="pending-message-answer">{{{ t("chat.pendingMessageAnswer") }}}</button>
+      <button type="button" @click="editPendingMessage()" data-testid="pending-message-edit">{{{ t("common.edit") }}}</button>
+      <button type="button" @click="removePendingMessage()" data-testid="pending-message-remove">{{{ t("common.remove") }}}</button>
+    </div>
     <div x-show="impersonationActive && !isGenerating" class="impersonation-banner">
       🎭 {{{ t("chat.playingAs") }}} <strong x-text="currentCharacter?.display_name || currentCharacter?.name"></strong>
       —

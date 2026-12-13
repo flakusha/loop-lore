@@ -86,6 +86,9 @@
     "loginLink": "Already have an account? Log in"
   },
   "chat": {
+    "pendingMessageTitle": "Waiting for your answer",
+    "pendingMessageAnswer": "Answer",
+    "pendingMessageAnswerPlaceholder": "Type your answer…",
     "sendMessage": "Send Message",
     "noMessages": "No messages yet",
     "typing": "Typing...",
@@ -2094,6 +2097,9 @@
     "nothingToContinue": "Nothing to continue — no assistant message yet.",
     "nothingToRetry": "Nothing to retry — no generation attempt yet.",
     "vnDecisionPending": "Answer or skip the pending choice or question first.",
+    "pendingMessageAnswered": "Answer sent — generation continues.",
+    "pendingMessageRemoved": "Pending message removed.",
+    "pendingMessageFailed": "Could not update the pending message.",
     "vnSkipChoice": "Skip",
     "vnSkipQuestion": "Skip",
     "vnSkipFailed": "Could not skip the pending choice or question. Reload to retry.",

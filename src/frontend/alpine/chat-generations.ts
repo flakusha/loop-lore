@@ -89,6 +89,11 @@ export const chatGenerations: Partial<ChatState> & ThisType<ChatState> = {
       this.renderStreamContainer();
     },);
 
+    es.addEventListener("pending_message:changed", (event: MessageEvent,) => {
+      if (isStale()) { return; }
+      this.applyPendingMessageState(event.data,);
+    },);
+
     es.addEventListener("stream-done", () => {
       // A stale stream must not write shared state — a newer chat may own it.
       if (isStale()) {

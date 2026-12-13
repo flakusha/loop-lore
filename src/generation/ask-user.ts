@@ -36,8 +36,18 @@ export interface PendingAsk {
 /** The control events published on the outbox (XG-04 pending-message SSE seam). */
 export interface AskUserControlEvent {
   readonly chatId: string;
-  readonly type: "ask_user:pending" | "ask_user:answered";
+  readonly type: "ask_user:pending" | "ask_user:answered" | "ask_user:dismissed";
   readonly askId: string;
+}
+
+/** Serializable view of a chat's pending message — null when nothing is parked. */
+export interface PendingMessageState {
+  readonly chatId: string;
+  readonly pending: {
+    readonly askId: string;
+    readonly question: string;
+    readonly createdAt: string;
+  } | null;
 }
 
 /** Outcome of parking a question. */
@@ -134,9 +144,34 @@ export class AskUserContract {
     };
   }
 
+  /**
+   * Dismiss a parked ask without answering it — no steer is produced and a
+   * replayed dismissal publishes nothing.
+   * @param chatId - the chat whose ask is dropped
+   * @returns whether an ask was actually removed
+   */
+  dismiss(chatId: string,): boolean {
+    const ask = this.pending.get(chatId,);
+    if (!ask) { return false; }
+    this.pending.delete(chatId,);
+    this.outbox.push({ chatId, type: "ask_user:dismissed", askId: ask.askId, },);
+    return true;
+  }
+
   /** The parked ask for a chat, or undefined. */
   pendingFor(chatId: string,): PendingAsk | undefined {
     return this.pending.get(chatId,);
+  }
+
+  /** Serializable state for the chat's pending-message banner. */
+  pendingMessageState(chatId: string,): PendingMessageState {
+    const ask = this.pending.get(chatId,);
+    return {
+      chatId,
+      pending: ask
+        ? { askId: ask.askId, question: ask.question, createdAt: ask.createdAt, }
+        : null,
+    };
   }
 
   /** Drain the control-event outbox (SSE publish); replay-safe once drained. */

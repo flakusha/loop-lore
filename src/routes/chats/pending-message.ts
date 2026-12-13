@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+
+/**
+ * pending-message.ts — inline-answer transport for a parked ask_user question.
+ * GET /chats/:chatId/pending-message — current state.
+ * POST /chats/:chatId/pending-message/answer — answer, resume generation.
+ * DELETE /chats/:chatId/pending-message — dismiss the parked question.
+ *
+ * The steer returned by `answer()` is injected into the shipped send pipeline
+ * (`sendUserMessage` → `maybeAutoReply`); no second generation path is added.
+ */
+import { type Context, Elysia, t, } from "elysia";
+import type { Kysely, } from "kysely";
+import { checkChatAccess, } from "../../chat/service";
+import type { Config, } from "../../config/schema";
+import type { DB, } from "../../db/schema";
+import { type AskUserContract, askUserContract, } from "../../generation/ask-user";
+import { publishPendingMessageChanges, } from "../../integrations/harness/pending-message-sse";
+import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
+import { serviceErrorToResponse, } from "../messages/helpers";
+import { sendUserMessage, } from "../messages/send-message";
+import type { HandlerOpts, } from "./types";
+
+/** Server-minted identity on a typed Elysia context — never read from the body. */
+interface PendingMessageCtx extends Context {
+  userId?: string | null;
+  userRole?: string | null;
+}
+
+/** Route options plus narrow test seams (no module mocks, no second contract). */
+export interface PendingMessageOpts extends HandlerOpts {
+  config: Config;
+  contract?: AskUserContract;
+  publish?: (contract: AskUserContract,) => number;
+  send?: typeof sendUserMessage;
+}
+
+const ChatParams = t.Object({ chatId: t.String({ minLength: 1, },), },);
+const AnswerBody = t.Object({ answer: t.String({ minLength: 1, maxLength: 4096, },), },);
+
+type Authorized = { userId: string } | { error: Response };
+
+/** Authenticate + verify chat ownership before touching the pending map. */
+async function authorize(
+  ctx: PendingMessageCtx,
+  chatId: string,
+  database: Kysely<DB>,
+): Promise<Authorized> {
+  const userId = requireUserId(ctx,);
+  if (typeof userId !== "string") { return { error: userId, }; }
+  const access = await checkChatAccess(database, chatId, userId, ctx.userRole ?? null,);
+  if (!access.ok) { return { error: serviceErrorToResponse(access.error,), }; }
+  return { userId, };
+}
+
+/**
+ * Mount the pending-message read/answer/dismiss surface.
+ * @param opts - database/config plus injectable seams for deterministic tests
+ * @param prefix - API prefix (`/api/v1` in the shipped surface)
+ * @returns the Elysia plugin
+ */
+export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",) {
+  const { database, config, } = opts;
+  const contract = opts.contract ?? askUserContract;
+  const publish = opts.publish ?? publishPendingMessageChanges;
+  const send = opts.send ?? sendUserMessage;
+
+  return new Elysia({ name: "chats-pending-message", },)
+    .get(
+      `${prefix}/chats/:chatId/pending-message`,
+      async (ctx,) => {
+        const identity = ctx as unknown as PendingMessageCtx;
+        const auth = await authorize(identity, ctx.params.chatId, database,);
+        if ("error" in auth) { return auth.error; }
+        return jsonResponse(contract.pendingMessageState(ctx.params.chatId,),);
+      },
+      { params: ChatParams, },
+    )
+    .post(
+      `${prefix}/chats/:chatId/pending-message/answer`,
+      async (ctx,) => {
+        const identity = ctx as unknown as PendingMessageCtx;
+        const auth = await authorize(identity, ctx.params.chatId, database,);
+        if ("error" in auth) { return auth.error; }
+        const answer = ctx.body.answer.trim();
+        if (!answer) {
+          return jsonError("answer must be a non-empty string", HttpStatus.BadRequest,);
+        }
+
+        const result = contract.answer({ chatId: ctx.params.chatId, answer, },);
+        if (!result.ok) {
+          return jsonError(
+            result.message,
+            result.code === "no_pending_ask" ? HttpStatus.Conflict : HttpStatus.BadRequest,
+          );
+        }
+
+        publish(contract,);
+        return await send({
+          database,
+          config,
+          userId: auth.userId,
+          userRole: identity.userRole ?? null,
+          chatId: result.chatId,
+          body: { content: result.steer, idempotencyKey: `pending-message:${result.askId}`, },
+          request: ctx.request as Request,
+        },);
+      },
+      { params: ChatParams, body: AnswerBody, },
+    )
+    .delete(
+      `${prefix}/chats/:chatId/pending-message`,
+      async (ctx,) => {
+        const identity = ctx as unknown as PendingMessageCtx;
+        const auth = await authorize(identity, ctx.params.chatId, database,);
+        if ("error" in auth) { return auth.error; }
+        if (!contract.dismiss(ctx.params.chatId,)) {
+          return jsonError("no pending message for this chat", HttpStatus.Conflict,);
+        }
+
+        publish(contract,);
+        return jsonResponse(contract.pendingMessageState(ctx.params.chatId,),);
+      },
+      { params: ChatParams, },
+    );
+}

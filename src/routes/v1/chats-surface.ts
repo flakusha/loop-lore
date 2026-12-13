@@ -14,6 +14,7 @@ import { chatMembershipRoutes, } from "../chat-membership";
 import { chatPinRoutes, } from "../chat-pins";
 import { chatSectionsRoutes, } from "../chat-sections";
 import { chatsRoutes, } from "../chats";
+import { pendingMessageRoutes, } from "../chats/pending-message";
 import { invitesRoutes, } from "../invites";
 import { linkPreviewRoutes, } from "../link-previews";
 import { messagePollRoutes, } from "../message-polls";
@@ -40,6 +41,7 @@ export function chatsSurface(opts: RegisterPluginsOpts,) {
     new Elysia({ name: "v1-chats-routes", },)
       // ── Chats & messages ─────────────────────────────────────
       .use(chatsRoutes(handleOpts, prefix,),)
+      .use(pendingMessageRoutes(handleOpts, prefix,),)
       .use(messagesRoutes(handleOpts, prefix,),)
       .use(scheduledRoutes(handleOpts, prefix,),)
       .use(messageReactionsRoutes(handleOpts, prefix,),)

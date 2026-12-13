@@ -3,6 +3,7 @@ import { describeOrSkip, ISOLATED, } from "../../test-utils/isolate-only";
 import type { TranslationMap, } from "../i18n";
 import { chatActions, } from "./chat-actions";
 import { chatGenerations, } from "./chat-generations";
+import { chatPendingMessage, } from "./chat-pending-message";
 import { createLogger, } from "./logger";
 import type { ChatState, } from "./types";
 
@@ -285,6 +286,9 @@ interface GenHost {
   _generationEventSource: FakeEventSource | null;
   _streamContent: string;
   _streamToolCalls: string[];
+  pendingMessage: { askId: string; question: string; createdAt: string } | null;
+  pendingMessageAnswer: string;
+  applyPendingMessageState(raw: string,): void;
   toasts: unknown[];
   loads: string[];
   $dispatch?(event: string, detail: unknown,): void;
@@ -304,6 +308,9 @@ function genHost(): GenHost {
     _generationEventSource: null,
     _streamContent: "",
     _streamToolCalls: [],
+    pendingMessage: null,
+    pendingMessageAnswer: "",
+    applyPendingMessageState: chatPendingMessage.applyPendingMessageState!,
     toasts: [],
     loads: [],
     checkGenerationStatus: chatGenerations.checkGenerationStatus!,
@@ -402,6 +409,24 @@ describeOrSkip("connectGenerationSSE", () => {
     expect(host._streamToolCalls,).toEqual(["tc-1",],);
     expect(container.innerHTML,).toBe("clean:tc-1hello",);
     expect(seen.length,).toBeGreaterThan(0,);
+  });
+
+  test("pending_message:changed drives the composer banner", () => {
+    stubGlobals({ innerHTML: "", }, (html,) => html,);
+    const host = genHost();
+    chatGenerations.connectGenerationSSE!.call(asState(host,), "chat-1",);
+    const es = FakeEventSource.instances[0]!;
+    const frame = {
+      chatId: "chat-1",
+      pending: { askId: "a1", question: "Which path?", createdAt: "2026-12-13T00:00:00.000Z", },
+    };
+
+    es.emit("pending_message:changed", JSON.stringify(frame,),);
+    expect(host.pendingMessage?.question,).toBe("Which path?",);
+
+    es.emit("pending_message:changed", JSON.stringify({ chatId: "chat-1", pending: null, },),);
+    expect(host.pendingMessage,).toBeNull();
+    expect(host.pendingMessageAnswer,).toBe("",);
   });
 
   test("done reloads on the current chat", async () => {

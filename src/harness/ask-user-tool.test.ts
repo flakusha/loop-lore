@@ -53,9 +53,11 @@ describe("ask_user builtin tool", () => {
     expect(payload.awaiting,).toBe("inline_answer",);
     expect(payload.paused,).toBe(true,);
     expect(controller.signal.aborted,).toBe(true,);
-    const control = frames.find((f,) => f.type === "ask_user:pending");
+    const control = frames.find((f,) => f.type === "pending_message:changed");
     expect(control,).toBeDefined();
-    expect(JSON.parse(control!.html,),).toEqual({ askId: payload.askId, question: "Which path?", },);
+    const state = JSON.parse(control!.html,);
+    expect(state.chatId,).toBe(chatId,);
+    expect(state.pending,).toMatchObject({ askId: payload.askId, question: "Which path?", },);
     expect(askUserContract.pendingFor(chatId,)?.question,).toBe("Which path?",);
   });
 
