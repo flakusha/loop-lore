@@ -193,6 +193,22 @@ describe("findBinary", () => {
     expect(path,).toBe("/usr/bin/python3",);
   });
 
+  test("python falls back to the python name when python3 is absent (Windows python.exe)", () => {
+    const path = findBinary("python", {
+      which: (name,) => name === "python" || name === "python.exe" ? "C:/Python312/python.exe" : null,
+    },);
+
+    expect(path,).toBe("C:/Python312/python.exe",);
+  });
+
+  test("python3 still wins over python when both resolve", () => {
+    const path = findBinary("python", {
+      which: (name,) => name.startsWith("python3",) ? "/usr/bin/python3" : "C:/Python312/python.exe",
+    },);
+
+    expect(path,).toBe("/usr/bin/python3",);
+  });
+
   test("python returns null when python3 is absent (no absolute fallback)", () => {
     const path = findBinary("python", {
       which: () => null,

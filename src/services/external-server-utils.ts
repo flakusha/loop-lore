@@ -36,7 +36,7 @@ export const BINARY_CANDIDATES = {
   honkbox: ["honkbox",],
   blender: ["blender",],
   /** PATH names only — venv interpreters arrive via explicit `spec.venvPath`, never glob discovery. */
-  python: ["python3",],
+  python: ["python3", "python",],
 } as const;
 
 /** Static build/install guidance; no runtime values, discovery, or secrets. */
@@ -52,7 +52,7 @@ const BINARY_RESOLUTION_HINTS: Record<keyof typeof BINARY_CANDIDATES, string> = 
   blender:
     "Install Blender from upstream (no build required), then put blender on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
   python:
-    "Install Python 3 from your OS package manager (no build required), then put python3 on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
+    "Install Python 3 from your OS package manager (no build required), then put python3 (or python, as on Windows) on PATH or set config binaryPath (which wins over PATH); see docs/guide/installation.md#build-scenarios.",
 };
 
 /**

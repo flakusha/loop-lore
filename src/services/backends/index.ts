@@ -106,7 +106,7 @@ export const BACKENDS: BackendEntry[] = [
   {
     id: "python",
     binaryType: "python",
-    binaries: ["python3",],
+    binaries: [...BINARY_CANDIDATES.python,],
     installRoot: "",
     defaultPort: 0,
     healthPath: "",

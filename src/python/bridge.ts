@@ -10,8 +10,8 @@
  * probe reports the interpreter version and `supported` stays true whenever
  * the interpreter runs (report-only; a version floor arrives with the first
  * consumer that needs one). Package presence also waits for a consumer —
- * the probe prints `{version}` only. Known gap: Windows has no `python3`
- * on PATH (`py -3` handling deferred to the discovery ticket).
+ * the probe prints `{version}` only. Windows PATH discovery falls back
+ * from `python3` to `python` via the shared candidates.
  */
 
 import { spawn, } from "bun";
@@ -19,6 +19,7 @@ import { createHash, } from "node:crypto";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import { join, relative, resolve, sep, } from "node:path";
+import { BINARY_CANDIDATES, findBinary, } from "../services/external-server-utils";
 import { appTmpRoot, } from "../test-utils/tmp-root";
 import { safeJsonParse, safeJsonStringify, } from "../utils";
 import { createInstanceLock, } from "../utils/instance-lock";
@@ -106,7 +107,7 @@ function digest(value: string | Uint8Array,): string {
  * Null when the named venv has no interpreter in either layout.
  */
 function venvBinary(venvPath: string | undefined, binary: string | undefined,): string | null {
-  if (!venvPath) { return binary ?? "python3"; }
+  if (!venvPath) { return binary ?? findBinary("python",) ?? BINARY_CANDIDATES.python[0]; }
   const posix = join(venvPath, "bin", "python",);
   if (fs.existsSync(posix,)) { return posix; }
   const windows = join(venvPath, "Scripts", "python.exe",);
