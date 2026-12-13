@@ -16,6 +16,7 @@ import { personaRoutes, } from "../../personas/controller";
 import { activityRoutes, } from "../activity";
 import { activityStreamRoutes, } from "../activity-stream";
 import { analyticsRoutes, } from "../analytics";
+import { assetReviewRoutes, } from "../asset-reviews";
 import { assetTagRoutes, } from "../asset-tags";
 import { assetsRoutes, } from "../assets";
 import { blogRoutes, } from "../blog";
@@ -50,6 +51,7 @@ export function contentSurface(opts: RegisterPluginsOpts,) {
       .use(assetsRoutes(handleOpts, prefix,),)
       .use(mattingRoutes({ database, config, }, prefix,),)
       .use(assetTagRoutes({ database, }, prefix,),)
+      .use(assetReviewRoutes({ database, }, prefix,),)
       .use(gifSearchRoutes(handleOpts, prefix,),)
       .use(imageEditRoutes({ database, }, prefix,),)
       .use(comfyuiBuilderRoutes({ database, }, prefix,),)

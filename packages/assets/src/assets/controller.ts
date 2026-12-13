@@ -75,6 +75,7 @@ import {
   shareAsset,
   ShareTargetNotFoundError,
   unshareAsset,
+  updateAssetMetadata,
   updateAssetVisibility,
   upsertAssetTransform,
   validateFileSize,
@@ -202,28 +203,35 @@ export function assetRoutes({ database, config, }: { database: Kysely<DB>; confi
       },)
       .patch(`${prefix}/assets/:id`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {
-          const body = ctx.body as { visibility?: string };
-          if (
-            !body.visibility ||
-            ![AssetVisibility.Private, AssetVisibility.Shared, AssetVisibility.Public,].includes(
-              body.visibility as AssetVisibility,
-            )
-          ) {
-            return badRequestResponse("Invalid visibility. Must be private, shared, or public",);
+          const body = ctx.body as { visibility?: string; alt_text?: string; license?: string; attribution?: string };
+          if (body.visibility) {
+            if (
+              ![AssetVisibility.Private, AssetVisibility.Shared, AssetVisibility.Public,].includes(
+                body.visibility as AssetVisibility,
+              )
+            ) {
+              return badRequestResponse("Invalid visibility. Must be private, shared, or public",);
+            }
+            const updatedVis = await updateAssetVisibility({
+              database,
+              assetId: ctx.params.id,
+              visibility: body.visibility as AssetVisibility,
+              actorId: userId,
+            },);
+            if (!updatedVis) { return notOwnerResponse("Asset",); }
           }
-
-          const updated = await updateAssetVisibility({
+          const updatedMeta = await updateAssetMetadata({
             database,
             assetId: ctx.params.id,
-            visibility: body.visibility as AssetVisibility,
             actorId: userId,
+            alt_text: body.alt_text,
+            license: body.license,
+            attribution: body.attribution,
           },);
-
-          if (!updated) {
-            return notOwnerResponse("Asset",);
+          if (body.alt_text !== undefined || body.license !== undefined || body.attribution !== undefined) {
+            if (!updatedMeta) { return notOwnerResponse("Asset",); }
           }
-
-          return jsonResponse({ id: updated.id, visibility: updated.visibility, },);
+          return jsonResponse({ id: ctx.params.id, ok: true, },);
         },),)
       .delete(`${prefix}/assets/:id`, (ctx,) =>
         withUserAuth(ctx, async (userId,) => {

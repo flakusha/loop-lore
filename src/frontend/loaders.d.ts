@@ -78,7 +78,7 @@ declare global {
   var uploadVoiceSample: (input: HTMLInputElement, targetId?: string,) => Promise<void>;
   var clearAvatar: () => void;
   var clearVoiceSample: () => void;
-  var filterAssets: () => void;
+  // (filterAssets removed — gallery search now server-driven)
   var openAssetPreview: typeof import("./asset-preview").openAssetPreview;
   var copyAssetUrl: typeof import("./asset-preview").copyAssetUrl;
   var downloadAsset: typeof import("./asset-preview").downloadAsset;

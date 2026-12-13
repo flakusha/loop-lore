@@ -32,8 +32,34 @@ export async function updateAssetVisibility({
   if (asset.owner_id !== actorId) { return null; }
 
   await database.updateTable("assets",).set({ visibility, },).where("id", "=", assetId,).execute();
+}
 
-  return { ...asset, visibility, };
+export async function updateAssetMetadata({
+  database,
+  assetId,
+  actorId,
+  alt_text,
+  license,
+  attribution,
+}: {
+  database: Kysely<DB>;
+  assetId: string;
+  actorId: string;
+  alt_text?: string | null;
+  license?: string | null;
+  attribution?: string | null;
+},): Promise<AssetRecord | null> {
+  const asset = await database.selectFrom("assets",).selectAll().where("id", "=", assetId,).executeTakeFirst();
+  if (!asset) { return null; }
+  if (asset.owner_id !== actorId) { return null; }
+  const patch: Record<string, unknown> = {};
+  if (alt_text !== undefined) { patch.alt_text = alt_text; }
+  if (license !== undefined) { patch.license = license === "" ? null : license; }
+  if (attribution !== undefined) { patch.attribution = attribution; }
+  if (Object.keys(patch,).length === 0) { return asset as AssetRecord; }
+  await database.updateTable("assets",).set(patch,).where("id", "=", assetId,).execute();
+  const updated = await database.selectFrom("assets",).selectAll().where("id", "=", assetId,).executeTakeFirst();
+  return (updated as AssetRecord | undefined) ?? null;
 }
 
 /**

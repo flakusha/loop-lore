@@ -59,10 +59,18 @@ export {
   listAssets,
 } from "./read";
 export {
+  decideAsset,
+  flagAsset,
+  getAssetReview,
+  listFlaggedAssets,
+} from "./reviews";
+export type { AssetReviewRecord, ReviewState, } from "./reviews";
+export {
   getAssetShares,
   shareAsset,
   ShareTargetNotFoundError,
   unshareAsset,
+  updateAssetMetadata,
   updateAssetVisibility,
 } from "./shares";
 export {
