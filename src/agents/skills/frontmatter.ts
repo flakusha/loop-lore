@@ -43,6 +43,67 @@ function inlineList(value: string,): string[] | undefined {
 }
 
 /**
+ * Find the frontmatter-closing delimiter: a line that is exactly `---`.
+ * Skips a `---` inside a block scalar when a later YAML-like `---` close exists.
+ * @param source - normalized markdown source
+ * @returns index of the `\n` before the closing `---`, or -1
+ */
+function findClose(source: string,): number {
+  let i = 4;
+  let blockIndent = -1;
+  while (i < source.length) {
+    const nl = source.indexOf("\n", i,);
+    const lineEnd = nl === -1 ? source.length : nl;
+    const line = source.slice(i, lineEnd,);
+
+    if (blockIndent >= 0) {
+      if (line.trim() === "" || line.length - line.trimStart().length > blockIndent) {
+        i = lineEnd + 1;
+        continue;
+      }
+      if (line === "---" && hasLaterClose(source, lineEnd + 1,)) {
+        i = lineEnd + 1;
+        continue;
+      }
+      blockIndent = -1;
+    }
+
+    if (line === "---") { return i - 1; }
+
+    const indent = line.length - line.trimStart().length;
+    const match = KEY.exec(line.trim(),);
+    if (match) {
+      const raw = match[2] ?? "";
+      if (raw === ">" || raw === "|") { blockIndent = indent; }
+    }
+
+    i = lineEnd + 1;
+  }
+
+  return -1;
+}
+
+/**
+ * Detect a later exact `---` close after an ambiguous block-scalar `---`.
+ * @param source - normalized markdown source
+ * @param from - scan start index
+ * @returns true when YAML-like content appears before a later `---`
+ */
+function hasLaterClose(source: string, from: number,): boolean {
+  let i = from;
+  let sawYaml = false;
+  while (i < source.length) {
+    const nl = source.indexOf("\n", i,);
+    const lineEnd = nl === -1 ? source.length : nl;
+    const line = source.slice(i, lineEnd,);
+    if (line === "---") { return sawYaml; }
+    if (line.length > 0 && line[0] !== " " && line[0] !== "\t" && KEY.test(line,)) { sawYaml = true; }
+    i = lineEnd + 1;
+  }
+  return false;
+}
+
+/**
  * Parse YAML frontmatter and its body. Malformed or absent frontmatter yields
  * empty metadata rather than throwing; callers validate required fields.
  * @param text - whole markdown file
@@ -53,7 +114,7 @@ export function parseFrontmatter(text: string,): Frontmatter {
   const empty: Frontmatter = { fields: {}, lists: {}, head: "", body: source, };
   if (!source.startsWith("---\n",)) { return empty; }
 
-  const close = source.indexOf("\n---", 4,);
+  const close = findClose(source,);
   if (close === -1) { return empty; }
   const lines = source.slice(4, close,).split("\n",);
   const fields: Record<string, string> = {};

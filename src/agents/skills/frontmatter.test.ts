@@ -74,6 +74,15 @@ describe("parseFrontmatter", () => {
     expect(parsed.fields.next,).toBe("after",);
   });
 
+  test("does not truncate at a --- line inside block-scalar content", () => {
+    const source = `---\ndescription: |\n  first line\n---\nname: kept\n---\n# Body\n`;
+    const parsed = parseFrontmatter(source,);
+    expect(parsed.fields.description,).toBe("first line",);
+    expect(parsed.fields.name,).toBe("kept",);
+    expect(parsed.body,).toBe("# Body\n",);
+    expect(parsed.head + parsed.body,).toBe(source,);
+  });
+
   test("skips blank lines, comments and non-key lines", () => {
     const parsed = parseFrontmatter(
       `---\n# comment\n\nname: x\nthis is not a key line\nalso: ok\n---\nbody\n`,
