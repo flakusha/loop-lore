@@ -19,6 +19,7 @@ import {
   formatExecRunSummary,
   MAX_HARNESS_RECALL,
   recallHarnessMemories,
+  storeHarnessMemory,
   storeHarnessRunSummary,
 } from "./harness-recall";
 
@@ -126,6 +127,29 @@ describe("harness recall", () => {
 
     const recalled = await recallHarnessMemories(fixture.db, actorId, chatA,);
     expect(recalled,).toHaveLength(MAX_HARNESS_RECALL,);
+  });
+
+  it("storeHarnessMemory stores a trimmed harness-scoped row with keywords", async () => {
+    const id = await storeHarnessMemory(fixture.db, actorId, chatA, "  pinned fact  ", ["alpha", "beta",],);
+    expect(id,).not.toBeNull();
+
+    const row = await fixture.db.selectFrom("actor_memories",).selectAll().where("id", "=", id!,).executeTakeFirst();
+    expect(row?.content,).toBe("pinned fact",);
+    expect(row?.scope,).toBe("harness",);
+    expect(row?.source_chat_id,).toBe(chatA,);
+    expect(JSON.parse(row?.keywords ?? "[]",),).toEqual(["alpha", "beta",],);
+
+    const recalled = await recallHarnessMemories(fixture.db, actorId, chatA,);
+    expect(recalled.map((m,) => m.content),).toEqual(["pinned fact",],);
+  });
+
+  it("storeHarnessMemory returns null for blank content and dedupes repeats", async () => {
+    expect(await storeHarnessMemory(fixture.db, actorId, chatA, "   ",),).toBeNull();
+
+    const first = await storeHarnessMemory(fixture.db, actorId, chatA, "same fact",);
+    const second = await storeHarnessMemory(fixture.db, actorId, chatA, "same fact",);
+    expect(first,).not.toBeNull();
+    expect(second,).toBe(first,);
   });
 
   it("dedupes an identical summary instead of storing twice", async () => {
