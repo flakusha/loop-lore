@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir, } from "node:os";
 import { join, } from "node:path";
 import { pathToFileURL, } from "node:url";
-import { parseManifest, syncSources, type VendorSource, } from "./vendor.js";
+import { parseManifest, selectSources, syncSources, type VendorSource, } from "./vendor.js";
 
 // RESOURCE CONTRACT: every test owns a fresh temp root with its own local bare
 // git remote; afterEach removes all roots. No shared state, no network, no
@@ -240,6 +240,20 @@ describe("vendor sync", () => {
       )
     )
       .toThrow("invalid vendor.../evil name",);
+  });
+
+  test("selectSources narrows to one named component and refuses unknown names", () => {
+    const a: VendorSource = {
+      name: "demo",
+      url: "https://example.test/demo.git",
+      rev: "a".repeat(40,),
+      patches: [],
+      prune: [],
+    };
+    const b: VendorSource = { ...a, name: "other", };
+    expect(selectSources([a, b,],),).toEqual([a, b,],);
+    expect(selectSources([a, b,], "other",),).toEqual([b,],);
+    expect(() => selectSources([a, b,], "nope",)).toThrow(`unknown vendor "nope" (available: demo, other)`,);
   });
 });
 

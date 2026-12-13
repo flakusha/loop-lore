@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 // size-allow: 340
 
-// Opt-in vendor sync: `bun scripts/vendor.ts sync [--dry-run] [--json] [--backend <...>]`.
+// Opt-in vendor sync: `bun scripts/vendor.ts sync [--name <name>] [--dry-run] [--json] [--backend <...>]`.
 // vendor/ is gitignored scratch; sync converges [vendor.<name>] pins, prunes
 // top-level dirs, then applies patches in order. Reverse --check skips an
 // applied stack; wrong HEAD, non-git dir or unexplained tracked dirt refuses.
@@ -18,6 +18,7 @@ import {
   option,
   optional,
   runScript,
+  string,
   withDefault,
 } from "../src/cli/parser";
 import {
@@ -282,6 +283,17 @@ function ensureSource(root: string, source: VendorSource, dryRun: boolean,): Sou
   return applyPatches(root, source, dir,);
 }
 
+/** Narrow to one named component; unknown names refuse before any sync.
+ * @throws On an unknown component name. */
+export function selectSources(sources: VendorSource[], name?: string,): VendorSource[] {
+  if (name === undefined) { return sources; }
+  const found = sources.filter((source,) => source.name === name);
+  if (found.length === 0) {
+    throw new Error(`unknown vendor ${JSON.stringify(name,)} (available: ${sources.map((s,) => s.name).join(", ",)})`,);
+  }
+  return found;
+}
+
 /** Converge every declared source; no network or mutation under dryRun.
  * @throws On invalid manifest input or a missing patch file. */
 export function syncSources(
@@ -305,6 +317,7 @@ const parser = object({
   dryRun: withDefault(flag("--dry-run",), false,),
   json: withDefault(flag("--json",), false,),
   backend: optional(option("--backend", choice(BUILT_BACKENDS,),),),
+  name: optional(option("--name", string(),),),
 },);
 
 function parseArgs(argv: readonly string[],) {
@@ -322,7 +335,7 @@ function parseArgs(argv: readonly string[],) {
     programName: "vendor",
     brief: "Converge pinned vendor sources (opt-in).",
     description: "Syncs vendor/ from vendor.manifest.toml; --dry-run validates without network or mutation.",
-    examples: "bun scripts/vendor.ts sync [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]",
+    examples: "bun scripts/vendor.ts sync [--name <name>] [--dry-run] [--json] [--backend cpu|vulkan|cuda|metal]",
     errorExitCode: 2,
     help: "option",
     args: argv,
@@ -331,14 +344,14 @@ function parseArgs(argv: readonly string[],) {
 
 // Importing this module for its pure helpers must not run the CLI.
 if (import.meta.main) {
-  const { dryRun, json, backend, } = parseArgs(process.argv.slice(2,),);
+  const { dryRun, json, backend, name, } = parseArgs(process.argv.slice(2,),);
   try {
     const root = join(import.meta.dir, "..",);
     const selector: BuiltSelector | undefined = backend === undefined
       ? undefined
       : { platform: process.platform, arch: process.arch, backend, };
     const sources = parseManifest(readFileSync(join(root, "vendor.manifest.toml",), "utf8",), selector,);
-    const report = syncSources(root, sources, dryRun,);
+    const report = syncSources(root, selectSources(sources, name,), dryRun,);
     const ok = report.sources.every((source,) => source.status === "converged");
     if (json) {
       process.stdout.write(`${JSON.stringify({ data: report, },)}\n`,);
