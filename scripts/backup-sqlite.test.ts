@@ -67,6 +67,9 @@ describe("createSnapshot", () => {
   test("an idle source restores to a clean database with matching row counts", async () => {
     const backupPath = join(workDir, "backup_idle.db",);
     await createSnapshot(sourcePath, backupPath,);
+    // VACUUM INTO produces a self-contained snapshot with no WAL sidecars.
+    expect(existsSync(`${backupPath}-wal`,),).toBe(false,);
+    expect(existsSync(`${backupPath}-shm`,),).toBe(false,);
 
     const restored = restoreFrom(backupPath, "restored_idle.db",);
     expect(integrityCheck(restored,),).toBe("ok",);
@@ -97,6 +100,9 @@ describe("createSnapshot", () => {
     }
     app.exec("PRAGMA wal_checkpoint(PASSIVE);",);
     await snapshot;
+    // VACUUM INTO produces a self-contained snapshot with no WAL sidecars.
+    expect(existsSync(`${backupPath}-wal`,),).toBe(false,);
+    expect(existsSync(`${backupPath}-shm`,),).toBe(false,);
     app.close();
 
     const restored = restoreFrom(backupPath, "restored_live.db",);
