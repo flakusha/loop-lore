@@ -36,9 +36,10 @@ describe("classifyRequest — static shell → cache-first", () => {
     expect(classifyRequest(url("/offline.html",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
   });
 
-  test("runtime-cacheable asset prefixes (img/locales) resolve to shell", () => {
+  test("runtime-cacheable asset prefixes (img/locales/components) resolve to shell", () => {
     expect(classifyRequest(url("/img/characters/default-avatar.svg",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
     expect(classifyRequest(url("/locales/en.json",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
+    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
   });
 
   test("asset prefixes with non-shell extensions pass through", () => {
