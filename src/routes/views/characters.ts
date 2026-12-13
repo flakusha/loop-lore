@@ -217,11 +217,11 @@ async function serveCharacterEditForm(
  * @param viewer - who is asking; only their own chats match
  * @returns the chat list fragment response
  */
-async function serveCharacterChatListDb(
+export async function loadCharacterChatListViewModel(
   slug: string,
   database: Kysely<DB>,
   viewer: ViewsViewer,
-): Promise<Response> {
+): Promise<any[]> {
   const chats = await database
     .selectFrom("chats",)
     .selectAll()
@@ -230,6 +230,16 @@ async function serveCharacterChatListDb(
     .orderBy("updated_at", "desc",)
     .limit(50,)
     .execute();
+
+  return chats;
+}
+
+async function serveCharacterChatListDb(
+  slug: string,
+  database: Kysely<DB>,
+  viewer: ViewsViewer,
+): Promise<Response> {
+  const chats = await loadCharacterChatListViewModel(slug, database, viewer,);
 
   if (chats.length === 0) {
     return htmlResponse(

@@ -16,6 +16,12 @@ import { loadView, notFoundView, respond, } from "./layout";
  * @param t
  * @returns the rendered view, or null when the view is not allow-listed or missing
  */
+export function loadViewViewModel(
+  viewName: string,
+): { viewName: string } {
+  return { viewName, };
+}
+
 function serveView(
   viewName: string,
   isHtmx = false,
@@ -72,6 +78,13 @@ function serveCharacterChatList(
  * @param t
  * @returns the rendered chat view for the character, or null when the view is missing
  */
+export function loadCharacterChatViewModel(
+  slug: string,
+  _chatId: string,
+): { slug: string; chatId: string } {
+  return { slug, chatId: _chatId, };
+}
+
 function serveCharacterChat(
   slug: string,
   _chatId: string,
