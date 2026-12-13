@@ -25,7 +25,8 @@ export type DeferReason =
   | "already_admitted"
   | "not_admitted"
   | "honkbox_managed"
-  | "slot_claimed";
+  | "slot_claimed"
+  | "local_admission_denied";
 
 /** Declaration of one backend instance. All fields are app/config-derived, never request input. */
 export interface BackendInstanceSpec {

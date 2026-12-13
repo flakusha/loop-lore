@@ -119,7 +119,7 @@ export function buildMultiBackendCoordinator(
 
     if (kind === "honkbox") {
       sawHonkbox = true;
-      if (honkboxAdmission && honkboxAdmission.owner !== "honkbox") {
+      if (honkboxAdmission && (honkboxAdmission.owner !== "honkbox" || !honkboxAdmission.localAdmissionDenied)) {
         decisions.push({
           kind: "owner_conflict",
           instanceId: spec.id,
@@ -140,6 +140,11 @@ export function buildMultiBackendCoordinator(
       else { lease.release(); }
 
       decisions.push(decision,);
+      continue;
+    }
+
+    if (honkboxAdmission?.localAdmissionDenied) {
+      decisions.push({ kind: "deferred", instanceId: spec.id, reason: "local_admission_denied", },);
       continue;
     }
 

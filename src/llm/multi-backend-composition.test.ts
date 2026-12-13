@@ -141,7 +141,7 @@ describe("buildMultiBackendCoordinator", () => {
     expect(composed.releasable(),).toHaveLength(3,);
   });
 
-  test("a honkbox-owned signal adds no conflict", () => {
+  test("a honkbox-owned signal adds no conflict but denies local admission", () => {
     const signal: HonkboxAdmissionDecision = {
       owner: "honkbox",
       localAdmissionDenied: true,
@@ -149,8 +149,31 @@ describe("buildMultiBackendCoordinator", () => {
     };
 
     const composed = buildMultiBackendCoordinator(simultaneousInstances(), signal,);
+    const decisions = composed.compositionDecisions();
 
-    expect(composed.compositionDecisions().some((decision,) => decision.kind === "owner_conflict"),).toBe(false,);
+    expect(decisions.some((decision,) => decision.kind === "owner_conflict"),).toBe(false,);
+    // localAdmissionDenied is the authoritative "do not take a local GPU slot" signal.
+    expect(decisions.filter((decision,) => decision.kind === "deferred"),).toHaveLength(4,);
+    expect(composed.releasable(),).toHaveLength(0,);
+  });
+
+  test("inconsistent honkbox signal (owner without local denial) is reported as conflict", () => {
+    const signal: HonkboxAdmissionDecision = {
+      owner: "honkbox",
+      localAdmissionDenied: false,
+      gpuSlots: 0,
+    };
+
+    const composed = buildMultiBackendCoordinator(simultaneousInstances(), signal,);
+    const decisions = composed.compositionDecisions();
+
+    expect(decisions[0],).toEqual({
+      kind: "owner_conflict",
+      instanceId: "honkbox:9010",
+      expected: "honkbox",
+      observed: "honkbox",
+    },);
+    // localAdmissionDenied is false, so local backends may still be admitted.
     expect(composed.releasable(),).toHaveLength(3,);
   });
 
