@@ -43,6 +43,7 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
     try {
       // First get the character_id from the chat
       const chatRes = await apiFetch(`/api/v1/chats/${encodeURIComponent(activeChat,)}`,);
+      if (this.activeChat !== activeChat) { return; }
       if (!chatRes.ok) {
         this.rpgStats = null;
         this.statusEffects = [];
@@ -51,6 +52,7 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const chat = await safeResponseJson(chatRes,) as any;
+      if (this.activeChat !== activeChat) { return; }
       if (chat === null) { throw new Error("Malformed JSON response",); }
       const actorId = chat.character_id;
       if (!actorId) {
@@ -62,9 +64,11 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
 
       // Fetch RPG stats for this actor
       const statsRes = await apiFetch(`/api/v1/rpg/stats/${encodeURIComponent(actorId,)}`,);
+      if (this.activeChat !== activeChat) { return; }
       this._rpgActorId = actorId;
       if (statsRes.ok) {
         const data = await safeResponseJson(statsRes,) as any;
+        if (this.activeChat !== activeChat) { return; }
         if (data === null) { throw new Error("Malformed JSON response",); }
         this.rpgStats = {
           level: data.level ?? 1,
@@ -89,7 +93,9 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
         this.statusEffects = parseStatusEffects(data.conditions, data.activeEffects,);
         // Best-effort equipment overlay: equipped actor-items fill the
         // fixed slot grid by item_type; failures keep the empty grid.
-        this.equipment = await loadEquipmentSlots(actorId,);
+        const slots = await loadEquipmentSlots(actorId,);
+        if (this.activeChat !== activeChat) { return; }
+        this.equipment = slots;
       } else {
         // No stats / non-200 — use defaults
         this.rpgStats = defaultRpgStats();
@@ -97,6 +103,7 @@ export const rpgStats: Partial<ChatState> & ThisType<ChatState> = {
         this.equipment = defaultEquipmentSlots();
       }
     } catch {
+      if (this.activeChat !== activeChat) { return; }
       this.rpgStats = defaultRpgStats();
       this.statusEffects = [];
       this.equipment = defaultEquipmentSlots();

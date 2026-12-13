@@ -172,6 +172,7 @@ export const stateFromOfferActors = (
     try {
       const instRes = await apiFetch(`/api/v1/worlds/${worldId}/item-instances`,);
       const defRes = await apiFetch(`/api/v1/worlds/${worldId}/items?pageSize=100`,);
+      if (this._myActorId !== actorId) { return; }
       if (!instRes.ok || !defRes.ok) {
         this.myLoadError = t("status.inventoryLoadFailed",);
         return;
@@ -180,6 +181,7 @@ export const stateFromOfferActors = (
       const parsedInstances = await safeResponseJson(instRes,) as any;
       if (parsedInstances === null) { throw new Error("Malformed JSON response",); }
       const parsedDefs = await safeResponseJson(defRes,) as any;
+      if (this._myActorId !== actorId) { return; }
       if (parsedDefs === null) { throw new Error("Malformed JSON response",); }
       this.myItems = enrichInstances(
         ownedBy(parsedInstances, actorId,),
@@ -191,10 +193,11 @@ export const stateFromOfferActors = (
         npcIds: [],
       };
     } catch (error) {
+      if (this._myActorId !== actorId) { return; }
       log.error("Failed to load offer draft items", error instanceof Error ? error : undefined, { actorId, },);
       this.myLoadError = t("status.inventoryLoadFailed",);
     } finally {
-      this.myLoading = false;
+      if (this._myActorId === actorId) { this.myLoading = false; }
     }
   },
 
@@ -206,12 +209,16 @@ export const stateFromOfferActors = (
     this.offersError = "";
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/trade/offers?actorId=${encodeURIComponent(actorId,)}`,);
+      if (this._myActorId !== actorId) { return; }
       if (!res.ok) {
-        this.offersError = await routeError(res, t("status.tradeOffersLoadFailed",),);
+        const offersMsg = await routeError(res, t("status.tradeOffersLoadFailed",),);
+        if (this._myActorId !== actorId) { return; }
+        this.offersError = offersMsg;
         return;
       }
 
       const parsed2 = await safeResponseJson(res,) as any;
+      if (this._myActorId !== actorId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
       this.offers = offersFromBody(parsed2,);
       if (this.selectedOfferId !== null && !this.offers.some((offer,) => offer.id === this.selectedOfferId)) {
@@ -219,10 +226,11 @@ export const stateFromOfferActors = (
         this.confirmingAcceptId = null;
       }
     } catch (error) {
+      if (this._myActorId !== actorId) { return; }
       log.error("Failed to load trade offers", error instanceof Error ? error : undefined, { actorId, },);
       this.offersError = t("status.tradeOffersLoadFailed",);
     } finally {
-      this.offersLoading = false;
+      if (this._myActorId === actorId) { this.offersLoading = false; }
     }
   },
 
@@ -237,19 +245,24 @@ export const stateFromOfferActors = (
         `/api/v1/worlds/${worldId}/trade/history?actorId=${encodeURIComponent(actorId,)}&limit=20`,
       );
 
+      if (this._myActorId !== actorId) { return; }
       if (!res.ok) {
-        this.historyError = await routeError(res, t("status.tradeHistoryLoadFailed",),);
+        const historyMsg = await routeError(res, t("status.tradeHistoryLoadFailed",),);
+        if (this._myActorId !== actorId) { return; }
+        this.historyError = historyMsg;
         return;
       }
 
       const parsed = await safeResponseJson(res,) as any;
+      if (this._myActorId !== actorId) { return; }
       if (parsed === null) { throw new Error("Malformed JSON response",); }
       this.history = historyFromBody(parsed,);
     } catch (error) {
+      if (this._myActorId !== actorId) { return; }
       log.error("Failed to load trade history", error instanceof Error ? error : undefined, { actorId, },);
       this.historyError = t("status.tradeHistoryLoadFailed",);
     } finally {
-      this.historyLoading = false;
+      if (this._myActorId === actorId) { this.historyLoading = false; }
     }
   },
 

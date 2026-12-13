@@ -218,6 +218,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.loadError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items`,);
+      if (this._invActorId !== actorId) { return; }
       if (!res.ok) {
         if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.loadError = t("status.inventoryLoadFailed",);
@@ -227,16 +228,18 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       this.accessDenied = false;
 
       const parsed2 = await safeResponseJson(res,) as any;
+      if (this._invActorId !== actorId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
       this.items = rowsFromBody(parsed2,);
       if (this.selectedId && !this.items.some((item,) => item.id === this.selectedId)) {
         this.selectedId = null;
       }
     } catch (error) {
+      if (this._invActorId !== actorId) { return; }
       log.error("Failed to load inventory", error instanceof Error ? error : undefined, { actorId, },);
       this.loadError = t("status.inventoryLoadFailed",);
     } finally {
-      this.loading = false;
+      if (this._invActorId === actorId) { this.loading = false; }
     }
   },
 
@@ -283,6 +286,7 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
     this.equippedError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/items/equipped`,);
+      if (this._invActorId !== actorId) { return; }
       if (!res.ok) {
         if (isActorDenied(res.status,)) { this.accessDenied = true; }
         this.equippedError = t("status.inventoryEquippedFailed",);
@@ -292,13 +296,15 @@ export const stateFromActor = (actorId: string | null = null,): InventoryState =
       this.accessDenied = false;
 
       const parsed = await safeResponseJson(res,) as any;
+      if (this._invActorId !== actorId) { return; }
       if (parsed === null) { throw new Error("Malformed JSON response",); }
       this.equipped = normalizeEquipped(parsed,);
     } catch (error) {
+      if (this._invActorId !== actorId) { return; }
       log.error("Failed to load equipped items", error instanceof Error ? error : undefined, { actorId, },);
       this.equippedError = t("status.inventoryEquippedFailed",);
     } finally {
-      this.equippedLoading = false;
+      if (this._invActorId === actorId) { this.equippedLoading = false; }
     }
   },
 

@@ -160,6 +160,7 @@ export const stateFromTradeActors = (
       // player), not the character sheet's actor_items rows.
       const instRes = await apiFetch(`/api/v1/worlds/${worldId}/item-instances`,);
       const defRes = await apiFetch(`/api/v1/worlds/${worldId}/items?pageSize=100`,);
+      if (this._playerActorId !== actorId) { return; }
       if (!instRes.ok || !defRes.ok) {
         this.playerLoadError = t("status.inventoryLoadFailed",);
         return;
@@ -168,6 +169,7 @@ export const stateFromTradeActors = (
       const parsedJson: unknown = await safeResponseJson(instRes,);
       if (parsedJson === null) { throw new Error("Malformed JSON response",); }
       const parsedJson2: unknown = await safeResponseJson(defRes,);
+      if (this._playerActorId !== actorId) { return; }
       if (parsedJson2 === null) { throw new Error("Malformed JSON response",); }
       this.playerItems = enrichInstances(
         ownedBy(parsedJson as any, actorId,),
@@ -179,10 +181,11 @@ export const stateFromTradeActors = (
         npcIds: this.draft.npcIds,
       };
     } catch (error) {
+      if (this._playerActorId !== actorId) { return; }
       log.error("Failed to load trade player items", error instanceof Error ? error : undefined, { actorId, },);
       this.playerLoadError = t("status.inventoryLoadFailed",);
     } finally {
-      this.playerLoading = false;
+      if (this._playerActorId === actorId) { this.playerLoading = false; }
     }
   },
 
@@ -195,6 +198,7 @@ export const stateFromTradeActors = (
     try {
       const instRes = await apiFetch(`/api/v1/worlds/${worldId}/item-instances`,);
       const defRes = await apiFetch(`/api/v1/worlds/${worldId}/items?pageSize=100`,);
+      if (this._npcActorId !== npcActorId) { return; }
       if (!instRes.ok || !defRes.ok) {
         this.npcLoadError = t("status.tradeNpcLoadFailed",);
 
@@ -204,6 +208,7 @@ export const stateFromTradeActors = (
       const parsedJson3: unknown = await safeResponseJson(instRes,);
       if (parsedJson3 === null) { throw new Error("Malformed JSON response",); }
       const parsedJson4: unknown = await safeResponseJson(defRes,);
+      if (this._npcActorId !== npcActorId) { return; }
       if (parsedJson4 === null) { throw new Error("Malformed JSON response",); }
       this.npcItems = enrichInstances(
         ownedBy(parsedJson3 as any, npcActorId,),
@@ -215,10 +220,11 @@ export const stateFromTradeActors = (
         npcIds: this.draft.npcIds.filter((id,) => this.npcItems.some((item,) => item.id === id)),
       };
     } catch (error) {
+      if (this._npcActorId !== npcActorId) { return; }
       log.error("Failed to load NPC items", error instanceof Error ? error : undefined, { npcActorId, },);
       this.npcLoadError = t("status.tradeNpcLoadFailed",);
     } finally {
-      this.npcLoading = false;
+      if (this._npcActorId === npcActorId) { this.npcLoading = false; }
     }
   },
 

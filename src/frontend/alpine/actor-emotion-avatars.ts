@@ -110,12 +110,14 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     this.jobsError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/emotion-avatars/jobs`, {},);
+      if (this._eaActorId !== actorId) { return; }
       if (!res.ok) {
         this.jobsError = t("status.emotionAvatarsLoadFailed",);
         return;
       }
 
       const parsed3 = await safeResponseJson(res,) as any;
+      if (this._eaActorId !== actorId) { return; }
       if (parsed3 === null) { throw new Error("Malformed JSON response",); }
       const body = parsed3 as { data?: EmotionAvatarJob[] } | EmotionAvatarJob[];
       const oldProgress = new Map<string, JobProgress>();
@@ -132,10 +134,11 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
       // Live progress over SSE; polling below remains the fallback.
       this._connectActiveJobStreams();
     } catch (error) {
+      if (this._eaActorId !== actorId) { return; }
       log.error("Failed to list emotion avatar jobs", error instanceof Error ? error : undefined, {},);
       this.jobsError = t("status.emotionAvatarsLoadFailed",);
     } finally {
-      this.jobsLoading = false;
+      if (this._eaActorId === actorId) { this.jobsLoading = false; }
     }
   },
 
@@ -196,8 +199,10 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
     if (!actorId) { return; }
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/avatars`, {},);
+      if (this._eaActorId !== actorId) { return; }
       if (!res.ok) { return; }
       const body = (await safeResponseJson(res,)) as (ActorAvatar[]) | null;
+      if (this._eaActorId !== actorId) { return; }
       if (body === null) { throw new Error("Malformed JSON response",); }
       // Only the base (outfitless) emotion slots are re-rollable here; the
       // outfit-scoped slots belong to the wardrobe panel.
@@ -210,6 +215,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
           emotion: avatar.tags?.emotion ?? "",
         }));
     } catch (error) {
+      if (this._eaActorId !== actorId) { return; }
       log.error(
         "Failed to load emotion avatar variants",
         error instanceof Error ? error : undefined,
@@ -308,8 +314,11 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
         {},
       );
 
+      if (this._eaActorId !== actorId) { return; }
+
       if (!res.ok) { return; }
       const parsed2 = await safeResponseJson(res,) as any;
+      if (this._eaActorId !== actorId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
       const job = parsed2 as EmotionAvatarJob;
       const idx = this.jobs.findIndex((j,) => j.id === job.id);
@@ -322,6 +331,7 @@ export const actorEmotionAvatars: ActorEmotionAvatarsState = {
         this.jobs.push(job,);
       }
     } catch (error) {
+      if (this._eaActorId !== actorId) { return; }
       log.error("Failed to refresh emotion avatar job", error instanceof Error ? error : undefined, {},);
     }
   },

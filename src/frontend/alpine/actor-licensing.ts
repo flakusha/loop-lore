@@ -68,6 +68,7 @@ export const actorLicensing: ActorLicensingState = {
     this.licenseLoading = true;
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing`,);
+      if (this._licActorId !== actorId) { return; }
       if (res.status === 404) {
         this.license = null;
         return;
@@ -79,6 +80,7 @@ export const actorLicensing: ActorLicensingState = {
       }
 
       const row = (await safeResponseJson(res,)) as CharacterLicensing;
+      if (this._licActorId !== actorId) { return; }
       if (row === null) { throw new Error("Malformed JSON response",); }
       this.license = row;
       this.licenseForm = {
@@ -93,6 +95,7 @@ export const actorLicensing: ActorLicensingState = {
       this.licenseDirty = false;
     } catch (error) {
       // feFetch throws for non-2xx; a 404 is the documented "no license yet" empty state.
+      if (this._licActorId !== actorId) { return; }
       if ((error as { status?: number } | null)?.status === 404) {
         this.license = null;
         return;
@@ -101,7 +104,7 @@ export const actorLicensing: ActorLicensingState = {
       log.error("Failed to load licensing", error instanceof Error ? error : undefined, {},);
       this.licenseError = t("status.licensingLoadFailed",);
     } finally {
-      this.licenseLoading = false;
+      if (this._licActorId === actorId) { this.licenseLoading = false; }
     }
   },
 
@@ -110,15 +113,18 @@ export const actorLicensing: ActorLicensingState = {
     if (!actorId) { return; }
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/licensing/history`,);
+      if (this._licActorId !== actorId) { return; }
       if (!res.ok) {
         this.licenseHistory = [];
         return;
       }
 
       const parsedJson: unknown = await safeResponseJson(res,);
+      if (this._licActorId !== actorId) { return; }
       if (parsedJson === null) { throw new Error("Malformed JSON response",); }
       this.licenseHistory = parsedJson as LicenseHistoryEntry[];
     } catch (error) {
+      if (this._licActorId !== actorId) { return; }
       log.error("Failed to load license history", error instanceof Error ? error : undefined, {},);
       this.licenseHistory = [];
     }

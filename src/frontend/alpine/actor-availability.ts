@@ -124,6 +124,7 @@ export const actorAvailability: ActorAvailabilityState = {
     this.availabilityLoading = true;
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/availability`,);
+      if (this._availActorId !== actorId) { return; }
       if (res.status === 404) {
         this.availability = null;
         return;
@@ -135,6 +136,7 @@ export const actorAvailability: ActorAvailabilityState = {
       }
 
       const row = (await safeResponseJson(res,)) as CharacterAvailability;
+      if (this._availActorId !== actorId) { return; }
       if (row === null) { throw new Error("Malformed JSON response",); }
       this.availability = row;
       this.availabilityForm = {
@@ -148,6 +150,7 @@ export const actorAvailability: ActorAvailabilityState = {
       this.availabilityDirty = false;
     } catch (error) {
       // feFetch throws for non-2xx; a 404 is the documented "not set yet" empty state.
+      if (this._availActorId !== actorId) { return; }
       if ((error as { status?: number } | null)?.status === 404) {
         this.availability = null;
         return;
@@ -156,7 +159,7 @@ export const actorAvailability: ActorAvailabilityState = {
       log.error("Failed to load availability", error instanceof Error ? error : undefined, {},);
       this.availabilityError = t("status.availabilityLoadFailed",);
     } finally {
-      this.availabilityLoading = false;
+      if (this._availActorId === actorId) { this.availabilityLoading = false; }
     }
   },
 

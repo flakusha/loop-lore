@@ -136,6 +136,33 @@ describeOrSkip("actorLicensing.loadLicensing", () => {
     await flush();
     expect(ctx.licenseError,).toBeTruthy();
   });
+
+  test("stale A response does not clobber B after mid-flight switch", async () => {
+    let resolveA!: (res: Response,) => void;
+    let resolveB!: (res: Response,) => void;
+    handler = async (url,) => {
+      if (url.includes("/licensing/history",)) { return Response.json([],); }
+      return new Promise<Response>((resolve,) => {
+        if (url.includes("actor-1",)) { resolveA = resolve; }
+        else { resolveB = resolve; }
+      },);
+    };
+
+    const ctx = baseCtx();
+    ctx.setActorId("actor-1",);
+    ctx.setActorId("actor-2",);
+    resolveA(new Response("{}", { status: 404, },),);
+    await flush();
+    expect(ctx.licenseLoading,).toBe(true,);
+    expect(ctx.license,).toBeNull();
+    resolveB(Response.json({ ...sampleLicensing, id: "lic-2", actor_id: "actor-2", license_type: "proprietary", },),);
+    await flush();
+    expect(ctx.license?.id,).toBe("lic-2",);
+    expect(ctx.licenseForm.license_type,).toBe("proprietary",);
+    expect(ctx.licenseLoading,).toBe(false,);
+    expect(ctx.licenseError,).toBe("",);
+    expect(ctx.licenseDirty,).toBe(false,);
+  });
 },);
 
 describeOrSkip("actorLicensing.save", () => {

@@ -167,22 +167,25 @@ export const stateFromKind = (kind: EntityKind,): ActorEntitiesState => ({
     try {
       const url = `/api/v1/actors/${actorId}/${this._entKind}`;
       const res = await apiFetch(url,);
+      if (this._entActorId !== actorId) { return; }
       if (!res.ok) {
         this.rowsError = t("status.entitiesLoadFailed",);
         return;
       }
 
       const body = (await safeResponseJson(res,)) as { data?: ActorEntityRow[] };
+      if (this._entActorId !== actorId) { return; }
       if (body === null) {
         throw new Error("Malformed JSON response",);
       }
 
       this.rows = Array.isArray(body.data,) ? body.data : [];
     } catch (error) {
+      if (this._entActorId !== actorId) { return; }
       log.error("Failed to load entities", error instanceof Error ? error : undefined, { kind: this._entKind, },);
       this.rowsError = t("status.entitiesLoadFailed",);
     } finally {
-      this.rowsLoading = false;
+      if (this._entActorId === actorId) { this.rowsLoading = false; }
     }
   },
 

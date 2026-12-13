@@ -15,8 +15,8 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
    * Populates _activeEmotions with { def: { id, icon, display_name }, intensity }.
    */
   async loadEmotions() {
-    const chatId = this.activeChat;
     const actorId = this._getCharacterActorId();
+    const chatId = this.activeChat;
     if (!actorId) { return; }
     this._activeEmotionsLoading = true;
     try {
@@ -24,6 +24,8 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
         apiFetch(`/api/v1/actors/${actorId}/emotions`,),
         apiFetch(`/api/v1/emotions`,),
       ],);
+
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
 
       if (activeRes.status !== "fulfilled" || defsRes.status !== "fulfilled") {
         throw new Error("emotion load failed",);
@@ -37,6 +39,7 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const defs = await safeResponseJson(defsRes.value,) as Record<string, any>;
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
       if (defs === null) {
         throw new Error("Malformed JSON response",);
       }
@@ -56,14 +59,12 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
         }
       }
 
-      // Stale-response guard: the user switched chats while this fetch was in flight.
-      if (this.activeChat !== chatId) { return; }
       this._activeEmotions = outEmotions;
     } catch (error) {
-      if (this.activeChat !== chatId) { return; }
+      if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
       log.error("Failed to load active emotions", error instanceof Error ? error : undefined, {},);
     } finally {
-      if (this.activeChat === chatId) { this._activeEmotionsLoading = false; }
+      if (this._getCharacterActorId() === actorId && this.activeChat === chatId) { this._activeEmotionsLoading = false; }
     }
   },
 

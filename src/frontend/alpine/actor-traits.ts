@@ -79,22 +79,25 @@ export const actorTraits: ActorTraitsState = {
     this.traitsError = "";
     try {
       const res = await apiFetch(`/api/v1/actors/${actorId}/traits`, {},);
+      if (this._trActorId !== actorId) { return; }
       if (!res.ok) {
         this.traitsError = t("status.traitsLoadFailed",);
         return;
       }
 
       const body = (await safeResponseJson(res,)) as PermanentTrait[];
+      if (this._trActorId !== actorId) { return; }
       if (body === null) {
         throw new Error("Malformed JSON response",);
       }
 
       this.traits = Array.isArray(body,) ? body : [];
     } catch (error) {
+      if (this._trActorId !== actorId) { return; }
       log.error("Failed to load traits", error instanceof Error ? error : undefined, {},);
       this.traitsError = t("status.traitsLoadFailed",);
     } finally {
-      this.traitsLoading = false;
+      if (this._trActorId === actorId) { this.traitsLoading = false; }
     }
   },
 

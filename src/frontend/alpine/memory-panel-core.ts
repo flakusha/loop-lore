@@ -59,8 +59,9 @@ export const memoryPanelCore: Partial<ChatState> & ThisType<ChatState> = {
 
   async loadMemories() {
     this.memoryPanel.loading = true;
+    let actorId: string | null = null;
     try {
-      const actorId = this._getCharacterActorId();
+      actorId = this._getCharacterActorId();
       if (!actorId) {
         this.memoryPanel.characterMemories = [];
         this.memoryPanel.assistantMemories = [];
@@ -69,8 +70,10 @@ export const memoryPanelCore: Partial<ChatState> & ThisType<ChatState> = {
       }
 
       const res = await apiFetch(`/api/v1/actors/${actorId}/memories`,);
+      if (this._getCharacterActorId() !== actorId) { return; }
       if (!res.ok) { return; }
       const data = await safeResponseJson(res,) as { data?: MemoryApiRow[] };
+      if (this._getCharacterActorId() !== actorId) { return; }
       if (data === null) {
         throw new Error("Malformed JSON response",);
       }
@@ -97,7 +100,7 @@ export const memoryPanelCore: Partial<ChatState> & ThisType<ChatState> = {
     } catch {
       // Silently fail — memories are non-critical
     } finally {
-      this.memoryPanel.loading = false;
+      if (this._getCharacterActorId() === actorId) { this.memoryPanel.loading = false; }
     }
   },
 

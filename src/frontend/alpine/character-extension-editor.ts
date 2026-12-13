@@ -157,12 +157,14 @@ const seed: CharacterExtensionEditorState = {
     this.error = "";
     try {
       const res = await (this._cxFetch ?? apiFetch)(`/api/v1/actors/${actorId}`, {},);
+      if (this._cxActorId !== actorId) { return; }
       if (!res.ok) {
         this.error = `Load failed (${res.status})`;
         return;
       }
 
       const parsed2 = await safeResponseJson(res,) as any;
+      if (this._cxActorId !== actorId) { return; }
       if (parsed2 === null) { throw new Error("Malformed JSON response",); }
       const body = parsed2 as { data?: { settings?: string } };
       // The server exposes canonical extensions through `settings` (the
@@ -174,10 +176,11 @@ const seed: CharacterExtensionEditorState = {
       this.bundleId = typeof parsed.plugin_bundle === "string" ? parsed.plugin_bundle : "";
       this.validation = checkBundle(this.draft, this._cxRequirements,);
     } catch (e) {
+      if (this._cxActorId !== actorId) { return; }
       log.error("load failed", e instanceof Error ? e : undefined, {},);
       this.error = `Load failed: ${e instanceof Error ? e.message : String(e,)}`;
     } finally {
-      this.loading = false;
+      if (this._cxActorId === actorId) { this.loading = false; }
     }
   },
 

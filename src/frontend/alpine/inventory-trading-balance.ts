@@ -78,6 +78,7 @@ export const tradingBalanceSlice = {
     this.balanceError = "";
     try {
       const res = await apiFetch(`/api/v1/worlds/${worldId}/trade/balance?actorId=${actorId}`,);
+      if (this._playerActorId !== actorId) { return; }
       if (!res.ok) {
         this.balanceError = t("status.tradeBalanceFailed",);
 
@@ -85,6 +86,7 @@ export const tradingBalanceSlice = {
       }
 
       const body = (await safeResponseJson(res,) ?? ({})) as { balance?: unknown };
+      if (this._playerActorId !== actorId) { return; }
       if (typeof body.balance !== "number") {
         this.balanceError = t("status.tradeBalanceFailed",);
 
@@ -93,10 +95,11 @@ export const tradingBalanceSlice = {
 
       this.playerBalance = body.balance;
     } catch (error) {
+      if (this._playerActorId !== actorId) { return; }
       log.error("Failed to load trade balance", error instanceof Error ? error : undefined, { actorId, },);
       this.balanceError = t("status.tradeBalanceFailed",);
     } finally {
-      this.balanceLoading = false;
+      if (this._playerActorId === actorId) { this.balanceLoading = false; }
     }
   },
 
