@@ -38,17 +38,13 @@ export interface IdempotencyMeta {
  * resolves its synchronous lookup directly.
  */
 export interface IdempotencyBackendApi {
+export interface IdempotencyBackendApi {
   /**
    * Look up an existing entry. Returns `null` for absent keys and silently
    * expires keys past their TTL so the caller treats them as fresh.
    * @param key - composite cache key (method + route + user + requestId)
    */
-  get(key: string,): InMemoryEntry | null;
   /**
-   * Awaited lookup for beforeHandle. Memory resolves `get()` directly; the
-   * table backend waits for a hydrate before re-checking the cache.
-   */
-  getAsync(key: string,): Promise<InMemoryEntry | null>;
   /** Reserve an in-flight slot (returns the placeholder entry). */
   markInFlight(key: string, meta: IdempotencyMeta,): InMemoryEntry;
   /**
@@ -57,14 +53,12 @@ export interface IdempotencyBackendApi {
    * queues a fire-and-forget write through the async store.
    */
   recordResponse(
-    key: string,
     meta: IdempotencyMeta,
-    args: { status: number; headers: Record<string, string>; body: string; startedAt: number },
-  ): void;
-  /** Drop the in-flight slot so the next call retries the handler. */
-  release(key: string, meta: IdempotencyMeta,): void;
-  /** Test seam: drop every in-flight + completed entry. */
-  clear(): void;
+  /**
+   * Look up an existing entry. Returns `null` for absent keys and silently
+   * expires keys past their TTL so the caller treats them as fresh.
+   * @param key - composite cache key (method + route + user + requestId)
+   */
 }
 
 /** Hard cap on completed+in-flight entries per process-local fast path. */
@@ -129,6 +123,9 @@ export function createMemoryBackend(ttlMs: number,): IdempotencyBackendApi {
     get,
     async getAsync(key,) {
       return get(key,);
+    },
+    hydrate(_key,) {
+      return undefined;
     },
     /**
      * @param {unknown} key

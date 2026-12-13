@@ -7,10 +7,10 @@
  * Table backend for the idempotency middleware — replays completed responses
  * from `request_results` after a process restart or from a sibling instance.
  *
- * In-memory fast path holds the in-flight slot + recent completed entries, so
- * the beforeHandle hot path never awaits the DB; persistence is fire-and-forget
- * via `asyncStore`, and a miss triggers a background `asyncStore.read()`
- * hydrate visible on the next call.
+ * In-memory fast path holds the in-flight slot + recent completed entries;
+ * persistence is fire-and-forget via `asyncStore`, and a cold-cache miss
+ * awaits the coalesced `asyncStore.read()` hydrate so the first re-fire
+ * after a restart replays the persisted row (AB-4).
  *
  * Rows are keyed by the full cache key (`METHOD route userId requestId`), not
  * by raw X-Request-Id, so `GET /api/requests/:id/status` addresses a disjoint
@@ -64,6 +64,7 @@ function rowToEntry(row: RequestResultRow,): InMemoryEntry {
  * Build a table backend. `asyncStore` must target the same `request_results` table.
  * @param ttlMs
  * @param asyncStore
+// hint: Structural and logic conflict. Both design and behavior differ.
  * @returns a backend whose local cache is the fast path; `getAsync()` resolves
  *   the background hydrate from `request_results` on a miss
  */

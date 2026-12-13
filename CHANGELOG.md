@@ -101,6 +101,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Idempotent re-fires replay after a restart instead of re-executing** — with the table idempotency backend, the first re-fire in a fresh process found a cold cache, kicked off a background lookup, and ran the mutation a second time (only the second arrival replayed); the lookup now awaits the coalesced database read, so a cold-cache first re-fire replays the persisted response.
 - **Python bridge jobs now run in the validated workdir** — a relative `workdir` was validated against the configured `root` but spawned verbatim, so the child resolved it against the server process cwd and could run in a different directory than the one confinement-checked; the spawn cwd is now `resolve(root, workdir)`, matching validation (absolute workdirs are unchanged).
 
 - **Python discovery on Windows falls back to `python`** — PATH lookup now tries `python3` first and then `python` (the real interpreter name on Windows, where `python3` is absent or a Microsoft Store stub), and the python bridge default binary resolves through the same shared candidates instead of a second hardcoded `python3` literal; a Store-stub `python3` still fails its probe honestly as unavailable.
@@ -492,6 +493,10 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
+ @theirs
+ @theirs
+ @theirs
+ @theirs
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.

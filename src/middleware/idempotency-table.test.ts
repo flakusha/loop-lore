@@ -86,6 +86,7 @@ describe("createTableBackend", () => {
     expect(row?.responseHeaders,).toMatchObject({ "content-type": "application/json", "x-trace": "abc", },);
   });
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("a fresh backend (different cache, same DB) replays on the first getAsync()", async () => {
     // Process 1: complete a request.
     const backend1 = createTableBackend(60_000, asyncStore,);
