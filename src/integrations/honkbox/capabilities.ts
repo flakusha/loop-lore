@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 800
+// size-allow: 825
+// Measured 820 code lines (2026-12-13): one cohesive module carrying the /v1
+// wire types, admission decisions, probe cache and defensive parser — splitting
+// it would scatter a single contract across files. Budget raised to 825.
 
 /**
  * Honkbox capability registry.

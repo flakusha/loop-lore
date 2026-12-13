@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
+// size-allow: 270
+// Measured 266 code lines (2026-12-13): the read-only admin projection owns
+// the status models, normalizers and four L1 bridge callers in one module.
+
 /**
  * Read-only admin caller for the honkbox capability/queue status panel.
  *

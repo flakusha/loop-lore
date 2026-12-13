@@ -101,6 +101,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 
 ### Fixed
 
+- **Honkbox source files clear the strict size gate with measured per-file budgets** — the honkbox capability registry and the read-only admin caller had grown past their CODE-line budgets (820 vs 800, 266 vs 250); their `// size-allow` headers now record the measured counts and a cohesion rationale, so `bun run size:check` no longer flags either module with no behavior change.
 - **Idempotent re-fires replay after a restart instead of re-executing** — with the table idempotency backend, the first re-fire in a fresh process found a cold cache, kicked off a background lookup, and ran the mutation a second time (only the second arrival replayed); the lookup now awaits the coalesced database read, so a cold-cache first re-fire replays the persisted response.
 - **Quest commands and location resolution treat `%`/`_` in names literally** — `/quest status` and `/quest complete` interpolated the raw name argument into a LIKE pattern, so `/quest complete %` matched the first active quest in the world and completed it (`_` matched any single character); the split/reunion location resolver had the same flaw on narration-captured phrases. All user-input LIKE sites plus the same-pattern sweep (item transfer, log/admin/world/chat/asset search) now escape LIKE metacharacters and bind an explicit `ESCAPE '\'` clause, and the lore helper is exported for reuse.
 
