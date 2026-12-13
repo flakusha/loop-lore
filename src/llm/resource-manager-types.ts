@@ -62,8 +62,23 @@ export interface ResourceManagerOptions {
   runTimeoutMs?: number;
 }
 
+/** Upper bound (ms) on a single scheduled request's run(). */
+export const SCHEDULED_REQUEST_RUN_TIMEOUT_MS = 60_000;
 /** */
 export interface QueueEntry {
   key: number;
   handle: InternalHandle<unknown>;
+}
+
+/**
+ * Bound a scheduled request's run() with AbortSignal.timeout.
+ * @param run - the work to perform
+ * @param ms - timeout in ms
+ * @returns the run result, or rejects on timeout
+ */
+export async function runWithTimeout<T,>(run: () => Promise<T>, ms: number,): Promise<T> {
+  const signal = AbortSignal.timeout(ms,);
+  const { promise, reject, } = Promise.withResolvers<never>();
+  signal.addEventListener("abort", () => reject(new Error("scheduled request timed out",),), { once: true, },);
+  return Promise.race([run(), promise,],);
 }
