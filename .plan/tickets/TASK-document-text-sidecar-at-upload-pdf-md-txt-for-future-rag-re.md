@@ -6,18 +6,27 @@
 **Status:** Not Started
 **Priority:** medium
 **Effort:** Medium
+**Epic:** epic-rag-ingestion
 **Caveats:** TOCTOU, security, authorization, parallelism, lock/unlock lifecycle, partial failure, rollback, stale state, data races, idempotency, observability
 
 **Summary:**
 
-Research note 09-docs-svg-slides: assets accept pdf/application-json/text but gallery upload only offers image/audio/video, and attached docs stay opaque blobs with no text extraction, chunking, or retrieval. SillyTavern Data Bank pattern: extract text at ingest, store sidecar, chunk + top-K retrieve into prompt. Cheapest step: at upload, extract text (pdf-text-only/md/txt first, no new deps) into a document-text sidecar next to the asset; retrieval later. Source: .tmp/research/ai-cheat/09-docs-svg-slides.md
+2026-12-13 correction (stale premise): "retrieval later" is dropped. Extract text at upload (pdf-text-only/md/txt first, no new deps) into a document-text sidecar next to the asset; then add `chunkText(size, overlap)` + `document_chunks`, reuse `src/memory/embeddings.ts`, and wire `/rag-search`. SillyTavern Data Bank pattern: extract at ingest, store sidecar, chunk + top-K retrieve into prompt. Linked to epic-rag-ingestion (e67b3e3) and epic-rag-assets-unified-storage-and-assistant-flows; cross-link ETL + RAG-context tickets. Source: .tmp/research/ai-cheat/09-docs-svg-slides.md
 
 **Context:**
 
-(fill in before starting: why this change, constraints, alternatives considered.)
+Ingest-side RAG gap: attached documents stay opaque blobs with no text sidecar, chunks or retrieval path. Epic-rag-ingestion (e67b3e3) is the owner; cross-link the RAG-context/ETL tickets rather than duplicating them.
 
 **Acceptance Criteria:**
 
-- [ ] Implementation complete
-- [ ] Tests passing
-- [ ] Documentation updated
+- [ ] Extract text at upload into a document-text sidecar (pdf-text-only/md/txt, no new deps).
+- [ ] `chunkText(size, overlap)` + `document_chunks` added with chunk-boundary tests.
+- [ ] Reuse `src/memory/embeddings.ts` for embeddings; re-embed on change.
+- [ ] `/rag-search` wired to the chunk store.
+- [ ] Tests for chunk boundaries and re-embed.
+
+## Cross-links
+
+- epic-rag-ingestion (e67b3e3)
+- epic-rag-assets-unified-storage-and-assistant-flows
+- ETL + RAG-context tickets
