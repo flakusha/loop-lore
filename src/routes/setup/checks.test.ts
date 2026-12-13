@@ -130,4 +130,14 @@ describe("setup readiness tls check — cert path resolution", () => {
       rmSync(root, { recursive: true, force: true, },);
     }
   });
+
+  test("tls not configured (unset or false) reports ok — nothing to provision", async () => {
+    const unset = await tlsResult({ server: {}, } as unknown as Config,);
+    expect(unset?.ok,).toBe(true,);
+    expect(unset?.hint,).toBeUndefined();
+
+    const disabled = await tlsResult({ server: { tls: false, }, } as unknown as Config,);
+    expect(disabled?.ok,).toBe(true,);
+    expect(disabled?.hint,).toBeUndefined();
+  });
 });

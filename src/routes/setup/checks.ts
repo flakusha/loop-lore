@@ -167,18 +167,20 @@ function nativeCheck(): SetupCheck {
     };
 }
 
-/** TLS key + certificate files exist. Never generates them — this is a read. */
+/** TLS key + certificate files exist when TLS is configured. Never generates them — this is a read. */
 function tlsCheck(config: Config,): SetupCheck {
   const tls = config.server?.tls;
-  let ok = false;
-  if (tls) {
-    // Match boot provisioning: re-anchor relative / `${DATA_DIR}` paths onto
-    // the runtime instance dir; absolute operator paths are used verbatim.
-    const instanceDir = resolveInstanceDir(process.env, config.server,);
-    const key = resolveInstancePath(tls.key, { instanceDir, },);
-    const cert = resolveInstancePath(tls.cert, { instanceDir, },);
-    ok = fs.existsSync(key,) && fs.existsSync(cert,);
+  // Deliberate plain-HTTP install (tls unset/false): nothing to provision.
+  if (!tls) {
+    return { id: "tls", ok: true, };
   }
+
+  // Match boot provisioning: re-anchor relative / `${DATA_DIR}` paths onto
+  // the runtime instance dir; absolute operator paths are used verbatim.
+  const instanceDir = resolveInstanceDir(process.env, config.server,);
+  const key = resolveInstancePath(tls.key, { instanceDir, },);
+  const cert = resolveInstancePath(tls.cert, { instanceDir, },);
+  const ok = fs.existsSync(key,) && fs.existsSync(cert,);
 
   return ok
     ? { id: "tls", ok: true, }
