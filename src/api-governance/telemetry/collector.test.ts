@@ -4,6 +4,7 @@
 /** Metrics collector + Prometheus rendering tests (epic-api-telemetry). */
 import { describe, expect, test, } from "bun:test";
 import { MetricsCollector, } from "./collector";
+import { renderMetricsJsonLines, renderOtlp, } from "./otlp";
 import { renderPrometheus, } from "./prometheus";
 
 describe("MetricsCollector", () => {
@@ -43,5 +44,43 @@ describe("renderPrometheus", () => {
     expect(out,).toContain('loop_lore_route_requests_total{route="/api/v1/chats/:id"} 1',);
     expect(out,).toContain("loop_lore_rate_limited_total 2",);
     expect(out.endsWith("\n",),).toBe(true,);
+  });
+});
+
+describe("renderOtlp", () => {
+  test("renders vendor-neutral OTLP JSON read from the shared collector", () => {
+    const c = new MetricsCollector();
+    c.recordRequest("/api/v1/chats/:id", 500, 12,);
+    c.increment("rate_limited_total", 2,);
+    const payload = JSON.parse(renderOtlp(c,),);
+    const resourceMetrics = payload.resourceMetrics[0];
+    expect(resourceMetrics.resource.attributes,).toEqual([
+      { key: "service.name", value: "loop-lore", },
+    ],);
+
+    const metrics = resourceMetrics.scopeMetrics[0].metrics;
+    const requests = metrics.find((m: { name: string },) => m.name === "loop_lore.route.requests");
+    expect(requests.points[0].attributes,).toEqual({ route: "/api/v1/chats/:id", },);
+    expect(requests.points[0].value,).toBe(1,);
+    expect(metrics.find((m: { name: string },) => m.name === "loop_lore.route.errors").points[0].value,).toBe(1,);
+    expect(metrics.find((m: { name: string },) => m.name === "loop_lore.rate_limited_total").points[0].value,).toBe(2,);
+  });
+
+  test("JSON-lines export emits one parseable record per snapshot row", () => {
+    const c = new MetricsCollector();
+    c.recordRequest("/r", 200, 5,);
+    c.increment("custom", 3,);
+    const lines = renderMetricsJsonLines(c,).trim().split("\n",).map((l: string,) => JSON.parse(l,));
+    expect(
+      lines.some((l: { kind: string; route?: string; requests?: number },) =>
+        l.kind === "route" && l.route === "/r" && l.requests === 1
+      ),
+    ).toBe(true,);
+
+    expect(
+      lines.some((l: { kind: string; name?: string; value?: number },) =>
+        l.kind === "counter" && l.name === "custom" && l.value === 3
+      ),
+    ).toBe(true,);
   });
 });

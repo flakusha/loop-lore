@@ -18,6 +18,8 @@ const EVENTS_KEY = "TELEMETRY_EVENTS_ENABLED";
 const MASTER_KEY = "TELEMETRY_ENABLED";
 const RETENTION_KEY = "TELEMETRY_RETENTION_DAYS";
 const PLAYWRIGHT_KEY = "TELEMETRY_PLAYWRIGHT_ENABLED";
+const OTLP_KEY = "TELEMETRY_OTLP_ENABLED";
+const OTLP_ENDPOINT_KEY = "TELEMETRY_OTLP_ENDPOINT";
 
 afterEach(() => {
   delete process.env[ENV_KEY];
@@ -25,6 +27,8 @@ afterEach(() => {
   delete process.env[MASTER_KEY];
   delete process.env[RETENTION_KEY];
   delete process.env[PLAYWRIGHT_KEY];
+  delete process.env[OTLP_KEY];
+  delete process.env[OTLP_ENDPOINT_KEY];
 },);
 
 describe("telemetry config — regexPrecision flag", () => {
@@ -85,5 +89,27 @@ describe("telemetry config — playwrightEnabled gating", () => {
     process.env[MASTER_KEY] = "0";
     process.env[PLAYWRIGHT_KEY] = "1";
     expect(loadTelemetryConfig().playwrightEnabled,).toBe(false,);
+  });
+});
+
+describe("telemetry config — OTLP sink flags", () => {
+  it("is off by default and stays off when the master switch is off", () => {
+    delete process.env[OTLP_KEY];
+    expect(loadTelemetryConfig().otlpEnabled,).toBe(false,);
+    process.env[OTLP_KEY] = "1";
+    process.env[MASTER_KEY] = "0";
+    expect(loadTelemetryConfig().otlpEnabled,).toBe(false,);
+  });
+
+  it("turns on with TELEMETRY_OTLP_ENABLED=1 and the master on", () => {
+    process.env[OTLP_KEY] = "1";
+    process.env[MASTER_KEY] = "1";
+    expect(loadTelemetryConfig().otlpEnabled,).toBe(true,);
+  });
+
+  it("reads the operator-provided endpoint from env, unset by default", () => {
+    expect(loadTelemetryConfig().otlpEndpoint,).toBeUndefined();
+    process.env[OTLP_ENDPOINT_KEY] = "http://collector.local:4318";
+    expect(loadTelemetryConfig().otlpEndpoint,).toBe("http://collector.local:4318",);
   });
 });

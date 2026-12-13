@@ -14,6 +14,10 @@ export interface TelemetryConfig {
   playwrightEnabled?: boolean;
   /** Opt-in per-pattern regex match counters (TELEMETRY_REGEX_PRECISION); forced off when `eventsEnabled` is off. */
   regexPrecision: boolean;
+  /** OTLP/HTTP JSON metrics sink. Opt-in; gated by the master switch. Endpoint is operator-supplied and documented only — no vendored collector config. */
+  otlpEnabled: boolean;
+  /** Operator-provided OTLP collector URL; referenced in docs only. */
+  otlpEndpoint?: string;
 }
 
 const isDev = process.env.NODE_ENV !== "production";
@@ -51,6 +55,9 @@ export function loadTelemetryConfig(): TelemetryConfig {
   // The master switch GATES the per-sink flags: TELEMETRY_ENABLED=0 must
   // keep every sink off even when a sink flag says 1.
   const events = resolveFlag(process.env.TELEMETRY_EVENTS_ENABLED, isDev,) && master;
+  // Opt-in outbound export: off unless explicitly enabled, even in dev, and
+  // gated by the master switch. The endpoint is operator-provided only.
+  const otlpEnabled = resolveFlag(process.env.TELEMETRY_OTLP_ENABLED, false,) && master;
   return {
     enabled: master,
     eventsEnabled: events,
@@ -60,5 +67,7 @@ export function loadTelemetryConfig(): TelemetryConfig {
     // Opt-in: off unless explicitly enabled, even in dev. Also off when the
     // events sink is off — counters with nowhere to flush only grow forever.
     regexPrecision: resolveFlag(process.env.TELEMETRY_REGEX_PRECISION, false,) && events,
+    otlpEnabled,
+    otlpEndpoint: process.env.TELEMETRY_OTLP_ENDPOINT || undefined,
   };
 }
