@@ -19,6 +19,7 @@ function makeExec(value: string, delay = 5,): () => Promise<string> {
 function drainGuards(mgr: ResourceManager,): Map<string, Promise<void>> {
   return (mgr as unknown as { drains: Map<string, Promise<void>> }).drains;
 }
+
 describe("ResourceManager", () => {
   test("runs a single request end-to-end", async () => {
     const mgr = new ResourceManager({ defaultMax: 2, },);

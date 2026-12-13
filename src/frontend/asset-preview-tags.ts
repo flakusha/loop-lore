@@ -47,6 +47,7 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
     // eslint-disable-next-line no-restricted-syntax -- static literal, no data interpolation
     panel.innerHTML =
       `<div data-field="tags-error" style="padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); color: var(--color-danger, #c53030);">Failed to load tags.</div>`;
+
     showToast("error", t("toasts.failedLoadTags",),);
 
     return;

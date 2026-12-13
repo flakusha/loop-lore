@@ -86,6 +86,7 @@ describe("migration content-hash ledger (DB-1)", () => {
     const { rows, } = await sql<{ applied: number; hashed: number }>`
       select (select count(*) from kysely_migration) as applied, (select count(*) from migration_hashes) as hashed
     `.execute(kysely,);
+
     expect(rows[0]!.hashed,).toBe(rows[0]!.applied,);
     expect(rows[0]!.hashed,).toBeGreaterThan(0,);
   }, 120_000,);

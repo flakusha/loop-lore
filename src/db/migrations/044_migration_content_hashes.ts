@@ -11,7 +11,7 @@
  */
 import { type Kysely, sql, } from "kysely";
 import { createHash, } from "node:crypto";
-import { readFileSync, } from "node:fs";
+import fs from "node:fs";
 
 export async function up(database: Kysely<unknown>,): Promise<void> {
   await database.schema
@@ -33,7 +33,7 @@ export async function up(database: Kysely<unknown>,): Promise<void> {
 
   for (const row of applied) {
     const file = new URL(`./${row.name}.ts`, import.meta.url,);
-    const hash = createHash("sha256",).update(readFileSync(file,),).digest("hex",);
+    const hash = createHash("sha256",).update(fs.readFileSync(file,),).digest("hex",);
     await sql`insert into migration_hashes (name, hash) values (${row.name}, ${hash})`.execute(database,);
   }
 }

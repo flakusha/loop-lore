@@ -93,7 +93,7 @@ export class DynamicResponsePolicy {
    * @returns A new Response (or the original when no step applies).
    */
   async apply({ request, response, }: DynamicApplyOptions,): Promise<Response> {
-    if (!this.config.enabled) { return response; }
+    if (!this.config?.enabled) { return response; }
     if (!response.body) { return response; }
     if (BODYLESS_STATUS.has(response.status,)) { return response; }
     if (response.headers.has("Content-Encoding",)) { return response; }

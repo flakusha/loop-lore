@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 285
+// size-allow: 305
 // Raised from default 250: principal-scope threading (scope+principal on the
 // --worktree command path) grew this cohesive command file this branch.
 
@@ -56,7 +56,7 @@ import { can, } from "../../users/permissions";
 
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 285
+// size-allow: 305
 // Raised from default 250: principal-scope threading (scope+principal on the
 // --worktree command path) grew this cohesive command file this branch.
 /**
@@ -91,6 +91,7 @@ function worktreeSession(ctx: CommandContext,): boolean {
   if (!principal) { return false; }
   return typeof principal.agentWorktree === "string" || principal.kind === "internal-service";
 }
+
 /** Injection seams so tests never spawn rtk/lean-ctx or depend on process env. */
 export interface ExternalCommandDeps {
   readonly enabled?: () => boolean;
@@ -184,7 +185,14 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
     ctx: CommandContext,
     args: readonly string[],
   ): Promise<
-    | { ok: true; rtkTool: ToolDefinition; ctxTool: ToolDefinition; args: readonly string[]; scope?: ExternalToolScope; rooted: boolean }
+    | {
+      ok: true;
+      rtkTool: ToolDefinition;
+      ctxTool: ToolDefinition;
+      args: readonly string[];
+      scope?: ExternalToolScope;
+      rooted: boolean;
+    }
     | { ok: false; result: CommandResult }
   > => {
     const ref = ctx.namedArgs?.worktree;
@@ -219,7 +227,14 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
       return { ok: false, result: worktreeRefusal("worktree_denied", "worktree tools unavailable",), };
     }
 
-    return { ok: true, rtkTool: rootedRtk, ctxTool: rootedCtx, args: ctx.positionalArgs ?? args, scope: { cwd: resolution.root, root: resolution.root, env: process.env, }, rooted: true, };
+    return {
+      ok: true,
+      rtkTool: rootedRtk,
+      ctxTool: rootedCtx,
+      args: ctx.positionalArgs ?? args,
+      scope: { cwd: resolution.root, root: resolution.root, env: process.env, },
+      rooted: true,
+    };
   };
 
   const rtk: CommandHandler = async (args, ctx,) => {
@@ -277,7 +292,11 @@ export function createExternalToolCommands(deps: ExternalCommandDeps = {},) {
 
     return formatResult(
       tool,
-      await execute(invocation.ctxTool, { tool, args: parsed as Record<string, unknown>, }, toolContext(ctx, invocation.scope,),),
+      await execute(
+        invocation.ctxTool,
+        { tool, args: parsed as Record<string, unknown>, },
+        toolContext(ctx, invocation.scope,),
+      ),
     );
   };
 

@@ -61,10 +61,12 @@ function findClose(source: string,): number {
         i = lineEnd + 1;
         continue;
       }
+
       if (line === "---" && hasLaterClose(source, lineEnd + 1,)) {
         i = lineEnd + 1;
         continue;
       }
+
       blockIndent = -1;
     }
 
@@ -100,6 +102,7 @@ function hasLaterClose(source: string, from: number,): boolean {
     if (line.length > 0 && line[0] !== " " && line[0] !== "\t" && KEY.test(line,)) { sawYaml = true; }
     i = lineEnd + 1;
   }
+
   return false;
 }
 

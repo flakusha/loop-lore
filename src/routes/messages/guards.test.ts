@@ -175,14 +175,17 @@ describe("chat actor guards (list + consent verdict)", () => {
       birth_date: "1990-01-01",
       age_gate_accepted_at: "2026-01-01T00:00:00Z",
     },);
+
     await insertActors(db, "actor-consent-mild", {
       id: "actor-consent-mild" as never,
       content_rating: "nsfw_mild" as never,
     },);
+
     await insertChats(db, "consent-chat", "u-consent", {
       id: "chat-consent",
       nsfw_override: "enabled" as never,
     },);
+
     await insertChatParticipants(db, "chat-consent", "actor-consent-mild",);
 
     const config = { nsfw: new NsfwSection({ consentRequired: true, },), } as unknown as Config;
@@ -204,15 +207,18 @@ describe("chat actor guards (list + consent verdict)", () => {
       id: "actor-consent-sfw" as never,
       content_rating: "sfw" as never,
     },);
+
     await insertChats(db, "sfw-chat", "u-consent", {
       id: "chat-consent-sfw",
       nsfw_override: "enabled" as never,
     },);
+
     await insertChatParticipants(db, "chat-consent-sfw", "actor-consent-sfw",);
     await insertChats(db, "solo-chat", "u-consent", {
       id: "chat-consent-solo",
       nsfw_override: "enabled" as never,
     },);
+
     await insertActors(db, "u-consent", { id: "u-consent" as never, content_rating: "sfw" as never, },);
     await insertChatParticipants(db, "chat-consent-solo", "u-consent",);
 
@@ -224,6 +230,7 @@ describe("chat actor guards (list + consent verdict)", () => {
       chatId: "chat-consent-sfw",
       surface: "send",
     },);
+
     const solo = await enforceNsfwConsentForChatActors({
       database: db,
       config,

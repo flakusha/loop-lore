@@ -98,6 +98,7 @@ export function slowServerResponse(url: string,): Response {
     },
   },);
 }
+
 /**
  * Public static shell precached at install. Bare bundle names (`/alpine-init.js`)
  * are served under the requested URL by the server's hashed-variant fallback,

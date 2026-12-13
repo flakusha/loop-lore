@@ -103,6 +103,7 @@ describe("AvatarService", () => {
           isPrimary: true,
           outfitId: "missing-outfit",
         },);
+
         expect(true,).toBe(false,);
       } catch {
         // Expected: FK violation on the insert leg.
@@ -119,6 +120,7 @@ describe("AvatarService", () => {
           assetId: testAssetId2,
           label: "ambient",
         },);
+
         expect(id,).toBeDefined();
       },);
 
@@ -175,6 +177,7 @@ describe("AvatarService", () => {
         label: "keep-primary",
         isPrimary: true,
       },);
+
       const otherId = await avatarService.createAvatar({
         actorId: testActorId,
         assetId: testAssetId2,
@@ -188,6 +191,7 @@ describe("AvatarService", () => {
           isPrimary: true,
           outfitId: "missing-outfit",
         },);
+
         expect(true,).toBe(false,);
       } catch {
         // Expected: FK violation on the row-update leg.

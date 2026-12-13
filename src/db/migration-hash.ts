@@ -10,7 +10,7 @@
 
 import { type Kysely, sql, } from "kysely";
 import { createHash, } from "node:crypto";
-import { readFileSync, } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 import { getLogger, } from "../logger";
 
@@ -28,7 +28,7 @@ interface MigrationHashRow {
  */
 export function migrationContentHash(name: string,): string {
   const file = path.join(__dirname, "migrations", `${name}.ts`,);
-  return createHash("sha256",).update(readFileSync(file,),).digest("hex",);
+  return createHash("sha256",).update(fs.readFileSync(file,),).digest("hex",);
 }
 
 /**
@@ -100,6 +100,7 @@ export function assertNoMigrationDrift(mismatches: MigrationHashRow[], release: 
       undefined,
       { drifted: names, },
     );
+
     throw new Error(
       `Database migration content drift: applied hash mismatch for:\n${
         mismatches.map((row,) => `  - ${row.name}`).join("\n",)

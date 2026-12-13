@@ -10,6 +10,7 @@ import { APP_VERSION, } from "../config/constants";
 import { loadConfig, } from "../config/load";
 import { resolveDbPath, } from "../config/state-dir";
 import { createLogger, getLogger, } from "../logger";
+import { parseIntOr, } from "../utils/parse-number";
 import { getDatabase, } from "./index";
 import { assertNoMigrationDrift, collectMigrationHashMismatches, recordMigrationHash, } from "./migration-hash";
 
@@ -184,7 +185,7 @@ export async function runMigrations(
   // Single version source (package.json via APP_VERSION). At/after 1.0.0 a
   // migration content-hash mismatch fails the boot; pre-1.0.0 it only warns.
   const appVersion = opts.appVersion ?? APP_VERSION;
-  const release = Number.parseInt(appVersion.split(".",)[0] ?? "0", 10,) >= 1;
+  const release = parseIntOr(appVersion.split(".",)[0] ?? "0", 0,) >= 1;
 
   const migrations = await getMigrationFiles();
   await assertMigrationsNotStale(database, migrations,);

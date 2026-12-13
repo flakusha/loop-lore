@@ -115,7 +115,7 @@ export class ResponseHeaderPolicy {
    * @returns A new Response carrying the merged headers (original untouched).
    */
   apply({ request, response, }: ApplyOptions,): Response {
-    if (!this.config.enabled) { return response; }
+    if (!this.config?.enabled) { return response; }
 
     const kind = this.classify({ request, response, },);
 

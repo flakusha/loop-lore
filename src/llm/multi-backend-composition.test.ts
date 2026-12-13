@@ -173,6 +173,7 @@ describe("buildMultiBackendCoordinator", () => {
       expected: "honkbox",
       observed: "honkbox",
     },);
+
     // localAdmissionDenied is false, so local backends may still be admitted.
     expect(composed.releasable(),).toHaveLength(3,);
   });

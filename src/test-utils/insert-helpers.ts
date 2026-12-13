@@ -7273,16 +7273,6 @@ export async function insertAuthRecoveryCodes(
   return id;
 }
 
-/** Insert a migration_hashes row. */
-export async function insertMigrationHashes(db: Db, hash: string, opts: { name: string },): Promise<string> {
-  const { ...restOpts } = opts as Record<string, unknown>;
-  await db.insertInto("migration_hashes",).values({
-    hash,
-    ...restOpts,
-  } as any,).execute();
-  return (restOpts as Record<string, unknown>).name as string;
-}
-
 /** Insert a pending_messages row. */
 export async function insertPendingMessages(
   db: Db,
@@ -7299,4 +7289,14 @@ export async function insertPendingMessages(
     ...restOpts,
   } as any,).execute();
   return (restOpts as Record<string, unknown>).chat_id as string;
+}
+
+/** Insert a migration_hashes row. */
+export async function insertMigrationHashes(db: Db, hash: string, opts: { name: string },): Promise<string> {
+  const { ...restOpts } = opts as Record<string, unknown>;
+  await db.insertInto("migration_hashes",).values({
+    hash,
+    ...restOpts,
+  } as any,).execute();
+  return (restOpts as Record<string, unknown>).name as string;
 }

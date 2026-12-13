@@ -336,6 +336,7 @@ describe("handleTerminalUpgrade gate chain", () => {
       expect(await gateway.handleTerminalUpgrade(wsRequest({ url: pending, },), pendingServer, HANDSHAKE,),).toBe(
         undefined,
       );
+
       expect(pendingServer.upgraded?.file,).toBe(join(root, "src", "new-file.txt",),);
     } finally {
       rmSync(root, { recursive: true, force: true, },);
