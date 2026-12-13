@@ -49,6 +49,7 @@ Non-duplication rationale — existing tickets checked and why they do not cover
 - `epic-mechanics-governance.md` (Not Started): per-world config, control levels, plugin API and the Admin/GM UI — governance surfaces, not the rule set itself.
 - `TASK-quest-log.md` (In Progress), `TASK-backlog-rpg-mechanics-opt-in-gating-priority.md` (Not Started), `TASK-rpg-nsfw-services-add-config-level-opt-in-gate.md` (Not Started): individual mechanics/opt-in gates, no ruleset scope statement.
 - `TASK-world-requires-stats-flag-and-point-budget-config.md` (Done): ships the `requires_stats` flag — done, no scope left.
+- `TASK-g5-unified-dice-runtime-layer.md` (Not Started / `4ee33a1`): owns the unified dice runtime; this ticket only declares the rules-as-data dice-check contract on top of it.
 
 **Acceptance Criteria:**
 
@@ -58,3 +59,4 @@ Non-duplication rationale — existing tickets checked and why they do not cover
 - [ ] Chat rule enforcement stays manual-trigger only, and `TODO(D1-C)` / `TODO(D2-B)` in `src/rpg/service/world-gate.ts:185-190` are explicitly marked post-1.0.0.
 - [ ] The release notes state which rules 1.0.0 enforces (stats, d20 rolls, skill checks, explicit battle triggers) and that no auto-triggered battles exist.
 - [ ] `TASK-ruleset-module-abstraction-plus-campaign-links-and-snapshots.md` is referenced from this ticket as explicitly post-1.0.0, so the two scopes are not confused.
+- [ ] The ruleset exposes a rules-as-data dice-check contract (check id, stat/skill ref, d20 + difficulty + reroll semantics) reusing `TASK-g5-unified-dice-runtime-layer` (`4ee33a1`) instead of a second dice runtime; record the reused module path in this ticket.

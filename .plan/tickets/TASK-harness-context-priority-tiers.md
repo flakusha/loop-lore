@@ -25,6 +25,9 @@
 - [ ] On-demand detail arrives through the tool-call surface at request time and is budgeted like any other content by provenance; the manifest is the only tooling-shaped section emitted without an explicit request.
 - [ ] Every injection records which tier won (kept vs. trimmed, and the tier), feeding the §7 dashboard and the §8 exec log.
 - [ ] Unit tests cover cross-axis ordering (tier-3/priority-0 beats tier-2/priority-5), tier-0 protection, pin-over-tier-0 precedence, and the unchanged legacy contract. `bun run check` green.
+- [ ] `defer_loading` flag in `src/harness/tool-catalog.ts`: only the per-run domain-tool manifest is tier 0; per-tool schemas, args and domain commands are deferred.
+- [ ] `tool_search` in `src/harness/tool-registry.ts` pins deferred tools back into context on demand.
+- [ ] Budgeted resolution in harness dispatch via `src/assistant/prompt-budget.ts`: deferred tool detail is selected within the remaining budget and recorded in the §7 dashboard / §8 exec log.
 
 ## Related Files
 
@@ -35,6 +38,7 @@
 - `.plan/epics/epic-harness-integration.md` (§7 dashboard, §8 exec log)
 - `TASK-harness-work-topics`, `TASK-harness-topic-session-attach`
 - `TASK-harness-lean-ctx-tools` (tool-call surface that serves on-demand detail; the manifest it emits is tier 0)
+- `src/harness/tool-catalog.ts` (`defer_loading`), `src/harness/tool-registry.ts` (`tool_search`), `src/assistant/prompt-budget.ts` (budgeted dispatch)
 
 *Sync pending: no git issue yet — register via `giwt ticket` / `bun run plan:sync`.*
 

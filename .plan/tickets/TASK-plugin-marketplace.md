@@ -34,6 +34,8 @@ Builds on the Plugin System epic's plugin architecture and extensibility hooks. 
 - [ ] `POST /api/plugins/:id/install` route
 - [ ] Frontend marketplace with search, categories, and ratings
 - [ ] Frontend plugin detail page with install button
+- [ ] Publisher identity on every marketplace entry, with `listed` visibility flag (unlisted reachable by direct link only) and a report endpoint for abusive/duplicate plugins.
+- [ ] One catalog contract with `TASK-harness-skills-runtime.md` (publisher id, `listed`, report) — do not invent a second schema or a second marketplace.
 
 ## Technical Notes
 
@@ -41,3 +43,4 @@ Builds on the Plugin System epic's plugin architecture and extensibility hooks. 
 - Plugin configs stored as JSON blobs with version and dependency metadata
 - Compatibility checking validates against current server/plugin API versions
 - Integrates with Context-Based Feature Permissions (TASK-chat-context-feature-permissions) for marketplace UI gating
+- Shared publisher/`listed`/report contract with `TASK-harness-skills-runtime.md` — single amendment, no duplicate filing.

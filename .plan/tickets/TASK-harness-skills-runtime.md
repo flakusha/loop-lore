@@ -15,14 +15,17 @@
 
 - [ ] `SkillManifest` parsed from `SKILL.md` frontmatter (name/description, lenient name≠dir per Agent Skills standard); loader reuses plugin dir-scan + config YAML parsing; triggers map to `workflow-routing.ts` intent patterns.
 - [ ] Contextual activation: skill content loads only when its trigger matches (never dumped wholesale into every prompt).
-- [ ] Curator: per-skill usage telemetry; auto-archive (never delete) stale agent-created skills; pinned exempt. Marketplace explicitly deferred.
+- [ ] Curator: per-skill usage telemetry; auto-archive (never delete) stale agent-created skills; pinned exempt.
 - [ ] Unit tests for frontmatter parse + trigger match + archive policy.
+- [ ] Skill manifest carries publisher id, `listed` flag and a report endpoint for abusive/duplicate skills; one shared catalog contract with `TASK-plugin-marketplace.md`.
+- [ ] Marketplace publication/listings stay in `TASK-plugin-marketplace.md`; this ticket supplies only the manifest fields and report surface, no second marketplace.
 
 ## Related Files
 
 - `.agents/skills/` (9 SKILL.md), `src/agents/skills/loader.ts` (new), `src/assistant/workflow-routing.ts`
 - `TASK-harness-lean-ctx-tools` (registered-tool catalog; skill triggers are the on-demand detail channel for tool families)
 - `epic-skills.md` (game skills — do NOT conflate), `epic-plugin-system.md`
+- `TASK-plugin-marketplace.md` (publisher / `listed` / report — shared catalog contract, no duplicate marketplace)
 
 *Sync pending: no git issue yet — register via `giwt ticket` / `bun run plan:sync`.*
 
