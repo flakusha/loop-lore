@@ -185,7 +185,7 @@ async function releaseRegisteredInstances(
         base: target.baseUrl,
       },);
 
-      coordinator.release(target.id,);
+      // Nothing was probed, so nothing was freed: keep the slot.
       summaries.push({ released: [], probeOk: false, },);
       continue;
     }
@@ -198,7 +198,17 @@ async function releaseRegisteredInstances(
     };
 
     const summary = await releaseOne(shared, { ...opts, allowed: target.modelIds, },);
-    coordinator.release(target.id,);
+    if (summary.probeOk) {
+      coordinator.release(target.id,);
+    } else {
+      // A failed probe means the models may still be resident: keep the slot
+      // so no other backend is admitted onto the same GPU.
+      log?.warn("release slot kept: probe failed, VRAM may still be resident", {
+        id: target.id,
+        base: target.baseUrl,
+      },);
+    }
+
     summaries.push(summary,);
   }
 

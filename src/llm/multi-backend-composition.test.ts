@@ -177,6 +177,38 @@ describe("buildMultiBackendCoordinator", () => {
     expect(composed.releasable(),).toHaveLength(3,);
   });
 
+  test("a honkbox-owned signal adds no conflict and denies local admission", () => {
+    const signal: HonkboxAdmissionDecision = {
+      owner: "honkbox",
+      localAdmissionDenied: true,
+      gpuSlots: 2,
+    };
+
+    const budget = createSharedAdmissionBudget(1,);
+
+    const composed = buildMultiBackendCoordinator(simultaneousInstances(), signal, { budget, },);
+
+    expect(composed.compositionDecisions().some((decision,) => decision.kind === "owner_conflict"),).toBe(false,);
+    // honkbox owns GPU admission: no local candidate may take a slot.
+    expect(composed.releasable(),).toHaveLength(0,);
+    expect(composed.compositionDecisions(),).toEqual([
+      { kind: "deferred", instanceId: "honkbox:9010", reason: "honkbox_managed", },
+      { kind: "deferred", instanceId: "llama-swap:8080", reason: "local_admission_denied", },
+      { kind: "deferred", instanceId: "llama.cpp:9011", reason: "local_admission_denied", },
+      { kind: "deferred", instanceId: "llama.cpp:9012", reason: "local_admission_denied", },
+    ],);
+
+    expect(composed.snapshot().map((record,) => record.status),).toEqual([
+      "registered",
+      "registered",
+      "registered",
+      "registered",
+    ],);
+
+    // A denied candidate holds no shared admission slot.
+    expect(budget.inUse,).toBe(0,);
+  });
+
   test("rebuild from the same instances is idempotent", () => {
     const instances = simultaneousInstances();
     const first = buildMultiBackendCoordinator(instances,);

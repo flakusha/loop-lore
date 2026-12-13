@@ -45,12 +45,21 @@ export interface ScheduleHandle<T,> {
 /** */
 export type ScheduleState = "queued" | "running" | "complete" | "cancelled";
 
+/**
+ * Deadline for one provider run. A run that outlasts it rejects the handle
+ * and reclaims the slot, so a hung backend cannot pin the provider forever.
+ * Matches the repo provider-call ceiling (anthropic/comfyui: 5 minutes).
+ */
+export const DEFAULT_RUN_TIMEOUT_MS = 300_000;
+
 /** */
 export interface ResourceManagerOptions {
   /** Per-provider slot caps. Falls back to `defaultMax` when unlisted. */
   providerMax?: Record<string, number>;
   /** Fallback slot cap for providers without an entry in `providerMax`. */
   defaultMax?: number;
+  /** Deadline for one provider run in ms. Defaults to {@link DEFAULT_RUN_TIMEOUT_MS}. */
+  runTimeoutMs?: number;
 }
 
 /** */

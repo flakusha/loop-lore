@@ -143,6 +143,8 @@ export function buildMultiBackendCoordinator(
       continue;
     }
 
+    // honkbox's ledger owns GPU admission for this box: a local candidate
+    // must not take a local slot, or the same workload is admitted twice.
     if (honkboxAdmission?.localAdmissionDenied) {
       decisions.push({ kind: "deferred", instanceId: spec.id, reason: "local_admission_denied", },);
       continue;

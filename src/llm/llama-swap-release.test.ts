@@ -403,6 +403,54 @@ describe("releaseModelsForRender", () => {
     ],);
   });
 
+  test("a failed probe keeps the coordinator slot (VRAM may still be resident)", async () => {
+    const coordinator = createMultiBackendCoordinator();
+    coordinator.register({
+      id: "swap:8080",
+      kind: "llama-swap",
+      baseUrl: BASE,
+      modelIds: ["llm-a",],
+    },);
+
+    expect(coordinator.admit("swap:8080",).kind,).toBe("admitted",);
+
+    const seen: SeenCall[] = [];
+    const summary = await releaseModelsForRender({
+      instances: coordinator,
+      fetchImpl: makeMock(seen, () => {
+        throw new Error("conn refused",);
+      },),
+    },);
+
+    expect(summary,).toEqual({ released: [], probeOk: false, },);
+    // The slot stays held: no other backend may be admitted onto that GPU.
+    expect(coordinator.releasable().map((record,) => record.id),).toEqual(["swap:8080",],);
+    expect(coordinator.snapshot().map((record,) => record.status),).toEqual(["admitted",],);
+    expect(seen.map((call,) => call.url),).toEqual([`${BASE}/running`,],);
+  });
+
+  test("a refused non-loopback instance keeps its slot (no probe, no release)", async () => {
+    const coordinator = createMultiBackendCoordinator();
+    coordinator.register({
+      id: "remote:9000",
+      kind: "llama-swap",
+      baseUrl: "http://10.0.0.5:9000",
+      modelIds: ["llm-a",],
+    },);
+
+    expect(coordinator.admit("remote:9000",).kind,).toBe("admitted",);
+
+    const seen: SeenCall[] = [];
+    const summary = await releaseModelsForRender({
+      instances: coordinator,
+      fetchImpl: makeMock(seen, () => json({ running: [{ model: "llm-a", },], },),),
+    },);
+
+    expect(summary,).toEqual({ released: [], probeOk: false, },);
+    expect(seen,).toHaveLength(0,);
+    expect(coordinator.releasable().map((record,) => record.id),).toEqual(["remote:9000",],);
+  });
+
   test("coordinator with nothing admitted is a no fetch no-op", async () => {
     const coordinator = createMultiBackendCoordinator();
     coordinator.register({
