@@ -365,7 +365,7 @@ describe("commit preflight helpers", () => {
   });
 
   test("runPinnedGiwt surfaces a nonzero exit for a missing pinned cli", async () => {
-    const result = await runPinnedGiwt({ cwd: root, command: "status", args: ["dev",], },);
+    const result = await runPinnedGiwt({ cwd: root, command: "commit-wt", args: ["--help",], },);
     expect(result.code,).not.toBe(0,);
     expect(typeof result.stdout,).toBe("string",);
     expect(typeof result.stderr,).toBe("string",);
