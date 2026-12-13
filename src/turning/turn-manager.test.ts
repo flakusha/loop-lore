@@ -236,6 +236,7 @@ describe("TurnManager", () => {
         .select("story_state",)
         .where("id", "=", chatId,)
         .executeTakeFirstOrThrow();
+
       const storyState = JSON.parse(row.story_state ?? "{}",) as { lastTurnCompletedAt?: string | null };
       expect(storyState.lastTurnCompletedAt,).toBe(tm.stateSnapshot!.lastTurnCompletedAt,);
     });

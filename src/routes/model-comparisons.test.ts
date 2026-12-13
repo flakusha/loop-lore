@@ -128,6 +128,7 @@ describe("POST /api/analytics/comparisons", () => {
       .selectAll()
       .where("id", "=", body.id as string,)
       .executeTakeFirstOrThrow();
+
     expect(row.message_id,).toBe(ownedMessageId,);
     expect(row.reference_model,).toBe("gpt-4",);
     expect(row.preference,).toBe("better",);

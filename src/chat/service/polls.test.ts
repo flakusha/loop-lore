@@ -103,6 +103,7 @@ describe("createPoll", () => {
       .selectAll()
       .where("id", "=", result.poll.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.message_id,).toBe(messageId,);
     expect(row.question,).toBe("Push forward?",);
     expect(JSON.parse(row.options,),).toEqual(["Yes", "No",],);
@@ -115,6 +116,7 @@ describe("createPoll", () => {
       .selectAll()
       .where("poll_id", "=", result.poll.id,)
       .execute();
+
     expect(votes,).toEqual([],);
   });
 

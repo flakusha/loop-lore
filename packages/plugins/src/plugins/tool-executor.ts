@@ -80,6 +80,7 @@ async function assertParamsInScope(
   await assertParamsWithinScope({
     toolName: tool.name,
     params,
+    root: ctx?.scope?.root,
     requestRootChange: ctx?.requestRootChange,
   },);
 }

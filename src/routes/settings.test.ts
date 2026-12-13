@@ -157,6 +157,7 @@ describe("PATCH /api/settings", () => {
       .select("settings",)
       .where("id", "=", TEST_USER_ID,)
       .executeTakeFirstOrThrow();
+
     const persisted = JSON.parse(row.settings ?? "{}",) as Record<string, unknown>;
     expect(persisted.theme,).toBe("light",);
     expect(persisted.fontSize,).toBe(14,);
@@ -183,6 +184,7 @@ describe("PATCH /api/settings", () => {
       .select("settings",)
       .where("id", "=", TEST_USER_ID,)
       .executeTakeFirstOrThrow();
+
     const persisted = JSON.parse(row.settings ?? "{}",) as Record<string, unknown>;
     expect(persisted.theme,).toBe("light",);
     expect(persisted.fontSize,).toBe(14,);

@@ -166,6 +166,7 @@ describe("029_grading_characteristics", () => {
     const run = raw.query(
       "SELECT id, kind, status, rubric_version, idempotency_key, started_at FROM grading_runs WHERE id = 'run-1'",
     ).get() as Record<string, unknown>;
+
     expect(run.id,).toBe("run-1",);
     expect(run.kind,).toBe("shadow",);
     expect(run.status,).toBe("completed",);
@@ -177,6 +178,7 @@ describe("029_grading_characteristics", () => {
       `SELECT id, provider, model, profile, tier, task_type, surface, context_band, verdict,
               window_start, window_end, rubric_version FROM model_characteristics WHERE id = 'm-1'`,
     ).get() as Record<string, unknown>;
+
     expect(characteristic.id,).toBe("m-1",);
     expect(characteristic.provider,).toBe("openai",);
     expect(characteristic.model,).toBe("gpt",);

@@ -243,6 +243,7 @@ describe("message translations service", () => {
       .selectAll()
       .where("message_id", "=", messageId,)
       .execute();
+
     expect(rows,).toHaveLength(1,);
     expect(rows[0]?.message_id,).toBe(messageId,);
     expect(rows[0]?.locale,).toBe("es",);
@@ -274,6 +275,7 @@ describe("message translations service", () => {
       .selectAll()
       .where("message_id", "=", msg2,)
       .execute();
+
     expect(rowsAfter,).toHaveLength(0,);
   });
 });

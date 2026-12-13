@@ -71,6 +71,7 @@ describe("041_data_migrations_pk_from_version", () => {
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('actors', 1, 2, 'actors v1->v2', '2026-01-01 00:00:00')`,
     );
+
     sqlite.run(
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('worlds', 3, 5, 'worlds v3->v5', '2026-02-03 04:05:06')`,
@@ -117,6 +118,7 @@ describe("041_data_migrations_pk_from_version", () => {
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('actors', 10, 20, 'actors 10->20', '2026-03-01 00:00:00')`,
     );
+
     sqlite.run(
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('actors', 11, 20, 'actors 11->20', '2026-03-02 00:00:00')`,
@@ -161,10 +163,12 @@ describe("041_data_migrations_pk_from_version", () => {
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('actors', 2, 5, 'later source', '2026-05-02 00:00:00')`,
     );
+
     sqlite.run(
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)
        VALUES ('actors', 1, 5, 'earliest source', '2026-05-01 00:00:00')`,
     );
+
     // Unrelated row must survive collapse untouched.
     sqlite.run(
       `INSERT INTO data_migrations (table_name, from_version, to_version, description, applied_at)

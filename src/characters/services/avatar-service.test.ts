@@ -75,6 +75,7 @@ describe("AvatarService", () => {
         .selectAll()
         .where("id", "=", avatarId,)
         .executeTakeFirstOrThrow();
+
       expect(row.actor_id,).toBe(testActorId,);
       expect(row.asset_id,).toBe(testAssetId1,);
       expect(row.label,).toBe("Happy expression",);

@@ -128,6 +128,7 @@ describe("musicLinksRoutes coverage", () => {
       .where("chat_id", "=", chatId,)
       .where("url", "=", "https://music.youtube.com/watch?v=abc123",)
       .executeTakeFirstOrThrow();
+
     expect(row.sender_id,).toBe(owner,);
     expect(row.service,).toBe("youtube_music",);
     expect(row.title,).toBe("Music",);

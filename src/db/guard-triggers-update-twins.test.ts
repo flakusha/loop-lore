@@ -25,17 +25,20 @@ describe("guard-trigger UPDATE twins (final schema)", () => {
       const readConfidence = async (): Promise<number | null> => {
         const row = await db.selectFrom("world_lore_entries",).select("confidence",).where("id", "=", loreId,)
           .executeTakeFirstOrThrow();
+
         return row.confidence;
       };
 
       await expect(
         db.updateTable("world_lore_entries",).set({ confidence: 999, },).where("id", "=", loreId,).execute(),
       ).rejects.toThrow(/confidence must be 0\.\.100/,);
+
       expect(await readConfidence(),).toBe(100,);
 
       await expect(
         db.updateTable("world_lore_entries",).set({ confidence: -1, },).where("id", "=", loreId,).execute(),
       ).rejects.toThrow(/confidence must be 0\.\.100/,);
+
       expect(await readConfidence(),).toBe(100,);
 
       // In-range UPDATE still passes.
@@ -56,12 +59,14 @@ describe("guard-trigger UPDATE twins (final schema)", () => {
       const readDistortion = async (): Promise<number | null> => {
         const row = await db.selectFrom("world_lore_entries",).select("distortion_level",).where("id", "=", loreId,)
           .executeTakeFirstOrThrow();
+
         return row.distortion_level;
       };
 
       await expect(
         db.updateTable("world_lore_entries",).set({ distortion_level: 101, },).where("id", "=", loreId,).execute(),
       ).rejects.toThrow(/distortion_level must be 0\.\.100/,);
+
       expect(await readDistortion(),).toBe(0,);
 
       await db.updateTable("world_lore_entries",).set({ distortion_level: 10, },).where("id", "=", loreId,).execute();
@@ -87,12 +92,14 @@ describe("guard-trigger UPDATE twins (final schema)", () => {
       const readAction = async (): Promise<string> => {
         const row = await db.selectFrom("memory_audit_log",).select("action",).where("id", "=", auditId,)
           .executeTakeFirstOrThrow();
+
         return row.action;
       };
 
       await expect(
         db.updateTable("memory_audit_log",).set({ action: "bogus", },).where("id", "=", auditId,).execute(),
       ).rejects.toThrow(/not in allowed enum/,);
+
       expect(await readAction(),).toBe("create",);
 
       // Enum UPDATE still passes.

@@ -55,6 +55,7 @@ describe("blog comments", () => {
       .selectAll()
       .where("id", "=", comment.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.post_id,).toBe("post-1",);
     expect(row.author_id,).toBe("actor-commenter",);
     expect(row.body,).toBe("First!",);
@@ -83,6 +84,7 @@ describe("blog comments", () => {
       .selectAll()
       .where("id", "=", reply.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.post_id,).toBe("post-1",);
     expect(row.author_id,).toBe("actor-commenter",);
     expect(row.body,).toBe("Reply",);

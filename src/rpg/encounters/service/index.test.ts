@@ -67,6 +67,7 @@ describe("EncounterService", () => {
       .selectAll()
       .where("id", "=", encounter.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.world_id,).toBeNull();
     expect(row.encounter_type,).toBe("romantic",);
     expect(row.intensity,).toBe("vanilla",);

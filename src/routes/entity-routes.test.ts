@@ -119,6 +119,7 @@ describe("createEntityRoutes", () => {
       .selectAll()
       .where("id", "=", body.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.actor_id,).toBe(actorId,);
     expect(row.title,).toBe("My Note",);
     expect(row.content,).toBe("Body text",);
@@ -271,6 +272,7 @@ describe("createEntityRoutes", () => {
       .selectAll()
       .where("id", "=", created.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.actor_id,).toBe(actorId,);
     expect(row.title,).toBe("Before",);
     expect(row.content,).toBe("Updated content",);

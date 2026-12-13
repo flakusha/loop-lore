@@ -74,6 +74,7 @@ describe("chat invites service", () => {
         .selectAll()
         .where("id", "=", res.value.id,)
         .executeTakeFirstOrThrow();
+
       expect(row.chat_id,).toBe(chatId,);
       expect(row.code,).toBe(res.value.code,);
       expect(row.status,).toBe("active",);
@@ -102,6 +103,7 @@ describe("chat invites service", () => {
         .selectAll()
         .where("id", "=", res.value.id,)
         .executeTakeFirstOrThrow();
+
       expect(row.chat_id,).toBe(chatId,);
       expect(row.expires_at,).toBe(future,);
       expect(row.max_uses,).toBe(5,);

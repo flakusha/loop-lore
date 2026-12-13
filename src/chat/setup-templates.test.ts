@@ -116,6 +116,7 @@ describe("chat setup templates", () => {
       .selectAll()
       .where("id", "=", r1.template.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.slug,).toBe("custom-roleplay",);
     expect(row.name,).toBe("Custom Roleplay",);
     expect(row.description,).toBe("A custom story template",);
@@ -155,6 +156,7 @@ describe("chat setup templates", () => {
       .selectAll()
       .where("id", "=", "template-editable",)
       .executeTakeFirstOrThrow();
+
     expect(row.name,).toBe("After",);
     expect(JSON.parse(row.gm_config ?? "{}",).renderingOverride,).toBe("visual_novel",);
   });
@@ -169,6 +171,7 @@ describe("chat setup templates", () => {
       .selectAll()
       .where("id", "=", "template-delete-me",)
       .executeTakeFirst();
+
     expect(row,).toBeUndefined();
 
     const again = await deleteChatSetupTemplate(db, "template-delete-me",);

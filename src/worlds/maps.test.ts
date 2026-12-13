@@ -105,6 +105,7 @@ describe("upsertZone / listZones", () => {
       .selectAll()
       .where("id", "=", zone.id,)
       .executeTakeFirstOrThrow();
+
     expect(row.map_id,).toBe(mapId,);
     expect(row.name,).toBe("Keep",);
     expect(row.zone_type,).toBe(ZoneType.Region,);

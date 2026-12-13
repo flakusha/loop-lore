@@ -48,6 +48,7 @@ describe("RelationshipsService", () => {
         .selectAll()
         .where("id", "=", relationshipId,)
         .executeTakeFirstOrThrow();
+
       expect(row.actor_id,).toBe(testActorId1,);
       expect(row.target_actor_id,).toBe(testActorId2,);
       expect(row.relationship_type,).toBe("friend",);

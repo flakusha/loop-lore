@@ -254,6 +254,7 @@ describe("worldImportRoutes — POST /api/import/world", () => {
       .selectAll()
       .where("id", "=", parsed.id,)
       .executeTakeFirstOrThrow();
+
     expect(worldRow.name,).toBe("Via Route",);
 
     const locationRows = await db
@@ -261,6 +262,7 @@ describe("worldImportRoutes — POST /api/import/world", () => {
       .selectAll()
       .where("world_id", "=", parsed.id,)
       .execute();
+
     expect(locationRows,).toHaveLength(0,);
   });
 
