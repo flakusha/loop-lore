@@ -82,6 +82,16 @@ describeOrSkip("init / destroy", () => {
     const a = fresh();
     expect(() => a.destroy()).not.toThrow();
   });
+
+  test("destroy clears health auto-refresh even without overview timer", () => {
+    const a = fresh();
+    a.toggleHealthAutoRefresh();
+    expect(a.healthAutoRefresh,).toBe(true,);
+    expect(a.healthRefreshInterval,).not.toBeNull();
+    a.destroy();
+    expect(a.healthRefreshInterval,).toBeNull();
+    expect(a.healthAutoRefresh,).toBe(false,);
+  });
 },);
 
 describeOrSkip("showTab", () => {

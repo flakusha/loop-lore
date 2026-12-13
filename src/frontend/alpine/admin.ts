@@ -106,6 +106,13 @@ adminGlobals.adminPage = function() {
      */
     destroy() {
       this.destroyFederation();
+
+      if (this.healthRefreshInterval) {
+        clearInterval(this.healthRefreshInterval,);
+        this.healthRefreshInterval = null;
+        this.healthAutoRefresh = false;
+      }
+
       if (!this._overviewPollTimer) { return; }
       clearInterval(this._overviewPollTimer,);
       this._overviewPollTimer = null;
