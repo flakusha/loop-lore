@@ -30,6 +30,7 @@ Mechanism landed on dev: overlapped scoped-coverage halves
 Residual scope is MEASUREMENT ONLY: one fresh timed scoped finalize proving
 the 1-5 min target (or a documented critical-path reduction with e2e-browser
 off the tail). No further mechanism work.
+
 ## 2026-12-13 measurement (Tier 2 gap #7)
 
 Timed scoped checks in worktree `tree/tier1-gap-closures` (no code changes, measurement only):

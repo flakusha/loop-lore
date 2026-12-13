@@ -17,6 +17,7 @@ import type { DB, } from "../db/schema";
 import { clearSafeMode, enterSafeMode, } from "../integrity/state";
 import { getJobJournal, setJobJournal, } from "../services/job-journal";
 import { describeOrSkip, ISOLATED, } from "../test-utils/isolate-only";
+import type { ResponsePolicy, } from "./response-policy";
 import type { RestartContext, } from "./restart-recovery";
 
 // ── Mutable config ───────────────────────────────────────────
@@ -236,7 +237,38 @@ if (ISOLATED) {
   mock.module("./boot-seed", () => ({ seedDynamicContent: async () => {}, }),);
   mock.module(
     "./handler",
-    () => ({ ...realHandler, createRequestHandler: () => fakeHandler, handleApiRequest: fakeHandler, }),
+    () => ({
+      ...realHandler,
+      // Intercept only the terminal-upgrade branch (delegated to the real
+      // handler so safe-mode refusal is exercised); everything else keeps
+      // the fakeHandler replies this suite is built around.
+      createRequestHandler: (...args: Parameters<typeof realHandler.createRequestHandler>) => {
+        const policy = args[4];
+        const terminal = args[5];
+        const fallbackPolicy: ResponsePolicy = {
+          apply: async (_request, response,) => response,
+          handshakeHeaders: () => new Headers(),
+          log: () => {},
+        };
+
+        return async (
+          request: Request,
+          server?: Parameters<ReturnType<typeof realHandler.createRequestHandler>>[1],
+        ) => {
+          if (terminal && server && terminal.isUpgrade(request,)) {
+            return realHandler.handleTerminalUpgradeRequest(
+              request,
+              server,
+              terminal.gateway,
+              policy ?? fallbackPolicy,
+            );
+          }
+
+          return fakeHandler(request,);
+        };
+      },
+      handleApiRequest: fakeHandler,
+    }),
   );
 
   mock.module("./init-asset-compression", () => ({

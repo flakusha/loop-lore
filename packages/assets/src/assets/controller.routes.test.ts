@@ -207,9 +207,12 @@ describe("PATCH /api/assets/:id", () => {
       );
 
       expect(res.status,).toBe(200,);
-      const json = (await res.json()) as { id: string; visibility: string };
+      const json = (await res.json()) as { id: string; ok: boolean };
       expect(json.id,).toBe(fx.assetId,);
-      expect(json.visibility,).toBe("shared",);
+      expect(json.ok,).toBe(true,);
+      const row = await fx.db.selectFrom("assets",).select("visibility",).where("id", "=", fx.assetId,)
+        .executeTakeFirst();
+      expect(row?.visibility,).toBe("shared",);
     } finally {
       await cleanup(fx,);
     }

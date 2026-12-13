@@ -373,7 +373,7 @@ export async function createTestServer(
   // Declared outside try so the close() closure can still reach it.
   const testRunId = `loop-lore-e2e-${crypto.randomUUID()}`;
   // TS-25/26/27: Bun.Server has `port: number` and `stop(): Promise<void>`.
-  let bunServer: Bun.Server<undefined> | null = null;
+  let bunServer: { port: number | undefined; stop(closeActiveConnections?: boolean,): Promise<void> } | null = null;
   const previousNoProxy = process.env.NO_PROXY;
   try {
     await runMigrations(db,);
@@ -428,7 +428,11 @@ export async function createTestServer(
     // dynamic-response policies are exercised by e2e tests.
     const handler = createRequestHandler(app, config, logger,);
 
-    bunServer = Bun.serve({ port: 0, fetch: handler, },);
+    bunServer = Bun.serve({
+      port: 0,
+      fetch: async (request,) => (await handler(request,)) ?? new Response("Not found", { status: 404, },),
+    },);
+
     // Use 127.0.0.1 instead of localhost to avoid lean-ctx proxy interception
     // Also bypass HTTP_PROXY for test-local fetch calls
     const url = `http://127.0.0.1:${bunServer.port}`;
