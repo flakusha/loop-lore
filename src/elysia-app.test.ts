@@ -61,4 +61,19 @@ describe("createApp scheduler boot order", () => {
     await buildApp();
     expect(getScheduler(),).not.toBeNull();
   });
+
+  test("onStop stops a scheduler published after build (startScheduler:false)", async () => {
+    const app = await buildApp(false,);
+    let stopped = false;
+    setScheduler({
+      stop: () => {
+        stopped = true;
+      },
+      getStatus: () => [],
+      runOnce: async () => undefined,
+    },);
+    app.listen(0,);
+    await app.stop();
+    expect(stopped,).toBe(true,);
+  });
 });

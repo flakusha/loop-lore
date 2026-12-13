@@ -376,3 +376,30 @@ test("probe reports unavailable for a venv without an interpreter", async () => 
   expect(result.status,).toBe("unavailable",);
   expect(result.message,).toContain("venv python not found",);
 });
+
+test("run resolves a Windows Scripts/python.exe venv layout", async () => {
+  const venv = join(dir, "winvenv",);
+  mkdirSync(join(venv, "Scripts",), { recursive: true, },);
+  const stub = writeStub("venv-python", "echo ok",);
+  renameSync(stub, join(venv, "Scripts", "python.exe",),);
+  const recipe = writeRecipe();
+
+  const result = await runPythonJob({ scriptPath: recipe, venvPath: venv, },);
+  expect(result.ok,).toBe(true,);
+  expect(result.provenance?.binary,).toBe(join(venv, "Scripts", "python.exe",),);
+});
+
+test("run prefers bin/python over Scripts/python.exe when both exist", async () => {
+  const venv = join(dir, "bothvenv",);
+  mkdirSync(join(venv, "bin",), { recursive: true, },);
+  mkdirSync(join(venv, "Scripts",), { recursive: true, },);
+  const posixStub = writeStub("posix-python", "echo ok",);
+  renameSync(posixStub, join(venv, "bin", "python",),);
+  const wrongStub = writeStub("wrong-python", "exit 9",);
+  renameSync(wrongStub, join(venv, "Scripts", "python.exe",),);
+  const recipe = writeRecipe();
+
+  const result = await runPythonJob({ scriptPath: recipe, venvPath: venv, },);
+  expect(result.ok,).toBe(true,);
+  expect(result.provenance?.binary,).toBe(join(venv, "bin", "python",),);
+});

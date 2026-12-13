@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-// size-allow: 300
+// size-allow: 305
+// ponytail: cohesive pin-validation + staged-swap module; 302 code lines, split if a second concern joins it.
 
 // Binary-only opt-in vendor path used by vendor.ts when [[vendor.<name>.built]]
 // pins are declared. parseBuilt validates every pin and selectBuilt collapses
@@ -16,6 +17,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -24,6 +26,10 @@ import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
 
 const SHA256 = /^[0-9a-f]{64}$/i;
+
+// ponytail: one ceiling for the archive and each declared member (1 GiB); raise
+// only when a real prebuilt pin legitimately exceeds it.
+export const MAX_VENDOR_BYTES = 1024 * 1024 * 1024;
 
 export type BuiltArchive = "zip" | "tar.gz";
 
@@ -254,7 +260,7 @@ function builtInstalled(dir: string, built: VendorBuilt,): boolean {
   return built.files.every(([, dest,],) => existsSync(join(dir, dest,),));
 }
 
-/** Converge a binary-only source: download, verify, copy declared files, mark. */
+/** Converge a binary-only source: download, verify, stage declared files, publish. */
 export function ensureBuilt(root: string, source: BuiltSource, dryRun: boolean, io: VendorBuiltIO,): BuiltResult {
   const built = source.built!;
   const dir = join(root, "vendor", source.name,);
@@ -280,9 +286,17 @@ export function ensureBuilt(root: string, source: BuiltSource, dryRun: boolean, 
     );
   }
   const temp = mkdtempSync(join(tmpdir(), `loop-lore-vendor-${source.name}-`,),);
+  let stage: string | undefined;
   try {
     const archive = join(temp, `release.${built.archive}`,);
     io.download(built.url, archive,);
+    const archiveSize = statSync(archive,).size;
+    if (archiveSize > MAX_VENDOR_BYTES) {
+      return result(
+        "refused",
+        `built archive too large (${archiveSize} bytes > ${MAX_VENDOR_BYTES}); nothing extracted`,
+      );
+    }
     const actual = createHash("sha256",).update(readFileSync(archive,),).digest("hex",);
     if (actual !== built.sha256) {
       return result("refused", `built sha256 mismatch: expected ${built.sha256}, got ${actual}; nothing extracted`,);
@@ -290,17 +304,36 @@ export function ensureBuilt(root: string, source: BuiltSource, dryRun: boolean, 
     const staging = join(temp, "unpack",);
     mkdirSync(staging,);
     io.unpack(archive, staging, built.archive,);
-    mkdirSync(dir, { recursive: true, },);
+    mkdirSync(dirname(dir,), { recursive: true, },);
+    stage = mkdtempSync(join(dirname(dir,), `.vendor-stage-${source.name}-`,),);
     for (const [member, dest,] of built.files) {
       const from = join(staging, member,);
       if (!existsSync(from,)) { throw new Error(`vendor ${source.name}: built file ${member} missing from archive`,); }
-      const to = join(dir, dest,);
+      const info = statSync(from,);
+      if (!info.isDirectory() && info.size > MAX_VENDOR_BYTES) {
+        return result(
+          "refused",
+          `vendor ${source.name}: built file ${member} too large (${info.size} bytes > ${MAX_VENDOR_BYTES}); nothing installed`,
+        );
+      }
+      const to = join(stage, dest,);
       mkdirSync(dirname(to,), { recursive: true, },);
-      cpSync(from, to, lstatSync(from,).isDirectory() ? { recursive: true, } : {},);
+      cpSync(from, to, info.isDirectory() ? { recursive: true, } : {},);
     }
-    writeFileSync(join(dir, ".built-sha256",), `${built.sha256}\n`,);
+    writeFileSync(join(stage, ".built-sha256",), `${built.sha256}\n`,);
+    const backup = existsSync(dir,) ? `${stage}-old` : undefined;
+    if (backup !== undefined) { renameSync(dir, backup,); }
+    try {
+      renameSync(stage, dir,);
+      stage = undefined;
+    } catch (error) {
+      if (backup !== undefined && !existsSync(dir,)) { renameSync(backup, dir,); }
+      throw error;
+    }
+    if (backup !== undefined) { rmSync(backup, { recursive: true, force: true, maxRetries: 3, },); }
     return result("converged", `prebuilt sha256 ${built.sha256} installed (${built.files.length} file(s))`,);
   } finally {
+    if (stage !== undefined) { rmSync(stage, { recursive: true, force: true, maxRetries: 3, },); }
     rmSync(temp, { recursive: true, force: true, maxRetries: 3, },);
   }
 }

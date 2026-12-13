@@ -177,7 +177,7 @@ export class ResourceManager {
   private kickDrain(provider: string,): void {
     if (this.drains.has(provider,)) { return; }
     const p = this.drainQueue(provider,).finally(() => {
-      this.drains.delete(provider,);
+      if (this.drains.get(provider,) === p) { this.drains.delete(provider,); }
     },);
 
     this.drains.set(provider, p,);

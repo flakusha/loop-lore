@@ -102,14 +102,15 @@ function digest(value: string | Uint8Array,): string {
 
 /**
  * The interpreter for a probe or job: a named venv's `bin/python` wins over
- * an explicit binary. POSIX layout only; Windows `Scripts/python.exe`
- * arrives with the deferred `py -3` launcher work. Null when the named venv
- * has no interpreter.
+ * `Scripts/python.exe` (Windows layout), which wins over an explicit binary.
+ * Null when the named venv has no interpreter in either layout.
  */
 function venvBinary(venvPath: string | undefined, binary: string | undefined,): string | null {
   if (!venvPath) { return binary ?? "python3"; }
-  const candidate = join(venvPath, "bin", "python",);
-  return fs.existsSync(candidate,) ? candidate : null;
+  const posix = join(venvPath, "bin", "python",);
+  if (fs.existsSync(posix,)) { return posix; }
+  const windows = join(venvPath, "Scripts", "python.exe",);
+  return fs.existsSync(windows,) ? windows : null;
 }
 
 /** Test seam: drops queued-per-instance tails. */

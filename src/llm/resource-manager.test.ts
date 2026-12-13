@@ -226,6 +226,79 @@ describe("ResourceManager", () => {
     expect(await handle.result,).toBe("after",);
   });
 
+  test("stale drain does not delete the replacement drain guard", async () => {
+    const mgr = new ResourceManager({ defaultMax: 1, },);
+    const oldReady = Promise.withResolvers<void>();
+    const oldRun = Promise.withResolvers<string>();
+
+    // Hold the sole permit so old2 parks in the acquire() of the first drain.
+    const old = mgr.submit({
+      id: "old",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => {
+        oldReady.resolve();
+        return oldRun.promise;
+      },
+    },);
+    const old2 = mgr.submit({
+      id: "old2",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("old2",),
+    },);
+    await oldReady.promise;
+
+    mgr.forgetProvider("p",);
+    await expect(old.result,).rejects.toThrow(/forgotten/,);
+    await expect(old2.result,).rejects.toThrow(/forgotten/,);
+
+    const freshReady = Promise.withResolvers<void>();
+    const freshRun = Promise.withResolvers<string>();
+    const fresh = mgr.submit({
+      id: "fresh",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: () => {
+        freshReady.resolve();
+        return freshRun.promise;
+      },
+    },);
+    const queued = mgr.submit({
+      id: "queued",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("queued",),
+    },);
+    await freshReady.promise;
+
+    // White-box: the private drain guard has no public accessor.
+    const drains: Map<string, Promise<void>> = Reflect.get(mgr, "drains",);
+    const replacement = drains.get("p",);
+    expect(replacement,).toBeDefined();
+
+    // Stale drain settles now; its finally must leave the newer guard alone.
+    oldRun.resolve("old",);
+    await sleep(0,);
+    expect(drains.get("p",),).toBe(replacement,);
+
+    // A later submit reuses the one live drain instead of starting a second.
+    const extra = mgr.submit({
+      id: "extra",
+      provider: "p",
+      priority: PriorityLevel.Normal,
+      run: makeExec("extra",),
+    },);
+    expect(drains.get("p",),).toBe(replacement,);
+
+    freshRun.resolve("fresh",);
+    expect(await Promise.all([fresh.result, queued.result, extra.result,],),).toEqual([
+      "fresh",
+      "queued",
+      "extra",
+    ],);
+  });
+
   test("forgetProvider cancels in-flight requests too", async () => {
     const mgr = new ResourceManager({ defaultMax: 1, },);
     const handle = mgr.submit({

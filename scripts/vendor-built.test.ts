@@ -3,9 +3,10 @@
 
 import { afterEach, describe, expect, test, } from "bun:test";
 import { createHash, } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { dirname, join, } from "node:path";
+import { MAX_VENDOR_BYTES, } from "./vendor-built.js";
 import { type BuiltSelector, parseManifest, syncSources, type VendorBuiltIO, type VendorSource, } from "./vendor.js";
 
 // Each test owns a temp root; downloads/unpacks are injected. No network, no git.
@@ -39,8 +40,8 @@ function builtSource(sha256: string,): VendorSource {
 }
 
 function fakeIO(
-  bytes: string,
-  files: Record<string, string>,
+  bytes: string | number,
+  files: Record<string, string | number>,
 ): { io: VendorBuiltIO; downloads: string[]; unpacks: () => number } {
   const downloads: string[] = [];
   let unpacks = 0;
@@ -50,14 +51,20 @@ function fakeIO(
     io: {
       download(url, archive,) {
         downloads.push(url,);
-        writeFileSync(archive, bytes,);
+        if (typeof bytes === "number") {
+          writeFileSync(archive, "",);
+          truncateSync(archive, bytes,);
+        } else { writeFileSync(archive, bytes,); }
       },
       unpack(_archive, staging,) {
         unpacks++;
-        for (const [path, text,] of Object.entries(files,)) {
+        for (const [path, value,] of Object.entries(files,)) {
           const target = join(staging, path,);
           mkdirSync(dirname(target,), { recursive: true, },);
-          writeFileSync(target, text,);
+          if (typeof value === "number") {
+            writeFileSync(target, "",);
+            truncateSync(target, value,);
+          } else { writeFileSync(target, value,); }
         }
       },
     },
@@ -240,5 +247,61 @@ describe("vendor prebuilt pins", () => {
     expect(fake.downloads.length,).toBe(0,);
     expect(fake.unpacks(),).toBe(0,);
     expect(existsSync(join(dir, "vendor", "demo",),),).toBe(false,);
+  });
+
+  test("refuses an oversize archive before extraction", () => {
+    const dir = root("big-archive",);
+    const fake = fakeIO(MAX_VENDOR_BYTES + 1, { "prefix/bin/llama-server": "server\n", },);
+    const result = syncSources(dir, [builtSource("0".repeat(64,),),], false, fake.io,).sources[0]!;
+    expect(result.status,).toBe("refused",);
+    expect(result.detail,).toContain("too large",);
+    expect(fake.unpacks(),).toBe(0,);
+    expect(existsSync(join(dir, "vendor", "demo",),),).toBe(false,);
+  });
+
+  test("refuses an oversize member without installing it", () => {
+    const dir = root("big-member",);
+    const bytes = "archive";
+    const source = builtSource(createHash("sha256",).update(bytes,).digest("hex",),);
+    const fake = fakeIO(bytes, { "prefix/bin/llama-server": MAX_VENDOR_BYTES + 1, },);
+    const result = syncSources(dir, [source,], false, fake.io,).sources[0]!;
+    expect(result.status,).toBe("refused",);
+    expect(result.detail,).toContain("too large",);
+    expect(existsSync(join(dir, "vendor", "demo", ".built-sha256",),),).toBe(false,);
+    expect(existsSync(join(dir, "vendor", "demo", "bin", "llama-server",),),).toBe(false,);
+  });
+
+  test("a mid-copy failure leaves the prior install intact", () => {
+    const dir = root("rollback",);
+    const vendor = join(dir, "vendor", "demo",);
+    const first = "first";
+    const firstSource = builtSource(createHash("sha256",).update(first,).digest("hex",),);
+    const firstResult = syncSources(
+      dir,
+      [firstSource,],
+      false,
+      fakeIO(first, { "prefix/bin/llama-server": "v1\n", },).io,
+    ).sources[0]!;
+    expect(firstResult.status,).toBe("converged",);
+    expect(readFileSync(join(vendor, "bin", "llama-server",), "utf8",),).toBe("v1\n",);
+
+    const second = "second";
+    const secondSha = createHash("sha256",).update(second,).digest("hex",);
+    const secondSource = builtSource(secondSha,);
+    const secondResult = syncSources(
+      dir,
+      [secondSource,],
+      false,
+      fakeIO(second, { "prefix/bin/llama-server": "v2\n", },).io,
+    ).sources[0]!;
+    expect(secondResult.status,).toBe("converged",);
+    expect(readFileSync(join(vendor, "bin", "llama-server",), "utf8",),).toBe("v2\n",);
+
+    const broken = builtSource(createHash("sha256",).update("third",).digest("hex",),);
+    broken.built!.files.push(["prefix/lib/extra", "lib/extra",],);
+    const fake = fakeIO("third", { "prefix/bin/llama-server": "v3\n", },);
+    expect(() => syncSources(dir, [broken,], false, fake.io,)).toThrow(/missing from archive/,);
+    expect(readFileSync(join(vendor, "bin", "llama-server",), "utf8",),).toBe("v2\n",);
+    expect(readFileSync(join(vendor, ".built-sha256",), "utf8",).trim(),).toBe(secondSha,);
   });
 });
