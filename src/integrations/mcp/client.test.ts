@@ -10,11 +10,13 @@ import { StdioClientTransport, } from "@modelcontextprotocol/sdk/client/stdio.js
 import { StreamableHTTPClientTransport, } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport, } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { describe, expect, mock, test, } from "bun:test";
+import type { PassThrough, } from "node:stream";
 import { createMcpBridgePlugin, } from "../../../packages/plugins/core/mcp-bridge/plugin";
 import type { McpServerEntry, } from "../../config/schema";
 import type { PluginContext, } from "../../plugins/types";
 import type { McpClientConfig, McpClientLike, McpToolInfo, } from "./client";
 import {
+  drainStdioStderr,
   MAX_MCP_RESULT_CHARS,
   MAX_MCP_TOOLS,
   McpClient,
@@ -60,6 +62,25 @@ describe("transportFor", () => {
 
     expect(() => transportFor({ transport: "stdio", },)).toThrow();
     expect(() => transportFor({ transport: "http", },)).toThrow();
+  });
+
+  test("transportFor drains stdio stderr instead of buffering it unboundedly", async () => {
+    const transport = transportFor({ transport: "stdio", command: "lean-ctx", },) as StdioClientTransport;
+    const stderr = transport.stderr as unknown as PassThrough;
+    // 1 MiB into the SDK PassThrough: without a flowing consumer this all
+    // stays buffered (readableLength > 0) for the connection's lifetime.
+    stderr.write("x".repeat(1024 * 1024,),);
+    await Bun.sleep(10,);
+    expect(stderr.readableLength,).toBe(0,);
+  });
+
+  test("drainStdioStderr puts the stderr PassThrough in flowing discard mode", async () => {
+    const transport = new StdioClientTransport({ command: "lean-ctx", stderr: "pipe", },);
+    drainStdioStderr(transport,);
+    const stderr = transport.stderr as unknown as PassThrough;
+    stderr.write("y".repeat(1024 * 1024,),);
+    await Bun.sleep(10,);
+    expect(stderr.readableLength,).toBe(0,);
   });
 });
 

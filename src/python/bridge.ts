@@ -93,6 +93,13 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 const STREAM_GRACE_MS = 100;
 
+/**
+ * Retained stdout/stderr per run. Probe output is a few hundred bytes and a
+ * recipe's structured result belongs in files, not a pipe: past the cap the
+ * collector keeps draining (discarding) so a verbose child never blocks, and
+ * the retained head gains a truncation marker.
+ */
+export const PYTHON_MAX_STREAM_CHARS = 64 * 1024;
 /** Per-instance FIFO lock for python jobs (own scope; blender bridge has its own). */
 const instanceLock = createInstanceLock();
 
@@ -186,8 +193,8 @@ async function runProcess(
     } catch { /* already gone */ }
   };
 
-  const stdout = collectStream(proc.stdout,);
-  const stderr = collectStream(proc.stderr,);
+  const stdout = collectStream(proc.stdout, { maxChars: PYTHON_MAX_STREAM_CHARS, },);
+  const stderr = collectStream(proc.stderr, { maxChars: PYTHON_MAX_STREAM_CHARS, },);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = Promise.withResolvers<boolean>();
   timer = setTimeout(() => {

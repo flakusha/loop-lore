@@ -68,15 +68,32 @@ export interface McpClientDeps {
  * @returns the SDK transport
  * @throws when a stdio server has no command or an http server has no url
  */
+/**
+ * Drain-and-discard a stdio transport's stderr.
+ *
+ * With `stderr: "pipe"` the SDK creates a PassThrough at construction and
+ * pipes child stderr into it on start; nobody reading it buffers that output
+ * unboundedly in memory for the life of the connection. A flowing `data`
+ * listener retains nothing (cap = 0), so the child never blocks either.
+ * Call immediately after constructing the transport, before `connect()`.
+ * @param transport - a stdio transport built with `stderr: "pipe"`
+ */
+export function drainStdioStderr(transport: StdioClientTransport,): void {
+  transport.stderr?.on("data", () => undefined,);
+}
+
 export function transportFor(server: McpServerEntry,): Transport {
   if (server.transport === "stdio") {
     if (!server.command) { throw new Error("MCP stdio server has no command",); }
-    return new StdioClientTransport({
+    const transport = new StdioClientTransport({
       command: server.command,
       args: server.args ?? [],
       env: server.env,
       stderr: "pipe",
     },);
+
+    drainStdioStderr(transport,);
+    return transport;
   }
 
   if (!server.url) { throw new Error("MCP http server has no url",); }

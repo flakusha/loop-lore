@@ -21,6 +21,7 @@ import { Client, } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport, } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { loadConfig, } from "../config/load";
 import type { Config, McpServerEntry, } from "../config/schema";
+import { drainStdioStderr, } from "../integrations/mcp/client";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
 import { astGrepRewriteTool, astGrepSearchTool, } from "./ast-grep-tools";
@@ -121,6 +122,8 @@ async function callMcpTool(call: McpCall,): Promise<string> {
     stderr: "pipe",
     cwd: call.cwd,
   },);
+
+  drainStdioStderr(transport,);
 
   // An aborted request closes the server, which rejects the pending call.
   const onAbort = () => {

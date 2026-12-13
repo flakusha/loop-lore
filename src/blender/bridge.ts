@@ -23,6 +23,14 @@ import { collectStream, } from "../utils/stream-collect";
 /** Fixed post-kill stream grace before cancelling the drain (mirrors python bridge). */
 const STREAM_GRACE_MS = 100;
 
+/**
+ * Retained stdout/stderr per run. Probe output is a few hundred bytes, but
+ * Blender's own progress logging is verbose: past the cap the collector keeps
+ * draining (discarding) so the child never blocks on a full pipe, and the
+ * retained head gains a truncation marker.
+ */
+export const BLENDER_MAX_STREAM_CHARS = 256 * 1024;
+
 export const REQUIRED_BLENDER_VERSION = "4.5.15";
 export const BLENDER_STAGES = ["voxel-remesh", "quadriflow", "smart-uv", "bake", "export-glb",] as const;
 
@@ -151,8 +159,8 @@ async function runProcess(argv: string[], timeoutMs: number, scriptDigest: strin
     } catch { /* already gone */ }
   };
 
-  const stdout = collectStream(proc.stdout,);
-  const stderr = collectStream(proc.stderr,);
+  const stdout = collectStream(proc.stdout, { maxChars: BLENDER_MAX_STREAM_CHARS, },);
+  const stderr = collectStream(proc.stderr, { maxChars: BLENDER_MAX_STREAM_CHARS, },);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = Promise.withResolvers<boolean>();
   timer = setTimeout(() => {
