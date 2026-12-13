@@ -139,6 +139,25 @@ describe("isAllowlisted", () => {
     }
   });
 
+  test("HEAD follows GET allowlist rules (not blanket allowed)", () => {
+    // Public GET allowlisted paths: HEAD is allowed (like GET)
+    expect(isAllowlisted("HEAD", "/api/health", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/api/v1/health", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/health/live", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/api/instance-state", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/.well-known/loop-lore/build-id", null,),).toBe(true,);
+    // Guest-read GET shapes: HEAD allowed for guest role (treated like GET)
+    expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", "guest",),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/api/v1/chats", "guest",),).toBe(true,);
+    // Non-public API path: HEAD is NOT allowlisted
+    expect(isAllowlisted("HEAD", "/api/worlds", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/chats", null,),).toBe(false,);
+    // /api/admin/build-id is no longer publicly allowlisted (guard requires admin.system)
+    expect(isAllowlisted("GET", "/api/admin/build-id", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/admin/build-id", null,),).toBe(false,);
+  });
+
   test("denies guarded routes for anonymous callers", () => {
     expect(isAllowlisted("POST", "/api/worlds", null,),).toBe(false,);
     expect(isAllowlisted("POST", "/api/v1/worlds", null,),).toBe(false,);
