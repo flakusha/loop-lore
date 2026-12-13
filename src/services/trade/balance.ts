@@ -223,9 +223,15 @@ export async function transferCurrency(
   trx?: Kysely<DB> | Transaction<DB>,
 ): Promise<boolean> {
   if (amount <= 0) { return true; }
-  const d = trx ?? db;
-  const ok = await debit(db, fromActorId, worldId, amount, currency, d,);
-  if (!ok) { return false; }
-  await credit(db, toActorId, worldId, amount, currency, d,);
-  return true;
+  const run = async (d: Kysely<DB> | Transaction<DB>,): Promise<boolean> => {
+    const ok = await debit(db, fromActorId, worldId, amount, currency, d,);
+    if (!ok) { return false; }
+    await credit(db, toActorId, worldId, amount, currency, d,);
+    return true;
+  };
+
+  if (trx) { return run(trx,); }
+  // Standalone calls must be atomic: a credit-leg failure after the debit
+  // committed would destroy funds (BH3-03).
+  return db.transaction().execute(run,);
 }

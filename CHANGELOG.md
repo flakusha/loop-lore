@@ -102,6 +102,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ### Fixed
 
 - **Honkbox source files clear the strict size gate with measured per-file budgets** — the honkbox capability registry and the read-only admin caller had grown past their CODE-line budgets (820 vs 800, 266 vs 250); their `// size-allow` headers now record the measured counts and a cohesion rationale, so `bun run size:check` no longer flags either module with no behavior change.
+- **Standalone currency transfers are atomic** — a transfer with no surrounding transaction now runs its debit and credit inside one transaction, so a credit that exhausts its retries (or a crash between the legs) rolls the debit back instead of destroying the funds; transfers already inside a caller transaction are unchanged.
 - **Idempotent re-fires replay after a restart instead of re-executing** — with the table idempotency backend, the first re-fire in a fresh process found a cold cache, kicked off a background lookup, and ran the mutation a second time (only the second arrival replayed); the lookup now awaits the coalesced database read, so a cold-cache first re-fire replays the persisted response.
 
 - **Chat invite joins enforce the `chat.join` capability** — `POST /api/invites/:code/join` admitted any authenticated user, so a role without `chat.join` (e.g. `custom`) could join a chat by code while the twin world-invite join already required `world.join`; the route now refuses with 403 before redeeming the code, leaving membership and the invite usage count untouched.

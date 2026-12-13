@@ -11,7 +11,7 @@
  * refunds, equal-exchange trades) and must not throw.
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
@@ -167,6 +167,52 @@ describe("transferCurrency — amount<=0 guard", () => {
     // debit/credit would throw on the "no row found" path.
     const result = await transferCurrency(db, actorA, actorB, worldId, 0,);
     expect(result,).toBe(true,);
+  });
+});
+
+describe("transferCurrency standalone atomicity (BH3-03)", () => {
+  test("credit-leg exhaustion rolls back the debit", async () => {
+    const a = uid();
+    const b = uid();
+    const ou = uid();
+    await insertUsers(db, `u-${ou}`, "BH3 Owner", {
+      id: ou as never,
+      role: "solo" as never,
+      status: "active" as never,
+      settings: "{}" as never,
+    },);
+
+    for (const [name, id,] of [["BH3 A", a,], ["BH3 B", b,],] as const) {
+      await insertActors(db, name, {
+        id: id as never,
+        actor_type: "character" as never,
+        user_id: ou,
+        owner_id: ou,
+        agent_type: "ai" as never,
+        settings: "{}" as never,
+      },);
+    }
+
+    await credit(db, a, worldId, 100,);
+    await credit(db, b, worldId, 50,);
+    // RAISE(IGNORE) makes every credit update a silent 0-rows no-op, so the
+    // credit leg exhausts its bounded CAS retries deterministically.
+    // Triggers cannot take bound variables; uid() is a bare uuid literal.
+    await sql.raw(
+      `CREATE TRIGGER bh3_block_credit BEFORE UPDATE ON actor_currencies WHEN NEW.actor_id = '${b}' BEGIN SELECT RAISE(IGNORE); END`,
+    ).execute(db,);
+
+    try {
+      await expect(transferCurrency(db, a, b, worldId, 10,),).rejects.toThrow("failed after",);
+      expect(await getBalance(db, a, worldId,),).toBe(100,);
+      expect(await getBalance(db, b, worldId,),).toBe(50,);
+    } finally {
+      await sql`DROP TRIGGER IF EXISTS bh3_block_credit`.execute(db,);
+    }
+
+    await expect(transferCurrency(db, a, b, worldId, 10,),).resolves.toBe(true,);
+    expect(await getBalance(db, a, worldId,),).toBe(90,);
+    expect(await getBalance(db, b, worldId,),).toBe(60,);
   });
 });
 
