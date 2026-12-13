@@ -181,7 +181,11 @@ export async function start() {
 
   // Fail loud before opening the DB when another live process already owns
   // this instance dir (same derived slug by accident); see instance-lock.ts.
-  const instanceLock = acquireInstanceLock(resolveInstanceDir(process.env, config.server,),);
+  // An unstable slug (ephemeral port, no pinned instance) has no stable dir
+  // to lock — resolveDbPath below rejects it as before.
+  const instanceLock = resolveInstanceSlugOrNull(process.env, config.server,) === null
+    ? undefined
+    : acquireInstanceLock(resolveInstanceDir(process.env, config.server,),);
 
   const database = getDatabase(resolveDbPath(process.env, config.server,),);
   const logger = getLogger();

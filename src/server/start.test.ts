@@ -106,7 +106,10 @@ if (ISOLATED) {
   }),);
 
   mock.module("../config/load", () => ({ loadConfig: () => currentConfig, }),);
-  mock.module("../cron", () => ({ getScheduler: () => ({ stop: () => {}, }), }),);
+  mock.module("../cron", () => ({
+    getScheduler: () => ({ stop: () => {}, }),
+    startAppScheduler: () => ({ stop: () => {}, }),
+  }),);
   // Spread the real barrel: mock.module persists for the whole serial run,
   // and a single-export object leaves every other importer of the barrel
   // unlinked (SyntaxError: export not found).

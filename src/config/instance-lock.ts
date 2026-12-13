@@ -10,7 +10,7 @@
 // it still names this pid. `ponytail`: pid liveness via signal 0 — pid
 // reuse after a crash can false-block until the reused pid exits; switch
 // to flock(2) if that ever bites in practice.
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, } from "node:fs";
+import fs from "node:fs";
 import { join, } from "node:path";
 
 /** A held instance-dir lock. */
@@ -41,7 +41,7 @@ function pidAlive(pid: number,): boolean {
  */
 function readHolderPid(lockPath: string,): number | null {
   try {
-    const firstLine = readFileSync(lockPath, "utf8",).split("\n", 1,)[0]?.trim() ?? "";
+    const firstLine = fs.readFileSync(lockPath, "utf8",).split("\n", 1,)[0]?.trim() ?? "";
     const pid = Number(firstLine,);
     return Number.isInteger(pid,) && pid > 0 ? pid : null;
   } catch {
@@ -56,13 +56,13 @@ function readHolderPid(lockPath: string,): number | null {
  * @throws {Error} When a live process already holds the dir, naming its pid
  */
 export function acquireInstanceLock(instanceDir: string,): InstanceLock {
-  mkdirSync(instanceDir, { recursive: true, },);
+  fs.mkdirSync(instanceDir, { recursive: true, },);
   const lockPath = join(instanceDir, "instance.lock",);
 
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const fd = openSync(lockPath, "wx",);
-      writeFileSync(fd, `${process.pid}\n${new Date().toISOString()}\n`,);
+      const fd = fs.openSync(lockPath, "wx",);
+      fs.writeFileSync(fd, `${process.pid}\n${new Date().toISOString()}\n`,);
       let released = false;
       return {
         path: lockPath,
@@ -70,12 +70,12 @@ export function acquireInstanceLock(instanceDir: string,): InstanceLock {
           if (released) { return; }
           released = true;
           try {
-            closeSync(fd,);
+            fs.closeSync(fd,);
           } catch { /* already closed */ }
 
           if (readHolderPid(lockPath,) === process.pid) {
             try {
-              unlinkSync(lockPath,);
+              fs.unlinkSync(lockPath,);
             } catch { /* raced removal */ }
           }
         },
@@ -94,7 +94,7 @@ export function acquireInstanceLock(instanceDir: string,): InstanceLock {
 
     // Stale lock: dead holder or garbage contents — reclaim and retry once.
     try {
-      unlinkSync(lockPath,);
+      fs.unlinkSync(lockPath,);
     } catch { /* raced; the retry re-checks */ }
   }
 
