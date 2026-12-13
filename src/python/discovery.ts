@@ -107,6 +107,7 @@ async function probeOnce(
   cached = toSnapshot(binary, await probe,);
   return cached;
 }
+
 /** Drop the cached snapshot and any in-flight probe; the next discoverPython probes again. */
 export function resetPythonDiscovery(): void {
   cached = undefined;

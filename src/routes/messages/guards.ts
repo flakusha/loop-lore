@@ -317,6 +317,7 @@ export async function evaluateNsfwConsentGate(args: NsfwConsentGateArgs,): Promi
 
   return { allowed: false, reason: stableReason, };
 }
+
 /**
  * Single consent choke point: explicit denial → 403 with the stable reason
  * code; verdict infrastructure failure → allow + audit (Tuwunel policy).

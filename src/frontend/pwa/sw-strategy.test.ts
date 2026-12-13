@@ -41,10 +41,12 @@ describe("classifyRequest — static shell → cache-first", () => {
     expect(classifyRequest(url("/offline.html",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
   });
 
-  test("runtime-cacheable asset prefixes (img/locales/components) resolve to shell", () => {
+  test("runtime-cacheable asset prefixes (img/locales) resolve to shell", () => {
     expect(classifyRequest(url("/img/characters/default-avatar.svg",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
     expect(classifyRequest(url("/locales/en.json",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
-    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
+    // /components/ was dropped from RUNTIME_CACHE_PREFIXES (stale SW prefix) —
+    // it is no longer shell-eligible and must pass through.
+    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("passthrough",);
   });
 
   test("asset prefixes with non-shell extensions pass through", () => {

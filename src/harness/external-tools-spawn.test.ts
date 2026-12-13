@@ -44,6 +44,7 @@ function errorStream(): ReadableStream<Uint8Array> {
     },
   },);
 }
+
 function fakeSpawn(result: FakeOptions = {},) {
   let last: ExternalSpawnOptions | undefined;
   const spawn = (opts: ExternalSpawnOptions,): ExternalProcess => {

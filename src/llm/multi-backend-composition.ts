@@ -119,7 +119,7 @@ export function buildMultiBackendCoordinator(
 
     if (kind === "honkbox") {
       sawHonkbox = true;
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+      // hint: Logic changed on both sides. Requires understanding intent of each change.
       if (honkboxAdmission && (honkboxAdmission.owner !== "honkbox" || !honkboxAdmission.localAdmissionDenied)) {
         decisions.push({
           kind: "owner_conflict",

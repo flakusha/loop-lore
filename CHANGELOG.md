@@ -497,10 +497,6 @@ First release. Clean-room reimplementation of SillyTavern-style RPG chat.
 
 - **Plumbing** — Kysely + `bun:sqlite` (PG dialect-swappable), encrypted DB backup/recovery, plugin system, structured logging, telemetry, auxiliary LLM pipeline, wiring gate (`scripts/check-wiring.ts`), e2e browser suite (19 flows).
 
- @theirs
- @theirs
- @theirs
- @theirs
 ### Changed
 
 - **`giwt finalize` spends less wall time in its gates** — the scoped coverage gate now runs its two test passes side by side instead of one after the other: the collision companion (every touched subsystem's whole test dir, unscoped) and the scoped pass (the diff's own test files, isolated + coverage) are independent, since the companion writes no coverage output while the scoped pass writes the lcov the floor reads. `giwt finalize` Step 3 runs the unit suite with the same worker count the check runner's own src chunk gate measures on this host (12 workers, `CHECK_SRC_TEST_JOBS` overrides it) instead of the 4-worker default. The browser e2e suite hands its published frontend build down to the spec workers instead of letting each worker resolve its own: a frontend build that fails now fails the gate once, up front, rather than once per spec after a full build timeout.

@@ -98,6 +98,7 @@ export function migrationHash(migration: Migration,): string {
   const body = `${migration.up?.toString() ?? ""}\n${migration.down?.toString() ?? ""}`;
   return new Bun.CryptoHasher("sha256",).update(body,).digest("hex",);
 }
+
 /**
  * Fail-fast guard: reject databases whose applied migrations no longer exist
  * in src/db/migrations/.

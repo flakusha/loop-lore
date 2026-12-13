@@ -206,6 +206,7 @@ export async function runExternal(
       child.exited.catch(() => -1),
       gaveUp.promise.then(() => -1),
     ],);
+
     clearTimeout(giveUpTimer,);
 
     return {

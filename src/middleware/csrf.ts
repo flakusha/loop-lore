@@ -337,7 +337,7 @@ export function decideCsrf(
     // `anonymous::<requestId>` binding can never verify: the token is
     // minted on one request and presented on another, and the request id
     // differs. BUG-csrf-solo-mode-binding-per-request-id-403.
-// Truly anonymous requests (no session, no userId) keep the per-request
+    // Truly anonymous requests (no session, no userId) keep the per-request
     // binding. The issuance path mints no token for them, so a token can only
     // verify on the request it was minted for.
     const verifyBinding = args.sessionId ?? (args.userId ? `solo::${args.userId}` : `anonymous::${args.requestId}`);

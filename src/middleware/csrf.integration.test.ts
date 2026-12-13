@@ -105,7 +105,7 @@ async function dispatch(
 }
 
 describe("csrf integration — issuance path", () => {
-test("GET with a session issues a Set-Cookie for the CSRF token when none is present", async () => {
+  test("GET with a session issues a Set-Cookie for the CSRF token when none is present", async () => {
     const app = buildApp({ resolveSession: () => SESSION_A, },);
     const res = await dispatch(app, new Request("http://localhost/api/whoami",),);
     expect(res.status,).toBe(200,);
@@ -343,7 +343,7 @@ describe("csrf integration — production wiring (csrfPlugin + LL_COOKIE_SECURE)
   function buildWithOverride(cookieSecureOverride: boolean | undefined,) {
     return new Elysia()
       .derive(requestIdMiddleware(),)
-// A session-bearing request: the issuance path only mints for one.
+      // A session-bearing request: the issuance path only mints for one.
       .derive(() => ({ sessionId: "session-user-a" as string | null, }))
       .onBeforeHandle((ctx: any,) => {
         const decision = decideCsrf({

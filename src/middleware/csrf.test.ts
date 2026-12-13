@@ -189,7 +189,7 @@ describe("decideCsrf — disabled mode", () => {
 describe("decideCsrf — safe methods (issuance path)", () => {
   const opts = { secret: SECRET, enabled: true, };
 
-test("an anonymous GET issues no token: a per-request binding can never verify later", () => {
+  test("an anonymous GET issues no token: a per-request binding can never verify later", () => {
     const headers = makeHeaders({},);
     const d = decideCsrf(opts, {
       method: "GET",
@@ -448,7 +448,7 @@ describe("decideCsrf — exempt routes (auth POSTs)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-// An anonymous exempt request issues no token: the session-minting route
+    // An anonymous exempt request issues no token: the session-minting route
     // has no session yet, so any token would be bound to a per-request id
     // that can never verify on the next request.
     expect(d.cookieToIssue,).toBeNull();

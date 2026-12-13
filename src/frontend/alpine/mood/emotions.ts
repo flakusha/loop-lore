@@ -64,7 +64,9 @@ export const moodStateEmotions: Partial<ChatState> & ThisType<ChatState> = {
       if (this._getCharacterActorId() !== actorId || this.activeChat !== chatId) { return; }
       log.error("Failed to load active emotions", error instanceof Error ? error : undefined, {},);
     } finally {
-      if (this._getCharacterActorId() === actorId && this.activeChat === chatId) { this._activeEmotionsLoading = false; }
+      if (this._getCharacterActorId() === actorId && this.activeChat === chatId) {
+        this._activeEmotionsLoading = false;
+      }
     }
   },
 

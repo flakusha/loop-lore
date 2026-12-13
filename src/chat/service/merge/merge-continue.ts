@@ -6,18 +6,18 @@
  * triggers auto-reply; without a prompt triggers a direct assistant
  * continuation.
  */
+import type { Kysely, } from "kysely";
 import type { Config, } from "../../../config/schema";
 import type { DB, } from "../../../db/schema";
-import type { Kysely, } from "kysely";
-import type { MergeError, } from "./merge-criteria";
-import { checkChatAccess, } from "../access";
+import { triggerAutoGeneration, } from "../../../generation/auto-gen";
+import { isLlmGenerationConfigured, } from "../../../generation/auto-gen/llm-config";
 import { enforceAgeGate, enforceNsfwConsentForChatActors, } from "../../../routes/messages/guards";
 import { insertUserMessageRow, } from "../../../routes/messages/insert-message";
-import { isLlmGenerationConfigured, } from "../../../generation/auto-gen/llm-config";
-import { loadMerge, } from "./merge-store";
 import { maybeAutoReply, } from "../../../routes/messages/reply";
-import { triggerAutoGeneration, } from "../../../generation/auto-gen";
 import { uid, } from "../../../utils";
+import { checkChatAccess, } from "../access";
+import type { MergeError, } from "./merge-criteria";
+import { loadMerge, } from "./merge-store";
 
 /** Options for {@link continueFromMerge}. */
 export interface ContinueFromMergeOptions {
@@ -64,7 +64,7 @@ export async function continueFromMerge(
     return { code: "forbidden", message: "Age gate not passed", };
   }
 
-// NSFW consent beside the age gate (send-intake parity): a continuation
+  // NSFW consent beside the age gate (send-intake parity): a continuation
   // inserts a user message and triggers an assistant turn for the chat, so
   // consent is evaluated for every character participating in the chat —
   // not just the session-user actor principal.
