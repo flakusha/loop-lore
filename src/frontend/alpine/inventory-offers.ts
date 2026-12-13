@@ -31,11 +31,9 @@ import {
 import {
   emptyDraft,
   enrichInstances,
-  historyFromBody,
   offersFromBody,
   ownedBy,
   priceOrUnset,
-  routeErrorMessage,
   rowsFromBody,
   rowsValue,
   selectedRows,
@@ -46,6 +44,7 @@ import {
 } from "../inventory/trade-panel.js";
 import { apiFetch, } from "./htmx.js";
 import { t, } from "./i18n.js";
+import { offersHistorySlice, routeError, } from "./inventory-offers-history.js";
 import { jsonBody, } from "./json.js";
 import { log as rootLog, } from "./logger.js";
 
@@ -101,11 +100,6 @@ export interface InventoryOffersState {
   selectedOffer(): TradeOfferRow | null;
 }
 
-/** Surface a route error body: server `{ error }` first, legacy `{ message }` next. */
-async function routeError(res: Response, fallback: string,): Promise<string> {
-  return routeErrorMessage((await safeResponseJson(res,)) ?? ({}), fallback,);
-}
-
 /** Build a state with defaults; no auto-load so tests skip the side effect. */
 export const stateFromOfferActors = (
   worldId: string | null = null,
@@ -125,9 +119,7 @@ export const stateFromOfferActors = (
   counterPrice: 0,
   offerPrice: 0,
   draft: emptyDraft(),
-  history: [],
-  historyLoading: false,
-  historyError: "",
+  ...offersHistorySlice,
   busy: false,
   message: "",
   error: "",
@@ -231,38 +223,6 @@ export const stateFromOfferActors = (
       this.offersError = t("status.tradeOffersLoadFailed",);
     } finally {
       if (this._myActorId === actorId) { this.offersLoading = false; }
-    }
-  },
-
-  async loadHistory() {
-    const worldId = this._worldId;
-    const actorId = this._myActorId;
-    if (!worldId || !actorId) { return; }
-    this.historyLoading = true;
-    this.historyError = "";
-    try {
-      const res = await apiFetch(
-        `/api/v1/worlds/${worldId}/trade/history?actorId=${encodeURIComponent(actorId,)}&limit=20`,
-      );
-
-      if (this._myActorId !== actorId) { return; }
-      if (!res.ok) {
-        const historyMsg = await routeError(res, t("status.tradeHistoryLoadFailed",),);
-        if (this._myActorId !== actorId) { return; }
-        this.historyError = historyMsg;
-        return;
-      }
-
-      const parsed = await safeResponseJson(res,) as any;
-      if (this._myActorId !== actorId) { return; }
-      if (parsed === null) { throw new Error("Malformed JSON response",); }
-      this.history = historyFromBody(parsed,);
-    } catch (error) {
-      if (this._myActorId !== actorId) { return; }
-      log.error("Failed to load trade history", error instanceof Error ? error : undefined, { actorId, },);
-      this.historyError = t("status.tradeHistoryLoadFailed",);
-    } finally {
-      if (this._myActorId === actorId) { this.historyLoading = false; }
     }
   },
 
