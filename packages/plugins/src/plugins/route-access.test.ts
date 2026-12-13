@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { dispatchPluginRoute, registry, unloadAllPlugins, } from "./loader";
 import { checkRouteAccess, ownershipDenial, } from "./route-access";
 import type { PluginCaller, } from "./route-access";
+import type { PluginOrigin, } from "./types";
 
 let calls = 0;
 
@@ -511,5 +512,34 @@ describe("ownershipDenial — row-level ownership check", () => {
 
     expect(denial,).not.toBeNull();
     expect(denial?.status,).toBe(403,);
+  });
+});
+
+describe("write-authority ladder on plugin routes", () => {
+  function deleteRoute() {
+    return {
+      method: "DELETE",
+      path: "/record",
+      handler: async () => null,
+      writeAuthority: "delete",
+    } as const;
+  }
+
+  function denialFor(origin: PluginOrigin,) {
+    return checkRouteAccess({
+      route: deleteRoute(),
+      request: new Request("http://x/record",),
+      caller: { userId: "user-a", userRole: "solo", },
+      origin,
+    },);
+  }
+
+  test("community origins cannot exercise delete", () => {
+    expect(denialFor("community",)?.status,).toBe(403,);
+  });
+
+  test("core and local origins keep delete", () => {
+    expect(denialFor("core",),).toBeNull();
+    expect(denialFor("local",),).toBeNull();
   });
 });

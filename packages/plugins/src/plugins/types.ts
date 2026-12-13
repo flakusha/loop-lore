@@ -14,6 +14,9 @@ import type { Kysely } from "kysely";
 import type { DB } from "../../../../src/db/schema";
 import type { RepoAccessPrincipal } from "../../../../src/integrations/harness/repo-access/principal-scope";
 import type { ToolPolicyTag } from "./tool-policy";
+import type { ContentProvenance, } from "../../../../src/characters/spec/character";
+
+export type { ContentProvenance, } from "../../../../src/characters/spec/character";
 
 // ── Core Plugin ──────────────────────────────────────────────
 
@@ -21,13 +24,28 @@ import type { ToolPolicyTag } from "./tool-policy";
 export type PluginOrigin = "core" | "community" | "local";
 
 /** Extension points a plugin origin may register. */
-export type PluginCapability =
-  | "routes"
-  | "tools"
-  | "agentRoles"
-  | "uiComponents"
-  | "eventHandlers"
-  | "migrations";
+export const PLUGIN_CAPABILITIES = ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations",] as const;
+export type PluginCapability = typeof PLUGIN_CAPABILITIES[number];
+
+/** Write-authority ladder, weakest to strongest. */
+export const WRITE_AUTHORITIES = ["read", "create-update", "delete",] as const;
+export type WriteAuthority = typeof WRITE_AUTHORITIES[number];
+
+/**
+ * Coarse tool groups, each naming an existing extension point. Deliberately
+ * has no signature field: origin policy, not a claimed signature, decides
+ * what a tool may do.
+ */
+export const TOOL_GROUPS = {
+  read: "tools",
+  write: "tools",
+  routes: "routes",
+  agents: "agentRoles",
+  ui: "uiComponents",
+  events: "eventHandlers",
+  migrations: "migrations",
+} as const satisfies Record<string, PluginCapability>;
+export type ToolGroup = keyof typeof TOOL_GROUPS;
 
 /** A loaded plugin instance */
 export interface LoadedPlugin {
@@ -69,6 +87,12 @@ export interface PluginManifest {
   migrations?: MigrationDefinition[];
   configSchema?: PluginConfigSchema;
   config?: Record<string, unknown>;
+  /** Declared extension-point entry modules (paths relative to the plugin dir). */
+  entrypoints?: PluginEntrypoint[];
+  /** Where this copy was installed from; attached by the installer. */
+  installSource?: InstallSourceRecord;
+  /** Latest available version notice; attached by the update check. */
+  updateNotice?: UpdateNoticeRecord;
   /**
    * Local-only opt-in: run tools behind the worker bridge.
    * Community tools are always isolated; core tools keep the fast path.
@@ -76,6 +100,34 @@ export interface PluginManifest {
   isolateTools?: boolean;
   /** Per-bundle character extension requirements keyed by bundle id. */
   characterRequirements?: Record<string, BundleCharacterRequirements>;
+}
+
+/** A marketplace listing. Provenance is self-reported by the publisher. */
+export interface MarketplaceEntry {
+  name: string;
+  version: string;
+  description: string;
+  contentProvenance: ContentProvenance;
+}
+
+/** A declared extension-point entry module within the plugin directory. */
+export interface PluginEntrypoint {
+  capability: PluginCapability;
+  path: string;
+}
+
+/** Where a plugin copy came from; attached by the installer, not the author. */
+export interface InstallSourceRecord {
+  origin: PluginOrigin;
+  source: string;
+  installedAt?: string;
+}
+
+/** Latest-version notice attached by the update check. */
+export interface UpdateNoticeRecord {
+  version: string;
+  notes?: string;
+  checkedAt?: string;
 }
 
 /** Context passed to onLoad */
@@ -154,6 +206,22 @@ export interface ToolDefinition {
   timeoutMs?: number;
   /** Process requirement; see {@link ToolPolicyTag}. Never a sandbox. */
   policy?: ToolPolicyTag;
+  /** Coarse tool group; inherits the origin policy of its mapped capability. */
+  group?: ToolGroup;
+  /** Strongest write operation this tool performs. Defaults to read. */
+  writeAuthority?: WriteAuthority;
+  /** Required when `writeAuthority` is delete. */
+  destructive?: DestructiveToolSpec;
+}
+
+/** Contract a destructive tool must declare before the invocation check admits it. */
+export interface DestructiveToolSpec {
+  /** Change-log entry describing the mutation. */
+  changeLog: string;
+  /** Preview a call; the handler runs only when `confirmed` is true. */
+  dryRun: (params: Record<string, unknown>,) => Promise<{ confirmed: boolean; }>;
+  /** Reverse one applied call, keyed by the receipt returned to the caller. */
+  undo: (receipt: string,) => Promise<void>;
 }
 
 /**
@@ -227,6 +295,8 @@ export interface RouteDefinition {
   requiresAuth?: boolean;
   /** Every listed permission must be granted to `caller.userRole`. */
   permissions?: string[];
+  /** Strongest write operation this route performs. Defaults to read. */
+  writeAuthority?: WriteAuthority;
 }
 
 /**
@@ -265,6 +335,15 @@ export interface PluginConfigSchema {
   type: "object";
   properties: Record<string, unknown>;
   required?: string[];
+}
+
+/** One field of the form generated from a PluginConfigSchema. */
+export interface ConfigField {
+  key: string;
+  type: string;
+  required: boolean;
+  /** Secret fields accept writes but never echo a stored value. */
+  writeOnly: boolean;
 }
 
 // ── Logger subset for plugins ────────────────────────────────

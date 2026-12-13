@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { describe, expect, test, } from "bun:test";
-import { validatePluginManifest, warnOnInvalidManifest, } from "./manifest-validator";
+import { buildConfigForm, validatePluginManifest, warnOnInvalidManifest, } from "./manifest-validator";
 
 function validManifest(): Record<string, unknown> {
   return {
@@ -93,5 +93,60 @@ describe("validatePluginManifest", () => {
     expect(seen.length,).toBe(1,);
     expect(seen[0]?.[0],).toBe("Invalid plugin manifest — skipping",);
     expect(seen[0]?.[1],).toContain(`"origin":"core"`,);
+  });
+});
+
+describe("manifest contract additions", () => {
+  test("entrypoints, install source and update notice are validated", () => {
+    expect(validatePluginManifest({
+      ...validManifest(),
+      entrypoints: [{ capability: "tools", path: "tools.ts", },],
+      installSource: { origin: "core", source: "builtin", },
+      updateNotice: { version: "1.1.0", },
+    },),).toEqual([]);
+
+    const errors = validatePluginManifest({
+      ...validManifest(),
+      entrypoints: [{ capability: "bogus", path: "", },],
+      installSource: { origin: "x", source: "", },
+      updateNotice: {},
+    },);
+    const joined = errors.join("\n");
+    expect(joined,).toContain("entrypoints[0].capability");
+    expect(joined,).toContain("entrypoints[0].path");
+    expect(joined,).toContain("installSource.origin");
+    expect(joined,).toContain("updateNotice.version");
+  });
+
+  test("a delete tool needs its destructive contract in the manifest", () => {
+    const errors = validatePluginManifest({
+      ...validManifest(),
+      tools: [{
+        name: "wipe", description: "d", parameters: {},
+        handler: async () => ({ content: "x", }),
+        writeAuthority: "delete",
+      },],
+    },);
+    expect(errors.join("\n",),).toContain("destructive needs changeLog, dryRun and undo");
+  });
+
+  test("buildConfigForm marks secrets write-only from keys and schema flags", () => {
+    const form = buildConfigForm({
+      type: "object",
+      properties: {
+        mode: { type: "string", },
+        apiKey: { type: "string", writeOnly: true, },
+        pin: { type: "string", format: "password", },
+        botToken: { type: "string", },
+      },
+      required: ["apiKey",],
+    },);
+
+    expect(form,).toEqual([
+      { key: "mode", type: "string", required: false, writeOnly: false, },
+      { key: "apiKey", type: "string", required: true, writeOnly: true, },
+      { key: "pin", type: "string", required: false, writeOnly: true, },
+      { key: "botToken", type: "string", required: false, writeOnly: true, },
+    ]);
   });
 });

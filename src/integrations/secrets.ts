@@ -45,6 +45,11 @@ const SENSITIVE_KEYS: Record<string, true> = {
   token: true,
 };
 
+/** Whether a config key names a credential; matches case-insensitively. */
+export function isSensitiveKey(key: string,): boolean {
+  return SENSITIVE_KEYS[key.toLowerCase()] === true;
+}
+
 /** Machine-readable failure kinds for the credential envelope. */
 export type SecretEnvelopeCode = "unavailable" | "malformed" | "tampered";
 

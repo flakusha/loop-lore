@@ -8,13 +8,17 @@ export { loadAllPlugins, dispatchPluginRoute, unloadAllPlugins, registry } from 
 export { PLUGIN_ORIGIN_CAPABILITIES } from "./registry";
 export {
   PluginTrustRefusal,
+  PLUGIN_ORIGIN_WRITE_AUTHORITY,
+  isWriteAuthorityAllowed,
   type PluginTrustRefusalOpts,
   type PluginTrustRefusalReason,
 } from "./registry-policy";
 export { emitPluginEvent, type EmitOptions } from "./event-bus";
-export { executePluginTool, DEFAULT_TOOL_TIMEOUT_MS } from "./tool-executor";
+export { executePluginTool, undoPluginTool, DEFAULT_TOOL_TIMEOUT_MS } from "./tool-executor";
 export {
   assertToolPolicySatisfied,
+  assertToolWriteAuthority,
+  DestructiveToolError,
   isStrictCodegenActive,
   ToolPolicyError,
   STRICT_CODEGEN_CLAIM,
@@ -33,6 +37,7 @@ export {
   type MountPointLocation,
 } from "./mount-points";
 export { mergePluginConfig } from "./config-merge";
+export { buildConfigForm, validatePluginManifest, warnOnInvalidManifest, } from "./manifest-validator";
 export {
   validateCharacterForBundle,
   getRequirementsForBundle,
@@ -56,4 +61,13 @@ export type {
   MigrationDefinition,
   PluginConfigSchema,
   BundleCharacterRequirements,
+  ConfigField,
+  ContentProvenance,
+  MarketplaceEntry,
+  PluginEntrypoint,
+  InstallSourceRecord,
+  UpdateNoticeRecord,
+  DestructiveToolSpec,
+  ToolGroup,
+  WriteAuthority,
 } from "./types";

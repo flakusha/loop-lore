@@ -21,8 +21,9 @@
  * @module plugin-tool-policy
  */
 
-import { PLUGIN_ORIGIN_CAPABILITIES, PluginTrustRefusal, } from "./registry-policy";
-import type { PluginOrigin, } from "./types";
+import { isWriteAuthorityAllowed, PLUGIN_ORIGIN_CAPABILITIES, PluginTrustRefusal, } from "./registry-policy";
+import { TOOL_GROUPS, } from "./types";
+import type { DestructiveToolSpec, PluginOrigin, ToolGroup, WriteAuthority, } from "./types";
 
 /** Bun flag that turns off string-to-code for the whole process. */
 export const STRICT_CODEGEN_FLAG = "--disallow-code-generation-from-strings=strict";
@@ -86,16 +87,63 @@ export class ToolPolicyError extends Error {
 export interface ToolPolicySubject {
   name: string;
   policy?: ToolPolicyTag;
+  origin?: PluginOrigin;
+  group?: ToolGroup;
+  writeAuthority?: WriteAuthority;
+  destructive?: DestructiveToolSpec;
 }
 
 /**
  * Gate one invocation. Called at invocation time by `executePluginTool`.
  * @param tool - The tool about to run.
  * @throws {ToolPolicyError} When a declared tag is unsatisfied by this process.
+ * @throws {PluginTrustRefusal} When origin cannot exercise the group or write authority.
+ * @throws {DestructiveToolError} When a delete tool lacks its destructive contract.
  */
 export function assertToolPolicySatisfied(tool: ToolPolicySubject,): void {
   if (tool.policy === "requires-strict-codegen" && !isStrictCodegenActive()) {
     throw new ToolPolicyError(tool.name, tool.policy,);
+  }
+  assertToolWriteAuthority(tool,);
+}
+
+/** A delete tool without a change log, dry-run confirm or per-call undo. */
+export class DestructiveToolError extends Error {
+  constructor(toolName: string, missing: string,) {
+    super(`Tool "${toolName}" destructive contract missing ${missing}`,);
+    this.name = "DestructiveToolError";
+  }
+}
+
+/**
+ * Enforce the per-extension-point write-authority ladder at invocation time.
+ * The group maps to a capability; the origin caps the strongest write it may
+ * exercise. Delete tools carry all three parts of the destructive contract.
+ * @param tool - subject with optional origin, group, writeAuthority and spec
+ */
+export function assertToolWriteAuthority(tool: ToolPolicySubject,): void {
+  const authority = tool.writeAuthority ?? "read";
+  const capability = tool.group === undefined ? "tools" : TOOL_GROUPS[tool.group];
+
+  if (tool.origin !== undefined) {
+    if (!(PLUGIN_ORIGIN_CAPABILITIES[tool.origin] as readonly string[]).includes(capability,)) {
+      throw new PluginTrustRefusal({
+        reason: "capability", pluginName: tool.name, origin: tool.origin, capability,
+      },);
+    }
+
+    if (!isWriteAuthorityAllowed(tool.origin, authority,)) {
+      throw new PluginTrustRefusal({
+        reason: "write-authority", pluginName: tool.name, origin: tool.origin, capability, authority,
+      },);
+    }
+  }
+
+  if (authority !== "delete") { return; }
+  const spec = tool.destructive;
+  if (spec === undefined || typeof spec.changeLog !== "string" || spec.changeLog.length === 0
+    || typeof spec.dryRun !== "function" || typeof spec.undo !== "function") {
+    throw new DestructiveToolError(tool.name, "changeLog, dryRun and undo",);
   }
 }
 

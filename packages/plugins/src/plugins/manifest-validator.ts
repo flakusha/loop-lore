@@ -12,6 +12,11 @@
  * @module plugin-manifest-validator
  */
 
+import { isSensitiveKey, } from "../../../../src/integrations/secrets";
+import { checkEntrypoints, checkInstallSource, checkUpdateNotice, isOneOf, } from "./manifest-records";
+import { TOOL_GROUPS, WRITE_AUTHORITIES, } from "./types";
+import type { ConfigField, PluginConfigSchema, } from "./types";
+
 /** Warn callback shape shared by the global and per-plugin loggers. */
 export type WarnFn = (msg: string, meta?: Record<string, unknown>) => void;
 
@@ -61,6 +66,9 @@ export function validatePluginManifest(manifest: unknown,): string[] {
   checkNamedHandlers(m.uiComponents, "uiComponents", "location", errors, false,);
   checkNamedHandlers(m.eventHandlers, "eventHandlers", "event", errors, true,);
   checkMigrations(m.migrations, errors,);
+  checkEntrypoints(m.entrypoints, errors,);
+  checkInstallSource(m.installSource, errors,);
+  checkUpdateNotice(m.updateNotice, errors,);
   if (m.configSchema !== undefined && (typeof m.configSchema !== "object" || m.configSchema === null)) {
     errors.push("configSchema must be an object",);
   }
@@ -128,6 +136,23 @@ function checkTools(tools: unknown, errors: string[],): void {
     if (tool.timeoutMs !== undefined && (typeof tool.timeoutMs !== "number" || tool.timeoutMs <= 0)) {
       errors.push(`tools[${i}].timeoutMs must be a positive number`,);
     }
+
+    if (tool.group !== undefined && !Object.hasOwn(TOOL_GROUPS, tool.group as string,)) {
+      errors.push(`tools[${i}].group must be a known tool group`,);
+    }
+
+    if (tool.writeAuthority !== undefined && !isOneOf(WRITE_AUTHORITIES, tool.writeAuthority,)) {
+      errors.push(`tools[${i}].writeAuthority must be read, create-update or delete`,);
+    }
+
+    if (tool.writeAuthority === "delete") {
+      const spec = tool.destructive as Record<string, unknown> | undefined;
+      if (typeof spec !== "object" || spec === null
+        || typeof spec.changeLog !== "string" || spec.changeLog.length === 0
+        || typeof spec.dryRun !== "function" || typeof spec.undo !== "function") {
+        errors.push(`tools[${i}].destructive needs changeLog, dryRun and undo for delete authority`,);
+      }
+    }
   }
 }
 
@@ -169,6 +194,10 @@ function checkRoutes(routes: unknown, errors: string[],): void {
       if (!Array.isArray(route.permissions) || !(route.permissions as unknown[]).every((p,) => typeof p === "string")) {
         errors.push(`apiRoutes[${i}].permissions must be an array of strings`,);
       }
+    }
+
+    if (route.writeAuthority !== undefined && !isOneOf(WRITE_AUTHORITIES, route.writeAuthority,)) {
+      errors.push(`apiRoutes[${i}].writeAuthority must be read, create-update or delete`,);
     }
   }
 }
@@ -245,4 +274,20 @@ function checkMigrations(migrations: unknown, errors: string[],): void {
       errors.push(`migrations[${i}].up must be a function`,);
     }
   }
+}
+
+/** Build the admin form descriptor list from a plugin's config schema. */
+export function buildConfigForm(schema: PluginConfigSchema,): ConfigField[] {
+  return Object.entries(schema.properties,).map(([key, raw,],) => {
+    const property = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
+    const writeOnly = property.writeOnly === true
+      || property.format === "password"
+      || isSensitiveKey(key,);
+    return {
+      key,
+      type: typeof property.type === "string" ? property.type : "string",
+      required: schema.required?.includes(key,) === true,
+      writeOnly,
+    };
+  },);
 }

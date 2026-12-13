@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import type { LoadedPlugin, PluginCapability, PluginOrigin, RouteDefinition, } from "./types";
+import type { LoadedPlugin, PluginCapability, PluginOrigin, RouteDefinition, WriteAuthority, } from "./types";
 
 /** Extension points allowed for each plugin provenance. */
 export const PLUGIN_ORIGIN_CAPABILITIES = {
@@ -10,8 +10,26 @@ export const PLUGIN_ORIGIN_CAPABILITIES = {
   local: ["routes", "tools", "agentRoles", "uiComponents", "eventHandlers", "migrations"],
 } as const satisfies Record<PluginOrigin, readonly PluginCapability[]>;
 
+/**
+ * Strongest write authority each origin may exercise on any extension point.
+ * Community is capped at create-update; delete is off by default and cannot
+ * be granted by a plugin declaration — only by changing this policy.
+ */
+export const PLUGIN_ORIGIN_WRITE_AUTHORITY: Record<PluginOrigin, WriteAuthority> = {
+  core: "delete",
+  community: "create-update",
+  local: "delete",
+};
+
+const AUTHORITY_RANK: Record<WriteAuthority, number> = { read: 0, "create-update": 1, delete: 2, };
+
+/** Whether an origin may exercise `authority` on an extension point. */
+export function isWriteAuthorityAllowed(origin: PluginOrigin, authority: WriteAuthority,): boolean {
+  return AUTHORITY_RANK[authority] <= AUTHORITY_RANK[PLUGIN_ORIGIN_WRITE_AUTHORITY[origin]];
+}
+
 /** Why a plugin registration was refused by its origin policy. */
-export type PluginTrustRefusalReason = "capability" | "public-route";
+export type PluginTrustRefusalReason = "capability" | "public-route" | "write-authority";
 
 /** Identifiers carried by a {@link PluginTrustRefusal}; never bodies, prompts or credentials. */
 export interface PluginTrustRefusalOpts {
@@ -19,7 +37,20 @@ export interface PluginTrustRefusalOpts {
   readonly pluginName: string;
   readonly origin: PluginOrigin;
   readonly capability?: PluginCapability;
+  readonly authority?: WriteAuthority;
   readonly route?: string;
+}
+
+/** Human-readable refusal, identifiers only — never bodies, prompts or credentials. */
+function refusalMessage(opts: PluginTrustRefusalOpts,): string {
+  switch (opts.reason) {
+    case "capability":
+      return `Plugin "${opts.pluginName}" (${opts.origin}) cannot register ${opts.capability}`;
+    case "write-authority":
+      return `Plugin "${opts.pluginName}" (${opts.origin}) cannot ${opts.authority} via ${opts.capability}`;
+    case "public-route":
+      return `Plugin "${opts.pluginName}" (${opts.origin}) route ${opts.route} must declare requiresAuth or permissions`;
+  }
 }
 
 /** A community plugin attempted a registration its origin does not grant. */
@@ -28,18 +59,18 @@ export class PluginTrustRefusal extends Error {
   readonly pluginName: string;
   readonly origin: PluginOrigin;
   readonly capability?: PluginCapability;
+  readonly authority?: WriteAuthority;
   readonly route?: string;
 
   /** @param opts - refusal reason and identifiers only */
   constructor(opts: PluginTrustRefusalOpts,) {
-    super(opts.reason === "capability"
-      ? `Plugin "${opts.pluginName}" (${opts.origin}) cannot register ${opts.capability}`
-      : `Plugin "${opts.pluginName}" (${opts.origin}) route ${opts.route} must declare requiresAuth or permissions`);
+    super(refusalMessage(opts,),);
     this.name = "PluginTrustRefusal";
     this.reason = opts.reason;
     this.pluginName = opts.pluginName;
     this.origin = opts.origin;
     this.capability = opts.capability;
+    this.authority = opts.authority;
     this.route = opts.route;
   }
 }

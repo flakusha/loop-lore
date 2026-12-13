@@ -31,10 +31,12 @@ import { describe, expect, test, } from "bun:test";
 import {
   STRICT_CODEGEN_CLAIM,
   STRICT_CODEGEN_FLAG,
+  DestructiveToolError,
   ToolPolicyError,
   assertToolPolicySatisfied,
   isStrictCodegenActive,
 } from "./tool-policy";
+import { PluginTrustRefusal, } from "./registry-policy";
 import { safeJsonParse, } from "../../../../src/utils";
 
 const FIXTURE = new URL("strict-probe.fixture.ts", import.meta.url).pathname;
@@ -251,5 +253,64 @@ describe("no cached decision", () => {
     expect(before,).toEqual({ content: "ran", },);
     expect(after.isError,).toBe(true,);
     expect(after.content,).toContain("probe-mutated",);
+  });
+});
+
+describe("write-authority ladder and tool groups", () => {
+  const destructive = {
+    changeLog: "deletes stale chat rows",
+    dryRun: async () => ({ confirmed: true, }),
+    undo: async () => {},
+  };
+
+  test("delete is refused for community origins", () => {
+    try {
+      assertToolPolicySatisfied({
+        name: "wipe", origin: "community", writeAuthority: "delete", destructive,
+      },);
+      throw new Error("expected refusal");
+    } catch (error) {
+      expect(error,).toBeInstanceOf(PluginTrustRefusal,);
+      expect((error as PluginTrustRefusal).reason,).toBe("write-authority",);
+    }
+  });
+
+  test("create-update stays allowed for community origins", () => {
+    expect(assertToolPolicySatisfied({
+      name: "edit", origin: "community", writeAuthority: "create-update",
+    },),).toBeUndefined();
+  });
+
+  test("delete needs change log, dry-run and undo even for core", () => {
+    const incomplete = [
+      undefined,
+      { ...destructive, changeLog: "" },
+      { ...destructive, undo: undefined },
+      { ...destructive, dryRun: undefined },
+    ];
+    for (const spec of incomplete) {
+      try {
+        assertToolPolicySatisfied({
+          name: "wipe", origin: "core", writeAuthority: "delete", destructive: spec as never,
+        },);
+        throw new Error("expected refusal");
+      } catch (error) {
+        expect(error,).toBeInstanceOf(DestructiveToolError,);
+      }
+    }
+  });
+
+  test("a tool group inherits its mapped capability's origin policy", () => {
+    try {
+      assertToolPolicySatisfied({ name: "migrate", origin: "community", group: "migrations", },);
+      throw new Error("expected refusal");
+    } catch (error) {
+      expect(error,).toBeInstanceOf(PluginTrustRefusal,);
+      expect((error as PluginTrustRefusal).capability,).toBe("migrations",);
+    }
+
+    expect(assertToolPolicySatisfied({
+      name: "read", origin: "community", group: "read",
+    },),).toBeUndefined();
   });
 });

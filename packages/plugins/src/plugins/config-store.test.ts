@@ -15,7 +15,15 @@ import { beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../../../src/db/schema";
 import { createTestDb, } from "../../../../src/test-utils/create-test-db";
-import { defaultPluginStatus, readStoredPluginConfig, writeStoredPluginConfig, } from "./config-store";
+import { REDACTED_MARKER, } from "../../../../src/integrations/secrets";
+import {
+  defaultPluginStatus,
+  readStoredPluginConfig,
+  redactSecretConfigValues,
+  resolveStoredPluginConfig,
+  writeStoredPluginConfig,
+} from "./config-store";
+import type { PluginConfigSchema, } from "./types";
 
 describe("config-store", () => {
   let db: Kysely<DB>;
@@ -131,5 +139,32 @@ describe("config-store", () => {
     const [row,] = await rowsFor("cfg-fresh-core",);
     expect(row,).toMatchObject({ origin: "core", status: "active", },);
     expect(await readStoredPluginConfig(db, "cfg-fresh-core", "core",),).toEqual({ mode: "fresh" },);
+  });
+
+  test("write-only fields are sealed at rest and never echoed", async () => {
+    const key = await crypto.subtle.generateKey(
+      { name: "AES-GCM", length: 256, },
+      true,
+      ["encrypt", "decrypt",],
+    );
+    const schema: PluginConfigSchema = {
+      type: "object",
+      properties: { apiKey: { type: "string", writeOnly: true, }, mode: { type: "string", }, },
+    };
+    const name = "cfg-secret";
+    await writeStoredPluginConfig(
+      db, name, { apiKey: "plain-secret", mode: "x", }, "community", schema, { smk: () => key, },
+    );
+
+    const raw = await readStoredPluginConfig(db, name, "community",);
+    expect(String(raw.apiKey,),).toContain("secret:v1:");
+    expect(JSON.stringify(raw,),).not.toContain("plain-secret");
+
+    const resolved = await resolveStoredPluginConfig(raw, { smk: () => key, },);
+    expect(resolved.apiKey,).toBe("plain-secret");
+    expect(redactSecretConfigValues(resolved, schema,),).toEqual({
+      apiKey: REDACTED_MARKER,
+      mode: "x",
+    });
   });
 });

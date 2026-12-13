@@ -17,7 +17,8 @@ import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { getLogger, } from "../../logger";
 import { mergePluginConfig, } from "../../plugins/config-merge";
-import { readStoredPluginConfig, writeStoredPluginConfig, } from "../../plugins/config-store";
+import { readStoredPluginConfig, redactSecretConfigValues, writeStoredPluginConfig, } from "../../plugins/config-store";
+import { buildConfigForm, } from "../../plugins/manifest-validator";
 import { registry, } from "../../plugins/registry";
 import type { LoadedPlugin, } from "../../plugins/types";
 import { can, } from "../../users/permissions";
@@ -56,8 +57,11 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
       async (ctx: any,) => {
         const resolved = resolvePlugin(ctx,);
         if ("error" in resolved) { return resolved.error; }
-        const config = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
-        return jsonResponse({ config, },);
+        const stored = await readStoredPluginConfig(database, resolved.plugin.manifest.name, resolved.plugin.origin,);
+        const schema = resolved.plugin.manifest.configSchema;
+        const config = schema === undefined ? stored : redactSecretConfigValues(stored, schema,);
+        const form = schema === undefined ? [] : buildConfigForm(schema,);
+        return jsonResponse({ config, form, },);
       },
       {
         response: {
@@ -98,7 +102,7 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         }
 
         try {
-          await writeStoredPluginConfig(database, name, stored, origin,);
+          await writeStoredPluginConfig(database, name, stored, origin, plugin.manifest.configSchema,);
         } catch (error) {
           getLogger().error({
             message: "Failed to persist plugin config",
@@ -110,7 +114,11 @@ export function pluginConfigRoutes({ database, }: { database: Kysely<DB> }, pref
         }
 
         getLogger().child({ module: "plugins", },).info("Plugin config updated", { plugin: name, },);
-        return jsonResponse({ config: stored, },);
+        const echoed = plugin.manifest.configSchema === undefined
+          ? stored
+          : redactSecretConfigValues(stored, plugin.manifest.configSchema,);
+
+        return jsonResponse({ config: echoed, },);
       },
       {
         response: {

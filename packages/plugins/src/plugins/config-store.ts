@@ -15,9 +15,12 @@ import type { Kysely, } from "kysely";
 import { PluginStatus, } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
 import { getLogger, } from "../../../../src/logger";
+import type { CredentialKeySource, } from "../../../../src/integrations/secrets";
+import { REDACTED_MARKER, resolveCredential, sealCredential, SECRET_REF_PREFIX, } from "../../../../src/integrations/secrets";
 import { jsonStringifyOr, } from "../../../../src/utils";
 import { parseStoredPluginConfig, } from "./config-merge";
-import type { PluginOrigin, } from "./types";
+import { buildConfigForm, } from "./manifest-validator";
+import type { PluginConfigSchema, PluginOrigin, } from "./types";
 
 /**
  * Read a plugin's stored config override.
@@ -65,6 +68,53 @@ export function defaultPluginStatus(origin: PluginOrigin,): PluginStatus {
 }
 
 /**
+ * Resolve sealed secret refs for plugin-side consumption. Use the raw read
+ * for admin display, this one before passing config into `onLoad`.
+ * @param config - stored config object
+ * @param opts - optional key material (tests inject; production uses the SMK)
+ */
+export async function resolveStoredPluginConfig(
+  config: Record<string, unknown>,
+  opts?: CredentialKeySource,
+): Promise<Record<string, unknown>> {
+  // ponytail: top-level string values only; add a deep walk when a plugin nests secrets.
+  const out: Record<string, unknown> = {};
+  for (const [key, value,] of Object.entries(config,)) {
+    out[key] = typeof value === "string" ? await resolveCredential(value, opts,) : value;
+  }
+  return out;
+}
+
+/** Seal write-only config fields before persistence; existing refs pass through. */
+export async function sealSecretConfigValues(
+  config: Record<string, unknown>,
+  schema: PluginConfigSchema,
+  opts?: CredentialKeySource,
+): Promise<Record<string, unknown>> {
+  const out = { ...config, };
+  for (const field of buildConfigForm(schema,)) {
+    if (!field.writeOnly) { continue; }
+    const value = out[field.key];
+    if (typeof value === "string" && !value.startsWith(SECRET_REF_PREFIX,)) {
+      out[field.key] = await sealCredential(value, opts,);
+    }
+  }
+  return out;
+}
+
+/** Redact write-only fields for display; their values are never echoed. */
+export function redactSecretConfigValues(
+  config: Record<string, unknown>,
+  schema: PluginConfigSchema,
+): Record<string, unknown> {
+  const out = { ...config, };
+  for (const field of buildConfigForm(schema,)) {
+    if (field.writeOnly && out[field.key] !== undefined) { out[field.key] = REDACTED_MARKER; }
+  }
+  return out;
+}
+
+/**
  * Persist a plugin's config override on its own (name, origin) row.
  *
  * A config write never decides approval. A brand-new row gets the origin
@@ -75,6 +125,8 @@ export function defaultPluginStatus(origin: PluginOrigin,): PluginStatus {
  * @param name - Plugin name.
  * @param stored - Config object to store.
  * @param origin - Origin of the loaded plugin; decides the default only.
+ * @param schema - Optional schema; write-only fields are sealed before storage.
+ * @param opts - Optional key material (tests inject; production uses the SMK).
  * @throws When the write fails (caller surfaces the error).
  */
 export async function writeStoredPluginConfig(
@@ -82,8 +134,11 @@ export async function writeStoredPluginConfig(
   name: string,
   stored: Record<string, unknown>,
   origin: PluginOrigin,
+  schema?: PluginConfigSchema,
+  opts?: CredentialKeySource,
 ): Promise<void> {
-  const configJson = jsonStringifyOr(stored,);
+  const toStore = schema === undefined ? stored : await sealSecretConfigValues(stored, schema, opts,);
+  const configJson = jsonStringifyOr(toStore,);
   const status = defaultPluginStatus(origin,);
   const enabledAt = status === PluginStatus.Active ? new Date().toISOString() : null;
   await db

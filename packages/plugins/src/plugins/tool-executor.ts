@@ -23,6 +23,7 @@
  */
 
 import type {
+  DestructiveToolSpec,
   ToolDefinition,
   ToolExecutionContext,
   ToolResult,
@@ -46,6 +47,31 @@ function attachInstruction(result: ToolResult,): ToolResult {
   const instruction = result.instruction?.trim();
   if (!instruction) { return result; }
   return { ...result, content: result.content + "\n_instruction: " + instruction, };
+}
+
+/** Undo handles retained per destructive call, keyed by the returned receipt. */
+// ponytail: receipts live until undo or process exit; add TTL pruning if a long-lived server accumulates calls.
+const undoTickets = new Map<string, () => Promise<void>>();
+
+/** Reverse one destructive call. False for an unknown or already-used receipt. */
+export async function undoPluginTool(receipt: string,): Promise<boolean> {
+  const undo = undoTickets.get(receipt,);
+  if (undo === undefined) { return false; }
+  undoTickets.delete(receipt,);
+  await undo();
+  return true;
+}
+
+/** Apply instruction carriage and retain an undo ticket for destructive calls. */
+function withReceipt(
+  result: ToolResult,
+  destructive: DestructiveToolSpec | undefined,
+): ToolResult {
+  const attached = attachInstruction(result,);
+  if (destructive === undefined) { return attached; }
+  const receipt = crypto.randomUUID();
+  undoTickets.set(receipt, () => destructive.undo(receipt,));
+  return { ...attached, metadata: { ...attached.metadata, receipt, }, };
 }
 
 // One-time hook on the registry choke point; every addTools call, including
@@ -104,11 +130,18 @@ export async function executePluginTool(
     ? undefined
     : { ...ctx, signal: controller.signal, };
   try {
-    assertToolPolicySatisfied(tool,);
     const owner = getToolOwner(tool,);
+    assertToolPolicySatisfied({ ...tool, origin: owner?.origin, },);
+    const destructive = tool.writeAuthority === "delete" ? tool.destructive : undefined;
+    if (destructive !== undefined) {
+      const preview = await destructive.dryRun(params,);
+      if (preview.confirmed !== true) {
+        return { content: `Tool "${tool.name}" cancelled: dry-run was not confirmed`, isError: true, };
+      }
+    }
     if (owner && needsWorker(owner,)) {
       await assertParamsInScope(tool, params, ctx,);
-      return attachInstruction(await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },),);
+      return withReceipt(await runIsolatedTool({ tool, owner, params, ctx, timeoutMs, },), destructive,);
     }
     // Residual TOCTOU (accepted): the guard validates the params as passed,
     // but the handler below receives the same original (unresolved) params
@@ -128,7 +161,7 @@ export async function executePluginTool(
       timer.unref?.();
 
       handler.then(
-        (result) => { clearTimeout(timer); resolve(attachInstruction(result,),); },
+        (result) => { clearTimeout(timer); resolve(withReceipt(result, destructive,),); },
         (error: unknown) => { clearTimeout(timer); reject(error); },
       );
     });

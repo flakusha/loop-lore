@@ -4,6 +4,8 @@
 // src/characters/spec/lorebook.ts — character-attached lorebook shapes.
 // Re-exported from `character.ts` so downstream imports remain stable.
 
+import type { ContentProvenance, } from "./character";
+
 /** */
 export interface LorebookData {
   name?: string;
@@ -12,6 +14,8 @@ export interface LorebookData {
   token_budget?: number;
   recursive_scanning?: boolean;
   entries: LorebookEntry[];
+  /** Self-reported provenance when this lorebook is shared. */
+  contentProvenance?: ContentProvenance;
 }
 
 /** */

@@ -43,7 +43,7 @@ import { getLogger, } from "../../../../src/logger";
 import { forbiddenResponse, unauthorizedResponse, } from "../../../../src/routes/http-utils";
 import type { TranslatorFn, } from "../../../../src/i18n/types";
 import { hasAll, } from "../../../../src/users/permissions";
-import type { PluginCaller, RouteDefinition, } from "./types";
+import type { PluginCaller, PluginOrigin, RouteDefinition, } from "./types";
 
 export type { PluginCaller, } from "./types";
 
@@ -53,6 +53,8 @@ export interface RouteAccessOpts {
   request: Request;
   /** Identity of the caller. Omitted means anonymous. */
   caller?: PluginCaller;
+  /** Origin of the registered plugin; community is capped below delete. */
+  origin?: PluginOrigin;
   /**
    * Request-locale translator. Passed straight to `unauthorizedResponse` /
    * `forbiddenResponse` so the 401/403 body is localised exactly like every
@@ -86,6 +88,12 @@ export function checkRouteAccess(opts: RouteAccessOpts,): Response | null {
   // against the role → permission matrix in src/users/permissions.ts.
   if (route.permissions?.length && !hasAll(userRole, route.permissions,)) {
     auditDenial("forbidden", opts,);
+    return forbiddenResponse(undefined, t,);
+  }
+
+  // Delete is off by default for community origins on every extension point.
+  if ((route.writeAuthority ?? "read") === "delete" && opts.origin === "community") {
+    auditDenial("write-authority", opts,);
     return forbiddenResponse(undefined, t,);
   }
 
@@ -139,7 +147,7 @@ export function ownershipDenial(opts: OwnershipOpts,): Response | null {
 /**
  * Best-effort security audit log. An uninitialised logger (boot, unit tests)
  * must never turn a denial into a crash — the denial itself still stands.
- * @param reason - `unauthenticated` or `forbidden`
+ * @param reason - `unauthenticated`, `forbidden` or `write-authority`
  * @param opts - the denied route plus the caller's resolved identity
  * @param opts.route - matched route definition
  * @param opts.request - incoming `Request`

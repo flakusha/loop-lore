@@ -22,7 +22,7 @@ import type { PluginLogger, PluginManifest, PluginOrigin } from "./types";
 import { registry } from "./registry";
 import { normalizePluginRoutePath, } from "./registry-policy";
 import { mergePluginConfig } from "./config-merge";
-import { defaultPluginStatus, readStoredPluginConfig, } from "./config-store";
+import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
 import { checkRouteAccess, type PluginCaller, } from "./route-access";
 import { warnOnInvalidManifest, } from "./manifest-validator";
 import { warnIfAccessFieldsAreInert, type LoadAllPluginsOpts, } from "./solo-mode-warning";
@@ -383,7 +383,9 @@ export async function initializePlugin({ db, manifest, origin, }: InitializePlug
 
   // FEAT-051: merge any admin-stored config over manifest defaults so the
   // hook (and required-key enforcement) sees the effective config.
-  const storedConfig = await readStoredPluginConfig(db, manifest.name, origin,);
+  const storedConfig = await resolveStoredPluginConfig(
+    await readStoredPluginConfig(db, manifest.name, origin,),
+  );
 
   try {
     await manifest.onLoad({
@@ -596,7 +598,9 @@ export async function dispatchPluginRoute(
   for (const { plugin, route } of registry.getRouteCandidates(request.method, pathname,)) {
     if (!registry.isEnabled(plugin,)) { continue; }
 
-    const denial = checkRouteAccess({ route, request, caller, t, },);
+    const denial = checkRouteAccess({
+      route, request, caller, t, origin: registry.getPlugin(plugin,)?.origin,
+    },);
     if (denial) { return denial; }
 
     // `caller` is what lets a handler do row-level authorization; route-level
