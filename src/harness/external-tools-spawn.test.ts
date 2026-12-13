@@ -10,12 +10,15 @@ import { afterEach, describe, expect, it, } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, } from "node:fs";
 import { tmpdir, } from "node:os";
 import { join, sep, } from "node:path";
+import { createLogger, } from "../logger";
 import {
   type ExternalProcess,
   type ExternalSpawnOptions,
   MAX_EXTERNAL_OUTPUT_BYTES,
   runExternal,
 } from "./external-tools-spawn";
+
+createLogger({ level: "error", },);
 
 interface FakeOptions {
   stdout?: string;
@@ -110,7 +113,7 @@ describe("external tool spawn scope", () => {
     expect(run.truncated,).toBe(true,);
   });
 
-it("captures a failed output drain on the kill path into the error message", async () => {
+  it("captures a failed output drain on the kill path into the error message", async () => {
     const failing = new ReadableStream<Uint8Array>({
       pull(controller,) {
         controller.error(new Error("stream exploded",),);
@@ -169,5 +172,27 @@ it("captures a failed output drain on the kill path into the error message", asy
     expect(run.errorMessage,).toContain("timed out",);
     expect(run.stdout,).toBe("",);
     expect(run.code,).toBe(-1,);
+  });
+
+  it("a failing output drain on timeout still returns a bounded result", async () => {
+    const broken = (): ReadableStream<Uint8Array> =>
+      new ReadableStream<Uint8Array>({
+        start(controller,) {
+          controller.error(new Error("drain failed",),);
+        },
+      },);
+
+    const spawn = (): ExternalProcess => ({
+      stdout: broken(),
+      stderr: broken(),
+      exited: new Promise<number>(() => {},),
+      kill: () => {},
+    });
+
+    const run = await runExternal(["rtk", "status",], { spawn, cwd: "/repo", timeoutMs: 5, },);
+
+    expect(run.errorMessage,).toContain("timed out",);
+    expect(run.stdout,).toBe("",);
+    expect(run.stderr,).toBe("",);
   });
 });

@@ -133,7 +133,7 @@ describe("csrfPlugin.beforeHandle", () => {
 });
 
 describe("csrfPlugin.afterHandle", () => {
-  test("issues a Set-Cookie for safe methods without a token", () => {
+test("issues a Set-Cookie for safe methods without a token", () => {
     const plugin = csrfPlugin(OPTS,);
     const ctx = fakeCtx({ method: "GET", route: "/api/chat", sessionId: "sess-1", },);
     plugin.afterHandle(ctx,);
@@ -227,7 +227,7 @@ describe("applyCsrfPlugin", () => {
     const blocked = fakeCtx({ method: "POST", route: "/api/chat", },);
     expect((before(blocked,) as Response | undefined)?.status,).toBe(403,);
 
-    const issued = fakeCtx({ method: "GET", route: "/api/chat", sessionId: "sess-2", },);
+const issued = fakeCtx({ method: "GET", route: "/api/chat", sessionId: "sess-2", },);
     expect(before(issued,),).toBeUndefined();
     after(issued,);
     expect(String(issued.set.headers["set-cookie"] ?? "",),).toContain("csrf_token=",);

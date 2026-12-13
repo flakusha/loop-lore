@@ -240,6 +240,23 @@ describe("mesh intel feed", () => {
     }
   });
 
+  test("a bad pull proof is rejected before the peer-trust lookup", async () => {
+    const { db, } = await createTestDb();
+    try {
+      await upsertPeer(db, { origin: PEER_A, state: "trusted", },);
+      const badProof = "0".repeat(64,);
+
+      const trustedRes = await post(db, "/api/mesh/intel/pull", { origin: PEER_A, proof: badProof, },);
+      const unknownRes = await post(db, "/api/mesh/intel/pull", { origin: PEER_B, proof: badProof, },);
+
+      expect(trustedRes.status,).toBe(400,);
+      expect(unknownRes.status,).toBe(400,);
+      expect(await unknownRes.text(),).toBe(await trustedRes.text(),);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   test("rejects a push that would exceed the per-peer budget", async () => {
     const { db, } = await createTestDb();
     try {

@@ -9,7 +9,7 @@ import { tmpdir, } from "node:os";
 import path from "node:path";
 import { createLogger, } from "../logger";
 import { createSqliteDialect, } from "./index";
-import { assertMigrationsNotStale, getMigrationFiles, runMigrations, } from "./migrate";
+import { assertMigrationsNotStale, getMigrationFiles, migrationHash, runMigrations, } from "./migrate";
 import type { DB, } from "./schema";
 
 createLogger({ level: "error", },);
@@ -137,7 +137,7 @@ describe("stale migration guard", () => {
       const guard = assertMigrationsNotStale(db, migrations,);
 
       await expect(guard,).rejects.toThrow(/001_init/,);
-      await expect(guard,).rejects.toThrow(/This local database predates the 14-file consolidated baseline/,);
+      await expect(guard,).rejects.toThrow(/This local database predates the current baseline/,);
       await expect(guard,).rejects.toThrow(
         /Recovery: export any data you need, recreate the DB \(db:reinit\), then import\./,
       );
@@ -145,5 +145,41 @@ describe("stale migration guard", () => {
       await db.destroy();
       sqlite.close();
     }
+  });
+
+  test("detects a changed migration body via the stored hash", async () => {
+    const sqlite = new Database(":memory:",);
+    const db = new Kysely<DB>({ dialect: createSqliteDialect(sqlite,), },);
+    try {
+      await sql`CREATE TABLE kysely_migration (name text PRIMARY KEY, timestamp integer, completed integer, hash text)`
+        .execute(db,);
+
+      const migrations = await getMigrationFiles();
+      const [name, migration,] = Object.entries(migrations,)[0]!;
+      await sql`INSERT INTO kysely_migration (name, timestamp, completed, hash) VALUES (${name}, 1, 1, ${
+        migrationHash(migration,)
+      })`.execute(db,);
+
+      await expect(assertMigrationsNotStale(db, migrations,),).resolves.toBeUndefined();
+
+      await sql`UPDATE kysely_migration SET hash = 'deadbeef' WHERE name = ${name}`.execute(db,);
+      await expect(assertMigrationsNotStale(db, migrations,),).rejects.toThrow(name,);
+      await expect(assertMigrationsNotStale(db, migrations,),).rejects.toThrow(/changed/,);
+    } finally {
+      await db.destroy();
+      sqlite.close();
+    }
+  });
+
+  test("records migration hashes after a real migration run", async () => {
+    const { kysely, } = sandboxPair("hash-backfill.db",);
+    await runMigrations(kysely,);
+
+    const { rows, } = await sql<{ applied: number; hashed: number }>`
+      select (select count(*) from kysely_migration) as applied, (select count(*) from migration_hashes) as hashed
+    `.execute(kysely,);
+
+    expect(rows[0]?.applied,).toBeGreaterThan(0,);
+    expect(rows[0]?.hashed,).toBe(rows[0]?.applied,);
   });
 });

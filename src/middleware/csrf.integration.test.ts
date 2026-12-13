@@ -105,7 +105,7 @@ async function dispatch(
 }
 
 describe("csrf integration — issuance path", () => {
-  test("GET with a session issues a Set-Cookie for the CSRF token when none is present", async () => {
+test("GET with a session issues a Set-Cookie for the CSRF token when none is present", async () => {
     const app = buildApp({ resolveSession: () => SESSION_A, },);
     const res = await dispatch(app, new Request("http://localhost/api/whoami",),);
     expect(res.status,).toBe(200,);
@@ -343,7 +343,7 @@ describe("csrf integration — production wiring (csrfPlugin + LL_COOKIE_SECURE)
   function buildWithOverride(cookieSecureOverride: boolean | undefined,) {
     return new Elysia()
       .derive(requestIdMiddleware(),)
-      // A session-bearing request: the issuance path only mints for one.
+// A session-bearing request: the issuance path only mints for one.
       .derive(() => ({ sessionId: "session-user-a" as string | null, }))
       .onBeforeHandle((ctx: any,) => {
         const decision = decideCsrf({
@@ -472,6 +472,21 @@ describe("csrf integration - Set-Cookie collision", () => {
     expect(cookies.some((c,) => c.startsWith("ll_token=secret",)),).toBe(true,);
     expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(true,);
   });
+
+  test("an exempt login POST keeps the auth cookie without an anonymous CSRF cookie", async () => {
+    const app = new Elysia();
+    applyCsrfPlugin(app, { secret: SECRET, enabled: true, },);
+    app.post("/api/auth/login", (ctx: any,) => {
+      ctx.set.headers["set-cookie"] = "ll_token=secret";
+      return new Response("logged-in", { status: 200, },);
+    },);
+
+    const res = await app.handle(new Request("http://localhost/api/auth/login", { method: "POST", },),);
+    expect(res.status,).toBe(200,);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c,) => c.startsWith("ll_token=secret",)),).toBe(true,);
+    expect(cookies.some((c,) => c.startsWith(`${CSRF_COOKIE}=`,)),).toBe(false,);
+  });
 });
 
 describe("csrf integration - single decision per request", () => {
@@ -489,7 +504,9 @@ describe("csrf integration - single decision per request", () => {
       },
     );
 
-    const app = new Elysia();
+    const app = new Elysia()
+      .derive(() => ({ sessionId: "session-decision" as string | null, }));
+
     applyCsrfPlugin(app, counted,);
     // A session-bearing request: the issuance path only mints for one.
     app.derive(() => ({ sessionId: "session-user-a", }));

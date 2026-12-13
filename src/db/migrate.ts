@@ -89,6 +89,16 @@ export async function getMigrationFiles(): Promise<Record<string, Migration>> {
 }
 
 /**
+ * Content hash of a migration's body (up + down). Uses the same sha256
+ * convention as the rest of the codebase (Bun.CryptoHasher).
+ * @param migration
+ * @returns hex digest
+ */
+export function migrationHash(migration: Migration,): string {
+  const body = `${migration.up?.toString() ?? ""}\n${migration.down?.toString() ?? ""}`;
+  return new Bun.CryptoHasher("sha256",).update(body,).digest("hex",);
+}
+/**
  * Fail-fast guard: reject databases whose applied migrations no longer exist
  * in src/db/migrations/.
  *
@@ -109,8 +119,7 @@ export async function assertMigrationsNotStale<DB,>(
     // kysely_migration is created/managed by the Migrator via raw SQL and is
     // not part of the typed DB schema, so query it with the sql template.
     const { rows, } = await sql<{ name: string }>`select name from kysely_migration`.execute(database,);
-    applied = [];
-    for (const row of rows) { applied.push(row.name,); }
+    applied = rows.map((row,) => row.name);
   } catch (error) {
     // Fresh database — the table does not exist until the first migration runs.
     // Any OTHER failure (locked DB, I/O error, permissions) must not be
@@ -122,25 +131,50 @@ export async function assertMigrationsNotStale<DB,>(
     applied = [];
   }
 
+  // Old databases have no hash column yet: runMigrations adds it and
+  // backfills the values after the migrator finishes. Until then this is a
+  // name-only check — no false positives from missing hashes.
+  let stored = new Map<string, string | null>();
+  try {
+    const { rows, } = await sql<{ name: string; hash: string | null }>`select name, hash from kysely_migration`.execute(
+      database,
+    );
+
+    stored = new Map(rows.map((row,) => [row.name, row.hash,]),);
+  } catch {
+    // Name-only fallback — nothing stored to compare.
+  }
+
   const missing: string[] = [];
+  const changed: string[] = [];
   for (const name of applied) {
-    if (!(name in migrations)) { missing.push(name,); }
+    if (!(name in migrations)) {
+      missing.push(name,);
+      continue;
+    }
+
+    const oldHash = stored.get(name,);
+    if (oldHash != null && oldHash !== migrationHash(migrations[name]!,)) {
+      changed.push(name,);
+    }
   }
 
   missing.sort((a, b,) => a.localeCompare(b,));
-  if (missing.length === 0) { return; }
+  changed.sort((a, b,) => a.localeCompare(b,));
+  if (missing.length === 0 && changed.length === 0) { return; }
 
   const log = getLogger().child({ module: "migrate", },);
+  const all = [...missing, ...changed,];
   log.error(
-    `Stale migrations detected: ${missing.length} applied migration(s) no longer exist in src/db/migrations/`,
+    `Stale migrations detected: ${all.length} applied migration(s) no longer match src/db/migrations/`,
     undefined,
-    { missing, },
+    { missing, changed, },
   );
 
   throw new Error(
-    `Database has ${missing.length} applied migration(s) missing from src/db/migrations/:\n${
-      Array.from(missing, (name,) => `  - ${name}`,).join("\n",)
-    }\n\nThis local database predates the 14-file consolidated baseline; its applied\nmigration names no longer exist.` +
+    `Database has ${all.length} applied migration(s) missing or changed in src/db/migrations/:\n` +
+      Array.from(all, (name,) => `  - ${name}`,).join("\n",) +
+      `\n\nThis local database predates the current baseline (or an applied migration body changed);` +
       `\nRecovery: export any data you need, recreate the DB (db:reinit), then import.`,
   );
 }
