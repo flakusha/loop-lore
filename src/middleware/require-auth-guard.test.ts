@@ -153,9 +153,9 @@ describe("isAllowlisted", () => {
     expect(isAllowlisted("HEAD", "/api/worlds", null,),).toBe(false,);
     expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", null,),).toBe(false,);
     expect(isAllowlisted("HEAD", "/api/chats", null,),).toBe(false,);
-    // /api/admin/build-id is no longer publicly allowlisted (guard requires admin.system)
-    expect(isAllowlisted("GET", "/api/admin/build-id", null,),).toBe(false,);
-    expect(isAllowlisted("HEAD", "/api/admin/build-id", null,),).toBe(false,);
+    // /api/admin/build-id is exact-allowlisted (dev behavior): HEAD follows GET.
+    expect(isAllowlisted("GET", "/api/admin/build-id", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/api/admin/build-id", null,),).toBe(true,);
   });
 
   test("denies guarded routes for anonymous callers", () => {
