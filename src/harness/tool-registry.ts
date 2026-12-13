@@ -21,6 +21,7 @@
 import { SKILLS, skillsTool, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
+import { ASK_USER, askUserTool, } from "./ask-user-tool";
 import { AST_GREP_BINARY, } from "./ast-grep-executor";
 import {
   AST_GREP_REWRITE,
@@ -187,6 +188,16 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     discoveryOnly: false,
     vendor: null,
   },
+  {
+    name: ASK_USER,
+    domain: "interaction",
+    cost: "free",
+    sideEffects: "none",
+    minRole: ChatParticipantRole.Guest,
+    requiresExternalTools: false,
+    discoveryOnly: false,
+    vendor: null,
+  },
 ];
 
 /** Filter inputs shared by registry queries. */
@@ -265,6 +276,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [SKILLS]: skillsTool,
   [MEMORY_RECALL]: memoryRecallTool,
   [MEMORY_REMEMBER]: memoryRememberTool,
+  [ASK_USER]: askUserTool,
 };
 
 export { toolsForWorktree, } from "./worktree-tools";

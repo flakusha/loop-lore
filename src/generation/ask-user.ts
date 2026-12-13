@@ -144,3 +144,6 @@ export class AskUserContract {
     return this.outbox.splice(0,);
   }
 }
+
+/** The process-owned instance shared by the tool handler and answer delivery. */
+export const askUserContract = new AskUserContract();

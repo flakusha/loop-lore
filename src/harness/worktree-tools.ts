@@ -9,6 +9,7 @@
 import { createSkillsTool, SKILLS, } from "../agents/skills/tool";
 import type { McpServerEntry, } from "../config/schema";
 import type { ToolDefinition, } from "../plugins/types";
+import { ASK_USER, askUserTool, } from "./ask-user-tool";
 import {
   AST_GREP_REWRITE,
   AST_GREP_SEARCH,
@@ -45,6 +46,7 @@ export function toolsForWorktree(
     [SKILLS, createSkillsTool({ root, },),],
     [MEMORY_RECALL, memoryRecallTool,],
     [MEMORY_REMEMBER, memoryRememberTool,],
+    [ASK_USER, askUserTool,],
   ];
 
   return built.filter(([name,],) => visible.has(name,)).map(([, tool,],) => tool);

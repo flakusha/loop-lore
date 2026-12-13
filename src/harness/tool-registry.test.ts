@@ -15,6 +15,7 @@ import type { McpConfig, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { MAX_MCP_TOOLS, } from "../integrations/mcp/client";
 import type { ToolDefinition, } from "../plugins/types";
+import { ASK_USER, } from "./ask-user-tool";
 import { AST_GREP_SEARCH, } from "./ast-grep-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import { CTX_CALL, RTK_RUN, } from "./external-tools";
@@ -55,7 +56,7 @@ describe("tool registry filtering", () => {
     expect(names("member",).length,).toBe(TOOL_REGISTRY.length,);
     // Write tools declare minRole member: a guest is denied them even with
     // an explicit allowWrite grant; read-only entries stay guest-visible.
-    expect(names("guest",),).toEqual(["rtk_run", "web_search", "ast_grep_search", "skills",],);
+    expect(names("guest",),).toEqual(["rtk_run", "web_search", "ast_grep_search", "skills", "ask_user",],);
     expect(names("guest",),).not.toContain("memory_recall",);
     expect(names("guest",),).not.toContain("memory_remember",);
     expect(names("guest",),).not.toContain("ctx_call",);
@@ -193,6 +194,7 @@ describe("worktree tool factory", () => {
       "skills",
       "memory_recall",
       "memory_remember",
+      "ask_user",
     ],);
 
     await tools[0]!.handler({ argv: ["status",], },);
@@ -224,12 +226,13 @@ describe("worktree tool factory", () => {
       "skills",
       "memory_recall",
       "memory_remember",
+      "ask_user",
     ],);
   });
 
   test("defaults to read-only: write tools need an explicit grant", () => {
     const names = toolsForWorktree("/srv/worktree", {},).map((tool,) => tool.name);
-    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS,],);
+    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS, ASK_USER,],);
     expect(names,).not.toContain(CTX_CALL,);
   });
 });

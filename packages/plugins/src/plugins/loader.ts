@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
-
 // size-allow: 360
 // Cohesive loader module: scan, single load + rollback, approval state,
 // dispatch, shutdown.
-
 /**
  * Plugin Loader — Scans plugin directories, loads manifests, calls lifecycle hooks
  *
@@ -12,29 +10,29 @@
  * Shutdown: reverse order (local → community → core).
  * @module plugin-loader
  */
-
-import { readdirSync, existsSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
-import type { Kysely, } from "kysely";
-import { PluginStatus } from "../../../../src/db/enums";
 import type { DB, } from "../../../../src/db/schema";
+import type { Kysely, } from "kysely";
 import type { PluginLogger, PluginManifest, PluginOrigin } from "./types";
-import { registry } from "./registry";
-import { normalizePluginRoutePath, } from "./registry-policy";
-import { mergePluginConfig } from "./config-merge";
-import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
-import { checkRouteAccess, type PluginCaller, } from "./route-access";
-import { warnOnInvalidManifest, } from "./manifest-validator";
-import { warnIfAccessFieldsAreInert, type LoadAllPluginsOpts, } from "./solo-mode-warning";
 import type { TranslatorFn, } from "../../../../src/i18n/types";
-import { getLogger } from "../../../../src/logger";
-import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
+import { PluginStatus } from "../../../../src/db/enums";
+import { askUserTool, } from "../../../../src/harness/ask-user-tool";
 import { characterCreationTool, } from "../../../../src/generation/tools/create-character";
-import { worldCreationTool, } from "../../../../src/generation/tools/create-world";
-import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
+import { checkRouteAccess, type PluginCaller, } from "./route-access";
+import { defaultPluginStatus, readStoredPluginConfig, resolveStoredPluginConfig, } from "./config-store";
+import { getLogger } from "../../../../src/logger";
+import { isAbsolute, join } from "node:path";
 import { itemCreationTool, } from "../../../../src/generation/tools/create-item";
+import { locationCreationTool, } from "../../../../src/generation/tools/create-location";
+import { mergePluginConfig } from "./config-merge";
+import { normalizePluginRoutePath, } from "./registry-policy";
 import { optInExternalTools, } from "../../../../src/harness/web-tools";
+import { readdirSync, existsSync } from "node:fs";
+import { registry } from "./registry";
 import { skillsTool, } from "../../../../src/agents/skills/tool";
+import { warnIfAccessFieldsAreInert, type LoadAllPluginsOpts, } from "./solo-mode-warning";
+import { warnOnInvalidManifest, } from "./manifest-validator";
+import { worldCreationTool, } from "../../../../src/generation/tools/create-world";
+import { writeMemoryNoteTool, } from "../../../../src/generation/tools/write-memory-note";
 
 /** Ordered list of plugin names for shutdown (reverse) */
 const loadOrder: string[] = [];
@@ -111,6 +109,7 @@ export async function loadAllPlugins(
     locationCreationTool,
     itemCreationTool,
     skillsTool,
+    askUserTool,
   ];
   coreTools.push(...optInExternalTools(),);
   registry.addTools("core", coreTools,);
