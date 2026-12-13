@@ -59,7 +59,7 @@ SQLite file-locking is unsafe over network filesystems (NFS, EFS, shared contain
 | -------- | -- | ------- | --------- | ----- |
 | Local solo | A | SQLite | 1 (Bun process) | ✅ |
 | Single container / binary | B | SQLite | 1 | ✅ |
-| Docker Compose | C | Postgres (planned) | 1 app + 1 PG | 🔜 planned |
+| Docker Compose | C | SQLite (`app_data` volume) | 1 app + Caddy | ✅ |
 | Reverse proxy + N app | D | Postgres (planned) | N app + 1 PG (or pooler) | 🔜 planned |
 | Kubernetes | E | Postgres (StatefulSet or managed) — planned | N replicas + Ingress | 🔜 planned |
 

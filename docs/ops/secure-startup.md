@@ -30,10 +30,10 @@ removed.
 ## Pre-flight checklist
 
 - [ ] **1. Pick the TLS topology — proxy termination (canonical) vs direct TLS.**
-      Proxy: set `DOMAIN`, `ACME_EMAIL`, `POSTGRES_PASSWORD`, then
+      Proxy: set `DOMAIN` and `ACME_EMAIL`, then
       `docker compose -f deploy/docker-compose.yml up -d`
-      (`deploy/docker-compose.yml:7-11,20-21,64-70`); Caddy publishes only
-      80/443 (`:16-18`) and the app publishes no ports (`:32-34`), terminating
+      (`deploy/docker-compose.yml:9-13,23-24`); Caddy publishes only
+      80/443 (`:20-21`) and the app publishes no ports (`:36-37`), terminating
       TLS at `deploy/Caddyfile:18-43`. Direct TLS (no proxy): set `TLS_KEY` /
       `TLS_CERT` to CA-issued PEM (`env-map.ts:129-130`; paths re-anchored per
       `instance-path.ts:44-51`); HTTPS listens on `server.httpsPort` /
@@ -60,7 +60,7 @@ removed.
       (`packages/core/src/config/sections/auth.ts:6-22`). Set
       `AUTH_REQUIRED=true`, `AUTH_REGISTRATION_OPEN=false`,
       `DEMO_AUTO_SETUP=false` (`env-map.ts:134,138,142`). The compose stack sets
-      `AUTH_REQUIRED=true` (`deploy/docker-compose.yml:38`) but does not turn
+      `AUTH_REQUIRED=true` (`deploy/docker-compose.yml:39`) but does not turn
       off registration or demo setup — add those explicitly.
 
 - [ ] **4. Cookie `Secure` override and derived default.** For both `ll_token`
@@ -71,14 +71,14 @@ removed.
       `src/routes/auth/shared.ts:105-123`). With no override and no TLS,
       `Secure` is emitted only for `NODE_ENV=production`; configuring TLS makes
       it the default even outside production. Compose sets it explicitly
-      (`deploy/docker-compose.yml:42-46`); do not rely on `NODE_ENV` alone.
+      (`deploy/docker-compose.yml:43-47`); do not rely on `NODE_ENV` alone.
 
 - [ ] **5. `trustProxy` and `publicOrigin`.** Set `SERVER_TRUST_PROXY=1` so
       `X-Forwarded-*` is honored, and
       `SERVER_PUBLIC_ORIGIN=https://<domain>` for nodeinfo/self-referential
       URLs and the MCP Origin/Host allowlist (`env-map.ts:131-132`,
       `docs/ops/bare-metal/network.md:120-127`, `deploy/Caddyfile:41-42`,
-      `deploy/docker-compose.yml:40-41`). Defaults are `trustProxy=false`
+      `deploy/docker-compose.yml:41-42`). Defaults are `trustProxy=false`
       and empty `publicOrigin` (`packages/core/src/config/sections/server.ts:15`,
       `env-map.ts:131-132`); wildcard binds or MCP answer 503 without an
       origin (audit §1e). Forward `X-Forwarded-Proto`/`X-Forwarded-Host` at the

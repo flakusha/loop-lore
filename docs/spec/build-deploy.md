@@ -97,7 +97,7 @@ non-root user, data volume at `/app/loop-lore-data`). Build and run:
 
 ```bash
 docker build -t loop-lore:latest .
-# See deploy/docker-compose.yml for the full stack (Caddy TLS + app + Postgres)
+# See deploy/docker-compose.yml for the full stack (Caddy TLS + app; SQLite on app_data)
 ```
 
 ### Option C: Reverse proxy (multi-user production)
@@ -106,7 +106,7 @@ Production topology with three tiers:
 
 1. **Caddy** (automatic HTTPS via ACME, security headers) receives client traffic
 2. **Bun** (dynamic API routes, session management, WebSocket connections) processes application logic
-3. **Postgres** (persistent data, concurrent writes, cross-session consistency) stores all state
+3. **SQLite** (`bun:sqlite`, inside the app container on the `app_data` volume) stores all state — the runtime has no Postgres dialect; `db.type=postgres`/`db.url` are accepted by config but ignored
 
 Caddy handles (see `deploy/Caddyfile` + `deploy/docker-compose.yml`):
 
@@ -129,10 +129,10 @@ Bun handles:
 - Session management
 - WebSocket connections
 
-Postgres handles:
+SQLite handles:
 
-- Persistent data
-- Concurrent writes
+- Persistent data (single file on the `app_data` volume)
+- Concurrent writes (serialized by the one app process)
 - Cross-session consistency
 
 ## Environment Configuration
@@ -174,12 +174,13 @@ fails until that toggle is flipped).
 
 ## Docker Compose (Production Template)
 
-Canonical file: `deploy/docker-compose.yml` (Caddy + app + Postgres).
+Canonical file: `deploy/docker-compose.yml` (Caddy + app; SQLite on the
+`app_data` volume — no Postgres service, the runtime ignores `db.type`/`db.url`).
 Start with:
 
 ```bash
 DOMAIN=lore.example.com ACME_EMAIL=admin@example.com \
-  POSTGRES_PASSWORD=<secret> docker compose -f deploy/docker-compose.yml up -d
+  docker compose -f deploy/docker-compose.yml up -d
 ```
 
 

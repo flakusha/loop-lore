@@ -270,7 +270,7 @@ path from `LOOP_LORE_DB_PATH` or the per-instance state dir. See
 
 ## Docker
 
-Container image at repo-root `Dockerfile` (multi-stage); full stack (Caddy TLS + app + Postgres) in `deploy/docker-compose.yml`. See [`spec/build-deploy.md`](../spec/build-deploy.md).
+Container image at repo-root `Dockerfile` (multi-stage); full stack (Caddy TLS + app; SQLite on the `app_data` volume) in `deploy/docker-compose.yml`. See [`spec/build-deploy.md`](../spec/build-deploy.md).
 
 ```bash
 docker build -t loop-lore:latest .
