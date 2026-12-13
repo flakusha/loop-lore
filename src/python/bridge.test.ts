@@ -158,6 +158,24 @@ test("run executes in the workdir under its root", async () => {
   expect(result.stdout.trim(),).toBe(workdir,);
 });
 
+test("run resolves a relative workdir against its root, not the process cwd", async () => {
+  const stub = resolve(writeStub("pwd-relative.sh", `pwd`,),);
+  const recipe = resolve(writeRecipe(),);
+  const root = resolve(dir,);
+  mkdirSync(join(dir, "sub",), { recursive: true, },);
+  const expected = resolve(root, "sub",);
+
+  const relative = await runPythonJob({ scriptPath: recipe, workdir: "sub", root, binary: stub, },);
+  expect(relative.ok,).toBe(true,);
+  if (!relative.ok) { return; }
+  expect(relative.stdout.trim(),).toBe(expected,);
+
+  const absolute = await runPythonJob({ scriptPath: recipe, workdir: expected, root, binary: stub, },);
+  expect(absolute.ok,).toBe(true,);
+  if (!absolute.ok) { return; }
+  expect(absolute.stdout.trim(),).toBe(expected,);
+});
+
 test("run refuses a non-python recipe without spawning", async () => {
   const result = await runPythonJob({ scriptPath: join(dir, "job.txt",), binary: join(dir, "never.sh",), },);
   expect(result,).toEqual({ ok: false, status: "invalid", message: "recipe must be a .py file", },);

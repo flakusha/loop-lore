@@ -66,7 +66,7 @@ export type PythonProbe =
 export interface PythonJobSpec {
   scriptPath: string;
   params?: Record<string, unknown>;
-  /** Working dir for the child; when given, `root` is required, the dir must stay under it, and `scriptPath`/`binary` should be absolute (the child resolves relatives against the workdir). */
+  /** Working dir for the child; when given, `root` is required, the dir must stay under it, a relative workdir resolves against `root` (the path validated), and `scriptPath`/`binary` should be absolute (the child resolves relatives against the workdir). */
   workdir?: string;
   /** Operator-configured root the workdir is confined to. */
   root?: string;
@@ -375,11 +375,12 @@ export async function runPythonJob(spec: PythonJobSpec,): Promise<PythonJobResul
       tempDir = await fsPromises.mkdtemp(join(appTmpRoot("python",), "loop-lore-python-",),);
       const executedPath = join(tempDir, "recipe.py",);
       await fsPromises.writeFile(executedPath, recipe,);
+      const cwd = spec.root && spec.workdir !== undefined ? resolve(spec.root, spec.workdir,) : spec.workdir;
       const out = await runProcess(
         [binary, executedPath, "--", serialized.value,],
         timeoutMs,
         digest(recipe,),
-        spec.workdir,
+        cwd,
       );
 
       if (out.spawnError) {
