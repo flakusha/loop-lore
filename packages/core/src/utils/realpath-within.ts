@@ -8,21 +8,30 @@
  * `resolveReal` resolves a path to its real (symlink-free) absolute form.
  * When the path itself does not exist (the create case), it walks up to the
  * nearest existing ancestor, realpaths that, and re-appends the
- * still-missing tail — tail components cannot be symlinks because they do
- * not exist, while an intermediate directory symlink IS resolved and can
+ * still-missing tail — an intermediate directory symlink IS resolved and can
  * therefore be caught by a containment check.
  *
- * `realpathSync` is imported as a static named import: as probed and
- * documented in `src/assistant/guard/sandbox.ts`, such an import binds the
- * function at module-link time, before the guard sandbox can patch the
- * `node:fs` module objects, so this helper always sees the native realpath
- * regardless of module load order and cannot recurse through the sandbox's
- * own fs interceptors.
+ * A DANGLING symlink (the link node exists, its target does not) is the one
+ * case realpath cannot resolve: the link is re-appended verbatim, so a
+ * containment check sees the link path while the OS writes through the link
+ * to the target. `resolveReal` therefore chases such a link explicitly —
+ * target included, even when the target is missing — so the result is the
+ * path the OS would really use.
+ *
+ * `realpathSync`, `lstatSync` and `readlinkSync` are imported as static
+ * named imports: as probed and documented in `src/assistant/guard/sandbox.ts`,
+ * such an import binds the function at module-link time, before the guard
+ * sandbox can patch the `node:fs` module objects, so this helper always sees
+ * the native calls regardless of module load order and cannot recurse through
+ * the sandbox's own fs interceptors.
  *
  * @module realpath-within
  */
-import { realpathSync, } from "node:fs";
-import { basename, dirname, join, resolve, sep, } from "node:path";
+import { lstatSync, readlinkSync, realpathSync, } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve, sep, } from "node:path";
+
+/** Symlink hops one resolution may follow before it gives up (deny). */
+const MAX_SYMLINK_HOPS = 40;
 
 /**
  * Resolve a path to its real (symlink-free) absolute form.
@@ -33,34 +42,92 @@ import { basename, dirname, join, resolve, sep, } from "node:path";
  * @returns The real absolute path, or null on failure.
  */
 export function resolveReal(input: string,): string | null {
+  return resolveRealFrom(input, 0,);
+}
+
+/**
+ * Resolve with a hop budget: every chased symlink costs one hop, so a link
+ * loop cannot spin forever.
+ * @param input - Path to resolve.
+ * @param depth - Symlink hops already spent.
+ * @returns The real absolute path, or null on failure.
+ */
+function resolveRealFrom(input: string, depth: number,): string | null {
+  if (depth > MAX_SYMLINK_HOPS) { return null; }
+
   const absolute = resolve(input,);
   try {
     return realpathSync(absolute,);
   } catch {
-    // Walk up to the nearest existing ancestor, realpath it, then re-append
-    // the (still-missing) tail. Any resolution error denies.
-    let current = absolute;
-    const tail: string[] = [];
-    while (true) {
-      const parent = dirname(current,);
-      if (parent === current) {
-        try {
-          return realpathSync(current,);
-        } catch {
-          return null;
-        }
-      }
+    // The path itself does not exist (or cannot be resolved): walk up to the
+    // nearest existing ancestor and re-append the missing tail.
+    return resolveFromAncestor(absolute, depth,);
+  }
+}
 
-      tail.unshift(basename(current,),);
-      current = parent;
+/**
+ * Walk up to the nearest existing ancestor, realpath it, and re-append the
+ * still-missing tail below it.
+ * @param absolute - The absolute path to resolve.
+ * @param depth - Symlink hops already spent.
+ * @returns The real absolute path, or null on failure.
+ */
+function resolveFromAncestor(absolute: string, depth: number,): string | null {
+  let current = absolute;
+  const tail: string[] = [];
+  while (true) {
+    const parent = dirname(current,);
+    if (parent === current) {
       try {
-        const realParent = realpathSync(current,);
-        return tail.length === 0 ? realParent : join(realParent, ...tail,);
+        return resolveTail(realpathSync(current,), tail, depth,);
       } catch {
-        // keep walking up
+        return null;
       }
     }
+
+    tail.unshift(basename(current,),);
+    current = parent;
+    try {
+      const realParent = realpathSync(current,);
+      return resolveTail(realParent, tail, depth,);
+    } catch {
+      // keep walking up
+    }
   }
+}
+
+/**
+ * Re-append a still-missing tail to a real ancestor, resolving a symlink
+ * that sits at the head of the tail.
+ *
+ * A missing tail component cannot be a symlink — except when the link node
+ * exists and its target does not (a dangling link). Realpath cannot resolve
+ * such a link, so the tail would be re-appended verbatim and the link would
+ * escape the containment check. Here the link is chased explicitly.
+ * @param realBase - Real path of the nearest existing ancestor.
+ * @param tail - The still-missing components below that ancestor.
+ * @param depth - Symlink hops already spent.
+ * @returns The real path of the tail, or null when it cannot be resolved.
+ */
+function resolveTail(realBase: string, tail: string[], depth: number,): string | null {
+  const [head, ...rest] = tail;
+  if (head === undefined) { return realBase; }
+
+  const candidate = join(realBase, head,);
+  let link: string | null = null;
+  try {
+    if (lstatSync(candidate,).isSymbolicLink()) { link = readlinkSync(candidate,); }
+  } catch {
+    // The tail component is missing (the create case): nothing to chase.
+    return join(realBase, ...tail,);
+  }
+
+  if (link === null) { return join(realBase, ...tail,); }
+
+  // A dangling link: the target is where the OS ends up when it writes
+  // through the link, so the target is what the containment check must see.
+  const target = isAbsolute(link,) ? resolve(link,) : resolve(realBase, link,);
+  return resolveRealFrom(join(target, ...rest,), depth + 1,);
 }
 
 /**

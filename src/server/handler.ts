@@ -7,15 +7,12 @@ import type { TranslatorFn, } from "../i18n/types";
 import { isWriteBlocked, safeModeResponse, } from "../integrity/safe-mode";
 import { getIntegrityState, } from "../integrity/state";
 import type { getLogger, } from "../logger";
-import { DynamicResponsePolicy, ResponseHeaderPolicy, } from "../middleware";
 import { generateNonce, } from "../middleware/csp-nonce";
-import type { HandleResolver, } from "../middleware/handle-resolver";
-import { createHandleResolver, } from "../middleware/handle-resolver";
 import { applyRequestId, resolveRequestId, } from "../middleware/request-id";
 import { dispatchPluginRoute, type PluginCaller, } from "../plugins";
 import { applyDeprecationHeaders, } from "../routes/middleware/deprecation-headers";
 import { governanceAfterHook, governanceBeforeHook, } from "../routes/v1/governance";
-import { scoreRequestSignals, } from "./request-heuristics";
+import { createResponsePolicy, type ResponsePolicy, } from "./response-policy";
 import type { TerminalSocketData, } from "./terminal-ws";
 
 /**
@@ -44,13 +41,8 @@ export function createRequestHandler(
   config: ReturnType<typeof loadConfig>,
   logger: ReturnType<typeof getLogger>,
   database?: ReturnType<typeof getDatabase>,
+  policy: ResponsePolicy = createResponsePolicy(config, logger, database,),
 ): (request: Request,) => Promise<Response> {
-  const headerPolicy = new ResponseHeaderPolicy(config.headers, {
-    trustProxy: config.server.trustProxy === true,
-  },);
-
-  const dynamicPolicy = new DynamicResponsePolicy(config.dynamicResponse, logger,);
-  const handleResolver = database ? createHandleResolver(database,) : null;
   return async (request: Request,): Promise<Response> => {
     const requestId = resolveRequestId(request.headers,);
     const startMs = performance.now();
@@ -70,22 +62,11 @@ export function createRequestHandler(
     }
 
     let response = await app.fetch(taggedRequest,);
-    response.headers.set("X-Request-Id", requestId,);
-    response = await dynamicPolicy.apply({ request: taggedRequest, response, },);
-    response = headerPolicy.apply({ request: taggedRequest, response, },);
+    response = await policy.apply(taggedRequest, response, requestId,);
 
-    void logAccess({
-      logger,
-      handleResolver,
-      request: taggedRequest,
-      response,
-      requestId,
-      startMs,
-    },).catch((err,) => {
-      // Access logging is best-effort; never let its rejection (e.g. the
-      // handle resolver's cache miss path) surface as an unhandled rejection.
-      logger.warn("access log failed", { error: String(err,), },);
-    },);
+    // Access logging is best-effort; never let its rejection (e.g. the
+    // handle resolver's cache miss path) surface as an unhandled rejection.
+    policy.log(taggedRequest, response.status, requestId, startMs,);
 
     return response;
   };
@@ -108,67 +89,32 @@ export async function handleTerminalUpgradeRequest(
     handleTerminalUpgrade: (
       request: Request,
       server: Bun.Server<TerminalSocketData>,
+      headers: Headers,
     ) => Promise<Response | undefined>;
   },
+  policy: ResponsePolicy,
 ): Promise<Response | undefined> {
-  if (getIntegrityState().safeMode) { return safeModeResponse(); }
+  const requestId = resolveRequestId(request.headers,);
+  const startMs = performance.now();
 
-  return gateway.handleTerminalUpgrade(request, server,);
-}
-
-interface LogAccessOpts {
-  logger: ReturnType<typeof getLogger>;
-  handleResolver: HandleResolver | null;
-  request: Request;
-  response: Response;
-  requestId: string;
-  startMs: number;
-}
-
-/**
- * @param opts
- */
-async function logAccess(opts: LogAccessOpts,): Promise<void> {
-  const { logger, handleResolver, request, response, requestId, startMs, } = opts;
-  const url = new URL(request.url,);
-  const userId = request.headers.get("x-user-id",);
-  const handle = userId && handleResolver ? await handleResolver.resolve(userId,) : null;
-  const durationMs = Math.round(performance.now() - startMs,);
-  const severity = response.status >= 500 ? "error" : response.status >= 400 ? "warn" : "info";
-
-  const heuristic = scoreRequestSignals(url.pathname, request.headers,);
-
-  const entry = {
-    module: "http",
-    requestId,
-    method: request.method,
-    path: url.pathname,
-    status: response.status,
-    durationMs,
-    userId,
-    handle,
-    ...(heuristic.signals.length === 0
-      ? {}
-      : { heuristic: { score: heuristic.score, signals: heuristic.signals, }, }),
-  };
-
-  try {
-    switch (severity) {
-      case "error":
-        logger.error("http access", undefined, entry,);
-        break;
-      case "warn":
-        logger.warn("http access", entry,);
-        break;
-      default:
-        logger.info("http access", entry,);
-    }
-  } catch {
-    // Logger may be torn down during shutdown — fall back silently.
+  if (getIntegrityState().safeMode) {
+    const refusal = await policy.apply(request, safeModeResponse(), requestId,);
+    policy.log(request, refusal.status, requestId, startMs,);
+    return refusal;
   }
+
+  const result = await gateway.handleTerminalUpgrade(request, server, policy.handshakeHeaders(request, requestId,),);
+  if (result === undefined) {
+    // The handshake succeeded: Bun answers 101 with the headers we handed over.
+    policy.log(request, 101, requestId, startMs,);
+    return undefined;
+  }
+
+  const response = await policy.apply(request, result, requestId,);
+  policy.log(request, response.status, requestId, startMs,);
+  return response;
 }
 
-/** */
 export interface HandleApiRequestOpts {
   request: Request;
   database: ReturnType<typeof getDatabase>;

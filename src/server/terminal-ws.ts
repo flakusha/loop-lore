@@ -19,6 +19,7 @@ import { requirePermission, } from "../middleware/permissions";
 import type { RequestContext, } from "../middleware/types";
 import { isWithin, } from "../utils/is-within";
 import { parseIntOr, } from "../utils/parse-number";
+import { resolveReal, } from "../utils/realpath-within";
 import {
   buildTerminalSpawnRecord,
   clampDimension,
@@ -47,8 +48,10 @@ interface TerminalSession {
 /** Data attached at upgrade; mutated with the live session in open(). */
 export interface TerminalSocketData {
   userId: string | null;
-  /** Absolute, containment-checked file the $EDITOR opens. */
+  /** Absolute, resolved and containment-checked file the $EDITOR opens. */
   file: string;
+  /** Resolved repo root: the base the exec-log record is relative to. */
+  rootDir: string;
   editor: string;
   cols: number;
   rows: number;
@@ -78,7 +81,11 @@ export interface TerminalGatewayDeps {
  */
 export function createTerminalGateway(deps: TerminalGatewayDeps,): {
   websocket: Bun.WebSocketHandler<TerminalSocketData>;
-  handleTerminalUpgrade: (request: Request, server: Bun.Server<TerminalSocketData>,) => Promise<Response | undefined>;
+  handleTerminalUpgrade: (
+    request: Request,
+    server: Bun.Server<TerminalSocketData>,
+    headers: Headers,
+  ) => Promise<Response | undefined>;
 } {
   const log = deps.logger.child({ module: "terminal-ws", },);
   const featureDetect = deps.featureDetect ?? ((): boolean => typeof Bun.Terminal === "function");
@@ -145,7 +152,7 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
         const proc = Bun.spawn([editor, file,], { terminal, cwd: deps.rootDir, },);
         ws.data.session = { terminal, proc, idleTimer: null, closed: false, };
         appendExecLog(
-          buildTerminalSpawnRecord({ editor, file, rootDir: deps.rootDir, pid: proc.pid ?? null, userId, },),
+          buildTerminalSpawnRecord({ editor, file, rootDir: ws.data.rootDir, pid: proc.pid ?? null, userId, },),
         );
 
         log.info("terminal PTY spawned", { editor, file, pid: proc.pid, userId, },);
@@ -199,7 +206,7 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
         killSession(ws,);
       },
     },
-    async handleTerminalUpgrade(request, server,) {
+    async handleTerminalUpgrade(request, server, headers,) {
       const upgradeHeader = request.headers.get("upgrade",)?.toLowerCase();
       if (upgradeHeader !== "websocket") {
         return textResponse(426, "WebSocket upgrade required",);
@@ -258,8 +265,12 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
         return textResponse(400, "Missing ?path=<repo-relative file>",);
       }
 
-      const file = resolve(deps.rootDir, requestedPath,);
-      if (!isWithin(deps.rootDir, file,)) {
+      // Resolve BEFORE the containment check: a symlink inside the root can
+      // point outside it, and the editor would then write through it. The
+      // resolved path is what the PTY opens and what the exec log records.
+      const resolvedRoot = resolveReal(deps.rootDir,);
+      const resolvedFile = resolveReal(resolve(deps.rootDir, requestedPath,),);
+      if (resolvedRoot === null || resolvedFile === null || !isWithin(resolvedRoot, resolvedFile,)) {
         return textResponse(400, "Path escapes the repository root",);
       }
 
@@ -280,12 +291,14 @@ export function createTerminalGateway(deps: TerminalGatewayDeps,): {
       const upgraded = server.upgrade(request, {
         data: {
           userId,
-          file,
+          file: resolvedFile,
+          rootDir: resolvedRoot,
           editor,
           cols,
           rows,
           session: { terminal: null, proc: null, idleTimer: null, closed: false, },
         },
+        headers,
       },);
 
       return upgraded ? undefined : textResponse(400, "WebSocket upgrade failed",);

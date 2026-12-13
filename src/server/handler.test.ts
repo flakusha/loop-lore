@@ -34,9 +34,47 @@ import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import { createApp, } from "../elysia-app";
 import { enterSafeMode, resetIntegrityState, } from "../integrity/state";
+import { createLogger, } from "../logger";
 import { registry, } from "../plugins";
 import { createTestDb, } from "../test-utils/create-test-db";
 import { handleApiRequest, handleTerminalUpgradeRequest, } from "./handler";
+import { createResponsePolicy, } from "./response-policy";
+
+/** Minimal config for the response policy: only the fields it reads. */
+const policyConfig = {
+  headers: {
+    enabled: true,
+    referrerPolicy: "strict-origin-when-cross-origin",
+    xContentTypeOptions: true,
+    xFrameOptions: "DENY",
+    permissionsPolicy: "geolocation=()",
+    csp: { enabled: false, },
+    crossOriginOpenerPolicy: null,
+    crossOriginEmbedderPolicy: null,
+    crossOriginResourcePolicy: "cross-origin",
+    timingAllowOrigin: "",
+    immutableHashedAssets: false,
+    linkPreload: [],
+    acceptClientHints: [],
+    saveData: false,
+    earlyHints: { enabled: false, },
+    reportingEndpoints: {},
+    nel: null,
+    hsts: { enabled: false, maxAge: 31536000, includeSubDomains: true, preload: false, },
+  },
+  server: { trustProxy: false, },
+  dynamicResponse: {
+    enabled: false,
+    minify: false,
+    validate: false,
+    compress: false,
+    compressAlgorithm: "auto",
+    compressThreshold: 512,
+  },
+} as unknown as Config;
+
+/** The shared policy the server wires into BOTH request paths. */
+const upgradePolicy = createResponsePolicy(policyConfig, createLogger({ level: "error", },),);
 
 /** Registered with its versioned path — the shape plugin routes keep. */
 const VERSIONED_PATH = "/api/v1/handler-fixture/thing";
@@ -188,7 +226,12 @@ describe("handleTerminalUpgradeRequest", () => {
     const calls: string[] = [];
     enterSafeMode("test",);
     try {
-      const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(new Response("up",), calls,),);
+      const res = await handleTerminalUpgradeRequest(
+        request,
+        server,
+        fakeGateway(new Response("up",), calls,),
+        upgradePolicy,
+      );
 
       expect(res?.status,).toBe(503,);
       expect(calls,).toEqual([],);
@@ -200,17 +243,43 @@ describe("handleTerminalUpgradeRequest", () => {
   test("outside safe mode the gateway result passes through", async () => {
     const calls: string[] = [];
     const gatewayResponse = new Response("up", { status: 200, },);
-    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(gatewayResponse, calls,),);
+    const res = await handleTerminalUpgradeRequest(
+      request,
+      server,
+      fakeGateway(gatewayResponse, calls,),
+      upgradePolicy,
+    );
 
-    expect(res,).toBe(gatewayResponse,);
+    expect(await res?.text(),).toBe("up",);
+    expect(res?.headers.get("X-Request-Id",),).toBeTruthy();
+    expect(res?.headers.get("X-Content-Type-Options",),).toBe("nosniff",);
     expect(calls,).toEqual(["upgrade",],);
   });
 
   test("a gateway decline (undefined) passes through unchanged", async () => {
     const calls: string[] = [];
-    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(undefined, calls,),);
+    const res = await handleTerminalUpgradeRequest(request, server, fakeGateway(undefined, calls,), upgradePolicy,);
 
     expect(res,).toBeUndefined();
+    expect(calls,).toEqual(["upgrade",],);
+  });
+
+  test("the handshake carries the policy headers and the request id", async () => {
+    const calls: string[] = [];
+    const seen: Headers[] = [];
+    const gateway = {
+      handleTerminalUpgrade: async (_request: Request, _server: unknown, headers: Headers,) => {
+        calls.push("upgrade",);
+        seen.push(headers,);
+        return undefined;
+      },
+    };
+
+    const res = await handleTerminalUpgradeRequest(request, server, gateway, upgradePolicy,);
+
+    expect(res,).toBeUndefined();
+    expect(seen[0]?.get("X-Request-Id",),).toBeTruthy();
+    expect(seen[0]?.get("X-Content-Type-Options",),).toBe("nosniff",);
     expect(calls,).toEqual(["upgrade",],);
   });
 });

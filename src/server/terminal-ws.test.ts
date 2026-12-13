@@ -9,6 +9,9 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 
 import type { Kysely, } from "kysely";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import type { Config, } from "../config/schema";
 import type { DB, } from "../db/schema";
 import type { Logger, } from "../logger";
@@ -22,14 +25,19 @@ import {
 interface StubServer {
   ip: string;
   upgraded: TerminalSocketData | null;
+  upgradedHeaders: Headers | null;
 }
 
 function makeStubServer(ip = "127.0.0.1",): StubServer & Bun.Server<TerminalSocketData> {
   // One mutable object: `upgrade` records into the same bag the test reads.
-  const server: StubServer & Record<string, unknown> = { ip, upgraded: null, };
+  const server: StubServer & Record<string, unknown> = { ip, upgraded: null, upgradedHeaders: null, };
   server.requestIP = (): unknown => ({ address: ip, family: 4, port: 1234, });
-  server.upgrade = (_request: Request, options: { data: TerminalSocketData },): boolean => {
+  server.upgrade = (
+    _request: Request,
+    options: { data: TerminalSocketData; headers?: Headers },
+  ): boolean => {
     server.upgraded = options.data;
+    server.upgradedHeaders = options.headers ?? null;
     return true;
   };
 
@@ -43,6 +51,9 @@ const noopLogger = {
   error: (): void => {},
   debug: (): void => {},
 } as unknown as Logger;
+
+/** Handshake headers the handler hands to the gateway. */
+const HANDSHAKE = new Headers({ "X-Request-Id": "req-terminal-test", },);
 
 function makeConfig(overrides: { enabled?: boolean; allowRemote?: boolean } = {},): Config {
   return {
@@ -61,13 +72,14 @@ function makeGateway(
     authResponse?: Response;
     editor?: string | null;
     featureDetect?: boolean;
+    rootDir?: string;
   } = {},
 ) {
   return createTerminalGateway({
     config,
     database: {} as Kysely<DB>,
     logger: noopLogger,
-    rootDir: "/repo",
+    rootDir: opts.rootDir ?? "/repo",
     featureDetect: () => opts.featureDetect ?? true,
     resolveEditor: () => opts.editor === undefined ? "/usr/bin/vim" : opts.editor,
     authenticateRequest: (() => {
@@ -146,57 +158,60 @@ describe("isTerminalUpgradeRequest", () => {
 describe("handleTerminalUpgrade gate chain", () => {
   test("426 when the request is not a websocket upgrade", async () => {
     const gateway = makeGateway(makeConfig({},),);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({ upgrade: null, },), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({ upgrade: null, },), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(426,);
   });
 
   test("404 when web.terminal.enabled is false (route hidden)", async () => {
     const gateway = makeGateway(makeConfig({ enabled: false, },),);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(404,);
   });
 
   test("501 when Bun.Terminal is unavailable", async () => {
     const gateway = makeGateway(makeConfig({},), { featureDetect: false, },);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(501,);
   });
 
   test("passes the auth failure response through (401)", async () => {
     const unauthorized = new Response("nope", { status: 401, },);
     const gateway = makeGateway(makeConfig({},), { authResponse: unauthorized, },);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(), HANDSHAKE,);
     expect(response,).toBe(unauthorized,);
   });
 
   test("403 for a non-admin role", async () => {
     const gateway = makeGateway(makeConfig({},), { authContext: { userId: "u-1", userRole: "user", }, },);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(403,);
   });
 
   test("403 for a non-loopback client unless allowRemote", async () => {
     const local = makeGateway(makeConfig({},),);
-    expect((await local.handleTerminalUpgrade(wsRequest({},), makeStubServer("192.168.1.9",),))?.status,).toBe(403,);
+    const localStatus = (await local.handleTerminalUpgrade(wsRequest({},), makeStubServer("192.168.1.9",), HANDSHAKE,))
+      ?.status;
+
+    expect(localStatus,).toBe(403,);
 
     const remote = makeGateway(makeConfig({ allowRemote: true, },),);
     const server = makeStubServer("192.168.1.9",);
-    expect(await remote.handleTerminalUpgrade(wsRequest({},), server,),).toBe(undefined,);
+    expect(await remote.handleTerminalUpgrade(wsRequest({},), server, HANDSHAKE,),).toBe(undefined,);
     expect(server.upgraded?.file,).toBe("/repo/src/views/blog.html",);
   });
 
   test("403 for a cross-origin upgrade unless allowRemote", async () => {
     const gateway = makeGateway(makeConfig({},),);
     const evil = wsRequest({ origin: "http://evil.example", },);
-    expect((await gateway.handleTerminalUpgrade(evil, makeStubServer(),))?.status,).toBe(403,);
+    expect((await gateway.handleTerminalUpgrade(evil, makeStubServer(), HANDSHAKE,))?.status,).toBe(403,);
 
     const good = wsRequest({ origin: "http://localhost:3000", },);
-    expect(await gateway.handleTerminalUpgrade(good, makeStubServer(),),).toBe(undefined,);
+    expect(await gateway.handleTerminalUpgrade(good, makeStubServer(), HANDSHAKE,),).toBe(undefined,);
   });
 
   test("501 when no $EDITOR/$VISUAL resolves", async () => {
     const gateway = makeGateway(makeConfig({},), { editor: null, },);
-    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(),);
+    const response = await gateway.handleTerminalUpgrade(wsRequest({},), makeStubServer(), HANDSHAKE,);
     expect(response?.status,).toBe(501,);
   });
 
@@ -205,6 +220,7 @@ describe("handleTerminalUpgrade gate chain", () => {
     const response = await gateway.handleTerminalUpgrade(
       wsRequest({ url: "http://localhost:3000/api/v1/terminal", },),
       makeStubServer(),
+      HANDSHAKE,
     );
 
     expect(response?.status,).toBe(400,);
@@ -214,16 +230,61 @@ describe("handleTerminalUpgrade gate chain", () => {
     const gateway = makeGateway(makeConfig({},),);
     for (const path of ["../../etc/passwd", "/etc/passwd", "src/../../outside.txt",]) {
       const url = `http://localhost:3000/api/v1/terminal?path=${encodeURIComponent(path,)}`;
-      const response = await gateway.handleTerminalUpgrade(wsRequest({ url, },), makeStubServer(),);
+      const response = await gateway.handleTerminalUpgrade(wsRequest({ url, },), makeStubServer(), HANDSHAKE,);
       expect(response?.status,).toBe(400,);
     }
+  });
+
+  test("400 for a symlink inside the root whose target lies outside", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "terminal-symlink-",),);
+    const root = join(parent, "repo",);
+    const outside = join(parent, "outside",);
+    mkdirSync(root, { recursive: true, },);
+    mkdirSync(outside, { recursive: true, },);
+    // The link target does NOT exist: realpath cannot resolve it, so the
+    // link path itself used to pass the containment check while the editor
+    // wrote through the link into the outside directory.
+    symlinkSync(join(outside, "secret.txt",), join(root, "escape.txt",),);
+    try {
+      const gateway = makeGateway(makeConfig({},), { rootDir: root, },);
+      const url = `http://localhost:3000/api/v1/terminal?path=${encodeURIComponent("escape.txt",)}`;
+      const response = await gateway.handleTerminalUpgrade(wsRequest({ url, },), makeStubServer(), HANDSHAKE,);
+      expect(response?.status,).toBe(400,);
+    } finally {
+      rmSync(parent, { recursive: true, force: true, },);
+    }
+  });
+
+  test("a symlink inside the root opens its real file", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "terminal-symlink-in-",),);
+    const root = join(parent, "repo",);
+    mkdirSync(join(root, "real",), { recursive: true, },);
+    symlinkSync(join(root, "real",), join(root, "alias",),);
+    try {
+      const gateway = makeGateway(makeConfig({},), { rootDir: root, },);
+      const server = makeStubServer();
+      const url = `http://localhost:3000/api/v1/terminal?path=${encodeURIComponent("alias/page.md",)}`;
+      const result = await gateway.handleTerminalUpgrade(wsRequest({ url, },), server, HANDSHAKE,);
+      expect(result,).toBe(undefined,);
+      expect(server.upgraded?.file,).toBe(join(root, "real", "page.md",),);
+    } finally {
+      rmSync(parent, { recursive: true, force: true, },);
+    }
+  });
+
+  test("hands the handshake headers to server.upgrade", async () => {
+    const gateway = makeGateway(makeConfig({},),);
+    const server = makeStubServer();
+    const result = await gateway.handleTerminalUpgrade(wsRequest({},), server, HANDSHAKE,);
+    expect(result,).toBe(undefined,);
+    expect(server.upgradedHeaders?.get("X-Request-Id",),).toBe("req-terminal-test",);
   });
 
   test("upgrades a valid admin loopback request with clamped geometry", async () => {
     const gateway = makeGateway(makeConfig({},),);
     const server = makeStubServer();
     const url = "http://localhost:3000/api/v1/terminal?path=src/views/blog.html&cols=9999&rows=-3";
-    const result = await gateway.handleTerminalUpgrade(wsRequest({ url, },), server,);
+    const result = await gateway.handleTerminalUpgrade(wsRequest({ url, },), server, HANDSHAKE,);
     expect(result,).toBe(undefined,);
     expect(server.upgraded?.userId,).toBe("u-admin",);
     expect(server.upgraded?.editor,).toBe("/usr/bin/vim",);

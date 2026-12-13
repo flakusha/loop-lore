@@ -77,6 +77,17 @@ import { setStartupReady, } from "./startup-checks";
 // size-allow: 380
 // Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
 
+import { createResponsePolicy, } from "./response-policy";
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 395
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 380
+// Cohesive boot composition root: splitting the linear startup sequence would obscure ordering.
+
 /** Warn loudly when BYOK is on but no master secret can seal stored keys. */
 function warnByokWithoutSecret(config: Config, logger: ReturnType<typeof getLogger>,): void {
   if (config.byoKey?.enabled && !config.byoKey.encryptionKey) {
@@ -218,7 +229,8 @@ export async function start() {
 
   // ── Centralized response-header + dynamic-response policies ──
   // Applied to EVERY outgoing response via createRequestHandler.
-  const handleRequest = createRequestHandler(app, config, logger, database,);
+  const responsePolicy = createResponsePolicy(config, logger, database,);
+  const handleRequest = createRequestHandler(app, config, logger, database, responsePolicy,);
 
   // ── Browser PTY terminal (epic approach B) ────────────────
   // Native Bun websocket handler; an Elysia route cannot upgrade under
@@ -255,7 +267,7 @@ export async function start() {
     }
 
     if (server && isTerminalUpgradeRequest(request,)) {
-      return handleTerminalUpgradeRequest(request, server, terminalGateway,);
+      return handleTerminalUpgradeRequest(request, server, terminalGateway, responsePolicy,);
     }
 
     return handleRequest(request,);
