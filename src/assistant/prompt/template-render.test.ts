@@ -8,7 +8,6 @@
 import { describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
 import { MessageRole, MessageStatus, MessageVisibility, } from "../../db/enums";
-import { MessageRole, MessageStatus, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import type { LlmTemplatePayload, } from "../../generation/template-types";
 import { createTestDb, } from "../../test-utils/create-test-db";
