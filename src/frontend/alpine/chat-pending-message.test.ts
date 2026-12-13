@@ -41,6 +41,7 @@ interface Host {
   focused: number;
   toasts: { type: string; message: string }[];
   $dispatch(event: string, detail?: unknown,): void;
+  applyPendingMessageState(raw: string,): void;
 }
 
 function host(): Host {
@@ -62,6 +63,7 @@ function host(): Host {
     $dispatch(event, detail,) {
       if (event === "show-toast") { h.toasts.push(detail as Host["toasts"][number],); }
     },
+    applyPendingMessageState: chatPendingMessage.applyPendingMessageState!,
   };
 
   return h;
@@ -126,5 +128,36 @@ describe("chatPendingMessage — composer state transitions", () => {
     expect(h.pendingMessage,).toBeNull();
     expect(h.pendingMessageAnswer,).toBe("",);
     expect(h.toasts[0]!.type,).toBe("success",);
+  });
+
+  test("re-fetches the parked question on chat activation", async () => {
+    const h = host();
+    h.pendingMessage = null;
+    handler = async () =>
+      Response.json({
+        chatId: "chat-1",
+        pending: { askId: "a2", question: "Re-fetched?", createdAt: "2026-12-13T00:00:00.000Z", },
+      },);
+
+    await chatPendingMessage.loadPendingMessage!.call(state(h,), "chat-1",);
+
+    expect(calls[0]!.url,).toBe("/api/v1/chats/chat-1/pending-message",);
+    expect(h.pendingMessage,).toMatchObject({ askId: "a2", question: "Re-fetched?", },);
+  });
+
+  test("ignores a stale re-fetch after the user switched chats", async () => {
+    const h = host();
+    h.pendingMessage = null;
+    handler = async () => {
+      h.activeChat = "chat-2";
+      return Response.json({
+        chatId: "chat-1",
+        pending: { askId: "a3", question: "Stale?", createdAt: "2026-12-13T00:00:00.000Z", },
+      },);
+    };
+
+    await chatPendingMessage.loadPendingMessage!.call(state(h,), "chat-1",);
+
+    expect(h.pendingMessage,).toBeNull();
   });
 });

@@ -12,6 +12,7 @@
  */
 import { askUserContract, } from "../generation/ask-user";
 import { getActiveAttemptId, } from "../generation/cancellation-manager";
+import { insertPendingMessage, } from "../generation/pending-message-store";
 import { publishPendingMessageChanges, } from "../integrations/harness/pending-message-sse";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
@@ -61,6 +62,17 @@ export const askUserTool: ToolDefinition = {
     if (!result.ok) {
       return {
         content: jsonStringifyOr({ error: result.code, message: result.message, },),
+        isError: true,
+      };
+    }
+
+    // Persist before publishing: a row that fails to write must never surface.
+    try {
+      await insertPendingMessage(ctx.db, askUserContract.pendingFor(ctx.chatId,)!,);
+    } catch {
+      askUserContract.withdraw(ctx.chatId, result.askId,);
+      return {
+        content: jsonStringifyOr({ error: "pending_message_persist_failed", message: "could not park the question", },),
         isError: true,
       };
     }

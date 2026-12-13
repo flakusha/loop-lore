@@ -13,6 +13,7 @@ import type { Config, } from "../../config/schema";
 import { createConfigSchema, } from "../../config/schema-class";
 import type { DB, } from "../../db/schema";
 import { AskUserContract, } from "../../generation/ask-user";
+import { insertPendingMessage, listPendingMessages, } from "../../generation/pending-message-store";
 import { getOrCreateBuffer, removeBuffer, } from "../../generation/stream-buffer";
 import { publishPendingMessageChanges, } from "../../integrations/harness/pending-message-sse";
 import { createTestDb, destroyTestDb, } from "../../test-utils/create-test-db";
@@ -94,10 +95,12 @@ describe("pending-message route", () => {
       await seed(fixture.db,);
       contract.ask({ chatId: CHAT_ID, question: "Which path?", },);
       publishPendingMessageChanges(contract,);
+      await insertPendingMessage(fixture.db, contract.pendingFor(CHAT_ID,)!,);
       const app = makeApp(fixture.db, OWNER_ID, contract, sent,);
 
       const res = await app.handle(answerRequest("Left",),);
       expect(res.status,).toBe(201,);
+      expect(await listPendingMessages(fixture.db,),).toEqual([],);
       expect(sent,).toEqual(['Answer to your question "Which path?": Left',],);
       expect(watcher.frames.length,).toBe(2,);
       expect(watcher.frames[1]!.type,).toBe("pending_message:changed",);
@@ -166,11 +169,13 @@ describe("pending-message route", () => {
       await seed(fixture.db,);
       contract.ask({ chatId: CHAT_ID, question: "Stay?", },);
       publishPendingMessageChanges(contract,);
+      await insertPendingMessage(fixture.db, contract.pendingFor(CHAT_ID,)!,);
       const app = makeApp(fixture.db, OWNER_ID, contract, sent,);
       const url = `http://localhost/api/v1/chats/${CHAT_ID}/pending-message`;
 
       const first = await app.handle(new Request(url, { method: "DELETE", },),);
       expect(first.status,).toBe(200,);
+      expect(await listPendingMessages(fixture.db,),).toEqual([],);
       expect(await first.json(),).toMatchObject({ chatId: CHAT_ID, pending: null, },);
       const replay = await app.handle(new Request(url, { method: "DELETE", },),);
       expect(replay.status,).toBe(409,);

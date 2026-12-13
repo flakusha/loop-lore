@@ -1,23 +1,37 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { describe, expect, it, } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, } from "bun:test";
+import type { Kysely, } from "kysely";
 import { GenerationStatus, } from "../db/enums";
+import type { DB, } from "../db/schema";
 import { askUserContract, } from "../generation/ask-user";
 import {
   type ActiveGeneration,
   activeGenerations,
   chatToAttempt,
 } from "../generation/cancellation-tracker";
+import { listPendingMessages, } from "../generation/pending-message-store";
 import { getOrCreateBuffer, removeBuffer, } from "../generation/stream-buffer";
 import { createLogger, } from "../logger";
 import type { ToolExecutionContext, } from "../plugins/types";
+import { createTestDb, destroyTestDb, type TestDb, } from "../test-utils/create-test-db";
 import { ASK_USER, askUserTool, } from "./ask-user-tool";
 
 createLogger({ level: "error", },);
 
-function ctx(chatId: string,): ToolExecutionContext {
-  return { chatId, actorId: "actor", db: {} as never, };
+let fixture: TestDb;
+
+beforeAll(async () => {
+  fixture = await createTestDb();
+},);
+
+afterAll(async () => {
+  await destroyTestDb(fixture,);
+},);
+
+function ctx(chatId: string, database: Kysely<DB> = fixture.db,): ToolExecutionContext {
+  return { chatId, actorId: "actor", db: database, };
 }
 
 function park(chatId: string, attemptId: string,): AbortController {
@@ -59,6 +73,7 @@ describe("ask_user builtin tool", () => {
     expect(state.chatId,).toBe(chatId,);
     expect(state.pending,).toMatchObject({ askId: payload.askId, question: "Which path?", },);
     expect(askUserContract.pendingFor(chatId,)?.question,).toBe("Which path?",);
+    expect(await listPendingMessages(fixture.db,),).toHaveLength(1,);
   });
 
   it("refuses an empty question and an unbound context", async () => {
@@ -79,5 +94,33 @@ describe("ask_user builtin tool", () => {
     expect(second.isError,).toBe(true,);
     expect(JSON.parse(second.content,).error,).toBe("already_pending",);
     expect(ASK_USER,).toBe("ask_user",);
+  });
+
+  it("withdraws the ask and publishes nothing when persistence fails", async () => {
+    const chatId = "ask-tool-persist-fail";
+    const buffer = getOrCreateBuffer(chatId,);
+    const frames: { type: string }[] = [];
+    const unsub = buffer.subscribe((event,) => {
+      frames.push({ type: event.type, },);
+    },);
+
+    const brokenDb = {
+      insertInto: () => ({
+        values: () => ({
+          execute: async () => {
+            throw new Error("db down",);
+          },
+        }),
+      }),
+    } as unknown as Kysely<DB>;
+
+    const result = await askUserTool.handler({ question: "Q?", }, ctx(chatId, brokenDb,),);
+    unsub();
+    removeBuffer(chatId,);
+
+    expect(result.isError,).toBe(true,);
+    expect(JSON.parse(result.content,).error,).toBe("pending_message_persist_failed",);
+    expect(askUserContract.pendingFor(chatId,),).toBeUndefined();
+    expect(frames,).toEqual([],);
   });
 });

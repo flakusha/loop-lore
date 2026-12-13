@@ -29,6 +29,7 @@ export interface ChatCoreGenerationState {
   pendingMessageAnswer: string;
   generationDetail: GenerationDetail | null;
   connectGenerationSSE(chatId: string,): void;
+  loadPendingMessage(chatId: string,): Promise<void>;
   applyPendingMessageState(raw: string,): void;
   answerPendingMessage(): Promise<void>;
   editPendingMessage(): void;

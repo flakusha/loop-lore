@@ -29,6 +29,7 @@ import { bootstrapPeersFromConfig, } from "../federation/bootstrap-peers";
 import { isRelayNode, } from "../federation/peer-capabilities";
 import { initializeProviders, } from "../generation";
 import { initDefaultHooks, } from "../generation/hooks";
+import { hydratePendingMessages, } from "../generation/pending-message-store";
 import { bindSharedQuotaEngine, } from "../generation/quota-engine";
 import { setVideoBackendInstances, } from "../generation/video-backend-instances";
 import { applyStoredHarnessSettings, initHarnessAdminSettings, } from "../integrations/harness/admin-settings";
@@ -262,6 +263,10 @@ export async function start() {
 
   await runMigrations(database,); // ensure DB schema ready before serving
   await runDataMigrations(database,); // row-level, after schema is final, before seeding
+
+  // Parked asks live in the DB only so they survive a restart. No SSE client
+  // is connected at boot, so hydration must not publish control frames.
+  await hydratePendingMessages(database,);
 
   // Cron scheduler starts only now that the schema exists: createApp runs
   // before migrations in this boot sequence, and a first tick against a

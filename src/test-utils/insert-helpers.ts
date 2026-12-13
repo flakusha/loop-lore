@@ -7272,3 +7272,21 @@ export async function insertAuthRecoveryCodes(
   } as any,).execute();
   return id;
 }
+
+/** Insert a pending_messages row. */
+export async function insertPendingMessages(
+  db: Db,
+  ask_id: string,
+  question: string,
+  created_at: string,
+  opts: { chat_id: string; attempt_id?: string | null },
+): Promise<string> {
+  const { ...restOpts } = opts as Record<string, unknown>;
+  await db.insertInto("pending_messages",).values({
+    ask_id,
+    question,
+    created_at,
+    ...restOpts,
+  } as any,).execute();
+  return (restOpts as Record<string, unknown>).chat_id as string;
+}

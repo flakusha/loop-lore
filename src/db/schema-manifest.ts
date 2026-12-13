@@ -1276,6 +1276,13 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     updated_at: col("text", { notNull: true, hasDefault: true, },),
   },)
+  .table("pending_messages", {
+    chat_id: col("text", { primaryKey: true, },),
+    ask_id: col("text", { notNull: true, },),
+    question: col("text", { notNull: true, },),
+    attempt_id: col("text",),
+    created_at: col("text", { notNull: true, },),
+  },)
   .table("plan_items", {
     id: col("text", { primaryKey: true, },),
     owner_id: col("text", { notNull: true, },),

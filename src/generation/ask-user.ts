@@ -66,10 +66,10 @@ function steerInstruction(question: string, answer: string,): string {
 }
 
 /**
- * Runtime-owned `ask_user` contract. Not shared across processes by design:
- * the pending map and outbox are the in-memory half of the steer seam; the
- * caller persists / replays the outbox the same way it does other control
- * events.
+ * Runtime-owned `ask_user` contract — the source of truth while the process
+ * runs. The pending map and outbox are the in-memory half of the steer seam;
+ * `pending-message-store` persists one row per ask so a parked question can
+ * be restored on boot.
  */
 export class AskUserContract {
   private readonly pending = new Map<string, PendingAsk>();
@@ -172,6 +172,30 @@ export class AskUserContract {
         ? { askId: ask.askId, question: ask.question, createdAt: ask.createdAt, }
         : null,
     };
+  }
+
+  /**
+   * Restore a persisted ask on boot: no abort, no control event.
+   * @param ask
+   */
+  restore(ask: PendingAsk,): void {
+    if (this.pending.has(ask.chatId,)) { return; }
+    this.pending.set(ask.chatId, ask,);
+  }
+
+  /**
+   * Withdraw an ask whose persistence failed, including its outbox event.
+   * @param chatId
+   * @param askId
+   */
+  withdraw(chatId: string, askId: string,): void {
+    if (this.pending.get(chatId,)?.askId !== askId) { return; }
+    this.pending.delete(chatId,);
+    this.outbox.splice(
+      0,
+      this.outbox.length,
+      ...this.outbox.filter((event,) => event.chatId !== chatId || event.askId !== askId),
+    );
   }
 
   /** Drain the control-event outbox (SSE publish); replay-safe once drained. */

@@ -16,7 +16,9 @@ import { checkChatAccess, } from "../../chat/service";
 import type { Config, } from "../../config/schema";
 import type { DB, } from "../../db/schema";
 import { type AskUserContract, askUserContract, } from "../../generation/ask-user";
+import { deletePendingMessage, } from "../../generation/pending-message-store";
 import { publishPendingMessageChanges, } from "../../integrations/harness/pending-message-sse";
+import { getLogger, } from "../../logger";
 import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "../http-utils";
 import { serviceErrorToResponse, } from "../messages/helpers";
 import { sendUserMessage, } from "../messages/send-message";
@@ -96,6 +98,14 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
           );
         }
 
+        // Cleanup is best-effort: delivering the answer outranks a stale row.
+        await deletePendingMessage(database, ctx.params.chatId,).catch((error: unknown,) => {
+          getLogger().error(
+            "failed to delete answered pending message",
+            error instanceof Error ? error : new Error(String(error,),),
+          );
+        },);
+
         publish(contract,);
         return await send({
           database,
@@ -118,6 +128,13 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
         if (!contract.dismiss(ctx.params.chatId,)) {
           return jsonError("no pending message for this chat", HttpStatus.Conflict,);
         }
+
+        await deletePendingMessage(database, ctx.params.chatId,).catch((error: unknown,) => {
+          getLogger().error(
+            "failed to delete dismissed pending message",
+            error instanceof Error ? error : new Error(String(error,),),
+          );
+        },);
 
         publish(contract,);
         return jsonResponse(contract.pendingMessageState(ctx.params.chatId,),);

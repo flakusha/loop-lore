@@ -2569,3 +2569,12 @@ export interface AuthRecoveryCodes {
   created_at: number;
   used_at: number | null;
 }
+
+// ── pending_messages ────────────────────────────────────────────
+export interface PendingMessages {
+  chat_id: string;
+  ask_id: string;
+  question: string;
+  attempt_id: string | null;
+  created_at: string;
+}

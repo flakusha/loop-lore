@@ -37,6 +37,21 @@ export const chatPendingMessage: Partial<ChatState> & ThisType<ChatState> = {
     if (!state.pending) { this.pendingMessageAnswer = ""; }
   },
 
+  /** Re-fetch a parked ask when a chat is activated (page load or switch). */
+  async loadPendingMessage(chatId: string,) {
+    try {
+      const res = await apiFetch(`/api/v1/chats/${chatId}/pending-message`,);
+      if (!res.ok) { return; }
+      const raw = await res.text();
+      // Same stale-chat guard as the SSE handlers: a fetch that resolves after
+      // the user switches must not paint the previous chat's banner.
+      if (this.activeChat !== chatId) { return; }
+      this.applyPendingMessageState(raw,);
+    } catch {
+      // Non-critical boot load; the SSE control frame still applies.
+    }
+  },
+
   /** Answer the parked question through the real generation follow-up path. */
   async answerPendingMessage() {
     const chatId = this.activeChat;

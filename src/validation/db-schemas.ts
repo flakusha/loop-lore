@@ -4448,3 +4448,12 @@ export const AuthRecoveryCodesSchema = t.Object({
   created_at: t.Number(),
   used_at: t.Optional(t.Number(),),
 },);
+
+// ── pending_messages ────────────────────────────────────────────
+export const PendingMessagesSchema = t.Object({
+  ask_id: t.String(),
+  question: t.String(),
+  created_at: t.String(),
+  chat_id: t.Optional(t.String(),),
+  attempt_id: t.Optional(t.String(),),
+},);

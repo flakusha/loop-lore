@@ -196,6 +196,7 @@ export const chatWorld: Partial<ChatState> & ThisType<ChatState> = {
       this.loadChatKey(chatId, this._activeChatEncryptionLevel,),
       this.loadImpersonationState(),
       this._loadCommandList?.() ?? Promise.resolve(),
+      this.loadPendingMessage?.(chatId,),
     ],);
 
     if (postLoad.some((r,) => r.status === "rejected")) { throw new Error("select chat post-load failed",); }
