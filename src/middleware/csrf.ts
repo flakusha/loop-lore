@@ -338,7 +338,8 @@ export function decideCsrf(
     // minted on one request and presented on another, and the request id
     // differs. BUG-csrf-solo-mode-binding-per-request-id-403.
     // Truly anonymous requests (no session, no userId) keep the per-request
-    // binding so a minted token cannot be replayed by another visitor.
+    // binding. The issuance path mints no token for them, so a token can only
+    // verify on the request it was minted for.
     const verifyBinding = args.sessionId ?? (args.userId ? `solo::${args.userId}` : `anonymous::${args.requestId}`);
     const ok = verifyCsrfToken(opts.secret, headerToken, verifyBinding,);
     if (!ok) {
@@ -350,14 +351,23 @@ export function decideCsrf(
   }
 
   // ── Issuance path (safe methods OR exempt routes) ─────────────────
+  // Issuance binding MUST mirror the verification binding above: the token
+  // minted here is verified on a LATER request, so both paths must resolve
+  // the same STABLE key (session id → solo userId). A request with neither
+  // has no stable binding: its per-request `anonymous::<requestId>` token
+  // can never verify (the next request carries another request id), so no
+  // token is minted for it. That also keeps the double-submit cookie off
+  // anonymous clients — the cookie defends cookie-borne sessions, and an
+  // anonymous client holds none.
+  const issueBinding = args.sessionId ?? (args.userId ? `solo::${args.userId}` : null);
+  if (issueBinding === null) {
+    return { ok: true, cookieToIssue: null, };
+  }
+
   // Skip issuance when the client already carries a valid token bound to
   // the current session — avoids re-writing the cookie on every GET and
   // lets the browser reuse the existing one until it expires.
-  // Issuance binding MUST mirror the verification binding above: the token
-  // minted here is verified on a later request, so both paths must resolve
-  // the same stable key (session id → solo userId → per-request id).
   const existingCookie = readCsrfCookie(args.headers.get("cookie",),);
-  const issueBinding = args.sessionId ?? (args.userId ? `solo::${args.userId}` : `anonymous::${args.requestId}`);
   if (existingCookie !== null && verifyCsrfToken(opts.secret, existingCookie, issueBinding,)) {
     return { ok: true, cookieToIssue: null, };
   }

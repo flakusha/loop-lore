@@ -189,7 +189,7 @@ describe("decideCsrf — disabled mode", () => {
 describe("decideCsrf — safe methods (issuance path)", () => {
   const opts = { secret: SECRET, enabled: true, };
 
-  test("first GET with no cookie mints a token bound to anonymous::<requestId>", () => {
+  test("an anonymous GET issues no token: a per-request binding can never verify later", () => {
     const headers = makeHeaders({},);
     const d = decideCsrf(opts, {
       method: "GET",
@@ -200,8 +200,9 @@ describe("decideCsrf — safe methods (issuance path)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    expect(d.cookieToIssue,).not.toBeNull();
-    expect(d.cookieToIssue?.length,).toBeGreaterThan(20,);
+    // No session and no solo user: there is no stable binding, so a minted
+    // token could never verify on a later request.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("first GET with authenticated session mints a token bound to sessionId", () => {
@@ -447,9 +448,10 @@ describe("decideCsrf — exempt routes (auth POSTs)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    // Exempt routes still ISSUE a token (bound to anonymous::<requestId>)
-    // so the response carries a Set-Cookie that the next GET/POST can use.
-    expect(d.cookieToIssue,).not.toBeNull();
+    // An anonymous exempt request issues no token: the session-minting route
+    // has no session yet, so any token would be bound to a per-request id
+    // that can never verify on the next request.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("POST /api/auth/register skips verification", () => {
@@ -525,7 +527,8 @@ describe("decideCsrf — exempt routes (auth POSTs)", () => {
     },);
 
     expect(d.ok,).toBe(true,);
-    expect(d.cookieToIssue,).not.toBeNull();
+    // No session yet: no stable binding, so no token is issued.
+    expect(d.cookieToIssue,).toBeNull();
   });
 
   test("POST /api/v1/auth/register skips verification (v1 exempt)", () => {

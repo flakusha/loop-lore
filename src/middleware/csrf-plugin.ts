@@ -120,8 +120,9 @@ export function csrfPlugin(opts: CsrfMiddlewareOptions,): CsrfPlugin {
 
       // A publicly cacheable response (static/docs assets) must not carry a
       // Set-Cookie: shared caches refuse to store it, silently defeating the
-      // public caching headers, and the anonymous token it would mint can
-      // never verify on a later request (per-request binding) anyway.
+      // public caching headers, and a token pinned into a shared cache would
+      // hand the binding of one client to another. Anonymous clients are
+      // already skipped by the issuance path (no session, no solo userId).
       const response = c.response;
       if (response instanceof Response && response.headers.get("cache-control",)?.includes("public",)) {
         return;

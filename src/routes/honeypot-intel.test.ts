@@ -341,4 +341,43 @@ describe("mesh intel feed", () => {
       await db.destroy();
     }
   });
+
+  test("a rejected push leaks no internal detail", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const res = await post(db, "/api/mesh/intel/push", { origin: "not-an-origin", },);
+
+      expect(res.status,).toBe(400,);
+      const body = await res.text();
+      // One generic rejection body: the parse rules stay server-side.
+      expect(body,).toContain("intel request rejected",);
+      expect(body,).not.toContain("envelope",);
+      expect(body,).not.toContain("cursor",);
+      expect(body,).not.toContain("origin",);
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  test("an unconfigured mesh answers 503 without naming the env var", async () => {
+    const { db, } = await createTestDb();
+    try {
+      const app = federationRoutes({ config: configWith({ meshPsk: "", },), database: db, },);
+      const res = await app.handle(
+        new Request("http://localhost/api/mesh/intel/push", {
+          method: "POST",
+          headers: { "content-type": "application/json", },
+          body: JSON.stringify({ origin: PEER_A, records: [record(),], proof: "0".repeat(64,), },),
+        },),
+      );
+
+      expect(res.status,).toBe(503,);
+      const body = await res.text();
+      expect(body,).toContain("intel feed unavailable",);
+      expect(body,).not.toContain("MESH_PSK",);
+      expect(body,).not.toContain("mesh sharing not configured",);
+    } finally {
+      await db.destroy();
+    }
+  });
 });

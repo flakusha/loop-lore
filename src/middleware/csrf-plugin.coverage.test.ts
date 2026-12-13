@@ -135,11 +135,18 @@ describe("csrfPlugin.beforeHandle", () => {
 describe("csrfPlugin.afterHandle", () => {
   test("issues a Set-Cookie for safe methods without a token", () => {
     const plugin = csrfPlugin(OPTS,);
-    const ctx = fakeCtx({ method: "GET", route: "/api/chat", },);
+    const ctx = fakeCtx({ method: "GET", route: "/api/chat", sessionId: "sess-1", },);
     plugin.afterHandle(ctx,);
     const setCookie = ctx.set.headers["set-cookie"];
     expect(typeof setCookie,).toBe("string",);
     expect(String(setCookie,),).toContain("csrf_token=",);
+  });
+
+  test("issues no cookie for an anonymous request: no stable binding to verify against", () => {
+    const plugin = csrfPlugin(OPTS,);
+    const ctx = fakeCtx({ method: "GET", route: "/api/chat", },);
+    plugin.afterHandle(ctx,);
+    expect(ctx.set.headers["set-cookie"],).toBeUndefined();
   });
 
   test("does not re-issue when the client already holds a valid token", () => {
@@ -220,7 +227,7 @@ describe("applyCsrfPlugin", () => {
     const blocked = fakeCtx({ method: "POST", route: "/api/chat", },);
     expect((before(blocked,) as Response | undefined)?.status,).toBe(403,);
 
-    const issued = fakeCtx({ method: "GET", route: "/api/chat", },);
+    const issued = fakeCtx({ method: "GET", route: "/api/chat", sessionId: "sess-2", },);
     expect(before(issued,),).toBeUndefined();
     after(issued,);
     expect(String(issued.set.headers["set-cookie"] ?? "",),).toContain("csrf_token=",);

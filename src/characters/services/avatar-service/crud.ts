@@ -6,6 +6,7 @@ import { randomUUID, } from "node:crypto";
 import { linkAsset, unlinkAsset, } from "../../../assets/service";
 import { AssetLinkEntity, } from "../../../db/enums-content";
 import type { DB, } from "../../../db/schema";
+import { withTransaction, } from "../../../db/transaction";
 import { jsonParseOr, jsonStringifyOr, } from "../../../utils";
 import type { Avatar, CreateAvatarOpts, UpdateAvatarOpts, } from "./types";
 
@@ -93,43 +94,48 @@ export async function createAvatar(db: Kysely<DB>, opts: CreateAvatarOpts,): Pro
   const id = randomUUID();
   const now = new Date().toISOString();
 
-  // If setting as primary, unset other primaries
-  if (opts.isPrimary) {
-    await db
-      .updateTable("character_avatars",)
-      .set({ is_primary: 0, },)
-      .where("actor_id", "=", opts.actorId,)
+  // One transaction: the primary-flag reset, the row and the asset link land
+  // together. A failed link would otherwise leave the row orphaned and the
+  // other avatars of the actor without a primary.
+  return await withTransaction(db, async (trx,) => {
+    // If setting as primary, unset other primaries
+    if (opts.isPrimary) {
+      await trx
+        .updateTable("character_avatars",)
+        .set({ is_primary: 0, },)
+        .where("actor_id", "=", opts.actorId,)
+        .execute();
+    }
+
+    await trx
+      .insertInto("character_avatars",)
+      .values({
+        id,
+        actor_id: opts.actorId,
+        asset_id: opts.assetId,
+        label: opts.label,
+        tags: jsonStringifyOr(opts.tags ?? {},),
+        is_primary: opts.isPrimary ? 1 : 0,
+        sort_order: opts.sortOrder ?? 0,
+        outfit_id: opts.outfitId ?? null,
+        created_at: now,
+        updated_at: now,
+      },)
       .execute();
-  }
 
-  await db
-    .insertInto("character_avatars",)
-    .values({
-      id,
-      actor_id: opts.actorId,
-      asset_id: opts.assetId,
-      label: opts.label,
-      tags: jsonStringifyOr(opts.tags ?? {},),
-      is_primary: opts.isPrimary ? 1 : 0,
-      sort_order: opts.sortOrder ?? 0,
-      outfit_id: opts.outfitId ?? null,
-      created_at: now,
-      updated_at: now,
-    },)
-    .execute();
+    // Link avatar asset to character actor for gallery visibility
+    await linkAsset({
+      database: trx,
+      assetId: opts.assetId,
+      link: {
+        entityType: AssetLinkEntity.Actor,
+        entityId: opts.actorId,
+        label: opts.isPrimary ? "avatar-primary" : "avatar",
+      },
+    },);
 
-  // Link avatar asset to character actor for gallery visibility
-  await linkAsset({
-    database: db,
-    assetId: opts.assetId,
-    link: {
-      entityType: AssetLinkEntity.Actor,
-      entityId: opts.actorId,
-      label: opts.isPrimary ? "avatar-primary" : "avatar",
-    },
+    return id;
   },);
-
-  return id;
 }
 
 /**
@@ -145,50 +151,55 @@ export async function updateAvatar(
   avatarId: string,
   opts: UpdateAvatarOpts,
 ): Promise<void> {
-  const existing = await getAvatar(db, avatarId,);
-  if (!existing) {
-    throw new Error(`Avatar ${avatarId} not found`,);
-  }
-
-  const now = new Date().toISOString();
-  const updateData: Record<string, unknown> = {
-    updated_at: now,
-  };
-
-  if (opts.label !== undefined) {
-    updateData.label = opts.label;
-  }
-
-  if (opts.tags !== undefined) {
-    updateData.tags = jsonStringifyOr(opts.tags,);
-  }
-
-  if (opts.isPrimary !== undefined) {
-    if (opts.isPrimary) {
-      // Unset other primaries
-      await db
-        .updateTable("character_avatars",)
-        .set({ is_primary: 0, },)
-        .where("actor_id", "=", existing.actorId,)
-        .execute();
+  // One transaction: the primary-flag reset and the row update land
+  // together. A failed update would otherwise leave the other avatars of
+  // the actor without a primary.
+  await withTransaction(db, async (trx,) => {
+    const existing = await getAvatar(trx, avatarId,);
+    if (!existing) {
+      throw new Error(`Avatar ${avatarId} not found`,);
     }
 
-    updateData.is_primary = opts.isPrimary ? 1 : 0;
-  }
+    const now = new Date().toISOString();
+    const updateData: Record<string, unknown> = {
+      updated_at: now,
+    };
 
-  if (opts.sortOrder !== undefined) {
-    updateData.sort_order = opts.sortOrder;
-  }
+    if (opts.label !== undefined) {
+      updateData.label = opts.label;
+    }
 
-  if (opts.outfitId !== undefined) {
-    updateData.outfit_id = opts.outfitId;
-  }
+    if (opts.tags !== undefined) {
+      updateData.tags = jsonStringifyOr(opts.tags,);
+    }
 
-  await db
-    .updateTable("character_avatars",)
-    .set(updateData,)
-    .where("id", "=", avatarId,)
-    .execute();
+    if (opts.isPrimary !== undefined) {
+      if (opts.isPrimary) {
+        // Unset other primaries
+        await trx
+          .updateTable("character_avatars",)
+          .set({ is_primary: 0, },)
+          .where("actor_id", "=", existing.actorId,)
+          .execute();
+      }
+
+      updateData.is_primary = opts.isPrimary ? 1 : 0;
+    }
+
+    if (opts.sortOrder !== undefined) {
+      updateData.sort_order = opts.sortOrder;
+    }
+
+    if (opts.outfitId !== undefined) {
+      updateData.outfit_id = opts.outfitId;
+    }
+
+    await trx
+      .updateTable("character_avatars",)
+      .set(updateData,)
+      .where("id", "=", avatarId,)
+      .execute();
+  },);
 }
 
 /**
@@ -198,20 +209,25 @@ export async function updateAvatar(
  * @returns {Promise<void>}
  */
 export async function deleteAvatar(db: Kysely<DB>, avatarId: string,): Promise<void> {
-  const existing = await getAvatar(db, avatarId,);
-  await db
-    .deleteFrom("character_avatars",)
-    .where("id", "=", avatarId,)
-    .execute();
+  // One transaction: the row and its asset link are removed together. A
+  // failed unlink would otherwise leave the gallery pointing at a deleted
+  // avatar.
+  await withTransaction(db, async (trx,) => {
+    const existing = await getAvatar(trx, avatarId,);
+    await trx
+      .deleteFrom("character_avatars",)
+      .where("id", "=", avatarId,)
+      .execute();
 
-  // Unlink the avatar's asset from its character actor so the gallery's
-  // entity filter no longer surfaces it. The asset itself is preserved.
-  if (existing) {
-    await unlinkAsset({
-      database: db,
-      assetId: existing.assetId,
-      entityType: AssetLinkEntity.Actor,
-      entityId: existing.actorId,
-    },);
-  }
+    // Unlink the avatar's asset from its character actor so the gallery's
+    // entity filter no longer surfaces it. The asset itself is preserved.
+    if (existing) {
+      await unlinkAsset({
+        database: trx,
+        assetId: existing.assetId,
+        entityType: AssetLinkEntity.Actor,
+        entityId: existing.actorId,
+      },);
+    }
+  },);
 }

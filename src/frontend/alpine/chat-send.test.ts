@@ -468,6 +468,27 @@ describe("chatSendMethods.sendMessage — failure paths", () => {
     expect(ctx.toasts[0]!.type,).toBe("error",);
     expect(ctx.isGenerating,).toBe(false,);
   });
+
+  test("a 409 VN conflict navigates to the scene the body names", async () => {
+    const ctx = buildCtx();
+    ctx.$refs.messageInput.value = "hello";
+    handler = async () =>
+      Response.json({ error: "scene conflict", code: "CONFLICT", data: { sceneIndex: 3, }, }, { status: 409, },);
+
+    const scenes: number[] = [];
+    const listener = (event: Event,) => {
+      scenes.push((event as CustomEvent<{ sceneIndex: number }>).detail.sceneIndex,);
+    };
+
+    globalThis.addEventListener("vn:navigate-to-scene", listener,);
+    try {
+      await chatSendMethods.sendMessage!.call(ctx as never,);
+    } finally {
+      globalThis.removeEventListener("vn:navigate-to-scene", listener,);
+    }
+
+    expect(scenes,).toEqual([3,],);
+  });
 });
 
 describe("chatSendMethods.sendMessage — stale chat key recovery", () => {

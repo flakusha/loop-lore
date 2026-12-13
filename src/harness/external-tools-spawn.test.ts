@@ -100,4 +100,52 @@ describe("external tool spawn scope", () => {
     expect(run.stdout.length,).toBe(MAX_EXTERNAL_OUTPUT_BYTES,);
     expect(run.truncated,).toBe(true,);
   });
+
+  it("captures a failed output drain on the kill path into the error message", async () => {
+    const failing = new ReadableStream<Uint8Array>({
+      pull(controller,) {
+        controller.error(new Error("stream exploded",),);
+      },
+    },);
+
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: failing,
+      stderr: stream("",),
+      // The child outlives the timeout, so the drain runs on the kill path.
+      exited: new Promise((resolve,) => setTimeout(() => resolve(0,), 20,)),
+      kill: () => {},
+    });
+
+    const run = await runExternal(["rtk", "status",], { spawn, cwd: "/repo", timeoutMs: 1, },);
+
+    expect(run.stdout,).toBe("",);
+    expect(run.stderr,).toBe("",);
+    expect(run.errorMessage,).toContain("output drain failed",);
+    expect(run.errorMessage,).toContain("stream exploded",);
+  });
+
+  it("leaves no unhandled rejection when the abandoned drain fails later", async () => {
+    const failing = new ReadableStream<Uint8Array>({
+      async pull(controller,) {
+        // The give-up timer wins the race, so the drain is abandoned; the
+        // rejection lands after the result was returned.
+        await new Promise((resolve,) => setTimeout(resolve, 750,));
+        controller.error(new Error("stream exploded",),);
+      },
+    },);
+
+    const spawn = (_opts: ExternalSpawnOptions,): ExternalProcess => ({
+      stdout: failing,
+      stderr: stream("",),
+      exited: new Promise(() => {},),
+      kill: () => {},
+    });
+
+    const run = await runExternal(["rtk", "status",], { spawn, cwd: "/repo", timeoutMs: 1, },);
+
+    expect(run.errorMessage,).toContain("timed out",);
+
+    // An unobserved rejection here would fail the test run.
+    await new Promise((resolve,) => setTimeout(resolve, 900,));
+  });
 });

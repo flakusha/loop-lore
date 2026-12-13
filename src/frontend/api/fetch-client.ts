@@ -19,6 +19,8 @@ export interface ApiError {
   message: string;
   details?: unknown;
   request_id?: string;
+  /** Persisted id of a partially applied write (the 503 envelope carries it). */
+  id?: string;
   retry_after_ms?: number;
   /** HTTP status of the response that carried this error. */
   status: number;
@@ -56,6 +58,13 @@ export function decodeApiError(body: unknown, status: number,): ApiError | undef
       out.retry_after_ms = retryAfter;
     }
 
+    // A failed generation answers with the persisted message id in the
+    // envelope (`{...errorBody, id}`) so the client can reconcile the row
+    // instead of re-sending it.
+    if (typeof raw["id"] === "string") {
+      out.id = raw["id"];
+    }
+
     return out;
   }
 
@@ -72,6 +81,13 @@ export function decodeApiError(body: unknown, status: number,): ApiError | undef
       out.details = raw["data"];
     } else if ("details" in raw && raw["details"] !== undefined) {
       out.details = raw["details"];
+    }
+
+    // A failed generation answers with the persisted message id in the
+    // envelope (`{...errorBody, id}`) so the client can reconcile the row
+    // instead of re-sending it.
+    if (typeof raw["id"] === "string") {
+      out.id = raw["id"];
     }
 
     return out;

@@ -34,29 +34,14 @@ const UNRESOLVABLE_TOKEN = "e2e-export-token-that-resolves-to-nothing";
  *
  * An unauthenticated request is bound to `anonymous::<requestId>`, so the
  * token must be minted with the SAME request id the POST will carry.
- * @param baseUrl
+ * The server issues no token for an unauthenticated request (it has no
+ * stable binding to verify against), so the test mints it locally.
  * @param requestId
- * @param tokenCookie the ll_token value presented while minting
  * @returns the csrf_token value
  */
-async function mintAnonymousCsrf(
-  baseUrl: string,
-  requestId: string,
-  tokenCookie: string = UNRESOLVABLE_TOKEN,
-): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/v1/health`, {
-    headers: {
-      "X-Request-Id": requestId,
-      Cookie: `ll_token=${tokenCookie}`,
-    },
-  },);
-
-  const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
-  const raw = cookies.find((cookie,) => cookie.startsWith("csrf_token=",));
-  const token = raw?.slice("csrf_token=".length,).split(";",)[0];
-  if (!token) { throw new Error("server did not issue a csrf_token cookie",); }
-
-  return token;
+function mintAnonymousCsrf(requestId: string,): string {
+  const secret = loadTestConfig().auth.csrfSecret || loadTestConfig().auth.jwtSecret || "";
+  return mintCsrfToken(secret, `anonymous::${requestId}`, {},);
 }
 
 /**
@@ -123,7 +108,7 @@ describe("Export identity E2E", () => {
 
   test("POST /api/v1/export rejects a session token that does not resolve", async () => {
     const requestId = "e2e-export-unresolvable-token";
-    const csrf = await mintAnonymousCsrf(server.url, requestId,);
+    const csrf = mintAnonymousCsrf(requestId,);
 
     const res = await postExport(server, {
       "X-Request-Id": requestId,
@@ -175,7 +160,7 @@ describe("Export identity E2E", () => {
 
   test("POST /api/v1/export/progress rejects a session token that does not resolve", async () => {
     const requestId = "e2e-export-sse-unresolvable-token";
-    const csrf = await mintAnonymousCsrf(server.url, requestId,);
+    const csrf = mintAnonymousCsrf(requestId,);
 
     const res = await fetch(`${server.url}/api/v1/export/progress`, {
       method: "POST",
@@ -206,7 +191,7 @@ describe("Export identity E2E", () => {
     },);
 
     const requestId = "e2e-export-expired-token";
-    const csrf = await mintAnonymousCsrf(server.url, requestId, expired,);
+    const csrf = mintAnonymousCsrf(requestId,);
 
     const res = await postExport(server, {
       "X-Request-Id": requestId,
@@ -231,7 +216,7 @@ describe("Export identity E2E", () => {
     },);
 
     const requestId = "e2e-export-forged-token";
-    const csrf = await mintAnonymousCsrf(server.url, requestId, forged,);
+    const csrf = mintAnonymousCsrf(requestId,);
 
     const res = await postExport(server, {
       "X-Request-Id": requestId,

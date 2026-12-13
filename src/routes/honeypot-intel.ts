@@ -48,6 +48,29 @@ function error(message: string, status: HttpStatusCode, code: ErrorCode,): Respo
 }
 
 /**
+ * The one rejection body every pre-trust failure answers with. The reasons
+ * (parse rules, proof state) are internal detail — an unauthenticated caller
+ * must not learn them — so every 400 carries the same text.
+ */
+const REJECTED = "intel request rejected";
+
+/** The 503 body: the feed is off, but not WHY (no env var names). */
+const UNAVAILABLE = "intel feed unavailable";
+
+/**
+ * Record a rejection reason server-side. Never throws: the logger may be
+ * uninitialised in unit tests.
+ * @param reason - internal detail, kept out of the response body
+ */
+function logReject(reason: string,): void {
+  try {
+    getLogger().warn("mesh intel request rejected", { module: "honeypot", reason, },);
+  } catch {
+    // Logger may be uninitialised in unit tests.
+  }
+}
+
+/**
  * @param action
  * @param indicator
  * @param origin
@@ -76,21 +99,21 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
 
   app.post("/api/mesh/intel/push", async ({ body, },) => {
     const parsed = parseIntelFeed(body,);
-    if (!parsed.ok) { return error(parsed.error, HttpStatus.BadRequest, ErrorCode.BadRequest,); }
+    if (!parsed.ok) {
+      // The parse reason names internal validation rules — keep it server-side.
+      logReject(parsed.error,);
+      return error(REJECTED, HttpStatus.BadRequest, ErrorCode.BadRequest,);
+    }
 
     const secret = config.federation.meshPsk;
     if (!secret) {
-      return error(
-        "mesh sharing not configured (MESH_PSK unset)",
-        HttpStatus.ServiceUnavailable,
-        ErrorCode.ServiceUnavailable,
-      );
+      return error(UNAVAILABLE, HttpStatus.ServiceUnavailable, ErrorCode.ServiceUnavailable,);
     }
 
     // Proof before the peer-trust lookup: the trust result must not be an
     // origin oracle for callers without the PSK (the proof covers origin).
     if (!await verifyIntelProof(secret, intelMaterial(parsed.feed,), parsed.proof,)) {
-      return error("invalid intel proof", HttpStatus.BadRequest, ErrorCode.BadRequest,);
+      return error(REJECTED, HttpStatus.BadRequest, ErrorCode.BadRequest,);
     }
 
     const authorized = await authorizeMeshPeer(database, parsed.feed.origin,);
@@ -151,11 +174,7 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
 
     const secret = config.federation.meshPsk;
     if (!secret) {
-      return error(
-        "mesh sharing not configured (MESH_PSK unset)",
-        HttpStatus.ServiceUnavailable,
-        ErrorCode.ServiceUnavailable,
-      );
+      return error(UNAVAILABLE, HttpStatus.ServiceUnavailable, ErrorCode.ServiceUnavailable,);
     }
 
     const since = typeof request.since === "string" ? toDate(request.since,) : undefined;
@@ -171,7 +190,7 @@ export function mountMeshIntelApi(app: Elysia, opts: MeshRouteOpts,): void {
         intelPullMaterial(origin, since?.toISOString(),),
         request.proof,
       )
-    ) { return error("invalid intel proof", HttpStatus.BadRequest, ErrorCode.BadRequest,); }
+    ) { return error(REJECTED, HttpStatus.BadRequest, ErrorCode.BadRequest,); }
 
     const authorized = await authorizeMeshPeer(database, origin,);
     if (authorized instanceof Response) { return authorized; }

@@ -183,11 +183,23 @@ export async function runExternal(
     const gaveUp = Promise.withResolvers<[string, string,]>();
     const giveUpTimer = setTimeout(() => gaveUp.resolve(["", "",],), KILL_GRACE_MS * 2,);
 
+    // The drain must never reject: when the grace timer wins the race the
+    // drain promise is abandoned, and a late rejection would surface as an
+    // unhandled rejection. A drain failure degrades to empty output and is
+    // reported through the error message (the module convention: a
+    // structured failure result, never a throw).
+    let drainFailure = "";
     const drained = (async () => {
       const stdout = (await readCappedText(child.stdout, MAX_EXTERNAL_OUTPUT_BYTES,)).text;
       const stderr = (await readCappedText(child.stderr, MAX_EXTERNAL_OUTPUT_BYTES,)).text;
       return [stdout, stderr,] as const;
-    })();
+    })().catch((error: unknown,) => {
+      drainFailure = ` (output drain failed: ${
+        (error instanceof Error ? error.message : String(error,)).slice(0, 200,)
+      })`;
+
+      return ["", "",] as const;
+    },);
 
     const [stdout, stderr,] = await Promise.race([drained, gaveUp.promise,],);
     clearTimeout(giveUpTimer,);
@@ -196,7 +208,13 @@ export async function runExternal(
       gaveUp.promise.then(() => -1),
     ],);
 
-    return { code, stdout, stderr, truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES, errorMessage: killReason, };
+    return {
+      code,
+      stdout,
+      stderr,
+      truncated: stdout.length === MAX_EXTERNAL_OUTPUT_BYTES,
+      errorMessage: `${killReason}${drainFailure}`,
+    };
   } finally {
     clearTimeout(timer,);
     if (hardTimer !== undefined) { clearTimeout(hardTimer,); }
