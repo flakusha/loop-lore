@@ -5,7 +5,14 @@
 import { describe, expect, test, } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, } from "node:fs";
 import path from "node:path";
-import { loadSkillCatalog, loadSkillDocument, readSkillFile, } from "./loader";
+import {
+  diffSkillVersions,
+  loadSkillCatalog,
+  loadSkillDocument,
+  readSkillFile,
+  rollbackSkillVersion,
+  snapshotSkillVersion,
+} from "./loader";
 import type { SkillFs, SkillFsEntry, } from "./types";
 
 const ROOT = "/root";
@@ -37,6 +44,9 @@ function fakeFs(files: Record<string, string>,): SkillFs {
       const text = files[key];
       if (text === undefined) { throw new Error(`missing ${key}`,); }
       return text;
+    },
+    writeText: async (path: string, text: string,) => {
+      files[path.slice(ROOT.length + 1,)] = text;
     },
   };
 }
@@ -154,5 +164,80 @@ describe("readSkillFile containment", () => {
     } finally {
       rmSync(root, { recursive: true, force: true, },);
     }
+  });
+});
+
+describe("instruction-only skill versions", () => {
+  test("snapshots capture instructions only, never frontmatter config", async () => {
+    const fs = fakeFs({ ".agents/skills/demo/SKILL.md": skill("demo", "repo demo",), },);
+    const snapshot = await snapshotSkillVersion({
+      root: ROOT,
+      fs,
+      name: "demo",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },);
+
+    expect(snapshot.instruction,).toBe("\n# demo\n\nBody demo.\n",);
+    expect(Object.keys(snapshot,).sort(),).toEqual(["createdAt", "id", "instruction", "name",],);
+    expect(JSON.stringify(snapshot,),).not.toContain("repo demo",);
+    expect(snapshot.id,).toMatch(/^[0-9a-f]{64}$/,);
+  });
+
+  test("diff detects instruction changes and ignores config-only edits", async () => {
+    const before = await snapshotSkillVersion({
+      root: ROOT,
+      fs: fakeFs({ ".agents/skills/demo/SKILL.md": skill("demo", "repo demo",), },),
+      name: "demo",
+    },);
+
+    const configOnly = await snapshotSkillVersion({
+      root: ROOT,
+      fs: fakeFs({ ".agents/skills/demo/SKILL.md": skill("demo", "operator description",), },),
+      name: "demo",
+    },);
+
+    expect(diffSkillVersions(before, configOnly,).changed,).toBe(false,);
+
+    const bodyChanged = await snapshotSkillVersion({
+      root: ROOT,
+      fs: fakeFs({
+        ".agents/skills/demo/SKILL.md": skill("demo", "repo demo",).replace("Body demo.", "Body demo v2.",),
+      },),
+      name: "demo",
+    },);
+
+    const diff = diffSkillVersions(before, bodyChanged,);
+    expect(diff.changed,).toBe(true,);
+    expect(diff.added,).toContain("Body demo v2.",);
+    expect(diff.removed,).toContain("Body demo.",);
+  });
+
+  test("rollback restores instructions but preserves current config", async () => {
+    const fs = fakeFs({ ".agents/skills/demo/SKILL.md": skill("demo", "repo demo",), },);
+    const snapshot = await snapshotSkillVersion({ root: ROOT, fs, name: "demo", },);
+    const skillPath = "/root/.agents/skills/demo/SKILL.md";
+    await fs.writeText!(skillPath, skill("demo", "operator description",).replace("Body demo.", "Body edited.",),);
+
+    await rollbackSkillVersion({ root: ROOT, fs, name: "demo", snapshot, },);
+    const text = await fs.readText(skillPath,);
+    expect(text,).toContain("description: operator description",);
+    expect(text,).not.toContain("Body edited.",);
+    expect(text,).toContain("Body demo.",);
+    expect((await snapshotSkillVersion({ root: ROOT, fs, name: "demo", },)).instruction,).toBe(snapshot.instruction,);
+
+    await expect(rollbackSkillVersion({ root: ROOT, fs, name: "demo", snapshot: { ...snapshot, name: "other", }, },),)
+      .rejects.toThrow("different skill",);
+  });
+
+  test("SKILL.md and auxiliary files are inert instruction text, never executed", async () => {
+    const body = "\n# demo\n\n```python\nprint('never run')\n```\n";
+    const text = `---\nname: demo\ndescription: demo skill\nmetadata:\n  agents:\n    script: run.py\n---\n${body}`;
+    const fs = fakeFs({
+      ".agents/skills/demo/SKILL.md": text,
+      ".agents/skills/demo/tool.py": "print('aux text')\n",
+    },);
+
+    expect((await loadSkillDocument({ root: ROOT, fs, name: "demo", },))?.body,).toBe(body,);
+    expect(await readSkillFile({ root: ROOT, fs, name: "demo", file: "tool.py", },),).toBe("print('aux text')\n",);
   });
 });

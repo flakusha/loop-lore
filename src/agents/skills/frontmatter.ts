@@ -13,6 +13,8 @@ export interface Frontmatter {
   lists: Record<string, string[]>;
   /** Markdown after the closing delimiter. */
   body: string;
+  /** Exact frontmatter prefix; head + body reconstructs the source verbatim. */
+  head: string;
 }
 
 const KEY = /^([A-Za-z0-9_-]+):\s*(.*)$/;
@@ -48,7 +50,7 @@ function inlineList(value: string,): string[] | undefined {
  */
 export function parseFrontmatter(text: string,): Frontmatter {
   const source = text.replace(/\r\n/g, "\n",);
-  const empty: Frontmatter = { fields: {}, lists: {}, body: source, };
+  const empty: Frontmatter = { fields: {}, lists: {}, head: "", body: source, };
   if (!source.startsWith("---\n",)) { return empty; }
 
   const close = source.indexOf("\n---", 4,);
@@ -114,5 +116,6 @@ export function parseFrontmatter(text: string,): Frontmatter {
     i += 1;
   }
 
-  return { fields, lists, body: source.slice(close + 4,).replace(/^\n/, "",), };
+  const body = source.slice(close + 4,).replace(/^\n/, "",);
+  return { fields, lists, head: source.slice(0, source.length - body.length,), body, };
 }

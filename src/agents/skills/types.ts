@@ -43,6 +43,11 @@ export interface SkillFs {
    * are lexical only (a symlink inside a directory can escape it).
    */
   realpath?(path: string,): Promise<string>;
+  /**
+   * Write text to a path. Only instruction rollback needs it; fixtures that
+   * never roll back may omit it.
+   */
+  writeText?(path: string, text: string,): Promise<void>;
 }
 
 /** Trust decision attached to one discovered skill. */

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 350
+// ponytail: version snapshot/diff/rollback stay beside the loader per ticket AC; split into versions.ts if version features grow.
 
 /**
  * Cross-vendor skill discovery. Vendor order is fixed by SKILL_SOURCES; the
@@ -7,6 +9,7 @@
  * reported, never merged. Non-repo sources are quarantined until their exact
  * `source:name` key is acknowledged.
  */
+import { createHash, } from "node:crypto";
 import fs from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, } from "node:path";
 import { parseFrontmatter, } from "./frontmatter";
@@ -52,6 +55,7 @@ export const skillFs: SkillFs = {
   readText: (path: string,) => fs.readFile(path, "utf8",),
   stat: async (path: string,) => ({ size: (await fs.stat(path,)).size, }),
   realpath: (path: string,) => fs.realpath(path,),
+  writeText: (path: string, text: string,) => fs.writeFile(path, text, "utf8",),
 };
 
 /**
@@ -149,6 +153,7 @@ export interface LoadSkillOptions extends LoadSkillsOptions {
 
 /**
  * Materialize one skill's body on demand.
+ * The body is instruction text only: it is read, never executed.
  * @param options - see {@link LoadSkillOptions}
  * @returns the full document, or undefined for an unknown name
  * @throws when the skill file cannot be read
@@ -207,6 +212,120 @@ export async function readSkillFile(options: ReadSkillFileOptions,): Promise<str
   }
 
   return fs.readText(target,);
+}
+
+/** An instruction-only version snapshot; config is never part of a version. */
+export interface SkillVersionSnapshot {
+  /** Skill identity (not config). */
+  name: string;
+  /** Content address of the instruction text. */
+  id: string;
+  /** The SKILL.md body — instructions only, no frontmatter config. */
+  instruction: string;
+  /** ISO timestamp supplied by the caller or captured at snapshot time. */
+  createdAt: string;
+}
+
+/** Result of comparing two instruction snapshots. */
+export interface SkillVersionDiff {
+  changed: boolean;
+  fromId: string;
+  toId: string;
+  added: readonly string[];
+  removed: readonly string[];
+}
+
+/** Options for {@link snapshotSkillVersion}. */
+export interface SnapshotSkillOptions extends LoadSkillOptions {
+  /** Fixed timestamp for deterministic callers; defaults to the current time. */
+  createdAt?: string;
+}
+
+/**
+ * Capture one skill's instruction text as a content-addressed version.
+ * Frontmatter config (description, tags, tools, trust) is deliberately not
+ * included: versions describe instructions only.
+ * @param options - see {@link SnapshotSkillOptions}
+ * @returns the instruction-only snapshot
+ * @throws when the skill is unknown or quarantined
+ */
+export async function snapshotSkillVersion(options: SnapshotSkillOptions,): Promise<SkillVersionSnapshot> {
+  const document = await loadSkillDocument(options,);
+  if (!document) { throw new Error(`unknown or quarantined skill "${options.name}"`,); }
+  const instruction = document.body;
+  return {
+    name: document.name,
+    id: createHash("sha256",).update(instruction,).digest("hex",),
+    instruction,
+    createdAt: options.createdAt ?? new Date().toISOString(),
+  };
+}
+
+/**
+ * Compare two instruction snapshots line by line.
+ * @param from - older snapshot
+ * @param to - newer snapshot
+ * @returns ids, a change flag and the lines present on only one side
+ */
+export function diffSkillVersions(
+  from: SkillVersionSnapshot,
+  to: SkillVersionSnapshot,
+): SkillVersionDiff {
+  const counts = (lines: readonly string[],): Map<string, number> => {
+    const result = new Map<string, number>();
+    for (const line of lines) { result.set(line, (result.get(line,) ?? 0) + 1,); }
+    return result;
+  };
+
+  const fromCounts = counts(from.instruction.split("\n",),);
+  const toCounts = counts(to.instruction.split("\n",),);
+  // ponytail: line-multiset diff (no ordering or hunks); add an LCS patch when callers need real hunks.
+  const onlyIn = (base: Map<string, number>, other: Map<string, number>,): string[] => {
+    const result: string[] = [];
+    for (const [line, count,] of base) {
+      for (let i = 0; i < count - (other.get(line,) ?? 0); i += 1) { result.push(line,); }
+    }
+
+    return result.sort();
+  };
+
+  const added = onlyIn(toCounts, fromCounts,);
+  const removed = onlyIn(fromCounts, toCounts,);
+  return {
+    changed: from.instruction !== to.instruction,
+    fromId: from.id,
+    toId: to.id,
+    added,
+    removed,
+  };
+}
+
+/** Options for {@link rollbackSkillVersion}. */
+export interface RollbackSkillOptions extends LoadSkillOptions {
+  /** Snapshot whose instruction text restores the skill. */
+  snapshot: SkillVersionSnapshot;
+}
+
+/**
+ * Restore a snapshot's instruction text without touching current config.
+ * @param options - see {@link RollbackSkillOptions}
+ * @throws when the skill is unknown, quarantined, mismatched or unwritable
+ */
+export async function rollbackSkillVersion(options: RollbackSkillOptions,): Promise<SkillVersionSnapshot> {
+  const fs = options.fs ?? skillFs;
+  if (!fs.writeText) { throw new Error("filesystem seam cannot write skill files",); }
+  const { items, } = await loadSkillCatalog(options,);
+  const summary = items.find((skill,) => skill.name === options.name);
+  if (!summary) { throw new Error(`unknown skill "${options.name}"`,); }
+  if (summary.trust.quarantined) {
+    throw new Error(`skill "${options.name}" is quarantined; acknowledge ${skillKey(summary,)}`,);
+  }
+
+  if (options.snapshot.name !== summary.name) { throw new Error("snapshot belongs to a different skill",); }
+
+  const current = parseFrontmatter(await fs.readText(summary.path,),);
+  await fs.writeText(summary.path, current.head + options.snapshot.instruction,);
+  return options.snapshot;
 }
 
 /** Options for loading `.agents/agents/*.md` definitions. */
