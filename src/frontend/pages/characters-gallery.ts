@@ -52,7 +52,6 @@ export async function loadCharacterGallery(modal: HTMLElement, id: string,): Pro
   const container = modal.querySelector<HTMLElement>("[data-field='gallery']",);
 
   if (!container) { return; }
-
   // The gallery markup is injected as a string, so the unlink control is
   // wired here (delegated on the container) - it must not depend on a
   // global being present.
