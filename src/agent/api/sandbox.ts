@@ -40,29 +40,41 @@ export async function checkWorktreeCapacity(
 
 /**
  * Recursive byte count. Symlinks are skipped (isDirectory/isFile are false),
- * so a symlink loop cannot spin forever.
+ * so a symlink loop cannot spin forever. When `budgetBytes` is given, the
+ * walk stops descending/stat-ing as soon as the running total exceeds it
+ * and returns the over-budget total (an exact count past the cap is not
+ * needed by the only production caller).
  */
-export async function measureDirectoryBytes(path: string,): Promise<number> {
+export async function measureDirectoryBytes(path: string, budgetBytes?: number,): Promise<number> {
+  const budget = budgetBytes !== undefined && Number.isFinite(budgetBytes,) && budgetBytes >= 0
+    ? budgetBytes
+    : Number.POSITIVE_INFINITY;
+
+  const state = { total: 0, };
+  await walkDirectory(path, budget, state,);
+  return state.total;
+}
+
+async function walkDirectory(path: string, budget: number, state: { total: number },): Promise<void> {
+  if (state.total > budget) { return; }
   let entries;
   try {
     entries = await fsp.readdir(path, { withFileTypes: true, },);
   } catch {
-    return 0;
+    return;
   }
 
-  let total = 0;
   for (const entry of entries) {
+    if (state.total > budget) { return; }
     const full = join(path, entry.name,);
     if (entry.isDirectory()) {
-      total += await measureDirectoryBytes(full,);
+      await walkDirectory(full, budget, state,);
     } else if (entry.isFile()) {
       try {
-        total += (await fsp.stat(full,)).size;
+        state.total += (await fsp.stat(full,)).size;
       } catch {
         // file vanished mid-walk — ignore
       }
     }
   }
-
-  return total;
 }

@@ -49,7 +49,7 @@ export interface RemoveArgs {
 
 export type RemoveWorktree = (args: RemoveArgs,) => Promise<void>;
 
-export type MeasureDirectoryBytes = (path: string,) => Promise<number>;
+export type MeasureDirectoryBytes = (path: string, budgetBytes?: number,) => Promise<number>;
 
 /** Slot-queue seam so route tests never wait on real timers. */
 export type WaitWorktreeSlot = (

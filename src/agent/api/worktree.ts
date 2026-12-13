@@ -243,7 +243,7 @@ export function worktreeRoutes(opts: AgentRouteOpts, prefix = "/api",) {
         const path = resolve(root, "tree", `agent-${id}`,);
         try {
           const outcome = await spawn({ cwd: root, branch, base, path, },);
-          const bytes = await measure(path,);
+          const bytes = await measure(path, MAX_WORKTREE_BYTES,);
           if (bytes > MAX_WORKTREE_BYTES) {
             await remove({ cwd: root, path, },);
             return jsonEnvelope({ error: "worktree_too_large", message: "worktree exceeds 500MB", }, {
