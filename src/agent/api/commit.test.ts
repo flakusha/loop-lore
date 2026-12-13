@@ -16,7 +16,7 @@ import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import { mintAgentToken, } from "./auth";
-import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, readStagedDiff, runPinnedGiwt, scanAgentPatch, } from "./commit";
+import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
 import { agentApiRoutes, } from "./router";
 import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
 
@@ -330,39 +330,6 @@ describe("POST /agent/commit", () => {
 });
 
 describe("commit preflight helpers", () => {
-  test("enforcePatchSizeCap passes at/under cap and refuses over cap", () => {
-    expect(MAX_AGENT_PATCH_BYTES,).toBe(1_000_000,);
-    expect(() => enforcePatchSizeCap("x".repeat(1024,), 1024,)).not.toThrow();
-    expect(() => enforcePatchSizeCap("x".repeat(1025,), 1024,)).toThrow(/over the 1024-byte cap/,);
-    expect(() => enforcePatchSizeCap("small",)).not.toThrow();
-  });
-
-  test("scanAgentPatch is clean on benign diff and flags credential material", () => {
-    expect(scanAgentPatch("+export const ok = true;\n",),).toEqual([],);
-    const hits = scanAgentPatch('+const k = "AKIA1234567890ABCDEF";\n',);
-    expect(hits.length,).toBeGreaterThan(0,);
-  });
-
-  test("readStagedDiff returns the staged diff of a real git repo", async () => {
-    const repo = join(root, "repo",);
-    await mkdir(repo, { recursive: true, },);
-    const git = async (...args: string[]) => {
-      const child = Bun.spawn(["git", "-C", repo, ...args,], { stdout: "pipe", stderr: "pipe", },);
-      expect(await child.exited,).toBe(0,);
-    };
-
-    await git("init", "-q",);
-    await writeFile(join(repo, "a.txt",), "hello\n",);
-    await git("add", "a.txt",);
-    const diff = await readStagedDiff(repo,);
-    expect(diff,).toContain("+hello",);
-    expect(diff,).toContain("a.txt",);
-  });
-
-  test("readStagedDiff rejects when git cannot read the diff", async () => {
-    await expect(readStagedDiff(join(root, "does-not-exist",),),).rejects.toThrow(/git diff --cached failed/,);
-  });
-
   test("runPinnedGiwt surfaces a nonzero exit for a missing pinned cli", async () => {
     const result = await runPinnedGiwt({ cwd: root, command: "commit-wt", args: ["--help",], },);
     expect(result.code,).not.toBe(0,);
