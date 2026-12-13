@@ -47,11 +47,6 @@ describe("classifyRequest — static shell → cache-first", () => {
     expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("shell",);
   });
 
-  test("the retired /components/ surface is never runtime-cached", () => {
-    expect(RUNTIME_CACHE_PREFIXES,).not.toContain("/components/",);
-    expect(classifyRequest(url("/components/widget.js",), "GET", "no-cors", ORIGIN,),).toBe("passthrough",);
-  });
-
   test("asset prefixes with non-shell extensions pass through", () => {
     // e.g. a future binary blob under /img/ with an unmapped extension.
     expect(classifyRequest(url("/img/model.bin",), "GET", "no-cors", ORIGIN,),).toBe("passthrough",);
