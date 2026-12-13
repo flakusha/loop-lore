@@ -285,6 +285,17 @@ describe("error paths", () => {
     expect(failure.message,).toBe('escalation request "esc-1" was already decided',);
   });
 
+  test("a transport failure rejects with the typed error, not a RangeError", async () => {
+    fetchImpl = async () => {
+      throw new TypeError("Failed to fetch",);
+    };
+
+    const { feFetch, } = await importFeFetch();
+    const err = await feFetch("/x", { allowNon2xx: true, },).catch((e,) => e);
+    expect(err,).toBeInstanceOf(Error,);
+    expect(err,).not.toBeInstanceOf(RangeError,);
+  });
+
   test("a failed request carries a plain-text body", async () => {
     fetchImpl = async () =>
       new Response("the queue is unreachable", {

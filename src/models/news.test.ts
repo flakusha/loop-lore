@@ -32,6 +32,15 @@ describe("model news", () => {
     expect(items[0]?.publishedAt,).toBe("2026-10-29T08:14:11Z",);
   });
 
+  it("drops a non-http(s) feed URL — javascript: is not a link target", () => {
+    const items = parseFeed(
+      `<feed><entry><id>tag:example,1</id><link>javascript:alert(1)</link><title>bad</title></entry></feed>`,
+    );
+
+    expect(items.length,).toBe(1,);
+    expect(items[0]?.url,).toBeNull();
+  });
+
   it("parses HF model rows to items", () => {
     const items = parseHfModels(
       JSON.stringify([{ id: "Qwen/Qwen3-8B-GGUF", lastModified: "2026-06-01T00:00:00Z", },],),

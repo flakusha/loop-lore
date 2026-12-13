@@ -187,26 +187,33 @@ describe("outbox store — drain", () => {
     expect(report.pending,).toBe(2,);
   });
 
-  test("poison policy: max attempts then surface + drop with the message", async () => {
+  test("the attempt ceiling keeps the entry queued and surfaces it once", async () => {
     const store = createOutbox({ storage: fakeStorage(), },);
-    const [poisoned, fresh,] = enqueueTwo(store,);
+    const [stalled, fresh,] = enqueueTwo(store,);
 
     // Rounds 1 + 2: 503 twice → attempts 1, 2, round pauses each time.
     await store.drain(async () => ({ ok: false, status: 503, }));
     await store.drain(async () => ({ ok: false, status: 503, }));
     expect(store.entries()[0]?.attempts,).toBe(2,);
 
-    // Round 3: a third 5xx crosses OUTBOX_MAX_ATTEMPTS → the poisoned entry is
-    // surfaced + dropped; the round continues to the next entry (fresh 503 →
-    // attempt 1, paused — order preserved, nothing after it sent).
+    // Round 3: a third 5xx crosses OUTBOX_MAX_ATTEMPTS → the entry is
+    // surfaced (stalled) but STAYS queued — a server-side failure never
+    // drops the user message. The round continues to the next entry (fresh
+    // 503 → attempt 1, paused — order preserved).
     const report = await store.drain(async () => ({ ok: false, status: 503, }));
     expect(OUTBOX_MAX_ATTEMPTS,).toBe(3,);
-    expect(report.dropped.map((d,) => d.entry.id),).toEqual([poisoned?.id,],);
-    expect(report.dropped[0]?.reason,).toBe("max-attempts",);
-    expect(report.dropped[0]?.status,).toBe(503,);
+    expect(report.dropped,).toEqual([],);
+    expect(report.stalled.map((e,) => e.id),).toEqual([stalled?.id,],);
     expect(report.delivered,).toEqual([],);
-    expect(store.entries().map((e,) => e.id),).toEqual([fresh?.id,],);
-    expect(store.entries()[0]?.attempts,).toBe(1,);
+    expect(store.entries().map((e,) => e.id),).toEqual([stalled?.id, fresh?.id,],);
+    expect(store.entries()[0]?.attempts,).toBe(3,);
+    expect(store.entries()[1]?.attempts,).toBe(1,);
+
+    // Round 4: the entry is already at the ceiling — it stays queued and is
+    // NOT surfaced again (the toast fires once per entry).
+    const again = await store.drain(async () => ({ ok: false, status: 503, }));
+    expect(again.stalled,).toEqual([],);
+    expect(store.entries().map((e,) => e.id),).toEqual([stalled?.id, fresh?.id,],);
   });
 
   test("a previously-failed entry still delivers when a replay succeeds", async () => {

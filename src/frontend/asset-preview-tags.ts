@@ -13,6 +13,7 @@
 import { jsonStringifyOr, safeResponseJson, } from "../utils";
 import { feFetch, } from "./fe-fetch";
 import { escapeHtml, } from "./html-escape";
+import { showToast, t, } from "./ui";
 
 interface PreviewTag {
   id: string;
@@ -36,6 +37,11 @@ export async function renderTagsPanel(assetId: string,): Promise<void> {
 
   const tagsRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tags`,).catch(() => null);
   const propRes = await feFetch(`/api/v1/assets/${encodeURIComponent(assetId,)}/tag-propositions`,).catch(() => null);
+
+  if (!tagsRes?.ok || !propRes?.ok) {
+    // A failed load must not look like an empty panel — surface it.
+    showToast("error", t("toasts.failedLoadTags",),);
+  }
 
   const tagsPayload = tagsRes?.ok ? await safeResponseJson(tagsRes,) : undefined;
   if (tagsRes?.ok && tagsPayload === null) { throw new Error("Malformed JSON response",); }

@@ -51,9 +51,11 @@ service-worker cache.
     migration 045), so a replay after a partial success returns the original
     message id instead of creating a duplicate.
   - Drain policy: `2xx` removes the entry; `4xx` drops only that entry
-    (poison); `5xx` counts an attempt and pauses the round (dropped after 3
-    attempts); a network-class error keeps the entry and pauses the round, so
-    entries can queue indefinitely while offline.
+    (poison); `5xx` counts an attempt (capped at 3) and keeps the entry
+    queued — a server-side failure never drops the message. Crossing the cap
+    surfaces the entry once (a toast) and the round moves on. A network-class
+    error keeps the entry and pauses the round, so entries can queue
+    indefinitely while offline.
   - The round is single-flighted: concurrent triggers share one pass, and an
     entry enqueued mid-round is picked up by the next trigger.
   - A drain starts on the page's `online` event; the service worker also
@@ -105,10 +107,11 @@ manifest has no `icons` array and Chromium will not offer to install.
 
 ### Badge shows entries that never drain
 
-Check the server first: a `5xx` pauses the round and drops the entry after
-three attempts, and a `4xx` drops it immediately as poison. A network-class
-failure keeps it queued forever by design. The pending list shows the queued
-entries and lets you discard a stuck one manually.
+Check the server first: a `5xx` counts an attempt and keeps the entry queued
+(after three attempts the entry is surfaced once and the round moves on), and
+a `4xx` drops it immediately as poison. A network-class failure keeps it
+queued forever by design. The pending list shows the queued entries and lets
+you discard a stuck one manually.
 
 ### The offline page appears while the server is up
 

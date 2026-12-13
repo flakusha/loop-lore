@@ -16,7 +16,7 @@ import { fetchPartial, filterCards, } from "./shared";
 // Initialize traits + proactive messaging modules
 import { initProactive, } from "./characters-proactive";
 import "./characters-edit-form";
-import { loadCharacterGallery, } from "./characters-gallery";
+import { loadCharacterGallery, unlinkCharacterAsset, } from "./characters-gallery";
 import { initJourney, loadCharacterJourney, } from "./characters-journey";
 import "./characters-journal-keyphrases";
 import { initTraits, } from "./characters-traits";
@@ -99,26 +99,7 @@ async function populateModal(modal: HTMLElement, char: Record<string, unknown>, 
   if (happinessEl) { happinessEl.textContent = `${mood.happiness}%`; }
 }
 
-export async function unlinkCharacterAsset(btn: HTMLElement,) {
-  const actorId = btn.dataset.actorId;
-  const assetId = btn.dataset.assetId;
-  const modal = btn.closest("#character-detail-modal",) as HTMLElement | null;
-  if (!actorId || !assetId || !modal) { return; }
-  try {
-    const res = await feFetch(`/api/v1/actors/${actorId}/assets/${assetId}`, {
-      method: "DELETE",
-    },);
-
-    if (res.ok) {
-      showToast("success", t("toasts.assetUnlinked",),);
-      await loadCharacterGallery(modal, actorId,);
-    } else {
-      showToast("error", t("toasts.failedUnlinkAsset",),);
-    }
-  } catch {
-    showToast("error", t("toasts.failedUnlinkAsset",),);
-  }
-}
+export { unlinkCharacterAsset, };
 
 export async function selectCharacterCard(id: string,) {
   const modal = await ensureModal();

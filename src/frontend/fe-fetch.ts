@@ -160,9 +160,13 @@ export async function feFetch(
       throw new Error("Unauthorized",);
     }
 
-    if (!throwOnError) {
+    // A transport failure never produced an HTTP response, so there is no
+    // status to build a Response from (status 0 is not a valid Response
+    // status — the Response constructor would throw a RangeError). Route
+    // it through the typed error path below instead.
+    if (!throwOnError && result.status !== undefined && result.status >= 200 && result.status <= 599) {
       const failure = result.error as FetchFailure;
-      const status = result.status ?? 0;
+      const status = result.status;
       const nullBody = [204, 205, 304,].includes(status,);
       let bodyInit: BodyInit | null = null;
       if (!nullBody && failure?.body !== undefined) {
