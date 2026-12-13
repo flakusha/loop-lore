@@ -379,6 +379,19 @@ test("probe reports unavailable for a venv without an interpreter", async () => 
   expect(result.message,).toContain("venv python not found",);
 });
 
+test("probe resolves a Windows Scripts/python.exe venv layout", async () => {
+  const venv = join(dir, "winvenv-probe",);
+  mkdirSync(join(venv, "Scripts",), { recursive: true, },);
+  const stub = writeStub("venv-probe.sh", `echo 'PY_CAP={"version":"3.11.0"}'`,);
+  renameSync(stub, join(venv, "Scripts", "python.exe",),);
+
+  const result = await probePython({ venvPath: venv, timeoutMs: 2_000, },);
+  expect(result.ok,).toBe(true,);
+  if (!result.ok) { return; }
+  expect(result.info.version,).toBe("3.11.0",);
+  expect(result.provenance.binary,).toBe(join(venv, "Scripts", "python.exe",),);
+});
+
 test("run resolves a Windows Scripts/python.exe venv layout", async () => {
   const venv = join(dir, "winvenv",);
   mkdirSync(join(venv, "Scripts",), { recursive: true, },);
