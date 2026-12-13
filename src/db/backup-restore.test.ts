@@ -220,6 +220,68 @@ describe("db backup/restore service", () => {
     }
   });
 
+  test("restoreDbBackup leaves the live DB usable when the snapshot copy fails", async () => {
+    insertUser(db, 1, "original",);
+    const backup = await createDbBackup({ sqlite: db, dir, },);
+    const otherDir = mkdtempSync(path.join(os.tmpdir(), "db-restore-fail-",),);
+    try {
+      const otherLive = path.join(otherDir, "live.db",);
+      const otherDb = makeDb(otherLive,);
+      insertUser(otherDb, 2, "still-here",);
+      // A directory at the deterministic temp path makes the copy fail before close.
+      mkdirSync(`${otherLive}.restore-tmp`,);
+
+      let closed = false;
+      await expect(restoreDbBackup({
+        backupPath: backup.path,
+        livePath: otherLive,
+        sqlite: otherDb,
+        dir,
+        closeDb: async () => {
+          closed = true;
+          otherDb.close();
+        },
+      },),).rejects.toThrow();
+
+      expect(closed,).toBe(false,);
+      insertUser(otherDb, 3, "after-failure",);
+      expect(readUsers(otherLive,),).toEqual([
+        { id: 2, name: "still-here", },
+        { id: 3, name: "after-failure", },
+      ],);
+
+      otherDb.close();
+    } finally {
+      rmSync(otherDir, { recursive: true, force: true, },);
+    }
+  });
+
+  test("restoreDbBackup overwrites a stale temp file on success", async () => {
+    insertUser(db, 1, "original",);
+    const backup = await createDbBackup({ sqlite: db, dir, },);
+    const otherDir = mkdtempSync(path.join(os.tmpdir(), "db-restore-stale-",),);
+    try {
+      const otherLive = path.join(otherDir, "live.db",);
+      const otherDb = makeDb(otherLive,);
+      writeFileSync(`${otherLive}.restore-tmp`, "stale",);
+
+      await restoreDbBackup({
+        backupPath: backup.path,
+        livePath: otherLive,
+        sqlite: otherDb,
+        dir,
+        closeDb: async () => {
+          otherDb.close();
+        },
+      },);
+
+      expect(existsSync(`${otherLive}.restore-tmp`,),).toBe(false,);
+      expect(readUsers(otherLive,),).toEqual([{ id: 1, name: "original", },],);
+    } finally {
+      rmSync(otherDir, { recursive: true, force: true, },);
+    }
+  });
+
   test("restoreDbBackup refuses non-sqlite targets without touching live data", async () => {
     insertUser(db, 1, "safe",);
     const fake = path.join(dir, "fake.db",);

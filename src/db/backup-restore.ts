@@ -286,9 +286,10 @@ export function resolveBackupPath(dir: string, name: string,): string {
  * that connection writing to the unlinked inode. The safe sequence here is:
  * 1. snapshot the CURRENT live db (rollback path),
  * 2. validate the target snapshot (SQLite magic header, integrity_check, user tables),
- * 3. close the live handles (checkpoint/flush),
- * 4. atomically rename the snapshot over the live path (stale `-wal`/`-shm`
- *    sidecars are removed first).
+ * 3. copy the snapshot to a deterministic temp path (`copyFileSync` overwrites a
+ *    stale temp from an earlier run),
+ * 4. close the live handles (checkpoint/flush), remove stale `-wal`/`-shm`
+ *    sidecars, then atomically rename the temp over the live path.
  * After the close, previously captured handles are dead: the process must be
  * restarted to serve from the restored database (`restartRequired: true` in
  * the route response). This is an explicit, documented limitation — not a
@@ -306,13 +307,17 @@ export async function restoreDbBackup(opts: RestoreDbBackupOpts,): Promise<{ pre
 
   // Rollback path first: snapshot the current live data before touching it.
   const pre = await createDbBackup({ sqlite, dir, },);
+
+  // Copy first so a failed copy cannot close the live DB out from under callers.
+  // copyFileSync overwrites, so a stale temp from a previous run is harmless.
+  const tmp = `${livePath}.restore-tmp`;
+  fs.copyFileSync(backupPath, tmp,);
+
   await closeDb();
   for (const sidecar of [`${livePath}-wal`, `${livePath}-shm`,]) {
     if (fs.existsSync(sidecar,)) { fs.unlinkSync(sidecar,); }
   }
 
-  const tmp = `${livePath}.restore-tmp`;
-  fs.copyFileSync(backupPath, tmp,);
   fs.renameSync(tmp, livePath,);
   log().info("Database restored from backup", { backup: path.basename(backupPath,), preRestoreBackup: pre.name, },);
   return { preRestoreBackup: pre.name, };
