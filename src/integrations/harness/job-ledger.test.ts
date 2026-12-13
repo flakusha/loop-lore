@@ -18,8 +18,14 @@ import {
   MAX_HARNESS_JOB_CHARS,
   MAX_HARNESS_JOB_ROWS,
 } from "./job-ledger";
-import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, MAX_HARNESS_JOB_NOTE_CHARS, } from "./job-tools";
-import { recordHarnessRunAndCall, } from "./run-log-db";
+import {
+  HARNESS_JOB_STATES,
+  HARNESS_JOB_UPDATE,
+  harnessJobUpdateTool,
+  MAX_HARNESS_JOB_NOTE_CHARS,
+  MAX_HARNESS_JOB_STATE_CHARS,
+} from "./job-tools";
+import { recordHarnessRunAndCall, updateHarnessRunJobState, } from "./run-log-db";
 
 const scope = { actorId: "actor-a", chatId: "chat-a", };
 
@@ -353,8 +359,54 @@ describe("harnessJobUpdateTool (scoped job mutation)", () => {
     const afterInvalid = await reader(scope,);
     expect(afterInvalid[0]?.state,).toBe("ok",);
 
+    for (const state of HARNESS_JOB_STATES) {
+      const accepted = await harnessJobUpdateTool.handler(
+        { id: "run-1", state, },
+        toolCtx(scope.actorId, scope.chatId,),
+      );
+
+      expect(accepted.isError,).not.toBe(true,);
+    }
+
+    const overCapState = await harnessJobUpdateTool.handler(
+      { id: "run-1", state: "x".repeat(MAX_HARNESS_JOB_STATE_CHARS + 1,), },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(overCapState.isError,).toBe(true,);
+    expect(overCapState.content,).toContain("job_state_invalid",);
+
     const unboundResult = await harnessJobUpdateTool.handler({ id: "run-1", state: "x", },);
     expect(unboundResult.isError,).toBe(true,);
     expect(unboundResult.content,).toContain("job_update_unbound",);
+  });
+
+  it("updateHarnessRunJobState patches only given fields and only own rows", async () => {
+    const updated = await updateHarnessRunJobState(
+      fixture.db,
+      scope,
+      "run-1",
+      { status: "timeout", },
+    );
+
+    expect(updated,).toBe(true,);
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const rows = await reader(scope,);
+
+    expect(rows[0]?.state,).toBe("timeout",);
+    expect(rows[0]?.note,).toBe("chat",);
+
+    const foreign = await updateHarnessRunJobState(
+      fixture.db,
+      { actorId: "actor-b", chatId: scope.chatId, },
+      "run-1",
+      { status: "cancelled", },
+    );
+
+    expect(foreign,).toBe(false,);
+
+    const after = await reader(scope,);
+    expect(after[0]?.state,).toBe("timeout",);
   });
 });
