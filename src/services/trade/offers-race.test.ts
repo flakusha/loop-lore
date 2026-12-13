@@ -11,6 +11,9 @@
  * 2. loadOfferForAccept must ATOMICALLY claim the offer — two concurrent
  *    accepts both passed the stale status check and double-executed
  *    tradeCore.
+ * 3. cancelOffer must claim the same way (BH2-01) — a cancel that read a
+ *    pending row before the accept claim used to overwrite the accepted
+ *    row with cancelled.
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
@@ -18,7 +21,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertCraftingOrders, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
-import { ensureTradeSentinel, loadOfferForAccept, TRADE_RECIPE_SENTINEL, } from "./offers";
+import { cancelOffer, ensureTradeSentinel, loadOfferForAccept, TRADE_RECIPE_SENTINEL, } from "./offers";
 
 let db: Kysely<DB>;
 let worldId: string;
@@ -156,5 +159,60 @@ describe("loadOfferForAccept claim races", () => {
       .executeTakeFirst();
 
     expect(row?.status,).toBe("accepted",);
+  });
+});
+
+describe("cancelOffer claim races (BH2-01)", () => {
+  test("cancel after the accept claim is refused and the row stays accepted", async () => {
+    const offerId = await insertTradeOffer("pending",);
+
+    const claimed = await loadOfferForAccept(db, offerId, sellerId,);
+    expect("success" in claimed && claimed.success === false,).toBe(false,);
+
+    const res = await cancelOffer(db, offerId, buyerId,);
+    expect(res.success,).toBe(false,);
+
+    const row = await db.selectFrom("crafting_orders",)
+      .select("status",)
+      .where("id", "=", offerId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("accepted",);
+  });
+
+  test("concurrent accept vs cancel: exactly one wins and the row matches the winner", async () => {
+    for (let i = 0; i < 5; i++) {
+      const offerId = await insertTradeOffer("pending",);
+
+      const [acceptRes, cancelRes,] = await Promise.all([
+        loadOfferForAccept(db, offerId, sellerId,),
+        cancelOffer(db, offerId, buyerId,),
+      ],);
+
+      const acceptWon = !("success" in acceptRes && acceptRes.success === false);
+      const cancelWon = cancelRes.success === true;
+      expect(acceptWon !== cancelWon,).toBe(true,);
+
+      const row = await db.selectFrom("crafting_orders",)
+        .select("status",)
+        .where("id", "=", offerId,)
+        .executeTakeFirst();
+
+      expect(row?.status,).toBe(acceptWon ? "accepted" : "cancelled",);
+    }
+  });
+
+  test("a pending offer still cancels", async () => {
+    const offerId = await insertTradeOffer("pending",);
+
+    const res = await cancelOffer(db, offerId, buyerId,);
+    expect(res.success,).toBe(true,);
+
+    const row = await db.selectFrom("crafting_orders",)
+      .select("status",)
+      .where("id", "=", offerId,)
+      .executeTakeFirst();
+
+    expect(row?.status,).toBe("cancelled",);
   });
 });

@@ -262,10 +262,19 @@ export async function cancelOffer(
     return { success: false, reason: "only the offer creator can cancel", };
   }
 
-  await db.updateTable("crafting_orders",)
-    .set({ status: "cancelled", updated_at: new Date().toISOString(), },)
-    .where("id", "=", offerId,)
-    .execute();
+  // Atomic cancel: flip open → cancelled only while the row is still open.
+  // Zero affected rows = an accept claimed the offer after our status read;
+  // the unconditional UPDATE used to overwrite the accepted row. Raw SQL +
+  // numAffectedRows per the loadOfferForAccept CAS pattern above.
+  const claim = await sql`
+    update ${sql.table("crafting_orders",)}
+    set status = ${"cancelled"}, updated_at = ${new Date().toISOString()}
+    where ${sql.ref("id",)} = ${offerId} and ${sql.ref("status",)} in (${"pending"}, ${"countered"})
+  `.execute(db,);
+
+  if (Number(claim.numAffectedRows,) === 0) {
+    return { success: false, reason: "offer no longer open", };
+  }
 
   return { success: true, };
 }
