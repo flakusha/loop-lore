@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test, } from "bun:test";
 import { mkdir, mkdtemp, rm, symlink, writeFile, } from "node:fs/promises";
 import { join, resolve, } from "node:path";
-import { readSkillFile, } from "./loader";
+import { loadSkillCatalog, loadSkillDocument, readSkillFile, } from "./loader";
 
 let root = "";
 
@@ -38,5 +38,27 @@ describe("skill file symlink containment", () => {
     await expect(readSkillFile({ root, name: "demo", file: "leak.md", },),).rejects.toThrow(
       /escapes the skill directory/,
     );
+  });
+
+  test("a SKILL.md symlink escaping the skill directory is not catalogued", async () => {
+    const scratch = resolve(import.meta.dir, "../../../.tmp",);
+    await mkdir(scratch, { recursive: true, },);
+    root = await mkdtemp(join(scratch, "llra-skill-symlink-",),);
+
+    const skillDir = join(root, ".agents", "skills", "demo",);
+    await mkdir(skillDir, { recursive: true, },);
+    const secret = join(root, "outside", "SKILL.md",);
+    await mkdir(join(root, "outside",), { recursive: true, },);
+    await writeFile(
+      secret,
+      "---\nname: demo\ndescription: escaped skill\n---\n\n# escaped\n",
+    );
+
+    await symlink(secret, join(skillDir, "SKILL.md",),);
+
+    const catalog = await loadSkillCatalog({ root, },);
+    expect(catalog.items.map((item,) => item.name),).not.toContain("demo",);
+    expect(catalog.issues.some((issue,) => issue.code === "skill_symlink_escape"),).toBe(true,);
+    await expect(loadSkillDocument({ root, name: "demo", },),).resolves.toBeUndefined();
   });
 });

@@ -105,6 +105,31 @@ export async function loadSkillCatalog(options: LoadSkillsOptions,): Promise<Dis
     const dir = join(options.root, source.dir,);
     for (const entry of (await entriesOf(fs, dir, issues,)).filter((item,) => item.isDirectory)) {
       const path = join(dir, entry.name, "SKILL.md",);
+      // The lexical join cannot see symlinks: a SKILL.md link inside the
+      // skill dir can point anywhere, and readText would follow it, letting
+      // an out-of-tree file be catalogued (and later materialized as a skill
+      // body) under this source's trust tier. Re-check the resolved target
+      // inside the skill directory -- the same confinement readSkillFile
+      // applies -- and skip the skill with a finding on escape.
+      if (fs.realpath) {
+        try {
+          const realDir = await fs.realpath(join(dir, entry.name,),);
+          const realTarget = await fs.realpath(path,);
+          const inside = relative(realDir, realTarget,);
+          if (inside === "" || inside.startsWith("..",) || isAbsolute(inside,)) {
+            issues.push({
+              path,
+              code: "skill_symlink_escape",
+              message: "SKILL.md resolves outside the skill directory",
+            },);
+
+            continue;
+          }
+        } catch {
+          // Missing or broken target: the read below reports it unreadable.
+        }
+      }
+
       let text: string;
       try {
         text = await fs.readText(path,);
