@@ -202,6 +202,27 @@ describe("gameStateRoutes", () => {
     expect(freshBody.data.state.entities,).toEqual([entity("hero", 5, 5,),],);
   });
 
+  it("GET /chats/:id/game-state does not serve a legacy NULL-location row after location is known", async () => {
+    const chat = await insertChats(db, `chat-loc-null-${crypto.randomUUID()}`, userId, {
+      current_location_id: "loc-a",
+    },);
+
+    await insertGameStates(db, chat, {
+      state: JSON.stringify(snapshot([entity("hero", 2, 2,),],),),
+    },);
+
+    const app = createApp(db, userId,);
+    const url = `http://localhost/api/chats/${chat}/game-state`;
+
+    const stale = await app.handle(new Request(url,),);
+    expect(stale.status,).toBe(404,);
+
+    const history = await app.handle(new Request(`http://localhost/api/chats/${chat}/game-states`,),);
+    expect(history.status,).toBe(200,);
+    const historyBody = (await history.json()) as { data: unknown[] };
+    expect(historyBody.data,).toHaveLength(1,);
+  });
+
   it("GET /chats/:id/game-state returns 404 for a legacy invalid row", async () => {
     const legacyChatId = await insertChats(db, `chat-legacy-${crypto.randomUUID()}`, userId,);
     await insertGameStates(db, legacyChatId, {

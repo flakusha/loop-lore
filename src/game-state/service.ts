@@ -56,9 +56,10 @@ export interface ExtractAndStoreArgs extends DbOptions {
 export interface ChatQueryArgs extends DbOptions {
   chatId: string;
   /**
-   * Scope the latest-row lookup to one location. When set, rows stored for
-   * that location win and legacy NULL-location rows remain visible as a
-   * fallback; when null/undefined the lookup stays chat-wide.
+   * Scope the latest-row lookup to one location. When set, only rows whose
+   * `location_id` matches are considered (legacy NULL-location rows are
+   * treated as unknown location and excluded). When null/undefined the
+   * lookup stays chat-wide.
    */
   locationId?: string | null;
   /** Restrict the lookup to one replay/swipe branch; omitted = all branches. */
@@ -150,9 +151,9 @@ export async function extractAndStore(
  * against the previous persisted state.
  *
  * Ordering: `created_at` descending, ties broken by rowid descending.
- * When `locationId` is set, rows stored for that location and legacy
- * NULL-location rows are considered (scoped rows ranked first, so a
- * snapshot taken elsewhere never wins the view).
+ * When `locationId` is set, only rows whose `location_id` matches are
+ * considered; rows from a different location (including legacy NULL-location
+ * rows) are ignored so a location change never serves a stale grid.
  * @param args - db handle, chat id, and optional location scope to query
  * @returns the latest snapshot with `analysis` (null when there is no
  *   previous row — first-state semantics), or null when no rows exist
@@ -175,18 +176,13 @@ export async function getLatestGameState(
 
   const locationId = args.locationId;
   if (locationId != null) {
-    // Legacy rows (pre-migration-031) carry NULL location_id: keep them
-    // reachable, but rank a location-scoped row above them so a scoped
-    // snapshot wins on equal recency while the fallback stays visible.
-    query = query.where((eb,) =>
-      eb.or([
-        eb("location_id", "=", locationId,),
-        eb("location_id", "is", null,),
-      ],)
-    );
-
+    // Scoped to the chat's current location: ignore rows from any other
+    // location, including legacy NULL-location rows (their location is
+    // unknown, so serving them after a move would leak stale state).
+    // Historical rows remain in the table and are still returned by
+    // getGameStateHistory().
     query = query
-      .orderBy(sql`case when location_id = ${locationId} then 1 else 0 end`, "desc",)
+      .where("location_id", "=", locationId,)
       .orderBy("created_at", "desc",)
       .orderBy(sql`rowid`, "desc",);
   } else {

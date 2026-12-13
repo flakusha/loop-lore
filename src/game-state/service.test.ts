@@ -365,20 +365,21 @@ describe("game-state service", () => {
       expect(latest?.analysis?.added,).toEqual(["hero",],);
     });
 
-    it("serves legacy NULL-location snapshots, also when the chat has a location", async () => {
+    it("keeps legacy NULL-location snapshots chat-wide but not for a scoped location", async () => {
       const userId = await insertUsers(database, `gs-null-${crypto.randomUUID()}`, "Null",);
       const chatIdLegacy = await insertChats(database, `gs-null-${crypto.randomUUID()}`, userId,);
       await insertGameStates(database, chatIdLegacy, {
         state: JSON.stringify(snapshot([entity("hero", 4, 4,),],),),
       },);
 
+      // Unscoped lookup is chat-wide: legacy rows are still visible.
       expect((await getLatestGameState({ database, chatId: chatIdLegacy, },))?.state.entities,)
         .toEqual([entity("hero", 4, 4,),],);
 
-      // Legacy fallback: NULL-location rows stay reachable through a scoped
-      // lookup, even though the chat itself carries a location.
-      expect((await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },))?.state.entities,)
-        .toEqual([entity("hero", 4, 4,),],);
+      // Scoped lookup: a NULL-location row is unknown-location history, not
+      // the current location's state, so it must not leak after a move.
+      expect(await getLatestGameState({ database, chatId: chatIdLegacy, locationId: "loc-a", },),)
+        .toBeNull();
     });
 
     it("a location-scoped row wins over an equally recent legacy NULL-location row", async () => {
@@ -534,10 +535,27 @@ describe("game-state service", () => {
       const atA = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-a", },);
       expect(JSON.parse(JSON.stringify(atA?.state,),),).toEqual(snapshot([entity("hero", 9, 9,),],),);
 
-      // Rows from other locations never win the view; the legacy chat-wide
-      // row remains visible as the fallback.
+      // Rows from other locations and legacy NULL-location rows never win a
+      // scoped view: a location change must not leak a stale grid.
       const atB = await getLatestGameState({ database, chatId: locChatId, locationId: "loc-b", },);
-      expect(atB?.state.entities,).toEqual([entity("hero", 0, 0,),],);
+      expect(atB,).toBeNull();
+    });
+
+    it("does not serve a legacy NULL-location snapshot after the chat moves to a known location", async () => {
+      const userId = await insertUsers(database, `gs-null-move-${crypto.randomUUID()}`, "NullMove",);
+      const chatIdLegacyMove = await insertChats(database, `gs-null-move-${crypto.randomUUID()}`, userId,);
+
+      const oldId = await insertGameStates(database, chatIdLegacyMove, {
+        state: JSON.stringify(snapshot([entity("hero", 3, 3,),],),),
+      },);
+
+      // Chat is now at loc-a: the legacy NULL-location row must not leak.
+      expect(await getLatestGameState({ database, chatId: chatIdLegacyMove, locationId: "loc-a", },),)
+        .toBeNull();
+
+      // History remains queryable regardless of location scope.
+      expect((await getGameStateHistory({ database, chatId: chatIdLegacyMove, },)).map((row,) => row.id),)
+        .toContain(oldId,);
     });
   });
 });
