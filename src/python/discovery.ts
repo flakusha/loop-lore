@@ -54,24 +54,31 @@ function toSnapshot(binary: string | null, probe: PythonProbe,): PythonDiscovery
     : { ...base, ok: false, status: probe.status, message: probe.message, };
 }
 
-/** Return the cached snapshot, probing once on first use. Never throws. */
-export async function discoverPython(
+/**
+ * Return the cached snapshot, probing once on first use. Concurrent
+ * first-callers share the in-flight probe; options from the first caller
+ * win until an explicit refresh. Never throws.
+ */
+export function discoverPython(
   options: PythonDiscoveryOptions = {},
 ): Promise<PythonDiscoverySnapshot> {
-  if (cached) { return cached; }
-  if (pending) { return pending; }
-  // One in-flight probe for concurrent first callers; first caller's options win.
-  const task = refreshPythonDiscovery(options,).finally(() => {
-    if (pending === task) { pending = undefined; }
-  },);
-
-  pending = task;
-  return task;
+  return cached ? Promise.resolve(cached,) : pending ?? refreshPythonDiscovery(options,);
 }
 
 /** Force a fresh probe and replace the cached snapshot. Never throws. */
-export async function refreshPythonDiscovery(
+export function refreshPythonDiscovery(
   options: PythonDiscoveryOptions = {},
+): Promise<PythonDiscoverySnapshot> {
+  const promise: Promise<PythonDiscoverySnapshot> = probeOnce(options,).finally(() => {
+    if (pending === promise) { pending = undefined; }
+  },);
+
+  pending = promise;
+  return promise;
+}
+
+async function probeOnce(
+  options: PythonDiscoveryOptions,
 ): Promise<PythonDiscoverySnapshot> {
   const binary = options.findBinary
     ? options.findBinary("python",)
@@ -100,7 +107,6 @@ export async function refreshPythonDiscovery(
   cached = toSnapshot(binary, await probe,);
   return cached;
 }
-
 /** Drop the cached snapshot and any in-flight probe; the next discoverPython probes again. */
 export function resetPythonDiscovery(): void {
   cached = undefined;

@@ -110,6 +110,49 @@ test("discovery caches; refresh probes again", async () => {
   expect(probed,).toBe(2,);
 });
 
+test("concurrent first-callers share one probe", async () => {
+  let probed = 0;
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve,) => {
+    release = resolve;
+  },);
+
+  const options: PythonDiscoveryOptions = {
+    findBinary: () => "/usr/bin/python3",
+    probe: async (options,) => {
+      probed += 1;
+      await gate;
+      return {
+        ok: true as const,
+        info: { version: "3.12.1", supported: true, },
+        provenance: {
+          binary: options.binary,
+          version: "3.12.1",
+          scriptDigest: "abc",
+          startedAt: "t",
+          durationMs: 1,
+          exitCode: 0,
+          timedOut: false,
+        },
+      };
+    },
+  };
+
+  const calls = Array.from({ length: 5, }, () => discoverPython(options,),);
+  expect(probed,).toBe(1,);
+  release?.();
+  const snapshots = await Promise.all(calls,);
+  expect(probed,).toBe(1,);
+  const [first, ...rest] = snapshots;
+  if (!first) { throw new Error("missing snapshot",); }
+  for (const snapshot of rest) { expect(snapshot,).toBe(first,); }
+
+  await discoverPython(options,);
+  expect(probed,).toBe(1,);
+  await refreshPythonDiscovery(options,);
+  expect(probed,).toBe(2,);
+});
+
 test("concurrent first callers share one in-flight probe", async () => {
   let probed = 0;
   const options: PythonDiscoveryOptions = {
