@@ -70,3 +70,20 @@ First-wave targeted total: 318 pass / 0 fail across 12 files.
 - `bun run size:check`: PASS (exit 0)
 
 Second-wave targeted total: 107 pass / 0 fail across 8 files. No finalize/land/push/tag; dev checkout untouched.
+
+### Third wave (#12, #13, #14, #16) — review only, no source edits
+
+- **#12 harness job ledger — FIXED on dev, not reimplemented here.** The DB-backed reader and mutation writer are live in the dev checkout: `src/integrations/harness/job-ledger.ts:61` `createHarnessRunsJobLedgerReader`, `src/integrations/harness/dispatch.ts:78,423` dispatch wiring, `src/integrations/harness/run-log-db.ts:143` `updateHarnessRunJobState`, `src/integrations/harness/job-tools.ts:18` `job_update` (registered in `src/harness/worktree-tools.ts:50`); carrier note `.tmp/intercom/FIXED-harness-job-ledger-mutation.md` records commit `6d7c9a161`. This worktree predates that landing (`job-ledger.ts:67` still uses `createRecallJobLedgerReader`), so wiring it here would duplicate shipped work and conflict at landing. No change.
+- **#13 principal scope on non-`--worktree` path — BLOCKED (D5/H-01).** `src/assistant/commands/external-tools.ts:82-96` attaches `principal` only when a resolved `scope` exists: `assertParamsWithinPrincipalScope` denies `user`/`user-worktree` principals without an explicit root (`src/integrations/harness/repo-access/principal-scope.ts:150-163`), so unconditional attachment would deny ordinary `/rtk`/`/ctx`/`/mcp` calls. `packages/plugins/src/plugins/tool-executor.ts:87-112` branches on `ctx.principal` vs legacy scope guard. Open decision: which principal may assert a root on the non-worktree path, and whether those commands must be role/write gated (D5 options A/B/C in `.tmp/research/remaining-followups-2026-12-13.md`). No change.
+- **#14 `toolsForWorktree` `allowWrite: true` — BLOCKED (same D5).** `src/assistant/commands/external-tools.ts:163-181` only reaches that call after `grantedPrincipal` + `resolveTurnWorktreeRoot` on a server-issued `--worktree`; `src/harness/worktree-tools.ts:38-39` still applies `filterRegistry({ role, allowWrite: true })`, so role rank gates visibility rather than an unconditional write grant. The non-worktree path uses the default tools and no registry filter; making it role/write aware needs the unresolved D5 choice. No change.
+- **#16 scope-less `detectScopeRoot()` cwd fallback — BLOCKED (D10).** `src/harness/worktree-scope.ts:203-241` documents the `process.cwd()` fallback as the historical behavior with a one-shot warn, and `.plan/tickets/TASK-harness-worktree-scope-guard.md:6-7,23-25` marks the guard Done with that behavior. Research D10 recommends fail-closed but records no operator decision, and `.tmp/research/remaining-followups-2026-12-13.md:191` notes the deployment invariant (external tools enabled outside a git checkout) is not verifiable from source. No change.
+
+- `bun test src/integrations/harness/job-ledger.test.ts src/integrations/harness/run-log-db.test.ts src/integrations/harness/dispatch.test.ts`: 38 pass / 0 fail (3 files)
+- `bun test src/harness/tool-registry.test.ts src/harness/worktree-scope.test.ts src/assistant/commands/external-tools.test.ts packages/plugins/src/plugins/tool-executor-scope.test.ts`: 76 pass / 0 fail (4 files)
+- Third-wave targeted total: 114 pass / 0 fail across 7 files.
+- `bun run typecheck:backend`: PASS (`tsgo --noEmit`, exit 0)
+- `bunx dprint check`: PASS (exit 0)
+- `bunx eslint`: no changed source files in this wave (nothing to lint)
+- `bun run size:check`: PASS (exit 0)
+
+No source file was modified in this wave; the only worktree change is this evidence note. No finalize/land/push/tag; dev checkout untouched.
