@@ -107,28 +107,28 @@
     </div>
     <div x-show="modelsLoading" style="color: var(--text-secondary)">Loading…</div>
     <div
-      x-show="modelState === unavailable"
+      x-show="modelState === 'unavailable'"
       style="color: var(--text-secondary)"
       data-testid="honkbox-models-unavailable"
     >
       Model lifecycle unavailable on this honkbox.
     </div>
     <div
-      x-show="modelsError !== "
+      x-show="modelsError !== ''"
       style="color: var(--color-danger, #dc3545)"
       x-text="modelsError"
       data-testid="honkbox-models-error"
     >
     </div>
-    <template x-for="model in models" :key="model.slug + : + model.id">
+    <template x-for="model in models" :key="model.slug + ':' + model.id">
       <div>
         <span x-text="model.id"></span> (<span x-text="model.kind"></span>)
       </div>
     </template>
-    <div x-show="fitSummary !== " data-testid="honkbox-fit">
+    <div x-show="fitSummary !== ''" data-testid="honkbox-fit">
       Fit on honkbox host: <span x-text="fitSummary"></span>
     </div>
-    <div x-show="downloadsSummary !== " data-testid="honkbox-downloads">
+    <div x-show="downloadsSummary !== ''" data-testid="honkbox-downloads">
       Downloads: <span x-text="downloadsSummary"></span>
     </div>
   </div>
