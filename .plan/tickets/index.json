@@ -829,6 +829,24 @@
     "title": "Asset links and shares routes only requireUserId - cross-user enumeration",
     "type": "BUG"
   },
+  "BUG-ASSET-REVIEW-READ-ROUTE-IS-ANONYMOUS": {
+    "hash": "pending",
+    "extid": "BUG-ASSET-REVIEW-READ-ROUTE-IS-ANONYMOUS",
+    "type": "BUG",
+    "title": "asset review read route is anonymous and the admin queue takes unsanitized pagination",
+    "label": "bug",
+    "priority": "High",
+    "epic": "epic-frontend-gallery",
+    "project": "",
+    "tags": [
+      "assets",
+      "review",
+      "authorization",
+      "pagination"
+    ],
+    "source": ".plan/tickets/BUG-asset-review-read-route-is-anonymous.md",
+    "status": "in_progress"
+  },
   "BUG-ASSET-SERVE-PUBLIC-IMMUTABLE-CACHE-INLINE-SVG-EXPOSURE": {
     "epic": "",
     "extid": "BUG-ASSET-SERVE-PUBLIC-IMMUTABLE-CACHE-INLINE-SVG-EXPOSURE",
@@ -3568,6 +3586,24 @@
     "tags": [],
     "title": "db-reinit archive directory has no rotation; PII accumulates indefinitely",
     "type": "BUG"
+  },
+  "BUG-DB-RESTORE-DROPS-WAL-BEFORE-RENAME-AND-BACKUP-RUNS-ARE-UNSERIALIZED": {
+    "hash": "pending",
+    "extid": "BUG-DB-RESTORE-DROPS-WAL-BEFORE-RENAME-AND-BACKUP-RUNS-ARE-UNSERIALIZED",
+    "type": "BUG",
+    "title": "DB restore drops the WAL before the rename, and overlapping backup triggers are unserialized",
+    "label": "bug",
+    "priority": "High",
+    "epic": "epic-database-backup-recovery",
+    "project": "",
+    "tags": [
+      "database",
+      "backup",
+      "durability",
+      "restore"
+    ],
+    "source": ".plan/tickets/BUG-db-restore-drops-wal-before-rename-and-backup-runs-are-unserialized.md",
+    "status": "open"
   },
   "BUG-DB-TYPE-POSTGRES-ACCEPTED-BUT-NO-POSTGRES-RUNTIME": {
     "hash": "424179d",
@@ -59292,6 +59328,24 @@
     "tags": [],
     "title": "Proactive Messaging",
     "type": "TASK"
+  },
+  "TASK-PROBE-UNSCOPED-RTK-HOST-READ-ESCAPE": {
+    "hash": "pending",
+    "extid": "TASK-PROBE-UNSCOPED-RTK-HOST-READ-ESCAPE",
+    "type": "TASK",
+    "title": "Probe whether an unscoped `/rtk` can read host paths outside the server cwd",
+    "label": "task",
+    "priority": "Medium",
+    "epic": "epic-harness-integration",
+    "project": "",
+    "tags": [
+      "harness",
+      "external-tools",
+      "security",
+      "scope"
+    ],
+    "source": ".plan/tickets/TASK-probe-unscoped-rtk-host-read-escape.md",
+    "status": "open"
   },
   "TASK-PRODUCTION-TLS-MODES-BYO-CERTS-ACME-AND-PROXY-TERMINATION": {
     "epic": "epic-certificate-and-tls-management",
