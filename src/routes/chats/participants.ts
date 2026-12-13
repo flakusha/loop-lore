@@ -21,7 +21,7 @@ import {
   notFoundResponse as notFound,
   requireUserId,
 } from "../http-utils";
-import { enforceNsfwConsentGate, } from "../messages/guards";
+import { enforceAgeGate, enforceNsfwConsentGate, } from "../messages/guards";
 import { requireChatManager, } from "./chat-manager-guard";
 import { log, } from "./log";
 import type { HandlerOpts, } from "./types";
@@ -104,6 +104,10 @@ export function participantRoutes(opts: HandlerOpts, prefix = "/api",) {
             .select("user_id",)
             .where("id", "=", body.actorId,)
             .executeTakeFirst();
+
+          // Age gate: fail-closed for participant-add (theme-5 send-time parity).
+          const ageRejection = await enforceAgeGate(database, userId,);
+          if (ageRejection) { return ageRejection; }
 
           // Same verdict as send, after ownership/actor resolution and before
           // any membership, key-distribution or invite side effect. The guard
