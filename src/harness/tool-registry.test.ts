@@ -181,7 +181,7 @@ describe("worktree tool factory", () => {
         return Promise.resolve("ok",);
       },
       server: { transport: "stdio", command: "/nonexistent", allowlist: ["web_search",], },
-    }, { allowWrite: true, },);
+    }, { allowWrite: true, role: "member", },);
 
     expect(tools.map((tool,) => tool.name),).toEqual([
       "rtk_run",
@@ -211,7 +211,7 @@ describe("worktree tool factory", () => {
     const root = "/srv/worktree";
     const fake = fakeSpawn();
     const readOnly = toolsForWorktree(root, { spawn: fake.spawn, },);
-    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, }, { allowWrite: true, },);
+    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, }, { allowWrite: true, role: "member", },);
 
     expect(readOnly.map((tool,) => tool.name),).not.toContain("ast_grep_rewrite",);
     expect(withWrite.map((tool,) => tool.name),).toEqual([
