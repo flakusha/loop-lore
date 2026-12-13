@@ -241,12 +241,14 @@ describe("ResourceManager", () => {
         return oldRun.promise;
       },
     },);
+
     const old2 = mgr.submit({
       id: "old2",
       provider: "p",
       priority: PriorityLevel.Normal,
       run: makeExec("old2",),
     },);
+
     await oldReady.promise;
 
     mgr.forgetProvider("p",);
@@ -264,12 +266,14 @@ describe("ResourceManager", () => {
         return freshRun.promise;
       },
     },);
+
     const queued = mgr.submit({
       id: "queued",
       provider: "p",
       priority: PriorityLevel.Normal,
       run: makeExec("queued",),
     },);
+
     await freshReady.promise;
 
     // White-box: the private drain guard has no public accessor.
@@ -289,6 +293,7 @@ describe("ResourceManager", () => {
       priority: PriorityLevel.Normal,
       run: makeExec("extra",),
     },);
+
     expect(drains.get("p",),).toBe(replacement,);
 
     freshRun.resolve("fresh",);
