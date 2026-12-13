@@ -41,7 +41,7 @@ export function omniSearchRoutes(opts: HandlerOpts, prefix = "/api",) {
           const { userRole, } = extractAuth(ctx,);
           const query = ctx.query as typeof OmniSearchQuery.static;
           const q = query.q.trim();
-          const limit = query.limit ?? 10;
+          const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 10,),), 50,);
 
           if (q === "") {
             return jsonResponse({ query: q, chats: [], messages: [], assets: [], },);

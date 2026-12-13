@@ -60,8 +60,8 @@ export function shadowRoutes(opts: HandlerOpts, prefix = "/api",) {
           const access = await checkChatSettingsAccess(database, id, userId, userRole,);
           if (!access.ok) { return forbidden(); }
 
-          const page = (ctx.query.page as number) ?? 1;
-          const pageSize = (ctx.query.pageSize as number) ?? 50;
+          const page = Math.max(1, Math.floor((ctx.query.page as number) ?? 1,),);
+          const pageSize = Math.min(Math.max(1, Math.floor((ctx.query.pageSize as number) ?? 50,),), 200,);
           const offset = (page - 1) * pageSize;
 
           // NOTE: selectAll() is REQUIRED — Kysely 0.29 emits an empty

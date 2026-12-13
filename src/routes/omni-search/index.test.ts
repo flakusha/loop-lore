@@ -120,4 +120,11 @@ describe("omniSearchRoutes — GET /api/search", () => {
     expect(body.messages.length,).toBeGreaterThan(0,);
     expect(body.messages.every((m,) => m.chatId === otherChatId),).toBe(true,);
   });
+
+  test("fractional limit is floored instead of 500ing", async () => {
+    const res = await get(app(userId,), "/api/search?q=tavern&limit=2.5",);
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as OmniBody;
+    expect(body.messages.length,).toBeLessThanOrEqual(2,);
+  });
 });

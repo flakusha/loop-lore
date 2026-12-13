@@ -49,6 +49,8 @@ export async function handleListLocations(
   const worldErr = await requireWorldAccess(database, worldId, userId, userRole, { allowGuest: true, },);
   if (worldErr) { return worldErr; }
 
+  page = Number.isFinite(page,) ? Math.max(1, Math.floor(page,),) : 1;
+  pageSize = Number.isFinite(pageSize,) ? Math.min(Math.max(1, Math.floor(pageSize,),), 200,) : 20;
   const offset = (page - 1) * pageSize;
   let countQuery = database
     .selectFrom("locations",)

@@ -51,7 +51,11 @@ export function craftingRecipeRoutes({ database, }: { database: Db }, prefix = "
           tier: tier ? Number(tier,) : undefined,
         },);
 
-        const page = recipes.slice(Number(offset,) || 0, (Number(limit,) || 50) + (Number(offset,) || 0),);
+        const rawOffset = Number(offset,);
+        const safeOffset = Number.isFinite(rawOffset,) && rawOffset > 0 ? Math.floor(rawOffset,) : 0;
+        const rawLimit = Number(limit,);
+        const safeLimit = Number.isFinite(rawLimit,) && rawLimit > 0 ? Math.floor(rawLimit,) : 50;
+        const page = recipes.slice(safeOffset, safeOffset + safeLimit,);
         return jsonResponse({ recipes: page, },);
       },), {
       params: t.Object({ worldId: Id, },),

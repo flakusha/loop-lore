@@ -118,6 +118,21 @@ describe("gmNotesRoutes", () => {
     expect(res.status,).toBe(403,);
   });
 
+  test("fractional pagination on note lists is floored instead of 500ing", async () => {
+    const db = await setup();
+    const app = makeApp(db, "owner-1", "admin",);
+    for (const path of ["whitenotes", "shadow-notes",]) {
+      const res = await app.handle(
+        new Request(`${BASE}/api/chats/11111111-1111-4111-8111-111111111111/${path}?page=1.5&pageSize=2.5`,),
+      );
+
+      expect(res.status,).toBe(200,);
+      const body = await getJson<{ page: number; pageSize: number }>(res,);
+      expect(body.page,).toBe(1,);
+      expect(body.pageSize,).toBe(2,);
+    }
+  });
+
   test("shadow note create → list → reveal → delete lifecycle", async () => {
     const db = await setup();
     const app = makeApp(db, "owner-1",);

@@ -144,7 +144,8 @@ export function modelComparisonsAnalyticsRoutes(
       const userId = requireUserId(ctx,);
       if (typeof userId !== "string") { return userId; }
       const query = ctx.query as Record<string, string> | undefined;
-      const limit = Math.min(Math.max(Number(query?.limit,) || 50, 1,), 200,);
+      const rawLimit = Number(query?.limit,);
+      const limit = Number.isFinite(rawLimit,) ? Math.min(Math.max(Math.floor(rawLimit,), 1,), 200,) : 50;
       const rows = await database.selectFrom("model_comparisons",).selectAll().where("user_id", "=", userId,).orderBy(
         "created_at",
         "desc",

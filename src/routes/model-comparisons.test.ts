@@ -265,6 +265,29 @@ describe("GET /api/analytics/comparisons", () => {
     const body = (await res.json()) as { comparisons: unknown[] };
     expect(body.comparisons.length,).toBe(0,);
   });
+
+  test("fractional limit is floored instead of 500ing", async () => {
+    const app = createApp(db, seededUserId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/analytics/comparisons?limit=2.5",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { comparisons: unknown[] };
+    expect(body.comparisons.length,).toBe(2,);
+  });
+
+  test("fractional comparisons limit/offset are floored", async () => {
+    const app = createApp(db, seededUserId,);
+    const res = await app.handle(
+      new Request("http://localhost/api/comparisons?limit=2.5&offset=-1",),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { limit: number; offset: number };
+    expect(body.limit,).toBe(2,);
+    expect(body.offset,).toBe(0,);
+  });
 });
 
 describe("GET /api/analytics/comparisons/leaderboard", () => {

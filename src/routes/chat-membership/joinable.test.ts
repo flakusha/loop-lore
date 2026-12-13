@@ -278,4 +278,16 @@ describe("joinableRoutes", () => {
     const body = (await res.json()) as JoinableBody;
     expect(body.pagination.pageSize,).toBe(20,);
   });
+
+  test("fractional limit/offset are floored instead of 500ing", async () => {
+    const app = createApp(db, userId,);
+    const res = await app.handle(
+      new Request(`http://localhost/api/chats/joinable?world=${worldA}&limit=1.5&offset=0.5`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as JoinableBody;
+    expect(body.pagination.pageSize,).toBe(1,);
+    expect(body.data,).toHaveLength(1,);
+  });
 });

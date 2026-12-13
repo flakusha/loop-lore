@@ -104,6 +104,24 @@ describe("XP & loot (auth-gated)", () => {
     expect(entries.some((e,) => e.amount === 300),).toBe(true,);
   });
 
+  test("xp history clamps fractional/NaN/negative limits instead of 500ing", async () => {
+    const app = authedApp();
+    for (const qs of ["limit=2.5", "limit=abc", "limit=-5",]) {
+      const res = await app.handle(
+        new Request(`http://localhost/api/rpg/xp/history?actorId=actor-xp&${qs}`,),
+      );
+
+      expect(res.status,).toBe(200,);
+    }
+
+    const res = await app.handle(
+      new Request("http://localhost/api/rpg/xp/history?actorId=actor-xp&limit=2.5",),
+    );
+
+    const body = await json<{ entries: unknown[] }>(res,);
+    expect(body.entries.length,).toBeLessThanOrEqual(2,);
+  });
+
   test("award rejects invalid amounts with 400", async () => {
     const app = authedApp();
     const res = await app.handle(

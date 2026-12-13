@@ -199,4 +199,16 @@ describe("location write-path hardening", () => {
     const body = (await err?.json()) as { error?: string };
     expect(body.error ?? "",).toContain("itself",);
   });
+
+  test("fractional/negative page params are clamped instead of 500ing", async () => {
+    const app = appWithAuth(db, ownerId, "solo",);
+    const res = await app.handle(
+      new Request(`http://localhost/api/worlds/${worldId}/locations?page=2.5&pageSize=-5`,),
+    );
+
+    expect(res.status,).toBe(200,);
+    const body = (await res.json()) as { pagination: { page: number; pageSize: number } };
+    expect(body.pagination.page,).toBe(2,);
+    expect(body.pagination.pageSize,).toBe(1,);
+  });
 });

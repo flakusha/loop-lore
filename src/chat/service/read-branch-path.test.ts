@@ -97,4 +97,13 @@ describe("listMessages — active branch path (BUG-324a2c9)", () => {
     expect(total,).toBe(2,);
     expect(data.map((m,) => m.id),).toEqual([m1, m2,],);
   });
+
+  test("fractional/NaN/negative pagination params are floored/clamped, not 500s", async () => {
+    const paged = await listMessages(tdb.db, { chatId, page: 1.9, pageSize: 1.5, },);
+    expect(paged.data,).toHaveLength(1,);
+    const nanPaged = await listMessages(tdb.db, { chatId, page: Number.NaN, pageSize: Number.NaN, },);
+    expect(nanPaged.data.length,).toBeGreaterThan(0,);
+    const negative = await listMessages(tdb.db, { chatId, page: -3, pageSize: -5, },);
+    expect(negative.data,).toHaveLength(1,);
+  });
 });

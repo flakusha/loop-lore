@@ -127,8 +127,11 @@ export async function listMessages(
   database: Kysely<DB>,
   params: ListMessagesParams,
 ): Promise<{ data: Record<string, unknown>[]; total: number }> {
-  const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? 20;
+  const page = Number.isFinite(params.page,) ? Math.max(1, Math.floor(params.page ?? 1,),) : 1;
+  const pageSize = Number.isFinite(params.pageSize,)
+    ? Math.min(Math.max(1, Math.floor(params.pageSize ?? 20,),), 200,)
+    : 20;
+
   const offset = (page - 1) * pageSize;
 
   // BUG-324a2c9: with a conversation branch active (and no pinned parentId),

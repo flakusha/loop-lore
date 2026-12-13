@@ -64,8 +64,8 @@ export async function listChatMessagesPage(
     return notFound(translator?.("messages.chatNotFound",) ?? "Chat not found",);
   }
 
-  const page = query.page ?? 1;
-  const pageSize = query.pageSize ?? 20;
+  const page = Math.max(1, Math.floor(query.page ?? 1,),);
+  const pageSize = Math.min(Math.max(1, Math.floor(query.pageSize ?? 20,),), 200,);
 
   const { data: messages, total, } = await listMessages(database, {
     chatId,

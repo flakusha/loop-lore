@@ -52,8 +52,8 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
           if (typeof userId !== "string") { return userId; }
 
           const query = ctx.query as typeof JoinableQuery.static;
-          const limit = query.limit ?? 20;
-          const offset = query.offset ?? 0;
+          const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 20,),), 50,);
+          const offset = Math.max(0, Math.floor(query.offset ?? 0,),);
 
           // Find chats where:
           // 1. Chat has a world_id (world-linked chats are discoverable)
@@ -133,8 +133,8 @@ export function joinableRoutes(opts: HandlerOpts, prefix = "/api",) {
 
           const query = ctx.query as typeof NearbyQuery.static;
           const radius = query.radius ?? 10;
-          const limit = query.limit ?? 20;
-          const offset = query.offset ?? 0;
+          const limit = Math.min(Math.max(1, Math.floor(query.limit ?? 20,),), 50,);
+          const offset = Math.max(0, Math.floor(query.offset ?? 0,),);
 
           const anchor = await database
             .selectFrom("locations",)
