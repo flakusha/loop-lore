@@ -365,7 +365,9 @@ test("run rejects a venv without an interpreter", async () => {
   expect(result,).toEqual({
     ok: false,
     status: "invalid",
-    message: `venv python not found at ${join(dir, "novenv", "bin", "python",)}`,
+    message: `venv python not found at ${join(dir, "novenv", "bin", "python",)} or ${
+      join(dir, "novenv", "Scripts", "python.exe",)
+    }`,
   },);
 });
 

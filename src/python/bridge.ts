@@ -45,7 +45,7 @@ export interface PythonProvenance {
 export interface PythonProbeOptions {
   /** Path or PATH name; injectable so tests never launch python. */
   binary?: string;
-  /** Operator-provisioned venv; its `bin/python` replaces `binary` when given. */
+  /** Operator-provisioned venv; its interpreter (`bin/python` or `Scripts/python.exe`) replaces `binary` when given. */
   venvPath?: string;
   timeoutMs?: number;
 }
@@ -70,7 +70,7 @@ export interface PythonJobSpec {
   workdir?: string;
   /** Operator-configured root the workdir is confined to. */
   root?: string;
-  /** Operator-provisioned venv; its `bin/python` replaces `binary` when given. Dependencies are installed out of band by the operator — the bridge never runs `pip install` (no network, no arbitrary code in the request path). */
+  /** Operator-provisioned venv; its interpreter (`bin/python` or `Scripts/python.exe`) replaces `binary` when given. Dependencies are installed out of band by the operator — the bridge never runs `pip install` (no network, no arbitrary code in the request path). */
   venvPath?: string;
   binary?: string;
   timeoutMs?: number;
@@ -255,7 +255,9 @@ export async function probePython(options: PythonProbeOptions = {},): Promise<Py
     return {
       ok: false,
       status: "unavailable",
-      message: `venv python not found at ${join(options.venvPath ?? "", "bin", "python",)}`,
+      message: `venv python not found at ${join(options.venvPath ?? "", "bin", "python",)} or ${
+        join(options.venvPath ?? "", "Scripts", "python.exe",)
+      }`,
     };
   }
 
@@ -301,7 +303,9 @@ function withinRoot(root: string, candidate: string,): boolean {
 function validateJob(spec: PythonJobSpec,): string | null {
   if (!spec.scriptPath.endsWith(".py",)) { return "recipe must be a .py file"; }
   if (spec.venvPath && !venvBinary(spec.venvPath, undefined,)) {
-    return `venv python not found at ${join(spec.venvPath, "bin", "python",)}`;
+    return `venv python not found at ${join(spec.venvPath, "bin", "python",)} or ${
+      join(spec.venvPath, "Scripts", "python.exe",)
+    }`;
   }
 
   if (spec.workdir !== undefined && spec.root === undefined) {
