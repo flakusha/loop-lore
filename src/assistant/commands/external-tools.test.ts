@@ -779,4 +779,47 @@ describe("HR-7 /ctx worktree and ctx_patch gating", () => {
     expect(result.systemMessage ?? "",).toContain("LOOP_LORE_EXTERNAL_TOOLS",);
     expect(calls,).toEqual([],);
   });
+
+  test("D5 option A: /ctx gated, ctx_patch needs role+grant, plain /rtk principal-less", async () => {
+    const seen: { readonly tool: ToolDefinition; readonly ctx?: ToolExecutionContext }[] = [];
+    const commands = createExternalToolCommands({
+      enabled: () => true,
+      execute: async (tool, _params, ctx,) => {
+        seen.push({ tool, ctx, },);
+        return { content: "ok output", };
+      },
+      resolveWorktree: async () => okResolution,
+      toolsForRoot: () => [stubTool(RTK_RUN,), stubTool(CTX_CALL,),],
+    },);
+
+    const rootedPatch = (roleInChat: ChatParticipantRole, userRole: string,) =>
+      commands.ctx(
+        ["ctx_patch", "{}", "--worktree", "agent-1",],
+        {
+          chatId: "chat-1",
+          namedArgs: { worktree: "agent-1", },
+          positionalArgs: ["ctx_patch", "{}",],
+          principal: assignedPrincipal,
+          roleInChat,
+          userRole,
+        } as Parameters<typeof commands.ctx>[1],
+      );
+
+    const unrooted = await commands.ctx(["ctx_read", "{}",], { chatId: "chat-1", },);
+    expect(unrooted.systemMessage ?? "",).toContain("**Worktree refused:** worktree_denied",);
+
+    const roleDenied = await rootedPatch(ChatParticipantRole.Observer, "admin",);
+    expect(roleDenied.systemMessage ?? "",).toContain("**Worktree refused:** role_denied",);
+
+    const grantDenied = await rootedPatch(ChatParticipantRole.Member, "user",);
+    expect(grantDenied.systemMessage ?? "",).toContain("**Worktree refused:** permission_denied",);
+
+    // No principal/scope on plain calls: attaching one would hit root_required.
+    const plain = await commands.rtk(["status",], { chatId: "chat-1", db: throwingDb, },);
+    expect(plain.systemMessage ?? "",).toContain("ok output",);
+    expect(seen,).toHaveLength(1,);
+    expect(seen[0]?.tool.name,).toBe(RTK_RUN,);
+    expect(seen[0]?.ctx?.principal,).toBeUndefined();
+    expect(seen[0]?.ctx?.scope,).toBeUndefined();
+  });
 });
