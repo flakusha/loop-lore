@@ -43,7 +43,6 @@ export interface WasmNativeModule {
 }
 
 let cachedModule: WasmNativeModule | null | undefined;
-let pendingModule: Promise<WasmNativeModule | null> | undefined;
 let pendingLoad: Promise<WasmNativeModule | null> | undefined;
 
 /** Scratch buffer size for wasm data transfers (64 KiB). */
