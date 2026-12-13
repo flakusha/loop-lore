@@ -245,11 +245,18 @@ describe("getMessageWithAccess hidden-message visibility", () => {
     },);
   });
 
-  test("owner, author and admin still read the hidden message", async () => {
-    for (const [id, role,] of [[ownerId, "user",], [authorId, "user",], [strangerId, "admin",],] as const) {
+  test("owner and admin still read the hidden message", async () => {
+    for (const [id, role,] of [[ownerId, "user",], [strangerId, "admin",],] as const) {
       const result = await getMessageWithAccess(db, hiddenId, id, role,);
       expect((result as { id?: string }).id,).toBe(hiddenId,);
     }
+  });
+
+  test("author gets not_found for own moderator-hidden message", async () => {
+    expect(await getMessageWithAccess(db, hiddenId, authorId, "user",),).toEqual({
+      code: "not_found",
+      message: "Message not found",
+    },);
   });
 
   test("visible messages remain readable by strangers and guests", async () => {
