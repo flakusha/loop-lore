@@ -5,11 +5,9 @@
  * Shared world-scoping helpers.
  *
  * Every `world_id`-scoped table in the game domain (crafting, gathering,
- * recipes, …) needs the same WHERE clause pre-applied to every SELECT.
- * Inlining `db.selectFrom(table).where("world_id",
+ * recipes, …) needs the same WHERE clause pre-applied to every SELECT,
+ * UPDATE, and DELETE. Inlining `db.selectFrom(table).where("world_id",
  * "=", worldId)` at every call site is noisy and easy to get wrong.
- * UPDATE and DELETE statements scope themselves with an explicit
- * `.where("world_id", "=", worldId)` — the helper only builds SELECTs.
  *
  * This module lifts that pattern into two reusable pieces:
  *
