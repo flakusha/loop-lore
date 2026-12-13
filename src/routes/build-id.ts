@@ -58,7 +58,7 @@ export function buildIdRoutes(opts: BuildIdRouteOpts = {},): Elysia {
   // capability. The central auth guard does NOT allowlist this path
   // (src/middleware/require-auth-guard.ts), so an anonymous caller never
   // reaches the handler.
-  return app.get("/api/admin/build-id", async (ctx,) => {
+  app.get("/api/admin/build-id", async (ctx,) => {
     const userId = requirePermissionUserId(ctx as PermissionGuardCtx, "admin.system",);
     if (typeof userId !== "string") { return userId; }
 
@@ -81,4 +81,6 @@ export function buildIdRoutes(opts: BuildIdRouteOpts = {},): Elysia {
       tags: ["Federation", "BuildId", "Admin",],
     },
   },);
+
+  return app;
 }
