@@ -83,7 +83,7 @@ describe("consolidated migration baseline", () => {
           .toEqual(table.foreignKeys,);
       }
 
-      expect(Object.keys(golden.tables,).length,).toBe(275,);
+      expect(Object.keys(golden.tables,).length,).toBe(276,);
     } finally {
       await db.destroy();
     }
@@ -95,8 +95,8 @@ describe("consolidated migration baseline", () => {
       return [...source.matchAll(/\.createTable\("([^"]+)",\)/g,),].map((m,) => m[1]!);
     },);
 
-    expect(creates.length,).toBe(263,);
-    expect(new Set(creates,).size,).toBe(263,);
+    expect(creates.length,).toBe(264,);
+    expect(new Set(creates,).size,).toBe(264,);
     expect([...SCHEMA.tableNames,].sort(),).toEqual([...creates,].sort(),);
 
     const sqlite = new Database(":memory:",);

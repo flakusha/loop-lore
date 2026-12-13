@@ -3687,6 +3687,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_pending_messages_1",
+      "tbl_name": "pending_messages",
+      "sql": ""
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_personas_1",
       "tbl_name": "personas",
       "sql": ""
@@ -5598,6 +5604,12 @@
       "name": "nsfw_user_preferences",
       "tbl_name": "nsfw_user_preferences",
       "sql": "CREATE TABLE nsfw_user_preferences (id text primary key, user_id text not null, nsfw_enabled integer default 1 not null, max_rating text default 'nsfw_mild' not null, access_status text default 'clear' not null, shadow_nsfw integer default 0 not null, block_reason text, banned_at text, banned_by text, created_at text default CURRENT_TIMESTAMP not null, updated_at text default CURRENT_TIMESTAMP not null, nsfw_blur_media integer default 0 not null)"
+    },
+    {
+      "type": "table",
+      "name": "pending_messages",
+      "tbl_name": "pending_messages",
+      "sql": "CREATE TABLE pending_messages (chat_id text primary key, ask_id text not null, question text not null, attempt_id text, created_at text not null)"
     },
     {
       "type": "table",
@@ -34552,6 +34564,51 @@
           "name": "effort_id",
           "type": "TEXT",
           "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "foreignKeys": []
+    },
+    "pending_messages": {
+      "info": [
+        {
+          "cid": 0,
+          "name": "chat_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "ask_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "question",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "attempt_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
           "dflt_value": null,
           "pk": 0
         }
