@@ -156,3 +156,16 @@ export type {
   IngestBlenderJobArtifactOptions,
   IngestBlenderJobArtifactOutcome,
 } from "./blender-ingest";
+export {
+  createHonkboxModelLifecycleBridge,
+  DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS,
+  HONKBOX_CATALOG_PATH,
+  HONKBOX_DOWNLOADS_PATH,
+  HONKBOX_MODELS_FIT_PATH,
+} from "./model-lifecycle";
+export type {
+  HonkboxModelLifecycleBridge,
+  HonkboxModelLifecycleBridgeOptions,
+  HonkboxModelReadOperation,
+  HonkboxModelReadResult,
+} from "./model-lifecycle";
