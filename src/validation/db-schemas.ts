@@ -3389,6 +3389,8 @@ export const AssetsSchema = t.Object({
   content_version: t.Optional(t.Number(),),
   record_hash: t.Optional(t.String(),),
   thumbnail_path: t.Optional(t.String(),),
+  license: t.Optional(t.String(),),
+  attribution: t.Optional(t.String(),),
 },);
 
 // ── asset_transforms ────────────────────────────────────────────
@@ -4453,4 +4455,14 @@ export const PendingMessagesSchema = t.Object({
 export const MigrationHashesSchema = t.Object({
   hash: t.String(),
   name: t.Optional(t.String(),),
+},);
+
+// ── asset_reviews ────────────────────────────────────────────
+export const AssetReviewsSchema = t.Object({
+  asset_id: t.String(),
+  state: t.Optional(t.String(),),
+  reviewer_id: t.Optional(t.String(),),
+  reason: t.Optional(t.String(),),
+  created_at: t.Optional(t.String(),),
+  updated_at: t.Optional(t.String(),),
 },);

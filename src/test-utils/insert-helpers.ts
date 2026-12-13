@@ -5219,6 +5219,8 @@ export async function insertAssets(
     content_version?: number;
     record_hash?: string;
     thumbnail_path?: string | null;
+    license?: string | null;
+    attribution?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -7268,6 +7270,29 @@ export async function insertAuthRecoveryCodes(
     factor_id,
     code_hash,
     created_at,
+    ...restOpts,
+  } as any,).execute();
+  return id;
+}
+
+/** Insert a asset_reviews row. */
+export async function insertAssetReviews(
+  db: Db,
+  asset_id: string,
+  opts?: {
+    id?: string;
+    state?: string;
+    reviewer_id?: string | null;
+    reason?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("asset_reviews",).values({
+    id,
+    asset_id,
     ...restOpts,
   } as any,).execute();
   return id;

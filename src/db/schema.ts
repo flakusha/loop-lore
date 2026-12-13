@@ -284,4 +284,5 @@ export interface DB {
   auth_recovery_codes: import("./schema-core").AuthRecoveryCodes;
   pending_messages: import("./schema-core").PendingMessages;
   migration_hashes: import("./schema-core").MigrationHashes;
+  asset_reviews: import("./schema-core").AssetReviews;
 }

@@ -2481,6 +2481,15 @@ export const SCHEMA = new SchemaManifest()
     created_at: col("text", { notNull: true, hasDefault: true, },),
     archived_at: col("text",),
   },)
+  .table("asset_reviews", {
+    id: col("text", { primaryKey: true, },),
+    asset_id: col("text", { notNull: true, },),
+    state: col("text", { notNull: true, hasDefault: true, },),
+    reviewer_id: col("text",),
+    reason: col("text",),
+    created_at: col("text", { notNull: true, hasDefault: true, },),
+    updated_at: col("text", { notNull: true, hasDefault: true, },),
+  },)
   .table("asset_shares", {
     id: col("text", { primaryKey: true, },),
     asset_id: col("text", { notNull: true, },),
@@ -2545,6 +2554,8 @@ export const SCHEMA = new SchemaManifest()
     content_version: col("integer", { notNull: true, hasDefault: true, },),
     record_hash: col("text", { notNull: true, hasDefault: true, },),
     thumbnail_path: col("text",),
+    license: col("text",),
+    attribution: col("text",),
   },)
   // ── Blog System ──────────────────────────────────────────────
   .table("blog_comments", {

@@ -52,6 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
+// hint: Logic changed on both sides. Requires understanding intent of each change.
 417 of 1118 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
@@ -176,6 +177,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/agent-actions | List RSI agent API actions |
 | POST | /api/v1/admin/agent-tokens | Mint an RSI agent token |
 | DELETE | /api/v1/admin/agent-tokens/{id} | Revoke an RSI agent token |
+| GET | /api/v1/admin/asset-reviews | — |
 | GET | /api/v1/admin/audit | — |
 | GET | /api/v1/admin/audit/{id} | — |
 | POST | /api/v1/admin/audit/purge | — |
@@ -346,6 +348,10 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/assets/{id}/matte | — |
 | GET | /api/v1/assets/{id}/matted | — |
 | GET | /api/v1/assets/{id}/raw | — |
+| GET | /api/v1/assets/{id}/review | — |
+| POST | /api/v1/assets/{id}/review/approve | — |
+| POST | /api/v1/assets/{id}/review/flag | — |
+| POST | /api/v1/assets/{id}/review/reject | — |
 | DELETE | /api/v1/assets/{id}/share | — |
 | POST | /api/v1/assets/{id}/share | — |
 | GET | /api/v1/assets/{id}/shares | — |

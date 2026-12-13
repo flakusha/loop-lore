@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
-import type { DB, } from "../../../src/db/schema";
-import { getChildLogger, } from "../../../src/logger";
-import { uid, } from "../../../src/utils";
+import type { DB, } from "../../../../../src/db/schema";
+import { getChildLogger, } from "../../../../../src/logger";
+import { uid, } from "../../../../../src/utils";
 
 const logger = getChildLogger("asset-reviews",);
 
@@ -48,7 +48,7 @@ export async function flagAsset(
     },).execute();
   }
   const rec = await getAssetReview(database, assetId,);
-  logger.info({ assetId, actorId, state: "flagged", }, "asset review flagged",);
+  logger?.info("asset review flagged", { assetId, actorId, state: "flagged", },);
   return rec!;
 }
 
@@ -80,7 +80,7 @@ export async function decideAsset(
     },).execute();
   }
   const rec = await getAssetReview(database, assetId,);
-  logger.info({ assetId, actorId, state, }, "asset review decided",);
+  logger?.info("asset review decided", { assetId, actorId, state, },);
   return rec;
 }
 

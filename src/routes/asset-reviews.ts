@@ -29,6 +29,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
         state: "approved",
         reason: body?.reason,
       },);
+
       return jsonResponse(rec,);
     },)
     .post(`${prefix}/assets/:id/review/reject`, async (ctx: any,) => {
@@ -43,6 +44,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
         state: "rejected",
         reason: body?.reason,
       },);
+
       return jsonResponse(rec,);
     },)
     .get(`${prefix}/assets/:id/review`, async (ctx: any,) => {
@@ -60,6 +62,7 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
         limit: q?.limit ? Number(q.limit,) : 50,
         offset: q?.offset ? Number(q.offset,) : 0,
       },);
+
       return jsonResponse(recs,);
     },);
 }

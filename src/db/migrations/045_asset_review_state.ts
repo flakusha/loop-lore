@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /**
- * 043_asset_review_state — persisted per-asset review state.
+ * 045_asset_review_state — persisted per-asset review state.
  */
 import { type Kysely, sql, } from "kysely";
 
@@ -24,6 +24,7 @@ export async function up(database: Kysely<unknown>,): Promise<void> {
   try {
     await database.schema.alterTable("assets",).addColumn("license", "text",).execute();
   } catch { /* exists */ }
+
   try {
     await database.schema.alterTable("assets",).addColumn("attribution", "text",).execute();
   } catch { /* exists */ }

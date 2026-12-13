@@ -32,6 +32,9 @@ export async function updateAssetVisibility({
   if (asset.owner_id !== actorId) { return null; }
 
   await database.updateTable("assets",).set({ visibility, },).where("id", "=", assetId,).execute();
+  return await database.selectFrom("assets",).selectAll().where("id", "=", assetId,).executeTakeFirst() as
+    | AssetRecord
+    | null;
 }
 
 export async function updateAssetMetadata({

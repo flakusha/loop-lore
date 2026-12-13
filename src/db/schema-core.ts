@@ -2584,3 +2584,14 @@ export interface MigrationHashes {
   name: string;
   hash: string;
 }
+
+// ── asset_reviews ────────────────────────────────────────────
+export interface AssetReviews {
+  id: string;
+  asset_id: string;
+  state: Generated<string>;
+  reviewer_id: string | null;
+  reason: string | null;
+  created_at: Generated<string>;
+  updated_at: Generated<string>;
+}
