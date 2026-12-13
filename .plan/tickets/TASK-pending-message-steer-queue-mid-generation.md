@@ -3,7 +3,8 @@
 
 # TASK: Pending message steer queue mid generation
 
-**Status:** Not Started
+**Status:** Done
+**Status Note:** Landed on dev at `57d3a6c9` (2026-12-13 Wave 14, operator-authorized `--force` linear finalize; last pre-landing worktree tip `7e7923add`). Pending-message map, `pending_message:changed` SSE, composer Answer/Edit/Remove banner, migration `043_pending_messages` + boot hydration and page-load re-fetch all shipped. Verified on dev: `src/integrations/harness/pending-message-sse.ts`, `src/routes/chats/pending-message.ts`, `src/db/migrations/043_pending_messages.ts`. No landing decision remains for branch `xg04-inline-answer-1213`.
 **Priority:** medium
 **Effort:** Medium
 **Epic:** epic-generation-flow-control
@@ -22,11 +23,11 @@ Under epic-generation-flow-control. Reuses the shipped abort acceptance criteria
 
 ## Acceptance Criteria
 
-- [ ] `chatId`-keyed pending-message map added for messages queued while generation is in flight.
-- [ ] SSE control event published for pending-message state changes.
-- [ ] Shipped cancellation/outbox path reused; no second cancellation mechanism.
-- [ ] Composer controls for editing/removing a pending message.
-- [ ] Terminology is "pending message" everywhere, not "steer".
+- [x] `chatId`-keyed pending-message map added for messages queued while generation is in flight.
+- [x] SSE control event published for pending-message state changes.
+- [x] Shipped cancellation/outbox path reused; no second cancellation mechanism.
+- [x] Composer controls for editing/removing a pending message.
+- [x] Terminology is "pending message" everywhere, not "steer".
 
 ## Open Questions
 
