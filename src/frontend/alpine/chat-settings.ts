@@ -9,7 +9,7 @@ import { presentationGmConfig, } from "./chat-settings/gm-config-presentation";
 import { ownersActions, } from "./chat-settings/owners";
 import { ownershipActions, } from "./chat-settings/ownership";
 import { personaActions, } from "./chat-settings/persona";
-import { syncVnRenderer, vnQaActions, } from "./chat-settings/vn";
+import { vnQaActions, } from "./chat-settings/vn";
 import { apiFetch, } from "./htmx";
 import { t, } from "./i18n";
 import { jsonBody, jsonParseOr, } from "./json";
@@ -152,22 +152,6 @@ export const chatSettings: Partial<ChatState> & ThisType<ChatState> = {
     } catch {
       /* ignore */
     }
-  },
-
-  /**
-   * (Re)render the active chat as a VN scene when VN mode is enabled, or tear
-   * the renderer down when it is disabled. Reads the chat's persisted
-   * gm_config so the renderer and the settings modal stay in sync.
-   */
-  updateVnMode() {
-    const chat = this.chats.find((c: { id: string; world_id?: string },) => c.id === this.activeChat);
-    syncVnRenderer(
-      this.messages,
-      chat?.gm_config,
-      this._vnEnabled,
-      this.activeChat ?? undefined,
-      { worldId: chat?.world_id, },
-    );
   },
 
   async saveChatSettings() {

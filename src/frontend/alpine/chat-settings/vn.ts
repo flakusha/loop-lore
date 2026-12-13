@@ -13,7 +13,7 @@ import { SCENE_ID_ATTR, } from "../../scene/view-mode";
 import { destroyVnRenderer, getVnScenes, initVnRenderer, type VnMessage, } from "../../vn";
 import { renderQaReport, runQaCheck, type VnQaReport, } from "../../vn/qa-mode";
 import { jsonParseOr, } from "../json";
-import type { GmConfig, Message, } from "../types";
+import type { ChatState, GmConfig, Message, } from "../types";
 
 /**
  * Map a chat-page message to the VN renderer's message shape.
@@ -167,5 +167,21 @@ export const vnQaActions = {
     if (container && this._vnQaReport) {
       renderQaReport(this._vnQaReport, container,);
     }
+  },
+
+  /**
+   * (Re)render the active chat as a VN scene when VN mode is enabled, or tear
+   * the renderer down when it is disabled. Reads the chat's persisted
+   * gm_config so the renderer and the settings modal stay in sync.
+   */
+  updateVnMode(this: ChatState,) {
+    const chat = this.chats.find((c: { id: string; world_id?: string },) => c.id === this.activeChat);
+    syncVnRenderer(
+      this.messages,
+      chat?.gm_config,
+      this._vnEnabled,
+      this.activeChat ?? undefined,
+      { worldId: chat?.world_id, },
+    );
   },
 };
