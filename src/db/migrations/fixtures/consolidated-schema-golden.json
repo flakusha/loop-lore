@@ -4493,7 +4493,7 @@
       "type": "table",
       "name": "actor_memories",
       "tbl_name": "actor_memories",
-      "sql": "CREATE TABLE actor_memories (id text primary key, actor_id text not null references actors (id), source_chat_id text references chats (id), content text not null, memory_type text default 'fact' not null, confidence real default 1 not null, importance integer default 1 not null, keywords text default '[]', created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, expires_at text, decay_rate real default 0 not null, strength real default 1 not null, last_accessed_at text, source_message_id text, context text, world_id text, user_id text, scope text default 'character' not null, pinned text default 'unpinned' not null, privacy text default 'shared' not null, review_status text default 'committed' not null, shareability text, source_message_ids text, source_chat_ids text, extraction_kind text, context_window_start text, context_window_end text, emotion_impact text, timeline_id text)"
+      "sql": "CREATE TABLE actor_memories (id text primary key, actor_id text not null references actors (id), source_chat_id text references chats (id), content text not null, memory_type text default 'fact' not null, confidence real default 1 not null, importance integer default 1 not null, keywords text default '[]', created_at text default (datetime('now')) not null, updated_at text default (datetime('now')) not null, expires_at text, decay_rate real default 0 not null, strength real default 1 not null, last_accessed_at text, source_message_id text, context text, world_id text, user_id text, scope text default 'character' not null, pinned text default 'unpinned' not null, privacy text default 'shared' not null, review_status text default 'committed' not null, shareability text, source_message_ids text, source_chat_ids text, extraction_kind text, context_window_start text, context_window_end text, emotion_impact text, timeline_id text, world_version integer default 0 not null, branch_id text)"
     },
     {
       "type": "table",
@@ -5093,7 +5093,7 @@
       "type": "table",
       "name": "game_states",
       "tbl_name": "game_states",
-      "sql": "CREATE TABLE game_states (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null references chats (id), message_id text references messages (id), state text default '{}' not null, created_at text default (datetime('now')) not null, location_id text)"
+      "sql": "CREATE TABLE game_states (id text default (lower(hex(randomblob(16)))) primary key, chat_id text not null references chats (id), message_id text references messages (id), state text default '{}' not null, created_at text default (datetime('now')) not null, location_id text, branch_id text)"
     },
     {
       "type": "table",
@@ -7603,6 +7603,22 @@
         {
           "cid": 29,
           "name": "timeline_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 30,
+          "name": "world_version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 31,
+          "name": "branch_id",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
@@ -17938,6 +17954,14 @@
         {
           "cid": 5,
           "name": "location_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "branch_id",
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
