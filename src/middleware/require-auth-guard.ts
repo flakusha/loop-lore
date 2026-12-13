@@ -282,16 +282,28 @@ function matchesAllowEntry(entry: AllowEntry, pathname: string,): boolean {
   return path === base || path.startsWith(base + "/",);
 }
 
+/**
+ * The method a request is evaluated under: Elysia's Bun adapter dispatches
+ * HEAD to the GET handler with full hooks, so HEAD must clear the GET bar
+ * instead of skipping the guard entirely.
+ * @param method - request method (any case)
+ * @returns "GET" for HEAD, otherwise the uppercased method
+ */
+export function effectiveGuardMethod(method: string,): string {
+  const upper = method.toUpperCase();
+  return upper === "HEAD" ? "GET" : upper;
+}
+
 export function isAllowlisted(method: string, pathname: string, userRole: string | null,): boolean {
-  // Elysia's Bun adapter dispatches HEAD to the GET handler with full hooks;
-  // authorize HEAD by the GET allowlist instead of blanket-allowing it.
-  const upper = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();
+  const upper = effectiveGuardMethod(method,);
 
   for (const entry of PUBLIC_ENTRIES) {
     if (upper !== entry.method) { continue; }
     if (matchesAllowEntry(entry, pathname,)) { return true; }
   }
 
+  // OPTIONS stays blanket-allowed: it is a CORS preflight, no route handler
+  // answers it and it exposes no response data.
   if (upper === "OPTIONS") { return true; }
 
   if (isNonApiGet(upper, pathname,)) { return true; }

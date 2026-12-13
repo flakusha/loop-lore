@@ -416,7 +416,7 @@ describe("readRoutes hidden-message visibility", () => {
     await db.destroy();
   },);
 
-  test("hidden message by id is 404 for a stranger but readable by owner/admin/author", async () => {
+  test("hidden message by id is 404 for a stranger and the author but readable by owner/admin", async () => {
     const denied = await makeApp(db, stranger, "user",).handle(
       new Request(`http://localhost/api/messages/${hiddenId}`,),
     );
@@ -424,7 +424,15 @@ describe("readRoutes hidden-message visibility", () => {
     expect(denied.status,).toBe(404,);
     expect(await denied.text(),).not.toContain("moderator-hidden",);
 
-    for (const [id, role,] of [[owner, "user",], [author, "user",], [stranger, "admin",],] as const) {
+    // CH-10: a hidden row is not readable by its own author either.
+    const authorDenied = await makeApp(db, author, "user",).handle(
+      new Request(`http://localhost/api/messages/${hiddenId}`,),
+    );
+
+    expect(authorDenied.status,).toBe(404,);
+    expect(await authorDenied.text(),).not.toContain("moderator-hidden",);
+
+    for (const [id, role,] of [[owner, "user",], [stranger, "admin",],] as const) {
       const res = await makeApp(db, id, role,).handle(
         new Request(`http://localhost/api/messages/${hiddenId}`,),
       );

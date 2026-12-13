@@ -88,6 +88,9 @@ export async function getMessageWithAccess(
     // moderation bypass. The author shortcut then only covers visible rows.
     const denial = await moderationDenial(database, message.chat_id, userId,);
     if (denial) { return denial; }
+    // Hidden rows are not readable by their author either (CH-10): the author
+    // shortcut covers visible rows only; privileged branches above (admin,
+    // chat owner) keep moderation access.
     if (message.actor_id === userId && message.visibility === MessageVisibility.Visible) {
       return message;
     }
