@@ -167,6 +167,14 @@ export function invitesRoutes(opts: HandlerOpts, prefix = "/api",) {
         async (ctx: any,) => {
           const userId = requireUserId(ctx,);
           if (typeof userId !== "string") { return userId; }
+
+          if (!can((ctx as { userRole?: string | null }).userRole, "chat.join",)) {
+            return jsonError({
+              message: (ctx as { t?: (k: string,) => string }).t?.("errors.forbidden",) ?? "Forbidden",
+              status: HttpStatus.Forbidden,
+            },);
+          }
+
           const code = (ctx.params as { code: string }).code;
 
           const outcome = await redeemInvite(database, { code, actorId: userId, },);
@@ -210,7 +218,13 @@ export function invitesRoutes(opts: HandlerOpts, prefix = "/api",) {
         },
         {
           params: InviteJoinParams,
-          response: { 200: SuccessResponse, 401: ErrorResponse, 404: ErrorResponse, 410: ErrorResponse, },
+          response: {
+            200: SuccessResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            410: ErrorResponse,
+          },
         },
       )
   );
