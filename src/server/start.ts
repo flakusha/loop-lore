@@ -51,7 +51,7 @@ import { createJobJournal, setJobJournal, } from "../services/job-journal";
 import { ServerExternalManager, } from "../services/server-external-manager";
 import { resolveBindHost, } from "./bind-host";
 import { seedDynamicContent, } from "./boot-seed";
-import { createRequestHandler, handleApiRequest, handleTerminalUpgradeRequest, } from "./handler";
+import { createRequestHandler, handleApiRequest, } from "./handler";
 import { initAssetCompression, } from "./init-asset-compression";
 import { initBackgroundServices, } from "./init-background-services";
 import { createBootReconcilers, runRestartRecovery, } from "./restart-recovery";
@@ -230,7 +230,6 @@ export async function start() {
   // ── Centralized response-header + dynamic-response policies ──
   // Applied to EVERY outgoing response via createRequestHandler.
   const responsePolicy = createResponsePolicy(config, logger, database,);
-  const handleRequest = createRequestHandler(app, config, logger, database, responsePolicy,);
 
   // ── Browser PTY terminal (epic approach B) ────────────────
   // Native Bun websocket handler; an Elysia route cannot upgrade under
@@ -241,6 +240,11 @@ export async function start() {
     database,
     logger,
     rootDir: process.cwd(),
+  },);
+
+  const handleRequest = createRequestHandler(app, config, logger, database, responsePolicy, {
+    isUpgrade: isTerminalUpgradeRequest,
+    gateway: terminalGateway,
   },);
 
   // ── Readiness gate ─────────────────────────────────────────
@@ -266,11 +270,7 @@ export async function start() {
       }
     }
 
-    if (server && isTerminalUpgradeRequest(request,)) {
-      return handleTerminalUpgradeRequest(request, server, terminalGateway, responsePolicy,);
-    }
-
-    return handleRequest(request,);
+    return handleRequest(request, server,);
   };
 
   await runMigrations(database,); // ensure DB schema ready before serving

@@ -42,8 +42,22 @@ export function createRequestHandler(
   logger: ReturnType<typeof getLogger>,
   database?: ReturnType<typeof getDatabase>,
   policy: ResponsePolicy = createResponsePolicy(config, logger, database,),
-): (request: Request,) => Promise<Response> {
-  return async (request: Request,): Promise<Response> => {
+  terminal?: {
+    isUpgrade: (request: Request,) => boolean;
+    gateway: {
+      handleTerminalUpgrade: (
+        request: Request,
+        server: Bun.Server<TerminalSocketData>,
+        headers: Headers,
+      ) => Promise<Response | undefined>;
+    };
+  },
+): (request: Request, server?: Bun.Server<TerminalSocketData>,) => Promise<Response | undefined> {
+  return async (request: Request, server?: Bun.Server<TerminalSocketData>,): Promise<Response | undefined> => {
+    if (terminal && server && terminal.isUpgrade(request,)) {
+      return handleTerminalUpgradeRequest(request, server, terminal.gateway, policy,);
+    }
+
     const requestId = resolveRequestId(request.headers,);
     const startMs = performance.now();
 
