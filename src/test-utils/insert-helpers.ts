@@ -7275,29 +7275,6 @@ export async function insertAuthRecoveryCodes(
   return id;
 }
 
-/** Insert a asset_reviews row. */
-export async function insertAssetReviews(
-  db: Db,
-  asset_id: string,
-  opts?: {
-    id?: string;
-    state?: string;
-    reviewer_id?: string | null;
-    reason?: string | null;
-    created_at?: string;
-    updated_at?: string;
-  },
-): Promise<string> {
-  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
-  const id = providedId ?? crypto.randomUUID();
-  await db.insertInto("asset_reviews",).values({
-    id,
-    asset_id,
-    ...restOpts,
-  } as any,).execute();
-  return id;
-}
-
 /** Insert a pending_messages row. */
 export async function insertPendingMessages(
   db: Db,
@@ -7324,4 +7301,27 @@ export async function insertMigrationHashes(db: Db, hash: string, opts: { name: 
     ...restOpts,
   } as any,).execute();
   return (restOpts as Record<string, unknown>).name as string;
+}
+
+/** Insert a asset_reviews row. */
+export async function insertAssetReviews(
+  db: Db,
+  asset_id: string,
+  opts?: {
+    id?: string;
+    state?: string;
+    reviewer_id?: string | null;
+    reason?: string | null;
+    created_at?: string;
+    updated_at?: string;
+  },
+): Promise<string> {
+  const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
+  const id = providedId ?? crypto.randomUUID();
+  await db.insertInto("asset_reviews",).values({
+    id,
+    asset_id,
+    ...restOpts,
+  } as any,).execute();
+  return id;
 }

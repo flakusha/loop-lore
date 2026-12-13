@@ -83,20 +83,20 @@ describe("consolidated migration baseline", () => {
           .toEqual(table.foreignKeys,);
       }
 
-      expect(Object.keys(golden.tables,).length,).toBe(277,);
+      expect(Object.keys(golden.tables,).length,).toBe(278,);
     } finally {
       await db.destroy();
     }
   });
 
-  test("has exactly 258 inline creates and both FTS tables", async () => {
+  test("has exactly 266 inline creates and both FTS tables", async () => {
     const creates = fileNames.flatMap((name,) => {
       const source = readFileSync(path.join(MIGRATIONS_DIR, name,), "utf-8",);
       return [...source.matchAll(/\.createTable\("([^"]+)",\)/g,),].map((m,) => m[1]!);
     },);
 
-    expect(creates.length,).toBe(265,);
-    expect(new Set(creates,).size,).toBe(265,);
+    expect(creates.length,).toBe(266,);
+    expect(new Set(creates,).size,).toBe(266,);
     expect([...SCHEMA.tableNames,].sort(),).toEqual([...creates,].sort(),);
 
     const sqlite = new Database(":memory:",);
