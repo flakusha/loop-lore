@@ -252,13 +252,20 @@ export interface NsfwConsentGateArgs {
   surface: "send" | "forward" | "participant_add";
 }
 
+/** Verdict of the shared NSFW consent gate. */
+export type NsfwConsentVerdict =
+  | { allowed: true; reason?: undefined }
+  | { allowed: false; reason: string };
+
 /**
- * Single consent choke point: explicit denial → 403 with the stable reason
- * code; verdict infrastructure failure → allow + audit (Tuwunel policy).
+ * Shared consent verdict: skip logic, verdict, and audit logging.
+ *
+ * Skips (allows) non-NSFW chats and non-NSFW-rated actors; a verdict
+ * infrastructure failure allows the write and audits it (Tuwunel policy).
  * @param args
- * @returns 403 response on denial, null when the write may proceed
+ * @returns the verdict — `reason` is set only on denial
  */
-export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promise<Response | null> {
+export async function evaluateNsfwConsentGate(args: NsfwConsentGateArgs,): Promise<NsfwConsentVerdict> {
   const { database, config, userId, chatId, actorId, surface, } = args;
   const audit = ({ action, reason, verdictReason, }: {
     action: "allowed" | "blocked";
@@ -283,8 +290,8 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     const effective = await new NsfwModerationService(database,)
       .getEffectiveNsfw(chatId, userId,);
 
-    if (!effective.enabled) { return null; }
-    if (!isNsfwRating(await getActorContentRating(database, actorId,),)) { return null; }
+    if (!effective.enabled) { return { allowed: true, }; }
+    if (!isNsfwRating(await getActorContentRating(database, actorId,),)) { return { allowed: true, }; }
 
     const verdict = await checkNsfwWithConsent({ database, config, userId, chatId, actorId, },);
     allowed = verdict.allowed;
@@ -296,7 +303,7 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     );
 
     await audit({ action: "allowed", reason: "verdict_unavailable", verdictReason: "verdict_unavailable", },);
-    return null;
+    return { allowed: true, };
   }
 
   const stableReason = reason ?? "nsfw_denied";
@@ -306,7 +313,21 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     verdictReason: allowed ? "verdict_allowed" : stableReason,
   },);
 
-  if (allowed) { return null; }
+  if (allowed) { return { allowed: true, }; }
+
+  return { allowed: false, reason: stableReason, };
+}
+/**
+ * Single consent choke point: explicit denial → 403 with the stable reason
+ * code; verdict infrastructure failure → allow + audit (Tuwunel policy).
+ * @param args
+ * @returns 403 response on denial, null when the write may proceed
+ */
+export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promise<Response | null> {
+  const verdict = await evaluateNsfwConsentGate(args,);
+  if (verdict.allowed) { return null; }
+
+  const stableReason = verdict.reason;
 
   // `reason` is the stable code Web/TUI already classify on. Elysia cleans
   // undeclared response fields against ErrorResponse, so carry it in the
@@ -316,6 +337,6 @@ export async function enforceNsfwConsentGate(args: NsfwConsentGateArgs,): Promis
     message: `NSFW access denied: ${stableReason}`,
     status: HttpStatus.Forbidden,
     code: stableReason as ErrorCode,
-    data: { reason: stableReason, surface, },
+    data: { reason: stableReason, surface: args.surface, },
   },);
 }

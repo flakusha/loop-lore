@@ -443,4 +443,74 @@ describe("merge-continue", () => {
       expect(result.message,).toBe("NSFW access denied",);
     }
   });
+
+  test("nsfw consent gate blocks prompt continuation before inserting a user message", async () => {
+    const mergeId = await seedConfirmedMerge();
+    if (ISOLATED) { insertUserMessageRowMock.mockClear(); }
+    const before = await tdb.db
+      .selectFrom("messages",)
+      .select("id",)
+      .where("chat_id", "=", chatId,)
+      .execute();
+
+    // An NSFW-rated actor in an NSFW-enabled chat reaches the consent
+    // verdict; with no consent row on file the write is denied.
+    await tdb.db
+      .updateTable("actors",)
+      .set({ content_rating: "nsfw_mild", },)
+      .where("id", "=", actorId,)
+      .execute();
+
+    const config = {
+      nsfw: {
+        allowNsfw: true,
+        consentRequired: true,
+        nsfwMinAge: 18,
+        piiSecret: "test-nsfw-pii-secret-0123456789abcdef",
+      },
+    } as never;
+
+    let result: Awaited<ReturnType<typeof continueFromMerge>> | undefined;
+    try {
+      result = await continueFromMerge({
+        database: tdb.db,
+        config,
+        params: {
+          chatId,
+          mergeId,
+          actorId,
+          userRole: null,
+          prompt: "blocked by the nsfw consent gate",
+          responderId: undefined,
+        },
+        request: new Request("http://localhost",),
+      },);
+    } finally {
+      await tdb.db
+        .updateTable("actors",)
+        .set({ content_rating: "sfw", },)
+        .where("id", "=", actorId,)
+        .execute();
+    }
+
+    expect(result,).toBeDefined();
+    if (!result) { return; }
+    expect("ok" in result,).toBe(false,);
+    if (!("ok" in result)) {
+      expect(result.code,).toBe("forbidden",);
+      expect(result.message,).toContain("NSFW access denied",);
+    }
+
+    if (ISOLATED) {
+      expect(insertUserMessageRowMock,).not.toHaveBeenCalled();
+    } else {
+      const after = await tdb.db
+        .selectFrom("messages",)
+        .select("id",)
+        .where("chat_id", "=", chatId,)
+        .execute();
+
+      expect(after,).toHaveLength(before.length,);
+    }
+  });
 });
