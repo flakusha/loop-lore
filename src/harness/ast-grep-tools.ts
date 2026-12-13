@@ -8,7 +8,7 @@
  * is the only caller that grants `allowWrite`; role gating lives in the
  * registry and provider gate, not here.
  */
-import { realpathSync, } from "node:fs";
+import fs from "node:fs";
 import type { ToolDefinition, ToolResult, } from "../plugins/types";
 import { jsonStringifyOr, } from "../utils";
 import { isWithinReal, } from "../utils/realpath-within";
@@ -82,8 +82,8 @@ function resolveRoot(options: AstGrepToolOptions, ctx: unknown, label: string,):
   if (scope === undefined) { return options.cwd ?? process.cwd(); }
 
   try {
-    const allowed = realpathSync(scope.sharedRoot ?? scope.root,);
-    const root = realpathSync(scope.cwd,);
+    const allowed = fs.realpathSync(scope.sharedRoot ?? scope.root,);
+    const root = fs.realpathSync(scope.cwd,);
     if (!isWithinReal(allowed, root,)) {
       return errorResult(`${label} scope cwd escapes the allowed root`,);
     }
