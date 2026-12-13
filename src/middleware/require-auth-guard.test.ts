@@ -165,8 +165,10 @@ describe("isAllowlisted", () => {
     // GET must not become anonymously reachable through HEAD.
     expect(isAllowlisted("HEAD", "/api/v1/chats/activity", null,),).toBe(false,);
     expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", "guest",),).toBe(true,);
     expect(isAllowlisted("HEAD", "/health/live", null,),).toBe(true,);
     expect(isAllowlisted("HEAD", "/.well-known/loop-lore/build-id", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/chat", null,),).toBe(true,);
   });
 
   test("OPTIONS remains universally allowlisted", () => {
@@ -180,6 +182,9 @@ describe("isAllowlisted", () => {
     expect(isAllowlisted("GET", "/api/admin/build-id/", null,),).toBe(true,);
     expect(isAllowlisted("GET", "/api/admin/build-id/nope", null,),).toBe(false,);
     expect(isAllowlisted("GET", "/api/admin/build-id/nope/", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/admin/build-id", null,),).toBe(true,);
+    // The public build-id surface stays public.
+    expect(isAllowlisted("GET", "/.well-known/loop-lore/build-id", null,),).toBe(true,);
   });
 });
 
