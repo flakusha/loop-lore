@@ -44,7 +44,6 @@ export interface LoadConfigOptions {
 export function loadConfig(cwd?: string, options: LoadConfigOptions = {},): Config {
   const directory = cwd ?? process.cwd();
   const mainRoot = findMainRepoRoot(directory,);
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   const explicit = explicitConfigFile(directory,);
   let config: Config = structuredClone(createConfigSchema().defaults,);
 

@@ -169,7 +169,6 @@ function insideRoot(file: string, root: string,): boolean {
 export function commitRoutes(opts: AgentRouteOpts, prefix = "/api",): Elysia {
   const root = resolve(opts.repoRoot ?? process.cwd(),);
   const run = opts.runGiwt ?? runPinnedGiwt;
-  // hint: Logic changed on both sides. Requires understanding intent of each change.
   const guard = requireAgentScope(AgentTokenScope.Commit, opts,);
 
   return new Elysia({ name: "agent-commit", },).post(

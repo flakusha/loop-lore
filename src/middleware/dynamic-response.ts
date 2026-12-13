@@ -72,6 +72,7 @@ export const MAX_DYNAMIC_BODY_BYTES = 1024 * 1024;
 
 /** Applies the dynamic-response optimization policy to responses. */
 export class DynamicResponsePolicy {
+  private readonly log: Logger;
 
   /**
    * @param config - Resolved `dynamicResponse` config block.
@@ -82,6 +83,7 @@ export class DynamicResponsePolicy {
     logger: Logger,
   ) {
     this.log = logger.child({ module: "dynamic-response", },);
+  }
 
   /**
    * Optimize a response: validate → minify → compress, per configuration.
@@ -102,10 +104,12 @@ export class DynamicResponsePolicy {
     // AB-1: never buffer/compress an unbounded body synchronously on the
     // event loop. A declared oversized length is refused before reading.
     const declared = Number(response.headers.get("content-length",) ?? "",);
-    if (Number.isFinite(declared,) && declared > MAX_DYNAMIC_BODY_BYTES) { return response; }
+    // Effective cap: the configured maxBytes, never above the hard ceiling.
+    const cap = Math.min(this.config.maxBytes ?? MAX_DYNAMIC_BODY_BYTES, MAX_DYNAMIC_BODY_BYTES,);
+    if (Number.isFinite(declared,) && declared > cap) { return response; }
 
     const original = await response.text();
-    if (Buffer.byteLength(original, "utf8",) > MAX_DYNAMIC_BODY_BYTES) {
+    if (Buffer.byteLength(original, "utf8",) > cap) {
       return new Response(original, { status: response.status, headers: new Headers(response.headers,), },);
     }
 
@@ -128,6 +132,7 @@ export class DynamicResponsePolicy {
     }
 
     return new Response(body, { status: response.status, headers, },);
+  }
 
   /**
    * Validate + minify a text body. Minification doubles as validation: the
@@ -165,6 +170,7 @@ export class DynamicResponsePolicy {
 
       return body;
     }
+  }
 
   /**
    * Dispatch to the content-module minifier for a given body kind.
@@ -187,6 +193,7 @@ export class DynamicResponsePolicy {
         return minifyJS(body,);
       }
     }
+  }
 
   /**
    * Compress a body when it meets the threshold and the client advertises a
@@ -213,6 +220,7 @@ export class DynamicResponsePolicy {
 
     const compressed = encoding === "br" ? brotliCompressSync(buffer,) : gzipSync(buffer,);
     return { encoding, buffer: compressed, };
+  }
 
   /**
    * Choose an encoding from the client's Accept-Encoding, honoring the
@@ -239,6 +247,7 @@ export class DynamicResponsePolicy {
     if (accepted.has(CompressionAlgorithm.Brotli,)) { return "br"; }
     if (accepted.has(CompressionAlgorithm.Gzip,)) { return "gzip"; }
     return null;
+  }
 
   /**
    * Merge `Accept-Encoding` into an existing Vary header without duplicates.
@@ -249,4 +258,5 @@ export class DynamicResponsePolicy {
     const parts = Array.from(existing.split(",",), (p,) => p.trim(),);
     if (parts.some((p,) => p.toLowerCase() === "accept-encoding")) { return existing; }
     return [...parts, "Accept-Encoding",].join(", ",);
+  }
 }

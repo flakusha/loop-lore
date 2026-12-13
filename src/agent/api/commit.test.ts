@@ -73,7 +73,6 @@ function fakeRun(result: GiwtResult, seen: GiwtInvocation[] = [],): RunGiwt {
 function makeApp(run: RunGiwt, limiters: {
   perTokenLimiter?: RateLimiter;
   globalLimiter?: RateLimiter;
-  // hint: Structural and logic conflict. Both design and behavior differ.
 } = {}, scan: { diff?: string; maxPatchBytes?: number; diffError?: boolean } = {},): Elysia {
   return new Elysia({ name: `test-agent-commit-${crypto.randomUUID()}`, },).use(agentApiRoutes({
     database: db,
@@ -245,7 +244,6 @@ describe("POST /agent/commit", () => {
     expect(await res.text(),).toContain("spawn refused",);
   });
 
-  // hint: Logic changed on both sides. Requires understanding intent of each change.
   test("a patch with credential material is refused before any giwt run", async () => {
     const { raw, worktreeId, } = await setup();
     const seen: GiwtInvocation[] = [];

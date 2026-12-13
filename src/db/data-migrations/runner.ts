@@ -7,7 +7,6 @@ import type { DataMigration, } from "./types";
 
 /**
  * @param db
-// hint: Structural and logic conflict. Both design and behavior differ.
  * @param migration
  * @returns true when this exact (table, from, to) migration is recorded
  */
@@ -117,7 +116,6 @@ export async function applyDataMigration(
   migration: DataMigration,
 ): Promise<boolean> {
   return db.transaction().execute(async (trx,) => {
-// hint: Logic changed on both sides. Requires understanding intent of each change.
     const alreadyDone = await isApplied(trx, migration,);
     if (alreadyDone) { return false; }
 

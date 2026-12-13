@@ -174,38 +174,6 @@ export interface ReadSkillFileOptions extends LoadSkillOptions {
 }
 
 /**
- * Whether a path stays strictly inside a directory.
- * @param dir - containing directory
- * @param target - absolute target path
- * @returns true when the target is below the directory
- */
-function contained(dir: string, target: string,): boolean {
-  const inside = relative(dir, target,);
-  return inside !== "" && !inside.startsWith("..",) && !isAbsolute(inside,);
-}
-
-/**
- * Whether a target still lands inside the skill directory once symlinks are
- * resolved: a link inside the directory can point anywhere and the lexical
- * check cannot see that.
- * @param fs - filesystem seam
- * @param dir - skill directory
- * @param target - absolute target path
- * @returns true when the resolved target stays inside the resolved directory
- */
-async function resolvesInside(fs: SkillFs, dir: string, target: string,): Promise<boolean> {
-  const realpath = fs.realpath;
-  if (!realpath) { return true; }
-  try {
-    const resolvedDir = await realpath.call(fs, dir,);
-    const resolvedTarget = await realpath.call(fs, target,);
-    return contained(resolvedDir, resolvedTarget,);
-  } catch {
-    // An unresolvable path cannot be read either; the read reports it.
-    return true;
-  }
-}
-/**
  * Read one auxiliary file scoped strictly to the named skill's directory.
  * @param options - see {@link ReadSkillFileOptions}
  * @returns the file's text
@@ -216,7 +184,6 @@ export async function readSkillFile(options: ReadSkillFileOptions,): Promise<str
   const { items, } = await loadSkillCatalog(options,);
   const summary = items.find((skill,) => skill.name === options.name);
   if (!summary) { throw new Error(`unknown skill "${options.name}"`,); }
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   if (summary.trust.quarantined) {
     throw new Error(`skill "${options.name}" is quarantined; acknowledge ${skillKey(summary,)}`,);
   }

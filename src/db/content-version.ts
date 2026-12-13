@@ -203,7 +203,6 @@ export async function runBatchRefresh(
         .updateTable(tableName,)
         .set({ record_hash: hash, },)
         .where("id", "=", row.id,)
-// hint: Logic changed on both sides. Requires understanding intent of each change.
         // Conditional on the observed hash: a writer that committed a new
         // body between the select and this update must keep its fresh hash
         // instead of receiving one computed from the stale body.

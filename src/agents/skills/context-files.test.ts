@@ -107,7 +107,6 @@ describe("context file discovery", () => {
     expect(result.dropped,).toBe(1,);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("an oversized file is dropped without being read", async () => {
     const read: string[] = [];
     const fs: SkillFs = {

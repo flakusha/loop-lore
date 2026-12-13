@@ -32,7 +32,6 @@ export interface SemaphoreOptions {
 
 /** Async semaphore. */
 export class ConcurrencyLimiter {
-
   /**
    * Effect Semaphore owns all permit accounting. Abandon safety: `run` wraps
    * the body in `withPermits(1)`, whose release is registered as a fiber exit
@@ -42,6 +41,8 @@ export class ConcurrencyLimiter {
    * `take`/`release`; there the caller remains contract-bound to invoke the
    * releaser exactly once (JS cannot observe a dropped closure), as before.
    */
+  private max: number;
+  private readonly semaphore: SemaphoreIntrospection;
 
   /**
    * @param opts - the permit ceiling and its overflow behaviour
@@ -54,18 +55,22 @@ export class ConcurrencyLimiter {
 
     this.max = opts.max;
     this.semaphore = Semaphore.makeUnsafe(opts.max,) as SemaphoreIntrospection;
+  }
 
   /** Current slots in use. */
   get inUse(): number {
     return this.semaphore.taken;
+  }
 
   /** Configured maximum. */
   get capacity(): number {
     return this.max;
+  }
 
   /** Number of waiters queued. */
   get pending(): number {
     return this.semaphore.waiters.size;
+  }
 
   /**
    * Update the slot cap; wakes parked waiters when raised (hot-reload).
@@ -83,6 +88,7 @@ export class ConcurrencyLimiter {
     // Hand-rolled release(delta) on a raise after a lower pushed `taken`
     // negative and over-granted permits.
     Effect.runSync(this.semaphore.resize(max,),);
+  }
 
   /**
    * Acquire a slot. Resolves when one is free. `release()` MUST be called by
@@ -99,6 +105,7 @@ export class ConcurrencyLimiter {
       // hand-rolled releaser did; blocked waiters are woken by Effect.
       Effect.runSync(this.semaphore.release(1,),);
     };
+  }
 
   /**
    * Run `fn` while holding a slot; releases on completion or throw.
@@ -114,6 +121,7 @@ export class ConcurrencyLimiter {
         Effect.tryPromise({ try: fn, catch: (error,) => error, },),
       ),
     );
+  }
 }
 
 /** */

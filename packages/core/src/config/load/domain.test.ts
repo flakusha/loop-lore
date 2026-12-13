@@ -33,7 +33,7 @@ describe("loadDomainConfigs", () => {
     );
 
     const base = structuredClone(createConfigSchema().defaults,);
-    const merged = loadDomainConfigs(worktree, base, mainRoot,);
+    const merged = loadDomainConfigs(worktree, base, undefined, mainRoot,);
 
     expect(merged.server.port,).toBe(4321,);
   });
@@ -53,7 +53,7 @@ describe("loadDomainConfigs", () => {
     );
 
     const base = structuredClone(createConfigSchema().defaults,);
-    const merged = loadDomainConfigs(worktree, base, mainRoot,);
+    const merged = loadDomainConfigs(worktree, base, undefined, mainRoot,);
 
     expect(merged.server.port,).toBe(9876,);
   });

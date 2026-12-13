@@ -96,7 +96,9 @@ describe("applyDataMigration", () => {
     expect(rows[0]?.to_version,).toBe(before?.to_version,);
   });
 
-  test("does not treat a different from_version as already applied", async () => {
+  test("treats a different from_version as a distinct migration", async () => {
+    // Post-041 the PK is (table_name, from_version, to_version): two legs
+    // to the same to_version coexist as separate rows.
     const first: DataMigration = {
       table: "actors",
       fromVersion: 400,
@@ -120,16 +122,8 @@ describe("applyDataMigration", () => {
     expect(await applyDataMigration(db, first,),).toBe(true,);
 
     // Same (table, to) but a different from: the recorded row must not shadow
-    // the second migration. The (table_name, to_version) PK then rejects the
-    // duplicate record loudly instead of silently skipping the migration.
-    let error: unknown;
-    try {
-      await applyDataMigration(db, second,);
-    } catch (caught) {
-      error = caught;
-    }
-
-    expect(error,).toBeInstanceOf(Error,);
+    // the second migration — it applies as its own row.
+    expect(await applyDataMigration(db, second,),).toBe(true,);
   });
 
   test("rolls back the transform and the record when up() throws", async () => {

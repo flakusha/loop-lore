@@ -85,7 +85,7 @@ describe("applyEnvironmentOverrides", () => {
     const restore = withEnv({ LL_TEST_PORT: "-1", },);
     try {
       expect(() => applyEnvironmentOverrides(freshConfig(), { LL_TEST_PORT: "server.port", },)).toThrow(
-        /must be a non-negative number/,
+        /must be a non-negative finite number/,
       );
     } finally {
       restore();

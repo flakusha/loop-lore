@@ -154,7 +154,6 @@ describe("runBatchRefresh", () => {
     );
   }
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   function dbWithConcurrentWriter(onUpdate: () => void,): typeof db {
     return {
       selectFrom: (table: string,) => db.selectFrom(table,),
@@ -215,18 +214,25 @@ describe("runBatchRefresh", () => {
       id: string;
       record_hash: string;
     }[];
+
     const byId = new Map(refreshed.map((row,) => [row.id, row.record_hash,]),);
 
-    expect(byId.get("r1",),).toBe(computeRowHash(asTableName(TABLE,), {
-      id: "r1",
-      content_version: 0,
-      body: "alpha",
-    },),);
-    expect(byId.get("r2",),).toBe(computeRowHash(asTableName(TABLE,), {
-      id: "r2",
-      content_version: 0,
-      body: "beta",
-    },),);
+    expect(byId.get("r1",) ?? "",).toBe(
+      computeRowHash(asTableName(TABLE,), {
+        id: "r1",
+        content_version: 0,
+        body: "alpha",
+      },) ?? "",
+    );
+
+    expect(byId.get("r2",) ?? "",).toBe(
+      computeRowHash(asTableName(TABLE,), {
+        id: "r2",
+        content_version: 0,
+        body: "beta",
+      },) ?? "",
+    );
+
     expect(byId.get("r1",),).not.toBe("stale",);
     expect(byId.get("r2",),).not.toBe("stale",);
   });

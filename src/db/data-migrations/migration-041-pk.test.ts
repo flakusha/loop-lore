@@ -5,7 +5,7 @@ import { Database, } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
 import { Kysely, sql, } from "kysely";
 import { createSqliteDialect, } from "../index";
-import { down, up, } from "../migrations/039_data_migrations_pk_from_version";
+import { down, up, } from "../migrations/041_data_migrations_pk_from_version";
 
 interface DataMigrationRow {
   table_name: string;
@@ -51,7 +51,7 @@ function pkColumns(sqlite: Database,): Array<{ name: string; pk: number }> {
     .map((column,) => ({ name: column.name, pk: column.pk, }));
 }
 
-describe("039_data_migrations_pk_from_version", () => {
+describe("041_data_migrations_pk_from_version", () => {
   let db: Kysely<unknown>;
   let sqlite: Database;
 
