@@ -7,6 +7,7 @@
  *
  * `resolveReal` resolves a path to its real (symlink-free) absolute form.
  * When the path itself does not exist (the create case), it walks up to the
+// hint: Logic changed on both sides. Requires understanding intent of each change.
  * nearest existing ancestor, realpaths that, and re-appends the
  * still-missing tail — an intermediate directory symlink IS resolved and can
  * therefore be caught by a containment check.
@@ -41,6 +42,7 @@ const MAX_SYMLINK_HOPS = 40;
  * @param input - Path to resolve.
  * @returns The real absolute path, or null on failure.
  */
+// hint: Structural and logic conflict. Both design and behavior differ.
 export function resolveReal(input: string,): string | null {
   return resolveRealFrom(input, 0,);
 }
