@@ -119,6 +119,7 @@ describe("cross-vendor skill discovery", () => {
       ".claude/skills/demo/SKILL.md": skill("demo", "vendored",),
       ".claude/skills/demo/notes.txt": "aux",
     },);
+
     expect(await loadSkillDocument({ root: ROOT, fs, name: "demo", },),).toBeUndefined();
     await expect(readSkillFile({ root: ROOT, fs, name: "demo", file: "notes.txt", },),).rejects.toThrow("quarantined",);
     const acked = await loadSkillDocument({
@@ -127,6 +128,7 @@ describe("cross-vendor skill discovery", () => {
       name: "demo",
       acknowledged: new Set([".claude/skills:demo",],),
     },);
+
     expect(acked?.body,).toContain("Body demo.",);
   });
 });

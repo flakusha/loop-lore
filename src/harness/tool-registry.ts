@@ -18,8 +18,7 @@
  * Subagents inherit a SUBSET: read-only entries (`sideEffects: "none"`)
  * by default; write tools need an explicit grant (`allowWrite`).
  */
-import { createSkillsTool, SKILLS, skillsTool, } from "../agents/skills/tool";
-import type { McpServerEntry, } from "../config/schema";
+import { SKILLS, skillsTool, } from "../agents/skills/tool";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import type { ToolDefinition, } from "../plugins/types";
 import { AST_GREP_BINARY, } from "./ast-grep-executor";
@@ -28,15 +27,10 @@ import {
   AST_GREP_SEARCH,
   astGrepRewriteTool,
   astGrepSearchTool,
-  createAstGrepRewriteTool,
-  createAstGrepSearchTool,
 } from "./ast-grep-tools";
 import {
-  createCtxCallTool,
-  createRtkRunTool,
   CTX_CALL,
   ctxCallTool,
-  type ExternalSpawn,
   RTK_RUN,
   rtkRunTool,
   VENDOR_COMMANDS,
@@ -48,9 +42,6 @@ import {
   memoryRememberTool,
 } from "./memory-tools";
 import {
-  createSandboxRunTool,
-  createWebSearchTool,
-  type McpToolCaller,
   SANDBOX_RUN,
   sandboxRunTool,
   WEB_SEARCH,
@@ -275,37 +266,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [MEMORY_RECALL]: memoryRecallTool,
   [MEMORY_REMEMBER]: memoryRememberTool,
 };
-
-/**
- * Build the opt-in tool definitions rooted at one resolved worktree.
- * @param root - server-resolved worktree root, passed as every tool's cwd
- * @param deps - optional spawn/caller seams (production uses the defaults)
- * @param filter - role/write visibility (defaults to read-only: a write tool
- *   such as ctx_call/sandbox_run needs an explicit grant, exactly like
- *   `filterRegistry`)
- * @returns the visible tool definitions in spawn order
- */
-export function toolsForWorktree(
-  root: string,
-  deps: { spawn?: ExternalSpawn; caller?: McpToolCaller; server?: McpServerEntry } = {},
-  filter: RegistryFilter = {},
-): readonly ToolDefinition[] {
-  const visible = new Set(filterRegistry(filter,).map((entry,) => entry.name),);
-  const built: readonly (readonly [string, ToolDefinition,])[] = [
-    [RTK_RUN, createRtkRunTool({ cwd: root, spawn: deps.spawn, },),],
-    [CTX_CALL, createCtxCallTool({ cwd: root, spawn: deps.spawn, },),],
-    [WEB_SEARCH, createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),],
-    [SANDBOX_RUN, createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),],
-    [AST_GREP_SEARCH, createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),],
-    [AST_GREP_REWRITE, createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),],
-    [SKILLS, createSkillsTool({ root, },),],
-    [MEMORY_RECALL, memoryRecallTool,],
-    [MEMORY_REMEMBER, memoryRememberTool,],
-  ];
-
-  return built.filter(([name,],) => visible.has(name,)).map(([, tool,],) => tool);
-}
-
+export { toolsForWorktree, } from "./worktree-tools";
 /**
  * Full schema for ONE selected tool — the on-demand half of the
  * catalog-vs-schema loading rule.

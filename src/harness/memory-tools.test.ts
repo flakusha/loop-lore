@@ -32,6 +32,7 @@ beforeEach(async () => {
     status: "active",
     settings: "{}",
   },).execute();
+
   await insertActors(fixture.db, "Memory Actor", {
     id: actorId,
     actor_type: "character",
@@ -42,6 +43,7 @@ beforeEach(async () => {
     data_source_format: "json",
     data_raw: null,
   } as never,);
+
   for (const chatId of [chatA, chatB,]) {
     await fixture.db.insertInto("chats",).values({
       id: chatId,
@@ -64,6 +66,7 @@ describe("harness memory tools", () => {
       { content: "deploy uses rtol 1e-3", keywords: ["deploy",], },
       ctx(chatA,),
     );
+
     expect(stored.isError,).not.toBe(true,);
     const recalled = await memoryRecallTool.handler({}, ctx(chatA,),);
     expect(recalled.content,).toContain("deploy uses rtol 1e-3",);

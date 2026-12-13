@@ -4427,6 +4427,7 @@
       "type": "table",
       "name": "acp_sessions",
       "tbl_name": "acp_sessions",
+// hint: Logic changed on both sides. Requires understanding intent of each change.
       "sql": "CREATE TABLE acp_sessions (id text not null primary key, owner_key text not null, chat_id text not null, cwd text, additional_directories text not null, mode_id text, model_id text, effort_id text)"
     },
     {
@@ -19227,6 +19228,7 @@
           "notnull": 1,
           "dflt_value": "datetime('now')",
           "pk": 0
+// hint: Logic changed on both sides. Requires understanding intent of each change.
         },
         {
           "cid": 18,
