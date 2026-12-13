@@ -52,8 +52,7 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 
 <!-- api-reference:generated:begin -->
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
-417 of 1118 operations have no `summary`/`description` in the spec; those rows render as `—`.
+419 of 1114 operations have no `summary`/`description` in the spec; those rows render as `—`.
 
 ## v1 endpoints
 
@@ -222,12 +221,6 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | GET | /api/v1/admin/grading/characteristics | Get shadow-grading characteristics |
 | GET | /api/v1/admin/grading/decisions | Get grading decisions |
 | GET | /api/v1/admin/grading/runs | Get shadow-grading runs |
-| GET | /api/v1/admin/honkbox/catalog | List honkbox curated catalog |
-| GET | /api/v1/admin/honkbox/downloads | List honkbox download jobs |
-| GET | /api/v1/admin/honkbox/downloads/{id} | Read one honkbox download job |
-| GET | /api/v1/admin/honkbox/fit | Read honkbox host fit advice |
-| GET | /api/v1/admin/honkbox/models | List honkbox installed models |
-| GET | /api/v1/admin/honkbox/models/{slug}/fit | Read honkbox fit for one model slug |
 | GET | /api/v1/admin/honkbox/status | Read honkbox capability and queue status |
 | POST | /api/v1/admin/instances/sweep-owner | Fail the in-flight rows of one retired instance |
 | GET | /api/v1/admin/integration-tokens | — |
@@ -512,9 +505,6 @@ Query params: `page` (default 1), `pageSize` (default 50, max 200). Response: `{
 | POST | /api/v1/chats/{id}/participants | — |
 | DELETE | /api/v1/chats/{id}/participants/{actorId} | — |
 | PUT | /api/v1/chats/{id}/participants/{actorId} | — |
-| DELETE | /api/v1/chats/{id}/pending-message | — |
-| GET | /api/v1/chats/{id}/pending-message | — |
-| POST | /api/v1/chats/{id}/pending-message/answer | — |
 | PUT | /api/v1/chats/{id}/persona | — |
 | GET | /api/v1/chats/{id}/pins | List pinned messages in a chat |
 | POST | /api/v1/chats/{id}/pins | Pin a message in a chat |
