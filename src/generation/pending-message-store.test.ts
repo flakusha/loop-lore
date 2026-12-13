@@ -64,6 +64,7 @@ describe("pending-message store", () => {
           "SELECT chat_id, ask_id, question, attempt_id, created_at FROM pending_messages ORDER BY created_at ASC",
         )
         .all();
+
       expect(rows,).toEqual([
         {
           chat_id: FIRST.chatId,

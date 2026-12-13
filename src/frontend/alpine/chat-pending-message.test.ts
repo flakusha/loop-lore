@@ -3,7 +3,8 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, test as bunTest, } from "bun:test";
 import "./i18n.test-helper";
-import { chatPendingMessage, } from "./chat-pending-message";
+import { Value, } from "@sinclair/typebox/value";
+import { chatPendingMessage, PendingMessageStateSchema, } from "./chat-pending-message";
 import type { ChatState, } from "./types";
 
 // Serial: these tests swap the ambient apiFetch global.
@@ -76,6 +77,22 @@ const FRAME = JSON.stringify({
 },);
 
 describe("chatPendingMessage — composer state transitions", () => {
+  describe("PendingMessageStateSchema", () => {
+    test("accepts null and populated pending shapes", () => {
+      expect(Value.Check(PendingMessageStateSchema, { chatId: "c1", pending: null, },),).toBe(true,);
+      expect(Value.Check(PendingMessageStateSchema, {
+        chatId: "c1",
+        pending: { askId: "a1", question: "?", createdAt: "2026-01-01", },
+      },),).toBe(true,);
+    });
+
+    test("rejects malformed shapes", () => {
+      expect(Value.Check(PendingMessageStateSchema, { chatId: "c1", },),).toBe(false,);
+      expect(Value.Check(PendingMessageStateSchema, { chatId: 1, pending: null, },),).toBe(false,);
+      expect(Value.Check(PendingMessageStateSchema, { chatId: "c1", pending: { askId: "a1", }, },),).toBe(false,);
+    });
+  });
+
   test("applies a control frame and clears the answer draft when resolved", () => {
     const h = host();
     h.pendingMessage = null;

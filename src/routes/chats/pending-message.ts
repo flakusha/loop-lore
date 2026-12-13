@@ -3,9 +3,9 @@
 
 /**
  * pending-message.ts — inline-answer transport for a parked ask_user question.
- * GET /chats/:chatId/pending-message — current state.
- * POST /chats/:chatId/pending-message/answer — answer, resume generation.
- * DELETE /chats/:chatId/pending-message — dismiss the parked question.
+ * GET /chats/:id/pending-message — current state.
+ * POST /chats/:id/pending-message/answer — answer, resume generation.
+ * DELETE /chats/:id/pending-message — dismiss the parked question.
  *
  * The steer returned by `answer()` is injected into the shipped send pipeline
  * (`sendUserMessage` → `maybeAutoReply`); no second generation path is added.
@@ -38,7 +38,7 @@ export interface PendingMessageOpts extends HandlerOpts {
   send?: typeof sendUserMessage;
 }
 
-const ChatParams = t.Object({ chatId: t.String({ minLength: 1, },), },);
+const ChatParams = t.Object({ id: t.String({ minLength: 1, },), },);
 const AnswerBody = t.Object({ answer: t.String({ minLength: 1, maxLength: 4096, },), },);
 
 type Authorized = { userId: string } | { error: Response };
@@ -70,27 +70,27 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
 
   return new Elysia({ name: "chats-pending-message", },)
     .get(
-      `${prefix}/chats/:chatId/pending-message`,
+      `${prefix}/chats/:id/pending-message`,
       async (ctx,) => {
         const identity = ctx as unknown as PendingMessageCtx;
-        const auth = await authorize(identity, ctx.params.chatId, database,);
+        const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
-        return jsonResponse(contract.pendingMessageState(ctx.params.chatId,),);
+        return jsonResponse(contract.pendingMessageState(ctx.params.id,),);
       },
       { params: ChatParams, },
     )
     .post(
-      `${prefix}/chats/:chatId/pending-message/answer`,
+      `${prefix}/chats/:id/pending-message/answer`,
       async (ctx,) => {
         const identity = ctx as unknown as PendingMessageCtx;
-        const auth = await authorize(identity, ctx.params.chatId, database,);
+        const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
         const answer = ctx.body.answer.trim();
         if (!answer) {
           return jsonError("answer must be a non-empty string", HttpStatus.BadRequest,);
         }
 
-        const result = contract.answer({ chatId: ctx.params.chatId, answer, },);
+        const result = contract.answer({ chatId: ctx.params.id, answer, },);
         if (!result.ok) {
           return jsonError(
             result.message,
@@ -99,7 +99,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
         }
 
         // Cleanup is best-effort: delivering the answer outranks a stale row.
-        await deletePendingMessage(database, ctx.params.chatId,).catch((error: unknown,) => {
+        await deletePendingMessage(database, ctx.params.id,).catch((error: unknown,) => {
           getLogger().error(
             "failed to delete answered pending message",
             error instanceof Error ? error : new Error(String(error,),),
@@ -120,16 +120,16 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
       { params: ChatParams, body: AnswerBody, },
     )
     .delete(
-      `${prefix}/chats/:chatId/pending-message`,
+      `${prefix}/chats/:id/pending-message`,
       async (ctx,) => {
         const identity = ctx as unknown as PendingMessageCtx;
-        const auth = await authorize(identity, ctx.params.chatId, database,);
+        const auth = await authorize(identity, ctx.params.id, database,);
         if ("error" in auth) { return auth.error; }
-        if (!contract.dismiss(ctx.params.chatId,)) {
+        if (!contract.dismiss(ctx.params.id,)) {
           return jsonError("no pending message for this chat", HttpStatus.Conflict,);
         }
 
-        await deletePendingMessage(database, ctx.params.chatId,).catch((error: unknown,) => {
+        await deletePendingMessage(database, ctx.params.id,).catch((error: unknown,) => {
           getLogger().error(
             "failed to delete dismissed pending message",
             error instanceof Error ? error : new Error(String(error,),),
@@ -137,7 +137,7 @@ export function pendingMessageRoutes(opts: PendingMessageOpts, prefix = "/api",)
         },);
 
         publish(contract,);
-        return jsonResponse(contract.pendingMessageState(ctx.params.chatId,),);
+        return jsonResponse(contract.pendingMessageState(ctx.params.id,),);
       },
       { params: ChatParams, },
     );
