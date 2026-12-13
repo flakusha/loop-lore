@@ -26,6 +26,7 @@ bun test src/db/migrations.test.ts src/db/migration-roundtrip.test.ts
 
 Generated from migrations (never hand-edit): `src/db/schema-*.ts`, `src/db/schema.ts`, `src/db/schema-manifest.ts`, `src/test-utils/insert-helpers.ts`, `src/validation/db-schemas.ts`.
 
-## Related epics
+## Related
 
+- `docs/db/migration-authorship-conventions.md` — filename identity, numbering, compaction and authorship conventions.
 - `epic-db-content-versioning.md`
