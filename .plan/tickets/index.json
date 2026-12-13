@@ -63981,7 +63981,7 @@
       "scoping"
     ],
     "source": ".plan/tickets/TASK-rpg-rules-scoping.md",
-    "status": "open",
+    "status": "done",
     "git_issue": "d088a37"
   },
   "TASK-RPG-RULESET-ENFORCEMENT-IN-PROMPTS-AND-POST-GENERATION": {
@@ -65135,7 +65135,7 @@
     "epic": "epic-nsfw-moderation-priority",
     "tags": [],
     "source": ".plan/tickets/TASK-server-enforce-age-nsfw-consent-on-send-and-on-participant-a.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-SERVER-EXTERNAL-MANAGER-INSTANCE-KIND-EXTENSION-COMFYUI-AUDI": {
     "hash": "62ee39d",
