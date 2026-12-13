@@ -113,7 +113,10 @@ describe("external tools in gatePluginToolsByRole", () => {
       tools: ["ast_grep_rewrite",],
     },],);
 
-    expect(gatePluginToolsByRole("rewrite-granted",).map((t,) => t.name),).toEqual(["ast_grep_rewrite",],);
+    // ast_grep_rewrite is member-gated: a guest participant is denied even
+    // when the role names it; a member participant is granted.
+    expect(gatePluginToolsByRole("rewrite-granted",).map((t,) => t.name),).toEqual([],);
+    expect(gatePluginToolsByRole("rewrite-granted", "member",).map((t,) => t.name),).toEqual(["ast_grep_rewrite",],);
   });
 
   test("unresolvable role still fails closed", () => {
