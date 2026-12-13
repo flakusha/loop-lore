@@ -10,6 +10,7 @@ import {
   verifyMeshBearer,
   verifyMeshRetractProof,
 } from "../federation/mesh-proof";
+import { isRelayNode, } from "../federation/peer-capabilities";
 import { canonicalOrigin, } from "../federation/peer-fetch";
 import { authorizeMeshPeer, type MeshRouteOpts, } from "./federation-mesh";
 import { ErrorCode, HttpStatus, jsonError, jsonResponse, } from "./http-utils";
@@ -24,6 +25,16 @@ export function mountMeshRetractApi(app: Elysia, opts: MeshRouteOpts,): void {
   app.post(
     "/api/mesh-retract",
     async ({ body, request: incoming, },) => {
+      // Operator decision (2026-12-06): a relay is a registry-only forwarder.
+      // It keeps peer rows and never stores (or retracts) mesh content envelopes.
+      if (isRelayNode(opts.config,)) {
+        return jsonError({
+          message: "relay nodes do not store mesh content envelopes",
+          status: HttpStatus.Forbidden,
+          code: ErrorCode.Forbidden,
+        },);
+      }
+
       const secret = opts.config.federation.meshPsk;
       if (!secret || !verifyMeshBearer(secret, incoming.headers.get("authorization",),)) {
         return jsonError({

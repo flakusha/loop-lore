@@ -124,6 +124,26 @@ describe("federation.nodeRole", () => {
     expect((await instance.handle(request(),)).status,).not.toBe(403,);
   });
 
+  test("relay refuses mesh content envelopes: retract is registry-only", async () => {
+    fixture = await createTestDb();
+    const body = JSON.stringify({ contentId: "content-1", origin: "https://peer.example", },);
+
+    const request = () =>
+      new Request("http://localhost/api/mesh-retract", {
+        method: "POST",
+        headers: { "content-type": "application/json", },
+        body,
+      },);
+
+    const relay = federationRoutes({ config: config("relay",), database: fixture.db as Db, },);
+    const refused = await relay.handle(request(),);
+    expect(refused.status,).toBe(403,);
+    expect(await refused.json(),).toMatchObject({ code: "FORBIDDEN", },);
+
+    const instance = federationRoutes({ config: config("instance",), database: fixture.db as Db, },);
+    expect((await instance.handle(request(),)).status,).not.toBe(403,);
+  });
+
   test("default instance role still advertises its declared classes", async () => {
     fixture = await createTestDb();
     const app = federationRoutes({ config: config("instance",), database: fixture.db as Db, },);
