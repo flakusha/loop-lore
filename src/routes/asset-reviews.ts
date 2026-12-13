@@ -3,10 +3,52 @@
 
 import { Elysia, } from "elysia";
 import type { Kysely, } from "kysely";
-import { decideAsset, flagAsset, getAssetReview, listFlaggedAssets, } from "../assets/service";
+import {
+  decideAsset,
+  flagAsset,
+  getAssetReview,
+  listFlaggedAssets,
+  type ReviewState,
+} from "../assets/service";
 import type { DB, } from "../db/schema";
-import { can, } from "../users/permissions";
-import { HttpStatus, jsonError, jsonResponse, requireUserId, } from "./http-utils";
+import {
+  HttpStatus,
+  jsonError,
+  jsonResponse,
+  requirePermissionUserId,
+  requireUserId,
+} from "./http-utils";
+
+/** The service review-state union, as a runtime set for `?state=` validation. */
+const REVIEW_STATES: readonly ReviewState[] = ["none", "flagged", "approved", "rejected",];
+
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+
+/**
+ * Whether a raw query value is one of the persisted review states.
+ * @param value - raw `?state=` value
+ * @returns true when the value is a {@link ReviewState}
+ */
+function isReviewState(value: string,): value is ReviewState {
+  return REVIEW_STATES.some((state,) => state === value);
+}
+
+/**
+ * Integer query parameter: anything non-integer or below `min` falls back to
+ * `fallback`, values above `max` clamp to `max`.
+ * @param raw - raw query value
+ * @param fallback - value used when `raw` is absent or malformed
+ * @param min - lowest accepted value
+ * @param max - highest returned value
+ * @returns the sanitized integer
+ */
+function parseBoundedInt(raw: string | undefined, fallback: number, min: number, max: number,): number {
+  if (raw === undefined || raw === "") { return fallback; }
+  const parsed = Number(raw,);
+  if (!Number.isInteger(parsed,) || parsed < min) { return fallback; }
+  return Math.min(parsed, max,);
+}
 
 export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api",) {
   return new Elysia({ name: "asset-reviews", },)
@@ -18,9 +60,8 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       return jsonResponse(rec,);
     },)
     .post(`${prefix}/assets/:id/review/approve`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
-      if (!can(userId, "admin.character",)) { return jsonError("Forbidden", HttpStatus.Forbidden,); }
+      const userId = requirePermissionUserId(ctx, "admin.character",);
+      if (typeof userId !== "string") { return userId; }
       const body = ctx.body as { reason?: string };
       const rec = await decideAsset({
         database,
@@ -33,9 +74,8 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       return jsonResponse(rec,);
     },)
     .post(`${prefix}/assets/:id/review/reject`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
-      if (!can(userId, "admin.character",)) { return jsonError("Forbidden", HttpStatus.Forbidden,); }
+      const userId = requirePermissionUserId(ctx, "admin.character",);
+      if (typeof userId !== "string") { return userId; }
       const body = ctx.body as { reason?: string };
       const rec = await decideAsset({
         database,
@@ -48,19 +88,28 @@ export function assetReviewRoutes({ database, }: { database: Kysely<DB> }, prefi
       return jsonResponse(rec,);
     },)
     .get(`${prefix}/assets/:id/review`, async (ctx: any,) => {
+      // The record carries reviewer ids and free-text reasons, so the read is
+      // gated exactly like approve/reject — no anonymous or non-admin reader.
+      const userId = requirePermissionUserId(ctx, "admin.character",);
+      if (typeof userId !== "string") { return userId; }
       const rec = await getAssetReview(database, ctx.params.id,);
       return jsonResponse(rec,);
     },)
     .get(`${prefix}/admin/asset-reviews`, async (ctx: any,) => {
-      const userId = requireUserId(ctx,);
-      if (userId instanceof Response) { return userId; }
-      if (!can(userId, "admin.character",)) { return jsonError("Forbidden", HttpStatus.Forbidden,); }
+      const userId = requirePermissionUserId(ctx, "admin.character",);
+      if (typeof userId !== "string") { return userId; }
       const q = ctx.query as { state?: string; limit?: string; offset?: string };
+      let state: ReviewState = "flagged";
+      if (q?.state) {
+        if (!isReviewState(q.state,)) { return jsonError("Invalid state", HttpStatus.BadRequest,); }
+        state = q.state;
+      }
+
       const recs = await listFlaggedAssets({
         database,
-        state: (q?.state as any) ?? "flagged",
-        limit: q?.limit ? Number(q.limit,) : 50,
-        offset: q?.offset ? Number(q.offset,) : 0,
+        state,
+        limit: parseBoundedInt(q?.limit, DEFAULT_LIMIT, 1, MAX_LIMIT,),
+        offset: parseBoundedInt(q?.offset, 0, 0, Number.MAX_SAFE_INTEGER,),
       },);
 
       return jsonResponse(recs,);
