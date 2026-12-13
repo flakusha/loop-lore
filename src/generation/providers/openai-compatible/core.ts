@@ -18,6 +18,9 @@ import { buildBody, fetchRaw, fetchWithRetry, handleErrorResponse, mapFinishReas
 import { parseSSELine, } from "./sse";
 import type { OpenAiCompatibleState, OpenAIResponse, OpenAIStreamChunk, } from "./types";
 
+/** Cap on one unterminated SSE line; a provider that never sends a newline must not grow the buffer without limit. Mirrors MAX_JSONRPC_LINE_BYTES (1 MiB). */
+const MAX_SSE_BUFFER_CHARS = 1 << 20;
+
 /** Normalize OpenAI-compatible usage, including cached prompt tokens. */
 function toTokenUsage(usage: OpenAIResponse["usage"],): TokenUsage {
   const cachedInputTokens = usage?.prompt_tokens_details?.cached_tokens;
@@ -110,6 +113,14 @@ export async function streamDispatch(
       buffer += decoder.decode(value, { stream: true, },);
       const lines = buffer.split("\n",);
       buffer = lines.pop() ?? "";
+      if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+        throw new ProviderError(
+          `provider SSE line exceeds ${MAX_SSE_BUFFER_CHARS} chars without a newline`,
+          undefined,
+          500,
+          true,
+        );
+      }
 
       for (const line of lines) {
         if (applyStreamLine(line, signal, handler, acc,)) { break; }
