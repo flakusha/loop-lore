@@ -1810,6 +1810,8 @@ export async function insertActorMemories(
     context_window_end?: string | null;
     emotion_impact?: string | null;
     timeline_id?: string | null;
+    world_version?: number;
+    branch_id?: string | null;
   },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
@@ -4730,7 +4732,14 @@ export async function insertStatusEffect(
 export async function insertGameStates(
   db: Db,
   chat_id: string,
-  opts?: { id?: string; message_id?: string | null; state?: string; created_at?: string; location_id?: string | null },
+  opts?: {
+    id?: string;
+    message_id?: string | null;
+    state?: string;
+    created_at?: string;
+    location_id?: string | null;
+    branch_id?: string | null;
+  },
 ): Promise<string> {
   const { id: providedId, ...restOpts } = (opts ?? {}) as { id?: string };
   const id = providedId ?? crypto.randomUUID();

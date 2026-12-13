@@ -33,6 +33,11 @@ export interface ProvisionContext {
   /** Timeline of the consuming chat ('prime' fallback). Timeline-scoped
    * memories must match it. Omitted — no timeline enforcement. */
   timelineId?: string;
+  /** Viewer's world-state head version. Memories from later versions are withheld. */
+  worldVersion?: number;
+  /** Viewer's replay/swipe branch. Branch-bound memories from other branches
+   * are withheld; branch-agnostic memories stay visible. */
+  branchId?: string;
   /** Party lineage of the consuming chat (chat + ancestor chain via
    * `chats.parent_chat_id`). Party-scoped memories must originate in one of
    * these chats. Omitted — party scope rejects without a lineage. */
@@ -132,6 +137,16 @@ function evaluateMemory(
 
   const scopeRejection = checkScope(memory, ctx, privacy, secretDecision === "share",);
   if (scopeRejection) { return scopeRejection; }
+
+  // Snapshot restore: never inject a fact from the viewer's future, or a
+  // memory bound to a different replay branch.
+  if (ctx.worldVersion !== undefined && (memory.worldVersion ?? 0) > ctx.worldVersion) {
+    return "snapshot:world_version_in_future";
+  }
+
+  if (ctx.branchId !== undefined && memory.branchId !== undefined && memory.branchId !== ctx.branchId) {
+    return "snapshot:branch_mismatch";
+  }
 
   return privacy === "secret" ? null : checkPrivacy(memory, ctx,);
 }

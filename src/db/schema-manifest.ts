@@ -619,6 +619,7 @@ export const SCHEMA = new SchemaManifest()
     state: col("text", { notNull: true, hasDefault: true, },),
     created_at: col("text", { notNull: true, hasDefault: true, },),
     location_id: col("text",),
+    branch_id: col("text",),
   },)
   .table("gathering_node_defs", {
     id: col("text", { primaryKey: true, },),
@@ -2002,6 +2003,8 @@ export const SCHEMA = new SchemaManifest()
     context_window_end: col("text",),
     emotion_impact: col("text",),
     timeline_id: col("text",),
+    world_version: col("integer", { notNull: true, hasDefault: true, },),
+    branch_id: col("text",),
   },)
   .table("actor_notes", {
     id: col("text", { primaryKey: true, },),

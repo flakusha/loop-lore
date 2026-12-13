@@ -45,6 +45,21 @@ function makeCtx(overrides: Partial<ProvisionContext> = {},): ProvisionContext {
   };
 }
 
+describe("snapshot isolation", () => {
+  test("withholds memories bound to another replay branch", () => {
+    const mem = makeMemory({ id: "m-branch", branchId: "replay-a", },);
+    expect(provisionMemories([mem,], makeCtx({ branchId: "replay-b", },),).accepted,).toEqual([],);
+    expect(provisionMemories([mem,], makeCtx({ branchId: "replay-a", },),).accepted,).toEqual([mem,],);
+    expect(provisionMemories([mem,], makeCtx({},),).accepted,).toEqual([mem,],);
+  });
+
+  test("withholds memories formed after the viewer's world version", () => {
+    const mem = makeMemory({ id: "m-future", worldVersion: 5, },);
+    expect(provisionMemories([mem,], makeCtx({ worldVersion: 4, },),).accepted,).toEqual([],);
+    expect(provisionMemories([mem,], makeCtx({ worldVersion: 5, },),).accepted,).toEqual([mem,],);
+  });
+});
+
 // ─── Scope Filtering ──────────────────────────────────────────
 
 describe("assertAssistantScopeMarking", () => {

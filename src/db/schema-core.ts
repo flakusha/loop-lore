@@ -1697,6 +1697,7 @@ export interface GameStates {
   state: Generated<string>;
   created_at: Generated<string>;
   location_id: string | null;
+  branch_id: string | null;
 }
 
 // ── carriage_records ────────────────────────────────────────────

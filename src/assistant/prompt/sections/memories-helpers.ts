@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 /** Memory section helpers — trust modifier, provision context, memory fetching. */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import { RelationshipsService, } from "../../../characters/services/relationships-service";
 import type { DB, } from "../../../db/schema";
 import { parseEmotionImpact, } from "../../../memory/emotion-impact";
@@ -75,6 +75,24 @@ export async function buildProvisionContext(
   const trustModifier = await computeTrustModifier(db, actorId, participantIds, worldId,);
   const scopeCtx = await resolveChatScopeContext(db, chatId,);
 
+  // Snapshot key for memory restore: one world version per stored game-state
+  // block, and the branch that wrote the latest one.
+  // ponytail: chat-wide counter; add per-branch counters if branches diverge.
+  const snapshot = await db
+    .selectFrom("game_states",)
+    .select("branch_id",)
+    .where("chat_id", "=", chatId,)
+    .orderBy("created_at", "desc",)
+    .orderBy(sql`rowid`, "desc",)
+    .limit(1,)
+    .executeTakeFirst();
+
+  const version = await db
+    .selectFrom("game_states",)
+    .select(db.fn.count<number>("id",).as("n",),)
+    .where("chat_id", "=", chatId,)
+    .executeTakeFirst();
+
   return {
     viewerId: actorId,
     ownerId,
@@ -84,6 +102,8 @@ export async function buildProvisionContext(
     timelineId: scopeCtx.timelineId,
     partyChatIds: scopeCtx.partyChatIds,
     trustModifier,
+    worldVersion: version?.n ?? 0,
+    branchId: snapshot?.branch_id ?? undefined,
   };
 }
 
@@ -149,10 +169,14 @@ export interface FetchMemoriesOpts {
    * (`timeline_id` NULL) and rows bound to this timeline; drops rows from
    * other timelines (epic-memory-propagation injection isolation). */
   timelineId?: string;
+  /** Viewer's world-state head version; hides future-version rows. */
+  worldVersion?: number;
+  /** Viewer's replay/swipe branch; keeps branch-agnostic rows plus this branch. */
+  branchId?: string;
 }
 export async function fetchActorMemories(
   db: Kysely<DB>,
-  { actorId, limit = 50, onlyChatId, timelineId, }: FetchMemoriesOpts,
+  { actorId, limit = 50, onlyChatId, timelineId, worldVersion, branchId, }: FetchMemoriesOpts,
 ): Promise<MemoryEntry[]> {
   const rows = await db
     .selectFrom("actor_memories",)
@@ -167,6 +191,16 @@ export async function fetchActorMemories(
         eb.or([
           eb("timeline_id", "is", null,),
           eb("timeline_id", "=", timelineId as string,),
+        ],)
+      ),)
+    .$if(worldVersion !== undefined, (qb,) => qb.where("world_version", "<=", worldVersion as number,),)
+    // Branch restore: NULL rows are inherited by every branch; bound rows
+    // stay on their own branch.
+    .$if(branchId !== undefined, (qb,) =>
+      qb.where((eb,) =>
+        eb.or([
+          eb("branch_id", "is", null,),
+          eb("branch_id", "=", branchId as string,),
         ],)
       ),)
     .limit(limit,)
@@ -208,6 +242,8 @@ export async function fetchActorMemories(
     scope: (r.scope ?? "character") as MemoryEntry["scope"],
     privacy: (r.privacy ?? "shared") as MemoryEntry["privacy"],
     timelineId: r.timeline_id ?? undefined,
+    worldVersion: r.world_version,
+    branchId: r.branch_id ?? undefined,
     shareability: r.shareability,
     emotionImpact: parseEmotionImpact(r.emotion_impact,),
     expiresAt: r.expires_at ?? undefined,

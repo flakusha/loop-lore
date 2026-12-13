@@ -229,6 +229,8 @@ export interface ActorMemories {
   context_window_end: string | null;
   emotion_impact: string | null;
   timeline_id: string | null;
+  world_version: Generated<number>;
+  branch_id: string | null;
 }
 
 // ── story_turns ────────────────────────────────────────────

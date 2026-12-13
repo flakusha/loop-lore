@@ -48,6 +48,8 @@ export interface ExtractAndStoreArgs extends DbOptions {
    * chat-wide row visible to unscoped lookups only.
    */
   locationId?: string | null;
+  /** Replay/swipe branch this snapshot belongs to; NULL = chat-wide main branch. */
+  branchId?: string | null;
 }
 
 /** Arguments for {@link getLatestGameState} / {@link getGameStateHistory}. */
@@ -59,6 +61,8 @@ export interface ChatQueryArgs extends DbOptions {
    * fallback; when null/undefined the lookup stays chat-wide.
    */
   locationId?: string | null;
+  /** Restrict the lookup to one replay/swipe branch; omitted = all branches. */
+  branchId?: string | null;
 }
 
 /** Latest snapshot with its diff against the previous persisted state. */
@@ -93,7 +97,7 @@ export interface GameStateHistoryRow {
 export async function extractAndStore(
   args: ExtractAndStoreArgs,
 ): Promise<string | null> {
-  const { database, chatId, messageId, content, locationId, } = args;
+  const { database, chatId, messageId, content, locationId, branchId, } = args;
   const payload = extractGameStateBlock(content,);
   if (payload === null) { return null; }
 
@@ -112,6 +116,7 @@ export async function extractAndStore(
       chat_id: chatId,
       ...(messageId !== null ? { message_id: messageId, } : {}),
       ...(locationId != null ? { location_id: locationId, } : {}),
+      ...(branchId != null ? { branch_id: branchId, } : {}),
       state: stored,
     },)
     .execute();
@@ -159,6 +164,14 @@ export async function getLatestGameState(
     .selectFrom("game_states",)
     .select(["id", "message_id", "state", "created_at",],)
     .where("chat_id", "=", args.chatId,);
+
+  // Branch isolation: a replay/swipe branch sees only its own snapshots.
+  // Legacy NULL-branch rows stay chat-wide (the unscoped lookup) and are
+  // deliberately excluded here so a fresh branch never inherits the main
+  // timeline's RPG tracker state.
+  if (args.branchId != null) {
+    query = query.where("branch_id", "=", args.branchId,);
+  }
 
   const locationId = args.locationId;
   if (locationId != null) {
@@ -219,6 +232,7 @@ export async function getGameStateHistory(
     .selectFrom("game_states",)
     .select(["id", "message_id", "created_at",],)
     .where("chat_id", "=", args.chatId,)
+    .$if(args.branchId != null, (qb,) => qb.where("branch_id", "=", args.branchId as string,),)
     .orderBy("created_at", "desc",)
     .orderBy(sql`rowid`, "desc",)
     .limit(args.limit ?? 20,)

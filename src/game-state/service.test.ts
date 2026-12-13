@@ -109,6 +109,64 @@ describe("game-state service", () => {
       expect(row.location_id,).toBe("loc-a",);
     });
 
+    it("keeps replay-branch snapshots isolated from the main timeline", async () => {
+      const userId = await insertUsers(database, `gs-branch-${crypto.randomUUID()}`, "Branch",);
+      const branchChatId = await insertChats(database, `gs-branch-${crypto.randomUUID()}`, userId,);
+
+      const mainId = await extractAndStore({
+        database,
+        chatId: branchChatId,
+        messageId: null,
+        content: block(snapshot([entity("main", 1, 1,),],),),
+      },);
+
+      const branchSnapshotId = await extractAndStore({
+        database,
+        chatId: branchChatId,
+        messageId: null,
+        content: block(snapshot([entity("branch", 2, 2,),],),),
+        branchId: "replay-a",
+      },);
+
+      expect(mainId,).not.toBeNull();
+      expect(branchSnapshotId,).not.toBeNull();
+
+      const stamped = await database
+        .selectFrom("game_states",)
+        .select("branch_id",)
+        .where("id", "=", branchSnapshotId as string,)
+        .executeTakeFirstOrThrow();
+
+      expect(stamped.branch_id,).toBe("replay-a",);
+
+      const onBranch = await getLatestGameState({
+        database,
+        chatId: branchChatId,
+        branchId: "replay-a",
+      },);
+
+      expect(onBranch?.state.entities[0]?.id,).toBe("branch",);
+
+      const unscoped = await getLatestGameState({ database, chatId: branchChatId, },);
+      expect(unscoped?.state.entities[0]?.id,).toBe("branch",);
+
+      const otherBranch = await getLatestGameState({
+        database,
+        chatId: branchChatId,
+        branchId: "replay-b",
+      },);
+
+      expect(otherBranch,).toBeNull();
+
+      const history = await getGameStateHistory({
+        database,
+        chatId: branchChatId,
+        branchId: "replay-a",
+      },);
+
+      expect(history.length,).toBe(1,);
+    });
+
     it("returns null without inserting a row for malformed JSON", async () => {
       const content = "```game-state\n{not json```";
       const before = await getGameStateHistory({ database, chatId, },);

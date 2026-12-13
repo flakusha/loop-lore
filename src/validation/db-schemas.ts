@@ -1678,6 +1678,8 @@ export const ActorMemoriesSchema = t.Object({
   context_window_end: t.Optional(t.String(),),
   emotion_impact: t.Optional(t.String(),),
   timeline_id: t.Optional(t.String(),),
+  world_version: t.Optional(t.Number(),),
+  branch_id: t.Optional(t.String(),),
 },);
 
 // ── memory_embeddings ────────────────────────────────────────────
@@ -3155,6 +3157,7 @@ export const GameStatesSchema = t.Object({
   state: t.Optional(t.String(),),
   created_at: t.Optional(t.String(),),
   location_id: t.Optional(t.String(),),
+  branch_id: t.Optional(t.String(),),
 },);
 
 // ── carriage_records ────────────────────────────────────────────

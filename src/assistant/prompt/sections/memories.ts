@@ -76,6 +76,8 @@ export const memorySection: SectionBuilder = {
         limit: isSpeaker ? 50 : OTHER_MEMORY_CAP,
         onlyChatId: hasCopies ? ctx.chat.id : undefined,
         timelineId,
+        worldVersion: baseCtx.worldVersion,
+        branchId: baseCtx.branchId,
       },);
 
       if (rows.length === 0) { return []; }

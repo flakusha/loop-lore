@@ -98,6 +98,12 @@ export interface MemoryEntry {
    * timeline-agnostic — visible in every timeline (the explicit
    * cross-timeline sharing exception, epic-memory-propagation). */
   timelineId?: string;
+  /** World-state snapshot version the memory was formed at; legacy rows
+   * default to 0 and stay visible at every viewer version. */
+  worldVersion?: number;
+  /** Replay/swipe branch that formed the memory; undefined = branch-agnostic
+   * and visible from every branch. */
+  branchId?: string;
   /** How the memory was formed (single_response | burst | compaction | manual | carry_forward). */
   extractionKind?: ExtractionKind;
   /** Game-time bounds of the source span (timescape-aware decay, future use). */
