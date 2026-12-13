@@ -29,8 +29,11 @@
  *     over the cap skips minify + compression.
  *   - Content-type driven: only an allowlist of text types is processed;
  *     images, fonts, and binary passthrough untouched.
+ *   - ETag: upstream ETags survive only byte-for-byte passthrough; transformed
+ *     bodies get a digest of the bytes actually returned.
  */
 
+import { createHash, } from "node:crypto";
 import { brotliCompressSync, gzipSync, } from "node:zlib";
 import type { DynamicResponseConfig, } from "../config/schema";
 import { minifyCSS, minifyHTMLContent, minifyJS, } from "../content/minify";
@@ -122,16 +125,26 @@ export class DynamicResponsePolicy {
     const headers = new Headers(response.headers,);
     headers.delete("Content-Length",);
 
+    let payload: string | Uint8Array<ArrayBuffer> = body;
+    let transformed = body !== original;
+
     if (this.config.compress) {
       const encoded = this.compressBody({ request, body, },);
       if (encoded) {
         headers.set("Content-Encoding", encoded.encoding,);
         headers.set("Vary", this.mergeVary(headers.get("Vary",),),);
-        return new Response(new Uint8Array(encoded.buffer,), { status: response.status, headers, },);
+        payload = new Uint8Array(encoded.buffer,);
+        transformed = true;
       }
     }
 
-    return new Response(body, { status: response.status, headers, },);
+    // An upstream ETag describes the upstream bytes. Once this middleware
+    // changes them, the ETag must identify the representation actually sent.
+    if (transformed) {
+      headers.set("ETag", `"${createHash("sha256",).update(payload,).digest("hex",)}"`,);
+    }
+
+    return new Response(payload, { status: response.status, headers, },);
   }
 
   /**

@@ -79,7 +79,7 @@ export async function discoverMigrations(baseDir: string = __dirname,): Promise<
 
     const matched: string[] = [];
     for (const f of readdirSync(dirPath,)) {
-      if (f.startsWith("v",) && f.endsWith(".ts",)) { matched.push(f,); }
+      if (DATA_MIGRATION_FILE.test(f,) && f.endsWith(".ts",)) { matched.push(f,); }
     }
 
     const files = matched.toSorted(compareVersionNames,);

@@ -231,3 +231,53 @@ describe("DynamicResponsePolicy — maxBytes", () => {
     expect(gunzipSync(Buffer.from(await result.arrayBuffer(),),).toString("utf8",),).toBe(body,);
   });
 });
+
+describe("DynamicResponsePolicy — ETag", () => {
+  const upstream = `"upstream"`;
+
+  test("gzip and identity representations of the same body carry different ETags", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ minify: false, validate: false, },), logger,);
+    const body = `<div>${"x".repeat(2000,)}</div>`;
+    const headers = { "Content-Type": "text/html; charset=utf-8", "ETag": upstream, };
+
+    const identity = await policy.apply({
+      request: req(),
+      response: new Response(body, { headers, },),
+    },);
+
+    const gzipped = await policy.apply({
+      request: req("gzip",),
+      response: new Response(body, { headers, },),
+    },);
+
+    expect(identity.headers.get("ETag",),).toBe(upstream,);
+    expect(gzipped.headers.get("ETag",),).not.toBe(upstream,);
+    expect(gzipped.headers.get("ETag",),).not.toBe(identity.headers.get("ETag",),);
+    expect(gzipped.headers.get("Vary",),).toContain("Accept-Encoding",);
+  });
+
+  test("minified output gets a new ETag; a byte-for-byte passthrough keeps its upstream ETag", async () => {
+    const { logger, } = makeLogger();
+    const policy = new DynamicResponsePolicy(makeConfig({ compress: false, },), logger,);
+    const body = `<div>\n  <!-- comment -->\n  <span>hi</span>\n</div>`;
+    const headers = { "Content-Type": "text/html; charset=utf-8", "ETag": upstream, };
+
+    const minified = await policy.apply({
+      request: req(),
+      response: new Response(body, { headers, },),
+    },);
+
+    const passthrough = await policy.apply({
+      request: req("gzip",),
+      response: new Response(body, {
+        headers: { "Content-Type": "image/png", "ETag": upstream, },
+      },),
+    },);
+
+    expect(await minified.text(),).not.toBe(body,);
+    expect(minified.headers.get("ETag",),).not.toBe(upstream,);
+    expect(passthrough.headers.get("ETag",),).toBe(upstream,);
+    expect(await passthrough.text(),).toBe(body,);
+  });
+});

@@ -7,6 +7,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test, } from "bun:test";
 import type { Kysely, } from "kysely";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, } from "node:fs";
+import { tmpdir, } from "node:os";
+import { join, } from "node:path";
 import { createLogger, } from "../../logger";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import type { DB, } from "../schema";
@@ -306,6 +309,28 @@ describe("discoverMigrations", () => {
 
       const discovered = await discoverMigrations(base,);
       expect(discovered.map((m,) => m.toVersion),).toEqual([2, 10,],);
+    } finally {
+      rmSync(base, { recursive: true, force: true, },);
+    }
+  });
+
+  test("skips filenames that do not match v<N>_description.ts", async () => {
+    const base = mkdtempSync(join(tmpdir(), "dm-filenames-",),);
+    try {
+      const tableDir = join(base, "actors",);
+      mkdirSync(tableDir, { recursive: true, },);
+      const body =
+        `export const migration = { table: "actors", fromVersion: 11, toVersion: 12, description: "valid", up: async () => {} };`;
+
+      // Malformed names must be ignored even when they export a plausible migration.
+      for (const name of ["vbad.ts", "v12.ts", "v12_name.js", "not_v12_name.ts",]) {
+        writeFileSync(join(tableDir, name,), body,);
+      }
+
+      writeFileSync(join(tableDir, "v12_valid.ts",), body,);
+
+      const discovered = await discoverMigrations(base,);
+      expect(discovered.map((m,) => m.toVersion),).toEqual([12,],);
     } finally {
       rmSync(base, { recursive: true, force: true, },);
     }

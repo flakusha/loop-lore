@@ -8,6 +8,7 @@ import {
   ON_EVENT_DOUBLE,
   ON_EVENT_SINGLE,
   ON_EVENT_UNQUOTED,
+  sanitizeHtml,
   stripScriptTags,
   stripUnsafeUrlAttributes,
 } from "./html-sanitize";
@@ -118,6 +119,34 @@ describe("createStreamingSanitizer", () => {
     // The sanitizer must not throw on `slice(emittedEnd)` where emittedEnd
     // exceeds the new input length.
     expect(sanitize("<p>fresh",),).toBe("<p>fresh",);
+  });
+
+  test("holds a partial non-script dangerous tag until the chunk closes it", () => {
+    // Unclosed non-script paired tags (`iframe`) are a known streaming gap;
+    // a half-arrived opener must not ship, and the settled stream must match
+    // one-shot sanitizeHtml on the whole accumulated string.
+    const sanitize = createStreamingSanitizer();
+    const partial = "<p>safe</p><ifra";
+    const unclosed = '<p>safe</p><iframe src="x">body';
+    const whole = '<p>safe</p><iframe src="x">body</iframe>done';
+    expect(sanitize(partial,),).toBe("<p>safe</p>",);
+    const held = sanitize(unclosed,);
+    expect(held,).not.toContain("iframe",);
+    expect(held,).toBe(sanitizeHtml(unclosed,),);
+    expect(sanitize(whole,),).toBe(sanitizeHtml(whole,),);
+  });
+
+  test("a `</style >` whitespace closer settles the chunk boundary", () => {
+    const sanitize = createStreamingSanitizer();
+    const partial = "<p>a</p><sty";
+    const unclosed = "<p>a</p><style>.x{color:red}";
+    const whole = "<p>a</p><style>.x{color:red}</style >tail";
+    expect(sanitize(partial,),).toBe("<p>a</p>",);
+    expect(sanitize(unclosed,),).toBe(sanitizeHtml(unclosed,),);
+    const out = sanitize(whole,);
+    expect(out,).toBe(sanitizeHtml(whole,),);
+    expect(out,).not.toContain("<style",);
+    expect(out,).toContain("tail",);
   });
 
   test("streaming sanitizer completes in linear time on adversarial input", () => {
