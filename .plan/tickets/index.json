@@ -40835,7 +40835,7 @@
     "epic": "(none — hygiene/self-contained)",
     "tags": [],
     "source": ".plan/tickets/TASK-delete-dead-src-transport-protocol-handler-tree-and-write-on.md",
-    "status": "Not Started"
+    "status": "done"
   },
   "TASK-DELETE-DUPLICATE-CONFIG-SCHEMA-SHIM-LAYERS-DEAD-CONFIG-EMITT": {
     "hash": "1857af3",
@@ -58043,7 +58043,7 @@
     "project": "",
     "tags": [],
     "source": ".plan/tickets/TASK-pending-message-steer-queue-mid-generation.md",
-    "status": "open"
+    "status": "done"
   },
   "TASK-PER-ACTOR-LLM": {
     "epic": "epic-actor-autonomy-story-drive",
