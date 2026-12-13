@@ -21,7 +21,7 @@ The worker is served at `/sw.js` and registered on window load
   `PRECACHE_URLS`).
 - **Cached on first fetch**: the hashed root bundles (`alpine-init`,
   `chat-vendor`, `pages`, `locale-init`) and public assets under `/css/`,
-  `/img/`, `/locales/` and `/components/` with a cacheable extension (CSS, JS,
+  `/img/` and `/locales/` with a cacheable extension (CSS, JS,
   SVG, PNG/JPG/WebP/ICO, fonts, JSON).
 - **Strategy**: cache-first for that shell allowlist. A cached copy wins; a
   miss is fetched and stored.
