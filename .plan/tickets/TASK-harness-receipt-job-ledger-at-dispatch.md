@@ -24,7 +24,7 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` §1/§3.4: exe
 **Acceptance Criteria:**
 
 - [ ] Job rows (id, state, note, principal scope) written via the `TASK-harness-db-tables` writer path; no second run store.
-- [ ] Dispatch reads the caller's open jobs into a bounded, sanitized prompt section (reuse the `<prior-harness-runs>` seam/escaping).
+- [x] Dispatch reads the caller's open jobs into a bounded, sanitized prompt section (reuse the `<prior-harness-runs>` seam/escaping). Reader swapped to the `harness_runs` DB mirror (migration 040 join keys) on this branch: `createHarnessRunsJobLedgerReader` scoped by `actor_id`/`chat_id` in SQL WHERE, newest first, LIMIT 10; state = `status`, note = `task` (fallback `error`, then `task_type`).
 - [ ] Job mutation is agent-facing only through the scoped tool/registry path, never another principal's rows (negative test).
 - [ ] Unit tests for scope filter, caps, and fail-open omission; `bun run check` green.
 

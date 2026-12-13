@@ -75,7 +75,7 @@ import { createHarnessTurnSink, } from "./turn-sink";
 
 import {
   buildHarnessJobLedgerSection,
-  createRecallJobLedgerReader,
+  createHarnessRunsJobLedgerReader,
   type HarnessJobLedgerReader,
 } from "./job-ledger";
 
@@ -420,7 +420,7 @@ export async function dispatchHarnessTurn(
   );
 
   const jobSection = await buildHarnessJobLedgerSection(
-    options.jobLedgerReader ?? createRecallJobLedgerReader(options.database,),
+    options.jobLedgerReader ?? createHarnessRunsJobLedgerReader(options.database,),
     { actorId: options.actorId, chatId: options.chatId, },
   );
 

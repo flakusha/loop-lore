@@ -951,8 +951,9 @@ describe("dispatchHarnessTurn", () => {
     const prompts = logs.get("omp",)?.prompts ?? [];
     expect(prompts,).toHaveLength(2,);
     expect(prompts[0],).toBe("do the thing",);
-    expect(prompts[1]?.startsWith("<prior-harness-runs>\n",),).toBe(true,);
+    expect(prompts[1]?.startsWith("<harness-job-ledger>\n",),).toBe(true,);
     expect(prompts[1]?.endsWith("do more",),).toBe(true,);
+    expect(prompts[1],).toContain("<prior-harness-runs>",);
     expect(prompts[1],).toContain("harness omp run ok",);
 
     const memories = await fixture.db.selectFrom("actor_memories",).selectAll()

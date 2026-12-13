@@ -8,17 +8,16 @@
  * per test for the default-reader cases; fake readers otherwise.
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
-import { storeHarnessMemory, } from "../../memory/harness-recall";
+import type { HarnessRunRecord, } from "../../harness/types";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { insertActors, } from "../../test-utils/insert-helpers";
 import {
   buildHarnessJobLedgerSection,
-  createRecallJobLedgerReader,
-  HARNESS_JOB_KEYWORD,
+  createHarnessRunsJobLedgerReader,
   type HarnessJobLedgerRow,
   MAX_HARNESS_JOB_CHARS,
   MAX_HARNESS_JOB_ROWS,
 } from "./job-ledger";
+import { recordHarnessRunAndCall, } from "./run-log-db";
 
 const scope = { actorId: "actor-a", chatId: "chat-a", };
 
@@ -89,69 +88,109 @@ describe("buildHarnessJobLedgerSection", () => {
   });
 });
 
-describe("createRecallJobLedgerReader", () => {
+describe("createHarnessRunsJobLedgerReader", () => {
   let fixture: TestDb;
-  const userId = "user-job-ledger";
-  const actorB = "actor-b";
+
+  function makeRecord(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecord {
+    return {
+      runId: "run-1",
+      ts: "2026-12-12T00:00:00.000Z",
+      runMs: 42,
+      task: "chat",
+      taskType: "chat",
+      model: "test/model",
+      tools: ["ctx_read",],
+      toolCount: 1,
+      pattern: "",
+      patternDetail: "",
+      result: "ok",
+      error: null,
+      toolingGap: null,
+      costUsd: 0.01,
+      tokensIn: 10,
+      tokensOut: 20,
+      branch: "dev",
+      pid: 123,
+      gitSha: "abc123",
+      msg: "end_turn",
+      turnId: "turn-1",
+      profile: "p1",
+      tier: "good",
+      acpSessionId: "sess-1",
+      instanceId: "inst-1",
+      worktreeRef: null,
+      ...overrides,
+    };
+  }
 
   beforeEach(async () => {
     fixture = await createTestDb();
-    await fixture.db.insertInto("users",).values({
-      id: userId,
-      username: "job-ledger",
-      display_name: "Job Ledger",
-      role: "solo",
-      status: "active",
-      settings: "{}",
-    },).execute();
-
-    await insertActors(fixture.db, "Ledger Actor A", {
-      id: scope.actorId,
-      actor_type: "character",
-      owner_id: userId,
-      agent_type: "ai",
-      settings: "{}",
-      import_spec: "raw",
-      data_source_format: "json",
-      data_raw: null,
-    } as never,);
-
-    await insertActors(fixture.db, "Ledger Actor B", {
-      id: actorB,
-      actor_type: "character",
-      owner_id: userId,
-      agent_type: "ai",
-      settings: "{}",
-      import_spec: "raw",
-      data_source_format: "json",
-      data_raw: null,
-    } as never,);
-
-    await fixture.db.insertInto("chats",).values({
-      id: scope.chatId,
-      name: "Job Ledger Chat",
-      type: "direct",
-      mode: "direct",
-      created_by: userId,
-      max_turns: null,
-    } as never,).execute();
   },);
 
   afterEach(async () => {
     await destroyTestDb(fixture,);
   },);
 
-  it("reads only this actor+chat job-tagged memories, never another principal's", async () => {
-    await storeHarnessMemory(fixture.db, scope.actorId, scope.chatId, "job-1: mine", [HARNESS_JOB_KEYWORD,],);
-    await storeHarnessMemory(fixture.db, actorB, scope.chatId, "job-2: foreign", [HARNESS_JOB_KEYWORD,],);
-    await storeHarnessMemory(fixture.db, scope.actorId, scope.chatId, "a plain run summary", [],);
+  it("reads only this actor+chat runs, newest first, capped at the row limit", async () => {
+    for (let i = 0; i < MAX_HARNESS_JOB_ROWS + 2; i++) {
+      await recordHarnessRunAndCall(
+        fixture.db,
+        makeRecord({
+          runId: `run-${i}`,
+          ts: `2026-12-12T00:${String(i,).padStart(2, "0",)}:00.000Z`,
+          result: i === 0 ? "error" : "ok",
+          error: i === 0 ? "boom" : null,
+        },),
+        { chatId: scope.chatId, actorId: scope.actorId, },
+      );
+    }
 
-    const reader = createRecallJobLedgerReader(fixture.db,);
-    const mine = await reader(scope,);
-    expect(mine,).toHaveLength(1,);
-    expect(mine[0]?.note,).toBe("job-1: mine",);
-    expect(mine[0]?.state,).toBe("open",);
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-actor", ts: "2026-12-12T01:00:00.000Z", },),
+      { chatId: scope.chatId, actorId: "actor-b", },
+    );
 
-    expect(await reader({ actorId: scope.actorId, chatId: "chat-other", },),).toEqual([],);
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-chat", ts: "2026-12-12T02:00:00.000Z", },),
+      { chatId: "chat-other", actorId: scope.actorId, },
+    );
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const rows = await reader(scope,);
+    expect(rows,).toHaveLength(MAX_HARNESS_JOB_ROWS,);
+    expect(rows.map((r,) => r.id),).not.toContain("run-foreign-actor",);
+    expect(rows.map((r,) => r.id),).not.toContain("run-foreign-chat",);
+    expect(rows[0]?.id,).toBe(`run-${MAX_HARNESS_JOB_ROWS + 1}`,);
+    expect(rows[0]?.state,).toBe("ok",);
+    expect(rows[0]?.note,).toBe("chat",);
+    expect(rows[0]?.actorId,).toBe(scope.actorId,);
+    expect(rows[0]?.chatId,).toBe(scope.chatId,);
+
+    expect(await reader({ actorId: scope.actorId, chatId: "chat-none", },),).toEqual([],);
+  });
+
+  it("maps the oldest retained row state from status", async () => {
+    await recordHarnessRunAndCall(fixture.db, makeRecord({ runId: "run-old", result: "error", error: "boom", },), {
+      chatId: scope.chatId,
+      actorId: scope.actorId,
+    },);
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const rows = await reader(scope,);
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.state,).toBe("error",);
+  });
+
+  it("is fail-open through the builder when the DB throws", async () => {
+    const throwingDb = {
+      selectFrom: () => {
+        throw new Error("db gone",);
+      },
+    } as never;
+
+    const reader = createHarnessRunsJobLedgerReader(throwingDb,);
+    expect(await buildHarnessJobLedgerSection(reader, scope,),).toBe("",);
   });
 });
