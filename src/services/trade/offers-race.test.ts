@@ -21,6 +21,7 @@ import type { DB, } from "../../db/schema";
 import { createTestDb, } from "../../test-utils/create-test-db";
 import { insertActors, insertCraftingOrders, insertUsers, insertWorlds, } from "../../test-utils/insert-helpers";
 import { uid, } from "../../utils";
+import { counterOffer, markOfferExpired, } from "./counter";
 import { cancelOffer, ensureTradeSentinel, loadOfferForAccept, TRADE_RECIPE_SENTINEL, } from "./offers";
 
 let db: Kysely<DB>;
@@ -214,5 +215,57 @@ describe("cancelOffer claim races (BH2-01)", () => {
       .executeTakeFirst();
 
     expect(row?.status,).toBe("cancelled",);
+  });
+});
+
+describe("counterOffer / markOfferExpired claim races (BH3-01)", () => {
+  async function statusAndPayment(offerId: string,) {
+    return db.selectFrom("crafting_orders",)
+      .select(["status", "offered_payment",],)
+      .where("id", "=", offerId,)
+      .executeTakeFirst();
+  }
+
+  test("concurrent accept vs counter: exactly one wins, row matches winner", async () => {
+    for (let i = 0; i < 5; i++) {
+      const offerId = await insertTradeOffer("pending",);
+      const [acceptRes, counterRes,] = await Promise.all([
+        loadOfferForAccept(db, offerId, sellerId,),
+        counterOffer(db, { offerId, counterActorId: sellerId, price: 99, },),
+      ],);
+
+      const acceptWon = !("success" in acceptRes && acceptRes.success === false);
+      expect(acceptWon !== counterRes.success,).toBe(true,);
+      const row = await statusAndPayment(offerId,);
+      if (acceptWon) {
+        expect(row?.status,).toBe("accepted",);
+        expect(row?.offered_payment,).toBe(10,);
+      } else {
+        expect(row?.status,).toBe("countered",);
+        expect(row?.offered_payment,).toBe(99,);
+      }
+    }
+  });
+
+  test("counter after the accept claim is refused and terms stay put", async () => {
+    const offerId = await insertTradeOffer("pending",);
+    const claimed = await loadOfferForAccept(db, offerId, sellerId,);
+    expect("success" in claimed && claimed.success === false,).toBe(false,);
+    const res = await counterOffer(db, { offerId, counterActorId: sellerId, price: 99, },);
+    expect(res.success,).toBe(false,);
+    const row = await statusAndPayment(offerId,);
+    expect(row?.status,).toBe("accepted",);
+    expect(row?.offered_payment,).toBe(10,);
+  });
+
+  test("expire after the accept claim is a no-op; expire on pending still expires", async () => {
+    const claimedId = await insertTradeOffer("pending",);
+    await loadOfferForAccept(db, claimedId, sellerId,);
+    await markOfferExpired(db, claimedId,);
+    expect((await statusAndPayment(claimedId,))?.status,).toBe("accepted",);
+
+    const pendingId = await insertTradeOffer("pending",);
+    await markOfferExpired(db, pendingId,);
+    expect((await statusAndPayment(pendingId,))?.status,).toBe("expired",);
   });
 });

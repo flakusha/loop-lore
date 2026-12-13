@@ -6,7 +6,7 @@
  *
  * Negotiation layer over the `crafting_orders`-backed offers in `./offers`.
  */
-import type { Kysely, } from "kysely";
+import { type Kysely, sql, } from "kysely";
 import type { DB, } from "../../db/schema";
 import { jsonParseOr, jsonStringifyOr, } from "../../utils";
 import { toDate, } from "../../utils/date";
@@ -32,10 +32,13 @@ export async function markOfferExpired(
   db: Kysely<DB>,
   offerId: string,
 ): Promise<void> {
-  await db.updateTable("crafting_orders",)
-    .set({ status: "expired", updated_at: new Date().toISOString(), },)
-    .where("id", "=", offerId,)
-    .execute();
+  // Only expire while still open — an accept claimed between the caller's
+  // isExpired read and here must not be overwritten (BH3-01).
+  await sql`
+    update ${sql.table("crafting_orders",)}
+    set status = ${"expired"}, updated_at = ${new Date().toISOString()}
+    where ${sql.ref("id",)} = ${offerId} and ${sql.ref("status",)} in (${"pending"}, ${"countered"})
+  `.execute(db,);
 }
 
 /**
@@ -117,16 +120,19 @@ export async function counterOffer(
     return { success: false, reason: "no changes proposed", };
   }
 
-  await db.updateTable("crafting_orders",)
-    .set({
-      offered_materials: offeredMaterials,
-      requested_materials: requestedMaterials,
-      offered_payment: offeredPayment,
-      status: isSeller ? "countered" : "pending",
-      updated_at: new Date().toISOString(),
-    },)
-    .where("id", "=", opts.offerId,)
-    .execute();
+  // Atomic counter: rewrite terms only while still open. Zero rows = an
+  // accept won the race after our status read; never resurrect it (BH3-01).
+  const claim = await sql`
+    update ${sql.table("crafting_orders",)}
+    set offered_materials = ${offeredMaterials}, requested_materials = ${requestedMaterials},
+      offered_payment = ${offeredPayment}, status = ${isSeller ? "countered" : "pending"},
+      updated_at = ${new Date().toISOString()}
+    where ${sql.ref("id",)} = ${opts.offerId} and ${sql.ref("status",)} in (${"pending"}, ${"countered"})
+  `.execute(db,);
+
+  if (Number(claim.numAffectedRows,) === 0) {
+    return { success: false, reason: "offer no longer open", };
+  }
 
   return { success: true, };
 }
