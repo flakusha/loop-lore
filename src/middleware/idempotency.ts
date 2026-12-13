@@ -106,7 +106,6 @@ export function idempotent(config: IdempotencyConfig = {},): IdempotencyBeforeHa
     ? createTableBackend(cfg.ttlMs, requireAsyncStore(config, "table",),)
     : createMemoryBackend(cfg.ttlMs,);
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   /** Shared replay/conflict decision for sync and awaited lookups. */
   const replayOrConflict = (entry: InMemoryEntry | null,): Response | undefined => {
     if (entry?.inFlight) {
@@ -389,4 +388,6 @@ export interface IdempotencyBeforeHandle {
       resolvedPath?: string;
     },
   ): void;
+  /** Test seam: clear all in-flight + completed entries. */
+  clear(): void;
 }

@@ -64,7 +64,7 @@ function rowToEntry(row: RequestResultRow,): InMemoryEntry {
  * Build a table backend. `asyncStore` must target the same `request_results` table.
  * @param ttlMs
  * @param asyncStore
-// hint: Structural and logic conflict. Both design and behavior differ.
+
  * @returns a backend whose local cache is the fast path; `getAsync()` resolves
  *   the background hydrate from `request_results` on a miss
  */

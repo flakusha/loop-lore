@@ -130,7 +130,6 @@ describe("idempotent (Elysia integration, table backend)", () => {
     expect(row?.responseHeaders,).toMatchObject({ "x-trace": "t1", },);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
   test("the first re-fire after a restart replays the persisted response", async () => {
     let runs = 0;
     const app1 = setup({
