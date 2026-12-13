@@ -106,7 +106,11 @@ function handlerWith(headers: HeadersConfig,): (request: Request,) => Promise<Re
   },);
 
   const handle = createRequestHandler(app, handlerConfig(headers,), logger,);
-  return (request,) => handle(request,);
+  return async (request,) => {
+    const res = await handle(request,);
+    if (res === undefined) { throw new Error("expected a response (no terminal configured)",); }
+    return res;
+  };
 }
 
 describe("createRequestHandler — HTML entry carries the page-header set", () => {
@@ -161,6 +165,7 @@ describe("createRequestHandler — API JSON responses", () => {
 
     const handle = createRequestHandler(app, handlerConfig(headersConfig(),), logger,);
     const out = await handle(new Request("https://localhost/api/v1/ping",),);
+    if (out === undefined) { throw new Error("expected a response",); }
     expect(out.headers.get("Cache-Control",),).toBe("no-store",);
   });
 
@@ -194,6 +199,7 @@ describe("createRequestHandler — API JSON responses", () => {
       new Request("https://localhost/api/v1/ping", { headers: { "accept-encoding": "br", }, },),
     );
 
+    if (out === undefined) { throw new Error("expected a response",); }
     expect(out.headers.get("content-encoding",),).toBe("br",);
     expect(out.headers.get("vary",),).toContain("Accept-Encoding",);
     await out.body?.cancel();
