@@ -248,6 +248,37 @@ describe("runBatchRefresh", () => {
     expect(f2.record_hash,).toBe("stale",);
   });
 
+  test("keyset pagination visits every row exactly once when the set grows mid-scan", async () => {
+    registerContentVersion(TABLE, 0, ["body",],);
+    insertRow("r1", 0, "alpha", "stale",);
+    insertRow("r2", 0, "beta", "stale",);
+    insertRow("r3", 0, "gamma", "stale",);
+    insertRow("r4", 0, "delta", "stale",);
+
+    // A row inserted before the cursor shifts every OFFSET-based page, so the
+    // second page would re-read r2 and never reach r4.
+    let inserted = false;
+    const mutating = dbWithConcurrentWriter(() => {
+      if (inserted) { return; }
+      inserted = true;
+      insertRow("r0", 0, "zero", "stale",);
+    },);
+
+    const result = await runBatchRefresh(mutating, TABLE, { batchSize: 2, },);
+    expect(result,).toEqual({ scanned: 4, updated: 4, skipped: 0, },);
+
+    for (const id of ["r1", "r2", "r3", "r4",]) {
+      const row = sqlite.query(`SELECT record_hash FROM ${TABLE} WHERE id = ?`,).get(id,) as { record_hash: string };
+      expect(row.record_hash,).toBe(
+        computeRowHash(asTableName(TABLE,), {
+          id,
+          content_version: 0,
+          body: id === "r1" ? "alpha" : id === "r2" ? "beta" : id === "r3" ? "gamma" : "delta",
+        },) ?? "",
+      );
+    }
+  });
+
   test("leaves a concurrent writer's record_hash untouched", async () => {
     registerContentVersion(TABLE, 0, ["body",],);
     insertRow("r1", 0, "alpha", "stale",);

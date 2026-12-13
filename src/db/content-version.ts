@@ -170,10 +170,12 @@ export async function runBatchRefresh(
   let updated = 0;
   let skipped = 0;
 
-  // Stream rows in batches. We use OFFSET/LIMIT because SQLite supports it
-  // for primary-key-ordered scans. The PK index keeps the seek cheap.
-  let offset = 0;
+  // Stream rows in batches with keyset pagination on `id` (the primary key,
+  // hence a unique and stable ordering). OFFSET/LIMIT would skip or repeat
+  // rows when the scanned set changes between pages.
+  let cursor: string | undefined;
   for (;;) {
+    const after = cursor;
     const rows = (await database
       .selectFrom(tableName,)
       // record_hash must be selected: the per-row skip below compares the
@@ -181,9 +183,9 @@ export async function runBatchRefresh(
       // skip dead code and every refresh rewrote every row.
       .select(["id", "content_version", "record_hash", ...projectionColumns(projection,),],)
       .$if(contentVersion !== undefined, (qb,) => qb.where("content_version", "=", contentVersion,),)
+      .$if(after !== undefined, (qb,) => qb.where("id", ">", after,),)
       .orderBy("id",)
       .limit(batchSize,)
-      .offset(offset,)
       .execute()) as Array<
         & { id: string; content_version: number; record_hash?: string }
         & Record<string, unknown>
@@ -213,7 +215,7 @@ export async function runBatchRefresh(
     }
 
     if (rows.length < batchSize) { break; }
-    offset += batchSize;
+    cursor = rows[rows.length - 1]!.id;
   }
 
   return { scanned, updated, skipped, };

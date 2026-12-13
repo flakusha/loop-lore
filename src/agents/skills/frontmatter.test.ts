@@ -96,4 +96,18 @@ describe("parseFrontmatter", () => {
     expect(parsed.fields.name,).toBe("crlf",);
     expect(parsed.body,).toBe("body\n",);
   });
+
+  test("closes on a line-anchored delimiter, not on a --- inside a quoted value", () => {
+    const text = '---\nname: demo\ndescription: "first line\n--- not a delimiter\nthird line"\n---\n\n# body\n';
+    const parsed = parseFrontmatter(text,);
+    expect(parsed.fields.name,).toBe("demo",);
+    expect(parsed.body,).toBe("\n# body\n",);
+  });
+
+  test("closes on a CRLF document", () => {
+    const parsed = parseFrontmatter("---\r\nname: demo\r\ndescription: desc\r\n---\r\n\r\n# body\r\n",);
+    expect(parsed.fields.name,).toBe("demo",);
+    expect(parsed.fields.description,).toBe("desc",);
+    expect(parsed.body,).toBe("\n# body\n",);
+  });
 });

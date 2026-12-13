@@ -87,7 +87,7 @@ export const PRECACHE_URLS: readonly string[] = [
 ];
 
 /** URL prefixes whose public static assets may be runtime-cached on first fetch. */
-export const RUNTIME_CACHE_PREFIXES: readonly string[] = ["/css/", "/img/", "/locales/", "/components/",];
+export const RUNTIME_CACHE_PREFIXES: readonly string[] = ["/css/", "/img/", "/locales/",];
 
 /** File extensions eligible for cache-first shell treatment. */
 const SHELL_EXTENSIONS = new Set(["css", "js", "svg", "png", "jpg", "jpeg", "webp", "ico", "woff", "woff2", "json",],);
