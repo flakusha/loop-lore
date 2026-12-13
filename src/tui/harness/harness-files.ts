@@ -43,6 +43,8 @@ function isEntry(value: unknown,): value is SandboxEntry {
 export class HarnessFiles {
   private view: SandboxFilesView | null = null;
   private runId: string | null = null;
+  private requestedPath: string | null = null;
+  private loadSeq = 0;
   private sessionToken: string | undefined;
   /** Last load failure, rendered as a message, never thrown. */
   private error: string | null = null;
@@ -100,8 +102,11 @@ export class HarnessFiles {
   ): Promise<void> {
     this.sessionToken = sessionToken;
     this.runId = runId;
+    this.requestedPath = relPath;
+    const seq = ++this.loadSeq;
 
     const result = await loadSandboxFiles(sessionToken, runId, relPath,);
+    if (seq !== this.loadSeq || runId !== this.runId || relPath !== this.requestedPath) { return; }
     if (!result.ok) {
       this.view = null;
       this.error = result.error;

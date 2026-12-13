@@ -78,6 +78,7 @@ export class AssetView implements Component, Focusable {
   private assets: LinkedAsset[] = [];
   private currentIndex = 0;
   private chatId: string | null = null;
+  private loadSeq = 0;
   private visibleFlag = false;
   private sessionToken: string | undefined;
   private readonly requestRender: () => void;
@@ -178,6 +179,10 @@ export class AssetView implements Component, Focusable {
   setChatId(chatId: string,): void {
     this.chatId = chatId;
     this.currentIndex = 0;
+    // Drop the previous chat list synchronously so Enter cannot attach it
+    // to this chat while the new load is still in flight.
+    this.assets = [];
+    this.renderCurrent();
     // loadAssets surfaces failures via renderInfo and never rejects.
     void this.loadAssets();
   }
@@ -211,19 +216,24 @@ export class AssetView implements Component, Focusable {
       return false;
     }
 
+    const chatId = this.chatId;
+    const sessionToken = this.sessionToken;
+
     try {
       const result = await _fetch(
         `${API_BASE}/api/v1/assets/${encodeURIComponent(assetId,)}/links`,
         {
           method: "POST",
-          auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
+          auth: sessionToken ? { sessionToken, } : undefined,
           // No `label`: the server writes `label: "generated"` for its own
           // image-gen output (`image-gen-route.ts`) — a manual attach is not
           // a generation, and stamping it as one would corrupt that signal.
-          body: { entityType: "chat", entityId: this.chatId, },
+          body: { entityType: "chat", entityId: chatId, },
           handle401: false,
         },
       );
+
+      if (this.scopeChanged(chatId, sessionToken,)) { return false; }
 
       if (!result.ok) {
         this.renderInfo(
@@ -239,9 +249,15 @@ export class AssetView implements Component, Focusable {
       this.renderInfo("Attached to this chat.",);
       return true;
     } catch (error) {
+      if (this.scopeChanged(chatId, sessionToken,)) { return false; }
       this.renderInfo(`Error: ${(error as Error).message}`,);
       return false;
     }
+  }
+
+  /** True when chat/token scope moved on since the caller captured it. */
+  private scopeChanged(chatId: string, sessionToken: string | undefined,): boolean {
+    return chatId !== this.chatId || sessionToken !== this.sessionToken;
   }
 
   // ── Data loading ────────────────────────────────────────────
@@ -254,15 +270,19 @@ export class AssetView implements Component, Focusable {
       return;
     }
 
+    const chatId = this.chatId;
+    const sessionToken = this.sessionToken;
+    const seq = ++this.loadSeq;
+
     try {
-      const url = `${API_BASE}/api/v1/assets?entity_type=chat&entity_id=${
-        encodeURIComponent(this.chatId,)
-      }&pageSize=100`;
+      const url = `${API_BASE}/api/v1/assets?entity_type=chat&entity_id=${encodeURIComponent(chatId,)}&pageSize=100`;
 
       const result = await _fetch<{ data?: LinkedAsset[] }>(url, {
-        auth: this.sessionToken ? { sessionToken: this.sessionToken, } : undefined,
+        auth: sessionToken ? { sessionToken, } : undefined,
         handle401: false,
       },);
+
+      if (seq !== this.loadSeq || this.scopeChanged(chatId, sessionToken,)) { return; }
 
       if (!result.ok) {
         this.renderInfo(
@@ -278,6 +298,7 @@ export class AssetView implements Component, Focusable {
       this.currentIndex = 0;
       this.renderCurrent();
     } catch (error) {
+      if (seq !== this.loadSeq || this.scopeChanged(chatId, sessionToken,)) { return; }
       this.assets = [];
       this.renderInfo(`Error: ${(error as Error).message}`,);
     }

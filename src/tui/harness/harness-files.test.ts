@@ -86,6 +86,41 @@ function refuse(): void {
   setFetch(fetchStub as Parameters<typeof setFetch>[0],);
 }
 
+/** One sandbox GET held pending by {@link deferSandboxLoads}. */
+interface PendingSandbox {
+  path: string;
+  query: string | null;
+  resolve: (result: FetchResult<unknown>,) => void;
+}
+
+/** Fetch stub whose sandbox GETs stay pending until the test resolves them. */
+function deferSandboxLoads(): PendingSandbox[] {
+  const pending: PendingSandbox[] = [];
+  const fetchStub = (url: string,) => {
+    const parsed = new URL(url,);
+    return new Promise<FetchResult<unknown>>((resolve,) => {
+      pending.push({
+        path: parsed.pathname,
+        query: parsed.searchParams.get("path",),
+        resolve,
+      },);
+    },);
+  };
+
+  setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+  return pending;
+}
+
+/** Successful sandbox-list result for the deferred stub. */
+function sandboxPage(view: SandboxFilesView,): FetchResult<unknown> {
+  return {
+    ok: true,
+    data: view,
+    status: 200,
+    headers: new Headers(),
+  } as FetchResult<unknown>;
+}
+
 afterEach(() => {
   setFetch(safeFetch,);
 },);
@@ -184,6 +219,41 @@ describe("HarnessFiles", () => {
     await tick(2,);
     expect(calls,).toHaveLength(3,);
     expect(calls.every((call,) => call.method === "GET"),).toBe(true,);
+  });
+
+  it("ignores a slow root load resolving after a fast drill-down", async () => {
+    const pending = deferSandboxLoads();
+    const files = new HarnessFiles();
+
+    const rootLoad = files.load("tok", "run-1", "",);
+    const subLoad = files.load("tok", "run-1", "sub",);
+
+    pending.find((call,) => call.query === "sub")?.resolve(sandboxPage(SUB,),);
+    await subLoad;
+    pending.find((call,) => call.query === "")?.resolve(sandboxPage(ROOT,),);
+    await rootLoad;
+
+    expect(files.getView(),).toEqual(SUB,);
+    const rows = files.render(60, false,).join("\n",);
+    expect(rows,).toContain("deep.md",);
+    expect(rows,).not.toContain("notes.md",);
+  });
+
+  it("ignores a load resolving after the run switched", async () => {
+    const pending = deferSandboxLoads();
+    const files = new HarnessFiles();
+    const otherRun: SandboxFilesView = { ...ROOT, root: "tree/harness-tui-1207/.harness/run-2", };
+
+    const staleLoad = files.load("tok", "run-1", "",);
+    const currentLoad = files.load("tok", "run-2", "",);
+
+    pending.find((call,) => call.path.includes("run-2",))?.resolve(sandboxPage(otherRun,),);
+    await currentLoad;
+    pending.find((call,) => call.path.includes("run-1",))?.resolve(sandboxPage(ROOT,),);
+    await staleLoad;
+
+    expect(files.getRunId(),).toBe("run-2",);
+    expect(files.getView(),).toEqual(otherRun,);
   });
 });
 

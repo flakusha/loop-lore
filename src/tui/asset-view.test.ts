@@ -62,6 +62,41 @@ function stubFailure(status: number,): void {
   );
 }
 
+/** Asset-list results keyed by the deferred stub below. */
+function assetPage(assets: LinkedAsset[],): FetchResult<unknown> {
+  return { ok: true, data: { data: assets, }, status: 200, headers: new Headers(), };
+}
+
+/**
+ * Fetch stub whose list GETs stay pending until resolved by chat id;
+ * link POSTs resolve at once and are recorded in `links`.
+ */
+function deferAssetLoads(): {
+  pending: Map<string, (result: FetchResult<unknown>,) => void>;
+  links: { url: string; options: SafeFetchOptions }[];
+} {
+  const pending = new Map<string, (result: FetchResult<unknown>,) => void>();
+  const links: { url: string; options: SafeFetchOptions }[] = [];
+  setFetch(
+    <T,>(url: string, options?: SafeFetchOptions,): Promise<FetchResult<T>> => {
+      calls.push({ url, options: options ?? {}, },);
+      if (url.endsWith("/links",)) {
+        links.push({ url, options: options ?? {}, },);
+        return Promise.resolve({ ok: true, data: {} as T, status: 201, headers: new Headers(), },);
+      }
+
+      const chatId = new URL(url,).searchParams.get("entity_id",) ?? "";
+      const promise = new Promise<FetchResult<unknown>>((resolve,) => {
+        pending.set(chatId, resolve,);
+      },);
+
+      return promise as Promise<FetchResult<T>>;
+    },
+  );
+
+  return { pending, links, };
+}
+
 afterEach(() => {
   calls.length = 0;
   setFetch(safeFetch,);
@@ -193,5 +228,52 @@ describe("AssetView", () => {
     await tick();
     view.show();
     expect(stripRows(view.render(40,),).join("\n",),).toContain("5.0 MB",);
+  });
+
+  it("ignores a stale load resolving after a chat switch; Enter then attaches the new chat asset", async () => {
+    const { pending, links, } = deferAssetLoads();
+    const view = new AssetView({},);
+    view.setChatId("chat-a",);
+    view.setChatId("chat-b",);
+
+    pending.get("chat-b",)?.(assetPage([{ ...ONE_ASSET, id: "b-1", filename: "b.png", },],),);
+    await tick();
+    pending.get("chat-a",)?.(assetPage([ONE_ASSET,],),);
+    await tick();
+
+    expect(view.getCurrentAsset()?.id,).toBe("b-1",);
+    view.show();
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("b.png",);
+    expect(rows,).not.toContain("portrait.png",);
+
+    view.handleInput("\r",);
+    await tick();
+    expect(links[0]?.url,).toContain("/assets/b-1/links",);
+    expect(links[0]?.options.body,).toEqual({ entityType: "chat", entityId: "chat-b", },);
+  });
+
+  it("ignores a stale failure resolving after a chat switch", async () => {
+    const { pending, } = deferAssetLoads();
+    const view = new AssetView({},);
+    view.setChatId("chat-a",);
+    view.setChatId("chat-b",);
+
+    pending.get("chat-b",)?.(assetPage([{ ...ONE_ASSET, id: "b-1", filename: "b.png", },],),);
+    await tick();
+    pending.get("chat-a",)?.({
+      ok: false,
+      error: new Error("boom",),
+      status: 500,
+      headers: new Headers(),
+    },);
+
+    await tick();
+
+    expect(view.getCurrentAsset()?.id,).toBe("b-1",);
+    view.show();
+    const rows = stripRows(view.render(30,),).join("\n",);
+    expect(rows,).toContain("b.png",);
+    expect(rows,).not.toContain("Failed to load",);
   });
 });
