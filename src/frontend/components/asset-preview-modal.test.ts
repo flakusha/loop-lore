@@ -87,4 +87,21 @@ describeOrSkip("openAssetPreviewById", () => {
     expect(opened[0]!.url,).toBe("/api/v1/assets/new/raw",);
     expect(toasts,).toEqual([],);
   });
+
+  test("encodes the asset id in the fetch and preview URL", async () => {
+    const id = "a/1?x y";
+    const encoded = "/api/v1/assets/a%2F1%3Fx%20y";
+    let requested = "";
+    feHandler = (url,) => {
+      requested = url;
+      return url === encoded ? jsonResponse({ id, filename: "f.png", },) : new Response("{}", { status: 404, },);
+    };
+
+    await openAssetPreviewById(id,);
+
+    expect(requested,).toBe(encoded,);
+    expect(opened.map((asset,) => asset.id),).toEqual([id,],);
+    expect(opened[0]!.url,).toBe(`${encoded}/raw`,);
+    expect(toasts,).toEqual([],);
+  });
 },);

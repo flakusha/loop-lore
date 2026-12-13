@@ -151,12 +151,13 @@ export async function openAssetPreviewById(id: string,): Promise<void> {
   // explicitly rejects. We fetch the asset payload ourselves, set
   // the preview URL to /raw, and hand it to the Alpine modal state.
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const encodedId = encodeURIComponent(id,);
   let asset: PreviewAssetLike;
   try {
     // feFetch THROWS on non-OK (and on network failures) — surface
     // those as a toast instead of leaking an unhandled rejection
     // from the tile's click handler.
-    const res = await feFetch(`/api/v1/assets/${id}`,);
+    const res = await feFetch(`/api/v1/assets/${encodedId}`,);
     const parsed = await safeResponseJson(res,);
     if (parsed === null) {
       throw new Error("Malformed JSON response",);
@@ -171,7 +172,7 @@ export async function openAssetPreviewById(id: string,): Promise<void> {
 
   if (seq !== previewSeq) { return; }
 
-  asset.url = `/api/v1/assets/${id}/raw`;
+  asset.url = `/api/v1/assets/${encodedId}/raw`;
   const modal = document.querySelector<HTMLElement>("#asset-preview-modal",);
   if (modal && typeof Alpine !== "undefined") {
     const state = Alpine.$data(modal,) as unknown as AssetPreviewModalState | undefined;
