@@ -46,12 +46,5 @@ export {
   PromptSection,
 } from "./prompt";
 export { SERVER_DEFAULTS, serverMeta, ServerSection, } from "./server";
-export {
-  TRANSPORT_COMPRESSION_DEFAULTS,
-  TRANSPORT_DEFAULTS,
-  TRANSPORT_LIMITS_DEFAULTS,
-  transportMeta,
-  TransportSection,
-} from "./transport";
 export { TUI_DEFAULTS, tuiMeta, TuiSection, } from "./tui";
 export { WEB_DEFAULTS, WEB_TERMINAL_DEFAULTS, webMeta, WebSection, } from "./web";

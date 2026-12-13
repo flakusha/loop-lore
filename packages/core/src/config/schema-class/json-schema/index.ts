@@ -33,7 +33,6 @@ import { prompt, } from "./prompt";
 import { seeding, } from "./seeding";
 import { server, } from "./server";
 import { templates, } from "./templates";
-import { transport, } from "./transport";
 import { tui, } from "./tui";
 import { web, } from "./web";
 type JSONSchema = Record<string, unknown>;
@@ -76,7 +75,6 @@ export const jsonSchema = (): JSONSchema => {
       docs,
       ageGate,
       auth,
-      transport,
       messages,
       mcp,
       nsfw,
@@ -110,7 +108,6 @@ export const jsonSchema = (): JSONSchema => {
       "tui",
       "docs",
       "auth",
-      "transport",
       "messages",
       "encryption",
       "headers",

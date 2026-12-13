@@ -68,22 +68,6 @@ ageGate:
   minimumAge: 18
   mode: self-declaration # none | self-declaration | verification
 
-# ── Transport ──
-transport:
-  defaultProtocol: http/1.1
-  enableWebSocket: true
-  enableWebTransport: false
-  enableH2: false
-  enableH3: false
-  compression:
-    enabled: false
-    default: none
-    threshold: 256
-  limits:
-    maxFrameSize: 65536
-    maxPayload: 327680
-    maxConcurrentStreams: 100
-
 # ── Messages ──
 messages:
   autoHideInvalid: false

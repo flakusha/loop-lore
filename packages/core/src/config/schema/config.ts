@@ -38,7 +38,6 @@ import type { PromptConfig, } from "./prompt";
 import type { SeedingConfig, } from "./seeding";
 import type { ServerConfig, } from "./server";
 import type { TestingConfig, } from "./testing";
-import type { TransportConfig, } from "./transport";
 import type { TuiConfig, } from "./tui";
 import type { WebConfig, } from "./web";
 
@@ -53,7 +52,6 @@ export interface Config {
   docs: DocumentationConfig;
   ageGate: AgeGateConfig;
   auth: AuthConfig;
-  transport: TransportConfig;
   web: WebConfig;
   messages: MessagesConfig;
   idempotency: IdempotencyConfig;

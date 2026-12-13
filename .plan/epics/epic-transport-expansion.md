@@ -7,8 +7,8 @@
 **Overview:** (see sections below)
 
 
-**Status:** In Progress
-**Status Note:** Built — H2/WS handlers exist but http1/h2 send() are no-op stubs; NOT server-wired; H3/WebTransport missing
+**Status:** Wontfix
+**Status Note:** Wontfix — operator-approved D2 2026-12-13: superseded by Bun.serve-owned HTTP/1.1/H2/WS/TLS plus SSE/poll; the unwired handler tree was deleted (no-op send() stubs, H3/WebTransport never landed).
 **Priority:** Medium
 **Effort:** Medium (remaining gaps only)
 **Type:** Feature Epic

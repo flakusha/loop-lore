@@ -31,7 +31,7 @@
  *                MemoryType, LorePosition, LoreEntryStatus, DifficultyReroll, DifficultyState,
  *                QualityDimension, ItemCategory, ItemRarity, ItemVisibility, PublicationStatus
  *   enums-config: DbType, LogLevel, AgeGateMode, GameMasterType, PolicyType, PolicyIndicatorType,
- *                 PolicySeverity, TransportProtocol, CompressionAlgorithm, TransportErrorCode,
+ *                 PolicySeverity, TransportProtocol, CompressionAlgorithm,
  *                 ResponseCompression, EncryptionCompression, ImageApiFamily, SdModelType,
  *                 XFrameOption, CrossOriginOpenerPolicy, CrossOriginEmbedderPolicy,
  *                 CrossOriginResourcePolicy

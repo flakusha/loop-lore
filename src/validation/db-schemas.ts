@@ -693,15 +693,6 @@ export const TransformContextSchema = t.UnionEnum([
   "gallery",
   "sprite",
 ],);
-export const TransportErrorCodeSchema = t.UnionEnum([
-  "PROTOCOL_UNSUPPORTED",
-  "NEGOTIATION_FAILED",
-  "COMPRESSION_FAILED",
-  "UPGRADE_FAILED",
-  "CONNECTION_CLOSED",
-  "BACKPRESSURE_TIMEOUT",
-  "MAX_FRAME_EXCEEDED",
-],);
 export const TransportKindSchema = t.UnionEnum(["sea", "road", "air", "custom",],);
 export const TransportProtocolSchema = t.UnionEnum([
   "http/1.1",

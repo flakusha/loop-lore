@@ -46,7 +46,6 @@ src/config/schema/providers.ts -> ../../../../../src/db/enums
 src/config/schema/seeding.ts -> ../../../../../src/db/enums-core/users
 src/config/schema/seeding.ts -> ../../../../../src/db/enums-story/items
 src/config/schema/seeding.ts -> ../../../../../src/db/enums-story/quests
-src/config/schema/transport.ts -> ../../../../../src/db/enums
 src/config/sections/age-gate.ts -> ../../../../../src/db/enums
 src/config/sections/characters/types.ts -> ../../../../../../src/db/enums
 src/config/sections/database.ts -> ../../../../../src/db/enums
@@ -61,7 +60,6 @@ src/config/sections/templates-classifiers.ts -> ../../../../../src/aux-pipeline/
 src/config/sections/templates-classifiers.ts -> ../../../../../src/db/enums-core/users
 src/config/sections/templates-workflow.ts -> ../../../../../src/regex/intent
 src/config/sections/templates.ts -> ../../../../../src/generation/prompt-templates
-src/config/sections/transport.ts -> ../../../../../src/db/enums
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/aux-pipeline/template-registry
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/aux-pipeline/types
 src/config/templates-loader/classifiers-validation.ts -> ../../../../../src/db/enums-core/users

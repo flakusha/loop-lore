@@ -39,7 +39,6 @@ import { OBSERVABILITY_DEFAULTS, } from "./observability";
 import { PROMPT_DEFAULTS, } from "./prompt";
 import { SEEDING_DEFAULTS, } from "./seeding";
 import { SERVER_DEFAULTS, } from "./server";
-import { TRANSPORT_DEFAULTS, } from "./transport";
 import { TUI_DEFAULTS, } from "./tui";
 import { WEB_DEFAULTS, } from "./web";
 
@@ -80,7 +79,6 @@ export const createConfigSchema = () => {
     docs: deepClone(DOCS_DEFAULTS,),
     ageGate: deepClone(AGE_GATE_DEFAULTS,),
     auth: deepClone(AUTH_DEFAULTS,),
-    transport: deepClone(TRANSPORT_DEFAULTS,),
     messages: deepClone(MESSAGES_DEFAULTS,),
     mcp: deepClone(MCP_DEFAULTS,),
     nsfw: deepClone(NSFW_DEFAULTS,),
@@ -119,7 +117,6 @@ export const createConfigSchema = () => {
         docs: sections.docs,
         ageGate: sections.ageGate,
         auth: sections.auth,
-        transport: sections.transport,
         messages: sections.messages,
         mcp: sections.mcp,
         nsfw: sections.nsfw,

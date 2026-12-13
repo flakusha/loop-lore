@@ -27,7 +27,6 @@ import { NSFW_DEFAULTS, } from "./nsfw";
 import { OBSERVABILITY_DEFAULTS, } from "./observability";
 import { PROMPT_DEFAULTS, } from "./prompt";
 import { SERVER_DEFAULTS, } from "./server";
-import { TRANSPORT_DEFAULTS, } from "./transport";
 import { TUI_DEFAULTS, } from "./tui";
 import { WEB_DEFAULTS, } from "./web";
 
@@ -49,7 +48,6 @@ export const envMap = (): EnvMap => {
     docs: DOCS_DEFAULTS,
     ageGate: AGE_GATE_DEFAULTS,
     auth: AUTH_DEFAULTS,
-    transport: TRANSPORT_DEFAULTS,
     messages: MESSAGES_DEFAULTS,
     mcp: MCP_DEFAULTS,
     nsfw: NSFW_DEFAULTS,
@@ -91,7 +89,6 @@ export const envMap = (): EnvMap => {
   add("docs", s.docs,);
   add("ageGate", s.ageGate,);
   add("auth", s.auth,);
-  add("transport", s.transport,);
   add("messages", s.messages,);
   add("mcp", s.mcp,);
   add("nsfw", s.nsfw,);
@@ -158,17 +155,6 @@ export const envMap = (): EnvMap => {
   // operator setting both spellings gets the documented one.
   map.AUTH_JWT_SECRET = "auth.jwtSecret";
   map.AUTH_CSRF_SECRET = "auth.csrfSecret";
-  map.TRANSPORT_DEFAULT_PROTOCOL = "transport.defaultProtocol";
-  map.TRANSPORT_ENABLE_WEBSOCKET = "transport.enableWebSocket";
-  map.TRANSPORT_ENABLE_WEBTRANSPORT = "transport.enableWebTransport";
-  map.TRANSPORT_ENABLE_H2 = "transport.enableH2";
-  map.TRANSPORT_ENABLE_H3 = "transport.enableH3";
-  map.TRANSPORT_COMPRESSION_ENABLED = "transport.compression.enabled";
-  map.TRANSPORT_COMPRESSION_DEFAULT = "transport.compression.default";
-  map.TRANSPORT_COMPRESSION_THRESHOLD = "transport.compression.threshold";
-  map.TRANSPORT_MAX_FRAME_SIZE = "transport.limits.maxFrameSize";
-  map.TRANSPORT_MAX_PAYLOAD = "transport.limits.maxPayload";
-  map.TRANSPORT_MAX_CONCURRENT_STREAMS = "transport.limits.maxConcurrentStreams";
   map.MESSAGE_AUTO_HIDE_INVALID = "messages.autoHideInvalid";
   map.MESSAGE_HIDE_CONFIRMATION = "messages.hideConfirmation";
   map.MESSAGE_MAX_LENGTH = "messages.maxLength";

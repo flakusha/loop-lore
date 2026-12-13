@@ -26,7 +26,6 @@ const DOMAINS: Record<string, string[]> = {
   tui: ["tui",],
   docs: ["docs",],
   auth: ["auth", "ageGate",],
-  transport: ["transport",],
   messages: ["messages",],
   nsfw: ["nsfw",],
   generation: ["generation",],
