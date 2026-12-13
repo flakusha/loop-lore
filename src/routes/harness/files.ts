@@ -17,6 +17,9 @@ import { resolveTurnWorktreeRoot, } from "../../integrations/harness/repo-access
 import { principalKind, } from "../../middleware/principal-kind";
 import { isWithin, } from "../../utils/is-within";
 
+/** Deterministic cap on one listing: bounds both the JSON body and stat calls. */
+const MAX_SANDBOX_ENTRIES = 512;
+
 /** One listed sandbox entry (dirs carry size 0; both carry mtime). */
 export interface SandboxFileEntry {
   name: string;
@@ -34,6 +37,8 @@ export interface SandboxFilesBody {
   /** The listed subdirectory, `""` for the root. */
   path: string;
   entries: SandboxFileEntry[];
+  /** True when the directory held more than the cap; entries were cut off. */
+  truncated: boolean;
 }
 
 /** Why a listing refused to run (route maps each to an HTTP status). */
@@ -81,7 +86,7 @@ export async function sandboxRootForRun(
  * List one directory level inside the sandbox.
  * @param root - absolute sandbox root.
  * @param relPath - requested subdirectory (`""` = root).
- * @returns sorted entries (dirs first, then files, each alpha) or the refusal.
+ * @returns up to 512 entries (dirs first, then alpha), a truncated flag, or the refusal.
  */
 export async function listSandboxDir(
   root: string,
@@ -127,8 +132,15 @@ export async function listSandboxDir(
     return { kind: "io", message: failure instanceof Error ? failure.message : String(failure,), };
   }
 
+  // Sort dirent names first so the cap keeps a stable set across readdir
+  // order, then stat ONLY the capped names (10^5 build outputs must not cost
+  // 10^5 sequential stat syscalls). Escaping symlinks are still skipped below.
+  const named = [...dirents,].sort((a, b,) => a.name.localeCompare(b.name,));
+  const capped = named.slice(0, MAX_SANDBOX_ENTRIES,);
+  const truncated = named.length > capped.length;
+
   const entries: SandboxFileEntry[] = [];
-  for (const dirent of dirents) {
+  for (const dirent of capped) {
     const abs = join(dir, dirent.name,);
     // Skip anything whose real path escapes the sandbox (escaping symlinks,
     // mount tricks). Skipping — not erroring — keeps the tree total: one bad
@@ -153,7 +165,7 @@ export async function listSandboxDir(
   }
 
   entries.sort((a, b,) => a.type === b.type ? a.name.localeCompare(b.name,) : a.type === "dir" ? -1 : 1);
-  return { path: relPath, entries, };
+  return { path: relPath, entries, truncated, };
 }
 
 /**

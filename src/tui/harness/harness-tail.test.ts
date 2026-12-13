@@ -121,4 +121,70 @@ describe("HarnessTail", () => {
     expect(pane.loadError(),).toBeNull();
     expect(pane.getItems(),).toEqual([],);
   });
+
+  it("caps an unterminated line, drops the frame and releases the reader", async () => {
+    let signal: AbortSignal | undefined;
+    let released = false;
+    let renders = 0;
+    setTailFetch((_url, init,) => {
+      signal = init?.signal ?? undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller,) {
+          controller.enqueue(new TextEncoder().encode("x".repeat(64 * 1024 + 1,),),);
+          controller.close();
+        },
+      },);
+
+      const getReader = body.getReader.bind(body,);
+      Object.defineProperty(body, "getReader", {
+        value: () => {
+          const reader = getReader();
+          const releaseLock = reader.releaseLock.bind(reader,);
+          reader.releaseLock = () => {
+            released = true;
+            releaseLock();
+          };
+
+          return reader;
+        },
+      },);
+
+      return Promise.resolve(new Response(body,),);
+    },);
+
+    const pane = new HarnessTail(() => {
+      renders++;
+    },);
+
+    await pane.load("tok",);
+    await tick();
+
+    expect(pane.loadError(),).toBe("stream unavailable",);
+    expect(pane.getItems(),).toEqual([],);
+    expect(signal?.aborted,).toBe(true,);
+    expect(released,).toBe(true,);
+    expect(renders,).toBeGreaterThanOrEqual(2,);
+  });
+
+  it("caps pending data lines when the blank terminator never arrives", async () => {
+    let signal: AbortSignal | undefined;
+    setTailFetch((_url, init,) => {
+      signal = init?.signal ?? undefined;
+      const chunks = [
+        "event: run\n",
+        ...Array.from({ length: 65, }, () => 'data: {"profile":"p","result":"ok","task":"t"}\n',),
+        "\n", // must never dispatch: the frame overflowed
+      ];
+
+      return Promise.resolve(streamResponse(chunks,),);
+    },);
+
+    const pane = new HarnessTail(() => undefined);
+    await pane.load("tok",);
+    await tick();
+
+    expect(pane.loadError(),).toBe("stream unavailable",);
+    expect(pane.getItems(),).toEqual([],);
+    expect(signal?.aborted,).toBe(true,);
+  });
 });

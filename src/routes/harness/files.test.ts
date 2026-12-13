@@ -156,6 +156,7 @@ describe("harnessRunFiles (unit)", () => {
       root: string;
       path: string;
       entries: Array<{ name: string; type: string; size: number }>;
+      truncated: boolean;
     };
 
     expect(out.root,).toEndWith(`tree/${BRANCH}`,);
@@ -165,6 +166,38 @@ describe("harnessRunFiles (unit)", () => {
     expect(out.entries[0]?.type,).toBe("dir",);
     expect(out.entries[1]?.size,).toBe(5,);
     expect(names,).not.toContain("escape.txt",);
+    expect(out.truncated,).toBe(false,);
+  });
+
+  it("caps a large listing at 512 entries and flags truncation", async () => {
+    const root = join(sandboxRoot, "tree", BRANCH,);
+    const big = join(root, "big",);
+    mkdirSync(big, { recursive: true, },);
+    const total = 700;
+    for (let i = 0; i < total; i++) {
+      writeFileSync(join(big, `f${String(i,).padStart(4, "0",)}.txt`,), "x",);
+    }
+
+    const started = performance.now();
+    const out = await files("big",) as {
+      path: string;
+      entries: Array<{ name: string; type: string }>;
+      truncated: boolean;
+    };
+
+    const elapsedMs = performance.now() - started;
+
+    expect(out.path,).toBe("big",);
+    expect(out.truncated,).toBe(true,);
+    expect(out.entries.length,).toBe(512,);
+    expect(out.entries.every((e,) => e.type === "file"),).toBe(true,);
+    const names = out.entries.map((e,) => e.name);
+    expect(names[0],).toBe("f0000.txt",);
+    expect(names[511],).toBe("f0511.txt",);
+    expect(names,).toEqual([...names,].sort((a, b,) => a.localeCompare(b,)),);
+    expect(names,).not.toContain("f0512.txt",);
+    // A full walk would stat every entry; the cap keeps this bounded.
+    expect(elapsedMs,).toBeLessThan(5000,);
   });
 
   it("lists a subdirectory", async () => {

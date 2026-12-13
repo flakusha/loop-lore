@@ -13,6 +13,9 @@ import { MenuList, } from "../menu";
 
 const MAX_LINES = 20;
 const MAX_VISIBLE = 6;
+// Bound the unterminated line and pending frame: neither may grow for the connection's life.
+const MAX_BUFFER_CHARS = 64 * 1024;
+const MAX_DATA_LINES = 64;
 
 type TailFetch = (url: string, init?: RequestInit,) => Promise<Response>;
 let _tailFetch: TailFetch = (url, init,) => globalThis.fetch(url, init,);
@@ -191,6 +194,7 @@ export class HarnessTail {
     let buffer = "";
     let eventName = "";
     let dataLines: string[] = [];
+    let overflowed = false;
     try {
       for (;;) {
         const chunk = await reader.read();
@@ -211,13 +215,27 @@ export class HarnessTail {
             eventName = line.slice("event:".length,).trim();
           } else if (line.startsWith("data:",)) {
             dataLines.push(line.slice("data:".length,).trimStart(),);
+            if (dataLines.length > MAX_DATA_LINES) {
+              overflowed = true;
+              break;
+            }
           }
 
           nl = buffer.indexOf("\n",);
         }
+
+        // Complete lines were drained above; only the unterminated tail is retained.
+        if (!overflowed && buffer.length > MAX_BUFFER_CHARS) { overflowed = true; }
+        if (overflowed) { break; }
       }
 
-      if (!ctrl.signal.aborted) { this.connected = false; }
+      if (overflowed) {
+        // Drop the partial frame; abort lets the catch/finally path release the reader.
+        this.connected = false;
+        this.error = "stream unavailable";
+        this.requestRender();
+        ctrl.abort();
+      } else if (!ctrl.signal.aborted) { this.connected = false; }
     } catch (err) {
       if (ctrl.signal.aborted) { return; }
       this.connected = false;
