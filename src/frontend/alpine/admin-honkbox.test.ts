@@ -6,6 +6,9 @@ import type { ApiFetchMock, } from "../tests/test-types";
 import {
   type AdminHonkboxState,
   createAdminHonkbox,
+  HONKBOX_DOWNLOADS_URL,
+  HONKBOX_FIT_URL,
+  HONKBOX_MODELS_URL,
   HONKBOX_STATUS_URL,
   type HonkboxStatus,
 } from "./admin-honkbox";
@@ -195,4 +198,49 @@ test("loadStatus reads a missing or malformed capability surface as empty", asyn
 
   expect(state.status.capabilities.queueKinds,).toEqual([],);
   expect(state.status.capabilities.recognition,).toBeNull();
+});
+
+test("loadModels projects inventory rows and fit/download summaries", async () => {
+  handler = async (url,) =>
+    url === HONKBOX_MODELS_URL
+      ? Response.json({
+        ok: true,
+        state: "ok",
+        data: { data: [{ id: "qwen", slug: "qwen", kind: "llm", }, { slug: "no-id", },], },
+      },)
+      : url === HONKBOX_FIT_URL
+      ? Response.json({ ok: true, state: "ok", data: { score: 9, verdict: "fits", }, },)
+      : Response.json({ ok: true, state: "ok", data: [{}, {}, {},], },);
+
+  await state.loadModels();
+
+  expect(urls,).toEqual([HONKBOX_MODELS_URL, HONKBOX_FIT_URL, HONKBOX_DOWNLOADS_URL,],);
+  expect(state.modelState,).toBe("ok",);
+  expect(state.modelsError,).toBe("",);
+  expect(state.models,).toEqual([{ id: "qwen", slug: "qwen", kind: "llm", },],);
+  expect(state.fitSummary,).toBe("score, verdict",);
+  expect(state.downloadsSummary,).toBe("3 entries",);
+  expect(state.modelsLoading,).toBe(false,);
+});
+
+test("loadModels keeps the explicit unavailable state distinct from error", async () => {
+  handler = async () => Response.json({ ok: false, state: "unavailable", data: null, },);
+
+  await state.loadModels();
+
+  expect(state.modelState,).toBe("unavailable",);
+  expect(state.models,).toEqual([],);
+  expect(state.fitSummary,).toBe("",);
+  expect(state.downloadsSummary,).toBe("",);
+  expect(state.modelsError,).toBe("",);
+});
+
+test("loadModels surfaces an HTTP error in its own channel", async () => {
+  handler = async () => new Response(JSON.stringify({ message: "admin required", },), { status: 403, },);
+
+  await state.loadModels();
+
+  expect(state.modelState,).toBe("error",);
+  expect(state.modelsError,).toBe("admin required",);
+  expect(state.modelsLoading,).toBe(false,);
 });

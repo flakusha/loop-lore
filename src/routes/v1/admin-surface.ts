@@ -13,6 +13,7 @@ import { adminNsfwRoutes, } from "../admin-nsfw";
 import { adminTemplateRoutes, } from "../admin-templates";
 import { agentActionsRoutes, } from "../admin/agent-actions";
 import { agentTokenRoutes, } from "../admin/agent-tokens";
+import { honkboxModelsRoutes, } from "../admin/honkbox-models";
 import { honkboxStatusRoutes, } from "../admin/honkbox-status";
 import { ownerSweepRoutes, } from "../admin/owner-sweep";
 import { sdTemplatesRoutes, } from "../admin/sd-templates";
@@ -49,6 +50,9 @@ export function adminSurface(opts: RegisterPluginsOpts,) {
     // Honkbox capability/queue status: read-only projection of the cached
     // probe, mounted only on the v1 surface and gated by admin.system.
     .use(honkboxStatusRoutes(handleOpts, prefix,),)
+    // Honkbox model-lifecycle reads (L1 follow-up): GET-only bridge surface,
+    // same admin.system guard; unavailable reported in-band at 200.
+    .use(honkboxModelsRoutes(handleOpts, prefix,),)
     // RSI agent tokens (agent-api-router ticket) — split out of the admin
     // barrel (which is one .use short of TS2589); same admin triple guard.
     .use(agentTokenRoutes(handleOpts, prefix,),)
