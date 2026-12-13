@@ -5,21 +5,20 @@
  * audit marker close-out and hard refusal on failed/unsigned giwt runs.
  * Every case injects a fake runner — no real git, GPG or out-of-tree writes.
  */
-import type { DB, } from "../../db/schema";
-import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
-import type { Kysely, } from "kysely";
-import { AgentTokenScope, } from "../../db/enums";
-import { Elysia, } from "elysia";
-import { MAX_AGENT_PATCH_BYTES, runPinnedGiwt, } from "./commit";
 import { afterEach, beforeEach, describe, expect, test, } from "bun:test";
-import { agentApiRoutes, } from "./router";
+import { Elysia, } from "elysia";
+import type { Kysely, } from "kysely";
+import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { join, resolve, } from "node:path";
+import { AgentTokenScope, } from "../../db/enums";
+import type { DB, } from "../../db/schema";
 import { createLogger, } from "../../logger";
 import { createRateLimiter, type RateLimiter, } from "../../middleware/rate-limit";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
-import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, readStagedDiff, runPinnedGiwt, scanAgentPatch, } from "./commit";
-import { join, resolve, } from "node:path";
 import { mintAgentToken, } from "./auth";
-import { mkdir, mkdtemp, rm, writeFile, } from "node:fs/promises";
+import { enforcePatchSizeCap, MAX_AGENT_PATCH_BYTES, readStagedDiff, runPinnedGiwt, scanAgentPatch, } from "./commit";
+import { agentApiRoutes, } from "./router";
+import type { GiwtInvocation, GiwtResult, RunGiwt, } from "./types";
 
 const PREFIX = "/api/v1";
 let fixture: TestDb;
@@ -74,7 +73,7 @@ function fakeRun(result: GiwtResult, seen: GiwtInvocation[] = [],): RunGiwt {
 function makeApp(run: RunGiwt, limiters: {
   perTokenLimiter?: RateLimiter;
   globalLimiter?: RateLimiter;
-// hint: Structural and logic conflict. Both design and behavior differ.
+  // hint: Structural and logic conflict. Both design and behavior differ.
 } = {}, scan: { diff?: string; maxPatchBytes?: number; diffError?: boolean } = {},): Elysia {
   return new Elysia({ name: `test-agent-commit-${crypto.randomUUID()}`, },).use(agentApiRoutes({
     database: db,
@@ -246,7 +245,7 @@ describe("POST /agent/commit", () => {
     expect(await res.text(),).toContain("spawn refused",);
   });
 
-// hint: Logic changed on both sides. Requires understanding intent of each change.
+  // hint: Logic changed on both sides. Requires understanding intent of each change.
   test("a patch with credential material is refused before any giwt run", async () => {
     const { raw, worktreeId, } = await setup();
     const seen: GiwtInvocation[] = [];
@@ -332,7 +331,7 @@ describe("POST /agent/commit", () => {
 
 describe("commit preflight helpers", () => {
   test("enforcePatchSizeCap passes at/under cap and refuses over cap", () => {
-    expect(MAX_AGENT_PATCH_BYTES,).toBe(256 * 1024,);
+    expect(MAX_AGENT_PATCH_BYTES,).toBe(1_000_000,);
     expect(() => enforcePatchSizeCap("x".repeat(1024,), 1024,)).not.toThrow();
     expect(() => enforcePatchSizeCap("x".repeat(1025,), 1024,)).toThrow(/over the 1024-byte cap/,);
     expect(() => enforcePatchSizeCap("small",)).not.toThrow();
@@ -382,18 +381,14 @@ describe("POST /agent/commit preflight refusals", () => {
     expect(seen.length,).toBe(0,);
   });
 
-  test("staged-diff read failure is a 503 naming the git error", async () => {
+  test("staged-diff read failure is a 503 refusing the unscanned commit", async () => {
     const { raw, worktreeId, } = await setup();
     const seen: GiwtInvocation[] = [];
-    const app = makeApp(fakeRun(success, seen,), {}, {
-      readStagedDiff: async () => {
-        throw new Error("git diff --cached failed (128): boom",);
-      },
-    },);
+    const app = makeApp(fakeRun(success, seen,), {}, { diffError: true, },);
 
     const res = await post(app, raw, worktreeId, { message: "fix: lane", },);
     expect(res.status,).toBe(503,);
-    expect(await res.text(),).toContain("git diff --cached failed",);
+    expect(await res.text(),).toContain("refusing to commit unscanned",);
     expect(seen.length,).toBe(0,);
   });
 });

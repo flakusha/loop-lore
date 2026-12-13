@@ -77,7 +77,11 @@ const sharedProperties = {
  * scope, otherwise the builder cwd. A scoped cwd outside its allowed root is
  * refused before the CLI sees it.
  */
-function resolveRoot(options: AstGrepToolOptions, ctx: unknown, label: string,): string | ToolResult {
+function resolveRoot(
+  options: AstGrepToolOptions,
+  ctx: Parameters<typeof externalToolScope>[0],
+  label: string,
+): string | ToolResult {
   const scope = externalToolScope(ctx,);
   if (scope === undefined) { return options.cwd ?? process.cwd(); }
 

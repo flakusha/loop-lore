@@ -15,6 +15,7 @@ import type { McpConfig, } from "../config/schema";
 import { ChatParticipantRole, } from "../db/enums-core/actors";
 import { MAX_MCP_TOOLS, } from "../integrations/mcp/client";
 import type { ToolDefinition, } from "../plugins/types";
+import { AST_GREP_SEARCH, } from "./ast-grep-tools";
 import type { ExternalProcess, ExternalSpawnOptions, } from "./external-tools";
 import { CTX_CALL, RTK_RUN, } from "./external-tools";
 import {
@@ -183,6 +184,7 @@ describe("worktree tool factory", () => {
       "web_search",
       "sandbox_run",
       "ast_grep_search",
+      "ast_grep_rewrite",
       "skills",
     ],);
 
@@ -202,7 +204,7 @@ describe("worktree tool factory", () => {
     const root = "/srv/worktree";
     const fake = fakeSpawn();
     const readOnly = toolsForWorktree(root, { spawn: fake.spawn, },);
-    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, allowWrite: true, },);
+    const withWrite = toolsForWorktree(root, { spawn: fake.spawn, }, { allowWrite: true, },);
 
     expect(readOnly.map((tool,) => tool.name),).not.toContain("ast_grep_rewrite",);
     expect(withWrite.map((tool,) => tool.name),).toEqual([
@@ -218,7 +220,7 @@ describe("worktree tool factory", () => {
 
   test("defaults to read-only: write tools need an explicit grant", () => {
     const names = toolsForWorktree("/srv/worktree", {},).map((tool,) => tool.name);
-    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, SKILLS,],);
+    expect(names,).toEqual([RTK_RUN, WEB_SEARCH, AST_GREP_SEARCH, SKILLS,],);
     expect(names,).not.toContain(CTX_CALL,);
   });
 });

@@ -268,6 +268,8 @@ export function toolsForWorktree(
     [CTX_CALL, createCtxCallTool({ cwd: root, spawn: deps.spawn, },),],
     [WEB_SEARCH, createWebSearchTool({ cwd: root, caller: deps.caller, server: deps.server, },),],
     [SANDBOX_RUN, createSandboxRunTool({ cwd: root, spawn: deps.spawn, },),],
+    [AST_GREP_SEARCH, createAstGrepSearchTool({ cwd: root, spawn: deps.spawn, },),],
+    [AST_GREP_REWRITE, createAstGrepRewriteTool({ cwd: root, spawn: deps.spawn, },),],
     [SKILLS, createSkillsTool({ root, },),],
   ];
 
