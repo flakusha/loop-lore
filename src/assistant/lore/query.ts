@@ -57,7 +57,7 @@ function limitOf(opts: LoreQueryOpts,): number {
 }
 
 /** LIKE pattern for a literal keyword (metacharacters escaped). */
-function containsPattern(query: string,): string {
+export function containsPattern(query: string,): string {
   return `%${query.replace(/[\\%_]/g, (c,) => `\\${c}`,)}%`;
 }
 

@@ -3,11 +3,13 @@
 // size-allow: 264
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
 import type { Db, } from "../../db";
 import type { UserRole, } from "../../db/enums-core/users";
 import { logEntryEnvelope, } from "../../db/log-entries";
 import { redactCredentials, } from "../../integrations/secrets";
 import { getLogger, } from "../../logger";
+import { escapeLike, } from "../../search/query";
 import { jsonParseOr, safeJsonStringify, } from "../../utils";
 import { toNumberOr, } from "../../utils/parse-number";
 import {
@@ -91,13 +93,19 @@ export function usersRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
+              const like = `%${escapeLike(q,)}%`;
               countQuery = countQuery.where((eb,) =>
-                eb.or([eb("username", "like", like,), eb("display_name", "like", like,),],)
+                eb.or([
+                  sql`username like ${like} escape '\\'`.$castTo<boolean>(),
+                  sql`display_name like ${like} escape '\\'`.$castTo<boolean>(),
+                ],)
               );
 
               listQuery = listQuery.where((eb,) =>
-                eb.or([eb("username", "like", like,), eb("display_name", "like", like,),],)
+                eb.or([
+                  sql`username like ${like} escape '\\'`.$castTo<boolean>(),
+                  sql`display_name like ${like} escape '\\'`.$castTo<boolean>(),
+                ],)
               );
             }
 

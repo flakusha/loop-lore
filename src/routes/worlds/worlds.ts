@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-import { type ExpressionBuilder, type Kysely, } from "kysely";
+import { type ExpressionBuilder, type Kysely, sql, } from "kysely";
 import { assertNoCrossBoundaryWrite, } from "../../characters/world-boundary";
 import { PROMPT_RATIO_BOUNDS, } from "../../config/sections/prompt";
 import {
@@ -12,6 +12,7 @@ import {
   WorldVisibility,
 } from "../../db/enums-story";
 import type { DB, } from "../../db/schema";
+import { escapeLike, } from "../../search/query";
 import { WorldStateService, } from "../../story/world-state";
 import { can, } from "../../users/permissions";
 import { uid, } from "../../utils";
@@ -89,9 +90,9 @@ export async function handleListWorlds(
 
   const trimmedQ = q?.trim() ?? "";
   if (trimmedQ) {
-    const like = `%${trimmedQ}%`;
-    countQuery = countQuery.where("name", "like", like,);
-    listQuery = listQuery.where("name", "like", like,);
+    const like = `%${escapeLike(trimmedQ,)}%`;
+    countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+    listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
   }
 
   const countResult = await countQuery.executeTakeFirst();

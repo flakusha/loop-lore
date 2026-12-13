@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
+import { escapeLike, } from "../../search/query";
 import {
   AdminChatUpdateBody,
   ChatIdParams,
@@ -56,9 +58,9 @@ export function chatsRoutes(opts: AdminRouteOpts, prefix = "/api",) {
               .offset(offset,);
 
             if (q) {
-              const like = `%${q}%`;
-              countQuery = countQuery.where("name", "like", like,);
-              listQuery = listQuery.where("name", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              countQuery = countQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
+              listQuery = listQuery.where(sql<boolean>`name like ${like} escape '\\'`,);
             }
 
             if (typeFilter) {

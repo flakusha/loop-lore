@@ -21,6 +21,7 @@
  * never fail the message POST path.
  */
 import { type Kysely, sql, } from "kysely";
+import { containsPattern, } from "../../assistant/lore/query";
 import { PinnedState, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getChildLogger, getLogger, } from "../../logger";
@@ -59,7 +60,7 @@ export async function resolveLocation(
     .selectFrom("locations",)
     .select(["id", "name",],)
     .where("world_id", "=", worldId,)
-    .where("name", "like", `%${locationName}%`,)
+    .where(sql<boolean>`name like ${containsPattern(locationName,)} escape '\\'`,)
     .execute();
 
   const exact = matches.find(m => m.name === locationName);

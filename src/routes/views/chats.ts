@@ -4,6 +4,7 @@
 import { type Expression, type ExpressionBuilder, type Kysely, sql, type SqlBool, } from "kysely";
 import { chatsWithoutModerationBlock, } from "../../chat/service/moderation-visibility";
 import type { DB, } from "../../db/schema";
+import { escapeLike, } from "../../search/query";
 import { parseIntOr, } from "../../utils/parse-number";
 import { enrichChats, renderChatListItems, } from "./chat-render";
 import { htmlResponse, } from "./layout";
@@ -153,7 +154,7 @@ export async function loadChatsSearchViewModel(
     .where(visibleToViewer(viewer,),);
 
   if (query) {
-    qb = qb.where("chats.name", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`chats.name like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (worldId) {

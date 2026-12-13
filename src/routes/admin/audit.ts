@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import { Elysia, t, } from "elysia";
+import { sql, } from "kysely";
+import { escapeLike, } from "../../search/query";
 import { can, } from "../../users/permissions";
 import { ErrorResponse, PaginationQuery, } from "../../validation/schemas";
 import { AdminAuditRow, AdminPaginatedEnvelope, } from "../../validation/schemas/responses";
@@ -92,8 +94,8 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             if (q) {
               // Retention decision: the LIKE scan stays — the retention cron
               // bounds the table and q is length-capped at the query schema.
-              const like = `%${q}%`;
-              query = query.where("message", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              query = query.where(sql<boolean>`message like ${like} escape '\\'`,);
             }
 
             const entries = await query.execute();
@@ -115,8 +117,8 @@ export function auditRoutes(opts: AdminRouteOpts, prefix = "/api",) {
             }
 
             if (q) {
-              const like = `%${q}%`;
-              countQuery = countQuery.where("message", "like", like,);
+              const like = `%${escapeLike(q,)}%`;
+              countQuery = countQuery.where(sql<boolean>`message like ${like} escape '\\'`,);
             }
 
             const countResult = await countQuery.executeTakeFirst();

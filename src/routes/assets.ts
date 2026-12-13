@@ -36,6 +36,7 @@
 import { Elysia, } from "elysia";
 import JSZip from "jszip";
 import type { Kysely, } from "kysely";
+import { sql, } from "kysely";
 import { resolveEffectiveNaming, } from "../assets/download-resolution";
 import {
   type AssetRecord,
@@ -56,6 +57,7 @@ import { AssetType, } from "../db/enums";
 import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { canAccessNsfw, } from "../middleware/nsfw-gate";
+import { escapeLike, } from "../search/query";
 import { can, } from "../users/permissions";
 import {
   AssetBatchDeleteResponse,
@@ -369,7 +371,7 @@ export function assetsRoutes(opts: ConfigHandlerOpts, prefix = "/api",): Elysia 
             },);
 
             const q = body.q?.toLowerCase().trim() ?? "";
-            if (q) { qb = qb.where("filename", "like", `%${q}%`,); }
+            if (q) { qb = qb.where(sql<boolean>`filename like ${`%${escapeLike(q,)}%`} escape '\\'`,); }
             if (body.type && body.type !== "all" && Object.values(AssetType,).includes(body.type as AssetType,)) {
               qb = qb.where("asset_type", "=", body.type as AssetType,);
             }

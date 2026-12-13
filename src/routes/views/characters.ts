@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
 import type { Kysely, } from "kysely";
+import { sql, } from "kysely";
 import { ActorType, } from "../../db/enums";
 import type { DB, } from "../../db/schema";
 import { getNonce, } from "../../middleware/csp-nonce";
+import { escapeLike, } from "../../search/query";
 import { sqliteUtcToIso, } from "../../utils/date";
 import { checkActorOwnership, } from "../actor-auth";
 import { readVoiceBinding, } from "../characters/voice";
@@ -226,7 +228,7 @@ export async function loadCharacterChatListViewModel(
     .selectFrom("chats",)
     .selectAll()
     .where(visibleChatsTo(viewer,),)
-    .where("name", "like", `%${slug}%`,)
+    .where(sql<boolean>`name like ${`%${escapeLike(slug,)}%`} escape '\\'`,)
     .orderBy("updated_at", "desc",)
     .limit(50,)
     .execute();

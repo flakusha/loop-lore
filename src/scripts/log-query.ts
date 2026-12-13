@@ -7,7 +7,7 @@
  */
 
 import { Database, } from "bun:sqlite";
-import { Kysely, } from "kysely";
+import { Kysely, sql, } from "kysely";
 import {
   choice,
   integer,
@@ -22,6 +22,7 @@ import { loadConfig, } from "../config/load";
 import { createSqliteDialect, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { createLogger, getChildLogger, type Logger, } from "../logger";
+import { escapeLike, } from "../search/query";
 import { jsonStringifyOr, } from "../utils";
 import { formatTable, } from "./log-query-format";
 
@@ -174,7 +175,7 @@ export async function queryLogEntries(
   // pattern exactly like `src/routes/admin/audit.ts` does.
   if (opts.q !== undefined) {
     const pattern = opts.q.slice(0, LIKE_MAX,);
-    query = query.where("message", "like", `%${pattern}%`,);
+    query = query.where(sql<boolean>`message like ${`%${escapeLike(pattern,)}%`} escape '\\'`,);
   }
 
   return query.execute() as Promise<LogEntry[]>;

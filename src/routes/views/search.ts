@@ -44,7 +44,7 @@ export async function loadGallerySearchViewModel(
   qb = applyGalleryAssetFilters(qb, { actorId, isAdmin, entityType, entityId, tag, },);
 
   if (query) {
-    qb = qb.where("filename", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`filename like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (type !== "all" && Object.values(AssetType,).includes(type as AssetType,)) {
@@ -114,7 +114,7 @@ async function serveCharactersSearch(
     .where(visibleCharactersTo(viewer,),);
 
   if (query) {
-    qb = qb.where("display_name", "like", `%${query}%`,);
+    qb = qb.where(sql<boolean>`display_name like ${`%${escapeLike(query,)}%`} escape '\\'`,);
   }
 
   if (sort === "newest") { qb = qb.orderBy("created_at", "desc",); }
