@@ -8,6 +8,7 @@
  */
 import { createSkillsTool, SKILLS, } from "../agents/skills/tool";
 import type { McpServerEntry, } from "../config/schema";
+import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, } from "../integrations/harness/job-tools";
 import type { ToolDefinition, } from "../plugins/types";
 import { ASK_USER, askUserTool, } from "./ask-user-tool";
 import {
@@ -46,6 +47,7 @@ export function toolsForWorktree(
     [SKILLS, createSkillsTool({ root, },),],
     [MEMORY_RECALL, memoryRecallTool,],
     [MEMORY_REMEMBER, memoryRememberTool,],
+    [HARNESS_JOB_UPDATE, harnessJobUpdateTool,],
     [ASK_USER, askUserTool,],
   ];
 

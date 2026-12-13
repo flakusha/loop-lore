@@ -121,3 +121,46 @@ export async function recordHarnessRunAndCall(
   await recordHarnessRun(database, record, keys,);
   await recordHarnessCall(database, record, keys,);
 }
+
+/** Patch for {@link updateHarnessRunJobState}: only the given fields change. */
+export interface HarnessRunJobPatch {
+  /** New `status` (the ledger `state`). */
+  status?: string;
+  /** New `task` (the ledger `note`). */
+  task?: string;
+}
+
+/**
+ * Update state/note of ONE job row the caller owns. Scope is enforced in the
+ * SQL WHERE (`id` + `actor_id` + `chat_id`), never by post-filtering: a row
+ * belonging to another actor/chat simply does not match. Never throws.
+ * @param database - database
+ * @param keys - owning actor/chat scope
+ * @param runId - job (harness_runs) row id
+ * @param patch - fields to change
+ * @returns true when an own row was updated
+ */
+export async function updateHarnessRunJobState(
+  database: Kysely<DB>,
+  keys: HarnessRunJoinKeys,
+  runId: string,
+  patch: HarnessRunJobPatch,
+): Promise<boolean> {
+  try {
+    const result = await database
+      .updateTable("harness_runs",)
+      .set({
+        ...(patch.status !== undefined ? { status: patch.status, } : {}),
+        ...(patch.task !== undefined ? { task: patch.task, } : {}),
+      },)
+      .where("id", "=", runId,)
+      .where("actor_id", "=", keys.actorId,)
+      .where("chat_id", "=", keys.chatId,)
+      .executeTakeFirst();
+
+    return Number(result.numUpdatedRows ?? 0,) > 0;
+  } catch (error) {
+    warn("harness run job update failed", error, runId,);
+    return false;
+  }
+}

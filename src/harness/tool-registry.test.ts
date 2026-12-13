@@ -194,6 +194,7 @@ describe("worktree tool factory", () => {
       "skills",
       "memory_recall",
       "memory_remember",
+      "job_update",
       "ask_user",
     ],);
 
@@ -226,6 +227,7 @@ describe("worktree tool factory", () => {
       "skills",
       "memory_recall",
       "memory_remember",
+      "job_update",
       "ask_user",
     ],);
   });

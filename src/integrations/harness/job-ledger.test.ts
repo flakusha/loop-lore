@@ -9,6 +9,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, } from "bun:test";
 import type { HarnessRunRecord, } from "../../harness/types";
+import type { ToolExecutionContext, } from "../../plugins/types";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
 import {
   buildHarnessJobLedgerSection,
@@ -17,6 +18,7 @@ import {
   MAX_HARNESS_JOB_CHARS,
   MAX_HARNESS_JOB_ROWS,
 } from "./job-ledger";
+import { HARNESS_JOB_UPDATE, harnessJobUpdateTool, MAX_HARNESS_JOB_NOTE_CHARS, } from "./job-tools";
 import { recordHarnessRunAndCall, } from "./run-log-db";
 
 const scope = { actorId: "actor-a", chatId: "chat-a", };
@@ -192,5 +194,167 @@ describe("createHarnessRunsJobLedgerReader", () => {
 
     const reader = createHarnessRunsJobLedgerReader(throwingDb,);
     expect(await buildHarnessJobLedgerSection(reader, scope,),).toBe("",);
+  });
+});
+
+describe("harnessJobUpdateTool (scoped job mutation)", () => {
+  let fixture: TestDb;
+
+  function makeRecord(overrides: Partial<HarnessRunRecord> = {},): HarnessRunRecord {
+    return {
+      runId: "run-1",
+      ts: "2026-12-12T00:00:00.000Z",
+      runMs: 42,
+      task: "chat",
+      taskType: "chat",
+      model: "test/model",
+      tools: ["ctx_read",],
+      toolCount: 1,
+      pattern: "",
+      patternDetail: "",
+      result: "ok",
+      error: null,
+      toolingGap: null,
+      costUsd: 0.01,
+      tokensIn: 10,
+      tokensOut: 20,
+      branch: "dev",
+      pid: 123,
+      gitSha: "abc123",
+      msg: "end_turn",
+      turnId: "turn-1",
+      profile: "p1",
+      tier: "good",
+      acpSessionId: "sess-1",
+      instanceId: "inst-1",
+      worktreeRef: null,
+      ...overrides,
+    };
+  }
+
+  function toolCtx(actorId: string, chatId: string,): ToolExecutionContext {
+    return { db: fixture.db, actorId, chatId, };
+  }
+
+  beforeEach(async () => {
+    fixture = await createTestDb();
+    await recordHarnessRunAndCall(fixture.db, makeRecord(), { chatId: scope.chatId, actorId: scope.actorId, },);
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-actor", },),
+      { chatId: scope.chatId, actorId: "actor-b", },
+    );
+
+    await recordHarnessRunAndCall(
+      fixture.db,
+      makeRecord({ runId: "run-foreign-chat", },),
+      { chatId: "chat-b", actorId: scope.actorId, },
+    );
+  },);
+
+  afterEach(async () => {
+    await destroyTestDb(fixture,);
+  },);
+
+  it("mutates own job state/note and the dispatch reader sees it", async () => {
+    const result = await harnessJobUpdateTool.handler(
+      { id: "run-1", state: "cancelled", note: "waiting on review", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(result.isError,).not.toBe(true,);
+    expect(result.content,).toContain('"updated":true',);
+    expect(harnessJobUpdateTool.name,).toBe(HARNESS_JOB_UPDATE,);
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const rows = await reader(scope,);
+    expect(rows,).toHaveLength(1,);
+    expect(rows[0]?.state,).toBe("cancelled",);
+    expect(rows[0]?.note,).toBe("waiting on review",);
+
+    const section = await buildHarnessJobLedgerSection(reader, scope,);
+    expect(section,).toContain("[cancelled] run-1: waiting on review",);
+  });
+
+  it("never mutates another principal's rows; param-supplied scope is inert", async () => {
+    const foreignActor = await harnessJobUpdateTool.handler(
+      { id: "run-1", state: "cancelled", note: "cancelled", },
+      toolCtx("actor-b", scope.chatId,),
+    );
+
+    expect(foreignActor.isError,).toBe(true,);
+    expect(foreignActor.content,).toContain("job_not_found",);
+
+    const ownOnForeignActor = await harnessJobUpdateTool.handler(
+      { id: "run-foreign-actor", state: "cancelled", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(ownOnForeignActor.isError,).toBe(true,);
+
+    const ownOnForeignChat = await harnessJobUpdateTool.handler(
+      { id: "run-foreign-chat", state: "cancelled", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(ownOnForeignChat.isError,).toBe(true,);
+
+    // Scope fields smuggled in params cannot widen the ctx-bound scope:
+    // the update lands on the caller's own row only.
+    const smuggled = await harnessJobUpdateTool.handler(
+      { id: "run-1", state: "cancelled", actorId: "actor-b", chatId: "chat-b", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(smuggled.isError,).not.toBe(true,);
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const own = await reader(scope,);
+    expect(own.map((r,) => r.id),).toEqual(["run-1",],);
+    expect(own[0]?.state,).toBe("cancelled",);
+
+    const theirs = await reader({ actorId: "actor-b", chatId: scope.chatId, },);
+    expect(theirs,).toHaveLength(1,);
+    expect(theirs[0]?.state,).toBe("ok",);
+    expect(theirs[0]?.note,).toBe("chat",);
+
+    const otherChat = await reader({ actorId: scope.actorId, chatId: "chat-b", },);
+    expect(otherChat,).toHaveLength(1,);
+    expect(otherChat[0]?.state,).toBe("ok",);
+  });
+
+  it("caps stored note/state, rejects empty updates, refuses without ctx", async () => {
+    const long = await harnessJobUpdateTool.handler(
+      { id: "run-1", note: "x".repeat(MAX_HARNESS_JOB_NOTE_CHARS + 100,), },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(long.isError,).not.toBe(true,);
+
+    const reader = createHarnessRunsJobLedgerReader(fixture.db,);
+    const rows = await reader(scope,);
+    expect(rows[0]?.note,).toHaveLength(MAX_HARNESS_JOB_NOTE_CHARS,);
+
+    const empty = await harnessJobUpdateTool.handler(
+      { id: "run-1", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(empty.isError,).toBe(true,);
+    expect(empty.content,).toContain("job_update_empty",);
+
+    const invalidState = await harnessJobUpdateTool.handler(
+      { id: "run-1", state: "blocked", },
+      toolCtx(scope.actorId, scope.chatId,),
+    );
+
+    expect(invalidState.isError,).toBe(true,);
+    expect(invalidState.content,).toContain("job_state_invalid",);
+    const afterInvalid = await reader(scope,);
+    expect(afterInvalid[0]?.state,).toBe("ok",);
+
+    const unboundResult = await harnessJobUpdateTool.handler({ id: "run-1", state: "x", },);
+    expect(unboundResult.isError,).toBe(true,);
+    expect(unboundResult.content,).toContain("job_update_unbound",);
   });
 });

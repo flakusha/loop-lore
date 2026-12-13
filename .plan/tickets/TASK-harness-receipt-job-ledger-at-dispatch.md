@@ -23,9 +23,9 @@ Audit `.tmp/research/harness-omp-to-lolo-migration-2026-12-12.md` §1/§3.4: exe
 
 **Acceptance Criteria:**
 
-- [ ] Job rows (id, state, note, principal scope) written via the `TASK-harness-db-tables` writer path; no second run store.
+- [x] Job rows (id, state, note, principal scope) written via the `TASK-harness-db-tables` writer path; no second run store. Writer path = `recordHarnessRunAndCall` (dispatch) for inserts plus `updateHarnessRunJobState` (`run-log-db.ts`) for scoped state/note updates over the same `harness_runs` rows; no new table or second store.
 - [x] Dispatch reads the caller's open jobs into a bounded, sanitized prompt section (reuse the `<prior-harness-runs>` seam/escaping). Reader swapped to the `harness_runs` DB mirror (migration 040 join keys) on this branch: `createHarnessRunsJobLedgerReader` scoped by `actor_id`/`chat_id` in SQL WHERE, newest first, LIMIT 10; state = `status`, note = `task` (fallback `error`, then `task_type`).
-- [ ] Job mutation is agent-facing only through the scoped tool/registry path, never another principal's rows (negative test).
+- [x] Job mutation is agent-facing only through the scoped tool/registry path, never another principal's rows (negative test). Mutation rides the registry `job_update` tool (`src/integrations/harness/job-tools.ts`): identity from the execution ctx only (no actor/chat params), SQL WHERE `id`+`actor_id`+`chat_id` in `updateHarnessRunJobState`; foreign actor/chat attempts answer `job_not_found` and leave rows untouched (job-ledger.test.ts).
 - [ ] Unit tests for scope filter, caps, and fail-open omission; `bun run check` green.
 
 ## Related Files

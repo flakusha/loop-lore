@@ -11,8 +11,9 @@
  * in SQL WHERE, newest first. This replaced the earlier recall-backed reader
  * so the section does not duplicate `<prior-harness-runs>`, which carries the
  * untagged run summaries from the recall store.
- * Structured job state/mutation stays with the writer ticket; this module
- * is read-only carriage.
+ * This module is read-only carriage; agent mutation rides the scoped
+ * `job_update` tool (`job-tools.ts`), which updates own-scope rows through
+ * the writer (`updateHarnessRunJobState` in `run-log-db.ts`).
  */
 import type { Kysely, } from "kysely";
 import { wrapSection, } from "../../assistant/xml-utils";
