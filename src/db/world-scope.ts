@@ -6,9 +6,10 @@
  *
  * Every `world_id`-scoped table in the game domain (crafting, gathering,
  * recipes, …) needs the same WHERE clause pre-applied to every SELECT.
- * (UPDATE/DELETE callers scope via their own where clauses; `worldScoped`
- * is SELECT-only.) Inlining `db.selectFrom(table).where("world_id",
- * "=", worldId)` at every call site is noisy and easy to get wrong.
+ * `worldScoped` returns a `SelectQueryBuilder` only — UPDATE/DELETE call
+ * sites still apply the `world_id` predicate themselves. Inlining
+ * `db.selectFrom(table).where("world_id", "=", worldId)` at every call
+ * site is noisy and easy to get wrong.
  *
  * This module lifts that pattern into two reusable pieces:
  *

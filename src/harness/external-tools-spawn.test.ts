@@ -19,8 +19,10 @@ import {
 
 interface FakeOptions {
   stdout?: string;
+  stdoutStream?: ReadableStream<Uint8Array>;
   stderr?: string;
   code?: number;
+  exited?: Promise<number>;
 }
 
 function stream(text: string,): ReadableStream<Uint8Array> {
@@ -32,14 +34,21 @@ function stream(text: string,): ReadableStream<Uint8Array> {
   },);
 }
 
+function errorStream(): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller,) {
+      controller.error(new Error("stream died",),);
+    },
+  },);
+}
 function fakeSpawn(result: FakeOptions = {},) {
   let last: ExternalSpawnOptions | undefined;
   const spawn = (opts: ExternalSpawnOptions,): ExternalProcess => {
     last = opts;
     return {
-      stdout: stream(result.stdout ?? "ok",),
+      stdout: result.stdoutStream ?? stream(result.stdout ?? "ok",),
       stderr: stream(result.stderr ?? "",),
-      exited: Promise.resolve(result.code ?? 0,),
+      exited: result.exited ?? Promise.resolve(result.code ?? 0,),
       kill: () => {},
     };
   };
@@ -101,7 +110,7 @@ describe("external tool spawn scope", () => {
     expect(run.truncated,).toBe(true,);
   });
 
-  it("captures a failed output drain on the kill path into the error message", async () => {
+it("captures a failed output drain on the kill path into the error message", async () => {
     const failing = new ReadableStream<Uint8Array>({
       pull(controller,) {
         controller.error(new Error("stream exploded",),);
@@ -147,5 +156,18 @@ describe("external tool spawn scope", () => {
 
     // An unobserved rejection here would fail the test run.
     await new Promise((resolve,) => setTimeout(resolve, 900,));
+  });
+
+  it("returns the kill reason instead of throwing when a stream errors during the timeout drain", async () => {
+    const fake = fakeSpawn({
+      stdoutStream: errorStream(),
+      exited: new Promise<number>(() => {},),
+    },);
+
+    const run = await runExternal(["rtk", "status",], { spawn: fake.spawn, timeoutMs: 10, },);
+
+    expect(run.errorMessage,).toContain("timed out",);
+    expect(run.stdout,).toBe("",);
+    expect(run.code,).toBe(-1,);
   });
 });

@@ -183,7 +183,7 @@ export async function runExternal(
     const gaveUp = Promise.withResolvers<[string, string,]>();
     const giveUpTimer = setTimeout(() => gaveUp.resolve(["", "",],), KILL_GRACE_MS * 2,);
 
-    // The drain must never reject: when the grace timer wins the race the
+// The drain must never reject: when the grace timer wins the race the
     // drain promise is abandoned, and a late rejection would surface as an
     // unhandled rejection. A drain failure degrades to empty output and is
     // reported through the error message (the module convention: a
@@ -202,11 +202,11 @@ export async function runExternal(
     },);
 
     const [stdout, stderr,] = await Promise.race([drained, gaveUp.promise,],);
-    clearTimeout(giveUpTimer,);
     const code = await Promise.race([
       child.exited.catch(() => -1),
       gaveUp.promise.then(() => -1),
     ],);
+    clearTimeout(giveUpTimer,);
 
     return {
       code,
