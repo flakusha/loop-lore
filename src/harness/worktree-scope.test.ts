@@ -25,6 +25,7 @@ import {
   resetScopeLogSourceForTests,
   resetScopeRootForTests,
   resolveWithinScope,
+  ScopeRootUnavailableError,
   setScopeLogSourceForTests,
   setScopeRootDetectorForTests,
 } from "./worktree-scope";
@@ -280,12 +281,10 @@ describe("detectScopeRoot (default root detection)", () => {
 
   test("detects the enclosing worktree root when no root is passed", async () => {
     resetScopeRootForTests();
-    // REAL detector, no injection. bun test runs at a checkout root, so the
-    // detected `git rev-parse --show-toplevel` is cwd or an ancestor of it:
-    // a fixture under <cwd>/.tmp (gitignored scratch) is inside the detected
-    // root. If detection fails (no checkout), the cwd fallback keeps the
-    // SAME fixture inside scope — so both outcomes allow the create path and
-    // refuse tmpdir, making this test independent of the environment.
+    // REAL detector, no injection. bun test runs at a checkout root, so
+    // `git rev-parse --show-toplevel` resolves to cwd or an ancestor: a
+    // fixture under <cwd>/.tmp is inside the detected root. If detection
+    // fails here the test fails loudly — that is the fail-closed contract.
     const scratch = join(process.cwd(), ".tmp",);
     mkdirSync(scratch, { recursive: true, },);
     const inside = mkdtempSync(join(scratch, "scope-detect-",),);
@@ -314,43 +313,68 @@ describe("detectScopeRoot (default root detection)", () => {
     }
   });
 
-  test("warns once and falls back to process.cwd() when detection fails", async () => {
+  test("refuses with ScopeRootUnavailableError when detection fails and no root is supplied", async () => {
     resetScopeRootForTests();
-    // Injected failure ("" = not detected): deterministic, no chdir needed.
-    setScopeRootDetectorForTests(() => "");
-    const warns: WarnRecord[] = [];
-    setScopeLogSourceForTests(() => makeRecordingLogger(warns,));
-    const scratch = join(process.cwd(), ".tmp",);
-    mkdirSync(scratch, { recursive: true, },);
-    const insideCwd = mkdtempSync(join(scratch, "scope-detect-cwd-",),);
-    const outside = mkdtempSync(join(tmpdir(), "scope-detect-fail-",),);
+    // Missing-git cases: detector returns "" (no checkout) and throws (git
+    // unavailable). Both must refuse the call, with no structured warn.
+    const detectors: Array<() => string> = [() => "", () => {
+      throw new Error("git not found",);
+    },];
+
+    for (const detector of detectors) {
+      resetScopeRootForTests();
+      setScopeRootDetectorForTests(detector,);
+      const warns: WarnRecord[] = [];
+      setScopeLogSourceForTests(() => makeRecordingLogger(warns,));
+      const outside = mkdtempSync(join(tmpdir(), "scope-detect-fail-",),);
+      try {
+        await expect(
+          assertParamsWithinScope({
+            toolName: "t",
+            params: { path: join(outside, "x.txt",), },
+          },),
+        ).rejects.toBeInstanceOf(ScopeRootUnavailableError,);
+
+        expect(warns.length,).toBe(0,);
+      } finally {
+        setScopeRootDetectorForTests(null,);
+        resetScopeLogSourceForTests();
+        rmSync(outside, { recursive: true, force: true, },);
+      }
+    }
+  });
+
+  test("uses an explicit root when detection fails", async () => {
+    resetScopeRootForTests();
+    let detectorCalls = 0;
+    setScopeRootDetectorForTests(() => {
+      detectorCalls += 1;
+
+      return "";
+    },);
+
+    const root = mkdtempSync(join(tmpdir(), "scope-detect-explicit-",),);
+    const outside = mkdtempSync(join(tmpdir(), "scope-detect-explicit-out-",),);
     try {
-      // Fallback root = cwd: a create-path under <cwd>/.tmp is allowed...
       await assertParamsWithinScope({
         toolName: "t",
-        params: { path: join(insideCwd, "local.txt",), },
+        params: { path: join(root, "inside.txt",), },
+        root,
       },);
 
-      // ...and a tmpdir path is refused. Two calls, but exactly ONE
-      // detection warn — the warn-once contract.
-      try {
-        await assertParamsWithinScope({
+      await expect(
+        assertParamsWithinScope({
           toolName: "t",
           params: { path: join(outside, "x.txt",), },
-        },);
+          root,
+        },),
+      ).rejects.toBeInstanceOf(PathOutsideScopeError,);
 
-        expect.unreachable();
-      } catch (error) {
-        expect(error instanceof PathOutsideScopeError,).toBe(true,);
-      }
-
-      expect(warns.length,).toBe(1,);
-      expect(warns[0]!.message,).toContain("detection failed",);
-      expect(warns[0]!.meta,).toEqual({ cwd: process.cwd(), },);
+      // An explicit root bypasses detection entirely.
+      expect(detectorCalls,).toBe(0,);
     } finally {
       setScopeRootDetectorForTests(null,);
-      resetScopeLogSourceForTests();
-      rmSync(insideCwd, { recursive: true, force: true, },);
+      rmSync(root, { recursive: true, force: true, },);
       rmSync(outside, { recursive: true, force: true, },);
     }
   });

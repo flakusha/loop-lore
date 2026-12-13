@@ -61,6 +61,22 @@ export class PathOutsideScopeError extends Error {
 }
 
 /**
+ * No worktree scope root could be detected and the caller supplied none.
+ * Refuses the tool call instead of confining paths to process.cwd(), which
+ * for a harness launched outside a checkout would silently mean $HOME or /.
+ * Supply an explicit `root` (scope.root) to proceed.
+ */
+export class ScopeRootUnavailableError extends Error {
+  constructor() {
+    super(
+      "cannot detect the harness worktree scope root — run inside a git checkout or pass an explicit scope root",
+    );
+
+    this.name = "ScopeRootUnavailableError";
+  }
+}
+
+/**
  * Resolve `target` against `root` and verify it stays inside the root after
  * symlink resolution on both sides. A `../` traversal and a symlink escaping
  * the root both throw; a symlink that stays inside is accepted.
@@ -128,8 +144,8 @@ export interface ScopeGuardInput {
   /** Handler parameters; every string leaf is checked as a potential path. */
   params: Record<string, unknown>;
   /** Scope root. Defaults to the detected git worktree root; when detection
-   * fails (no checkout, git unavailable) it falls back to the process cwd,
-   * warning once. */
+   * fails (no checkout, git unavailable) the call is refused with
+   * {@link ScopeRootUnavailableError} unless a root is passed explicitly. */
   root?: string;
   /** Explicit escalation: allow outside-scope paths and log the crossing. */
   requestRootChange?: boolean;
@@ -148,6 +164,8 @@ export interface ScopeGuardInput {
  * @param input - see {@link ScopeGuardInput}.
  * @throws {PathOutsideScopeError} When a string escapes the scope, or the
  *   params are too deep to verify, and the call did not set `requestRootChange`.
+ * @throws {ScopeRootUnavailableError} When no root was supplied and detection
+ *   failed (no checkout or git unavailable).
  */
 export async function assertParamsWithinScope(input: ScopeGuardInput,): Promise<void> {
   const root = input.root ?? detectScopeRoot();
@@ -185,12 +203,10 @@ function paramKeyFor(params: Record<string, unknown>, value: string,): string {
 /** Memoized detected worktree root — the process never changes repos mid-run. */
 let detectedRoot: string | null = null;
 
-/** Set after the first detection failure so the fallback warns only once. */
-let detectionWarned = false;
-
 /**
  * Detector for the default scope root. Returning "" or throwing signals
- * detection failure (the caller warns once and falls back to cwd).
+ * detection failure; the caller refuses the tool call, never falling back to
+ * the process cwd (D10 A, operator-approved 2026-12-13).
  */
 type ScopeRootDetector = () => string;
 
@@ -205,9 +221,10 @@ let scopeRootDetector: ScopeRootDetector = defaultScopeRootDetector;
  * worktree root, not the raw process cwd — a harness launched from a
  * subdirectory must still have its paths judged against the worktree, and
  * one launched outside any checkout must not silently gain `$HOME` as its
- * scope. Detection failure falls back to the process cwd (the historical
- * behavior) with a single warning through the escalation logger seam.
+ * scope. Detection failure refuses the call; callers must pass an explicit
+ * `root` instead of relying on process.cwd().
  * @returns Absolute scope root.
+ * @throws {ScopeRootUnavailableError} When no root can be detected.
  */
 function detectScopeRoot(): string {
   if (detectedRoot !== null) { return detectedRoot; }
@@ -216,7 +233,7 @@ function detectScopeRoot(): string {
   try {
     detected = scopeRootDetector();
   } catch {
-    // No checkout / no git — fall through to the cwd fallback.
+    // No checkout / no git — fail closed below, never cwd.
   }
 
   if (detected !== "") {
@@ -230,15 +247,7 @@ function detectScopeRoot(): string {
     return detectedRoot;
   }
 
-  if (!detectionWarned) {
-    detectionWarned = true;
-    const log = logSource();
-    log?.warn("worktree scope root detection failed; confining paths to process.cwd()", {
-      cwd: process.cwd(),
-    },);
-  }
-
-  return process.cwd();
+  throw new ScopeRootUnavailableError();
 }
 
 /** One structured warn per escalated path. Never console — the app logger. */
@@ -291,14 +300,12 @@ export function resetScopeLogSourceForTests(): void {
 }
 
 /**
- * Forget the detected scope root and the one-shot detection-failure warning.
- * Test-only seam: suites exercising root detection reset between tests so a
- * memoized root (or a silenced warning) cannot leak across tests in one
- * process (parallel-safe contract).
+ * Forget the detected scope root. Test-only seam: suites exercising root
+ * detection reset between tests so a memoized root cannot leak across tests
+ * in one process (parallel-safe contract).
  */
 export function resetScopeRootForTests(): void {
   detectedRoot = null;
-  detectionWarned = false;
   resetMetadataHookForTests();
 }
 
