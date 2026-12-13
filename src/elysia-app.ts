@@ -55,6 +55,22 @@ import { gitWorktreeRemove, } from "./agent/api/worktree";
 import { startWorktreeCleanup, } from "./agent/cleanup";
 import { onValidationError, } from "./validation";
 
+
+// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Loop Lore Contributors
+// size-allow: 270
+/**
+ * Elysia App Builder
+ *
+ * Creates the Elysia HTTP application. Public routes and migrated
+ * route modules are registered first. Everything else falls through
+ * to the catch-all handler which delegates to the existing dispatch
+ * logic (handleApiRequest, static files).
+ *
+ * Uses closure injection (not .state()/.decorate()) to avoid Elysia's
+ * complex type inference issues when merging plugins.
+ */
+
 export interface AppDeps {
   database: Db;
   config: Config;
