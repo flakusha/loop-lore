@@ -266,6 +266,7 @@ const TOOL_DEFINITIONS: Record<string, ToolDefinition> = {
   [MEMORY_RECALL]: memoryRecallTool,
   [MEMORY_REMEMBER]: memoryRememberTool,
 };
+
 export { toolsForWorktree, } from "./worktree-tools";
 /**
  * Full schema for ONE selected tool — the on-demand half of the
