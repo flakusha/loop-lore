@@ -43,7 +43,6 @@ function attachPoll(messages: Message[], poll: MessagePoll,): void {
 export const chatPollMethods: Partial<ChatState> & ThisType<ChatState> = {
   /** */
   _pollComposer: null as PollDraft | null,
-
   /**
    * Open the inline poll composer on a message.
    * @param {string} msgId

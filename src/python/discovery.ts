@@ -38,6 +38,7 @@ export interface PythonDiscoveryOptions {
 }
 
 let cached: PythonDiscoverySnapshot | undefined;
+let pending: Promise<PythonDiscoverySnapshot> | undefined;
 
 function toSnapshot(binary: string | null, probe: PythonProbe,): PythonDiscoverySnapshot {
   const base = {
@@ -57,7 +58,15 @@ function toSnapshot(binary: string | null, probe: PythonProbe,): PythonDiscovery
 export async function discoverPython(
   options: PythonDiscoveryOptions = {},
 ): Promise<PythonDiscoverySnapshot> {
-  return cached ?? await refreshPythonDiscovery(options,);
+  if (cached) { return cached; }
+  if (pending) { return pending; }
+  // One in-flight probe for concurrent first callers; first caller's options win.
+  const task = refreshPythonDiscovery(options,).finally(() => {
+    if (pending === task) { pending = undefined; }
+  },);
+
+  pending = task;
+  return task;
 }
 
 /** Force a fresh probe and replace the cached snapshot. Never throws. */
@@ -92,7 +101,10 @@ export async function refreshPythonDiscovery(
   return cached;
 }
 
-/** Drop the cached snapshot; the next `discoverPython` probes again. */
+/** Drop the cached snapshot and any in-flight probe; the next discoverPython probes again. */
 export function resetPythonDiscovery(): void {
   cached = undefined;
+  // Drop the in-flight memo too so a reset always forces a fresh probe; the
+  // identity guard above keeps a stale probe from clearing a newer memo.
+  pending = undefined;
 }

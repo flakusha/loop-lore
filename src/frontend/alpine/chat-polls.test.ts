@@ -140,6 +140,26 @@ describe("chatPollMethods", () => {
       await chatPollMethods.loadChatPolls!.call(state,);
       expect(state.messages[0]!.poll,).toBeUndefined();
     });
+
+    test("a stale polls response never attaches to the current chat messages", async () => {
+      const gate = Promise.withResolvers<void>();
+      fetchHandler = async () => {
+        await gate.promise;
+        return Response.json([mockPoll("msg-1",),], { status: 200, },);
+      };
+
+      const state: PollState = { activeChat: "chat-1", messages: [mockMessage("msg-1",),], };
+      const pending = chatPollMethods.loadChatPolls!.call(state,);
+      const bMsg = mockMessage("msg-1",);
+      state.activeChat = "chat-2";
+      state.messages = [bMsg,];
+
+      gate.resolve();
+      await pending;
+
+      expect(fetchCalls[0]?.url,).toBe("/api/v1/chats/chat-1/polls",);
+      expect(bMsg.poll,).toBeUndefined();
+    });
   });
 
   describe("composer", () => {

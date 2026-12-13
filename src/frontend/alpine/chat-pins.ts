@@ -10,10 +10,6 @@ import type { ChatPinRow, ChatState, } from "./types";
 const log = rootLog.child({ module: "chat-pins", },);
 
 export const chatPins: Partial<ChatState> & ThisType<ChatState> = {
-  _pins: [] as ChatPinRow[],
-  _pinsLoading: false,
-  _pinsOpen: false,
-
   /**
    * @returns {void}
    */

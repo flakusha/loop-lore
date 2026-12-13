@@ -249,12 +249,20 @@ export function createProviderWizard(): ProviderWizardSlice {
     },
 
     async loadProviders(this: ProviderWizardScope,): Promise<void> {
-      this.wizard.providers = await listSetupProviders();
+      try {
+        this.wizard.providers = await listSetupProviders();
+      } catch (err) {
+        this.wizard.error = (err as Error).message || t("toasts.networkError",);
+      }
     },
 
     async loadSetupState(this: ProviderWizardScope,): Promise<void> {
-      const checks = await fetchSetupChecks();
-      this.wizard.setupHints = (checks ?? []).filter((c,) => !c.ok).map((c,) => c.hint ?? c.id);
+      try {
+        const checks = await fetchSetupChecks();
+        this.wizard.setupHints = checks.filter((c,) => !c.ok).map((c,) => c.hint ?? c.id);
+      } catch (err) {
+        this.wizard.error = (err as Error).message || t("toasts.networkError",);
+      }
     },
 
     async testConnection(this: ProviderWizardScope,): Promise<void> {

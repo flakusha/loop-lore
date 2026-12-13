@@ -109,3 +109,37 @@ test("discovery caches; refresh probes again", async () => {
   await refreshPythonDiscovery(options,);
   expect(probed,).toBe(2,);
 });
+
+test("concurrent first callers share one in-flight probe", async () => {
+  let probed = 0;
+  const options: PythonDiscoveryOptions = {
+    findBinary: () => "/usr/bin/python3",
+    probe: async (options,) => {
+      probed += 1;
+      return {
+        ok: true as const,
+        info: { version: "3.12.1", supported: true, },
+        provenance: {
+          binary: options.binary,
+          version: "3.12.1",
+          scriptDigest: "abc",
+          startedAt: "t",
+          durationMs: 1,
+          exitCode: 0,
+          timedOut: false,
+        },
+      };
+    },
+  };
+
+  const snapshots = await Promise.all([
+    discoverPython(options,),
+    discoverPython(options,),
+    discoverPython(options,),
+    discoverPython(options,),
+    discoverPython(options,),
+  ],);
+
+  expect(probed,).toBe(1,);
+  for (const snapshot of snapshots) { expect(snapshot,).toBe(snapshots[0],); }
+});

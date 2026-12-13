@@ -360,18 +360,51 @@ describe("provider connection wizard", () => {
     expect(wizard.wizard.providers.map((provider,) => provider.name),).toEqual(["openai",],);
   });
 
-  test("a failing setup-state fetch leaves the wizard usable", async () => {
+  test("a failing provider list keeps the prior providers and shows the error", async () => {
+    let listDown = false;
     handler = async (url: string,) => {
-      if (url === "/api/v1/setup/state") { throw new Error("network down",); }
-      return jsonResponse({ providers: [], },);
+      if (url === "/api/v1/admin/setup/providers") {
+        if (listDown) { return jsonResponse({ error: "Forbidden", }, 403,); }
+        return jsonResponse({ providers: [savedProvider,], },);
+      }
+
+      return jsonResponse({},);
+    };
+
+    const wizard = createProviderWizard();
+    await wizard.loadProviders();
+    expect(wizard.wizard.providers.map((provider,) => provider.name),).toEqual(["openai",],);
+
+    listDown = true;
+    await wizard.loadProviders();
+
+    expect(wizard.wizard.providers.map((provider,) => provider.name),).toEqual(["openai",],);
+    expect(wizard.wizard.error,).toBe("Forbidden",);
+  });
+
+  test("a failing setup-state fetch keeps the prior hints and shows the error", async () => {
+    let endpointDown = false;
+    handler = async (url: string,) => {
+      if (url === "/api/v1/setup/state") {
+        if (endpointDown) { throw new Error("network down",); }
+        return jsonResponse({
+          checks: [{ id: "provider.health", ok: false, hint: "No provider configured", },],
+        },);
+      }
+
+      return jsonResponse({},);
     };
 
     const wizard = createProviderWizard();
     wizard.openProviderWizard();
+    await wizard.loadSetupState();
+    expect(wizard.wizard.setupHints,).toEqual(["No provider configured",],);
 
+    endpointDown = true;
     await wizard.loadSetupState();
 
-    expect(wizard.wizard.setupHints,).toEqual([],);
+    expect(wizard.wizard.setupHints,).toEqual(["No provider configured",],);
+    expect(wizard.wizard.error,).toBe("network down",);
     expect(wizard.wizard.open,).toBe(true,);
     expect(renderedToasts(),).toHaveLength(0,);
   });
