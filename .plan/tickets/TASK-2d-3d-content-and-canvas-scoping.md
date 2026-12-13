@@ -56,3 +56,26 @@ Non-duplication rationale — existing tickets checked and why they do not cover
 - [ ] `TASK-3d-view-modes.md` gets an owning epic link (it currently states none) or is explicitly marked as superseded by the 3D epic rows.
 - [ ] The shipped 2D canvas behavior (`src/frontend/alpine/game-canvas/`, `src/components/chat/game-canvas.html`) is named in the 1.0.0 release notes as the 1.0.0 world-exploration surface, with no new 2D feature promised.
 - [ ] The release notes state that 1.0.0 ships no 3D content generation and no 3D scene graph.
+
+## Scoping (2026-12-13)
+
+Boundaries between the shipped 2D canvas and the sprite-world epic:
+
+- **Shipped 2D canvas = the 1.0.0 world surface.** The in-chat canvas
+  (`src/frontend/alpine/game-canvas/`, `src/components/chat/game-canvas.html`)
+  renders the extracted game state — a `grid` (width/height) with entities and
+  items placed at integer `x`/`y` cells (`src/validation/schemas.ts`,
+  `docs/spec/game-canvas.md`) — plus zone layers and click-to-move write-back.
+  1.0.0 ships this behavior as-is; no new 2D rendering feature is promised.
+- **The sprite-world epic extends that surface, it does not replace it.**
+  `epic-2d-sprite-world.md` adds the spatial data model on top of the grid
+  keys (`world_maps`, `map_zones`, `spawn_points`, `actor_snapshots` —
+  continuous `x`/`y` plus zone membership), the simulation tiers, the
+  procgen flow, and a shared battle-entrance rule table evaluated from both
+  the chat-initiated and the sprite-proximity path.
+- **Out of scope for 1.0.0.** The sprite-world epic stays `Not Started`: no
+  sprite pipeline, no NPC simulation tiers, no movement/prediction loop, no
+  parallax/floors, no procgen. The epic's own sub-epic sequencing starts with
+  the spatial layer and view-only map, and 1.0.0 does not start it.
+- **Relationship to 3D.** 3D display (phase A of `epic-3d-generation.md`) is
+  tier-gated and poster-first; the 2D canvas stays the fallback surface.
