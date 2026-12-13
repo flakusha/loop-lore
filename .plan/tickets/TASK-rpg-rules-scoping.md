@@ -3,7 +3,7 @@
 
 # TASK: RPG rules — 1.0.0 scoping
 
-**Status:** Not Started
+**Status:** Done
 **Priority:** medium
 **Effort:** Small
 **Type:** Task
@@ -11,6 +11,8 @@
 **Epic:** epic-rpg-patterns.md
 **Caveats:** Security: rule enforcement runs server-side; a chat message must never be able to grant itself a rule bypass. Authorization: per-world rule toggles are world-scoped and inherit the world's permission model — a user who cannot write the world cannot flip its rules. Parallelism: rule evaluation is read-only over world config plus character state. Partial failure: an unresolvable rule set must fail closed on enforcement (deny) and open on narration, never the reverse. Rollback: rules are data (world flags + a rule table), so a bad rule set is reverted by config, not by code. Stale state: the world rule flags are read per request; a cached rule decision must not outlive the world config version. Observability: denials are logged through the existing world-gate path (`src/rpg/service/world-gate.ts`).
 git issue: d088a37
+
+**Module path:** `src/rpg/ruleset.ts` (default ruleset module; aliases `src/rpg/rulesets.ts`, `src/rpg/rulesets/index.ts`, `src/rpg/rules.ts`, `src/rpg/default-ruleset.ts`).
 
 **Summary:**
 
