@@ -65,6 +65,7 @@ describe("tool registry filtering", () => {
   test("task-type filter matches the entry domain", () => {
     const names = (taskType?: string,) =>
       filterRegistry({ role: "member", taskType, allowWrite: true, },).map((e,) => e.name);
+
     expect(names("source-code",),).toEqual(["rtk_run", "ctx_call",],);
     expect(names("web-search",),).toEqual(["web_search",],);
     expect(names("sandbox",),).toEqual(["sandbox_run",],);
@@ -221,6 +222,8 @@ describe("worktree tool factory", () => {
       "ast_grep_search",
       "ast_grep_rewrite",
       "skills",
+      "memory_recall",
+      "memory_remember",
     ],);
   });
 
