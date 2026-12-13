@@ -37,6 +37,10 @@ mock.module("../src/cli/login", () => ({
     return { ok: true, data: {}, };
   },
 }),);
+
+mock.module("../src/services/backends", () => ({
+  preflight: async () => [{ id: "sqlite", status: "builtin", },],
+}),);
 // Loaded after the mocks above so the CLI sees injected seams, not real IO.
 
 const { main, } = await import("./lolo");

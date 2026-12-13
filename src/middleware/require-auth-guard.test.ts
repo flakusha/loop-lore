@@ -159,6 +159,28 @@ describe("isAllowlisted", () => {
     expect(isAllowlisted("GET", "/api/v1/worlds/abc", null,),).toBe(false,);
     expect(isAllowlisted("GET", "/api/v1/chats", null,),).toBe(false,);
   });
+
+  test("HEAD is authorized by the GET allowlist, never blanket-allowed", () => {
+    // Elysia dispatches HEAD to the GET handler (hooks included): a guarded
+    // GET must not become anonymously reachable through HEAD.
+    expect(isAllowlisted("HEAD", "/api/v1/chats/activity", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/api/v1/worlds/abc", null,),).toBe(false,);
+    expect(isAllowlisted("HEAD", "/health/live", null,),).toBe(true,);
+    expect(isAllowlisted("HEAD", "/.well-known/loop-lore/build-id", null,),).toBe(true,);
+  });
+
+  test("OPTIONS remains universally allowlisted", () => {
+    expect(isAllowlisted("OPTIONS", "/api/v1/chats/activity", null,),).toBe(true,);
+    expect(isAllowlisted("OPTIONS", "/api/worlds", null,),).toBe(true,);
+    expect(isAllowlisted("OPTIONS", "/api/admin/build-id/nope", null,),).toBe(true,);
+  });
+
+  test("admin build-id is exact — subpaths are not allowlisted", () => {
+    expect(isAllowlisted("GET", "/api/admin/build-id", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/admin/build-id/", null,),).toBe(true,);
+    expect(isAllowlisted("GET", "/api/admin/build-id/nope", null,),).toBe(false,);
+    expect(isAllowlisted("GET", "/api/admin/build-id/nope/", null,),).toBe(false,);
+  });
 });
 
 describe("matchesPluginRoutePath", () => {
@@ -189,6 +211,16 @@ describe("requireAuthGuard", () => {
 
   test("unauthenticated telemetry still passes", () => {
     expect(guardRes("POST", "/api/v1/telemetry/event", null, null,).allowed,).toBe(true,);
+  });
+
+  test("unauthenticated HEAD to a guarded GET is 401", () => {
+    const r = guardRes("HEAD", "/api/v1/chats/activity", null, null,);
+    expect(r.allowed,).toBe(false,);
+    expect(r.status,).toBe(401,);
+  });
+
+  test("unauthenticated HEAD to a public GET still passes", () => {
+    expect(guardRes("HEAD", "/health/live", null, null,).allowed,).toBe(true,);
   });
 });
 
@@ -249,6 +281,21 @@ describe("guard wired into the composed app", () => {
     const res = await app.handle(new Request("http://localhost/api/v1/auth/login", { method: "POST", },),);
     expect(res.status,).toBe(200,);
     expect(calls,).toBe(1,);
+  });
+
+  test("HEAD to a guarded GET is refused before the handler runs", async () => {
+    let calls = 0;
+    const app = new Elysia()
+      .derive(() => ({ userId: null, userRole: null, }))
+      .onBeforeHandle(requireAuthGuard as never,)
+      .get("/api/v1/chats/activity", () => {
+        calls += 1;
+        return { ok: true, };
+      },);
+
+    const res = await app.handle(new Request("http://localhost/api/v1/chats/activity", { method: "HEAD", },),);
+    expect(res.status,).toBe(401,);
+    expect(calls,).toBe(0,);
   });
 });
 

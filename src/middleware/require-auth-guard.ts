@@ -108,7 +108,7 @@ const PUBLIC_ENTRIES: readonly AllowEntry[] = [
   { method: "GET", prefix: "/nodeinfo/2.1", },
   { method: "GET", prefix: "/api/instance-state", },
   { method: "GET", prefix: "/.well-known/loop-lore/build-id", },
-  { method: "GET", prefix: "/api/admin/build-id", },
+  { method: "GET", prefix: "/api/admin/build-id", exact: true, },
 ];
 
 export const GUEST_READ_SHAPES: readonly (readonly string[])[] = [
@@ -283,14 +283,16 @@ function matchesAllowEntry(entry: AllowEntry, pathname: string,): boolean {
 }
 
 export function isAllowlisted(method: string, pathname: string, userRole: string | null,): boolean {
-  const upper = method.toUpperCase();
+  // Elysia's Bun adapter dispatches HEAD to the GET handler with full hooks;
+  // authorize HEAD by the GET allowlist instead of blanket-allowing it.
+  const upper = method.toUpperCase() === "HEAD" ? "GET" : method.toUpperCase();
 
   for (const entry of PUBLIC_ENTRIES) {
     if (upper !== entry.method) { continue; }
     if (matchesAllowEntry(entry, pathname,)) { return true; }
   }
 
-  if (upper === "OPTIONS" || upper === "HEAD") { return true; }
+  if (upper === "OPTIONS") { return true; }
 
   if (isNonApiGet(upper, pathname,)) { return true; }
 

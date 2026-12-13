@@ -703,7 +703,24 @@ async function runUninstall(parsed: UninstallCommand,): Promise<void> {
 
 async function runBackends(json: boolean, parsed: BackendsCommand,): Promise<void> {
   const { preflight, } = await import("../src/services/backends");
-  const report = preflight();
+  let config: ReturnType<typeof loadConfig> | undefined;
+  try {
+    config = loadConfig(process.cwd(),);
+  } catch {
+    // A broken config must not kill the read-only report; fall back to discovery.
+  }
+
+  const start = config?.generation?.autoStart;
+  const report = await preflight({
+    binaryPaths: {
+      "llama-server": start?.llamaCpp?.binaryPath,
+      "sd-server": start?.sdCpp?.binaryPath,
+      "llama-swap": start?.llamaSwap?.binaryPath,
+      honkbox: start?.honkbox?.binaryPath,
+    },
+    urls: start?.comfyui?.baseUrl ? { comfyui: start.comfyui.baseUrl, } : undefined,
+  },);
+
   if (json) {
     process.stdout.write(jsonStringifyOr({ backends: report, },) + "\n",);
   } else {
@@ -712,7 +729,10 @@ async function runBackends(json: boolean, parsed: BackendsCommand,): Promise<voi
     }
   }
 
-  if (parsed.strict && report.some((r,) => r.status === "missing")) {
+  if (
+    parsed.strict &&
+    report.some((r,) => r.status === "missing" || r.status === "unreachable" || r.status === "invalid-config")
+  ) {
     process.exitCode = 1;
     return;
   }
