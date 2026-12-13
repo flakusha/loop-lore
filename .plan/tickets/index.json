@@ -39137,6 +39137,19 @@
     "title": "coverage waivers for 3 modules below 80 floor",
     "type": "TASK"
   },
+  "TASK-COVERAGE-WAIVERS-STALE-DIFF-CHAT-PANELS-ENV-SCHEMA": {
+    "hash": "pending",
+    "extid": "TASK-COVERAGE-WAIVERS-STALE-DIFF-CHAT-PANELS-ENV-SCHEMA",
+    "type": "TASK",
+    "title": "Waive stale-diff coverage floors for chat-panels and env-schema",
+    "label": "task",
+    "priority": "low",
+    "epic": "",
+    "project": "",
+    "tags": [],
+    "source": ".plan/tickets/TASK-coverage-waivers-stale-diff-chat-panels-env-schema.md",
+    "status": "open"
+  },
   "TASK-CQRS-READ-MODELS-FOR-TUI-PARITY-TURN-ORDER-STORY-TURNS-CONTR": {
     "hash": "33f406b",
     "git_issue": "33f406b",
