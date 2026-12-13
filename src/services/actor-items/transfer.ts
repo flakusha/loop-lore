@@ -82,14 +82,21 @@ export async function transferItems(
         .execute();
     }
 
-    // Stack onto an existing identical target item, else insert.
-    const existing = await txDb
+    // Stack only onto a truly identical target (name/type plus the copied
+    // fields) — merging heterogenous stacks would silently drop the
+    // source value/weight/tags/metadata (BH3-07). JS equality so NULLs match.
+    const candidates = await txDb
       .selectFrom("actor_items",)
-      .select("id",)
+      .select(["id", "value", "weight", "tags", "metadata",],)
       .where("actor_id", "=", toActorId,)
       .where("name", "=", source.name,)
       .where("item_type", "=", source.item_type,)
-      .executeTakeFirst();
+      .execute();
+
+    const existing = candidates.find((c,) =>
+      c.value === source.value && c.weight === source.weight &&
+      c.tags === source.tags && c.metadata === source.metadata
+    );
 
     if (existing) {
       await txDb
