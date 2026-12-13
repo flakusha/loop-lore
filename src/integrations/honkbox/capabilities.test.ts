@@ -187,6 +187,61 @@ describe("parseHonkboxCapabilities", () => {
     expect(malformed.capabilities.scopes,).toBeUndefined();
   });
 
+  test("parses the H1 model_lifecycle descriptor verbatim, never synthesizing providers", () => {
+    const parsed = parseHonkboxCapabilities(capabilitiesDoc({
+      model_lifecycle: {
+        refresh: true,
+        delete: true,
+        unload: false,
+        fit: true,
+        downloads: { dry_run: true, resume: true, cancel: false, providers: ["hf", "direct", 42, "",], },
+        sharing: { dry_run: false, methods: [], consumers: [], },
+        future_field: 123,
+      },
+      future_top_level: { anything: true, },
+    },),);
+
+    expect(parsed.ok,).toBe(true,);
+    if (!parsed.ok) { return; }
+    expect(parsed.capabilities.modelLifecycle,).toEqual({
+      refresh: true,
+      delete: true,
+      unload: false,
+      fit: true,
+      downloads: { dryRun: true, resume: true, cancel: false, providers: ["hf", "direct",], },
+      sharing: { dryRun: false, methods: [], consumers: [], },
+    },);
+
+    expect(parsed.capabilities.modelLifecycle?.downloads.providers,).not.toContain("civitai",);
+  });
+
+  test("model_lifecycle defaults empty sections and stays absent on older servers", () => {
+    const absent = parseHonkboxCapabilities(capabilitiesDoc(),);
+    expect(absent.ok,).toBe(true,);
+    if (!absent.ok) { return; }
+    expect(absent.capabilities.modelLifecycle,).toBeUndefined();
+
+    const malformed = parseHonkboxCapabilities(capabilitiesDoc({ model_lifecycle: "lifecycle", },),);
+    expect(malformed.ok,).toBe(true,);
+    if (!malformed.ok) { return; }
+    expect(malformed.capabilities.modelLifecycle,).toBeUndefined();
+
+    const partial = parseHonkboxCapabilities(capabilitiesDoc({
+      model_lifecycle: { unload: true, downloads: "nope", },
+    },),);
+
+    expect(partial.ok,).toBe(true,);
+    if (!partial.ok) { return; }
+    expect(partial.capabilities.modelLifecycle,).toEqual({
+      refresh: false,
+      delete: false,
+      unload: true,
+      fit: false,
+      downloads: { dryRun: false, resume: false, cancel: false, providers: [], },
+      sharing: { dryRun: false, methods: [], consumers: [], },
+    },);
+  });
+
   test("mirrors the feature-on audio.cpp + decisions snapshot", () => {
     const parsed = parseHonkboxCapabilities(capabilitiesDoc({
       features: {

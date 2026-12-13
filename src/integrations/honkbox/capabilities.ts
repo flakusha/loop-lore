@@ -75,7 +75,8 @@ export type HonkboxCapabilityKey =
   | "auth"
   | "queue"
   | "openapi"
-  | "models";
+  | "models"
+  | "model_lifecycle";
 
 /** Server identity (`Capabilities::server`). */
 export interface HonkboxServerInfo {
@@ -213,6 +214,40 @@ export interface HonkboxQueue {
   readonly kinds: readonly HonkboxQueueKind[];
 }
 
+/** Download-acquisition surface (`Capabilities::model_lifecycle::downloads`).
+ * `providers` names only the byte-acquisition routes the running server
+ * actually advertises (e.g. `"hf"`/`"direct"`); planned providers such as
+ * Civitai must never appear here merely because an enum variant exists. */
+export interface HonkboxModelLifecycleDownloads {
+  readonly dryRun: boolean;
+  readonly resume: boolean;
+  readonly cancel: boolean;
+  readonly providers: readonly string[];
+}
+
+/** Local sharing/export surface (`Capabilities::model_lifecycle::sharing`).
+ * Empty `methods`/`consumers` means the running server has no export writer
+ * and advertises no sharing; loop-lore must not invent an export path. */
+export interface HonkboxModelLifecycleSharing {
+  readonly dryRun: boolean;
+  readonly methods: readonly string[];
+  readonly consumers: readonly string[];
+}
+
+/** Server-side model lifecycle (`Capabilities::model_lifecycle`, PLAN H1):
+ * per-operation advertisement derived from the running server routes/policy,
+ * not one global boolean. Absent on older servers, which only know the
+ * legacy `models` path. All fields parse defensively (absent/non-boolean is
+ * false, absent/non-array is empty); unknown additive fields are ignored. */
+export interface HonkboxModelLifecycle {
+  readonly refresh: boolean;
+  readonly delete: boolean;
+  readonly unload: boolean;
+  readonly fit: boolean;
+  readonly downloads: HonkboxModelLifecycleDownloads;
+  readonly sharing: HonkboxModelLifecycleSharing;
+}
+
 /** Parsed, non-secret honkbox capabilities descriptor. */
 export interface HonkboxCapabilities {
   readonly apiVersion: string;
@@ -223,6 +258,7 @@ export interface HonkboxCapabilities {
   readonly auth: HonkboxAuth;
   readonly scopes?: HonkboxScopes;
   readonly queue: HonkboxQueue;
+  readonly modelLifecycle?: HonkboxModelLifecycle;
   /** Image-ops descriptor; `mattingAvailable` mirrors the sidecar liveness flag. */
   readonly imageOps?: { readonly ops: readonly string[]; readonly mattingAvailable: boolean };
   readonly tools?: {
@@ -733,6 +769,9 @@ export function parseHonkboxCapabilities(
   const mesh = asRecord(doc.mesh,);
   const signedUrls = asRecord(doc.signed_urls,);
   const licenses = asRecord(doc.licenses,);
+  const modelLifecycle = asRecord(doc.model_lifecycle,);
+  const lifecycleDownloads = asRecord(modelLifecycle?.downloads,);
+  const lifecycleSharing = asRecord(modelLifecycle?.sharing,);
 
   return {
     ok: true,
@@ -884,6 +923,27 @@ export function parseHonkboxCapabilities(
                 ...(attributionText ? { attributionText, } : {}),
               };
             },),
+          },
+        }
+        : {}),
+      ...(modelLifecycle
+        ? {
+          modelLifecycle: {
+            refresh: asBool(modelLifecycle.refresh,),
+            delete: asBool(modelLifecycle.delete,),
+            unload: asBool(modelLifecycle.unload,),
+            fit: asBool(modelLifecycle.fit,),
+            downloads: {
+              dryRun: asBool(lifecycleDownloads?.dry_run,),
+              resume: asBool(lifecycleDownloads?.resume,),
+              cancel: asBool(lifecycleDownloads?.cancel,),
+              providers: asStringArray(lifecycleDownloads?.providers,),
+            },
+            sharing: {
+              dryRun: asBool(lifecycleSharing?.dry_run,),
+              methods: asStringArray(lifecycleSharing?.methods,),
+              consumers: asStringArray(lifecycleSharing?.consumers,),
+            },
           },
         }
         : {}),
