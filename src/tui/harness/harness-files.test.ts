@@ -448,6 +448,7 @@ describe("loadSandboxFileContent", () => {
       query: "notes ?.md",
       method: "GET",
     },);
+
     expect(result,).toEqual({ ok: true, data: { path: "notes ?.md", text: "hello", truncated: false, }, },);
   });
 });

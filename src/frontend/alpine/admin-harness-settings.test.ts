@@ -210,6 +210,7 @@ describe("buildProfileRows", () => {
     const fallback = { path: "", text: "", truncated: false, };
     expect(parseOr(HarnessSandboxFileReadSchema, { path: "a.txt", text: "hi", truncated: true, }, fallback,),)
       .toEqual({ path: "a.txt", text: "hi", truncated: true, },);
+
     expect(parseOr(HarnessSandboxFileReadSchema, { path: "a.txt", text: 1, truncated: true, }, fallback,),)
       .toEqual(fallback,);
   });
