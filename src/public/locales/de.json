@@ -2607,7 +2607,8 @@
       "lastRun": "Last run",
       "yourPendingAsks": "Your pending harness asks",
       "memberNote": "Global harness queue/runs require admin access.",
-      "idleHint": "Open or refresh to load harness status."
+      "idleHint": "Open or refresh to load harness status.",
+      "openAdmin": "Open harness admin"
     }
   },
   "branches": {
@@ -3013,7 +3014,14 @@
     "finishedAt": "Finished {at}",
     "resultMessageId": "Result message {id}",
     "streamRun": "Live: {profile} · {result}",
-    "streamJobs": "Live: {count} pending asks"
+    "streamJobs": "Live: {count} pending asks",
+    "statusAll": "All statuses",
+    "interrupt": "Interrupt",
+    "invalidPriority": "Priority must be an integer.",
+    "priorityUpdated": "Priority updated.",
+    "priorityFailed": "Failed to update the turn priority.",
+    "interrupted": "Turn interrupted.",
+    "interruptFailed": "Failed to interrupt the turn."
   },
   "gameCanvas": {
     "analysis": "Moved: {moved} · Added: {added} · Removed: {removed}",

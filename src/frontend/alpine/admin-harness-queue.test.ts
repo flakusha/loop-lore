@@ -10,12 +10,15 @@ import type { ApiFetchMock, } from "../tests/test-types";
 import {
   buildHarnessQueueEnqueuePayload,
   canCancelHarnessQueueTurn,
+  canInterruptHarnessQueueTurn,
+  canPrioritiseHarnessQueueTurn,
   createAdminHarnessQueue,
   formatHarnessQueueDetails,
   formatProfileOccupancy,
   formatSharedAdmission,
   harnessQueueErrorMessage,
   type HarnessQueueTurn,
+  parseHarnessQueuePriority,
   toHarnessQueueRow,
 } from "./admin-harness-queue";
 import {
@@ -454,6 +457,141 @@ test("cancel keeps a 409 conflict as an error state", async () => {
     expect(calls,).toHaveLength(1,);
     expect(state.error,).toBe("only a queued turn can be cancelled",);
     expect(state.cancellingId,).toBe(null,);
+  },);
+});
+
+test("priority edit and interrupt are offered only in their valid states", () => {
+  expect(canPrioritiseHarnessQueueTurn(queued("qf-guard-prio",),),).toBe(true,);
+  expect(canInterruptHarnessQueueTurn({ ...queued("qf-guard-int",), status: "running", },),).toBe(true,);
+  for (const status of ["running", "completed", "failed", "cancelled",] as const) {
+    expect(canPrioritiseHarnessQueueTurn({ ...queued("qf-guard-prio2",), status, },),).toBe(false,);
+  }
+
+  for (const status of ["queued", "completed", "failed", "cancelled",] as const) {
+    expect(canInterruptHarnessQueueTurn({ ...queued("qf-guard-int2",), status, },),).toBe(false,);
+  }
+
+  expect(parseHarnessQueuePriority(" 3 ",),).toBe(3,);
+  expect(parseHarnessQueuePriority("-1",),).toBe(-1,);
+  expect(parseHarnessQueuePriority("",),).toBe(null,);
+  expect(parseHarnessQueuePriority("2.5",),).toBe(null,);
+  expect(parseHarnessQueuePriority("soon",),).toBe(null,);
+});
+
+test("load composes the status filter with the limit", async () => {
+  await withFetch(async () => Response.json({ items: [], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.statusFilter = "running";
+    await state.load();
+    expect(calls.map((call,) => call.url),).toEqual([
+      "/api/v1/harness/queue?limit=200&status=running",
+    ],);
+  },);
+});
+
+test("setPriority posts the integer priority and reloads", async () => {
+  await withFetch(async (url,) =>
+    url.includes("/turns/",)
+      ? Response.json({ ok: true, },)
+      : Response.json({ items: [], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [queued("qf-prio-1",),];
+    await state.setPriority("qf-prio-1", " 7 ",);
+    expect(calls.map((call,) => call.url),).toEqual([
+      "/api/v1/harness/queue/turns/qf-prio-1/priority",
+      "/api/v1/harness/queue?limit=200",
+    ],);
+
+    expect(JSON.parse(String(calls[0]!.opts?.body,),),).toEqual({ priority: 7, },);
+    expect(state.message,).toBe("Priority updated.",);
+    expect(state.actingId,).toBe(null,);
+  },);
+});
+
+test("setPriority refuses invalid input and non-queued turns without a request", async () => {
+  await withFetch(async () => {
+    throw new Error("should not be called",);
+  }, async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [queued("qf-prio-invalid",),];
+    await state.setPriority("qf-prio-invalid", "high",);
+    expect(calls,).toEqual([],);
+    expect(state.error,).toBe("Priority must be an integer.",);
+
+    state.rows = [{ ...queued("qf-prio-running",), status: "running", },];
+    await state.setPriority("qf-prio-running", "3",);
+    expect(calls,).toEqual([],);
+  },);
+});
+
+test("setPriority keeps a 409 conflict visible", async () => {
+  await withFetch(async () => {
+    throw Object.assign(new Error("Conflict",), {
+      status: 409,
+      body: { message: "only a queued turn can be reprioritised", },
+    },);
+  }, async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [queued("qf-prio-conflict",),];
+    await state.setPriority("qf-prio-conflict", "3",);
+    expect(calls,).toHaveLength(1,);
+    expect(state.error,).toBe("only a queued turn can be reprioritised",);
+    expect(state.actingId,).toBe(null,);
+  },);
+});
+
+test("interrupt posts to the turn route and reloads", async () => {
+  await withFetch(async (url,) =>
+    url.includes("/turns/",)
+      ? Response.json({ ok: true, },)
+      : Response.json({ items: [], },), async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [{ ...queued("qf-int-1",), status: "running", },];
+    await state.interrupt("qf-int-1",);
+    expect(calls.map((call,) => call.url),).toEqual([
+      "/api/v1/harness/queue/turns/qf-int-1/interrupt",
+      "/api/v1/harness/queue?limit=200",
+    ],);
+
+    expect(state.message,).toBe("Turn interrupted.",);
+    expect(state.actingId,).toBe(null,);
+  },);
+});
+
+test("interrupt refuses a queued turn without a request and keeps 404 visible", async () => {
+  await withFetch(async () => {
+    throw new Error("should not be called",);
+  }, async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [queued("qf-int-queued",),];
+    await state.interrupt("qf-int-queued",);
+    expect(calls,).toEqual([],);
+  },);
+
+  await withFetch(async () => {
+    throw Object.assign(new Error("Not Found",), {
+      status: 404,
+      body: { message: 'Queue turn "qf-int-gone" not found', },
+    },);
+  }, async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [{ ...queued("qf-int-gone",), status: "running", },];
+    await state.interrupt("qf-int-gone",);
+    expect(calls,).toHaveLength(1,);
+    expect(state.error,).toBe('Queue turn "qf-int-gone" not found',);
+    expect(state.actingId,).toBe(null,);
+  },);
+});
+
+test("interrupt maps 403 to the neutral permission message", async () => {
+  await withFetch(async () => {
+    throw Object.assign(new Error("Forbidden",), { status: 403, },);
+  }, async (calls,) => {
+    const state = createAdminHarnessQueue();
+    state.rows = [{ ...queued("qf-int-forbidden",), status: "running", },];
+    await state.interrupt("qf-int-forbidden",);
+    expect(calls,).toHaveLength(1,);
+    expect(state.error,).toBe("You do not have permission to use the harness queue.",);
   },);
 });
 

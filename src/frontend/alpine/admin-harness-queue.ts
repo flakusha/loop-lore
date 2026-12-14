@@ -10,11 +10,14 @@
  *   GET  /api/v1/harness/queue — list turns
  *   POST /api/v1/harness/queue — enqueue one turn
  *   POST /api/v1/harness/queue/turns/:id/cancel — cancel a QUEUED turn
+ *   POST /api/v1/harness/queue/turns/:id/priority — set a QUEUED turn's priority
+ *   POST /api/v1/harness/queue/turns/:id/interrupt — interrupt a RUNNING turn
  *
- * Only `queued` turns may be cancelled: a running turn has a live harness
- * process behind it and the backend refuses (no interrupt seam), so the panel
- * never sends that request. 401/403 are ordinary states on this admin page and
- * render as messages rather than crashing the panel.
+ * Only `queued` turns may be cancelled/reprioritised and only `running`
+ * turns may be interrupted; the route remains the authority (a turn that
+ * changed state since load answers 409, surfaced as the error message).
+ * 401/403 are ordinary states on this admin page and render as messages
+ * rather than crashing the panel.
  */
 import { type Static, } from "@sinclair/typebox";
 import { safeResponseJson, } from "../../utils";
@@ -149,6 +152,41 @@ export function canCancelHarnessQueueTurn(row: HarnessQueueTurn,): boolean {
   return row.status === "queued";
 }
 
+/**
+ * Whether the panel may offer priority edit for a row (queued only; the
+ * route refuses other states with 409).
+ * @param row - the listed turn
+ * @returns true only for a queued turn
+ */
+export function canPrioritiseHarnessQueueTurn(row: HarnessQueueTurn,): boolean {
+  return row.status === "queued";
+}
+
+/**
+ * Whether the panel may offer interrupt for a row (running only; the route
+ * refuses other states with 409).
+ * @param row - the listed turn
+ * @returns true only for a running turn
+ */
+export function canInterruptHarnessQueueTurn(row: HarnessQueueTurn,): boolean {
+  return row.status === "running";
+}
+
+/**
+ * Parse a priority edit input (the route body is an integer).
+ * @param raw - the input's raw text
+ * @returns the integer, or null when blank/non-integer
+ */
+export function parseHarnessQueuePriority(raw: string,): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") { return null; }
+  const value = Number(trimmed,);
+  return Number.isInteger(value,) ? value : null;
+}
+
+/** Queue statuses the status filter may send ("" = no filter). */
+export const HARNESS_QUEUE_STATUSES = ["queued", "running", "completed", "failed", "cancelled",] as const;
+
 /** The enqueue form, bound field-for-field by the panel partial. */
 export interface HarnessQueueEnqueueForm {
   profile: string;
@@ -267,6 +305,10 @@ export interface AdminHarnessQueueState {
   loading: boolean;
   submitting: boolean;
   cancellingId: string | null;
+  /** Turn id with a priority/interrupt request in flight (null when idle). */
+  actingId: string | null;
+  /** Status filter for the list load ("" = all statuses). */
+  statusFilter: string;
   error: string;
   message: string;
   profile: string;
@@ -287,8 +329,16 @@ export interface AdminHarnessQueueState {
   enqueue(): Promise<void>;
   /** Cancel one queued turn. */
   cancel(id: string,): Promise<void>;
+  /** Set one queued turn's priority from its edit input text. */
+  setPriority(id: string, raw: string,): Promise<void>;
+  /** Interrupt one running turn. */
+  interrupt(id: string,): Promise<void>;
   /** Whether the cancel control is offered for a row. */
   canCancel(row: HarnessQueueTurn,): boolean;
+  /** Whether the priority edit is offered for a row. */
+  canPrioritise(row: HarnessQueueTurn,): boolean;
+  /** Whether the interrupt control is offered for a row. */
+  canInterrupt(row: HarnessQueueTurn,): boolean;
   /** Alpine teardown hook — closes the SSE tail when the tab hides the panel. */
   destroy(): void;
 }
@@ -308,6 +358,8 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
     loading: false,
     submitting: false,
     cancellingId: null,
+    actingId: null,
+    statusFilter: "",
     error: "",
     message: "",
     profile: "",
@@ -331,7 +383,11 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
       this.loading = true;
       this.error = "";
       try {
-        const res = await apiFetch("/api/v1/harness/queue?limit=200", {
+        const statusQuery = (HARNESS_QUEUE_STATUSES as readonly string[]).includes(this.statusFilter,)
+          ? `&status=${this.statusFilter}`
+          : "";
+
+        const res = await apiFetch(`/api/v1/harness/queue?limit=200${statusQuery}`, {
           headers: { Accept: "application/json", },
         },);
 
@@ -410,12 +466,71 @@ export function createAdminHarnessQueue(): AdminHarnessQueueState {
       }
     },
 
+    async setPriority(id: string, raw: string,) {
+      const row = this.rows.find((candidate,) => candidate.id === id);
+      if (!row || !canPrioritiseHarnessQueueTurn(row,) || this.actingId !== null) { return; }
+
+      const priority = parseHarnessQueuePriority(raw,);
+      if (priority === null) {
+        this.error = t("harnessQueue.invalidPriority",);
+        return;
+      }
+
+      this.actingId = id;
+      this.error = "";
+      this.message = "";
+      try {
+        await apiFetch(`/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/priority`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json", },
+          body: jsonBody({ priority, },),
+        },);
+
+        this.message = t("harnessQueue.priorityUpdated",);
+        await this.load();
+      } catch (error) {
+        this.error = harnessQueueErrorMessage(error, "harnessQueue.priorityFailed",);
+      } finally {
+        this.actingId = null;
+      }
+    },
+
+    async interrupt(id: string,) {
+      const row = this.rows.find((candidate,) => candidate.id === id);
+      if (!row || !canInterruptHarnessQueueTurn(row,) || this.actingId !== null) { return; }
+
+      this.actingId = id;
+      this.error = "";
+      this.message = "";
+      try {
+        await apiFetch(`/api/v1/harness/queue/turns/${encodeURIComponent(id,)}/interrupt`, {
+          method: "POST",
+          headers: { Accept: "application/json", },
+        },);
+
+        this.message = t("harnessQueue.interrupted",);
+        await this.load();
+      } catch (error) {
+        this.error = harnessQueueErrorMessage(error, "harnessQueue.interruptFailed",);
+      } finally {
+        this.actingId = null;
+      }
+    },
+
     destroy() {
       disconnectHarnessStream(this,);
     },
 
     canCancel(row: HarnessQueueTurn,) {
       return canCancelHarnessQueueTurn(row,);
+    },
+
+    canPrioritise(row: HarnessQueueTurn,) {
+      return canPrioritiseHarnessQueueTurn(row,);
+    },
+
+    canInterrupt(row: HarnessQueueTurn,) {
+      return canInterruptHarnessQueueTurn(row,);
     },
   };
 }
