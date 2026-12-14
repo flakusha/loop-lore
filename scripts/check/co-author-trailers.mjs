@@ -36,7 +36,7 @@ const CO_AUTHOR_RE = /^[ \t]*co-authored-by:[ \t]*(.+?)[ \t]*$/i;
 // banner on stdout, so banner lines are dropped before parsing.
 const GIWT = path.join(PROJECT_ROOT, "node_modules", "giwt", "src", "cli.ts",);
 
-function stripBanner(text,) {
+export function stripBanner(text,) {
   return text.split("\n",).filter((line,) => !line.startsWith("Run record:",)).join("\n",);
 }
 
@@ -94,7 +94,7 @@ function collectCommits(range,) {
   return parseRecords(new TextDecoder().decode(proc.stdout,),);
 }
 
-function parseRecords(raw,) {
+export function parseRecords(raw,) {
   // Strip the SOH (\x01) prefix `git log` adds per record, keeping the control
   // character out of a regex literal (no-control-regex).
   const stripRecordPrefix = (r,) => r.startsWith("\x01",) ? r.slice(1,) : r;
