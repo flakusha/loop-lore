@@ -77,7 +77,7 @@ function controlledFactory(): {
   cancelCount: () => number;
 } {
   const prompts: string[] = [];
-  const gates: Array<() => void> = [];
+  const gates: Array<(value: HarnessTurnResult,) => void> = [];
   let cancels = 0;
   const result: HarnessTurnResult = {
     text: "controlled ok",

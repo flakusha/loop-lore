@@ -27,6 +27,7 @@ import {
   HarnessQueueEnqueueRequest,
   HarnessQueueEnqueueResponse,
   HarnessQueueResponse,
+  HarnessQueueTurnStatusSchema,
   HarnessReportRowSchema,
   HarnessReportsNullable,
   HarnessReportsResponse,
@@ -108,6 +109,14 @@ const baseTurn = {
 };
 
 describe("admin harness turn-queue schemas", () => {
+  it("HarnessQueueTurnStatusSchema accepts known statuses only", () => {
+    for (const status of ["queued", "running", "completed", "failed", "cancelled",]) {
+      expect(Value.Check(HarnessQueueTurnStatusSchema, status,),).toBe(true,);
+    }
+    expect(Value.Check(HarnessQueueTurnStatusSchema, "moribund",),).toBe(false,);
+    expect(Value.Check(HarnessQueueTurnStatusSchema, "",),).toBe(false,);
+  });
+
   it("HarnessQueuedTurnSchema accepts every lifecycle arm", () => {
     expect(Value.Check(HarnessQueuedTurnSchema, { ...baseTurn, status: "queued", },),).toBe(true,);
     expect(
