@@ -232,6 +232,7 @@
                 <input
                   type="number"
                   step="1"
+                  :value="row.priority"
                   :id="'harness-queue-priority-' + row.id"
                   :aria-label="t('harnessQueue.priority')"
                   style="width: 64px; font-size: 12px"
@@ -245,6 +246,13 @@
                 >
                   {{{t("harnessQueue.priority")}}}
                 </button>
+              </span>
+              <span
+                x-show="!canPrioritise(row)"
+                x-text="row.priority"
+                :aria-label="t('harnessQueue.priority')"
+                data-testid="harness-queue-priority-value"
+              >
               </span>
               <button
                 x-show="canInterrupt(row)"

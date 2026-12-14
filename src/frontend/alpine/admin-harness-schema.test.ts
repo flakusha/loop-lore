@@ -106,6 +106,7 @@ const baseTurn = {
   chatId: "chat-1",
   actorId: "actor-1",
   createdAt: "2026-01-01T00:00:00.000Z",
+  priority: 7,
 };
 
 describe("admin harness turn-queue schemas", () => {
@@ -150,6 +151,7 @@ describe("admin harness turn-queue schemas", () => {
     expect(Value.Check(HarnessQueuedTurnSchema, { ...baseTurn, status: "moribund", },),).toBe(false,);
     // Mistyped per-state fields.
     expect(Value.Check(HarnessQueuedTurnSchema, { ...baseTurn, status: "running", startedAt: 42, },),).toBe(false,);
+    expect(Value.Check(HarnessQueuedTurnSchema, { ...baseTurn, status: "queued", priority: 1.5, },),).toBe(false,);
     expect(Value.Check(HarnessQueuedTurnSchema, {
       ...baseTurn,
       status: "completed",

@@ -132,8 +132,19 @@ function hit(role: string | null, method: string, path: string, body?: unknown,)
 }
 
 /** A one-turn enqueue body against the fixture chat. */
-function bodyWith(prompt: string,): { turns: { profile: string; prompt: string; chatId: string; actorId: string }[] } {
-  return { turns: [{ profile: "omp", prompt, chatId: CHAT_ID, actorId: ACTOR_ID, },], };
+function bodyWith(
+  prompt: string,
+  priority?: number,
+): { turns: { profile: string; prompt: string; chatId: string; actorId: string; priority?: number }[] } {
+  return {
+    turns: [{
+      profile: "omp",
+      prompt,
+      chatId: CHAT_ID,
+      actorId: ACTOR_ID,
+      ...(priority === undefined ? {} : { priority, }),
+    },],
+  };
 }
 
 /** One macro-task turn: flushes the claim chain (microtasks) exactly once. */
@@ -241,7 +252,7 @@ describe("harnessQueueRoutes", () => {
       const stub = stubDispatch();
       composeQueue(stub.dispatch,);
 
-      const res = await hit("admin", "POST", "/api/v1/harness/queue", bodyWith("listed",),);
+      const res = await hit("admin", "POST", "/api/v1/harness/queue", bodyWith("listed", 7,),);
       expect(res.status,).toBe(200,);
       const enqueued = await res.json() as { batchId: string; turnIds: string[] };
       expect(enqueued.turnIds,).toHaveLength(1,);
@@ -257,7 +268,7 @@ describe("harnessQueueRoutes", () => {
       const list = await hit("admin", "GET", "/api/v1/harness/queue",);
       expect(list.status,).toBe(200,);
       const { items, } = await list.json() as {
-        items: { id: string; status: string; profile: string; batchId: string }[];
+        items: { id: string; status: string; profile: string; batchId: string; priority: number }[];
       };
 
       expect(items,).toHaveLength(1,);
@@ -266,6 +277,7 @@ describe("harnessQueueRoutes", () => {
         status: "running",
         profile: "omp",
         batchId: enqueued.batchId,
+        priority: 7,
       },);
     });
 

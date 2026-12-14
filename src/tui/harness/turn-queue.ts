@@ -20,8 +20,6 @@ export const INTERRUPT_KEY = "X";
 /** Key that opens the enqueue prompt from the queue pane. */
 export const ENQUEUE_KEY = "n";
 const MAX_VISIBLE = 5;
-/** The fixed bump ladder — small positive integers the enqueue form accepts too. */
-const PRIORITY_STEPS = [1, 2, 3,] as const;
 const MAX_PROMPT_PREVIEW = 40;
 
 /**
@@ -37,9 +35,9 @@ export function formatQueuedTurn(turn: QueuedTurn,): string {
 
   const detail = turn.status === "failed" ? `  ${turn.errorCode}` : "";
 
-  return `{cyan-fg}${turn.status}{/cyan-fg}  ${escapeMarkup(turn.profile,)}  ${escapeMarkup(preview,)}${
-    escapeMarkup(detail,)
-  }`;
+  return `{cyan-fg}${turn.status}{/cyan-fg}  ${escapeMarkup(turn.profile,)}  prio ${turn.priority}  ${
+    escapeMarkup(preview,)
+  }${escapeMarkup(detail,)}`;
 }
 
 /** The queued turns plus the operator's cancel key. */
@@ -49,6 +47,8 @@ export class TurnQueue {
   private error: string | null = null;
   /** True while a queue POST (cancel/priority/interrupt) is in flight — a second keypress must not re-post it. */
   private acting = false;
+  /** Monotonic load generation; only the newest load may commit its rows. */
+  private loadSeq = 0;
   private readonly menu: MenuList;
 
   constructor() {
@@ -84,7 +84,9 @@ export class TurnQueue {
    * @throws never — a failure lands on the rendered message
    */
   async load(sessionToken: string | undefined,): Promise<void> {
+    const seq = ++this.loadSeq;
     const result = await loadQueue(sessionToken,);
+    if (seq !== this.loadSeq) { return; }
     if (!result.ok) {
       this.items = [];
       this.error = result.error;
@@ -116,11 +118,12 @@ export class TurnQueue {
   }
 
   /**
-   * Bump the highlighted queued turn's priority by one step, then reload.
+   * Set the highlighted queued turn's priority to an exact integer, then reload.
    * @param sessionToken - admin session token
+   * @param priority - the exact server priority to store
    * @throws never — a refusal lands on the rendered message
    */
-  async bumpPriority(sessionToken: string | undefined,): Promise<void> {
+  async setPriority(sessionToken: string | undefined, priority: number,): Promise<void> {
     const target = this.highlighted();
     if (!target || this.acting) { return; }
     if (target.status !== "queued") {
@@ -128,20 +131,18 @@ export class TurnQueue {
       return;
     }
 
-    await this.act(sessionToken, () => setQueueTurnPriority(target.id, this.nextPriorityStep(), sessionToken,),);
+    await this.act(sessionToken, () => setQueueTurnPriority(target.id, priority, sessionToken,),);
   }
 
   /**
-   * The wire rows do not carry priority, so the bump cycles a fixed ladder
-   * (the same integers the enqueue form accepts) instead of a relative step.
+   * Bump the highlighted queued turn from its current server priority, then reload.
+   * @param sessionToken - admin session token
+   * @throws never — a refusal lands on the rendered message
    */
-  private priorityStep = 0;
-
-  /** @returns the next value on the bump ladder, wrapping to the start */
-  private nextPriorityStep(): number {
-    const step = PRIORITY_STEPS[this.priorityStep % PRIORITY_STEPS.length]!;
-    this.priorityStep++;
-    return step;
+  async bumpPriority(sessionToken: string | undefined,): Promise<void> {
+    const target = this.highlighted();
+    if (!target) { return; }
+    await this.setPriority(sessionToken, target.priority + 1,);
   }
 
   /**

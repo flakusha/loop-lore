@@ -365,6 +365,8 @@ const HarnessQueueTurnBaseFields = {
   chatId: Type.String({},),
   actorId: Type.String({},),
   createdAt: Type.String({},),
+  /** Stored scheduling priority (higher claims first). */
+  priority: Type.Integer({},),
   /** Requested reasoning-effort level; absent = the harness's own default. */
   effort: Type.Optional(HarnessEffortLevelSchema,),
 } as const;

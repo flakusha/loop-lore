@@ -42,6 +42,8 @@ export interface HarnessQueueTurn {
   chatId: string;
   actorId: string;
   createdAt: string;
+  /** Stored scheduling priority from the server (higher claims first). */
+  priority: number;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   /** The dispatch refusal vocabulary (`harness_disabled` …) — failed turns only. */
   errorCode?: string;
@@ -78,6 +80,7 @@ export function toHarnessQueueRow(item: QueuedTurn,): HarnessQueueTurn {
     chatId: item.chatId,
     actorId: item.actorId,
     createdAt: item.createdAt,
+    priority: item.priority,
     status: item.status,
     details: "",
   };

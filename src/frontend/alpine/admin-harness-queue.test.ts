@@ -64,6 +64,7 @@ function queued(id: string,): HarnessQueueTurn {
     chatId: `chat-${id}`,
     actorId: `actor-${id}`,
     createdAt: "2026-11-22 10:00:00",
+    priority: 0,
     status: "queued",
     details: "",
   };
@@ -144,14 +145,18 @@ test("cancel is offered only for queued turns", () => {
 });
 
 test("load lists turns from the read route", async () => {
-  await withFetch(async () => Response.json({ items: [queued("qf-load-1",),], },), async (calls,) => {
-    const state = createAdminHarnessQueue();
-    await state.init();
-    expect(calls.map((call,) => call.url),).toEqual(["/api/v1/harness/queue?limit=200",],);
-    expect(state.rows.map((row,) => row.id),).toEqual(["qf-load-1",],);
-    expect(state.error,).toBe("",);
-    expect(state.loading,).toBe(false,);
-  },);
+  await withFetch(
+    async () => Response.json({ items: [{ ...queued("qf-load-1",), priority: 7, },], },),
+    async (calls,) => {
+      const state = createAdminHarnessQueue();
+      await state.init();
+      expect(calls.map((call,) => call.url),).toEqual(["/api/v1/harness/queue?limit=200",],);
+      expect(state.rows.map((row,) => row.id),).toEqual(["qf-load-1",],);
+      expect(state.rows[0]!.priority,).toBe(7,);
+      expect(state.error,).toBe("",);
+      expect(state.loading,).toBe(false,);
+    },
+  );
 });
 
 test("load reports an unexpected response shape instead of an empty table", async () => {
@@ -851,9 +856,11 @@ test("gap: queue row + formatters cover new exports", () => {
     chatId: "chat",
     actorId: "actor",
     createdAt: "2026-12-07T00:00:00.000Z",
+    priority: 7,
   };
 
   const queuedRow = toHarnessQueueRow({ ...base, status: "queued", },);
+  expect(queuedRow.priority,).toBe(7,);
   expect(queuedRow.details,).toBe("",);
   expect(formatHarnessQueueDetails(queuedRow,),).toBe("",);
   const completed = toHarnessQueueRow({

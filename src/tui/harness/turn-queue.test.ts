@@ -22,6 +22,7 @@ const QUEUED: QueuedTurn = {
   chatId: "chat-1",
   actorId: "actor-1",
   createdAt: "2026-01-01T00:00:00.000Z",
+  priority: 6,
   status: "queued",
 };
 
@@ -223,7 +224,7 @@ describe("enqueueQueueTurn", () => {
 });
 
 describe("TurnQueue priority + interrupt", () => {
-  it("bump posts the highlighted queued id with the next ladder value, then reloads", async () => {
+  it("bump posts the highlighted queued id with its current priority plus one, then reloads", async () => {
     route({ items: [QUEUED,], },);
     const posts = routeDecision({ ok: true, },);
     const queue = new TurnQueue();
@@ -233,6 +234,54 @@ describe("TurnQueue priority + interrupt", () => {
 
     expect(posts[0],).toEqual({ path: "/api/v1/harness/queue/turns/turn-1/priority", method: "POST", },);
     expect(queue.render(60, true,),).toBeDefined();
+  });
+
+  it("setPriority posts an arbitrary non-ladder integer for the highlighted turn", async () => {
+    route({ items: [QUEUED,], },);
+    const bodies: string[] = [];
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit,) => {
+      bodies.push(String(init?.body ?? "",),);
+      return new Response(JSON.stringify({ ok: true, },), {
+        status: 200,
+        headers: { "Content-Type": "application/json", },
+      },);
+    }) as unknown as typeof fetch;
+
+    const queue = new TurnQueue();
+
+    await queue.load("tok",);
+    await queue.setPriority("tok", 7,);
+
+    expect(bodies,).toEqual([JSON.stringify({ priority: 7, },),],);
+    expect(queue.getItems()[0],).toMatchObject({ id: "turn-1", priority: 6, },);
+  });
+
+  it("a stale load cannot overwrite a newer load", async () => {
+    const { promise: gate, resolve: release, } = Promise.withResolvers<void>();
+    let calls = 0;
+    setFetch(
+      (async () => {
+        calls++;
+        const mine = calls;
+        if (mine === 1) { await gate; }
+        return {
+          ok: true,
+          data: { items: [{ ...QUEUED, id: mine === 1 ? "stale" : "newer", },], },
+          status: 200,
+          headers: new Headers(),
+        } as FetchResult<unknown>;
+      }) as Parameters<typeof setFetch>[0],
+    );
+
+    const queue = new TurnQueue();
+
+    const first = queue.load("tok",);
+    await queue.load("tok",);
+    expect(queue.getItems()[0]?.id,).toBe("newer",);
+
+    release();
+    await first;
+    expect(queue.getItems()[0]?.id,).toBe("newer",);
   });
 
   it("bump refuses a running turn without posting", async () => {
@@ -310,6 +359,7 @@ describe("TurnQueue render", () => {
 
     expect(rows,).toContain("Turn queue ←",);
     expect(rows,).toContain("queued",);
+    expect(rows,).toContain("prio 6",);
     expect(rows,).toContain("check the gate",);
     expect(rows,).toContain(`[${CANCEL_KEY}] cancel queued`,);
   });

@@ -47,11 +47,20 @@ const baseView = {
   chatId: "chat-1",
   actorId: "actor-1",
   createdAt: "2026-01-01T00:00:00.000Z",
+  priority: 0,
 };
 
 describe("rowToView", () => {
   it("maps a queued row to exactly the queued shape (base fields camelCased)", () => {
     expect(rowToView(baseRow,),).toEqual({ ...baseView, status: "queued", },);
+  });
+
+  it("carries the stored priority through every state", () => {
+    expect(rowToView({ ...baseRow, priority: 7, },),).toEqual({
+      ...baseView,
+      priority: 7,
+      status: "queued",
+    },);
   });
 
   it("carries the requested effort through, and omits it for a row without one", () => {

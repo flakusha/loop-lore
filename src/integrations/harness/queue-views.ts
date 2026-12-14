@@ -30,6 +30,8 @@ export interface HarnessQueueTurnBase {
   actorId: string;
   /** Enqueue timestamp. */
   createdAt: string;
+  /** Stored scheduling priority (higher claims first). */
+  priority: number;
   /** Requested reasoning-effort level; absent = the harness's own default. */
   effort?: HarnessEffortLevel;
 }
@@ -70,6 +72,7 @@ export function rowToView(row: QueuedTurnRow,): HarnessQueueTurnView {
     chatId: row.chat_id,
     actorId: row.actor_id,
     createdAt: row.created_at,
+    priority: row.priority,
     ...(row.effort === null ? {} : { effort: row.effort as HarnessEffortLevel, }),
   };
 

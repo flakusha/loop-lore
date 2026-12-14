@@ -220,7 +220,7 @@ export function formatUsage(rows: HarnessProfileUsage[] | undefined,): string {
  * @returns one blessed markup line
  */
 export function formatQueueTurn(turn: QueuedTurn,): string {
-  return `${escapeMarkup(turn.profile,)}  {blue-fg}${escapeMarkup(turn.status,)}{/blue-fg}  ${
+  return `${escapeMarkup(turn.profile,)}  {blue-fg}${escapeMarkup(turn.status,)}{/blue-fg}  prio ${turn.priority}  ${
     escapeMarkup(turn.chatId,)
   }  ${escapeMarkup(turn.id.slice(0, 8,),)}`;
 }

@@ -97,6 +97,7 @@ const QUEUED_TURN: QueuedTurn = {
   chatId: "chat-1",
   actorId: "actor-1",
   createdAt: "2026-01-01T00:00:00.000Z",
+  priority: 0,
   status: "queued",
 };
 
