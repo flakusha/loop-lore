@@ -845,7 +845,7 @@
       "pagination"
     ],
     "source": ".plan/tickets/BUG-asset-review-read-route-is-anonymous.md",
-    "status": "in_progress"
+    "status": "done"
   },
   "BUG-ASSET-SERVE-PUBLIC-IMMUTABLE-CACHE-INLINE-SVG-EXPOSURE": {
     "epic": "",
@@ -3603,7 +3603,7 @@
       "restore"
     ],
     "source": ".plan/tickets/BUG-db-restore-drops-wal-before-rename-and-backup-runs-are-unserialized.md",
-    "status": "open"
+    "status": "done"
   },
   "BUG-DB-TYPE-POSTGRES-ACCEPTED-BUT-NO-POSTGRES-RUNTIME": {
     "hash": "424179d",
