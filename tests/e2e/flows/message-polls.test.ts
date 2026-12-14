@@ -10,7 +10,6 @@
  */
 
 import { ChatVisibility, MessageRole, } from "@/db/enums";
-import { type DB, } from "@/db/schema";
 import {
   insertActors,
   insertChatParticipants,
