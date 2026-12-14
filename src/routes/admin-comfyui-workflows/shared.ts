@@ -9,6 +9,7 @@
  * barrel so the guarantee does not depend on Elysia propagating a parent
  * instance's `beforeHandle` into a mounted plugin's routes.
  */
+import { t, } from "elysia";
 import { getLogger, type Logger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
 import { ErrorCode, HttpStatus, jsonError, } from "../http-utils";
@@ -72,3 +73,19 @@ export function paramsReviewedValue(value: unknown, current: number,): number {
   if (value === undefined) { return current; }
   return value === true ? 1 : 0;
 }
+
+/** Body fields shared by create and update workflow routes. */
+export const WORKFLOW_BODY_FIELDS = {
+  name: t.Optional(t.String(),),
+  description: t.Optional(t.String(),),
+  model_family: t.Optional(t.String(),),
+  min_vram: t.Optional(t.Number(),),
+  category: t.Optional(t.String(),),
+  parameters: t.Optional(t.Array(t.Unknown(),),),
+  requiredNodes: t.Optional(t.Array(t.String(),),),
+  loraSlots: t.Optional(t.Array(t.Unknown(),),),
+  expectedOutputKind: t.Optional(t.String(),),
+  license: t.Optional(t.Union([t.String(), t.Null(),],),),
+  params_reviewed: t.Optional(t.Boolean(),),
+  bindings: t.Optional(t.Unknown(),),
+};

@@ -24,27 +24,19 @@ import { ErrorResponse, } from "../../validation/schemas";
 import { jsonResponse, requireUserId, } from "../http-utils";
 import { buildWorkflowPayload, readMeta, slotsColumn, uploadedGraph, uploadedUiWorkflow, } from "./payload";
 import { getWorkflowRow, } from "./rows";
-import { licenseValue, log, paramsReviewedValue, workflowGuard, workflowInvalid, workflowNotFound, } from "./shared";
+import {
+  licenseValue,
+  log,
+  paramsReviewedValue,
+  WORKFLOW_BODY_FIELDS,
+  workflowGuard,
+  workflowInvalid,
+  workflowNotFound,
+} from "./shared";
 import { ingestErrors, ingestUpload, liveSnapshot, outputKindOf, } from "./ui-ingest";
 
 /** Open object so a bare graph (node-id keys) passes validation untouched. */
-const UpdateBody = t.Object(
-  {
-    name: t.Optional(t.String(),),
-    description: t.Optional(t.String(),),
-    model_family: t.Optional(t.String(),),
-    min_vram: t.Optional(t.Number(),),
-    category: t.Optional(t.String(),),
-    parameters: t.Optional(t.Array(t.Unknown(),),),
-    requiredNodes: t.Optional(t.Array(t.String(),),),
-    loraSlots: t.Optional(t.Array(t.Unknown(),),),
-    expectedOutputKind: t.Optional(t.String(),),
-    license: t.Optional(t.Union([t.String(), t.Null(),],),),
-    params_reviewed: t.Optional(t.Boolean(),),
-    bindings: t.Optional(t.Unknown(),),
-  },
-  { additionalProperties: true, },
-);
+const UpdateBody = t.Object(WORKFLOW_BODY_FIELDS, { additionalProperties: true, },);
 
 /**
  * @param opts

@@ -19,6 +19,7 @@
  *     the `admin.character` override.
  */
 import { Elysia, t, } from "elysia";
+import type { AssetRecord, } from "../../assets/service";
 import {
   dismissProposition,
   proposeTags,
@@ -56,16 +57,24 @@ export type { HandlerOpts, } from "./types";
 export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
   const { database, } = opts;
 
+  const withAccessibleAsset = (
+    ctx: { params: { id: string } },
+    fn: (userId: string, auth: AuthContext, asset: AssetRecord,) => Promise<Response>,
+  ) =>
+    withUserAuth(ctx, async (userId,) => {
+      const auth = ctx as unknown as AuthContext;
+      const { id, } = ctx.params;
+      const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
+      if (asset instanceof Response) { return asset; }
+      return fn(userId, auth, asset,);
+    },);
+
   return new Elysia({ name: "asset-tags", },)
     // ── List ─────────────────────────────────────────────────
     .get(
       `${prefix}/assets/:id/tags`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
-          const { id, } = ctx.params;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
+        withAccessibleAsset(ctx, async (userId, _auth, asset,) => {
           const tags = await listAssetTags(database, asset.id, userId,);
           return jsonResponse({ tags, },);
         },),
@@ -87,12 +96,9 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     .post(
       `${prefix}/assets/:id/tags`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
+        withAccessibleAsset(ctx, async (userId, auth, asset,) => {
           const { id, } = ctx.params;
           const body = ctx.body as typeof AddAssetTagBody.static;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
 
           if (
             body.scope === AssetTagScope.Global &&
@@ -134,12 +140,9 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     .delete(
       `${prefix}/assets/:id/tags`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
+        withAccessibleAsset(ctx, async (userId, auth, asset,) => {
           const { id, } = ctx.params;
           const body = ctx.body as typeof RemoveAssetTagBody.static;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
 
           const ownerId = body.scope === AssetTagScope.User ? userId : null;
           if (body.scope === AssetTagScope.Global) {
@@ -171,12 +174,9 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     .post(
       `${prefix}/assets/:id/tags/rename`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
+        withAccessibleAsset(ctx, async (userId, auth, asset,) => {
           const { id, } = ctx.params;
           const body = ctx.body as typeof RenameAssetTagBody.static;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
 
           const ownerId = body.scope === AssetTagScope.User ? userId : null;
           if (body.scope === AssetTagScope.Global) {
@@ -218,11 +218,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     .get(
       `${prefix}/assets/:id/tag-propositions`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
-          const { id, } = ctx.params;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
+        withAccessibleAsset(ctx, async (userId, _auth, asset,) => {
           const propositions = await proposeTags(database, asset.id, userId,);
           return jsonResponse({ propositions, },);
         },),
@@ -244,11 +240,7 @@ export function assetTagRoutes(opts: HandlerOpts, prefix = "/api",): Elysia {
     .delete(
       `${prefix}/assets/:id/tag-propositions`,
       (ctx,) =>
-        withUserAuth(ctx, async (userId,) => {
-          const auth = ctx as unknown as AuthContext;
-          const { id, } = ctx.params;
-          const asset = await resolveAccessibleAsset(database, id, userId, auth.userRole,);
-          if (asset instanceof Response) { return asset; }
+        withAccessibleAsset(ctx, async (userId, _auth, asset,) => {
           const body = ctx.body as typeof DismissTagPropositionBody.static;
           await dismissProposition(database, asset.id, body.tag, userId,);
           return jsonNoContent();

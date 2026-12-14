@@ -8,6 +8,7 @@ All notable changes to loop-lore. Format: [Keep a Changelog](https://keepachange
 ## [Unreleased]
 
 - **jscpd dedupe pass 2** — extracted shared MFA challenge-delivery flow for email/messenger channels, reused the existing VN generation guard across choices/questions/story routes, and collapsed repeated sd-templates/nsfw-moderation action boilerplate into local helpers (jscpd 3854→3832, baseline 3822 unchanged).
+- **jscpd dedupe pass 3** — collapsed repeated route access-guard boilerplate in asset-tags and story-states handlers and shared the admin ComfyUI workflow body schema (jscpd 3832→3821, baseline 3822 unchanged; advisory cleared).
 
 ### Added
 

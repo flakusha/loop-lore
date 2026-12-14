@@ -29,30 +29,21 @@ import {
   uploadedUiWorkflow,
   type WorkflowMetaInput,
 } from "./payload";
-import { licenseValue, log, paramsReviewedValue, workflowGuard, workflowInvalid, } from "./shared";
+import {
+  licenseValue,
+  log,
+  paramsReviewedValue,
+  WORKFLOW_BODY_FIELDS,
+  workflowGuard,
+  workflowInvalid,
+} from "./shared";
 import { ingestErrors, ingestUpload, liveSnapshot, outputKindOf, } from "./ui-ingest";
 
 /**
  * Row metadata plus the graph itself. `additionalProperties` stays open so a
  * bare ComfyUI export, whose keys are node ids, passes through untouched.
  */
-const CreateBody = t.Object(
-  {
-    name: t.Optional(t.String(),),
-    description: t.Optional(t.String(),),
-    model_family: t.Optional(t.String(),),
-    min_vram: t.Optional(t.Number(),),
-    category: t.Optional(t.String(),),
-    parameters: t.Optional(t.Array(t.Unknown(),),),
-    requiredNodes: t.Optional(t.Array(t.String(),),),
-    loraSlots: t.Optional(t.Array(t.Unknown(),),),
-    expectedOutputKind: t.Optional(t.String(),),
-    license: t.Optional(t.Union([t.String(), t.Null(),],),),
-    params_reviewed: t.Optional(t.Boolean(),),
-    bindings: t.Optional(t.Unknown(),),
-  },
-  { additionalProperties: true, },
-);
+const CreateBody = t.Object(WORKFLOW_BODY_FIELDS, { additionalProperties: true, },);
 
 /** Inputs for the UI-format create path. One object per repo convention. */
 interface UiCreateInput {
