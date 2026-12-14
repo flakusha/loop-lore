@@ -377,6 +377,7 @@ describe("IVSS fragment run route", () => {
       .select(["status", "prompt_snapshot", "owner_slug",],)
       .where("id", "=", fragmentId,)
       .executeTakeFirstOrThrow();
+
     expect(row.status,).toBe(FragmentStatus.Planned,);
     expect(row.prompt_snapshot,).toBeNull();
     expect(row.owner_slug,).toBeNull();
