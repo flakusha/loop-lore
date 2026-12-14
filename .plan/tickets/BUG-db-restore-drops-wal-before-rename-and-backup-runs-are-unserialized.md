@@ -6,6 +6,7 @@
 **Status:** Not Started
 **Priority:** High
 **Effort:** Medium
+**Acceptance Criteria:** see `## Acceptance Criteria` below.
 **Type:** Bug
 **Tags:** database, backup, durability, restore
 **Epic:** epic-database-backup-recovery

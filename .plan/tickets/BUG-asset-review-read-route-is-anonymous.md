@@ -3,9 +3,10 @@
 
 # BUG: asset review read route is anonymous and the admin queue takes unsanitized pagination
 
-**Status:** In Progress
-**Status Note:** 2026-12-14 — fixed in worktree `tree/asset-review-auth-1214` (gate + query sanitization + colocated tests); flips to Done when that branch lands.
+**Status:** Done
+**Status Note:** verified present on dev 2026-12-14; fixed in worktree `tree/asset-review-auth-1214`, code in `src/routes/asset-reviews.ts` + `src/routes/asset-reviews.test.ts`.
 **Priority:** High
+**Acceptance Criteria:** see `## Acceptance Criteria` below.
 **Effort:** Small
 **Type:** Bug
 **Tags:** assets, review, authorization, pagination

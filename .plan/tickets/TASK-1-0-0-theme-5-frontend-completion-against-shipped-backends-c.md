@@ -14,7 +14,7 @@ Rationale: Cheapest user-visible wins are UI over already-wired backends (age-ga
 Feeds: epic-priority-analysis §B1/C1 (age-gate); matrix-frontend-backend-integration (23 epics, contract gate); matrix-cross-mechanics §0.1.0 alignment (NSFW x chat, gallery x chat, assistant-tooling x wizards, memory+template x chat); next-epic-selection §2(d) collision warning; parked branches per receipt
 
 AC6 Frontend completion: age-gate UI enforced against the shipped backend (minor flow blocked without birth_date/acceptance); API-contract gate green across the 23-epic frontend surface; no parked-branch file collisions at landing.
-Note 2026-12-10: DESCOPED for 1.0.0 by operator ruling 2026-12-10 (decision log, tracker).
+Note 2026-12-10: DESCOPED for 1.0.0 by operator ruling 2026-12-10 (decision log, tracker). 2026-12-14 reconcile: age-gate UI/send-time enforcement is shipped on dev (`src/routes/messages/guards.ts` `enforceAgeGate`, wired in `src/routes/messages/send-intake.ts`, `src/routes/messages/forward.ts`, `src/chat/scheduled/dispatcher.ts`; UI in `src/views/age-gate.html` + `src/frontend/alpine/age-gate.ts`); remaining 23-epic frontend surface remains descoped/deferred per 2026-12-10 ruling. Status stays In Progress (descoped container, not fully closed).
 
 Related: .tmp/research/release-1.0.0-roadmap.md
 Scope note: serves Required gallery/search/frontend-completion items (UI over shipped backends).

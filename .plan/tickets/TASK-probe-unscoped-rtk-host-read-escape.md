@@ -6,6 +6,7 @@
 **Status:** Not Started
 **Priority:** Medium
 **Effort:** Small
+**Acceptance Criteria:** see `## Acceptance Criteria` below.
 **Type:** Investigation
 **Tags:** harness, external-tools, security, scope
 **Epic:** epic-harness-integration
