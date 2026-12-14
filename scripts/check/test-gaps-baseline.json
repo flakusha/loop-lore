@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-14T03:22:44.513Z",
-  "count": 1380,
+  "generatedAt": "2026-12-14T03:36:59.192Z",
+  "count": 1381,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -885,6 +885,7 @@
     "src/routes/admin-comfyui-workflows/remove.ts#removeRoutes",
     "src/routes/admin-comfyui-workflows/rows.ts#getWorkflowRow",
     "src/routes/admin-comfyui-workflows/rows.ts#listWorkflowRows",
+    "src/routes/admin-comfyui-workflows/shared.ts#WORKFLOW_BODY_FIELDS",
     "src/routes/admin-comfyui-workflows/shared.ts#workflowGuard",
     "src/routes/admin-comfyui-workflows/shared.ts#workflowInvalid",
     "src/routes/admin-comfyui-workflows/shared.ts#workflowNotFound",
