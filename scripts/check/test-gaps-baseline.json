@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-14T02:48:42.165Z",
-  "count": 1379,
+  "generatedAt": "2026-12-14T03:22:44.513Z",
+  "count": 1380,
   "gaps": [
     "packages/assets/src/assets/base64url.ts#base64urlDecode",
     "packages/assets/src/assets/base64url.ts#base64urlEncode",
@@ -211,6 +211,7 @@
     "src/async/in-flight-registry.ts#interruptEntry",
     "src/async/in-flight-registry.ts#registerChild",
     "src/async/offload-pass.ts#runOffloadPass",
+    "src/auth/channels/mfa-delivery.ts#deliverMfaChallenge",
     "src/autonomy/config/presets.ts#SHIPPED_PRESETS",
     "src/autonomy/config/resolver.ts#resolveAutonomyLayers",
     "src/autonomy/governor/cache.ts#BudgetCache",
