@@ -10,17 +10,15 @@
  */
 import type { Kysely, } from "kysely";
 import { createAsset, linkAsset, } from "../assets/service";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
 import { AssetType, } from "../db/enums";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { forbiddenResponse, } from "../routes/http-utils";
 import { uid, } from "../utils";
 import { generateAmbient, } from "./audio/ambient";
 import { registerAudioProviders, } from "./audio/engine";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
-import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
+import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat, } from "./route-guards";
 
 /** Max scene tags accepted per request. */
 const MAX_TAGS = 8;
@@ -67,21 +65,8 @@ export async function handleAmbientGeneration(
   const req = body as AmbientGenBody;
 
   const db = database ?? getDatabase();
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
   const tags = (req.tags ?? []).filter((t,): t is string => typeof t === "string" && t.trim().length > 0);

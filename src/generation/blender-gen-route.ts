@@ -10,7 +10,6 @@
 
 import type { Kysely, } from "kysely";
 import type { AssetLinkInput, } from "../assets/service/types";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
@@ -19,11 +18,11 @@ import {
   HonkboxBlenderUnavailableError,
 } from "../integrations/honkbox/blender";
 import { HonkboxCapabilityUnavailableError, } from "../integrations/honkbox/provider";
-import { forbiddenResponse, } from "../routes/http-utils";
 import {
   dispatchHonkboxBlenderJob,
   honkboxBlenderTarget,
 } from "./honkbox-blender-dispatch";
+import { resolveGenerationChat, } from "./route-guards";
 
 /** Blender submit passthrough plus the chat/message links the asset takes. */
 interface BlenderGenBody {
@@ -59,23 +58,8 @@ export async function handleBlenderGeneration(
 
   const db = database ?? getDatabase();
 
-  // Authorization: same IDOR-write bar as the image route — a linked chat
-  // must be visible to the caller before generation attaches an asset to it.
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   if (
     req.idempotencyKey !== undefined &&

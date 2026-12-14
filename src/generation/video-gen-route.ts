@@ -13,18 +13,16 @@ import type { Kysely, } from "kysely";
 import { randomUUID, } from "node:crypto";
 import { getStore, } from "../async/store-registry";
 import { callAux, } from "../aux-pipeline/runner";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
-import { forbiddenResponse, } from "../routes/http-utils";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import { parseDeferTarget, } from "./job-control";
 import { formatMinimaxPrompt, minimaxModeForWorkflow, } from "./minimax/prompt-format";
 import { preflightRequest, } from "./preflight";
 import { userApiKeyResolver, } from "./providers/user-api-key";
-import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
+import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat, } from "./route-guards";
 import { getOwnedTemplate, } from "./template-service";
 import { parseTemplatePayload, type SimpleTemplatePayload, } from "./template-types";
 import type { VideoGenRequest, } from "./video-engine";
@@ -81,23 +79,8 @@ export async function handleVideoGeneration(
 
   const db = database ?? getDatabase();
 
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  // Authorization: when linked to a chat, only admin, creator, or a
-  // participant may generate media for it (IDOR write guard).
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   const discard = registerDiscardOnCancel(resolvedChatId, "other",);
 

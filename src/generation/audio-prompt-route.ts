@@ -14,15 +14,13 @@
  */
 import type { Kysely, } from "kysely";
 import { createAsset, linkAsset, } from "../assets/service";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
 import { getDatabase, } from "../db/index";
 import type { DB, } from "../db/schema";
-import { forbiddenResponse, } from "../routes/http-utils";
 import { uid, } from "../utils";
 import { generateAudio, registerAudioProviders, resolveAudioProvider, } from "./audio/engine";
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
-import { cancelledGenerationResponse, } from "./route-guards";
+import { cancelledGenerationResponse, resolveGenerationChat, } from "./route-guards";
 import { resolveWorkflowForUseCase, } from "./workflow-selection";
 
 /** Max prompt length accepted per request. */
@@ -72,21 +70,8 @@ export async function handleAudioGeneration(
   const req = body as AudioGenBody;
   const db = database ?? getDatabase();
 
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   const discard = registerDiscardOnCancel(resolvedChatId, "tts",);
 

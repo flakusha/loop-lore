@@ -9,7 +9,6 @@ import { extractImageMetadata, } from "../assets/metadata";
 import { getAssetData, getOwnedAsset, persistGeneratedImages, } from "../assets/service";
 import type { AssetLinkInput, } from "../assets/service/types";
 import { bindGeneratedActorAvatar, } from "../characters/services/avatar-service";
-import { checkChatAccess, } from "../chat/service";
 import { loadConfig, } from "../config/load";
 import { listSdProviders, } from "../config/schema";
 import { AssetType, } from "../db/enums";
@@ -18,7 +17,6 @@ import type { DB, } from "../db/schema";
 import { getLogger, } from "../logger";
 import { resolveActorAccess, } from "../routes/actor-access";
 import { resolveStoredComfyUIModelPins, } from "../routes/comfyui-models";
-import { forbiddenResponse, } from "../routes/http-utils";
 
 import { registerDiscardOnCancel, } from "./cancellation-actions/side-effects";
 import {
@@ -33,7 +31,7 @@ import type { LoRAConfig, } from "./lora/types";
 import { normalizeLoraConfigs, } from "./lora/validation";
 import { assertComfyUIModelName, } from "./providers/comfyui-model-discovery";
 import { userApiKeyResolver, } from "./providers/user-api-key";
-import { cancelledGenerationResponse, refuseIfStorageFull, } from "./route-guards";
+import { cancelledGenerationResponse, refuseIfStorageFull, resolveGenerationChat, } from "./route-guards";
 import {
   applyImageTemplate,
   getOwnedTemplate,
@@ -282,21 +280,8 @@ export async function handleImageGeneration(
   // attach generated assets to a foreign chat (IDOR write).
   // (BUG-generation-control-plane-routes-lack-authorization)
   const db = database ?? getDatabase();
-  let resolvedChatId = req.chatId;
-  if (req.messageId) {
-    const msg = await db.selectFrom("messages",).select("chat_id",).where("id", "=", req.messageId,).executeTakeFirst();
-    if (!msg) { return Response.json({ error: "Message not found", status: 404, }, { status: 404, },); }
-    if (resolvedChatId && msg.chat_id !== resolvedChatId) {
-      return Response.json({ error: "Message does not belong to chat", status: 400, }, { status: 400, },);
-    }
-
-    resolvedChatId = resolvedChatId ?? msg.chat_id;
-  }
-
-  if (resolvedChatId) {
-    const access = await checkChatAccess(db, resolvedChatId, userId, userRole,);
-    if (!access.ok) { return forbiddenResponse(); }
-  }
+  const resolvedChatId = await resolveGenerationChat(db, req, userId, userRole,);
+  if (resolvedChatId instanceof Response) { return resolvedChatId; }
 
   // Avatar Dogfood (slice 1): binding generated art onto an actor is a write
   // against that actor, so prove ownership BEFORE the provider call — a
