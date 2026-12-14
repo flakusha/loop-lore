@@ -4,7 +4,7 @@
 # BUG: ToS dispatch guard denies local/api profiles that the binding policy says stay ungated
 
 **Status:** Done
-**Status Note:** Implemented on branch `harness-effective-view` (stacked on `acp-composition-root` @ `9c5c95116`); pending finalize (dev index clean; other unfinalized branches: acp-composition-root, acp-strategy-enum, lorebook-inclusion-groups).
+**Status Note:** Landed on dev: `providerTosGated` (`src/integrations/harness/provider-tos.ts`) scopes ToS gating to subscription-backed profiles only, and the selector skips unacknowledged ones with `tos_unacknowledged` (`src/integrations/harness/profile-selector.ts`). The earlier "pending finalize" note is superseded.
 **Priority:** high
 **Effort:** Medium
 **Epic:** epic-external-harness-acp
