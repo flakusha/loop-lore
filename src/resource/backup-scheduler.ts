@@ -98,12 +98,10 @@ export function resetBackupScheduling(): void {
     onDbSnapshot: true,
     keepSnapshots: BACKUP_PRUNE_KEEP_DEFAULT,
   };
-
   const noop = async (): Promise<void> => {/* reset: hooks persist nothing */};
-  registerBackupHook("onChatEnd", noop,);
-  registerBackupHook("onAssetUpload", noop,);
-  registerBackupHook("onWorldSave", noop,);
-  registerBackupHook("onDbSnapshot", noop,);
+  for (const h of ["onChatEnd", "onAssetUpload", "onWorldSave", "onDbSnapshot",] as const) {
+    registerBackupHook(h, noop,);
+  }
 }
 
 /** Master enablement flag (provisioning is checked per schedule call). */
@@ -281,13 +279,10 @@ export async function scheduleAssetUploadBackup(
 ): Promise<ScheduleResult> {
   // The asset is gone: a backup would only store a row nothing can restore.
   if (isAssetBackupCancelled(input.assetId,)) { return { scheduled: false, reason: "cancelled", }; }
-  let ref: Record<string, unknown> = {
-    ...(input.storagePath !== undefined ? { storagePath: input.storagePath, } : {}),
-    ...(input.mimeType !== undefined ? { mimeType: input.mimeType, } : {}),
-    ...(input.filename !== undefined ? { filename: input.filename, } : {}),
-    ...(input.sizeBytes !== undefined ? { sizeBytes: input.sizeBytes, } : {}),
-    ...(input.messageId !== undefined ? { messageId: input.messageId, } : {}),
-  };
+  let ref: Record<string, unknown> = {};
+  for (const k of ["storagePath", "mimeType", "filename", "sizeBytes", "messageId",] as const) {
+    if (input[k] !== undefined) { ref[k] = input[k]; }
+  }
 
   if (Object.keys(ref,).length === 0) {
     try {

@@ -305,6 +305,20 @@ describe("backup-scheduler", () => {
       resetBackupScheduling();
     }
   });
+
+  test("owner/storage lookup failures fail open without throwing", async () => {
+    resetBackupScheduling();
+    configureBackupScheduling({ enabled: true, },);
+    const badDb = {
+      selectFrom() {
+        throw new Error("db down",);
+      },
+    } as unknown as Kysely<DB>;
+
+    const r = await scheduleChatEndBackup(badDb, { ownerId: "u", chatId: "c", },);
+    expect(r,).toEqual({ scheduled: false, reason: "no-storage", },);
+    resetBackupScheduling();
+  });
 });
 
 describe("asset backup cleanup", () => {

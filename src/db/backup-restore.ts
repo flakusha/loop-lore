@@ -6,7 +6,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { resolveDbPath, resolveInstanceSlug, type ServerBind, } from "../config/state-dir";
 import { getLogger, } from "../logger";
-import type { Logger, } from "../logger";
 import { archiveDir, } from "./reinit-archive";
 
 /** Magic bytes every SQLite 3 database file starts with. */
@@ -110,8 +109,7 @@ export function validateSqliteSnapshot(p: string,): void {
   }
 
   try {
-    const integrity = db.query<{ integrity_check: string }, []>("PRAGMA integrity_check;",).get();
-    if (integrity?.integrity_check !== "ok") {
+    if (db.query<{ integrity_check: string }, []>("PRAGMA integrity_check;",).get()?.integrity_check !== "ok") {
       throw new InvalidSnapshotError("Snapshot failed SQLite integrity check",);
     }
 
@@ -121,21 +119,15 @@ export function validateSqliteSnapshot(p: string,): void {
       ).all().map((row,) => row.name),
     );
 
-    if (tables.size === 0) {
-      throw new InvalidSnapshotError("Snapshot has no user tables",);
+    if (tables.size === 0 || ["kysely_migration", "chats", "messages",].some((name,) => !tables.has(name,))) {
+      throw new InvalidSnapshotError(
+        tables.size === 0 ? "Snapshot has no user tables" : "Snapshot is not a loop-lore database",
+      );
     }
 
-    if (["kysely_migration", "chats", "messages",].some((name,) => !tables.has(name,))) {
-      throw new InvalidSnapshotError("Snapshot is not a loop-lore database",);
-    }
-
-    const applied = db.query<{ count: number }, []>(
-      "SELECT COUNT(*) AS count FROM kysely_migration;",
-    ).get()?.count ?? 0;
-
-    if (applied === 0) {
-      throw new InvalidSnapshotError("Snapshot has no applied migrations",);
-    }
+    const applied = db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM kysely_migration;",).get()?.count ??
+      0;
+    if (applied === 0) { throw new InvalidSnapshotError("Snapshot has no applied migrations",); }
   } catch (err) {
     if (err instanceof InvalidSnapshotError) { throw err; }
     throw new InvalidSnapshotError("Snapshot is not a valid SQLite database",);
@@ -153,10 +145,6 @@ function fsyncPath(targetPath: string,): void {
   }
 }
 
-function log(): Logger {
-  return getLogger().child({ module: "db-backup", },);
-}
-
 /**
  * Write a consistent snapshot of the live database via SQLite `VACUUM INTO`.
  * The statement serializes against writers, so the snapshot is a
@@ -171,8 +159,9 @@ export async function createDbBackup(opts: CreateDbBackupOpts,): Promise<CreateD
   const stamp = (opts.now ?? new Date()).toISOString().replace(/[:.]/g, "-",);
   // The slug keeps two instances' snapshots apart even when they share a
   // backup volume; random suffix makes the name race-safe (no existsSync TOCTOU).
-  const slug = resolveInstanceSlug(process.env,);
-  const name = `loop-lore-${slug}-${stamp}-${randomUUID().slice(0, 8,)}${BACKUP_EXTENSION}`;
+  const name = `loop-lore-${resolveInstanceSlug(process.env,)}-${stamp}-${
+    randomUUID().slice(0, 8,)
+  }${BACKUP_EXTENSION}`;
   const target = path.join(dir, name,);
   const tmpTarget = `${target}.tmp`;
   sqlite.run("VACUUM INTO ?", tmpTarget,);
@@ -185,7 +174,7 @@ export async function createDbBackup(opts: CreateDbBackupOpts,): Promise<CreateD
   fs.renameSync(tmpTarget, target,);
   fsyncPath(dir,);
   const sizeBytes = fs.statSync(target,).size;
-  log().info("Database backup written", { name, sizeBytes, },);
+  getLogger().child({ module: "db-backup", },).info("Database backup written", { name, sizeBytes, },);
   return { name, path: target, sizeBytes, };
 }
 
@@ -199,24 +188,14 @@ export function listDbBackups(dir: string,): BackupFileMeta[] {
   const entries: BackupFileMeta[] = [];
   for (const name of fs.readdirSync(dir,)) {
     if (!name.endsWith(BACKUP_EXTENSION,)) { continue; }
-    const full = path.join(dir, name,);
     try {
-      const st = fs.statSync(full,);
+      const st = fs.statSync(path.join(dir, name,),);
       if (!st.isFile()) { continue; }
-      entries.push({
-        name,
-        sizeBytes: st.size,
-        modifiedAt: st.mtime.toISOString(),
-      },);
-    } catch {
-      /* file vanished between readdir and stat — skip */
-    }
+      entries.push({ name, sizeBytes: st.size, modifiedAt: st.mtime.toISOString(), },);
+    } catch { /* file vanished between readdir and stat — skip */ }
   }
 
-  return entries.sort((a, b,) => {
-    const byTime = a.modifiedAt.localeCompare(b.modifiedAt,);
-    return byTime !== 0 ? byTime : a.name.localeCompare(b.name,);
-  },);
+  return entries.sort((a, b,) => a.modifiedAt.localeCompare(b.modifiedAt,) || a.name.localeCompare(b.name,));
 }
 
 /**
@@ -237,11 +216,8 @@ export function pruneDbSnapshots(dir: string, keep: number,): number {
     try {
       fs.unlinkSync(path.join(dir, entry.name,),);
       deleted += 1;
-    } catch {
-      /* file vanished between list and unlink — nothing to do */
-    }
+    } catch { /* file vanished between list and unlink — nothing to do */ }
   }
-
   return deleted;
 }
 
@@ -340,6 +316,9 @@ export async function restoreDbBackup(opts: RestoreDbBackupOpts,): Promise<{ pre
 
   fs.renameSync(tmp, livePath,);
   fsyncPath(path.dirname(livePath,),);
-  log().info("Database restored from backup", { backup: path.basename(backupPath,), preRestoreBackup: pre.name, },);
+  getLogger().child({ module: "db-backup", },).info("Database restored from backup", {
+    backup: path.basename(backupPath,),
+    preRestoreBackup: pre.name,
+  },);
   return { preRestoreBackup: pre.name, };
 }
