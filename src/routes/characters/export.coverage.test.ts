@@ -159,11 +159,13 @@ describe("characters exportRoutes coverage", () => {
     );
 
     expect(anonDenied.status,).toBe(404,);
+    // Non-UUID actor ids are valid (seeded templates use `tpl-*`), so an
+    // unknown one is the same 404 as an unknown UUID - never a format 422.
     const badId = await app.handle(
       new Request("http://localhost/api/actors/not-a-uuid/export",),
     );
 
-    expect(badId.status,).toBe(422,);
+    expect(badId.status,).toBe(404,);
   });
 
   test("public actors export for strangers; export.any bypasses private ownership", async () => {

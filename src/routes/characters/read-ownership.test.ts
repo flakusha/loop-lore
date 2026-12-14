@@ -194,4 +194,27 @@ describe("GET /api/actors/:actorId — ownership", () => {
 
     await db.destroy();
   });
+
+  test("a non-UUID seeded template id is a valid actor id", async () => {
+    const { db, } = await createTestDb();
+    await seed(db,);
+
+    // Built-in character templates are seeded under stable `tpl-*` ids
+    // (src/characters/seed/identity.ts), so the param must not demand a UUID.
+    const templateActorId = "tpl-detective-morgan";
+    await insertActors(db, "Detective Morgan", {
+      id: templateActorId,
+      user_id: OWNER_ID,
+      owner_id: OWNER_ID,
+      visibility: "public",
+    } as never,);
+
+    const res = await getActor(mount(db, STRANGER_ID, "user",), templateActorId,);
+
+    expect(res.status,).toBe(200,);
+    const body = await res.json() as { id: string };
+    expect(body.id,).toBe(templateActorId,);
+
+    await db.destroy();
+  });
 });

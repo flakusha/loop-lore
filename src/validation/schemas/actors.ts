@@ -11,7 +11,6 @@ import {
   AgentTypeSchema,
   ContentRatingSchema,
   DisplayName,
-  Id,
   OptionalId,
 } from "./primitives";
 
@@ -72,8 +71,11 @@ export const ActorUpdateBody = t.Object({
   additionalProperties: true,
 },);
 
+// Actor ids are TEXT primary keys, not UUID-only: seeded templates carry
+// stable ids like `tpl-detective-morgan` (src/characters/seed/identity.ts).
+// A UUID format here rejected every preseeded character before the row lookup.
 export const ActorIdParams = t.Object({
-  actorId: Id,
+  actorId: t.String({ minLength: 1, },),
 },);
 
 /** Body for the admin approve/reject review decisions. `reason` is optional —
