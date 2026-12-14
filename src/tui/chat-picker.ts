@@ -300,7 +300,7 @@ export class ChatPicker implements Component, Focusable {
     this.visibleFlag = true;
     this.requestRender();
     void this.refresh();
-    void this.loadTemplates().then(() => this.requestRender());
+    void this.loadTemplates();
   }
 
   /** Hide the overlay without touching the bound chat. */
@@ -340,6 +340,7 @@ export class ChatPicker implements Component, Focusable {
       },);
 
       if (!this.visibleFlag || seq !== this.templateSeq || !result.ok) { return; }
+      this.requestRender();
       this.templates = Array.isArray(result.data,) ? result.data : [];
       this.templateRows = this.templates.map((template,) => escapeMarkup(template.name,) || "(unnamed)");
       this.templateMenu.resetCursor();

@@ -297,4 +297,36 @@ describe("UserKeysOverlay", () => {
     const rendered = overlay.render(70,).join("\n",);
     expect(rendered,).not.toContain("openai",);
   });
+
+  it("does not write a Deleted status after hide() during the post-delete refresh", async () => {
+    const keys = [{ provider_name: "openai", created_at: "2026-01-01", },];
+    const reload = Promise.withResolvers<FetchResult<unknown>>();
+    let keysCalls = 0;
+    stub((url, options,) => {
+      if (options.method === "DELETE") {
+        return Promise.resolve({ ok: true, data: true, status: 200, headers: new Headers(), },);
+      }
+
+      if (url.includes("/providers",)) {
+        return Promise.resolve({ ok: true, data: { providers: ["openai",], }, status: 200, headers: new Headers(), },);
+      }
+
+      keysCalls += 1;
+      if (keysCalls === 2) { return reload.promise; }
+      return Promise.resolve({ ok: true, data: keys, status: 200, headers: new Headers(), },);
+    },);
+
+    const overlay = new UserKeysOverlay({ sessionToken: "tok", },);
+    overlay.show();
+    await flush();
+    overlay.handleInput("d",);
+    await flush();
+    // hide() lands while the post-delete refresh is still in flight.
+    overlay.hide();
+    reload.resolve({ ok: true, data: [], status: 200, headers: new Headers(), },);
+    await flush();
+
+    const statusLine = overlay.render(70,).at(-1,) ?? "";
+    expect(statusLine,).not.toContain("Deleted",);
+  });
 });

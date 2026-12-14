@@ -47,6 +47,8 @@ export class UserKeysOverlay implements Component, Focusable {
   private keys: StoredKey[] = [];
   /** Bumped on every load/hide; in-flight responses with older values are stale. */
   private loadSeq = 0;
+  /** Bumped on hide; mutation continuations with older values are stale. */
+  private openSeq = 0;
   private providers: string[] = [];
   private providerFailure: string | null = null;
   private selectedProvider = "";
@@ -190,8 +192,10 @@ export class UserKeysOverlay implements Component, Focusable {
   /** Hide the overlay, dropping any in-progress secret. */
   hide(): void {
     this.visibleFlag = false;
-    // Drop any in-flight loader response so it cannot write hidden state.
+    // Drop any in-flight loader/mutation continuation so it cannot write
+    // hidden state.
     this.loadSeq += 1;
+    this.openSeq += 1;
     this.cancelAdd();
     this.requestRender();
   }
@@ -280,6 +284,7 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** POST the masked key, then reload the list. */
   private async save(): Promise<void> {
+    const openSeq = this.openSeq;
     const provider = this.selectedProvider;
     const apiKey = this.apiKey.getValue();
     if (!provider || !this.providers.includes(provider,) || !apiKey) {
@@ -289,12 +294,13 @@ export class UserKeysOverlay implements Component, Focusable {
     }
 
     const result = await addUserKey({ provider, apiKey, sessionToken: this.sessionToken, },);
-    if (!this.visibleFlag) { return; }
+    if (!this.visibleFlag || openSeq !== this.openSeq) { return; }
     this.apiKey.setValue("",);
     this.addOpen = false;
     this.selectedProvider = "";
     if (result.ok) {
       await this.refresh();
+      if (!this.visibleFlag || openSeq !== this.openSeq) { return; }
       this.status = `Saved ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
       const hint = result.status === 400 ? " | check F7 → Models for configured names" : "";
@@ -306,12 +312,14 @@ export class UserKeysOverlay implements Component, Focusable {
 
   /** DELETE the highlighted provider's key. */
   private async remove(): Promise<void> {
+    const openSeq = this.openSeq;
     const provider = this.keys[this.menu.getCursor()]?.provider_name;
     if (!provider) { return; }
     const result = await deleteUserKey({ provider, sessionToken: this.sessionToken, },);
-    if (!this.visibleFlag) { return; }
+    if (!this.visibleFlag || openSeq !== this.openSeq) { return; }
     if (result.ok) {
       await this.refresh();
+      if (!this.visibleFlag || openSeq !== this.openSeq) { return; }
       this.status = `Deleted ${escapeMarkup(provider,)} | ${HINT}`;
     } else {
       this.status = `{red-fg}${escapeMarkup(result.error,)}{/red-fg} | ${HINT}`;
