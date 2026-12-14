@@ -149,27 +149,27 @@ test("a quoted ALLOWED_TRAILERS value parses into giwt's fragments", () => {
   ).toEqual([],);
 });
 
-
 test("stripBanner removes Run record lines (banner-prefixed output parses cleanly)", () => {
-  const input = "Run record: /tmp/giwt-run\n\x01aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\x02Alice <alice@example.com>\x02Alice <alice@example.com>\x02subj\x03";
-  const stripped = stripBanner(input);
-  const out = parseRecords(stripped);
-  expect(out).toHaveLength(1);
-  expect(out[0].wellFormed).toBe(true);
-  expect(out[0].ident).toBe("Alice <alice@example.com>");
+  const input =
+    "Run record: /tmp/giwt-run\n\x01aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\x02Alice <alice@example.com>\x02Alice <alice@example.com>\x02subj\x03";
+  const stripped = stripBanner(input,);
+  const out = parseRecords(stripped,);
+  expect(out,).toHaveLength(1,);
+  expect(out[0].wellFormed,).toBe(true,);
+  expect(out[0].ident,).toBe("Alice <alice@example.com>",);
 });
 
 test("parseRecords treats compacted/malformed records as not wellFormed (triggers raw reread path)", () => {
-  const sha = "b".repeat(40);
+  const sha = "b".repeat(40,);
   // rtk/truncation marker in ident
   const compactedIdent = `\x01${sha}\x02Alice <ali...Alice <alice@example.com>\x02subj\x03`;
-  const out1 = parseRecords(compactedIdent);
-  expect(out1).toHaveLength(1);
-  expect(out1[0].wellFormed).toBe(false);
+  const out1 = parseRecords(compactedIdent,);
+  expect(out1,).toHaveLength(1,);
+  expect(out1[0].wellFormed,).toBe(false,);
 
   // missing email brackets in committer
   const badCommitter = `\x01${sha}\x02Alice <alice@example.com>\x02Alice\x02subj\x03`;
-  const out2 = parseRecords(badCommitter);
-  expect(out2).toHaveLength(1);
-  expect(out2[0].wellFormed).toBe(false);
+  const out2 = parseRecords(badCommitter,);
+  expect(out2,).toHaveLength(1,);
+  expect(out2[0].wellFormed,).toBe(false,);
 });
