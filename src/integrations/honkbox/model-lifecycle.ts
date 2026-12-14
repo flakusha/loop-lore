@@ -66,8 +66,8 @@ export interface HonkboxModelLifecycleBridgeOptions {
   readonly baseUrl: string;
   /** Bearer credential for the reads (never exposed to the browser). */
   readonly apiKey?: string;
-  /** Probed capabilities; only `modelLifecycle` gates operations. */
-  readonly capabilities?: Pick<HonkboxCapabilities, "modelLifecycle">;
+  /** Probed capabilities; `modelLifecycle` and top-level `downloads` gate reads. */
+  readonly capabilities?: Pick<HonkboxCapabilities, "modelLifecycle" | "downloads">;
   /** Transport seam for tests; defaults to the global fetch. */
   readonly fetchFn?: typeof fetch;
   /** Read deadline in ms (default {@link DEFAULT_HONKBOX_MODEL_READ_TIMEOUT_MS}). */
@@ -176,7 +176,11 @@ export function createHonkboxModelLifecycleBridge(
     : undefined;
 
   const fitGate = lifecycle?.fit ? undefined : absent ?? "honkbox model fit not advertised";
-  const downloadsGate = lifecycle?.downloads.providers.length
+  const topLevelDownloads = opts.capabilities?.downloads?.providers ?? [];
+  const hasAdvertisedDownload = topLevelDownloads.some((provider,) =>
+    provider.implemented && provider.provider.length > 0
+  );
+  const downloadsGate = (lifecycle?.downloads.providers.length ?? 0) > 0 || hasAdvertisedDownload
     ? undefined
     : absent ?? "honkbox model downloads not advertised";
 

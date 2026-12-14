@@ -141,6 +141,58 @@ describe("createHonkboxModelLifecycleBridge gating", () => {
     expect(await unbased.listModels(),).toMatchObject({ ok: false, reason: "invalid-base-url", },);
     expect(blank.calls,).toEqual([],);
   });
+
+  test("top-level downloads capability opens download reads when model_lifecycle is absent", async () => {
+    const transport = stubTransport(() => Response.json({ seen: true, },));
+    const bridge = createHonkboxModelLifecycleBridge({
+      baseUrl: BASE,
+      capabilities: {
+        downloads: {
+          providers: [
+            { provider: "hf", implemented: true, },
+            { provider: "direct", implemented: false, },
+          ],
+        },
+      },
+      fetchFn: transport.fetchFn,
+    },);
+
+    expect(await bridge.listDownloads(),).toEqual({ ok: true, operation: "downloads", data: { seen: true, }, },);
+    expect(await bridge.getDownload("job-1",),).toEqual({ ok: true, operation: "download", data: { seen: true, }, },);
+    expect(transport.calls.map((call,) => call.url),).toEqual([
+      `${BASE}${HONKBOX_DOWNLOADS_PATH}`,
+      `${BASE}${HONKBOX_DOWNLOADS_PATH}/job-1`,
+    ],);
+
+    // model_lifecycle still absent -> other reads stay gated, no extra transport
+    const before = transport.calls.length;
+    for (
+      const result of [
+        await bridge.listModels(),
+        await bridge.listCatalog(),
+        await bridge.getFit(),
+        await bridge.getModelFit("m",),
+      ]
+    ) {
+      expect(result.ok,).toBe(false,);
+      if (!result.ok) { expect(result.reason,).toBe("unavailable",); }
+    }
+
+    expect(transport.calls.length,).toBe(before,);
+  });
+
+  test("top-level downloads with no implemented provider stays gated", async () => {
+    const transport = stubTransport(() => Response.json({ seen: true, },));
+    const bridge = createHonkboxModelLifecycleBridge({
+      baseUrl: BASE,
+      capabilities: { downloads: { providers: [{ provider: "civitai", implemented: false, },], }, },
+      fetchFn: transport.fetchFn,
+    },);
+
+    expect(await bridge.listDownloads(),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(await bridge.getDownload("job-1",),).toMatchObject({ ok: false, reason: "unavailable", },);
+    expect(transport.calls,).toEqual([],);
+  });
 });
 
 describe("createHonkboxModelLifecycleBridge transport failures", () => {

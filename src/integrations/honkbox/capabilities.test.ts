@@ -242,6 +242,51 @@ describe("parseHonkboxCapabilities", () => {
     },);
   });
 
+  test("parses top-level downloads capability (real server shape, sibling of model_lifecycle)", () => {
+    const parsed = parseHonkboxCapabilities(capabilitiesDoc({
+      downloads: {
+        providers: [
+          { provider: "hf", implemented: true, integrity: "digest", resume: true, rate_limit_policy: "none", },
+          { provider: "direct", implemented: true, integrity: "etag_only", resume: true, rate_limit_policy: "none", },
+          { provider: "civitai", implemented: false, integrity: "none", resume: false, rate_limit_policy: "none", },
+        ],
+      },
+    },),);
+
+    expect(parsed.ok,).toBe(true,);
+    if (!parsed.ok) { return; }
+    expect(parsed.capabilities.downloads,).toEqual({
+      providers: [
+        { provider: "hf", implemented: true, },
+        { provider: "direct", implemented: true, },
+        { provider: "civitai", implemented: false, },
+      ],
+    },);
+    // no model_lifecycle advertised -> stays absent
+
+    expect(parsed.capabilities.modelLifecycle,).toBeUndefined();
+  });
+
+  test("top-level downloads absent/malformed defaults safely", () => {
+    const absent = parseHonkboxCapabilities(capabilitiesDoc(),);
+    expect(absent.ok,).toBe(true,);
+    if (!absent.ok) { return; }
+    expect(absent.capabilities.downloads,).toBeUndefined();
+
+    const malformed = parseHonkboxCapabilities(capabilitiesDoc({ downloads: "nope", },),);
+    expect(malformed.ok,).toBe(true,);
+    if (!malformed.ok) { return; }
+    expect(malformed.capabilities.downloads,).toBeUndefined();
+
+    const partial = parseHonkboxCapabilities(capabilitiesDoc({
+      downloads: { providers: ["", 42, { implemented: true, }, { provider: "hf", implemented: true, },], },
+    },),);
+
+    expect(partial.ok,).toBe(true,);
+    if (!partial.ok) { return; }
+    expect(partial.capabilities.downloads,).toEqual({ providers: [{ provider: "hf", implemented: true, },], },);
+  });
+
   test("mirrors the feature-on audio.cpp + decisions snapshot", () => {
     const parsed = parseHonkboxCapabilities(capabilitiesDoc({
       features: {

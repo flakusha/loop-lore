@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Loop Lore Contributors
 
-// size-allow: 825
+// size-allow: 845
 // Measured 820 code lines (2026-12-13): one cohesive module carrying the /v1
 // wire types, admission decisions, probe cache and defensive parser — splitting
 // it would scatter a single contract across files. Budget raised to 825.
@@ -237,6 +237,12 @@ export interface HonkboxModelLifecycleSharing {
   readonly consumers: readonly string[];
 }
 
+/** Top-level `Capabilities.downloads` (real server advertises this as a sibling
+ * of `model_lifecycle`, not nested inside it). */
+export interface HonkboxDownloadsCapability {
+  readonly providers: readonly { readonly provider: string; readonly implemented: boolean }[];
+}
+
 /** Server-side model lifecycle (`Capabilities::model_lifecycle`, PLAN H1):
  * per-operation advertisement derived from the running server routes/policy,
  * not one global boolean. Absent on older servers, which only know the
@@ -262,6 +268,7 @@ export interface HonkboxCapabilities {
   readonly scopes?: HonkboxScopes;
   readonly queue: HonkboxQueue;
   readonly modelLifecycle?: HonkboxModelLifecycle;
+  readonly downloads?: HonkboxDownloadsCapability;
   /** Image-ops descriptor; `mattingAvailable` mirrors the sidecar liveness flag. */
   readonly imageOps?: { readonly ops: readonly string[]; readonly mattingAvailable: boolean };
   readonly tools?: {
@@ -775,6 +782,7 @@ export function parseHonkboxCapabilities(
   const modelLifecycle = asRecord(doc.model_lifecycle,);
   const lifecycleDownloads = asRecord(modelLifecycle?.downloads,);
   const lifecycleSharing = asRecord(modelLifecycle?.sharing,);
+  const downloads = asRecord(doc.downloads,);
 
   return {
     ok: true,
@@ -947,6 +955,16 @@ export function parseHonkboxCapabilities(
               methods: asStringArray(lifecycleSharing?.methods,),
               consumers: asStringArray(lifecycleSharing?.consumers,),
             },
+          },
+        }
+        : {}),
+      ...(downloads
+        ? {
+          downloads: {
+            providers: asRecordArray(downloads.providers,).map((row,) => ({
+              provider: asString(row.provider,) ?? "",
+              implemented: asBool(row.implemented,),
+            })).filter((row,) => row.provider.length > 0),
           },
         }
         : {}),
