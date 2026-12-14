@@ -14,6 +14,7 @@ import type {
   PendingPermissionsResponse,
   QueueView,
   ReportsView,
+  SandboxFileReadView,
   SandboxFilesView,
   SettingsView,
 } from "./api-types";
@@ -109,6 +110,24 @@ export async function loadSandboxFiles(
   const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}/files?path=${
     encodeURIComponent(relPath,)
   }`;
+
+  return doFetch(url, sessionToken,);
+}
+
+/**
+ * Read one sandbox file's capped content. Read-only companion of
+ * {@link loadSandboxFiles}: same guard, same error mapping.
+ * @param sessionToken - admin session token
+ * @param runId - run whose sandbox holds the file
+ * @param relPath - file path, relative to the sandbox root
+ * @returns the fetch result carrying `{ path, text, truncated }`
+ */
+export async function loadSandboxFileContent(
+  sessionToken: string | undefined,
+  runId: string,
+  relPath: string,
+): Promise<HarnessFetchResult<SandboxFileReadView>> {
+  const url = `${API_BASE}/api/v1/harness/runs/${encodeURIComponent(runId,)}/file?path=${encodeURIComponent(relPath,)}`;
 
   return doFetch(url, sessionToken,);
 }

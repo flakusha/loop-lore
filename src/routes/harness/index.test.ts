@@ -39,6 +39,7 @@ import {
 import * as realAvailability from "../../integrations/harness/availability";
 import { getHarnessRuntime, initHarnessRuntime, resetHarnessRuntime, } from "../../integrations/harness/runtime";
 import { createTestDb, destroyTestDb, type TestDb, } from "../../test-utils/create-test-db";
+import * as realFileRead from "./file-read";
 import { harnessRoutes, } from "./index";
 
 /**
@@ -198,12 +199,27 @@ function withAvailability(overrides: Record<string, unknown>,): void {
   mock.module("../../integrations/harness/availability", () => ({ ...REAL_AVAILABILITY, ...overrides, }),);
 }
 
+/**
+ * The REAL file-read module, snapshot before any stub — same mechanism and
+ * the same restore discipline as REAL_QUERY above.
+ */
+const REAL_FILE_READ: Record<string, unknown> = { ...realFileRead, };
+
+/**
+ * Point the file-read module at `overrides` on top of the real exports.
+ * @param overrides - the functions to replace; empty restores the real reader.
+ */
+function withFileRead(overrides: Record<string, unknown>,): void {
+  mock.module("./file-read", () => ({ ...REAL_FILE_READ, ...overrides, }),);
+}
+
 afterEach(() => {
   // A stub left installed outlives this file: mock.module is process-global,
   // so every later file of a non-isolated run would import it (see the
   // mirror-image restore in files.test.ts).
   mock.module("../../harness/query", () => REAL_QUERY,);
   mock.module("../../integrations/harness/availability", () => REAL_AVAILABILITY,);
+  mock.module("./file-read", () => REAL_FILE_READ,);
 },);
 
 describe("harnessRoutes", () => {
@@ -416,6 +432,75 @@ describe("harnessRoutes", () => {
       const res = await get("admin", "/api/v1/harness/runs?turnId=turn-42",);
       expect(res.status,).toBe(200,);
       expect(seen,).toEqual([{ turnId: "turn-42", }, undefined,],);
+    });
+
+    it("passes model and profile filters through to listRuns", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?model=gpt-x&profile=good-profile",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{ model: "gpt-x", profile: "good-profile", }, undefined,],);
+    });
+
+    it("leaves model and profile filters undefined when absent", async () => {
+      let seen: unknown[] = [];
+      withQuery({
+        listRuns: (filter: unknown, limit: number,): Promise<HarnessRunRecord[]> => {
+          seen = [filter, limit,];
+          return Promise.resolve([],);
+        },
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs?limit=3",);
+      expect(res.status,).toBe(200,);
+      expect(seen,).toEqual([{}, 3,],);
+    });
+  });
+
+  describe("GET /api/v1/harness/runs/:runId/file", () => {
+    it("returns the read body on success", async () => {
+      withFileRead({
+        harnessRunFile: () => Promise.resolve({ path: "a.txt", text: "hello", truncated: false, },),
+      },);
+
+      const res = await get("admin", "/api/v1/harness/runs/run-1/file?path=a.txt",);
+      expect(res.status,).toBe(200,);
+      const body = await res.json() as Record<string, unknown>;
+      expect(body.path,).toBe("a.txt",);
+      expect(body.text,).toBe("hello",);
+      expect(body.truncated,).toBe(false,);
+    });
+
+    it("maps each refusal kind to its HTTP status", async () => {
+      for (
+        const [kind, expected,] of [
+          ["escape", 400,],
+          ["is-dir", 400,],
+          ["binary", 400,],
+          ["no-run", 404,],
+          ["no-sandbox", 404,],
+          ["not-found", 404,],
+          ["io", 500,],
+        ] as const
+      ) {
+        withFileRead({
+          harnessRunFile: () => Promise.resolve({ kind, },),
+        },);
+
+        const res = await get("admin", `/api/v1/harness/runs/run-1/file?path=${kind}`,);
+        expect(res.status,).toBe(expected,);
+      }
+    });
+
+    it("404s an unknown run through the real reader", async () => {
+      withQuery({ getRun: (): Promise<HarnessRunRecord | null> => Promise.resolve(null,), },);
+      expect((await get("admin", "/api/v1/harness/runs/nope/file?path=a.txt",)).status,).toBe(404,);
     });
   });
 

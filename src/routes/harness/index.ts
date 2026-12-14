@@ -17,12 +17,9 @@ import { Elysia, t, } from "elysia";
 import type { Kysely, } from "kysely";
 import type { DB, } from "../../db/schema";
 import {
-  HarnessProfileCrudBody,
-  type HarnessProfileCrudBodyView,
-} from "../../frontend/alpine/admin-harness-profile-schema";
-import {
   HarnessRunDetailSchema,
   HarnessRunsResponse,
+  HarnessSandboxFileReadSchema,
   HarnessSandboxFilesSchema,
   HarnessSettingsResponse,
   HarnessStatsSchema,
@@ -31,7 +28,6 @@ import { getRun, listRuns, stats, } from "../../harness/query";
 import type { HarnessResult, HarnessTaskType, } from "../../harness/types";
 import { HARNESS_RESULTS, HARNESS_TASK_TYPES, toDetail, toSummary, } from "../../harness/types";
 import { saveHarnessAdminSettings, } from "../../integrations/harness/admin-settings";
-import { type HarnessProfileCrudInput, saveHarnessProfile, } from "../../integrations/harness/profile-crud";
 import { saveRepoAccessSettings, } from "../../integrations/harness/repo-access";
 import { getChildLogger, } from "../../logger";
 import { requirePermission, } from "../../middleware/permissions";
@@ -39,9 +35,11 @@ import { asError, } from "../../utils";
 import { parseIntOr, } from "../../utils/parse-number";
 import { ErrorResponse, } from "../../validation/schemas";
 import { ErrorCode, HttpStatus, type HttpStatusCode, jsonError, jsonResponse, } from "../http-utils";
+import { fileReadErrorCode, fileReadErrorStatus, harnessRunFile, } from "./file-read";
 import { harnessRunFiles, type SandboxFilesError, } from "./files";
 import { resultSchema, runIdParams, taskTypeSchema, } from "./query-schema";
 import { reportRoutes, } from "./reports";
+import { profileRoutes, } from "./settings-profiles";
 import { settingsWithAvailability, unknownFlavor, } from "./settings-view";
 
 /**
@@ -94,30 +92,6 @@ function filesErrorStatus(refusal: SandboxFilesError,): HttpStatusCode {
  *   surface, so the default is the versioned root.
  * @returns The Elysia plugin, ready for `.use()`.
  */
-/**
- * Run one admin profile CRUD action and return the refreshed settings view.
- * @param database - database handle
- * @param input - the CRUD action, already decode-checked by the route schema
- * @returns the refreshed settings view, or a 400 envelope naming the refusal.
- */
-async function profileCrudResponse(database: Kysely<DB>, input: HarnessProfileCrudInput,): Promise<Response> {
-  try {
-    await saveHarnessProfile(database, input,);
-    return jsonResponse(await settingsWithAvailability(false,),);
-  } catch (error) {
-    // Save validates before writing: credential shape, draft activation,
-    // duplicate/unknown name and invalid profile fields all leave no row.
-    return jsonError({
-      message: String(error,),
-      status: HttpStatus.BadRequest,
-      code: ErrorCode.BadRequest,
-    },);
-  }
-}
-
-/** Params schema shared by the per-profile CRUD endpoints. */
-const profileNameParams = t.Object({ name: t.String({ minLength: 1, },), },);
-
 export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = "/api/v1",) {
   const guard = requirePermission("admin.system",);
   // The 200 bodies are the schemas the web client already decodes with, imported
@@ -127,16 +101,23 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
   const denied = { 403: ErrorResponse, } as const;
   return new Elysia({ name: "harness", },)
     .use(reportRoutes({ database, }, prefix,),)
+    // Mounted outside the guard below: the sub-plugin guards itself (same
+    // `admin.system` permission as every endpoint here).
+    .use(profileRoutes({ database, }, prefix,),)
     .guard({ beforeHandle: guard, }, (app,) =>
       app
         .get(`${prefix}/harness/runs`, async (ctx,) => {
           const q = ctx.query as Record<string, string | undefined>;
           const limit = parseIntOr(q.limit ?? "", Number.NaN,);
+          const model = q.model;
+          const profile = q.profile;
           const turnId = q.turnId;
           const items = await listRuns(
             {
               taskType: asTaskType(q.taskType,),
               result: asResult(q.result,),
+              ...(model !== undefined && model !== "" ? { model, } : {}),
+              ...(profile !== undefined && profile !== "" ? { profile, } : {}),
               ...(turnId !== undefined && turnId !== "" ? { turnId, } : {}),
             },
             Number.isFinite(limit,) ? limit : undefined,
@@ -148,6 +129,8 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             limit: t.Optional(t.String({},),),
             taskType: t.Optional(taskTypeSchema,),
             result: t.Optional(resultSchema,),
+            model: t.Optional(t.String({ minLength: 1, },),),
+            profile: t.Optional(t.String({ minLength: 1, },),),
             turnId: t.Optional(t.String({ minLength: 1, },),),
           },),
           response: { 200: HarnessRunsResponse, ...denied, },
@@ -182,7 +165,7 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
 
           if ("kind" in listed) {
             return jsonError({
-              message: `Sandbox listing refused (${listed.kind},)`,
+              message: `Sandbox listing refused (${listed.kind})`,
               status: filesErrorStatus(listed,),
               code: listed.kind === "escape"
                 ? ErrorCode.BadRequest
@@ -197,6 +180,31 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
           params: runIdParams,
           query: t.Object({ path: t.Optional(t.String({},),), },),
           response: { 200: HarnessSandboxFilesSchema, ...denied, },
+        },)
+        .get(`${prefix}/harness/runs/:runId/file`, async (ctx,) => {
+          const { runId, } = ctx.params as { runId: string };
+          const q = ctx.query as Record<string, string | undefined>;
+          const read = await harnessRunFile({
+            runId,
+            relPath: q.path ?? "",
+            // Same cwd contract as the listing above.
+            repoRoot: process.cwd(),
+            getRun,
+          },);
+
+          if ("kind" in read) {
+            return jsonError({
+              message: `Sandbox file read refused (${read.kind})`,
+              status: fileReadErrorStatus(read,),
+              code: fileReadErrorCode(read,),
+            },);
+          }
+
+          return jsonResponse(read,);
+        }, {
+          params: runIdParams,
+          query: t.Object({ path: t.String({ minLength: 1, },), },),
+          response: { 200: HarnessSandboxFileReadSchema, ...denied, },
         },)
         .get(`${prefix}/harness/stats`, async () => jsonResponse(await stats(),), {
           response: { 200: HarnessStatsSchema, ...denied, },
@@ -271,37 +279,5 @@ export function harnessRoutes({ database, }: { database: Kysely<DB> }, prefix = 
             repoAccessEnabled: t.Optional(t.Boolean({},),),
           },),
           response: { 200: HarnessSettingsResponse, ...denied, },
-        },)
-        .post(`${prefix}/harness/settings/profiles`, async (ctx,) => {
-          const body = ctx.body as HarnessProfileCrudBodyView;
-          // The schema narrows wire values and `validateAcpProfiles` re-checks
-          // flavors and tier keys before any write; no new trust is introduced.
-          return await profileCrudResponse(database, {
-            ...body as unknown as HarnessProfileCrudInput,
-            action: "add",
-          },);
-        }, {
-          body: HarnessProfileCrudBody,
-          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
-        },)
-        .put(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
-          const { name, } = ctx.params as { name: string };
-          const body = ctx.body as HarnessProfileCrudBodyView;
-          return await profileCrudResponse(database, {
-            ...body as unknown as HarnessProfileCrudInput,
-            action: "edit",
-            name,
-          },);
-        }, {
-          params: profileNameParams,
-          body: HarnessProfileCrudBody,
-          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
-        },)
-        .delete(`${prefix}/harness/settings/profiles/:name`, async (ctx,) => {
-          const { name, } = ctx.params as { name: string };
-          return await profileCrudResponse(database, { action: "delete", name, },);
-        }, {
-          params: profileNameParams,
-          response: { 200: HarnessSettingsResponse, ...denied, 400: ErrorResponse, },
         },),);
 }

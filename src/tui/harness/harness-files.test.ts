@@ -111,11 +111,11 @@ function deferSandboxLoads(): PendingSandbox[] {
   return pending;
 }
 
-/** Successful sandbox-list result for the deferred stub. */
-function sandboxPage(view: SandboxFilesView,): FetchResult<unknown> {
+/** Successful result for a deferred stub (listing or file body). */
+function sandboxPage(data: unknown,): FetchResult<unknown> {
   return {
     ok: true,
-    data: view,
+    data,
     status: 200,
     headers: new Headers(),
   } as FetchResult<unknown>;
@@ -215,9 +215,9 @@ describe("HarnessFiles", () => {
     expect(files.getView()?.path,).toBe("",);
 
     files.handleInput("j",);
-    files.handleInput("\r",); // Enter on a file does nothing
+    files.handleInput("\r",); // Enter on a file fetches content, not a listing
     await tick(2,);
-    expect(calls,).toHaveLength(3,);
+    expect(calls.filter((call,) => call.path.endsWith("/files",)),).toHaveLength(3,);
     expect(calls.every((call,) => call.method === "GET"),).toBe(true,);
   });
 
@@ -254,6 +254,124 @@ describe("HarnessFiles", () => {
 
     expect(files.getRunId(),).toBe("run-2",);
     expect(files.getView(),).toEqual(otherRun,);
+  });
+});
+
+describe("HarnessFiles file view", () => {
+  /** Stub that answers listings with ROOT and /file with a fixed body. */
+  function routeFile(body: unknown,): Call[] {
+    const calls: Call[] = [];
+    const fetchStub = async (url: string, opts?: SafeFetchOptions,) => {
+      const parsed = new URL(url,);
+      calls.push({
+        path: parsed.pathname,
+        query: parsed.searchParams.get("path",),
+        method: opts?.method ?? "GET",
+      },);
+
+      const data = parsed.pathname.endsWith("/file",) ? body : ROOT;
+      return { ok: true, data, status: 200, headers: new Headers(), } as FetchResult<unknown>;
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+    return calls;
+  }
+
+  it("Enter on a file loads the capped content and renders it escaped", async () => {
+    const calls = routeFile({ path: "notes.md", text: "hello {evil} \n second", truncated: true, },);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",); // cursor on notes.md
+    files.handleInput("\r",);
+    await tick(2,);
+
+    expect(calls,).toContainEqual({ path: "/api/v1/harness/runs/run-1/file", query: "notes.md", method: "GET", },);
+    const rows = files.render(60, true,).join("\n",);
+    expect(rows,).toContain("Sandbox file",);
+    expect(rows,).toContain("notes.md",);
+    expect(rows,).toContain("hello {open}evil{close}",);
+    expect(rows,).toContain("second",);
+    expect(rows,).toContain("(output truncated)",);
+  });
+
+  it("Backspace and Esc return to the listing without a new fetch", async () => {
+    const calls = routeFile({ path: "notes.md", text: "body", truncated: false, },);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",);
+    files.handleInput("\r",);
+    await tick(2,);
+    expect(files.render(60, true,).join("\n",),).toContain("[Backspace] back to listing",);
+
+    files.handleInput("\x7f",); // Backspace
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
+
+    files.handleInput("\r",); // reopen
+    await tick(2,);
+    files.handleInput("\x1b",); // Esc
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
+    expect(calls.filter((call,) => call.path.endsWith("/file",)),).toHaveLength(2,);
+  });
+
+  it("clears the file view and ignores stale reads on a new open or load", async () => {
+    const calls = routeFile({ path: "notes.md", text: "body", truncated: false, },);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",);
+    files.handleInput("\r",); // file read 1
+    await tick(2,);
+    files.handleInput("\x7f",); // Backspace closes, cursor unchanged
+    files.handleInput("\r",); // file read 2 — same entry, newer seq wins
+    await tick(4,);
+    expect(calls.filter((call,) => call.path.endsWith("/file",)),).toHaveLength(2,);
+    expect(files.render(60, true,).join("\n",),).toContain("body",);
+
+    await files.load("tok", "run-1", "sub",);
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
+  });
+
+  it("ignores a stale file read resolving after a newer open", async () => {
+    const pending: { query: string | null; resolve: (r: FetchResult<unknown>,) => void }[] = [];
+    const fetchStub = (url: string,) => {
+      const parsed = new URL(url,);
+      if (parsed.pathname.endsWith("/file",)) {
+        return new Promise<FetchResult<unknown>>((resolve,) => {
+          pending.push({ query: parsed.searchParams.get("path",), resolve, },);
+        },);
+      }
+
+      return Promise.resolve(sandboxPage(ROOT,),);
+    };
+
+    setFetch(fetchStub as Parameters<typeof setFetch>[0],);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",);
+    files.handleInput("\r",); // file read 1
+    files.handleInput("\r",); // file read 2, newer seq
+
+    pending[0]?.resolve(sandboxPage({ path: "notes.md", text: "stale", truncated: false, },),);
+    await tick(2,);
+    expect(files.render(60, true,).join("\n",),).not.toContain("stale",);
+
+    pending[1]?.resolve(sandboxPage({ path: "notes.md", text: "fresh", truncated: false, },),);
+    await tick(2,);
+    expect(files.render(60, true,).join("\n",),).toContain("fresh",);
+  });
+
+  it("ignores a malformed or refused file body instead of painting it", async () => {
+    routeFile({ path: "notes.md", },);
+    const files = new HarnessFiles();
+    await files.load("tok", "run-1", "",);
+
+    files.handleInput("j",);
+    files.handleInput("\r",);
+    await tick(2,);
+    expect(files.render(60, true,).join("\n",),).toContain("Sandbox files",);
   });
 });
 

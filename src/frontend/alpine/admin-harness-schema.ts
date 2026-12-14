@@ -104,6 +104,17 @@ export const HarnessSandboxFilesSchema = Type.Object({
 },);
 
 /**
+ * `GET /api/v1/harness/runs/:runId/file` body — the capped, binary-refused
+ * content of one sandbox file.
+ */
+export const HarnessSandboxFileReadSchema = Type.Object({
+  /** Repo-relative path from the sandbox root, `/`-separated. */
+  path: Type.String({},),
+  text: Type.String({},),
+  /** True when the file was larger than the server's read cap. */
+  truncated: Type.Boolean({},),
+},);
+/**
  * The listing, nullable — `parseOr` needs a fallback of the schema's own
  * static type, and "no tree loaded" is exactly the state after a bad
  * response, so the nullability lives in the schema instead of a cast.

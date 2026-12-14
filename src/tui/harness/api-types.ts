@@ -24,6 +24,7 @@ import type {
   HarnessQueueResponse,
   HarnessReportRowSchema,
   HarnessReportsResponse,
+  HarnessSandboxFileReadSchema,
   HarnessSandboxFilesSchema,
   HarnessSettingsResponse,
 } from "../../frontend/alpine/admin-harness-schema";
@@ -89,6 +90,8 @@ export type ReportsView = Static<typeof HarnessReportsResponse>;
 /** Sandbox file wire shapes, derived from the canonical admin schema. */
 export type SandboxFilesView = Static<typeof HarnessSandboxFilesSchema>;
 export type SandboxEntry = SandboxFilesView["entries"][number];
+/** One sandbox file's capped content, derived from the canonical admin schema. */
+export type SandboxFileReadView = Static<typeof HarnessSandboxFileReadSchema>;
 
 /** Dev-compatible aliases (pre-split module names). */
 export type EscalationsResponse = Static<typeof HarnessEscalationsResponse>;

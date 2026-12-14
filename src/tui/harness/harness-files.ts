@@ -10,12 +10,20 @@ import { formatTime, } from "../../utils/date";
 import { escapeMarkup, } from "../markup";
 import { MenuList, } from "../menu";
 import { matchesKey, } from "../pi";
-import { loadSandboxFiles, type SandboxEntry, type SandboxFilesView, } from "./api";
+import {
+  loadSandboxFileContent,
+  loadSandboxFiles,
+  type SandboxEntry,
+  type SandboxFileReadView,
+  type SandboxFilesView,
+} from "./api";
 
 /** Key that opens the highlighted run's sandbox from the run list. */
 export const FILES_KEY = "f";
 /** How many entries the block shows at once. */
 const MAX_VISIBLE = 5;
+/** How many content lines an opened file shows before the truncation note. */
+const MAX_FILE_LINES = 40;
 
 /**
  * Format one sandbox entry: name, kind, size and the server's mtime.
@@ -45,6 +53,9 @@ export class HarnessFiles {
   private runId: string | null = null;
   private requestedPath: string | null = null;
   private loadSeq = 0;
+  /** Capped content of the file opened with Enter; null shows the listing. */
+  private fileView: SandboxFileReadView | null = null;
+  private fileSeq = 0;
   private sessionToken: string | undefined;
   /** Last load failure, rendered as a message, never thrown. */
   private error: string | null = null;
@@ -103,6 +114,7 @@ export class HarnessFiles {
     this.sessionToken = sessionToken;
     this.runId = runId;
     this.requestedPath = relPath;
+    this.fileView = null;
     const seq = ++this.loadSeq;
 
     const result = await loadSandboxFiles(sessionToken, runId, relPath,);
@@ -134,11 +146,47 @@ export class HarnessFiles {
    */
   handleInput(data: string,): void {
     if (matchesKey(data, "backspace",)) {
-      this.up();
+      if (this.fileView !== null) {
+        this.closeFile();
+      } else {
+        this.up();
+      }
+
+      return;
+    }
+
+    if (this.fileView !== null) {
+      if (matchesKey(data, "escape",)) { this.closeFile(); }
       return;
     }
 
     this.menu.handleInput(data,);
+  }
+
+  /**
+   * Load the capped content of one sandbox file (Enter on a file entry).
+   * @param relPath - the entry's path, relative to the sandbox root
+   * @throws never — a failure lands on the rendered message
+   */
+  private async loadFileContent(relPath: string,): Promise<void> {
+    const runId = this.runId;
+    if (runId === null) { return; }
+
+    const seq = ++this.fileSeq;
+    this.fileView = null;
+    const result = await loadSandboxFileContent(this.sessionToken, runId, relPath,);
+    if (seq !== this.fileSeq || runId !== this.runId || !result.ok) { return; }
+
+    const data = result.data as Partial<SandboxFileReadView> | undefined;
+    if (typeof data?.path !== "string" || typeof data.text !== "string") { return; }
+
+    this.fileView = { path: data.path, text: data.text, truncated: data.truncated === true, };
+    this.requestRender();
+  }
+
+  private closeFile(): void {
+    this.fileView = null;
+    this.requestRender();
   }
 
   /**
@@ -160,6 +208,23 @@ export class HarnessFiles {
 
     const marker = focused ? " ←" : "";
     const location = this.view.path === "" ? "root" : escapeMarkup(this.view.path,);
+    if (this.fileView !== null) {
+      const text = escapeMarkup(this.fileView.text,).split("\n",);
+      const shown = text.slice(0, MAX_FILE_LINES,);
+      const lines: string[] = [
+        `{bold}Sandbox file${marker}{/bold}`,
+        `{gray-fg}run ${escapeMarkup(this.runId ?? "",)}  ${escapeMarkup(this.fileView.path,)}{/gray-fg}`,
+        "{gray-fg}[Backspace] back to listing{/gray-fg}",
+        ...shown,
+      ];
+
+      if (this.fileView.truncated || text.length > shown.length) {
+        lines.push("{gray-fg}(output truncated){/gray-fg}",);
+      }
+
+      return lines;
+    }
+
     const lines: string[] = [
       `{bold}Sandbox files${marker}{/bold}`,
       `{gray-fg}run ${escapeMarkup(this.runId ?? "",)}  root ${escapeMarkup(this.view.root,)}  ${location}{/gray-fg}`,
@@ -176,9 +241,14 @@ export class HarnessFiles {
 
   private drill(index: number,): void {
     const entry = this.view?.entries[index];
-    if (entry?.type !== "dir" || this.runId === null) { return; }
+    if (entry === undefined || this.runId === null) { return; }
 
-    void this.load(this.sessionToken, this.runId, entry.path,);
+    if (entry.type === "dir") {
+      void this.load(this.sessionToken, this.runId, entry.path,);
+      return;
+    }
+
+    void this.loadFileContent(entry.path,);
   }
 
   private up(): void {

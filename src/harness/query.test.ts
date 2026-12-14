@@ -112,6 +112,24 @@ describe("harness query (file-backed)", () => {
     expect((await listRuns({ taskType: "chat", result: "error", }, 10,)).map((r,) => r.runId),).toEqual(["b",],);
   });
 
+  it("filters by model and by profile exactly, ANDing with other filters", async () => {
+    write([
+      rec({ runId: "a", model: "gpt-x", },),
+      rec({ runId: "b", model: "claude-y", },),
+      rec({ runId: "p", profile: "good-profile", result: "error", },),
+      rec({ runId: "bp", profile: "good-profile", model: "gpt-x", result: "ok", },),
+      rec({ runId: "internal", },),
+    ],);
+
+    expect((await listRuns({ model: "gpt-x", }, 10,)).map((r,) => r.runId),).toEqual(["bp", "a",],);
+    // A run recorded without a profile matches no profile filter.
+    expect((await listRuns({ profile: "good-profile", }, 10,)).map((r,) => r.runId),).toEqual(["bp", "p",],);
+    // AND semantics with the existing filters.
+    expect((await listRuns({ profile: "good-profile", result: "ok", }, 10,)).map((r,) => r.runId),).toEqual(["bp",],);
+    // Exact match only: a profile prefix must not match.
+    expect(await listRuns({ profile: "good", }, 10,),).toEqual([],);
+  });
+
   it("filters by turn id exactly, returning one turn's whole run", async () => {
     write([
       rec({ runId: "t1-r1", turnId: "turn-a", tools: ["read",], },),
