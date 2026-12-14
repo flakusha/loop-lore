@@ -21,6 +21,7 @@ import {
   type HarnessAvailabilityView,
   HarnessSettingsNullable,
 } from "./admin-harness-schema";
+import { trapFocus, } from "./focus";
 import { t, } from "./i18n";
 import { safeJsonStringify, } from "./json";
 import { parseOr, } from "./validation";
@@ -161,6 +162,30 @@ export function hasSubscriptionBacked(state: HarnessSettingsState,): boolean {
   return state.harnessProfileRows.some((row,) => row.subscriptionBacked);
 }
 
+/** Cleanup for the ack modal focus trap; null while the modal is closed. */
+let ackModalTrapCleanup: (() => void) | null = null;
+
+/**
+ * Move focus into the just-opened ack modal and trap Tab there (Escape is
+ * handled declaratively in the panel markup). Runs a tick after the open so
+ * Alpine has flushed `x-show`; a missing modal (tests, other surfaces) is a
+ * no-op.
+ */
+function focusAckModal(): void {
+  if (typeof document === "undefined") { return; }
+  const modal = document.querySelector('[data-testid="harness-ack-modal"]',);
+  if (modal === null) { return; }
+  ackModalTrapCleanup?.();
+  ackModalTrapCleanup = trapFocus(modal,);
+  modal.querySelector<HTMLElement>('[data-testid="harness-ack-decline"]',)?.focus();
+}
+
+/** Release the ack modal focus trap (confirm/decline close paths). */
+function releaseAckModalTrap(): void {
+  ackModalTrapCleanup?.();
+  ackModalTrapCleanup = null;
+}
+
 /**
  * Toggle handler: an enable intent on a subscription-backed setup opens the
  * confirmation modal instead of applying (no silent default-on); everything
@@ -173,6 +198,7 @@ export async function onHarnessToggle(state: HarnessSettingsState,): Promise<voi
   if (turningOn && hasSubscriptionBacked(state,)) {
     state.harnessToggleIntent = true;
     state.harnessAckModalOpen = true;
+    setTimeout(focusAckModal, 0,);
     return;
   }
 
@@ -193,6 +219,7 @@ export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<v
   }
 
   await applyHarnessSettings(state, { enabled: state.harnessToggleIntent, acknowledgements: acks, },);
+  releaseAckModalTrap();
   state.harnessAckModalOpen = false;
 }
 
@@ -204,6 +231,10 @@ export async function confirmHarnessAck(state: HarnessSettingsState,): Promise<v
  * @returns {void}
  */
 export function declineHarnessAck(state: HarnessSettingsState,): void {
+  // Escape reaches this via the panel window handler even when the modal is
+  // already closed; declining then must not touch enable state.
+  if (!state.harnessAckModalOpen) { return; }
+  releaseAckModalTrap();
   state.harnessAckModalOpen = false;
   state.harnessToggleIntent = false;
   state.harnessSettingsEnabled = false;

@@ -277,6 +277,17 @@ describe("enable toggle + ToS modal", () => {
     expect(calls,).toEqual(["/api/v1/harness/settings",],);
   });
 
+  test("declining while the modal is closed is a no-op (Escape guard)", async () => {
+    const state = await loadedState();
+    state.harnessSettingsEnabled = true;
+
+    declineHarnessAck(state,);
+
+    expect(state.harnessSettingsEnabled,).toBe(true,);
+    expect(state.harnessAckModalOpen,).toBe(false,);
+    expect(calls,).toEqual(["/api/v1/harness/settings",],);
+  });
+
   test("confirming PUTs the enable flag plus acknowledgements for subscription-backed profiles only", async () => {
     const state = await loadedState();
     onHarnessToggle(state,);
